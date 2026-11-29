@@ -164,7 +164,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn('bridgeEntryTf = strat == "SWING"', self.pine)
         self.assertIn('"UNSUPPORTED")', self.pine)
         self.assertIn('bridgeSignal = bridgeConfirmed ?', self.pine)
-        self.assertIn('statutPlan = planConfirmedUi ?', self.pine)
+        self.assertIn('statutPlan = m1StopPlanInvalidated ?', self.pine)
         self.assertIn('AUCUNE ENTRÉE : attendre la confirmation MTF', self.pine)
         self.assertIn('planConfirmedUi ? "\\n\\nPLAN CONFIRMÉ "', self.pine)
 
