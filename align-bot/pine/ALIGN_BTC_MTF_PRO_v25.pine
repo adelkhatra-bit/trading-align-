@@ -483,26 +483,31 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
      tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut and tp2 < tp1
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
-planPriceM1 = request.security(syminfo.tickerid, "1", close, lookahead=barmerge.lookahead_off)
-// Suivi M1 du TP1 calculé avant le statut : une mèche touchée clôt le plan d'entrée.
-varip bool tp1Ok = false
+// Les contacts M1 sont agrégés dans le contexte M1, pas à partir du seul dernier intrabar du graphique.
+f_tp1_reached_m1(int planDir, float planTp1) =>
+    var bool reached = false
+    var int lastDir = 0
+    var float lastTarget = na
+    planChanged = planDir != lastDir or (na(planTp1) != na(lastTarget)) or (not na(planTp1) and planTp1 != lastTarget)
+    if planChanged
+        reached := false
+        lastDir := planDir
+        lastTarget := planTp1
+    touchedNow = planDir == 1 ? high >= planTp1 : planDir == -1 ? low <= planTp1 : false
+    if planDir != 0 and not na(planTp1) and touchedNow
+        reached := true
+    reached
 var float tp1M = na
 var float tp2M = na
-// Un plan change si la direction, TP1 ou TP2 change : le suivi repart sur les niveaux actifs.
 planTpChange = dirPlan != nz(dirPlan[1]) or
      (not na(tp1) and tp1 != tp1M) or
      (not na(tp2) and tp2 != tp2M) or
      (na(tp1) != na(tp1M)) or (na(tp2) != na(tp2M))
 if planTpChange
-    tp1Ok := false
     tp1M := tp1
     tp2M := tp2
-m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
-m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
-tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
-if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
-    tp1Ok := true
-planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
+[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, tp1)], lookahead=barmerge.lookahead_off)
+planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1ReachedOnM1
 planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
 planConfirmedUi = dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
 planDisplayUi = planConfirmedUi or planTargetReachedUi
