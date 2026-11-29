@@ -6414,7 +6414,7 @@ def texte_apercu(m, r, cle, vip=True):
         lignes.append(f"🌡 Biais de fond local (non décisionnel) : {biais_contexte_txt} • {n_ok}/11 UT")
         if not tr:
             lignes.append(f"🚦 {decision}")
-            lignes.append(f"🧭 Direction Pine à surveiller : {direction}" + (f" ({type_})" if type_ else ""))
+            lignes.append(f"🧭 Sens candidat Pine M15 (non exécutable) : {direction}" + (f" ({type_})" if type_ else ""))
         else:
             lignes.append(f"🚦 {decision}")
             lignes.append(f"🧭 Position mémorisée : {direction}")
@@ -14264,6 +14264,20 @@ def agent(m, r, cle, ferme):
             return out
         cle.pop("pine_mtf_wait_key", None)
         cle.pop("tv_bridge_wait_reason", None)
+        # Un plan hors zone n'est plus présenté avec Entry/SL/TP : cela évite de poursuivre un mouvement déjà parti.
+        if not plan_tv.get("price_in_zone"):
+            last_zone_wait = cle.get("pine_zone_wait_bar")
+            if last_zone_wait != plan_tv["entry_bar_time"]:
+                cle["pine_zone_wait_bar"] = plan_tv["entry_bar_time"]
+                out.append(
+                    f"⏳ {ICONE.get(m, '')} {m} : plan Pine M15 en attente — prix TradingView "
+                    f"{px(plan_tv['price'])} hors zone {px(plan_tv['zone_low'])} → {px(plan_tv['zone_high'])}. "
+                    f"Aucune entrée et aucun niveau exécutable à suivre. Ne pas poursuivre le prix ; attendre le retour "
+                    f"dans la zone puis la clôture {plan_tv['entry_timeframe']} conforme. "
+                    "Aucune entrée au marché ; attendre le retour dans la zone."
+                )
+            return out
+        cle.pop("pine_zone_wait_bar", None)
         # Les niveaux sont ceux du Pine, jamais recalculés ni ajustés par l'apprentissage SL.
         entry = float(plan_tv["entry"])
         stop = float(plan_tv["sl"])
@@ -14314,21 +14328,6 @@ def agent(m, r, cle, ferme):
                     + ferme, bouton_auto(m)
                 ))
             return out
-
-        # Un déclencheur n'autorise pas à poursuivre le prix : le dernier prix TradingView
-        # doit encore se trouver dans la zone exacte du plan Pine M15.
-        if not plan_tv.get("price_in_zone"):
-            last_zone_wait = cle.get("pine_zone_wait_bar")
-            if last_zone_wait != plan_tv["entry_bar_time"]:
-                cle["pine_zone_wait_bar"] = plan_tv["entry_bar_time"]
-                out.append(
-                    f"⏳ {ICONE.get(m, '')} {m} : déclencheur Pine {plan_tv['entry_timeframe']} confirmé, "
-                    f"mais prix TradingView {px(plan_tv['price'])} hors zone M15 "
-                    f"{px(plan_tv['zone_low'])} → {px(plan_tv['zone_high'])}. "
-                    "Aucune entrée au marché ; attendre le retour dans la zone."
-                )
-            return out
-        cle.pop("pine_zone_wait_bar", None)
 
         # Déclencheur Pine clôturé : une seule entrée par bougie de validation.
         if cle.get("pine_entry_bar_done") == plan_tv["entry_bar_time"]:
@@ -15337,7 +15336,11 @@ def contexte_technique_live(derniers):
         plan_pine = plan_indicateur(r) if r.get("require_tv_bridge") else None
         plan_disponible = bool(plan_pine and plan_pine.get("available"))
         plan_confirme = bool(plan_disponible and plan_pine.get("confirmed") is True)
-        sens = int(plan_pine.get("direction") or 0) if plan_confirme else 0
+        # Un biais directionnel n'est publiable qu'après déclencheur clôturé ET prix encore dans la zone M15.
+        plan_direction_active = bool(
+            plan_confirme and plan_pine.get("triggered") is True and plan_pine.get("price_in_zone") is True
+        )
+        sens = int(plan_pine.get("direction") or 0) if plan_direction_active else 0
         biais = {1: "haussier", -1: "baissier", 0: "neutre"}[1 if sens > 0 else -1 if sens < 0 else 0]
         if not plan_disponible:
             phase_plan = "aucun_plan"
@@ -15361,6 +15364,7 @@ def contexte_technique_live(derniers):
             "phase_plan": phase_plan,
             "motif_plan": str((plan_pine or {}).get("verdict") or (plan_pine or {}).get("reason") or ""),
             "plan_confirme": plan_confirme,
+            "plan_direction_active": plan_direction_active,
             "strategie": (plan_pine.get("strategy") if plan_confirme else "aucune stratégie Pine confirmée"),
             "confirmation_4h_1h": "alignées à la hausse" if len(dirs) > 9 and dirs[7] == dirs[9] == 1 else
                                   "alignées à la baisse" if len(dirs) > 9 and dirs[7] == dirs[9] == -1 else "non alignées",
@@ -15595,7 +15599,8 @@ def live_phrases_ia(etat, maintenant, derniers=None):
         "Distingue une baisse momentanée, un vrai breakdown et une reprise haussière après balayage des stops ; "
         "ne confonds jamais une mèche avec une cassure confirmée et signale les désaccords M5/M15. "
         "Le champ biais_contextuel est une tendance de fond calculée sur les unités locales clôturées : tu peux l'expliquer, mais elle n'est jamais un signal. "
-        "Le champ biais_plan est exclusivement la direction confirmée par Pine v25 ; neutre signifie qu'aucune direction de trade n'est confirmée. "
+        "Le champ biais_plan reste neutre tant que le déclencheur Pine clôturé n'est pas validé ET que le prix TradingView n'est pas dans la zone M15. " 
+        "Une direction ne devient décisionnelle qu'après confirmation MTF, déclencheur clôturé et prix encore dans la zone. "
         "Le champ phase_plan indique l'étape réelle du plan Pine : aucun_plan, attente_confirmation_mtf, attente_declencheur, attente_retour_zone ou verification_finale. "
         "Le champ motif_plan reprend le verdict exact de Pine v25 ; utilise-le pour expliquer pourquoi on attend, sans le transformer en autorisation. "
         "Si phase_plan n'est pas un signal d'entrée explicite, explique clairement que le commentaire décrit le contexte et qu'il faut attendre la carte Telegram ENTRÉE AUTORISÉE. "
