@@ -14271,7 +14271,7 @@ def agent(m, r, cle, ferme):
                 cle["pine_zone_wait_bar"] = plan_tv["entry_bar_time"]
                 out.append(
                     f"⏳ {ICONE.get(m, '')} {m} : plan Pine M15 en attente — prix TradingView "
-                    f"{px(plan_tv['price'])} hors zone {px(plan_tv['zone_low'])} → {px(plan_tv['zone_high'])}. "
+                    f"{px(plan_tv['price'])} hors zone M15 {px(plan_tv['zone_low'])} → {px(plan_tv['zone_high'])}. "
                     f"Aucune entrée et aucun niveau exécutable à suivre. Ne pas poursuivre le prix ; attendre le retour "
                     f"dans la zone puis la clôture {plan_tv['entry_timeframe']} conforme. "
                     "Aucune entrée au marché ; attendre le retour dans la zone."
@@ -15478,13 +15478,14 @@ def commentaires_live_de_secours(donnees):
     for marche, c in (donnees or {}).get("marches", {}).items():
         if marche not in MARCHES:
             continue
-        biais = c.get("biais_plan", "neutre")
+        # Le commentaire de secours décrit le contexte de fond sans le transformer en autorisation.
+        biais = c.get("biais_contextuel", "mixte")
         if biais == "haussier":
-            direction, direction_en = "Le biais reste haussier", "The bias remains bullish"
+            direction, direction_en = "Le biais de fond reste haussier", "The broader context remains bullish"
         elif biais == "baissier":
-            direction, direction_en = "Le biais reste baissier", "The bias remains bearish"
+            direction, direction_en = "Le biais de fond reste baissier", "The broader context remains bearish"
         else:
-            direction, direction_en = "Le biais reste neutre", "The bias remains neutral"
+            direction, direction_en = "Le biais de fond reste mixte", "The broader context remains mixed"
         confirmation = c.get("confirmation_4h_1h", "non alignées")
         if confirmation == "alignées à la hausse":
             accord, accord_en = "les unités longues confirment la hausse", "the higher timeframes confirm the rise"
