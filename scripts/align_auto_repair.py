@@ -237,12 +237,22 @@ def main() -> int:
     if REPO != EXPECTED_REPO or not TOKEN:
         raise RuntimeError("Repository scope mismatch or missing Actions token.")
     event_path = os.environ.get("GITHUB_EVENT_PATH", "")
-    if not event_path:
-        print("No GitHub event payload; nothing to do.")
-        return 0
-    with open(event_path, encoding="utf-8") as handle:
-        event = json.load(handle)
-    target = event_target(event)
+    event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+    if event_name == "workflow_dispatch":
+        run_id = os.environ.get("INPUT_RUN_ID", "").strip()
+        if not run_id.isdigit() or int(run_id) <= 0:
+            raise RuntimeError("A positive GitHub Actions run_id is required.")
+        run = request_json(f"/repos/{EXPECTED_REPO}/actions/runs/{int(run_id)}")
+        target = event_target({"workflow_run": run})
+        if target is None:
+            raise RuntimeError("Selected run is not an eligible failed/timed-out ALIGN run on main or a linked PR.")
+    else:
+        if not event_path:
+            print("No GitHub event payload; nothing to do.")
+            return 0
+        with open(event_path, encoding="utf-8") as handle:
+            event = json.load(handle)
+        target = event_target(event)
     if target is None:
         print("No eligible failed ALIGN run; no issue created.")
         return 0

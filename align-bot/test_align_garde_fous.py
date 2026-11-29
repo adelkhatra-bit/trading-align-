@@ -19,7 +19,7 @@ CRITIQUES = {
     "align-bot.yml": "ALIGN MTF BOT (signaux BTC + Gold Telegram)",
     "align-bot-validation.yml": "ALIGN MTF validation",
     "align-workflow-watchdog.yml": "ALIGN Workflow Watchdog",
-    "align-auto-repair.yml": "ALIGN Coordinateur de réparation automatique",
+    "align-repair-enrichment.yml": "ALIGN Enrichissement manuel des incidents",
 }
 
 
@@ -34,7 +34,7 @@ class GardeFousWorkflows(unittest.TestCase):
 
     def test_declencheurs_critiques_conserves(self):
         attendus = {
-            "align-auto-repair.yml": [r"(?m)^  workflow_run:", r"types:\s*\[completed\]"],
+            "align-repair-enrichment.yml": [r"(?m)^  workflow_dispatch:", r"(?m)^    inputs:", r"(?m)^      run_id:"],
             "align-workflow-watchdog.yml": [r"(?m)^  workflow_run:", r"(?m)^  workflow_dispatch:"],
             "align-bot.yml": [r"(?m)^  workflow_dispatch:", r"(?m)^  schedule:"],
             "align-bot-validation.yml": [r"(?m)^  pull_request:", r"(?m)^  push:"],
@@ -50,6 +50,9 @@ class GardeFousWorkflows(unittest.TestCase):
             entete = texte.split("\njobs:", 1)[0]
             for motif in motifs:
                 self.assertRegex(entete, motif, f"déclencheur critique retiré dans {fichier} : {motif}")
+        repair_header = (WF / "align-repair-enrichment.yml").read_text(encoding="utf-8").split("\njobs:", 1)[0]
+        self.assertNotRegex(repair_header, r"(?m)^  workflow_run:",
+                            "le coordinateur manuel ne doit pas redevenir un second superviseur événementiel")
 
     def test_scripts_lances_par_le_bot_existent(self):
         # Le job « signaux » tourne dans align-bot/ (defaults.run.working-directory) :
@@ -72,7 +75,7 @@ class GardeFousWorkflows(unittest.TestCase):
 
     def test_watchdog_et_auto_repair_ne_se_declenchent_pas_en_boucle(self):
         watchdog = (WF / "align-workflow-watchdog.yml").read_text(encoding="utf-8")
-        repair = (WF / "align-auto-repair.yml").read_text(encoding="utf-8")
+        repair = (WF / "align-repair-enrichment.yml").read_text(encoding="utf-8")
         watchdog_triggers = watchdog.split("\njobs:", 1)[0]
         repair_triggers = repair.split("\njobs:", 1)[0]
         self.assertNotIn("ALIGN Coordinateur de r\u00e9paration automatique", watchdog_triggers)
@@ -91,7 +94,7 @@ class GardeFousWorkflows(unittest.TestCase):
         for path in forbidden:
             self.assertFalse(path.exists(), f"external code-agent entry point remains: {path}")
         coordinator = (ROOT / "scripts" / "align_auto_repair.py").read_text(encoding="utf-8")
-        workflow = (WF / "align-auto-repair.yml").read_text(encoding="utf-8")
+        workflow = (WF / "align-repair-enrichment.yml").read_text(encoding="utf-8")
         self.assertNotIn("COPILOT_GITHUB_TOKEN", coordinator)
         self.assertNotIn("COPILOT_GITHUB_TOKEN", workflow)
         self.assertNotIn("assign_copilot_if_available", coordinator)
