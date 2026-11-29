@@ -115,6 +115,9 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= 2.0 and planRisk <= 1.5 * atr15", self.source)
         self.assertIn("and bridgePlanGeometryOk and planRiskRewardOk and not na(ent)", self.source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", self.source)
+        bridge_valid = next(line for line in self.source.splitlines() if line.startswith("bridgePlanValid = "))
+        self.assertIn("not planTargetReachedUi", bridge_valid)
+        self.assertIn("not planEntryPassedUi", bridge_valid)
         self.assertIn("AUCUNE ENTRÉE : risque ou gain/risque insuffisant", self.source)
         self.assertIn("PLAN VALIDÉ : attendre le déclencheur", self.source)
 
