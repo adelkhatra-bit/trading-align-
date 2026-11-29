@@ -36,16 +36,16 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_tp1_touch_uses_m1_intrabar_data_on_higher_chart_timeframes(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn("if timeframe.in_seconds() > 60", source)
-                self.assertIn('request.security_lower_tf(syminfo.tickerid, "1", high)', source)
-                self.assertIn('request.security_lower_tf(syminfo.tickerid, "1", low)', source)
-                self.assertIn("tp1TouchedOnM1", source)
-                self.assertIn("tp1TouchedOnM1 := dirPlan == 1 ? high >= tp1M", source)
+                self.assertIn('m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)', source)
+                self.assertIn('m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)', source)
+                self.assertIn("varip bool tp1Ok = false", source)
+                self.assertIn("tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M", source)
+                self.assertNotIn("request.security_lower_tf", source)
 
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn('label.set_text(eTP1, "✅ TP1 ATTEINT " + px(tp1M) + " • SL INCHANGÉ")', source)
+                self.assertIn('label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M) + " • SL INCHANGÉ")', source)
                 self.assertIn("ne déplace pas le stop automatiquement", source)
                 self.assertNotIn("SL à BE", source)
 
