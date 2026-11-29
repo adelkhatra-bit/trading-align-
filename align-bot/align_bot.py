@@ -410,8 +410,12 @@ def statut_attente_pine(tv_plan, bridge=None):
     canonical = snapshots.get("M15") if isinstance(snapshots.get("M15"), dict) else {}
     robot = canonical.get("robotV12") if isinstance(canonical.get("robotV12"), dict) else {}
 
-    strategy = str(plan.get("strategy") or robot.get("strategy") or "").upper()
-    entry_tf = str(plan.get("entry_timeframe") or robot.get("entryTimeframe") or "").upper()
+    robot_fresh = canonical.get("fresh") is True and canonical.get("robotFresh") is True
+    plan_fresh = plan.get("available") is True
+    strategy_source = plan.get("strategy") if plan_fresh else (robot.get("strategy") if robot_fresh else "")
+    entry_source = plan.get("entry_timeframe") if plan_fresh else (robot.get("entryTimeframe") if robot_fresh else "")
+    strategy = str(strategy_source or "").upper()
+    entry_tf = str(entry_source or "").upper()
     expected_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy)
     if expected_tf and entry_tf != expected_tf:
         entry_tf = ""
