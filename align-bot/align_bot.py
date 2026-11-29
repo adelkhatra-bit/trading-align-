@@ -15346,10 +15346,10 @@ def contexte_technique_live(derniers):
             phase_plan = "aucun_plan"
         elif not plan_confirme:
             phase_plan = "attente_confirmation_mtf"
-        elif not plan_pine.get("triggered"):
-            phase_plan = "attente_declencheur"
         elif not plan_pine.get("price_in_zone"):
             phase_plan = "attente_retour_zone"
+        elif not plan_pine.get("triggered"):
+            phase_plan = "attente_declencheur"
         else:
             phase_plan = "verification_finale"
         confirmation_complete = (
@@ -15599,7 +15599,7 @@ def live_phrases_ia(etat, maintenant, derniers=None):
         "Distingue une baisse momentanée, un vrai breakdown et une reprise haussière après balayage des stops ; "
         "ne confonds jamais une mèche avec une cassure confirmée et signale les désaccords M5/M15. "
         "Le champ biais_contextuel est une tendance de fond calculée sur les unités locales clôturées : tu peux l'expliquer, mais elle n'est jamais un signal. "
-        "Le champ biais_plan reste neutre tant que le déclencheur Pine clôturé n'est pas validé ET que le prix TradingView n'est pas dans la zone M15. " 
+        "Le champ biais_plan reste neutre tant que le déclencheur Pine clôturé n'est pas validé ET que le prix TradingView n'est pas dans la zone M15. "
         "Une direction ne devient décisionnelle qu'après confirmation MTF, déclencheur clôturé et prix encore dans la zone. "
         "Le champ phase_plan indique l'étape réelle du plan Pine : aucun_plan, attente_confirmation_mtf, attente_declencheur, attente_retour_zone ou verification_finale. "
         "Le champ motif_plan reprend le verdict exact de Pine v25 ; utilise-le pour expliquer pourquoi on attend, sans le transformer en autorisation. "
