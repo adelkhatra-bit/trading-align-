@@ -524,6 +524,7 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 // Les contacts M1 sont agrégés dans le contexte M1, pas à partir du seul dernier intrabar du graphique.
+// La mémoire TP1 est réinitialisée si direction, Entry, STOP, TP1, TP2 ou stratégie change.
 f_tp1_reached_m1(int planDir, float planEntry, float planStop, float planTp1, float planTp2, string planStrategy) =>
     var bool reached = false
     var int lastDir = 0
