@@ -415,7 +415,8 @@ class ClosedMtfSafety(unittest.TestCase):
         fallback = ab.commentaires_live_de_secours({"marches": {"BTC": context}})
         self.assertIn("biais de fond reste baissier", fallback)
         self.assertIn("M5/M15 clôturent à la hausse", fallback)
-        self.assertIn("aucun short avant confirmation", fallback)
+        self.assertIn("aucune direction de trade n'est confirmée", fallback)
+        self.assertIn("pas de short anticipé avant confirmation", fallback)
 
 
     def test_live_coach_does_not_use_forming_m5_or_m15_bars_for_counter_move(self):
