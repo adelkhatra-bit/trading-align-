@@ -780,14 +780,17 @@ if planTpChange
     tp1Ok := false
     tp1M := tp1
     tp2M := tp2
-m1HighsForTp = request.security_lower_tf(syminfo.tickerid, "1", high)
-m1LowsForTp = request.security_lower_tf(syminfo.tickerid, "1", low)
 bool tp1TouchedOnM1 = false
-if array.size(m1HighsForTp) > 0
-    for m1Index = 0 to array.size(m1HighsForTp) - 1
-        m1BarHigh = array.get(m1HighsForTp, m1Index)
-        m1BarLow = array.get(m1LowsForTp, m1Index)
-        tp1TouchedOnM1 := tp1TouchedOnM1 or (dirPlan == 1 ? m1BarHigh >= tp1M : dirPlan == -1 ? m1BarLow <= tp1M : false)
+if timeframe.in_seconds() > 60
+    m1HighsForTp = request.security_lower_tf(syminfo.tickerid, "1", high)
+    m1LowsForTp = request.security_lower_tf(syminfo.tickerid, "1", low)
+    if array.size(m1HighsForTp) > 0
+        for m1Index = 0 to array.size(m1HighsForTp) - 1
+            m1BarHigh = array.get(m1HighsForTp, m1Index)
+            m1BarLow = array.get(m1LowsForTp, m1Index)
+            tp1TouchedOnM1 := tp1TouchedOnM1 or (dirPlan == 1 ? m1BarHigh >= tp1M : dirPlan == -1 ? m1BarLow <= tp1M : false)
+else
+    tp1TouchedOnM1 := dirPlan == 1 ? high >= tp1M : dirPlan == -1 ? low <= tp1M : false
 if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
     tp1Ok := true
 // Les deux objectifs restent visibles dès qu'un plan existe. Après TP1, l'option accentue TP2 sans recréer de lignes superposées.
