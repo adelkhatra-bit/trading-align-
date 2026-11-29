@@ -39,9 +39,9 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
         self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
-        self.assertIn("if voirPlan and planConfirmedUi", self.source)
+        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
-        self.assertIn("voirTP2 and tp1Ok and voirPlan and planConfirmedUi", self.source)
+        self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)
 
     def test_visual_confirmation_line_and_label_are_preserved_without_entry_marker(self):
         self.assertIn("lConf := line.new(bar_index, ent, bar_index + 30, ent", self.source)
