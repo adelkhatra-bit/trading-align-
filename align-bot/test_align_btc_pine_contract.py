@@ -50,6 +50,8 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("if voirPlan and planDisplayUi", source)
         self.assertIn("planConfirmedUi", source)
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
+        self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", source)
+        self.assertIn("decisionPlanUi = planTargetReachedUi ?", source)
 
 
     def test_btc_and_general_indicators_share_identical_canonical_mtf_sampling(self):
