@@ -427,7 +427,8 @@ if barstate.islast
     label.delete(eTP1)
     label.delete(eTP2)
     label.delete(eSL)
-    if voirPlan and dirPlan != 0
+    // v24 est un indicateur de contexte uniquement : aucun Entry / TP / SL duplicatif.
+    if false and voirPlan and dirPlan != 0
         x1 = bar_index - 25
         x2 = bar_index + 3
         lTP1 := line.new(x1, tp1, x2, tp1, color= color.aqua, width=2, extend=extend.right)
