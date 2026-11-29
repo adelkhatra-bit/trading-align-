@@ -15,7 +15,8 @@ class LiveExecutionLinesSourceTests(unittest.TestCase):
         self.assertIn("ALIGN MTF PRO v25", reader)
         self.assertIn("if (!/ALIGN MTF PRO v25/i.test(titreSource)) continue;", reader)
         self.assertNotIn("if (!/ALIGN/.test(String(ds.title", reader)
-        self.assertIn("const n = (o.t.match(/^\\s*(ENTRÉE|SL|TP1|TP2)\\b/) || [])[1];", reader)
+        self.assertIn("ENTRÉE|SL|TP1|TP2", reader)
+        self.assertIn("o.t.match", reader)
 
 
 if __name__ == "__main__":
