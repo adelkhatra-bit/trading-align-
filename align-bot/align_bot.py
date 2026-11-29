@@ -3405,6 +3405,7 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "Configuration SHORT M15 détectée.": "SHORT M15 setup detected.",
     "Pas de plan confirmé.": "No plan confirmed.",
     "Aucune entrée autorisée pour le moment.": "No entry is authorized yet.",
+    "Aucune entrée autorisée.": "No entry is authorized yet.",
     "Pas de plan complet confirmé : aucun Entry/SL/TP à suivre et aucune entrée autorisée.": "No complete confirmed plan: there is no Entry/SL/TP to follow and no entry is authorized.",
     "Clôture MTF Pine : CONFIRMÉE": "Pine MTF close: CONFIRMED",
     "Déclencheur clôturé :": "Closed-candle trigger:",
