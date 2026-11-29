@@ -3601,9 +3601,9 @@ class TestTelegramFloodProtection(unittest.TestCase):
     def test_gauge_waits_safely_when_pullback_zone_is_unavailable(self):
         from unittest.mock import patch
         r = {"m1": [{"c": 100.0}], "confirme": 1}
-        with patch.object(align_bot, "alignement", return_value=(0, 0)), \\
-             patch.object(align_bot, "etire", return_value=False), \\
-             patch.object(align_bot, "zone_repli", return_value=None), \\
+        with patch.object(align_bot, "alignement", return_value=(0, 0)), \
+             patch.object(align_bot, "etire", return_value=False), \
+             patch.object(align_bot, "zone_repli", return_value=None), \
              patch.object(align_bot, "bloque_dw") as bloque:
             message = align_bot.jauge("BTC", r, {}, cid="1")
         self.assertIn("Je calcule la zone", message)
