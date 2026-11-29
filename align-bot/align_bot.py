@@ -12371,7 +12371,8 @@ def jauge(m, r, cle, cid=None, canal=False):
         return (f"{tete}\n{prochaine(r, cle)}\n{barre_pct(40 * n_ok / 3)}\n🧭 Alignement   {n_ok}/3 ⏳")
     if etire(r, d):
         return f"{tete}\n🚀 Déjà parti : patience\n{barre_pct(40)}\n{prochaine(r, cle)}"
-    if not cle.get("ordre") and bloque_dw(r, d, zone_repli(r, d)["e"]):
+    zone = zone_repli(r, d) if not cle.get("ordre") else None
+    if not cle.get("ordre") and isinstance(zone, dict) and zone.get("e") is not None and bloque_dw(r, d, zone["e"]):
         return f"{tete}\n🔌 Prochaine position\n{barre_pct(40)}\n⛔ {SENS[d]} bloqué : prix {zone_txt(r['posD'])} Daily"
     o = cle.get("ordre")
     if not o:
