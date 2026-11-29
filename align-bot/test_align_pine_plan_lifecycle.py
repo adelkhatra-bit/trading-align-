@@ -58,6 +58,9 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 target_line = next(line for line in source.splitlines() if line.startswith("planTargetReachedUi ="))
                 self.assertIn("or tp1ReachedOnM1", target_line)
                 self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
+                self.assertIn("decisionPlanUi = planTargetReachedUi ?", source)
+                self.assertIn('"Décision : " + decisionPlanUi', source)
+                self.assertIn("decisionPlanUi", next(line for line in source.splitlines() if line.startswith("bridgePayload = ")))
                 self.assertIn("if voirPlan and planDisplayUi", source)
                 self.assertIn("if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi", source)
 
