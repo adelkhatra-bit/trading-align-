@@ -9,7 +9,6 @@ on:
       - "ALIGN MTF validation"
       - "ALIGN MTF BOT (signaux BTC + Gold Telegram)"
       - "ALIGN audit des messages envoyés (manuel)"
-      - "CI Integration Tests"
       - "ALIGN MetaApi vérification"
       - "ALIGN rejeu entrée sniper (manuel)"
       - "ALIGN Topstep vérification"
