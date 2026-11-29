@@ -9,9 +9,11 @@ class AffichageTPGraphiqueV25(unittest.TestCase):
         with open(chemin, encoding="utf-8") as f:
             cls.pine = f.read()
 
-    def test_tp1_et_tp2_sont_traces_uniquement_apres_confirmation_mtf(self):
+    def test_tp1_tp2_are_drawn_after_confirmation_and_retained_after_tp1(self):
         bloc = self.pine[self.pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):self.pine.index("// ═════════ BARRE (en bas")]
-        self.assertIn("if voirPlan and planConfirmedUi", bloc)
+        self.assertIn("if voirPlan and planDisplayUi", bloc)
+        self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", self.pine)
+        self.assertIn("planConfirmedUi = ", self.pine)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
         self.assertIn("lTP2 := line.new(x1, tp2", bloc)
         self.assertIn('eTP1 := label.new(x2, tp1, "TP1 "', bloc)
