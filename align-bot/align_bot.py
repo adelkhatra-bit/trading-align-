@@ -15570,7 +15570,7 @@ def commentaires_live_de_secours(donnees):
                 else ""
             )
             fr2, en2 = (
-                f"Le biais de fond reste baissier, mais M5/M15 clôturent à la hausse : contre-mouvement en cours;{attente_plan} aucun short avant confirmation.",
+                f"Le biais de fond reste baissier, mais M5/M15 clôturent à la hausse : contre-mouvement en cours;{attente_plan} pas de short anticipé avant confirmation.",
                 f"The higher-timeframe bias remains bearish, but M5/M15 closed bullish: counter-move underway;{attente_plan_en} no short before confirmation."
             )
         elif biais == "haussier" and court_baissier:
