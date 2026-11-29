@@ -54,7 +54,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("visuel MTF d'accompagnement", self.source_v24)
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
-    def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
+    def test_entry_sl_tp_visuals_require_confirmation_or_reached_tp1_for_tracking(self):
         self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
         self.assertIn("if voirPlan and planDisplayUi", self.source)
         self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", self.source)
