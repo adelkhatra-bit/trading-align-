@@ -50,6 +50,9 @@ class GardeFousWorkflows(unittest.TestCase):
             entete = texte.split("\njobs:", 1)[0]
             for motif in motifs:
                 self.assertRegex(entete, motif, f"déclencheur critique retiré dans {fichier} : {motif}")
+        repair_header = (WF / "align-auto-repair.yml").read_text(encoding="utf-8").split("\njobs:", 1)[0]
+        self.assertNotRegex(repair_header, r"(?m)^  workflow_run:",
+                            "le coordinateur manuel ne doit pas redevenir un second superviseur événementiel")
 
     def test_scripts_lances_par_le_bot_existent(self):
         # Le job « signaux » tourne dans align-bot/ (defaults.run.working-directory) :
