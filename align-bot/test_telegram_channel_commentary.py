@@ -158,6 +158,29 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertNotIn("UT d'entrée : M5", text)
 
 
+    def test_entry_timeframe_mapping_matches_each_supported_pine_strategy(self):
+        for strategy, timeframe in (("SCALPING", "M1"), ("DAY", "M5"), ("SWING", "H1")):
+            with self.subTest(strategy=strategy):
+                market = {
+                    "require_tv_bridge": True,
+                    "tv_indicator_mtf": {"snapshots": {"M15": {
+                        "fresh": True, "robotFresh": True,
+                        "robotV12": {"strategy": strategy, "entryTimeframe": timeframe},
+                    }}},
+                }
+                self.assertEqual(ab.unite_entree_pine(market), (strategy, timeframe))
+                self.assertIn(f"UT d'entrée : {timeframe} ({strategy})", ab.ligne_ut_entree_pine(market))
+
+        unsupported = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M2"},
+            }}},
+        }
+        self.assertIsNone(ab.unite_entree_pine(unsupported))
+        self.assertIn("UT d'entrée : non définie par Pine", ab.ligne_ut_entree_pine(unsupported))
+
     def test_flash_commentary_names_the_entry_timeframe_instead_of_only_m15(self):
         market = {
             "require_tv_bridge": True,
