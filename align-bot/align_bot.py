@@ -403,59 +403,98 @@ def plan_indicateur(r):
     }
 
 def statut_attente_pine(tv_plan, bridge=None):
-    """Formule le statut d'attente sans transformer un biais candidat en entrée."""
+    """Explique le plan M15, l'UT de déclenchement et les clôtures réellement observées."""
     bridge = bridge if isinstance(bridge, dict) else {}
-    if isinstance(tv_plan, dict) and tv_plan.get("available") is True:
-        direction = tv_plan.get("direction")
+    plan = tv_plan if isinstance(tv_plan, dict) else {}
+    snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+    canonical = snapshots.get("M15") if isinstance(snapshots.get("M15"), dict) else {}
+    robot = canonical.get("robotV12") if isinstance(canonical.get("robotV12"), dict) else {}
+
+    strategy = str(plan.get("strategy") or robot.get("strategy") or "").upper()
+    entry_tf = str(plan.get("entry_timeframe") or robot.get("entryTimeframe") or "").upper()
+    expected_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy)
+    if expected_tf and entry_tf != expected_tf:
+        entry_tf = ""
+
+    def lignes_contexte():
+        lignes = ["Unité du plan : M15 (référence canonique TradingView)."]
+        if expected_tf and entry_tf:
+            lignes.append(f"Unité de validation : {entry_tf} ({strategy}) — attendre la clôture {entry_tf}.")
+        elif expected_tf:
+            lignes.append(f"Unité de validation attendue : {expected_tf} ({strategy}), mais le bridge ne la confirme. Aucune entrée.")
+        else:
+            lignes.append("Aucune unité de déclenchement définie par Pine : surveiller le plan M15, sans choisir M1/M5 au hasard.")
+
+        labels = {"BULLISH": "HAUSSIER", "BEARISH": "BAISSIER", "NEUTRAL": "NEUTRE",
+                  "LONG": "HAUSSIER", "SHORT": "BAISSIER"}
+        lectures = []
+        for tf in ("M1", "M3", "M5", "M15", "H1", "H4"):
+            snap = snapshots.get(tf)
+            if not isinstance(snap, dict) or snap.get("fresh") is not True:
+                continue
+            direction = labels.get(str(snap.get("direction") or "").upper())
+            if direction:
+                lectures.append(f"{tf} {direction}")
+        if len(lectures) >= 2:
+            lignes.append("Lectures Pine clôturées : " + " • ".join(lectures) + ".")
+        pine_reason = str(robot.get("verdict") or plan.get("verdict") or "").strip()
+        if pine_reason and pine_reason.upper() not in {"WAIT", "LONG", "SHORT"}:
+            lignes.append("Motif Pine : " + pine_reason[:180])
+        return lignes
+
+    contexte = lignes_contexte()
+    if plan.get("available") is True:
+        direction = plan.get("direction")
         sens = "LONG" if direction == 1 else "SHORT" if direction == -1 else ""
         if sens:
+            if plan.get("triggered") and plan.get("price_in_zone") is False:
+                action = "Déclencheur clôturé, mais prix hors zone : attendre le retour dans la zone M15, ne pas poursuivre le prix."
+            elif plan.get("triggered"):
+                action = "Déclencheur clôturé et prix dans la zone : le garde-fou ROBOT V12 doit encore autoriser l'entrée."
+            else:
+                action = f"Attendre une clôture {entry_tf or 'de validation'} conforme au sens {sens} et le maintien du prix dans la zone. Aucune entrée avant validation."
             return (
                 "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-                f"Configuration {sens} M15 détectée. Attendre la confirmation MTF et le déclencheur clôturé. Aucune entrée autorisée.",
+                " ".join([f"Configuration {sens} détectée sur le plan M15."] + contexte + [action, "Aucune entrée autorisée pour le moment."]),
             )
         return (
             "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-            "Aucune direction LONG/SHORT confirmée. Aucun niveau ni aucune entrée autorisés.",
+            " ".join(contexte + ["Aucune direction LONG/SHORT confirmée. Aucun niveau ni aucune entrée autorisés."]),
         )
 
-    plan = tv_plan if isinstance(tv_plan, dict) else {}
-    signal = str(plan.get("signal") or "").upper()
+    signal = str(plan.get("signal") or robot.get("signal") or "").upper()
     try:
-        long_score = float(plan.get("long_score") or 0)
+        long_score = float(plan.get("long_score") if plan.get("long_score") is not None else robot.get("long_score") or 0)
     except (TypeError, ValueError):
         long_score = 0.0
     try:
-        short_score = float(plan.get("short_score") or 0)
+        short_score = float(plan.get("short_score") if plan.get("short_score") is not None else robot.get("short_score") or 0)
     except (TypeError, ValueError):
         short_score = 0.0
 
     if signal == "WAIT" and long_score > short_score and long_score > 0:
-        return (
-            "⏳ ATTENTE — biais candidat LONG",
-            f"Score candidat LONG : {long_score:.0f}/100. Pas de plan confirmé ; aucun Entry/SL/TP ni aucune entrée.",
-        )
-    if signal == "WAIT" and short_score > long_score and short_score > 0:
-        return (
-            "⏳ ATTENTE — biais candidat SHORT",
-            f"Score candidat SHORT : {short_score:.0f}/100. Pas de plan confirmé ; aucun Entry/SL/TP ni aucune entrée.",
-        )
-    if signal == "WAIT":
-        return (
-            "⏳ ATTENTE — aucun biais LONG/SHORT confirmé par Pine v25",
-            "Pine v25 n'a confirmé aucune configuration M15. Aucune entrée autorisée.",
-        )
-    if signal in {"LONG", "SHORT"}:
-        return (
-            f"⏳ DONNÉES PINE INCOMPLÈTES — signal {signal}",
-            f"Signal {signal} reçu mais niveaux/zone M15 incomplets. Entrée bloquée jusqu'à réception d'un plan valide.",
-        )
+        title = "⏳ ATTENTE — biais candidat LONG"
+        reason = f"Score candidat LONG : {long_score:.0f}/100."
+    elif signal == "WAIT" and short_score > long_score and short_score > 0:
+        title = "⏳ ATTENTE — biais candidat SHORT"
+        reason = f"Score candidat SHORT : {short_score:.0f}/100."
+    elif signal == "WAIT":
+        title = "⏳ ATTENTE — aucun biais LONG/SHORT confirmé par Pine v25"
+        reason = "Pine v25 n'a confirmé aucune configuration M15."
+    elif signal in {"LONG", "SHORT"}:
+        title = f"⏳ DONNÉES PINE INCOMPLÈTES — signal {signal}"
+        reason = f"Signal {signal} reçu mais niveaux/zone M15 incomplets."
+    else:
+        reason = str(plan.get("reason") or bridge.get("reason") or "snapshot TradingView canonique M15 absent ou périmé")
+        title = "⏳ ATTENTE — données Pine v25 absentes ou périmées"
+        reason = "Raison technique : " + reason + "."
 
-    reason = str(plan.get("reason") or bridge.get("reason") or "snapshot TradingView canonique M15 absent ou périmé")
     return (
-        "⏳ ATTENTE — données Pine v25 absentes ou périmées",
-        f"Raison technique : {reason}. Aucune entrée ni aucun niveau ne sont autorisés.",
+        title,
+        " ".join([reason] + contexte + [
+            "Pas de plan complet confirmé : aucun Entry/SL/TP à suivre et aucune entrée autorisée."
+        ]),
     )
-
 
 TTL_KRAKEN = {1: 5, 5: 10, 15: 30, 30: 60, 60: 120, 240: 300, 1440: 900, 10080: 1800}
 
@@ -3335,6 +3374,16 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "➡️ ACTION : suivre les alertes de gestion de cette position.": "➡️ ACTION: follow this position's management alerts.",
     "Unité du plan :": "Plan timeframe:",
     "Unité de validation :": "Validation timeframe:",
+    "Unité de validation attendue :": "Expected validation timeframe:",
+    "attendre la clôture": "wait for the candle close",
+    "Aucune unité de déclenchement définie par Pine :": "No trigger timeframe defined by Pine:",
+    "surveiller le plan M15, sans choisir M1/M5 au hasard.": "monitor the M15 plan; do not guess M1/M5.",
+    "Lectures Pine clôturées :": "Closed Pine readings:",
+    "Motif Pine :": "Pine reason:",
+    "Configuration ": "Setup ",
+    " détectée sur le plan M15.": " detected on the M15 plan.",
+    "Aucune entrée autorisée pour le moment.": "No entry is authorized yet.",
+    "Pas de plan complet confirmé : aucun Entry/SL/TP à suivre et aucune entrée autorisée.": "No complete confirmed plan: there is no Entry/SL/TP to follow and no entry is authorized.",
     "Clôture MTF Pine : CONFIRMÉE": "Pine MTF close: CONFIRMED",
     "Déclencheur clôturé :": "Closed-candle trigger:",
     "Zone d'entrée Pine M15 :": "Pine M15 entry zone:",
