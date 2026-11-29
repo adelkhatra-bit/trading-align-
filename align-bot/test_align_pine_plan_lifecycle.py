@@ -36,10 +36,14 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_tp1_touch_uses_m1_intrabar_data_on_higher_chart_timeframes(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn("f_tp1_reached_m1(int planDir, float planTp1) =>", source)
+                self.assertIn("f_tp1_reached_m1(int planDir, float planEntry, float planStop, float planTp1, float planTp2, string planStrategy) =>", source)
+                self.assertIn("lastEntry := planEntry", source)
+                self.assertIn("lastStop := planStop", source)
+                self.assertIn("lastTarget2 := planTp2", source)
+                self.assertIn("lastStrategy := planStrategy", source)
                 self.assertIn("var bool reached = false", source)
                 self.assertIn("touchedNow = planDir == 1 ? high >= planTp1", source)
-                self.assertIn('[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, tp1)]', source)
+                self.assertIn('[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, ent, sl, tp1, tp2, strat)]', source)
                 self.assertNotIn("request.security_lower_tf", source)
 
 
