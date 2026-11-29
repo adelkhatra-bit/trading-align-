@@ -219,6 +219,11 @@ class AlignBtcPineContract(unittest.TestCase):
                 self.assertNotIn("plotshape(voirEss", source)
                 self.assertNotIn("plotchar(voirExpl", source)
 
+    def test_v24_is_context_only_and_never_draws_duplicate_entry_tp_sl(self):
+        source = MTF_PINE.read_text(encoding="utf-8")
+        self.assertIn("// v24 est un indicateur de contexte uniquement : aucun Entry / TP / SL duplicatif.", source)
+        self.assertIn("if false and voirPlan and dirPlan != 0", source)
+
     def test_main_mtf_ui_gate_matches_its_bridge_for_confirmed_scalp_reversal(self):
         source = MTF_PINE.read_text(encoding="utf-8")
         ui = next(line for line in source.splitlines() if line.startswith("planClosedMtfOkUi = "))
