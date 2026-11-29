@@ -144,9 +144,9 @@ Ne jamais publier dans ce dépôt, les issues, les commentaires ou les logs publ
 **Précision:** Le code du Worker `align-tv-mailbox` et sa liaison à la mailbox sont présents dans le dépôt. Les journaux du BOT #1075 (24/11/2026) confirment une lecture mailbox réussie et un relais jusqu'au bridge runner ; cette preuve ne valide pas les alertes TradingView, dont les payloads ont ensuite été rejetés pour `missing_mtf_timeframe:tf=M3`. Les lecteurs externes de `live-data` et la configuration complète de GitHub Pages restent à inventorier.
 
 
-## 9. GitHub Actions — inventaire canonique et anti-doublons (29/11/2026)
+## 9. GitHub Actions — inventaire canonique et anti-doublons (30/11/2026)
 
-Référence contrôlée : `main` SHA `9ecec87ed7259dcbca69bb3722146e9bea383cb8`. Ce chapitre complète la source de vérité existante ; il n'existe pas de second document canonique Actions.
+Référence contrôlée : `main` SHA `ff6b559d6c740ac83a611c052b7923e20a793511` (après les merges #1275, #1278 et #1267). Ce chapitre complète la source de vérité existante ; il n'existe pas de second document canonique Actions.
 
 ### Inventaire des définitions actives
 
@@ -159,7 +159,7 @@ Douze fichiers YAML ont été relevés dans `.github/workflows` :
 | `align-bot-rollover.yml` | ALIGN worker rollover | `workflow_dispatch` |
 | `align-bot-validation.yml` | ALIGN MTF validation | `workflow_call`, push filtré, PR vers main |
 | `align-bot.yml` | ALIGN MTF BOT (signaux BTC + Gold Telegram) | calendrier toutes les 6 h, `workflow_dispatch` |
-| `align-fast-healthcheck.yml` | ALIGN Fast Healthcheck | fichier de contrôle rapide ; déclencheurs à vérifier dans son YAML complet |
+| `align-fast-healthcheck.yml` | ALIGN FAST HEALTHCHECK (Telegram + IA + TradingView) | `workflow_dispatch` |
 | `align-mailbox-secrets.yml` | ALIGN boîte aux lettres — pose du jeton de lecture | `workflow_dispatch`, push filtré |
 | `align-workflow-watchdog.yml` | ALIGN Workflow Watchdog | `workflow_run: completed`, `workflow_dispatch` |
 | `audit-messages.yml` | ALIGN audit des messages envoyés (manuel) | `workflow_dispatch` |
@@ -178,9 +178,13 @@ Avant consolidation, deux superviseurs écoutaient les fins de workflows via `wo
 
 Cette séparation supprime le double abonnement événementiel sans perdre la détection automatique. Le rapport watchdog est créé automatiquement ; le coordinateur manuel peut ensuite y rattacher les détails de réparation sur le même SHA, sans ouvrir un deuxième ticket.
 
-L'API Actions a renvoyé `total_count=15259` au moment du contrôle. Les 500 exécutions des cinq premières pages ont été échantillonnées ; elles montrent principalement des répétitions de `align-auto-repair.yml` (ancien nom), `align-workflow-watchdog.yml`, `align-bot-validation.yml` et `align-bot.yml`. Les 15 259 exécutions n'ont pas été ouvertes individuellement : ce total historique ne doit pas être présenté comme un audit individuel exhaustif ni comme 15 259 copies du bot.
+L'API Actions avait précédemment renvoyé `total_count=15259`. Ce total est un relevé historique distinct et ne doit pas être confondu avec le contrôle du 30/11/2026 ci-dessous. Les runs historiques sont des traces d'audit, pas des définitions de workflow à supprimer.
 
-Contrôle complémentaire du 30/11/2026 sur la branche `main` : l'API annonce `total_count=2500`. Les dix pages accessibles de 100 exécutions ont été agrégées (1 000 enregistrements). Dans cet échantillon récent : 442 exécutions de l'ancien coordinateur auto-repair, 441 du watchdog, 54 de Pages, 50 de validation MTF, 12 du BOT et 1 de pose du jeton mailbox. Les deux superviseurs représentent donc 883/1 000 enregistrements observés. Les conclusions sont 719 succès, 273 jobs ignorés, 7 annulations et 1 run encore actif ; l'acteur affiché sur ces 1 000 lignes est `adelkhatra-bit`. La pagination de cette requête s'arrête à 1 000 éléments : les 1 500 autres enregistrements ne sont pas déclarés audités individuellement. Le filtre GitHub `Actor` est un critère de recherche (ici l'acteur initiateur), pas un workflow ni un fichier à supprimer.
+Contrôle complémentaire du 30/11/2026 sur `main` SHA `ff6b559d6c740ac83a611c052b7923e20a793511` : l'API Actions renvoie `total_count=15310`. Les dix premières pages de 100 runs ont été agrégées, soit 1 000 enregistrements distincts dans l'échantillon contrôlé (les 14 310 autres ne sont pas déclarés audités individuellement). Répartition par workflow : 295 `ALIGN MTF validation`, 326 `ALIGN Workflow Watchdog`, 325 runs historiques de `ALIGN Coordinateur de réparation automatique` (ancien nom), 43 Pages, 10 BOT et 1 contrôle Code scanning AI. Conclusions de l'échantillon : 614 succès, 200 ignorés, 92 annulés, 91 échecs, 2 en cours et 1 en attente. Les 91 échecs appartiennent à plusieurs branches et révisions historiques ; ils ne prouvent pas un échec du SHA courant.
+
+Vérification après le merge #1275 (merge SHA `957240869d680f504a27ddb6637006f9f97a1200`, le 29/11/2026 à 23:14:58 UTC) : dans les 12 runs observés après cette consolidation, aucun run du workflow historique `ALIGN Coordinateur de réparation automatique` et aucun run du workflow manuel `ALIGN Enrichissement manuel des incidents` n'a été créé automatiquement. Les 4 runs `ALIGN Workflow Watchdog` observés après le merge sont tous en succès. Cela confirme que le double abonnement a cessé de générer des runs dans cette fenêtre ; cela ne supprime pas l'historique antérieur.
+
+Validation MTF sur le SHA courant `ff6b559d6c740ac83a611c052b7923e20a793511` : run `46324197338` encore en cours au moment du contrôle ; compilation Python, contrôle d'identité/branche live-data, compilation des scripts, validation JavaScript de la bande, test Worker Cloudflare et préparation actionlint étaient verts ; actionlint n'avait pas encore terminé, et les tests ciblés puis la suite MTF complète restaient à exécuter. Le run précédent `46324172743` sur le SHA `7fd2174a70b63a59fdb866121a3b4195f3bf104b` s'est terminé avec succès. Ne pas confondre ce succès antérieur avec la validation du SHA courant.
 
 ### Source de vérité fonctionnelle
 
@@ -192,6 +196,7 @@ Contrôle complémentaire du 30/11/2026 sur la branche `main` : l'API annonce `t
 | Transport mailbox et pose du jeton | `align-mailbox-secrets.yml` |
 | Santé rapide | `align-fast-healthcheck.yml` |
 | Supervision événementielle des fins | `align-workflow-watchdog.yml` |
+| Enrichissement manuel d'un incident existant | `align-repair-enrichment.yml` |
 | Audits et replays manuels | Workflow spécialisé correspondant |
 
 Règles :
