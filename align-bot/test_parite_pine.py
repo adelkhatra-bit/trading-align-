@@ -583,9 +583,9 @@ class AffichageTPGraphique(unittest.TestCase):
         bloc = pine[pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):pine.index("// ═════════ BARRE (en bas")]
         self.assertIn("if voirPlan and planConfirmedUi", bloc)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
-        self.assertIn('eTP1 := label.new(x1, tp1, "TP1 "', bloc)
+        self.assertIn('eTP1 := label.new(x2, tp1, "TP1 "', bloc)
         self.assertNotIn("lTP2 := line.new(x1, tp2", bloc)
-        self.assertNotIn('eTP2 := label.new(x1, tp2, "TP2 "', bloc)
+        self.assertNotIn('eTP2 := label.new(x2, tp2, "TP2 "', bloc)
 
     def test_option_apres_tp1_ne_recree_pas_de_lignes_superposees(self):
         chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v24.pine")
