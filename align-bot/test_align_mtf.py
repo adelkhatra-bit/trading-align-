@@ -2882,7 +2882,7 @@ class TestTradingViewReportRegression(unittest.TestCase):
              patch.object(align_bot, "news_du_jour", return_value=[]):
             message = align_bot.texte_apercu("GOLD", r, {})
         self.assertIn("Prix TradingView M5 : 101,25", message)
-        self.assertIn("Direction Pine à surveiller : LONG", message)
+        self.assertIn("Sens candidat Pine M15 (non exécutable) : LONG", message)
         self.assertIn("Zone d'entrée Pine M15 : 99 → 101", message)
         self.assertIn("PLAN PINE CONFIRMÉ — DÉCLENCHEUR EN ATTENTE", message)
         self.assertNotIn("Cible probable", message)
@@ -4293,7 +4293,7 @@ class PineOnlyEntryGateTests(unittest.TestCase):
         with patch.object(align_bot, "plan_cassure", side_effect=AssertionError("local breakout fallback called")), patch.object(align_bot, "point_entree", side_effect=AssertionError("local entry fallback called")), patch.object(align_bot, "pause_entree_marche", return_value=None), patch.object(align_bot, "bloque_dw", return_value=False), patch.object(align_bot, "profil_trade", return_value={"mode": "DAY"}), patch.object(align_bot, "memoire_refuse", return_value=(False, 0, 0)), patch.object(align_bot, "strategie_trade", return_value={"strat": "DAY"}):
             out = align_bot.agent("BTC", r, state, "")
         self.assertFalse(state.get("trade"))
-        self.assertEqual(state.get("ordre", {}).get("e"), 100.0)
+        self.assertIsNone(state.get("ordre"))
         self.assertTrue(any("hors zone M15" in str(x) for x in out))
         self.assertFalse(state.get("pine_entry_bar_done"))
 
