@@ -164,6 +164,32 @@ class RepairIssueTests(unittest.TestCase):
 
 
 
+class RepairManualDispatchTests(unittest.TestCase):
+    def test_manual_run_id_enriches_selected_failed_run(self):
+        run = {
+            "id": 123,
+            "name": "ALIGN MTF validation",
+            "conclusion": "failure",
+            "head_sha": SHA,
+            "head_branch": "main",
+            "pull_requests": [],
+            "html_url": "https://github.com/adelkhatra-bit/trading-align-/actions/runs/123",
+        }
+        with patch.object(repair, "REPO", repair.EXPECTED_REPO):
+            with patch.object(repair, "TOKEN", "test-token"):
+                with patch.dict(os.environ, {
+                    "GITHUB_EVENT_NAME": "workflow_dispatch",
+                    "INPUT_RUN_ID": "123",
+                }):
+                    with patch.object(repair, "request_json", side_effect=[run, {"jobs": []}, {"number": 77}]) as api:
+                        with patch.object(repair, "all_issues", return_value=[]):
+                            with patch.object(repair, "ensure_label"):
+                                self.assertEqual(repair.main(), 0)
+        self.assertIn("/actions/runs/123", api.call_args_list[0].args[0])
+        self.assertIn("/actions/runs/123/jobs", api.call_args_list[1].args[0])
+        self.assertEqual(api.call_args_list[2].args[0], f"/repos/{repair.EXPECTED_REPO}/issues")
+
+
 class SingleSupervisorTests(unittest.TestCase):
     def test_watchdog_reports_eligible_failure_without_second_event_coordinator(self):
         run = {
