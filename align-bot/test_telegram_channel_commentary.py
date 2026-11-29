@@ -436,7 +436,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("Unité du plan : M15", reason)
         self.assertIn("Aucune entrée autorisée", reason)
         english = ab.traduire(title + "\\n" + reason)
-        self.assertIn("LONG", english)
+        self.assertIn("LONG setup detected on the M15 plan", english)
         self.assertIn("Plan timeframe: M15", english)
         self.assertIn("No entry is authorized yet", english)
 
