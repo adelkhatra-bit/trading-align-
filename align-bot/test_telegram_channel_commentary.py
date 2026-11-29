@@ -120,6 +120,44 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
             with self.subTest(french_label=french_label):
                 self.assertNotIn(french_label, english)
 
+    def test_live_commentary_names_the_entry_timeframe_from_canonical_pine_plan(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [{"c": 100.0}],
+            "dirs_cloturees": [0] * 11,
+            "dirs": [0] * 11,
+            "rsis": [50] * 11,
+        }
+        candle = {"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5, "t": 2000}
+        text = ab.texte_coach_live("BTC", candle, market, {}, public=True)
+        self.assertIn("UT d'entrée : M5 (DAY)", text)
+        self.assertIn("attendre la clôture M5", text)
+        self.assertIn("Prochaine clôture M15 (bilan)", text)
+        self.assertIn("Prochaine clôture M5 (validation entrée)", text)
+
+    def test_live_commentary_does_not_invent_entry_timeframe_when_pine_strategy_is_missing(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "", "entryTimeframe": ""},
+            }}},
+            "m1": [{"c": 100.0}],
+            "dirs_cloturees": [0] * 11,
+            "dirs": [0] * 11,
+            "rsis": [50] * 11,
+        }
+        candle = {"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5, "t": 2000}
+        text = ab.texte_coach_live("BTC", candle, market, {}, public=True)
+        self.assertIn("UT d'entrée : non définie par Pine", text)
+        self.assertNotIn("UT d'entrée : M1", text)
+        self.assertNotIn("UT d'entrée : M5", text)
+
+
     def test_flash_commentary_keeps_unconfirmed_pine_bias_separate_from_bearish_move(self):
         market = {
             "m1": [
