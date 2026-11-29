@@ -187,6 +187,16 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn('tooltip="Objectif 2 :', source)
         self.assertIn("tooltip=tip", source)
         self.assertIn('table.cell(t, 11, 0, "1W"', source)
+        # Hover labels must sit on the visible line endpoint.
+        for anchor in (
+            "eE := label.new(x2, ent,",
+            "eTP1 := label.new(x2, tp1,",
+            "eTP2 := label.new(x2, tp2,",
+            "eSL  := label.new(x2, sl,",
+        ):
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, source)
+        self.assertIn('tooltip=titre + "\\n" + plan', source)
 
     def test_main_mtf_ui_gate_matches_its_bridge_for_confirmed_scalp_reversal(self):
         source = MTF_PINE.read_text(encoding="utf-8")
