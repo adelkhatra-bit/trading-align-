@@ -55,12 +55,12 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("or tp1ReachedOnM1", target_line)
                 self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
                 self.assertIn("if voirPlan and planDisplayUi", source)
-                self.assertIn("if barstate.islast and tp1Ok and voirPlan and planDisplayUi", source)
+                self.assertIn("if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi", source)
 
     def test_tp1_touch_label_is_not_hidden_behind_the_optional_tp2_toggle(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                start = source.index("if barstate.islast and tp1Ok and voirPlan and planDisplayUi")
+                start = source.index("if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi")
                 end = source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
                 block = source[start:end]
                 self.assertLess(block.index("if not na(eTP1)"), block.index("if voirTP2"))
