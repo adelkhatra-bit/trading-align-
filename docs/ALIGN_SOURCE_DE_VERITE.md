@@ -155,7 +155,7 @@ Douze fichiers YAML ont été relevés dans `.github/workflows` :
 | Fichier | Nom affiché | Déclencheur vérifié |
 |---|---|---|
 | `ai-check.yml` | ALIGN contrôle IA (manuel) | `workflow_dispatch` |
-| `align-auto-repair.yml` | ALIGN Coordinateur de réparation (enrichissement manuel) | `workflow_dispatch` avec `run_id` |
+| `align-auto-repair.yml` | ALIGN Enrichissement manuel des incidents | `workflow_dispatch` avec `run_id` |
 | `align-bot-rollover.yml` | ALIGN worker rollover | `workflow_dispatch` |
 | `align-bot-validation.yml` | ALIGN MTF validation | `workflow_call`, push filtré, PR vers main |
 | `align-bot.yml` | ALIGN MTF BOT (signaux BTC + Gold Telegram) | calendrier toutes les 6 h, `workflow_dispatch` |
@@ -201,10 +201,10 @@ Règles :
 6. L'historique des runs est une trace d'audit : ne pas effacer les succès/échecs pour donner artificiellement une liste verte. Supprimer une définition seulement après preuve de redondance, inventaire de ses consommateurs, diff revu et validation.
 7. Aucun merge sans diff complet, contrôles verts sur le SHA exact et autorisation explicite.
 
-### Plan de consolidation
+### Contrôles de consolidation
 
-1. Consolider watchdog et auto-repair pour qu'un seul workflow soit abonné aux événements de fin ; préserver le rapport d'incident par SHA, le fingerprint de blocage et le retry transitoire autorisé.
-2. Retirer le déclenchement événementiel redondant uniquement après déplacement et tests des fonctions qu'il possède.
+1. Vérifier que le watchdog est le seul abonné aux événements de fin et que le coordinateur manuel enrichit le même rapport par SHA.
+2. Vérifier que les déclencheurs des workflows actifs correspondent chacun à une fonction distincte.
 3. Vérifier qu'un succès ne crée aucun incident, qu'un échec éligible crée un seul rapport, qu'un échec transitoire reçoit au plus un retry et que le BOT n'est jamais relancé par un superviseur. Le coordinateur manuel doit enrichir le rapport existant par SHA sans doublon.
 4. Inventorier les anciens noms/branches avant suppression.
 5. Exécuter actionlint, compilation, tests ciblés et suite MTF complète sur la PR et son SHA.
