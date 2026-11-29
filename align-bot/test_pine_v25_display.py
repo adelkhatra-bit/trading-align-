@@ -14,8 +14,8 @@ class AffichageTPGraphiqueV25(unittest.TestCase):
         self.assertIn("if voirPlan and planConfirmedUi", bloc)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
         self.assertIn("lTP2 := line.new(x1, tp2", bloc)
-        self.assertIn('eTP1 := label.new(x1, tp1, "TP1 "', bloc)
-        self.assertIn('eTP2 := label.new(x1, tp2, "TP2 "', bloc)
+        self.assertIn('eTP1 := label.new(x2, tp1, "TP1 "', bloc)
+        self.assertIn('eTP2 := label.new(x2, tp2, "TP2 "', bloc)
 
     def test_option_apres_tp1_accentue_les_lignes_existantes_sans_doublons(self):
         bloc = self.pine[self.pine.index("// Les deux objectifs restent visibles"):self.pine.index("// ═════════ LIGNES BLANCHES")]

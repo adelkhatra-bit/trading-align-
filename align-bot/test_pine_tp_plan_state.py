@@ -38,7 +38,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
-        self.assertIn("planConfirmedUi = dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
+        self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
         self.assertIn("if voirPlan and planConfirmedUi", self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planConfirmedUi", self.source)
@@ -55,9 +55,9 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("lZH := line.new(x1, zMil", self.source)
 
     def test_targets_and_stop_visual_contract_is_preserved(self):
-        self.assertIn('eTP1 := label.new(x1, tp1, "TP1 " + px(tp1)', self.source)
-        self.assertIn('eTP2 := label.new(x1, tp2, "TP2 " + px(tp2)', self.source)
-        self.assertIn('eSL  := label.new(x1, sl, "STOP " + px(sl)', self.source)
+        self.assertIn('eTP1 := label.new(x2, tp1, "TP1 " + px(tp1)', self.source)
+        self.assertIn('eTP2 := label.new(x2, tp2, "TP2 " + px(tp2)', self.source)
+        self.assertIn('eSL  := label.new(x2, sl, "STOP " + px(sl)', self.source)
         self.assertIn('voirTP2  = input.bool(false, "TP1 touché : garder TP1 + afficher TP2", group=grpX)', self.source)
         self.assertIn('label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M)', self.source)
         self.assertIn('label.set_text(eTP2, "🎯 TP2 VISÉ " + px(tp2M)', self.source)
@@ -117,11 +117,24 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_entry_sl_tp_geometry_is_guarded_before_bridge_publication(self):
         self.assertIn("bridgePlanValid =", self.source)
-        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*dirPlan != 0")
+        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*not m1StopPlanInvalidated and dirPlan != 0")
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? ent : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? sl : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp1 : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp2 : na)', self.source)
+
+
+    def test_m1_stop_break_is_warned_once_then_invalidates_after_two_closed_minutes(self):
+        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]]', self.source)
+        self.assertIn("m1StopNewClosed =", self.source)
+        self.assertIn("m1StopTime - m1StopLastTime == 60000", self.source)
+        self.assertIn("m1StopConsecutive >= 2", self.source)
+        self.assertIn("m1StopPlanInvalidated := true", self.source)
+        self.assertIn("ALERTE M1 — première clôture", self.source)
+        self.assertIn("CASSURE M1 CONFIRMÉE", self.source)
+        self.assertIn("bridgePlanValid = not m1StopPlanInvalidated", self.source)
+        self.assertIn("2 clôtures M1 consécutives", self.source)
+
 
 
 if __name__ == "__main__":

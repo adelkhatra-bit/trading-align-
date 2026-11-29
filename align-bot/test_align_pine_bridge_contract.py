@@ -168,7 +168,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertIn("ent = entC", self.source)
         self.assertIn("tp1 = tp1C", self.source)
         self.assertIn("sl = slC", self.source)
-        self.assertIn('bridgePlanValid = dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk', self.source)
+        self.assertIn('bridgePlanValid = not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk', self.source)
 
     def test_gold_plan_geometry_is_recomputed_and_invalid_direction_is_suppressed(self):
         self.assertIn("planGeometryMismatch = dirPlan != 0 and (", self.source)
