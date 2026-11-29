@@ -198,6 +198,27 @@ class AlignBtcPineContract(unittest.TestCase):
                 self.assertIn(anchor, source)
         self.assertIn('tooltip=titre + "\\n" + plan', source)
 
+
+    def test_all_optional_visual_elements_have_hover_explanations_in_both_indicators(self):
+        for path in (PINE, MTF_PINE):
+            source = path.read_text(encoding="utf-8")
+            with self.subTest(indicator=path.name):
+                for token in (
+                    "FIBO 50 %",
+                    "FIBO 61,8 %",
+                    "FIBO 78,6 %",
+                    "FIBONACCI 50 % DAILY",
+                    "CONFLUENCE FIBONACCI",
+                    "ESSOUFFLEMENT HAUSSIER / DIVERGENCE BAISSIÈRE",
+                    "ESSOUFFLEMENT BAISSIER / DIVERGENCE HAUSSIÈRE",
+                    "COMPRESSION QUI SE LIBÈRE",
+                ):
+                    with self.subTest(token=token):
+                        self.assertIn(token, source)
+                self.assertIn("tooltip=tip", source)
+                self.assertNotIn("plotshape(voirEss", source)
+                self.assertNotIn("plotchar(voirExpl", source)
+
     def test_main_mtf_ui_gate_matches_its_bridge_for_confirmed_scalp_reversal(self):
         source = MTF_PINE.read_text(encoding="utf-8")
         ui = next(line for line in source.splitlines() if line.startswith("planClosedMtfOkUi = "))
