@@ -14,15 +14,32 @@ class PineTpPlanStateTests(unittest.TestCase):
         cls.source = PINE.read_text(encoding="utf-8")
         cls.source_v24 = PINE_V24.read_text(encoding="utf-8")
 
-    def test_tp_touch_state_is_bound_to_current_plan_levels(self):
-        start = self.source.index("// TP1 touché :")
-        end = self.source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
+    def test_tp_touch_state_is_bound_to_full_plan_identity_in_m1_context(self):
+        start = self.source.index("f_tp1_reached_m1(")
+        end = self.source.index("var float tp1M = na", start)
         block = self.source[start:end]
-        self.assertIn("(not na(tp1) and tp1 != tp1M)", block)
-        self.assertIn("(not na(tp2) and tp2 != tp2M)", block)
-        self.assertIn("(na(tp1) != na(tp1M))", block)
-        self.assertIn("(na(tp2) != na(tp2M))", block)
-        self.assertLess(block.index("if planTpChange"), block.index("if not tp1Ok and dirPlan"))
+        for marker in (
+            "var bool reached = false",
+            "var int lastDir = 0",
+            "var float lastEntry = na",
+            "var float lastStop = na",
+            "var float lastTarget = na",
+            "var float lastTarget2 = na",
+            'var string lastStrategy = ""',
+            "planStrategy != lastStrategy",
+            "reached := false",
+            "lastEntry := planEntry",
+            "lastStop := planStop",
+            "lastTarget := planTp1",
+            "lastTarget2 := planTp2",
+            "lastStrategy := planStrategy",
+            "touchedNow = planDir == 1 ? high >= planTp1",
+        ):
+            self.assertIn(marker, block)
+        state = self.source[self.source.index("planTpChange ="):self.source.index("[planPriceM1, tp1ReachedOnM1]")]
+        for marker in ("ent != entM", "sl != slM", "tp1 != tp1M", "tp2 != tp2M", "strat != stratM"):
+            self.assertIn(marker, state)
+        self.assertIn("f_tp1_reached_m1(dirPlan, ent, sl, tp1, tp2, strat)", self.source)
 
     def test_v24_is_a_context_only_companion_and_does_not_publish_a_second_plan_by_default(self):
         self.assertIn("voirPlan = false", self.source_v24)
@@ -39,9 +56,10 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
         self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
-        self.assertIn("if voirPlan and planConfirmedUi", self.source)
+        self.assertIn("if voirPlan and planDisplayUi", self.source)
+        self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
-        self.assertIn("voirTP2 and tp1Ok and voirPlan and planConfirmedUi", self.source)
+        self.assertIn("if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi", self.source)
 
     def test_visual_confirmation_line_and_label_are_preserved_without_entry_marker(self):
         self.assertIn("lConf := line.new(bar_index, ent, bar_index + 30, ent", self.source)
