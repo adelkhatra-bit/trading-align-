@@ -42,6 +42,31 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M", source)
                 self.assertNotIn("request.security_lower_tf", source)
 
+
+    def test_tp1_m1_wick_closes_entry_before_the_plan_gate(self):
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                touch_state = source.index("if not tp1Ok and dirPlan != 0")
+                target_gate = source.index("planTargetReachedUi =")
+                confirmed_gate = source.index("planConfirmedUi =")
+                self.assertLess(touch_state, target_gate)
+                self.assertLess(target_gate, confirmed_gate)
+                target_line = next(line for line in source.splitlines() if line.startswith("planTargetReachedUi ="))
+                self.assertIn("or tp1Ok", target_line)
+                self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
+                self.assertIn("if voirPlan and planDisplayUi", source)
+                self.assertIn("if barstate.islast and tp1Ok and voirPlan and planDisplayUi", source)
+
+    def test_tp1_touch_label_is_not_hidden_behind_the_optional_tp2_toggle(self):
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                start = source.index("if barstate.islast and tp1Ok and voirPlan and planDisplayUi")
+                end = source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
+                block = source[start:end]
+                self.assertLess(block.index("if not na(eTP1)"), block.index("if voirTP2"))
+                self.assertIn('label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M) + " • SL INCHANGÉ")', block)
+                self.assertIn("ne déplace pas le stop automatiquement", block)
+
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
