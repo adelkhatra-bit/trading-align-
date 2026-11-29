@@ -3380,6 +3380,11 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "surveiller le plan M15, sans choisir M1/M5 au hasard.": "monitor the M15 plan; do not guess M1/M5.",
     "Lectures Pine clôturées :": "Closed Pine readings:",
     "Motif Pine :": "Pine reason:",
+    "🎯 UT d'entrée :": "🎯 Entry timeframe:",
+    "non définie par Pine — aucune entrée autorisée.": "not defined by Pine — no entry authorized.",
+    "attendre la clôture": "wait for the candle close",
+    "⏱ Prochaine clôture M15 (bilan) :": "⏱ Next M15 close (commentary):",
+    " (validation entrée) :": " (entry validation):",
     "Configuration LONG détectée sur le plan M15.": "LONG setup detected on the M15 plan.",
     "Configuration SHORT détectée sur le plan M15.": "SHORT setup detected on the M15 plan.",
     "Pas de plan confirmé.": "No plan confirmed.",
@@ -7395,6 +7400,32 @@ def biais_commentateur_confirme(r):
     return (direction if direction in (-1, 1) else 0), "local"
 
 
+def unite_entree_pine(r):
+    """Retourne l'UT d'entrée uniquement si le snapshot M15 ROBOT V12 confirme la paire stratégie/UT."""
+    if not isinstance(r, dict) or r.get("require_tv_bridge") is not True:
+        return None
+    bridge = r.get("tv_indicator_mtf") if isinstance(r.get("tv_indicator_mtf"), dict) else {}
+    snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+    snap = snapshots.get("M15") if isinstance(snapshots.get("M15"), dict) else {}
+    robot = snap.get("robotV12") if isinstance(snap.get("robotV12"), dict) else {}
+    strategy = str(robot.get("strategy") or "").upper()
+    entry_tf = str(robot.get("entryTimeframe") or "").upper()
+    expected = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy)
+    if snap.get("fresh") is not True or snap.get("robotFresh") is not True:
+        return None
+    if not expected or entry_tf != expected:
+        return None
+    return strategy, entry_tf
+
+
+def ligne_ut_entree_pine(r):
+    contexte = unite_entree_pine(r)
+    if contexte:
+        strategy, tf = contexte
+        return f"🎯 UT d'entrée : {tf} ({strategy}) • attendre la clôture {tf}"
+    return "🎯 UT d'entrée : non définie par Pine — aucune entrée autorisée."
+
+
 def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     """Bilan de clôture 15 min : un titre clair, une info par ligne, chaque ligne tient sur un téléphone
     sans retour à la ligne (règle d'Adel : jamais plus large que « 🎙 COACH COMMENTATEUR »)."""
@@ -7465,6 +7496,8 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
         role_ut = "🎯 Rôles : H1 contexte • M15 direction • M5 structure • M1 déclencheur"
     else:
         role_ut = "🎯 Rôles : H4 tendance • H1 confirmation • M15 setup • M5 timing • M1 exécution"
+    if r.get("require_tv_bridge") is True:
+        role_ut = ligne_ut_entree_pine(r)
     l = ["🎙 COACH COMMENTATEUR", "👁 EN DIRECT", SEPARATEUR,
          "📊 BILAN 15 MIN", f"{ICONE.get(m, '')} {m} (prix actuel) : {px(p)}"]
     if public or not tr:
@@ -7501,7 +7534,14 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     try:
         fin = prochaine_cloture_bougie(r, "15m", time.time())
         hh = datetime.datetime.fromtimestamp(fin, PARIS)
-        l += [SEPARATEUR, f"⏱ Prochaine : {hh.strftime('%H:%M')}" + (" (+1h)" if hh.minute == 0 else "")]
+        l += [SEPARATEUR, f"⏱ Prochaine clôture M15 (bilan) : {hh.strftime('%H:%M')}"]
+        contexte_entree = unite_entree_pine(r)
+        if contexte_entree:
+            _, tf_entree = contexte_entree
+            minutes = {"M1": "1m", "M5": "5m", "H1": "1h"}[tf_entree]
+            fin_entree = prochaine_cloture_bougie(r, minutes, time.time())
+            hh_entree = datetime.datetime.fromtimestamp(fin_entree, PARIS)
+            l.append(f"⏱ Prochaine clôture {tf_entree} (validation entrée) : {hh_entree.strftime('%H:%M')}")
     except Exception:
         pass
     if positions and not public:
@@ -7570,6 +7610,8 @@ def flash_commentateur(m, r, cle):
                 else "➖ Pas de biais local confirmé",
                 "⏳ J'attends la clôture 15 min",
             ]
+        if r.get("require_tv_bridge") is True:
+            ligne_pos.append(ligne_ut_entree_pine(r))
     # Comparer les UT à la position ouverte, sinon au biais réellement confirmé.
     sens_reference = tr.get("d") if tr and tr.get("d") in (-1, 1) else d_
     # Le commentateur ne doit jamais compter les UT en formation : il ne lit que le contrat des 11 dernières clôtures.
