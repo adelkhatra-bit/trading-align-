@@ -631,7 +631,7 @@ if barstate.islast
         // Le prix d'entrée planifié est affiché séparément du déclencheur réellement validé.
         eTP1 := label.new(x2, tp1, "TP1 " + px(tp1), style=label.style_label_right, color=color.new(color.aqua, 20), textcolor=color.black, size=size.small, tooltip="Objectif 1 : " + tTP1 + "\nGain/risque ≈ " + str.tostring(rr, "#.#"))
         eTP2 := label.new(x2, tp2, "TP2 " + px(tp2), style=label.style_label_right, color=color.new(color.aqua, 35), textcolor=color.black, size=size.small, tooltip="Objectif 2 : " + tTP2 + "\nObjectif final du plan ALIGN")
-        if voirFibo and fR > 0
+        if planConfirmedUi and voirFibo and fR > 0
             // Zone verte transparente = on peut rentrer de tel prix à tel prix
             bZone := box.new(x1, zHaut, bar_index + 20, zBas, border_color= color.new(color.lime, 60), bgcolor= color.new(color.lime, 85), extend=extend.right)
             // Zone rouge très légère = entre la limite d'entrée et le stop (ne plus rentrer ici)
