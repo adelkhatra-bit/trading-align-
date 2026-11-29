@@ -180,6 +180,33 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertNotIn("attendre la clôture M15", flash)
 
 
+    def test_flash_wick_alert_is_explicitly_not_an_entry_and_names_m5_validation(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [
+                {"o": 100.0, "c": 100.0},
+                {"o": 100.0, "c": 100.05},
+                {"o": 100.05, "c": 100.1},
+                {"o": 100.1, "c": 100.1},
+            ],
+            "b15": [{"o": 100.0, "h": 101.0, "l": 95.0, "c": 100.1}],
+            "atr": 1.0,
+            "dirs_cloturees": [-1] * 11,
+        }
+        flash = ab.flash_commentateur("BTC", market, {})
+        self.assertIn("GROSSE MÈCHE BASSE", flash)
+        self.assertIn("Rejet non confirmé : support non vérifié", flash)
+        self.assertIn("aucun signal LONG avant confirmation du support", flash)
+        self.assertIn("UT d'entrée : M5 (DAY)", flash)
+        self.assertIn("clôture M5", flash)
+        english = ab.traduire(flash)
+        self.assertIn("no LONG signal before support confirmation", english)
+        self.assertIn("Entry timeframe: M5 (DAY)", english)
+
     def test_flash_commentary_keeps_unconfirmed_pine_bias_separate_from_bearish_move(self):
         market = {
             "m1": [
