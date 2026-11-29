@@ -38,7 +38,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
-        self.assertIn("planConfirmedUi = dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
+        self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
         self.assertIn("if voirPlan and planConfirmedUi", self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planConfirmedUi", self.source)
