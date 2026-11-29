@@ -345,7 +345,8 @@ class ClosedMtfSafety(unittest.TestCase):
             "strategy": "DAY", "triggered": False, "price_in_zone": False,
         }):
             context = ab.contexte_technique_live({"GOLD": r})["marches"]["GOLD"]
-        self.assertEqual(context["biais_plan"], "baissier")
+        self.assertEqual(context["biais_plan"], "neutre")
+        self.assertFalse(context["plan_direction_active"])
         self.assertEqual(context["confirmation_m5_m15_h1_h4"], "quatre clôtures alignées à la baisse")
         self.assertEqual(context["lecture_mtf_cloturee"], {"M5": -1, "M15": -1, "H1": -1, "H4": -1})
         self.assertEqual(context["unites_haussieres_sur_11"], 0)
@@ -408,12 +409,14 @@ class ClosedMtfSafety(unittest.TestCase):
         }):
             context = ab.contexte_technique_live({"BTC": base})["marches"]["BTC"]
         self.assertEqual(context["biais_contextuel"], "baissier")
-        self.assertEqual(context["biais_plan"], "baissier")
+        self.assertEqual(context["biais_plan"], "neutre")
+        self.assertFalse(context["plan_direction_active"])
         self.assertTrue(context["conflit_biais_court_terme"])
         fallback = ab.commentaires_live_de_secours({"marches": {"BTC": context}})
         self.assertIn("biais de fond reste baissier", fallback)
         self.assertIn("M5/M15 clôturent à la hausse", fallback)
-        self.assertIn("aucun short avant confirmation", fallback)
+        self.assertIn("aucune direction de trade n'est confirmée", fallback)
+        self.assertIn("pas de short anticipé avant confirmation", fallback)
 
 
     def test_live_coach_does_not_use_forming_m5_or_m15_bars_for_counter_move(self):

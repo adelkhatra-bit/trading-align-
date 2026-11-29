@@ -97,7 +97,10 @@ class PineCanonicalEntryContract(unittest.TestCase):
         agent = self.bot[start:end]
         self.assertIn('if not plan_tv.get("price_in_zone"):', agent)
         self.assertIn("Aucune entrée au marché ; attendre le retour dans la zone.", agent)
-        self.assertLess(agent.index('if not plan_tv.get("price_in_zone")'), agent.index('cle["pine_entry_bar_done"]'))
+        zone_gate = agent.index('if not plan_tv.get("price_in_zone"):')
+        self.assertLess(zone_gate, agent.index('entry = float(plan_tv["entry"])'))
+        self.assertLess(zone_gate, agent.index('cle["ordre"] = o'))
+        self.assertLess(zone_gate, agent.index('cle["pine_entry_bar_done"]'))
 
     def test_trade_strategy_and_execution_timeframe_follow_pine_with_local_filter_kept(self):
         self.assertIn('tr["strat_filtre"] = tr.get("strat")', self.bot)
