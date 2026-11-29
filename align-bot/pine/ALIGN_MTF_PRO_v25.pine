@@ -793,7 +793,7 @@ if voirExpl and comp >= minSqz and nz(comp[1]) < minSqz
     label.new(bar_index, high + atrC * 0.8, "⚡", style=label.style_none, textcolor=color.yellow, size=size.tiny, tooltip="COMPRESSION QUI SE LIBÈRE — la volatilité sort d'une phase comprimée. L'éclair ne donne pas la direction : attendre une clôture et vérifier l'alignement MTF avant toute décision.")
 // Les deux objectifs restent visibles dès qu'un plan existe. Après TP1, l'option accentue TP2 sans recréer de lignes superposées.
 // TP1 touché : le statut est conservé même après retour du prix ; l'option ne commande que l'accentuation TP2.
-if barstate.islast and tp1Ok and voirPlan and planDisplayUi
+if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi
     if not na(eTP1)
         label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M) + " • SL INCHANGÉ")
         label.set_tooltip(eTP1, "TP1 atteint. ALIGN ne suit aucune position broker et ne déplace pas le stop automatiquement. Le niveau STOP affiché reste inchangé.")
