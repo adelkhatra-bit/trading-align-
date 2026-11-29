@@ -474,16 +474,16 @@ def statut_attente_pine(tv_plan, bridge=None):
 
     if signal == "WAIT" and long_score > short_score and long_score > 0:
         title = "⏳ ATTENTE — biais candidat LONG"
-        reason = f"Score candidat LONG : {long_score:.0f}/100."
+        reason = f"Score candidat LONG : {long_score:.0f}/100. Pas de plan confirmé."
     elif signal == "WAIT" and short_score > long_score and short_score > 0:
         title = "⏳ ATTENTE — biais candidat SHORT"
-        reason = f"Score candidat SHORT : {short_score:.0f}/100."
+        reason = f"Score candidat SHORT : {short_score:.0f}/100. Pas de plan confirmé."
     elif signal == "WAIT":
         title = "⏳ ATTENTE — aucun biais LONG/SHORT confirmé par Pine v25"
         reason = "Pine v25 n'a confirmé aucune configuration M15."
     elif signal in {"LONG", "SHORT"}:
         title = f"⏳ DONNÉES PINE INCOMPLÈTES — signal {signal}"
-        reason = f"Signal {signal} reçu mais niveaux/zone M15 incomplets."
+        reason = f"Signal {signal} reçu mais niveaux/zone M15 incomplets. Entrée bloquée."
     else:
         reason = str(plan.get("reason") or bridge.get("reason") or "snapshot TradingView canonique M15 absent ou périmé")
         title = "⏳ ATTENTE — données Pine v25 absentes ou périmées"
@@ -3380,8 +3380,9 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "surveiller le plan M15, sans choisir M1/M5 au hasard.": "monitor the M15 plan; do not guess M1/M5.",
     "Lectures Pine clôturées :": "Closed Pine readings:",
     "Motif Pine :": "Pine reason:",
-    "Configuration ": "Setup ",
-    " détectée sur le plan M15.": " detected on the M15 plan.",
+    "Configuration LONG détectée sur le plan M15.": "LONG setup detected on the M15 plan.",
+    "Configuration SHORT détectée sur le plan M15.": "SHORT setup detected on the M15 plan.",
+    "Pas de plan confirmé.": "No plan confirmed.",
     "Aucune entrée autorisée pour le moment.": "No entry is authorized yet.",
     "Pas de plan complet confirmé : aucun Entry/SL/TP à suivre et aucune entrée autorisée.": "No complete confirmed plan: there is no Entry/SL/TP to follow and no entry is authorized.",
     "Clôture MTF Pine : CONFIRMÉE": "Pine MTF close: CONFIRMED",
