@@ -457,7 +457,7 @@ def statut_attente_pine(tv_plan, bridge=None):
                 action = "Attendre la confirmation MTF et le déclencheur clôturé."
             return (
                 "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-                " ".join([f"Configuration {sens} M15 détectée."] + contexte + [action, "Aucune entrée autorisée pour le moment."]),
+                " ".join([f"Configuration {sens} M15 détectée."] + contexte + [action, "Aucune entrée autorisée."]),
             )
         return (
             "⏳ CONFIRMATION MTF PINE EN ATTENTE",
