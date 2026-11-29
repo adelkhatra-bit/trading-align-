@@ -19,7 +19,7 @@ CRITIQUES = {
     "align-bot.yml": "ALIGN MTF BOT (signaux BTC + Gold Telegram)",
     "align-bot-validation.yml": "ALIGN MTF validation",
     "align-workflow-watchdog.yml": "ALIGN Workflow Watchdog",
-    "align-auto-repair.yml": "ALIGN Coordinateur de réparation automatique",
+    "align-auto-repair.yml": "ALIGN Enrichissement manuel des incidents",
 }
 
 
@@ -34,7 +34,7 @@ class GardeFousWorkflows(unittest.TestCase):
 
     def test_declencheurs_critiques_conserves(self):
         attendus = {
-            "align-auto-repair.yml": [r"(?m)^  workflow_run:", r"types:\s*\[completed\]"],
+            "align-auto-repair.yml": [r"(?m)^  workflow_dispatch:", r"(?m)^    inputs:", r"(?m)^      run_id:"],
             "align-workflow-watchdog.yml": [r"(?m)^  workflow_run:", r"(?m)^  workflow_dispatch:"],
             "align-bot.yml": [r"(?m)^  workflow_dispatch:", r"(?m)^  schedule:"],
             "align-bot-validation.yml": [r"(?m)^  pull_request:", r"(?m)^  push:"],
