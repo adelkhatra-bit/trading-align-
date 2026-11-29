@@ -3391,6 +3391,9 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "surveiller le plan M15, sans inventer d'unité d'exécution.": "monitor the M15 plan; do not invent an execution timeframe.",
     "Lectures Pine clôturées :": "Closed Pine readings:",
     "Verdict Pine :": "Pine verdict:",
+    "ℹ️ Observation uniquement : aucun signal d'entrée avant clôture et confirmation MTF.": "ℹ️ Observation only: no entry signal before candle close and MTF confirmation.",
+    "ℹ️ Observation uniquement : aucun signal SHORT avant confirmation de la résistance et clôture MTF.": "ℹ️ Observation only: no SHORT signal before resistance confirmation and MTF close.",
+    "ℹ️ Observation uniquement : aucun signal LONG avant confirmation du support et clôture MTF.": "ℹ️ Observation only: no LONG signal before support confirmation and MTF close.",
     "🎯 UT d'entrée :": "🎯 Entry timeframe:",
     "non définie par Pine — aucune entrée autorisée.": "not defined by Pine — no entry authorized.",
     "attendre la clôture": "wait for the candle close",
@@ -7687,6 +7690,7 @@ def flash_commentateur(m, r, cle):
                     "🎙 GRANDES MÈCHES DES DEUX CÔTÉS — INDÉCISION",
                     f"{ICONE.get(m, '')} {m} : {px(p)}",
                     "👀 M15 en formation : mèches haute et basse • aucun rejet directionnel retenu",
+                    "ℹ️ Observation uniquement : aucun signal d'entrée avant clôture et confirmation MTF.",
                     ligne_mtf,
                     "⏳ M15 non clôturée : attendre la clôture avant toute conclusion"
                 ] + ligne_pos)
@@ -7696,6 +7700,7 @@ def flash_commentateur(m, r, cle):
                     f"{ICONE.get(m, '')} {m} : {px(p)}",
                     f"👀 M15 en formation : mèche haute à {px(x['h'])}",
                     "ℹ️ Rejet non confirmé : résistance non vérifiée",
+                    "ℹ️ Observation uniquement : aucun signal SHORT avant confirmation de la résistance et clôture MTF.",
                     ligne_mtf,
                     "⏳ M15 non clôturée : attendre la clôture avant toute conclusion"
                 ] + ligne_pos)
@@ -7705,6 +7710,7 @@ def flash_commentateur(m, r, cle):
                     f"{ICONE.get(m, '')} {m} : {px(p)}",
                     f"👀 M15 en formation : mèche basse à {px(x['l'])}",
                     "ℹ️ Rejet non confirmé : support non vérifié",
+                    "ℹ️ Observation uniquement : aucun signal LONG avant confirmation du support et clôture MTF.",
                     ligne_mtf,
                     "⏳ M15 non clôturée : attendre la clôture avant toute conclusion"
                 ] + ligne_pos)
