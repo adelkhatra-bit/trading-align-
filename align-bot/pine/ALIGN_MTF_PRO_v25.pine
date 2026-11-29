@@ -768,7 +768,7 @@ if voirEss and divBx
 if voirExpl and comp >= minSqz and nz(comp[1]) < minSqz
     label.new(bar_index, high + atrC * 0.8, "⚡", style=label.style_none, textcolor=color.yellow, size=size.tiny, tooltip="COMPRESSION QUI SE LIBÈRE — la volatilité sort d'une phase comprimée. L'éclair ne donne pas la direction : attendre une clôture et vérifier l'alignement MTF avant toute décision.")
 // TP1 touché : l'état reste lié aux niveaux du plan actif, pas seulement à sa direction.
-var bool tp1Ok = false
+varip bool tp1Ok = false
 var float tp1M = na
 var float tp2M = na
 // Un plan change si la direction, TP1 ou TP2 change : le suivi repart sur les niveaux actifs.
@@ -780,17 +780,9 @@ if planTpChange
     tp1Ok := false
     tp1M := tp1
     tp2M := tp2
-bool tp1TouchedOnM1 = false
-if timeframe.in_seconds() > 60
-    m1HighsForTp = request.security_lower_tf(syminfo.tickerid, "1", high)
-    m1LowsForTp = request.security_lower_tf(syminfo.tickerid, "1", low)
-    if array.size(m1HighsForTp) > 0
-        for m1Index = 0 to array.size(m1HighsForTp) - 1
-            m1BarHigh = array.get(m1HighsForTp, m1Index)
-            m1BarLow = array.get(m1LowsForTp, m1Index)
-            tp1TouchedOnM1 := tp1TouchedOnM1 or (dirPlan == 1 ? m1BarHigh >= tp1M : dirPlan == -1 ? m1BarLow <= tp1M : false)
-else
-    tp1TouchedOnM1 := dirPlan == 1 ? high >= tp1M : dirPlan == -1 ? low <= tp1M : false
+m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
+m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
+tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
 if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
     tp1Ok := true
 // Les deux objectifs restent visibles dès qu'un plan existe. Après TP1, l'option accentue TP2 sans recréer de lignes superposées.
@@ -801,7 +793,7 @@ if barstate.islast and voirTP2 and tp1Ok and voirPlan and planConfirmedUi
         line.set_color(lTP2, color.aqua)
         line.set_width(lTP2, 3)
     if not na(eTP1)
-        label.set_text(eTP1, "✅ TP1 ATTEINT " + px(tp1M) + " • SL INCHANGÉ")
+        label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M) + " • SL INCHANGÉ")
         label.set_tooltip(eTP1, "TP1 atteint. ALIGN ne suit aucune position broker et ne déplace pas le stop automatiquement. Le niveau STOP affiché reste inchangé.")
         label.set_color(eTP1, color.new(color.lime, 10))
     if not na(eTP2)
