@@ -454,7 +454,7 @@ def statut_attente_pine(tv_plan, bridge=None):
             elif plan.get("triggered"):
                 action = "Déclencheur clôturé et prix dans la zone : le garde-fou ROBOT V12 doit encore autoriser l'entrée."
             else:
-                action = f"Attendre une clôture {entry_tf or 'de validation'} conforme au sens {sens} et le maintien du prix dans la zone. Aucune entrée avant validation."
+                action = "Attendre la confirmation MTF et le déclencheur clôturé."
             return (
                 "⏳ CONFIRMATION MTF PINE EN ATTENTE",
                 " ".join([f"Configuration {sens} M15 détectée."] + contexte + [action, "Aucune entrée autorisée pour le moment."]),
@@ -3377,6 +3377,15 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "Unité du plan :": "Plan timeframe:",
     "Unité de validation :": "Validation timeframe:",
     "Unité de validation attendue :": "Expected validation timeframe:",
+    "Score candidat LONG :": "Candidate LONG score:",
+    "Score candidat SHORT :": "Candidate SHORT score:",
+    "Aucune entrée autorisée : pas de plan complet confirmé ; aucun Entry/SL/TP à suivre.": "No entry authorized: no complete confirmed plan; there are no Entry/SL/TP levels to follow.",
+    "À SURVEILLER : confirmation manquante": "WATCH: confirmation missing",
+    "AUCUNE ENTRÉE": "NO ENTRY",
+    "AUCUNE ENTRÉE : risque ou gain/risque insuffisant": "NO ENTRY: risk or risk/reward insufficient",
+    "AUCUNE ENTRÉE : configuration insuffisante": "NO ENTRY: insufficient setup",
+    "INTÉRESSANT : attendre les conditions finales": "INTERESTING: wait for final conditions",
+    "PLAN VALIDÉ : attendre le déclencheur": "PLAN VALIDATED: wait for the trigger",
     "attendre la clôture": "wait for the candle close",
     "Aucune unité de déclenchement définie par Pine :": "No trigger timeframe defined by Pine:",
     "surveiller le plan M15, sans inventer d'unité d'exécution.": "monitor the M15 plan; do not invent an execution timeframe.",
