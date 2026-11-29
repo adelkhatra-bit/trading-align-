@@ -27,7 +27,7 @@ jobs:
       - name: Checkout ALIGN main
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Prepare Python
