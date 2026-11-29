@@ -52,6 +52,8 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
         self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", source)
         self.assertIn("decisionPlanUi = planTargetReachedUi ?", source)
+        self.assertIn('planTargetReachedUi ? "ENTRÉE HISTORIQUE — TP1 ATTEINT "', source)
+        self.assertIn('tooltip=(planTargetReachedUi ? "⛔ TP1 ATTEINT — ce prix est historique, ne pas entrer.', source)
 
 
     def test_btc_and_general_indicators_share_identical_canonical_mtf_sampling(self):
