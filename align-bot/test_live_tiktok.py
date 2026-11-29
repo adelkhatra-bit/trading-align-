@@ -1210,7 +1210,7 @@ class LivePlanBiasUsesPineV25(unittest.TestCase):
         })
         self.assertEqual(context["biais_contextuel"], "haussier")
         self.assertEqual(context["biais_plan"], "neutre")
-        self.assertEqual(context["phase_plan"], "attente_declencheur")
+        self.assertEqual(context["phase_plan"], "attente_retour_zone")
         self.assertTrue(context["plan_confirme"])
         self.assertFalse(context["plan_direction_active"])
         self.assertEqual(context["strategie"], "DAY")
