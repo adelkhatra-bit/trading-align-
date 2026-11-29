@@ -17,7 +17,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 self.assertIn(
-                    'planPriceM1 = request.security(syminfo.tickerid, "1", close, lookahead=barmerge.lookahead_off)',
+                    '[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, ent, sl, tp1, tp2, strat)]',
                     source,
                 )
                 self.assertIn("planTargetReachedUi", source)
