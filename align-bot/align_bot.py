@@ -423,23 +423,25 @@ def statut_attente_pine(tv_plan, bridge=None):
         elif expected_tf:
             lignes.append(f"Unité de validation attendue : {expected_tf} ({strategy}), mais le bridge ne la confirme. Aucune entrée.")
         else:
-            lignes.append("Aucune unité de déclenchement définie par Pine : surveiller le plan M15, sans choisir M1/M5 au hasard.")
+            lignes.append("Aucune unité de déclenchement définie par Pine : surveiller le plan M15, sans inventer d'unité d'exécution.")
 
-        labels = {"BULLISH": "HAUSSIER", "BEARISH": "BAISSIER", "NEUTRAL": "NEUTRE",
+        labels = {-1: "BAISSIER", 0: "NEUTRE", 1: "HAUSSIER",
+                  "BULLISH": "HAUSSIER", "BEARISH": "BAISSIER", "NEUTRAL": "NEUTRE",
                   "LONG": "HAUSSIER", "SHORT": "BAISSIER"}
         lectures = []
         for tf in ("M1", "M3", "M5", "M15", "H1", "H4"):
             snap = snapshots.get(tf)
             if not isinstance(snap, dict) or snap.get("fresh") is not True:
                 continue
-            direction = labels.get(str(snap.get("direction") or "").upper())
+            raw_direction = snap.get("direction")
+            direction = labels.get(raw_direction) if isinstance(raw_direction, (int, float)) and not isinstance(raw_direction, bool) else labels.get(str(raw_direction or "").upper())
             if direction:
                 lectures.append(f"{tf} {direction}")
         if len(lectures) >= 2:
             lignes.append("Lectures Pine clôturées : " + " • ".join(lectures) + ".")
         pine_reason = str(robot.get("verdict") or plan.get("verdict") or "").strip()
         if pine_reason and pine_reason.upper() not in {"WAIT", "LONG", "SHORT"}:
-            lignes.append("Motif Pine : " + pine_reason[:180])
+            lignes.append("Verdict Pine : " + pine_reason[:180])
         return lignes
 
     contexte = lignes_contexte()
@@ -455,7 +457,7 @@ def statut_attente_pine(tv_plan, bridge=None):
                 action = f"Attendre une clôture {entry_tf or 'de validation'} conforme au sens {sens} et le maintien du prix dans la zone. Aucune entrée avant validation."
             return (
                 "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-                " ".join([f"Configuration {sens} détectée sur le plan M15."] + contexte + [action, "Aucune entrée autorisée pour le moment."]),
+                " ".join([f"Configuration {sens} M15 détectée."] + contexte + [action, "Aucune entrée autorisée pour le moment."]),
             )
         return (
             "⏳ CONFIRMATION MTF PINE EN ATTENTE",
@@ -492,7 +494,7 @@ def statut_attente_pine(tv_plan, bridge=None):
     return (
         title,
         " ".join([reason] + contexte + [
-            "Pas de plan complet confirmé : aucun Entry/SL/TP à suivre et aucune entrée autorisée."
+            "Aucune entrée autorisée : pas de plan complet confirmé ; aucun Entry/SL/TP à suivre."
         ]),
     )
 
@@ -3377,13 +3379,13 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "Unité de validation attendue :": "Expected validation timeframe:",
     "attendre la clôture": "wait for the candle close",
     "Aucune unité de déclenchement définie par Pine :": "No trigger timeframe defined by Pine:",
-    "surveiller le plan M15, sans choisir M1/M5 au hasard.": "monitor the M15 plan; do not guess M1/M5.",
+    "surveiller le plan M15, sans inventer d'unité d'exécution.": "monitor the M15 plan; do not invent an execution timeframe.",
     "Lectures Pine clôturées :": "Closed Pine readings:",
-    "Motif Pine :": "Pine reason:",
+    "Verdict Pine :": "Pine verdict:",
     "🎯 UT d'entrée :": "🎯 Entry timeframe:",
     "non définie par Pine — aucune entrée autorisée.": "not defined by Pine — no entry authorized.",
     "attendre la clôture": "wait for the candle close",
-    "⏱ Prochaine clôture M15 (bilan) :": "⏱ Next M15 close (commentary):",
+    "⏱ Prochaine clôture M15 (bilan) :": "⏱ Next: M15 commentary close:",
     " (validation entrée) :": " (entry validation):",
     "Configuration LONG détectée sur le plan M15.": "LONG setup detected on the M15 plan.",
     "Configuration SHORT détectée sur le plan M15.": "SHORT setup detected on the M15 plan.",
@@ -7496,8 +7498,18 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
         role_ut = "🎯 Rôles : H1 contexte • M15 direction • M5 structure • M1 déclencheur"
     else:
         role_ut = "🎯 Rôles : H4 tendance • H1 confirmation • M15 setup • M5 timing • M1 exécution"
+    ligne_entree_ut = ligne_ut_entree_pine(r) if r.get("require_tv_bridge") is True else None
     if r.get("require_tv_bridge") is True:
-        role_ut = ligne_ut_entree_pine(r)
+        pine_context = unite_entree_pine(r)
+        if pine_context:
+            pine_strategy, _ = pine_context
+            role_ut = {
+                "SWING": "🎯 Rôles : W1/D1 contexte • H4 retracement • H1 confirmation",
+                "DAY": "🎯 Rôles : H4 contexte • H1 direction • M15 repli • M5 déclencheur",
+                "SCALPING": "🎯 Rôles : H1 contexte • M15 direction • M5 structure • M1 déclencheur",
+            }[pine_strategy]
+        else:
+            role_ut = "🎯 Rôles : plan M15 canonique • stratégie Pine non définie"
     l = ["🎙 COACH COMMENTATEUR", "👁 EN DIRECT", SEPARATEUR,
          "📊 BILAN 15 MIN", f"{ICONE.get(m, '')} {m} (prix actuel) : {px(p)}"]
     if public or not tr:
@@ -7505,6 +7517,7 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     l += [SEPARATEUR, sens_b, f"📏 Corps M15 : {'+' if c_ >= o_ else '-'}{px(corps)}", lecture,
           biais_ligne,
           unites, bilan_ut, w1_txt, role_ut,
+          *([ligne_entree_ut] if ligne_entree_ut else []),
           "ℹ️ ▲ LONG = hausse • ▼ SHORT = baisse • ➡️ neutre",
           "ℹ️ UT alignées = contexte, jamais une entrée seule."]
     if sum((r.get("sqzs") or [0] * 11)[4:10]) >= 3:
