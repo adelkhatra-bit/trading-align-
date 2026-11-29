@@ -15391,9 +15391,15 @@ def contexte_technique_live(derniers):
             "M15": direction_derniere_bougie(r.get("b15_long") or r.get("b15") or []),
         }
         contexte["mouvement_court_terme"] = mouvement_court
+        # Le conflit court terme décrit le désaccord avec le plan Pine confirmé,
+        # même si le plan reste non exécutable faute de déclencheur ou de retest.
+        direction_plan_confirme = int((plan_pine or {}).get("direction") or 0) if plan_confirme else 0
         contexte["conflit_biais_court_terme"] = bool(
-            sens in (-1, 1) and any(v in ("haussière", "baissière") and (1 if v == "haussière" else -1) != sens
-                                    for v in mouvement_court.values())
+            direction_plan_confirme in (-1, 1) and any(
+                v in ("haussière", "baissière")
+                and (1 if v == "haussière" else -1) != direction_plan_confirme
+                for v in mouvement_court.values()
+            )
         )
         if marche == "GOLD":
             contexte["fibonacci"] = progression_fibonacci_live(r, marche)
