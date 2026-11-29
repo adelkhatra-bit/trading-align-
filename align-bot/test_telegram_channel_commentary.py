@@ -492,11 +492,11 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
         title, reason = ab.statut_attente_pine({"available": True, "confirmed": False, "direction": 1})
         self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", title)
-        self.assertIn("Configuration LONG détectée sur le plan M15", reason)
+        self.assertIn("Configuration LONG M15 détectée.", reason)
         self.assertIn("Unité du plan : M15", reason)
         self.assertIn("Aucune entrée autorisée", reason)
         english = ab.traduire(title + "\\n" + reason)
-        self.assertIn("LONG setup detected on the M15 plan", english)
+        self.assertIn("LONG M15 setup detected", english)
         self.assertIn("Plan timeframe: M15", english)
         self.assertIn("No entry is authorized yet", english)
 
