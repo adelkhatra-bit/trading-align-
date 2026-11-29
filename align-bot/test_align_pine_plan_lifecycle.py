@@ -44,6 +44,14 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertLess(source.index("if not tp1Ok and dirPlan"), source.index("planTargetReachedUi = "))
                 self.assertNotIn("request.security_lower_tf", source)
 
+    def test_reached_tp1_keeps_the_plan_levels_and_allows_optional_tp2_visuals(self):
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                plan_block = source.split("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)", 1)[1].split("// ═════════ BARRE", 1)[0]
+                self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", plan_block)
+                tp2_gate = next(line for line in source.splitlines() if line.startswith("if barstate.islast and voirTP2 and tp1Ok and voirPlan"))
+                self.assertIn("planTargetReachedUi", tp2_gate)
+
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
