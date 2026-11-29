@@ -505,7 +505,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         bridge = {"snapshots": {
             "M15": {"fresh": True, "robotFresh": True, "robotV12": {
                 "signal": "WAIT", "strategy": "DAY", "entryTimeframe": "M5",
-                "verdict": "Retracement M15 en cours, M5 non confirmé",
+                "verdict": "À SURVEILLER : confirmation manquante",
                 "long_score": 0, "short_score": 74,
             }},
             "M1": {"fresh": True, "direction": 0},
@@ -524,13 +524,13 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("M5 HAUSSIER", reason)
         self.assertIn("H1 BAISSIER", reason)
         self.assertIn("H4 BAISSIER", reason)
-        self.assertIn("Verdict Pine : Retracement M15 en cours, M5 non confirmé", reason)
+        self.assertIn("Verdict Pine : À SURVEILLER : confirmation manquante", reason)
         self.assertIn("aucun Entry/SL/TP", reason)
         self.assertNotIn("M2", reason)
         english = ab.traduire(title + "\\n" + reason)
         self.assertIn("Validation timeframe: M5", english)
         self.assertIn("Closed Pine readings:", english)
-        self.assertIn("Pine reason:", english)
+        self.assertIn("Pine verdict: WATCH: confirmation missing", english)
 
 
     def test_pine_wait_status_requires_retest_when_price_is_outside_the_zone(self):
