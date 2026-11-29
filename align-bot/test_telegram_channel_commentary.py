@@ -158,6 +158,28 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertNotIn("UT d'entrée : M5", text)
 
 
+    def test_flash_commentary_names_the_entry_timeframe_instead_of_only_m15(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [
+                {"o": 100.0, "c": 100.0},
+                {"o": 100.0, "c": 99.0},
+                {"o": 99.0, "c": 98.0},
+                {"o": 98.0, "c": 97.0},
+            ],
+            "atr": 1.0,
+            "dirs_cloturees": [0] * 11,
+        }
+        flash = ab.flash_commentateur("BTC", market, {})
+        self.assertIn("clôture M5 (DAY)", flash)
+        self.assertIn("UT d'entrée : M5 (DAY)", flash)
+        self.assertNotIn("attendre la clôture M15", flash)
+
+
     def test_flash_commentary_keeps_unconfirmed_pine_bias_separate_from_bearish_move(self):
         market = {
             "m1": [
