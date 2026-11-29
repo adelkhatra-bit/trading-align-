@@ -45,7 +45,9 @@ class AlignBtcPineContract(unittest.TestCase):
         mtf_ui = next(line for line in mtf_source.splitlines() if line.startswith("planClosedMtfOkUi = "))
         btc_ui = next(line.strip() for line in source.splitlines() if line.strip().startswith("planClosedMtfOkUi = "))
         self.assertEqual(btc_ui, mtf_ui)
-        self.assertLess(source.index("planConfirmedUi ="), source.index("if voirPlan and planConfirmedUi"))
+        self.assertLess(source.index("planConfirmedUi ="), source.index("planDisplayUi ="))
+        self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
+        self.assertIn("if voirPlan and planDisplayUi", source)
         self.assertIn("planConfirmedUi", source)
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
 
@@ -175,7 +177,8 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("math.abs(v - a1) > refAtr * 0.3", levels)
         self.assertIn("math.abs(v - b1) > refAtr * 0.3", levels)
         self.assertNotIn("atrC", levels)
-        self.assertIn("if voirPlan and planConfirmedUi", source)
+        self.assertIn("if voirPlan and planDisplayUi", source)
+        self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
         self.assertIn("longT += i >= 7 ? dv : 0", source)
 
     def test_entry_stop_targets_and_table_keep_explanatory_hover_text(self):
