@@ -117,7 +117,7 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_entry_sl_tp_geometry_is_guarded_before_bridge_publication(self):
         self.assertIn("bridgePlanValid =", self.source)
-        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*dirPlan != 0")
+        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*not m1StopPlanInvalidated and dirPlan != 0")
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? ent : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? sl : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp1 : na)', self.source)
