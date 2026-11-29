@@ -533,6 +533,19 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("Pine reason:", english)
 
 
+    def test_pine_wait_status_requires_retest_when_price_is_outside_the_zone(self):
+        title, reason = ab.statut_attente_pine({
+            "available": True, "confirmed": False, "direction": -1,
+            "strategy": "DAY", "entry_timeframe": "M5",
+            "triggered": False, "price_in_zone": False,
+        })
+        self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", title)
+        self.assertIn("Prix hors zone M15", reason)
+        self.assertIn("retour dans la zone", reason)
+        self.assertIn("clôture M5", reason)
+        self.assertIn("Ne pas poursuivre le prix", reason)
+        self.assertIn("Aucune entrée autorisée", reason)
+
     def test_pine_wait_status_does_not_invent_trigger_timeframe_without_strategy(self):
         title, reason = ab.statut_attente_pine(
             {"available": False, "signal": "WAIT", "short_score": 74},
