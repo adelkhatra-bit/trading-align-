@@ -484,9 +484,28 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 planPriceM1 = request.security(syminfo.tickerid, "1", close, lookahead=barmerge.lookahead_off)
-planTargetReachedUi = dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false
+// Suivi M1 du TP1 calculé avant le statut : une mèche touchée clôt le plan d'entrée.
+varip bool tp1Ok = false
+var float tp1M = na
+var float tp2M = na
+// Un plan change si la direction, TP1 ou TP2 change : le suivi repart sur les niveaux actifs.
+planTpChange = dirPlan != nz(dirPlan[1]) or
+     (not na(tp1) and tp1 != tp1M) or
+     (not na(tp2) and tp2 != tp2M) or
+     (na(tp1) != na(tp1M)) or (na(tp2) != na(tp2M))
+if planTpChange
+    tp1Ok := false
+    tp1M := tp1
+    tp2M := tp2
+m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
+m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
+tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
+if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
+    tp1Ok := true
+planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
 planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
 planConfirmedUi = dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
+planDisplayUi = planConfirmedUi or planTargetReachedUi
 
 // ═════════ SIGNAUX ═════════
 fortHaut = rsiAchat and rsiOB < 3 and bull > bear and bull >= minAlign - 2 and (surcharge or surcharge[1] or alignHaut)
@@ -563,7 +582,7 @@ if barstate.islast
     label.delete(eTP1)
     label.delete(eTP2)
     label.delete(eSL)
-    if voirPlan and planConfirmedUi
+    if voirPlan and planDisplayUi
         x1 = bar_index - 25
         x2 = bar_index + 3
         lE := line.new(x1, ent, x2, ent, color=color.new(color.white, 15), width=2, style=line.style_dotted, extend=extend.right)
@@ -725,38 +744,22 @@ if voirEss and divBx
     label.new(bar_index - 5, plX, "◆", style=label.style_none, textcolor=color.aqua, size=size.tiny, tooltip="ESSOUFFLEMENT BAISSIER / DIVERGENCE HAUSSIÈRE — le prix forme un creux plus bas alors que le RSI forme un creux plus haut. Alerte de perte de force vendeuse ; pas d'entrée LONG sans confirmation MTF et clôture.")
 if voirExpl and comp >= minSqz and nz(comp[1]) < minSqz
     label.new(bar_index, high + atrC * 0.8, "⚡", style=label.style_none, textcolor=color.yellow, size=size.tiny, tooltip="COMPRESSION QUI SE LIBÈRE — la volatilité sort d'une phase comprimée. L'éclair ne donne pas la direction : attendre une clôture et vérifier l'alignement MTF avant toute décision.")
-// TP1 touché : l'état reste lié aux niveaux du plan actif, pas seulement à sa direction.
-varip bool tp1Ok = false
-var float tp1M = na
-var float tp2M = na
-// Un plan change si la direction, TP1 ou TP2 change : le suivi repart sur les niveaux actifs.
-planTpChange = dirPlan != nz(dirPlan[1]) or
-     (not na(tp1) and tp1 != tp1M) or
-     (not na(tp2) and tp2 != tp2M) or
-     (na(tp1) != na(tp1M)) or (na(tp2) != na(tp2M))
-if planTpChange
-    tp1Ok := false
-    tp1M := tp1
-    tp2M := tp2
-m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
-m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
-tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
-if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
-    tp1Ok := true
 // Les deux objectifs restent visibles dès qu'un plan existe. Après TP1, l'option accentue TP2 sans recréer de lignes superposées.
-if barstate.islast and voirTP2 and tp1Ok and voirPlan and dirPlan != 0
-    if not na(lTP1)
-        line.set_color(lTP1, color.lime)
-    if not na(lTP2)
-        line.set_color(lTP2, color.aqua)
-        line.set_width(lTP2, 3)
+// TP1 touché : le statut est conservé même après retour du prix ; l'option ne commande que l'accentuation TP2.
+if barstate.islast and tp1Ok and voirPlan and planDisplayUi
     if not na(eTP1)
         label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M) + " • SL INCHANGÉ")
         label.set_tooltip(eTP1, "TP1 atteint. ALIGN ne suit aucune position broker et ne déplace pas le stop automatiquement. Le niveau STOP affiché reste inchangé.")
         label.set_color(eTP1, color.new(color.lime, 10))
-    if not na(eTP2)
-        label.set_text(eTP2, "🎯 TP2 VISÉ " + px(tp2M))
-        label.set_color(eTP2, color.new(color.aqua, 10))
+    if voirTP2
+        if not na(lTP1)
+            line.set_color(lTP1, color.lime)
+        if not na(lTP2)
+            line.set_color(lTP2, color.aqua)
+            line.set_width(lTP2, 3)
+        if not na(eTP2)
+            label.set_text(eTP2, "🎯 TP2 VISÉ " + px(tp2M))
+            label.set_color(eTP2, color.new(color.aqua, 10))
 
 // ═════════ LIGNES BLANCHES D'EXPLICATION (ajout : passer la souris sur l'étiquette) ═════════
 var line lRet = na
