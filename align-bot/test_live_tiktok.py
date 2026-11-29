@@ -1209,9 +1209,10 @@ class LivePlanBiasUsesPineV25(unittest.TestCase):
             "strategy": "DAY", "triggered": False, "price_in_zone": False
         })
         self.assertEqual(context["biais_contextuel"], "haussier")
-        self.assertEqual(context["biais_plan"], "baissier")
+        self.assertEqual(context["biais_plan"], "neutre")
         self.assertEqual(context["phase_plan"], "attente_declencheur")
         self.assertTrue(context["plan_confirme"])
+        self.assertFalse(context["plan_direction_active"])
         self.assertEqual(context["strategie"], "DAY")
 
     def test_triggered_plan_outside_zone_waits_for_retest(self):
@@ -1220,6 +1221,8 @@ class LivePlanBiasUsesPineV25(unittest.TestCase):
             "strategy": "DAY", "triggered": True, "price_in_zone": False
         })
         self.assertEqual(context["phase_plan"], "attente_retour_zone")
+        self.assertEqual(context["biais_plan"], "neutre")
+        self.assertFalse(context["plan_direction_active"])
 
     def test_triggered_plan_inside_zone_still_waits_for_final_bot_checks(self):
         context = self._context({
@@ -1227,7 +1230,17 @@ class LivePlanBiasUsesPineV25(unittest.TestCase):
             "strategy": "DAY", "triggered": True, "price_in_zone": True
         })
         self.assertEqual(context["phase_plan"], "verification_finale")
+        self.assertEqual(context["biais_plan"], "haussier")
+        self.assertTrue(context["plan_direction_active"])
         self.assertNotIn("entree_autorisee", context)
+
+    def test_confirmed_short_becomes_directional_only_after_trigger_and_zone(self):
+        context = self._context({
+            "available": True, "confirmed": True, "direction": -1,
+            "strategy": "DAY", "triggered": True, "price_in_zone": True
+        })
+        self.assertEqual(context["biais_plan"], "baissier")
+        self.assertTrue(context["plan_direction_active"])
 
 
 class LiveNarrationPrioritizesM5M15Conflict(unittest.TestCase):
