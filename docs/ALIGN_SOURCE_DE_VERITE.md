@@ -155,7 +155,7 @@ Douze fichiers YAML ont été relevés dans `.github/workflows` :
 | Fichier | Nom affiché | Déclencheur vérifié |
 |---|---|---|
 | `ai-check.yml` | ALIGN contrôle IA (manuel) | `workflow_dispatch` |
-| `align-auto-repair.yml` | ALIGN Enrichissement manuel des incidents | `workflow_dispatch` avec `run_id` |
+| `align-repair-enrichment.yml` | ALIGN Enrichissement manuel des incidents | `workflow_dispatch` avec `run_id` |
 | `align-bot-rollover.yml` | ALIGN worker rollover | `workflow_dispatch` |
 | `align-bot-validation.yml` | ALIGN MTF validation | `workflow_call`, push filtré, PR vers main |
 | `align-bot.yml` | ALIGN MTF BOT (signaux BTC + Gold Telegram) | calendrier toutes les 6 h, `workflow_dispatch` |
@@ -174,11 +174,11 @@ Les fichiers `align-watchdog-branch-validation.yml` et `align-watchdog-branch-va
 Avant consolidation, deux superviseurs écoutaient les fins de workflows via `workflow_run` :
 
 - `align-workflow-watchdog.yml` est l'unique propriétaire des événements `workflow_run` : détection des échecs, annulations BOT inattendues, runs périmés et retry limité aux erreurs réseau transitoires de validation.
-- `align-auto-repair.yml` est désormais manuel : il enrichit, à la demande, le rapport watchdog d'un run sélectionné par son ID. Il ne crée plus de run à chaque fin de workflow.
+- `align-repair-enrichment.yml` est désormais manuel : il enrichit, à la demande, le rapport watchdog d'un run sélectionné par son ID. Il ne crée plus de run à chaque fin de workflow.
 
 Cette séparation supprime le double abonnement événementiel sans perdre la détection automatique. Le rapport watchdog est créé automatiquement ; le coordinateur manuel peut ensuite y rattacher les détails de réparation sur le même SHA, sans ouvrir un deuxième ticket.
 
-L'API Actions a renvoyé `total_count=15259` au moment du contrôle. Les 500 exécutions des cinq premières pages ont été échantillonnées ; elles montrent principalement des répétitions de `align-auto-repair.yml`, `align-workflow-watchdog.yml`, `align-bot-validation.yml` et `align-bot.yml`. Les 15 259 exécutions n'ont pas été ouvertes individuellement : ce total historique ne doit pas être présenté comme un audit individuel exhaustif ni comme 15 259 copies du bot.
+L'API Actions a renvoyé `total_count=15259` au moment du contrôle. Les 500 exécutions des cinq premières pages ont été échantillonnées ; elles montrent principalement des répétitions de `align-repair-enrichment.yml`, `align-workflow-watchdog.yml`, `align-bot-validation.yml` et `align-bot.yml`. Les 15 259 exécutions n'ont pas été ouvertes individuellement : ce total historique ne doit pas être présenté comme un audit individuel exhaustif ni comme 15 259 copies du bot.
 
 Contrôle complémentaire du 30/11/2026 sur la branche `main` : l'API annonce `total_count=2500`. Les dix pages accessibles de 100 exécutions ont été agrégées (1 000 enregistrements). Dans cet échantillon récent : 442 exécutions de l'ancien coordinateur auto-repair, 441 du watchdog, 54 de Pages, 50 de validation MTF, 12 du BOT et 1 de pose du jeton mailbox. Les deux superviseurs représentent donc 883/1 000 enregistrements observés. Les conclusions sont 719 succès, 273 jobs ignorés, 7 annulations et 1 run encore actif ; l'acteur affiché sur ces 1 000 lignes est `adelkhatra-bit`. La pagination de cette requête s'arrête à 1 000 éléments : les 1 500 autres enregistrements ne sont pas déclarés audités individuellement. Le filtre GitHub `Actor` est un critère de recherche (ici l'acteur initiateur), pas un workflow ni un fichier à supprimer.
 
