@@ -432,11 +432,56 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
         title, reason = ab.statut_attente_pine({"available": True, "confirmed": False, "direction": 1})
         self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", title)
-        self.assertIn("Configuration LONG M15 détectée", reason)
+        self.assertIn("Configuration LONG détectée sur le plan M15", reason)
+        self.assertIn("Unité du plan : M15", reason)
         self.assertIn("Aucune entrée autorisée", reason)
         english = ab.traduire(title + "\\n" + reason)
-        self.assertIn("LONG M15 setup detected", english)
-        self.assertIn("Wait for MTF confirmation and the closed trigger", english)
+        self.assertIn("LONG", english)
+        self.assertIn("Plan timeframe: M15", english)
+        self.assertIn("No entry is authorized yet", english)
+
+
+    def test_pine_wait_status_explains_strategy_entry_timeframe_and_closed_mtf_context(self):
+        bridge = {"snapshots": {
+            "M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                "signal": "WAIT", "strategy": "DAY", "entryTimeframe": "M5",
+                "verdict": "Retracement M15 en cours, M5 non confirmé",
+                "long_score": 0, "short_score": 74,
+            }},
+            "M5": {"fresh": True, "direction": "BULLISH"},
+            "H1": {"fresh": True, "direction": "BEARISH"},
+            "H4": {"fresh": True, "direction": "BEARISH"},
+        }}
+        title, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 74}, bridge
+        )
+        self.assertIn("biais candidat SHORT", title)
+        self.assertIn("Unité du plan : M15", reason)
+        self.assertIn("Unité de validation : M5 (DAY)", reason)
+        self.assertIn("attendre la clôture M5", reason)
+        self.assertIn("M5 HAUSSIER", reason)
+        self.assertIn("H1 BAISSIER", reason)
+        self.assertIn("H4 BAISSIER", reason)
+        self.assertIn("Motif Pine : Retracement M15 en cours, M5 non confirmé", reason)
+        self.assertIn("aucun Entry/SL/TP", reason)
+        self.assertNotIn("M2", reason)
+        english = ab.traduire(title + "\\n" + reason)
+        self.assertIn("Validation timeframe: M5", english)
+        self.assertIn("Closed Pine readings:", english)
+        self.assertIn("Pine reason:", english)
+
+
+    def test_pine_wait_status_does_not_invent_trigger_timeframe_without_strategy(self):
+        title, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 74},
+            {"snapshots": {"M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                "signal": "WAIT", "strategy": "", "entryTimeframe": "",
+            }}}}
+        )
+        self.assertIn("Aucune unité de déclenchement définie par Pine", reason)
+        self.assertIn("M15", reason)
+        self.assertNotIn("M1", reason)
+        self.assertNotIn("M5", reason)
 
     def test_position_followup_allows_levels_only_for_exact_active_position_owner(self):
         position = {"fini": False, "e": 100.0, "sl": 95.0}
