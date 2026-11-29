@@ -508,9 +508,10 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
                 "verdict": "Retracement M15 en cours, M5 non confirmé",
                 "long_score": 0, "short_score": 74,
             }},
-            "M5": {"fresh": True, "direction": "BULLISH"},
-            "H1": {"fresh": True, "direction": "BEARISH"},
-            "H4": {"fresh": True, "direction": "BEARISH"},
+            "M1": {"fresh": True, "direction": 0},
+            "M5": {"fresh": True, "direction": 1},
+            "H1": {"fresh": True, "direction": -1},
+            "H4": {"fresh": True, "direction": -1},
         }}
         title, reason = ab.statut_attente_pine(
             {"available": False, "signal": "WAIT", "short_score": 74}, bridge
@@ -519,10 +520,11 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("Unité du plan : M15", reason)
         self.assertIn("Unité de validation : M5 (DAY)", reason)
         self.assertIn("attendre la clôture M5", reason)
+        self.assertIn("M1 NEUTRE", reason)
         self.assertIn("M5 HAUSSIER", reason)
         self.assertIn("H1 BAISSIER", reason)
         self.assertIn("H4 BAISSIER", reason)
-        self.assertIn("Motif Pine : Retracement M15 en cours, M5 non confirmé", reason)
+        self.assertIn("Verdict Pine : Retracement M15 en cours, M5 non confirmé", reason)
         self.assertIn("aucun Entry/SL/TP", reason)
         self.assertNotIn("M2", reason)
         english = ab.traduire(title + "\\n" + reason)
@@ -540,8 +542,8 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         )
         self.assertIn("Aucune unité de déclenchement définie par Pine", reason)
         self.assertIn("M15", reason)
-        self.assertNotIn("M1", reason)
-        self.assertNotIn("M5", reason)
+        self.assertNotIn("UT de validation : M1", reason)
+        self.assertNotIn("UT de validation : M5", reason)
 
     def test_position_followup_allows_levels_only_for_exact_active_position_owner(self):
         position = {"fini": False, "e": 100.0, "sl": 95.0}
