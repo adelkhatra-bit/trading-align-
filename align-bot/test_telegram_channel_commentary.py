@@ -120,6 +120,116 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
             with self.subTest(french_label=french_label):
                 self.assertNotIn(french_label, english)
 
+    def test_live_commentary_names_the_entry_timeframe_from_canonical_pine_plan(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [{"c": 100.0}],
+            "dirs_cloturees": [0] * 11,
+            "dirs": [0] * 11,
+            "rsis": [50] * 11,
+        }
+        candle = {"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5, "t": 2000}
+        text = ab.texte_coach_live("BTC", candle, market, {}, public=True)
+        self.assertIn("UT d'entrée : M5 (DAY)", text)
+        self.assertIn("attendre la clôture M5", text)
+        self.assertIn("Prochaine clôture M15 (bilan)", text)
+        self.assertIn("Prochaine clôture M5 (validation entrée)", text)
+
+    def test_live_commentary_does_not_invent_entry_timeframe_when_pine_strategy_is_missing(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "", "entryTimeframe": ""},
+            }}},
+            "m1": [{"c": 100.0}],
+            "dirs_cloturees": [0] * 11,
+            "dirs": [0] * 11,
+            "rsis": [50] * 11,
+        }
+        candle = {"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5, "t": 2000}
+        text = ab.texte_coach_live("BTC", candle, market, {}, public=True)
+        self.assertIn("UT d'entrée : non définie par Pine", text)
+        self.assertNotIn("UT d'entrée : M1", text)
+        self.assertNotIn("UT d'entrée : M5", text)
+
+
+    def test_entry_timeframe_mapping_matches_each_supported_pine_strategy(self):
+        for strategy, timeframe in (("SCALPING", "M1"), ("DAY", "M5"), ("SWING", "H1")):
+            with self.subTest(strategy=strategy):
+                market = {
+                    "require_tv_bridge": True,
+                    "tv_indicator_mtf": {"snapshots": {"M15": {
+                        "fresh": True, "robotFresh": True,
+                        "robotV12": {"strategy": strategy, "entryTimeframe": timeframe},
+                    }}},
+                }
+                self.assertEqual(ab.unite_entree_pine(market), (strategy, timeframe))
+                self.assertIn(f"UT d'entrée : {timeframe} ({strategy})", ab.ligne_ut_entree_pine(market))
+
+        unsupported = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M2"},
+            }}},
+        }
+        self.assertIsNone(ab.unite_entree_pine(unsupported))
+        self.assertIn("UT d'entrée : non définie par Pine", ab.ligne_ut_entree_pine(unsupported))
+
+    def test_flash_commentary_names_the_entry_timeframe_instead_of_only_m15(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [
+                {"o": 100.0, "c": 100.0},
+                {"o": 100.0, "c": 99.0},
+                {"o": 99.0, "c": 98.0},
+                {"o": 98.0, "c": 97.0},
+            ],
+            "atr": 1.0,
+            "dirs_cloturees": [0] * 11,
+        }
+        flash = ab.flash_commentateur("BTC", market, {})
+        self.assertIn("clôture M5 (DAY)", flash)
+        self.assertIn("UT d'entrée : M5 (DAY)", flash)
+        self.assertNotIn("attendre la clôture M15", flash)
+
+
+    def test_flash_wick_alert_is_explicitly_not_an_entry_and_names_m5_validation(self):
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "DAY", "entryTimeframe": "M5"},
+            }}},
+            "m1": [
+                {"o": 100.0, "c": 100.0},
+                {"o": 100.0, "c": 100.05},
+                {"o": 100.05, "c": 100.1},
+                {"o": 100.1, "c": 100.1},
+            ],
+            "b15": [{"o": 100.0, "h": 101.0, "l": 95.0, "c": 100.1}],
+            "atr": 1.0,
+            "dirs_cloturees": [-1] * 11,
+        }
+        flash = ab.flash_commentateur("BTC", market, {})
+        self.assertIn("GROSSE MÈCHE BASSE", flash)
+        self.assertIn("Rejet non confirmé : support non vérifié", flash)
+        self.assertIn("aucun signal LONG avant confirmation du support", flash)
+        self.assertIn("UT d'entrée : M5 (DAY)", flash)
+        self.assertIn("clôture M5", flash)
+        english = ab.traduire(flash)
+        self.assertIn("no LONG signal before support confirmation", english)
+        self.assertIn("Entry timeframe: M5 (DAY)", english)
+
     def test_flash_commentary_keeps_unconfirmed_pine_bias_separate_from_bearish_move(self):
         market = {
             "m1": [
@@ -432,11 +542,82 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
         title, reason = ab.statut_attente_pine({"available": True, "confirmed": False, "direction": 1})
         self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", title)
-        self.assertIn("Configuration LONG M15 détectée", reason)
+        self.assertIn("Configuration LONG M15 détectée.", reason)
+        self.assertIn("Unité du plan : M15", reason)
         self.assertIn("Aucune entrée autorisée", reason)
         english = ab.traduire(title + "\\n" + reason)
         self.assertIn("LONG M15 setup detected", english)
-        self.assertIn("Wait for MTF confirmation and the closed trigger", english)
+        self.assertIn("Plan timeframe: M15", english)
+        self.assertIn("No entry is authorized yet", english)
+
+
+    def test_pine_wait_status_explains_strategy_entry_timeframe_and_closed_mtf_context(self):
+        bridge = {"snapshots": {
+            "M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                "signal": "WAIT", "strategy": "DAY", "entryTimeframe": "M5",
+                "verdict": "À SURVEILLER : confirmation manquante",
+                "long_score": 0, "short_score": 74,
+            }},
+            "M1": {"fresh": True, "direction": 0},
+            "M5": {"fresh": True, "direction": 1},
+            "H1": {"fresh": True, "direction": -1},
+            "H4": {"fresh": True, "direction": -1},
+        }}
+        title, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 74}, bridge
+        )
+        self.assertIn("biais candidat SHORT", title)
+        self.assertIn("Unité du plan : M15", reason)
+        self.assertIn("Unité de validation : M5 (DAY)", reason)
+        self.assertIn("attendre la clôture M5", reason)
+        self.assertIn("M1 NEUTRE", reason)
+        self.assertIn("M5 HAUSSIER", reason)
+        self.assertIn("H1 BAISSIER", reason)
+        self.assertIn("H4 BAISSIER", reason)
+        self.assertIn("Verdict Pine : À SURVEILLER : confirmation manquante", reason)
+        self.assertIn("aucun Entry/SL/TP", reason)
+        self.assertNotIn("M2", reason)
+        english = ab.traduire(title + "\\n" + reason)
+        self.assertIn("Validation timeframe: M5", english)
+        self.assertIn("Closed Pine readings:", english)
+        self.assertIn("Pine verdict: WATCH: confirmation missing", english)
+
+
+    def test_pine_wait_status_does_not_use_stale_robot_strategy_or_entry_timeframe(self):
+        bridge = {"snapshots": {"M15": {
+            "fresh": False, "robotFresh": False,
+            "robotV12": {"signal": "WAIT", "strategy": "DAY", "entryTimeframe": "M5"},
+        }}}
+        _, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 50}, bridge
+        )
+        self.assertIn("Aucune unité de déclenchement définie par Pine", reason)
+        self.assertNotIn("Unité de validation : M5", reason)
+
+    def test_pine_wait_status_requires_retest_when_price_is_outside_the_zone(self):
+        title, reason = ab.statut_attente_pine({
+            "available": True, "confirmed": False, "direction": -1,
+            "strategy": "DAY", "entry_timeframe": "M5",
+            "triggered": False, "price_in_zone": False,
+        })
+        self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", title)
+        self.assertIn("Prix hors zone M15", reason)
+        self.assertIn("retour dans la zone", reason)
+        self.assertIn("clôture M5", reason)
+        self.assertIn("Ne pas poursuivre le prix", reason)
+        self.assertIn("Aucune entrée autorisée", reason)
+
+    def test_pine_wait_status_does_not_invent_trigger_timeframe_without_strategy(self):
+        title, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 74},
+            {"snapshots": {"M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                "signal": "WAIT", "strategy": "", "entryTimeframe": "",
+            }}}}
+        )
+        self.assertIn("Aucune unité de déclenchement définie par Pine", reason)
+        self.assertIn("M15", reason)
+        self.assertNotIn("UT de validation : M1", reason)
+        self.assertNotIn("UT de validation : M5", reason)
 
     def test_position_followup_allows_levels_only_for_exact_active_position_owner(self):
         position = {"fini": False, "e": 100.0, "sl": 95.0}
