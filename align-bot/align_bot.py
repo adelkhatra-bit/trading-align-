@@ -15479,13 +15479,14 @@ def commentaires_live_de_secours(donnees):
         if marche not in MARCHES:
             continue
         # Le commentaire de secours décrit le contexte de fond sans le transformer en autorisation.
-        biais = c.get("biais_contextuel", "mixte")
+        # Compatibilité : les anciens appelants ne fournissent que biais_plan.
+        biais = c.get("biais_contextuel", c.get("biais_plan", "neutre"))
         if biais == "haussier":
-            direction, direction_en = "Le biais de fond reste haussier", "The broader context remains bullish"
+            direction, direction_en = "Le biais reste haussier (contexte de fond)", "The broader context remains bullish"
         elif biais == "baissier":
-            direction, direction_en = "Le biais de fond reste baissier", "The broader context remains bearish"
+            direction, direction_en = "Le biais reste baissier (contexte de fond)", "The broader context remains bearish"
         else:
-            direction, direction_en = "Le biais de fond reste mixte", "The broader context remains mixed"
+            direction, direction_en = "Le biais reste neutre (contexte de fond mixte)", "The broader context remains mixed"
         confirmation = c.get("confirmation_4h_1h", "non alignées")
         if confirmation == "alignées à la hausse":
             accord, accord_en = "les unités longues confirment la hausse", "the higher timeframes confirm the rise"
@@ -15558,9 +15559,19 @@ def commentaires_live_de_secours(donnees):
                 f"{timeframe_prefix_en} swept resistance{divergence_note_en}{volume_note_en}, then rejected below; reversal possible, not yet confirmed."
             )
         elif biais == "baissier" and court_haussier:
+            attente_plan = (
+                " aucune direction de trade n'est confirmée ;"
+                if c.get("plan_direction_active") is False
+                else ""
+            )
+            attente_plan_en = (
+                " no trade direction is confirmed;"
+                if c.get("plan_direction_active") is False
+                else ""
+            )
             fr2, en2 = (
-                "Le biais de fond reste baissier, mais M5/M15 clôturent à la hausse : contre-mouvement en cours, aucun short avant confirmation.",
-                "The higher-timeframe bias remains bearish, but M5/M15 closed bullish: counter-move underway; no short before confirmation."
+                f"Le biais de fond reste baissier, mais M5/M15 clôturent à la hausse : contre-mouvement en cours;{attente_plan} aucun short avant confirmation.",
+                f"The higher-timeframe bias remains bearish, but M5/M15 closed bullish: counter-move underway;{attente_plan_en} no short before confirmation."
             )
         elif biais == "haussier" and court_baissier:
             fr2, en2 = (
