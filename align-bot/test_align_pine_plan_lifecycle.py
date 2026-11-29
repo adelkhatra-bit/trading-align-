@@ -61,6 +61,8 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("decisionPlanUi = planTargetReachedUi ?", source)
                 self.assertIn('"Décision : " + decisionPlanUi', source)
                 self.assertIn("decisionPlanUi", next(line for line in source.splitlines() if line.startswith("bridgePayload = ")))
+                self.assertIn('tooltip=(planTargetReachedUi ? "⛔ TP1 ATTEINT — NE PAS ENTRER. Le plan est terminé.', source)
+                self.assertIn('planTargetReachedUi ? "⛔ TP1 ATTEINT — NE PAS ENTRER" : (dirPlan == -1 ?', source)
                 self.assertIn("if voirPlan and planDisplayUi", source)
                 self.assertIn("if barstate.islast and tp1ReachedOnM1 and voirPlan and planDisplayUi", source)
 
