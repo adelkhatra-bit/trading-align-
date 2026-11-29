@@ -40,6 +40,8 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn('m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)', source)
                 self.assertIn("varip bool tp1Ok = false", source)
                 self.assertIn("tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M", source)
+                self.assertIn("or tp1Ok", next(line for line in source.splitlines() if line.startswith("planTargetReachedUi = ")))
+                self.assertLess(source.index("if not tp1Ok and dirPlan"), source.index("planTargetReachedUi = "))
                 self.assertNotIn("request.security_lower_tf", source)
 
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
