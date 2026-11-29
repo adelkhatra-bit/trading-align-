@@ -50,7 +50,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_tp1_m1_wick_closes_entry_before_the_plan_gate(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                touch_state = source.index("f_tp1_reached_m1(int planDir, float planTp1) =>")
+                touch_state = source.index("f_tp1_reached_m1(int planDir, float planEntry, float planStop, float planTp1, float planTp2, string planStrategy) =>")
                 target_gate = source.index("planTargetReachedUi =")
                 confirmed_gate = source.index("planConfirmedUi =")
                 self.assertLess(touch_state, target_gate)
