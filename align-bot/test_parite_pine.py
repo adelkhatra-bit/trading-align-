@@ -597,7 +597,7 @@ class AffichageTPGraphique(unittest.TestCase):
 
 
 class AffichageTPGraphique(unittest.TestCase):
-    def test_v25_trace_tp1_et_tp2_uniquement_apres_confirmation_mtf(self):
+    def test_v25_trace_tp1_tp2_apres_confirmation_et_conserve_le_suivi_apres_tp1(self):
         chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v25.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
