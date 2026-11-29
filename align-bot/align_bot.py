@@ -450,7 +450,7 @@ def statut_attente_pine(tv_plan, bridge=None):
         sens = "LONG" if direction == 1 else "SHORT" if direction == -1 else ""
         if sens:
             if plan.get("price_in_zone") is False:
-                action = f"Prix hors zone M15 : attendre le retour dans la zone, puis la clôture {entry_tf or 'de validation'} conforme au sens {sens}. Ne pas poursuivre le prix."
+                action = f"Attendre la confirmation MTF et le déclencheur clôturé. Prix hors zone M15 : attendre le retour dans la zone, puis la clôture {entry_tf or 'de validation'} conforme au sens {sens}. Ne pas poursuivre le prix."
             elif plan.get("triggered"):
                 action = "Déclencheur clôturé et prix dans la zone : le garde-fou ROBOT V12 doit encore autoriser l'entrée."
             else:
