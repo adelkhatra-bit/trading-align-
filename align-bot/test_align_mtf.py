@@ -3598,6 +3598,17 @@ class TestTelegramFloodProtection(unittest.TestCase):
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0].kwargs["text"], "p3")
 
+    def test_gauge_waits_safely_when_pullback_zone_is_unavailable(self):
+        from unittest.mock import patch
+        r = {"m1": [{"c": 100.0}], "confirme": 1}
+        with patch.object(align_bot, "alignement", return_value=(0, 0)), \
+             patch.object(align_bot, "etire", return_value=False), \
+             patch.object(align_bot, "zone_repli", return_value=None), \
+             patch.object(align_bot, "bloque_dw") as bloque:
+            message = align_bot.jauge("BTC", r, {}, cid="1")
+        self.assertIn("Je calcule la zone", message)
+        bloque.assert_not_called()
+
 
 class TestCandleCloseClarity(unittest.TestCase):
     def test_chrono_shows_m5_m15_closes_in_mmss_and_explains(self):
