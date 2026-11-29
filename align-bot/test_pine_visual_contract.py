@@ -8,7 +8,7 @@ class TradingViewVisualContractTest(unittest.TestCase):
 
     def test_tp2_has_its_own_projected_line_and_label(self):
         self.assertIn("lTP2 := line.new(x1, tp2", self.pine)
-        self.assertIn('eTP2 := label.new(x1, tp2, "TP2 "', self.pine)
+        self.assertIn('eTP2 := label.new(x2, tp2, "TP2 "', self.pine)
 
     def test_weekly_is_visible_without_changing_eleven_timeframe_score(self):
         self.assertIn("request.security(syminfo.tickerid, \"W\"", self.pine)
