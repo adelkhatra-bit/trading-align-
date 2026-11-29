@@ -7641,11 +7641,17 @@ def flash_commentateur(m, r, cle):
     else:
         ligne_mtf = "📊 Clôtures MTF : indisponibles ou incomplètes • aucune direction déduite"
     if abs(move) >= 0.5 * a:
+        contexte_entree = unite_entree_pine(r) if r.get("require_tv_bridge") is True else None
+        attente_mouvement = (
+            f"ℹ️ Mouvement observé, pas une entrée : attendre la clôture {contexte_entree[1]} ({contexte_entree[0]})"
+            if contexte_entree else
+            "ℹ️ Mouvement observé, pas une entrée : attendre la clôture M15"
+        )
         return "\n".join(["🎙 ÇA BOUGE !", f"{ICONE.get(m, '')} {m} : {px(p)}",
                           ("🔴 Mouvement baissier observé" if move < 0 else "🟢 Mouvement haussier observé"),
                           f"📏 {'-' if move < 0 else '+'}{px(abs(move))} en 3 min",
                           ligne_mtf,
-                          "ℹ️ Mouvement observé, pas une entrée : attendre la clôture M15"] + ligne_pos)
+                          attente_mouvement] + ligne_pos)
     b15 = (r.get("b15") or [])[-1:]
     if b15:
         x = b15[0]; rng = x["h"] - x["l"]
