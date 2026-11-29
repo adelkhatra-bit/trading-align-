@@ -58,6 +58,30 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn('tooltip=planTargetReachedUi ? "⛔ TP1 ATTEINT — NE PAS ENTRER. Trait conservé uniquement pour le suivi du plan."', source)
 
 
+    def test_btc_and_general_indicators_share_identical_m1_tp1_lifecycle(self):
+        btc = PINE.read_text(encoding="utf-8")
+        mtf = MTF_PINE.read_text(encoding="utf-8")
+
+        def block(source, start, end):
+            i = source.index(start)
+            j = source.index(end, i)
+            return source[i:j].strip()
+
+        for source in (btc, mtf):
+            self.assertIn("f_tp1_reached_m1(int planDir, float planEntry, float planStop, float planTp1, float planTp2, string planStrategy) =>", source)
+            self.assertIn('[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, ent, sl, tp1, tp2, strat)]', source)
+            self.assertIn("planTargetReachedUi = ", source)
+            self.assertIn("or tp1ReachedOnM1", next(line for line in source.splitlines() if line.startswith("planTargetReachedUi =")))
+
+        self.assertEqual(
+            block(btc, "f_tp1_reached_m1(int planDir", "var float tp1M = na"),
+            block(mtf, "f_tp1_reached_m1(int planDir", "var float tp1M = na"),
+        )
+        self.assertEqual(
+            next(line for line in btc.splitlines() if line.startswith('[planPriceM1, tp1ReachedOnM1] = request.security')),
+            next(line for line in mtf.splitlines() if line.startswith('[planPriceM1, tp1ReachedOnM1] = request.security')),
+        )
+
     def test_btc_and_general_indicators_share_identical_canonical_mtf_sampling(self):
         btc = PINE.read_text(encoding="utf-8")
         mtf = MTF_PINE.read_text(encoding="utf-8")
