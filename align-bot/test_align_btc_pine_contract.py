@@ -169,6 +169,9 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)
         self.assertIn("bridgePlanValid = dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
+        bridge_valid = next(line for line in source.splitlines() if line.startswith("bridgePlanValid = "))
+        self.assertIn("not planTargetReachedUi", bridge_valid)
+        self.assertIn("not planEntryPassedUi", bridge_valid)
 
     def test_plan_and_confirmation_are_independent_of_the_chart_timeframe(self):
         source = PINE.read_text(encoding="utf-8")
