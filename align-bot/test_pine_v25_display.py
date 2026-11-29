@@ -11,7 +11,7 @@ class AffichageTPGraphiqueV25(unittest.TestCase):
 
     def test_tp1_et_tp2_sont_traces_uniquement_apres_confirmation_mtf(self):
         bloc = self.pine[self.pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):self.pine.index("// ═════════ BARRE (en bas")]
-        self.assertIn("if voirPlan and planConfirmedUi", bloc)
+        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", bloc)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
         self.assertIn("lTP2 := line.new(x1, tp2", bloc)
         self.assertIn('eTP1 := label.new(x2, tp1, "TP1 "', bloc)
