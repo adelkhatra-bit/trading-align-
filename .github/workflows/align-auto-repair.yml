@@ -1,4 +1,4 @@
-name: ALIGN Coordinateur de réparation automatique
+name: ALIGN Enrichissement manuel des incidents
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: align-auto-repair-single-agent
+  group: align-manual-repair-enrichment
   cancel-in-progress: false
 
 jobs:
