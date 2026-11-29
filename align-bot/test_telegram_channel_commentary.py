@@ -560,6 +560,17 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("Pine verdict: WATCH: confirmation missing", english)
 
 
+    def test_pine_wait_status_does_not_use_stale_robot_strategy_or_entry_timeframe(self):
+        bridge = {"snapshots": {"M15": {
+            "fresh": False, "robotFresh": False,
+            "robotV12": {"signal": "WAIT", "strategy": "DAY", "entryTimeframe": "M5"},
+        }}}
+        _, reason = ab.statut_attente_pine(
+            {"available": False, "signal": "WAIT", "short_score": 50}, bridge
+        )
+        self.assertIn("Aucune unité de déclenchement définie par Pine", reason)
+        self.assertNotIn("Unité de validation : M5", reason)
+
     def test_pine_wait_status_requires_retest_when_price_is_outside_the_zone(self):
         title, reason = ab.statut_attente_pine({
             "available": True, "confirmed": False, "direction": -1,
