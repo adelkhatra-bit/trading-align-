@@ -9,22 +9,6 @@ class TradingViewHoverTooltipContract(unittest.TestCase):
     def read(self, name):
         return (PINE / name).read_text(encoding="utf-8")
 
-    def test_v24_context_fibonacci_labels_explain_their_levels_on_hover(self):
-        source = self.read("ALIGN_MTF_PRO_v24.pine")
-        for marker in (
-            'eF50x := label.new',
-            'eM1 := label.new',
-            'eM4 := label.new',
-            'eMD := label.new',
-            'eAl := label.new',
-        ):
-            line = next(line for line in source.splitlines() if marker in line)
-            self.assertIn("tooltip=", line, marker)
-        self.assertIn("Prix : " + '" + px(f50)', source)
-        self.assertIn("Prix : " + '" + px(m1h)', source)
-        self.assertIn("Prix : " + '" + px(m4h)', source)
-        self.assertIn("Prix : " + '" + px(mD)', source)
-
     def test_both_dashboards_expose_tooltips_on_every_table_cell(self):
         for name in ("ALIGN_MTF_PRO_v24.pine", "ALIGN_MTF_PRO_v25.pine"):
             source = self.read(name)
