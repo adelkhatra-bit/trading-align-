@@ -36,23 +36,23 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_tp1_touch_uses_m1_intrabar_data_on_higher_chart_timeframes(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn('m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)', source)
-                self.assertIn('m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)', source)
-                self.assertIn("varip bool tp1Ok = false", source)
-                self.assertIn("tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M", source)
+                self.assertIn("f_tp1_reached_m1(int planDir, float planTp1) =>", source)
+                self.assertIn("var bool reached = false", source)
+                self.assertIn("touchedNow = planDir == 1 ? high >= planTp1", source)
+                self.assertIn('[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, tp1)]', source)
                 self.assertNotIn("request.security_lower_tf", source)
 
 
     def test_tp1_m1_wick_closes_entry_before_the_plan_gate(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                touch_state = source.index("if not tp1Ok and dirPlan != 0")
+                touch_state = source.index("f_tp1_reached_m1(int planDir, float planTp1) =>")
                 target_gate = source.index("planTargetReachedUi =")
                 confirmed_gate = source.index("planConfirmedUi =")
                 self.assertLess(touch_state, target_gate)
                 self.assertLess(target_gate, confirmed_gate)
                 target_line = next(line for line in source.splitlines() if line.startswith("planTargetReachedUi ="))
-                self.assertIn("or tp1Ok", target_line)
+                self.assertIn("or tp1ReachedOnM1", target_line)
                 self.assertIn("planDisplayUi = planConfirmedUi or planTargetReachedUi", source)
                 self.assertIn("if voirPlan and planDisplayUi", source)
                 self.assertIn("if barstate.islast and tp1Ok and voirPlan and planDisplayUi", source)
