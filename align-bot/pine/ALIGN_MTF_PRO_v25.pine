@@ -524,29 +524,44 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 // Les contacts M1 sont agrégés dans le contexte M1, pas à partir du seul dernier intrabar du graphique.
-f_tp1_reached_m1(int planDir, float planTp1) =>
+f_tp1_reached_m1(int planDir, float planEntry, float planStop, float planTp1, float planTp2, string planStrategy) =>
     var bool reached = false
     var int lastDir = 0
+    var float lastEntry = na
+    var float lastStop = na
     var float lastTarget = na
-    planChanged = planDir != lastDir or (na(planTp1) != na(lastTarget)) or (not na(planTp1) and planTp1 != lastTarget)
+    var float lastTarget2 = na
+    var string lastStrategy = ""
+    planChanged = planDir != lastDir or (na(planEntry) != na(lastEntry)) or (not na(planEntry) and planEntry != lastEntry) or (na(planStop) != na(lastStop)) or (not na(planStop) and planStop != lastStop) or (na(planTp1) != na(lastTarget)) or (not na(planTp1) and planTp1 != lastTarget) or (na(planTp2) != na(lastTarget2)) or (not na(planTp2) and planTp2 != lastTarget2) or planStrategy != lastStrategy
     if planChanged
         reached := false
         lastDir := planDir
+        lastEntry := planEntry
+        lastStop := planStop
         lastTarget := planTp1
+        lastTarget2 := planTp2
+        lastStrategy := planStrategy
     touchedNow = planDir == 1 ? high >= planTp1 : planDir == -1 ? low <= planTp1 : false
     if planDir != 0 and not na(planTp1) and touchedNow
         reached := true
     reached
 var float tp1M = na
 var float tp2M = na
+var float entM = na
+var float slM = na
+var string stratM = ""
 planTpChange = dirPlan != nz(dirPlan[1]) or
-     (not na(tp1) and tp1 != tp1M) or
-     (not na(tp2) and tp2 != tp2M) or
-     (na(tp1) != na(tp1M)) or (na(tp2) != na(tp2M))
+     (na(ent) != na(entM)) or (not na(ent) and ent != entM) or
+     (na(sl) != na(slM)) or (not na(sl) and sl != slM) or
+     (na(tp1) != na(tp1M)) or (not na(tp1) and tp1 != tp1M) or
+     (na(tp2) != na(tp2M)) or (not na(tp2) and tp2 != tp2M) or strat != stratM
 if planTpChange
     tp1M := tp1
     tp2M := tp2
-[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, tp1)], lookahead=barmerge.lookahead_off)
+    entM := ent
+    slM := sl
+    stratM := strat
+[planPriceM1, tp1ReachedOnM1] = request.security(syminfo.tickerid, "1", [close, f_tp1_reached_m1(dirPlan, ent, sl, tp1, tp2, strat)], lookahead=barmerge.lookahead_off)
 planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1ReachedOnM1
 planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
 planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
