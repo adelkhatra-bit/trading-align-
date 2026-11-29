@@ -586,15 +586,16 @@ if barstate.islast
     if voirPlan and (planConfirmedUi or planTargetReachedUi)
         x1 = bar_index - 25
         x2 = bar_index + 3
-        lE := line.new(x1, ent, x2, ent, color=color.new(color.white, 15), width=2, style=line.style_dotted, extend=extend.right)
-        eE := label.new(x2, ent, "ENTRÉE " + px(ent), style=label.style_label_right, color=color.new(color.white, 15), textcolor=color.black, size=size.small, tooltip="ENTRÉE ALIGN — référence calculée sur la dernière clôture M15 : " + px(ent) + "\nZone d'entrée : " + px(zBas) + " → " + px(zHaut) + "\nSens : " + (dirPlan == 1 ? "LONG" : "SHORT") + "\nDéclenchement : attendre la clôture " + (strat == "SWING" ? "H1" : strat == "DAY" ? "M5" : strat == "SCALPING" ? "M1" : "M15") + "\nNe pas entrer sur la seule touche du niveau.")
+        if planConfirmedUi
+            lE := line.new(x1, ent, x2, ent, color=color.new(color.white, 15), width=2, style=line.style_dotted, extend=extend.right)
+            eE := label.new(x2, ent, "ENTRÉE " + px(ent), style=label.style_label_right, color=color.new(color.white, 15), textcolor=color.black, size=size.small, tooltip="ENTRÉE ALIGN — référence calculée sur la dernière clôture M15 : " + px(ent) + "\nZone d'entrée : " + px(zBas) + " → " + px(zHaut) + "\nSens : " + (dirPlan == 1 ? "LONG" : "SHORT") + "\nDéclenchement : attendre la clôture " + (strat == "SWING" ? "H1" : strat == "DAY" ? "M5" : strat == "SCALPING" ? "M1" : "M15") + "\nNe pas entrer sur la seule touche du niveau.")
         lTP1 := line.new(x1, tp1, x2, tp1, color=color.aqua, width=2, extend=extend.right)
         lTP2 := line.new(x1, tp2, x2, tp2, color=color.new(color.aqua, 35), width=2, style=line.style_dashed, extend=extend.right)
         lSL  := line.new(x1, sl, x2, sl, color=color.red, width=2, extend=extend.right)
         // v25 (décision d'Adel) : plus de point d'entrée tracé sur le graphique (ni ligne ni étiquette ENTRÉE)
         eTP1 := label.new(x2, tp1, "TP1 " + px(tp1), style=label.style_label_right, color=color.new(color.aqua, 20), textcolor=color.black, size=size.small, tooltip="Objectif 1 : " + tTP1 + "\nGain/risque ≈ " + str.tostring(rr, "#.#"))
         eTP2 := label.new(x2, tp2, "TP2 " + px(tp2), style=label.style_label_right, color=color.new(color.aqua, 35), textcolor=color.black, size=size.small, tooltip="Objectif 2 : " + tTP2 + "\nObjectif final du plan ALIGN")
-        if voirFibo and fR > 0
+        if planConfirmedUi and voirFibo and fR > 0
             // Zone verte transparente = on peut rentrer de tel prix à tel prix
             bZone := box.new(x1, zHaut, bar_index + 20, zBas, border_color= color.new(color.lime, 60), bgcolor= color.new(color.lime, 85), extend=extend.right)
             // Zone rouge très légère = entre la limite d'entrée et le stop (ne plus rentrer ici)
