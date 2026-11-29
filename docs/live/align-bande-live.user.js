@@ -1718,7 +1718,10 @@
     try {
       const mod = chart()._chartWidget.model().model();
       for (const ds of mod.dataSources()) {
-        if (!/ALIGN/.test(String(ds.title && ds.title()))) continue;
+        // Entry / SL / TP sont des niveaux d'exécution : seule l'instance canonique v25 fait foi.
+        // Le v24 est contextuel et ne doit jamais alimenter le bandeau ni les événements Telegram.
+        const titreSource = String(ds.title && ds.title());
+        if (!/ALIGN MTF PRO v25/i.test(titreSource)) continue;
         const vu = new Set();
         (function walk(o, d, dansData) {
           if (!o || d > 8 || typeof o !== 'object' || vu.has(o)) return; vu.add(o);
