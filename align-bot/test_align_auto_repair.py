@@ -164,50 +164,35 @@ class RepairIssueTests(unittest.TestCase):
 
 
 
-class WatchdogRepairCoordinationTests(unittest.TestCase):
-    def make_run(self, *, name="ALIGN MTF validation", branch="main", prs=None, created_at="2026-11-20T10:00:00Z", conclusion="failure"):
-        return {
-            "name": name,
-            "conclusion": conclusion,
+class SingleSupervisorTests(unittest.TestCase):
+    def test_watchdog_reports_eligible_failure_without_second_event_coordinator(self):
+        run = {
+            "id": 123,
+            "name": "ALIGN MTF validation",
+            "conclusion": "failure",
             "head_sha": SHA,
-            "head_branch": branch,
-            "pull_requests": prs or [],
-            "created_at": created_at,
+            "head_branch": "main",
+            "pull_requests": [],
+            "run_attempt": 1,
         }
+        with patch.object(watchdog, "EVENT_NAME", "workflow_run"):
+            with patch.object(watchdog, "failed_jobs", return_value=[{"id": 1}]):
+                with patch.object(watchdog, "transient_failure", return_value=False):
+                    with patch.object(watchdog, "report") as report:
+                        watchdog.handle_completed(run)
+        report.assert_called_once()
+        self.assertEqual(report.call_args.args[0]["id"], 123)
 
-    def test_repair_coordinator_owns_main_and_linked_pr_failures(self):
-        self.assertTrue(watchdog.repair_coordinator_owns_failure(self.make_run(branch="main")))
-        self.assertTrue(watchdog.repair_coordinator_owns_failure(self.make_run(
-            branch="fix/test", prs=[{"number": 627}],
-        )))
-
-    def test_repair_coordinator_does_not_own_ignored_or_unlinked_pr_failures(self):
-        self.assertFalse(watchdog.repair_coordinator_owns_failure(self.make_run(
-            branch="fix/test", prs=[{"number": 401}],
-        )))
-        self.assertFalse(watchdog.repair_coordinator_owns_failure(self.make_run(branch="fix/unlinked")))
-        self.assertFalse(watchdog.repair_coordinator_owns_failure(self.make_run(
-            branch="main", conclusion="success",
-        )))
-        self.assertFalse(watchdog.repair_coordinator_owns_failure(self.make_run(
-            name="pages build and deployment",
-        )))
-
-    def test_watchdog_defers_event_failure_to_repair_coordinator(self):
-        run = self.make_run(created_at="2026-11-20T13:59:00Z")
-        self.assertTrue(watchdog.defer_to_repair_coordinator(
-            run, repair_issue_found=False, event_name="workflow_run",
-        ))
-
-    def test_watchdog_defers_when_repair_issue_already_exists(self):
-        run = self.make_run(created_at="2026-11-20T10:00:00Z")
-        self.assertTrue(watchdog.defer_to_repair_coordinator(
-            run, repair_issue_found=True, event_name="schedule",
-        ))
-
-    def test_safe_transient_validation_retry_runs_before_report_deferral(self):
-        run = self.make_run(branch="main")
-        run.update({"id": 123, "run_attempt": 1})
+    def test_safe_transient_validation_retry_remains_owned_by_watchdog(self):
+        run = {
+            "id": 123,
+            "name": "ALIGN MTF validation",
+            "conclusion": "failure",
+            "head_sha": SHA,
+            "head_branch": "main",
+            "pull_requests": [],
+            "run_attempt": 1,
+        }
         with patch.object(watchdog, "EVENT_NAME", "workflow_run"):
             with patch.object(watchdog, "failed_jobs", return_value=[{"id": 1}]):
                 with patch.object(watchdog, "transient_failure", return_value=True):
@@ -219,17 +204,6 @@ class WatchdogRepairCoordinationTests(unittest.TestCase):
             method="POST",
         )
         report.assert_not_called()
-
-    def test_schedule_grace_period_backstops_missing_repair_issue(self):
-        run = self.make_run(created_at="2026-11-20T13:55:00Z")
-        before_grace = watchdog.dt.datetime.fromisoformat("2026-11-20T14:00:00+00:00")
-        after_grace = watchdog.dt.datetime.fromisoformat("2026-11-20T14:11:00+00:00")
-        self.assertTrue(watchdog.defer_to_repair_coordinator(
-            run, event_name="schedule", now=before_grace,
-        ))
-        self.assertFalse(watchdog.defer_to_repair_coordinator(
-            run, event_name="schedule", now=after_grace,
-        ))
 
 
 if __name__ == "__main__":
