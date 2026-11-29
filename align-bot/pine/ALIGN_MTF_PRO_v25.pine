@@ -576,6 +576,9 @@ var line lF50 = na
 var line lF618 = na
 var line lF786 = na
 var label eZone = na
+var label eF50Plan = na
+var label eF618Plan = na
+var label eF786Plan = na
 var line lZH = na
 var label eZH = na
 if barstate.islast
@@ -585,6 +588,9 @@ if barstate.islast
     line.delete(lF618)
     line.delete(lF786)
     label.delete(eZone)
+    label.delete(eF50Plan)
+    label.delete(eF618Plan)
+    label.delete(eF786Plan)
     line.delete(lZH)
     label.delete(eZH)
     line.delete(lTP1)
@@ -610,6 +616,9 @@ if barstate.islast
             lF50  := line.new(x1, f50, x2, f50, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
             lF618 := line.new(x1, f618, x2, f618, color= color.new(color.orange, 30), style=line.style_dotted, extend=extend.right)
             lF786 := line.new(x1, f786, x2, f786, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
+            eF50Plan := label.new(x2, f50, "FIBO 50 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % — milieu du mouvement de référence M15. Repère de retracement, pas un signal d'entrée à lui seul.\nPrix : " + px(f50))
+            eF618Plan := label.new(x2, f618, "FIBO 61,8 %", style=label.style_label_left, color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 61,8 % — retracement profond du mouvement de référence M15. Zone de réaction possible ; attendre une clôture de confirmation.\nPrix : " + px(f618))
+            eF786Plan := label.new(x2, f786, "FIBO 78,6 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 78,6 % — retracement très profond, proche de l'invalidation du mouvement. Ce niveau ne valide pas une entrée.\nPrix : " + px(f786))
             eZone := label.new(bar_index + 6, (zHaut + zBas) / 2, "ZONE " + (dirPlan == -1 ? "▼ " : "▲ ") + px(zBas) + " → " + px(zHaut), style=label.style_label_left, color= color.rgb(0, 120, 60), textcolor= color.white, size=size.small, tooltip=(dirPlan == -1 ? "ZONE D'ENTRÉE SHORT ▼" : "ZONE D'ENTRÉE LONG ▲") + "\n" + px(zBas) + " → " + px(zHaut) + "\n📺 Vue conseillée pour entrer : " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " (bougie de validation)\n🔒 Niveaux figés jusqu'à la prochaine clôture 15 min\n\n1. Attendre que le prix " + (dirPlan == -1 ? "remonte" : "redescende") + " dans la zone\n2. Entrer si une bougie " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " clôture " + (dirPlan == -1 ? "SOUS" : "AU-DESSUS de") + " la zone\n   = " + (dirPlan == -1 ? "les vendeurs reprennent la main" : "les acheteurs reprennent la main") + "\n⏱ Prochaine clôture " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15))) + (etatS == "CONFIRMÉ" ? "\n✅ Clôture validée : alignement " + strat + " confirmé" : "\n⏳ En attente de la clôture de validation") + "\n3. Annulé si une bougie clôture " + (dirPlan == -1 ? "au-dessus" : "en dessous") + " du SL " + px(sl) + "\n\nFibonacci 50 % : " + px(f50) + "\nFibonacci 61,8 % : " + px(f618) + "\nFibonacci 78,6 % : " + px(f786) + "\n\nZone rouge : trop près du stop, ne plus entrer")
             // Traits blancs de décision : lecture de la clôture sur la zone verte
             uV = strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min"
@@ -717,19 +726,19 @@ if barstate.islast
     label.delete(eMD)
     label.delete(eAl)
     if voirF50x and fR > 0
-        eF50x := label.new(bar_index + 3, f50, "50 % 15m", style=label.style_label_left, color=color.new(color.gray, 30), textcolor=color.white, size=size.tiny)
+        eF50x := label.new(bar_index + 3, f50, "50 % 15m", style=label.style_label_left, color=color.new(color.gray, 30), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % M15 — milieu du dernier mouvement de 24 bougies M15 clôturées. Repère de retracement, pas un signal d'entrée.\nPrix : " + px(f50))
     if voirFiboMTF
         lM1 := line.new(bar_index - 20, m1h, bar_index + 10, m1h, color=color.new(color.teal, 30), style=line.style_dashed, extend=extend.right)
         lM4 := line.new(bar_index - 20, m4h, bar_index + 10, m4h, color=color.new(color.purple, 30), style=line.style_dashed, extend=extend.right)
         lMD := line.new(bar_index - 20, mD, bar_index + 10, mD, color=color.new(color.fuchsia, 30), style=line.style_dashed, width=2, extend=extend.right)
-        eM1 := label.new(bar_index + 12, m1h, "50 % 1h", style=label.style_label_left, color=color.new(color.teal, 30), textcolor=color.white, size=size.tiny)
-        eM4 := label.new(bar_index + 12, m4h, "50 % 4h", style=label.style_label_left, color=color.new(color.purple, 30), textcolor=color.white, size=size.tiny)
-        eMD := label.new(bar_index + 12, mD, "50 % D", style=label.style_label_left, color=color.new(color.fuchsia, 30), textcolor=color.white, size=size.tiny)
+        eM1 := label.new(bar_index + 12, m1h, "50 % 1h", style=label.style_label_left, color=color.new(color.teal, 30), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % H1 — milieu du dernier mouvement de 24 bougies H1 clôturées. Contexte intermédiaire ; ne déclenche pas une entrée seul.\nPrix : " + px(m1h))
+        eM4 := label.new(bar_index + 12, m4h, "50 % 4h", style=label.style_label_left, color=color.new(color.purple, 30), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % H4 — milieu du dernier mouvement de 24 bougies H4 clôturées. Contexte supérieur ; ne valide pas une entrée seul.\nPrix : " + px(m4h))
+        eMD := label.new(bar_index + 12, mD, "50 % D", style=label.style_label_left, color=color.new(color.fuchsia, 30), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % DAILY — milieu du dernier mouvement de 24 bougies journalières clôturées. Contexte macro ; ne valide pas une entrée intraday seul.\nPrix : " + px(mD))
         tol = atrC * 0.5
         nAl = (math.abs(m1h - f50) <= tol ? 1 : 0) + (math.abs(m4h - f50) <= tol ? 1 : 0) + (math.abs(mD - f50) <= tol ? 1 : 0) + (math.abs(m4h - m1h) <= tol ? 1 : 0) + (math.abs(mD - m4h) <= tol ? 1 : 0)
         if nAl >= 1
             niv = math.abs(m4h - f50) <= tol ? (m4h + f50) / 2 : math.abs(m1h - f50) <= tol ? (m1h + f50) / 2 : math.abs(mD - f50) <= tol ? (mD + f50) / 2 : math.abs(m4h - m1h) <= tol ? (m4h + m1h) / 2 : (mD + m4h) / 2
-            eAl := label.new(bar_index + 25, niv, "🎯 ALIGNEMENT FIBO " + str.tostring(nAl + 1) + " UT", style=label.style_label_left, color=color.new(color.yellow, 10), textcolor=color.black, size=size.small)
+            eAl := label.new(bar_index + 25, niv, "🎯 ALIGNEMENT FIBO " + str.tostring(nAl + 1) + " UT", style=label.style_label_left, color=color.new(color.yellow, 10), textcolor=color.black, size=size.small, tooltip="CONFLUENCE FIBONACCI — plusieurs niveaux 50 % sont proches dans une tolérance de 0,5 ATR. C'est une zone de confluence, pas une entrée automatique. Vérifier la direction MTF et la clôture de confirmation.\nNombre de rapprochements : " + str.tostring(nAl + 1))
 // Essoufflement : divergence RSI sur les sommets / creux
 rsiX = ta.rsi(close, lenRsi)
 phX = ta.pivothigh(high, 5, 5)
@@ -748,9 +757,12 @@ if not na(plX)
     divBx := not na(bPx) and plX < bPx and rsiX[5] > bRx
     bPx := plX
     bRx := rsiX[5]
-plotshape(voirEss and divHx, "Essoufflement en haut", shape.diamond, location.abovebar, color.new(color.orange, 0), offset=-5, size=size.tiny)
-plotshape(voirEss and divBx, "Essoufflement en bas", shape.diamond, location.belowbar, color.new(color.aqua, 0), offset=-5, size=size.tiny)
-plotchar(voirExpl and comp >= minSqz and nz(comp[1]) < minSqz, "Explosion à venir", "⚡", location.top, color.new(color.yellow, 0), size=size.tiny)
+if voirEss and divHx
+    label.new(bar_index - 5, phX, "◆", style=label.style_none, textcolor=color.orange, size=size.tiny, tooltip="ESSOUFFLEMENT HAUSSIER / DIVERGENCE BAISSIÈRE — le prix forme un sommet plus haut alors que le RSI forme un sommet plus bas. Alerte de perte de force acheteuse ; pas d'entrée SHORT sans confirmation MTF et clôture.")
+if voirEss and divBx
+    label.new(bar_index - 5, plX, "◆", style=label.style_none, textcolor=color.aqua, size=size.tiny, tooltip="ESSOUFFLEMENT BAISSIER / DIVERGENCE HAUSSIÈRE — le prix forme un creux plus bas alors que le RSI forme un creux plus haut. Alerte de perte de force vendeuse ; pas d'entrée LONG sans confirmation MTF et clôture.")
+if voirExpl and comp >= minSqz and nz(comp[1]) < minSqz
+    label.new(bar_index, high + atrC * 0.8, "⚡", style=label.style_none, textcolor=color.yellow, size=size.tiny, tooltip="COMPRESSION QUI SE LIBÈRE — la volatilité sort d'une phase comprimée. L'éclair ne donne pas la direction : attendre une clôture et vérifier l'alignement MTF avant toute décision.")
 // TP1 touché : l'état reste lié aux niveaux du plan actif, pas seulement à sa direction.
 var bool tp1Ok = false
 var float tp1M = na
