@@ -1377,5 +1377,5 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertNotIn('label.new(x1, ent, "ENTRÉE "', pine)
         self.assertNotIn("lE := line.new(x1, ent", pine)
         self.assertIn("🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR", pine)
-        self.assertIn("Ce niveau n'est pas une entrée exécutable.", pine)
+        self.assertIn("Ce niveau est le prix d'entrée planifié, pas un ordre.", pine)
         self.assertNotIn('label.new(x1, ent, "ENTRÉE "', pine)
