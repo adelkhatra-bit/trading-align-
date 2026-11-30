@@ -228,6 +228,14 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn(reversal_exception, bridge)
 
 
+    def test_btc_plan_entry_marker_is_only_shown_after_the_canonical_plan_confirmation_gate(self):
+        self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", self.source)
+        self.assertNotIn("if voirPlan and dirPlan != 0 and not na(sl) and not na(ent)", self.source)
+        self.assertIn("PLAN LONG VALIDÉ — ATTENTE ENTRÉE", self.source)
+        self.assertIn("PLAN SHORT VALIDÉ — ATTENTE ENTRÉE", self.source)
+        self.assertNotIn("LONG CONFIRMÉ", self.source)
+        self.assertNotIn("SHORT CONFIRMÉ", self.source)
+
     def test_btc_uses_one_explicit_planned_entry_marker_not_a_legacy_duplicate(self):
         self.assertNotIn("var line lE = na", self.source)
         self.assertNotIn("var label eE = na", self.source)
