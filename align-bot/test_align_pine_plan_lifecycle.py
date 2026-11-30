@@ -16,10 +16,10 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_plan_availability_uses_the_same_live_m1_price_on_every_chart(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn(
-                    'planPriceM1 = request.security(syminfo.tickerid, "1", close, lookahead=barmerge.lookahead_off)',
-                    source,
-                )
+                self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', source)
+                self.assertIn("M1PlanSnapshot.new(high, low, close, time_close)", source)
+                self.assertIn("m1Latest.closeTime <= timenow", source)
+                self.assertIn("planPriceM1 := m1Latest.closePrice", source)
                 self.assertIn("planTargetReachedUi", source)
                 self.assertIn("planEntryPassedUi", source)
                 plan_gate = next(line for line in source.splitlines() if line.startswith("planConfirmedUi = "))
@@ -36,13 +36,15 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
     def test_tp1_touch_uses_m1_intrabar_data_on_higher_chart_timeframes(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                self.assertIn('m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)', source)
-                self.assertIn('m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)', source)
+                self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', source)
                 self.assertIn("varip bool tp1Ok = false", source)
-                self.assertIn("tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M", source)
+                self.assertIn("m1Bar.highPrice >= tp1M", source)
+                self.assertIn("m1Bar.lowPrice <= tp1M", source)
+                self.assertIn("m1Bar.closeTime > m1PlanLastProcessedTime", source)
+                self.assertIn("m1PlanLastProcessedTime := m1Bar.closeTime", source)
                 self.assertIn("or tp1Ok", next(line for line in source.splitlines() if line.startswith("planTargetReachedUi = ")))
-                self.assertLess(source.index("if not tp1Ok and dirPlan"), source.index("planTargetReachedUi = "))
-                self.assertNotIn("request.security_lower_tf", source)
+                self.assertLess(source.index("tp1Ok := true"), source.index("planTargetReachedUi = "))
+                self.assertIn("m1DataReady = not na(planPriceM1)", source)
 
     def test_tp1_touch_memory_is_reset_when_any_execution_level_changes(self):
         tracked_prices = (
@@ -55,13 +57,16 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         )
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                start = source.index("// TP1 touché :")
-                end = source.index('m1TpHigh = request.security', start)
+                start = source.index("varip bool tp1Ok = false")
+                end = source.index("m1DataReady =", start)
                 block = source[start:end]
+                self.assertIn("varip int dirM = 0", block)
                 self.assertIn('varip string stratM = ""', block)
                 self.assertIn("strat != stratM", block)
                 self.assertIn("stratM := strat", block)
-                self.assertIn("dirPlan != nz(dirPlan[1])", block)
+                self.assertIn("planTpChange = dirPlan != dirM or", block)
+                self.assertIn("dirM := dirPlan", block)
+                self.assertNotIn("dirPlan != nz(dirPlan[1])", block)
                 for current, remembered in tracked_prices:
                     self.assertIn(f"varip float {remembered} = na", block)
                     self.assertIn(f"(na({current}) != na({remembered}))", block)
@@ -70,7 +75,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                         block,
                     )
                     self.assertIn(f"{remembered} := {current}", block)
-                self.assertLess(block.index("if planTpChange"), source.index("if not tp1Ok and dirPlan", start) - start)
+                self.assertLess(block.index("if planTpChange"), block.index("m1PlanLastProcessedTime := latestClosedM1Time"))
 
     def test_reached_tp1_keeps_the_plan_levels_and_allows_optional_tp2_visuals(self):
         for name, source in self.sources.items():
