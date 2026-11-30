@@ -15,7 +15,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         cls.source_v24 = PINE_V24.read_text(encoding="utf-8")
 
     def test_tp_touch_state_is_bound_to_current_plan_levels(self):
-        start = self.source.index("// TP1 touché :")
+        start = self.source.index("varip bool tp1Ok = false")
         end = self.source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
         block = self.source[start:end]
         self.assertIn("(not na(tp1) and not na(tp1M) and tp1 != tp1M)", block)
@@ -38,7 +38,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
-        self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
+        self.assertIn("planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
         self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)
@@ -122,23 +122,38 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_entry_sl_tp_geometry_is_guarded_before_bridge_publication(self):
         self.assertIn("bridgePlanValid =", self.source)
-        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*not m1StopPlanInvalidated and dirPlan != 0")
+        self.assertRegex(self.source, r"bridgePlanValid\s*=\s*m1DataReady and not m1StopPlanInvalidated and dirPlan != 0")
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? ent : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? sl : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp1 : na)', self.source)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp2 : na)', self.source)
 
 
-    def test_m1_stop_break_is_warned_once_then_invalidates_after_two_closed_minutes(self):
-        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]]', self.source)
-        self.assertIn("m1StopNewClosed =", self.source)
-        self.assertIn("m1StopTime - m1StopLastTime == 60000", self.source)
+    def test_m1_stop_break_processes_every_new_closed_intrabar_in_order(self):
+        self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', self.source)
+        self.assertIn("varip int m1PlanLastProcessedTime = na", self.source)
+        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)', self.source)
+        self.assertIn("m1FallbackFresh = not na(m1FallbackTime)", self.source)
+        self.assertIn("timenow - m1FallbackTime <= 90000", self.source)
+        self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", self.source)
+        self.assertIn("varip int m1StopConsecutive = 0", self.source)
+        self.assertIn("varip bool m1StopPlanInvalidated = false", self.source)
+        self.assertIn("m1Probe.closeTime <= m1PlanLastProcessedTime", self.source)
+        self.assertIn("m1Bar.closeTime <= timenow", self.source)
+        self.assertIn("m1Bar.closeTime - m1PlanLastProcessedTime == 60000", self.source)
+        self.assertIn("m1PlanLastProcessedTime := m1Bar.closeTime", self.source)
         self.assertIn("m1StopConsecutive >= 2", self.source)
         self.assertIn("m1StopPlanInvalidated := true", self.source)
         self.assertIn("ALERTE M1 — première clôture", self.source)
         self.assertIn("CASSURE M1 CONFIRMÉE", self.source)
-        self.assertIn("bridgePlanValid = not m1StopPlanInvalidated", self.source)
+        self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated", self.source)
         self.assertIn("2 clôtures M1 consécutives", self.source)
+
+    def test_plan_identity_is_not_reinitialized_on_every_tick_after_a_direction_change(self):
+        self.assertIn("varip int dirM = 0", self.source)
+        self.assertIn("planTpChange = dirPlan != dirM or", self.source)
+        self.assertIn("dirM := dirPlan", self.source)
+        self.assertNotIn("dirPlan != nz(dirPlan[1])", self.source)
 
 
 

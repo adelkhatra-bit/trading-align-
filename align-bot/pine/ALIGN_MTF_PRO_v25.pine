@@ -99,6 +99,15 @@ type EntryTriggerSnapshot
     int timePrev
     bool confirmed
 
+type M1PlanSnapshot
+    float highPrice
+    float lowPrice
+    float closePrice
+    int closeTime
+
+f_m1_plan_snapshot() =>
+    M1PlanSnapshot.new(high, low, close, time_close)
+
 f_etat() =>
     ef = ta.ema(close, lenFast)
     es = ta.ema(close, lenSlow)
@@ -438,28 +447,91 @@ dirFig = dirPlan
 stratFig = strat
 slFranchi = not na(sl) and ((dirFig == -1 and planClose15 > sl) or (dirFig == 1 and planClose15 < sl))
 
-// Surveillance indépendante du stop sur les clôtures M1, même depuis un graphique H1/H4.
-[m1StopClose, m1StopTime] = request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)
-var int m1StopLastTime = na
-var int m1StopConsecutive = 0
-var int m1StopPlanDir = 0
-var float m1StopLevel = na
-var bool m1StopPlanInvalidated = false
-m1StopPlanChanged = dirFig != m1StopPlanDir or (not na(sl) and (na(m1StopLevel) or sl != m1StopLevel)) or (na(sl) and not na(m1StopLevel))
-if m1StopPlanChanged
+// Une seule série ordonnée M1 alimente le suivi TP1, le prix M1 et l'invalidation du stop.
+array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())
+float planPriceM1 = na
+int latestClosedM1Time = na
+if array.size(m1PlanSnapshots) > 0
+    for i = array.size(m1PlanSnapshots) - 1 to 0
+        M1PlanSnapshot m1Latest = array.get(m1PlanSnapshots, i)
+        if m1Latest.closeTime <= timenow
+            planPriceM1 := m1Latest.closePrice
+            latestClosedM1Time := m1Latest.closeTime
+            break
+// Repli ponctuel à la dernière clôture M1 si le graphique supérieur vient juste d'ouvrir sa bougie.
+// Le suivi des événements continue exclusivement sur le tableau ordonné security_lower_tf.
+[m1FallbackClose, m1FallbackTime] = request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)
+m1FallbackFresh = not na(m1FallbackTime) and m1FallbackTime <= timenow and timenow - m1FallbackTime <= 90000
+if m1FallbackFresh and (na(latestClosedM1Time) or m1FallbackTime > latestClosedM1Time)
+    planPriceM1 := m1FallbackClose
+    latestClosedM1Time := m1FallbackTime
+
+// Mémoire de plan intrabar : la direction est mémorisée explicitement pour éviter les resets à chaque tick.
+varip bool tp1Ok = false
+varip int dirM = 0
+varip float entM = na
+varip float slM = na
+varip float zBasM = na
+varip float zHautM = na
+varip float tp1M = na
+varip float tp2M = na
+varip string stratM = ""
+varip int m1PlanLastProcessedTime = na
+varip int m1StopConsecutive = 0
+varip bool m1StopPlanInvalidated = false
+planTpChange = dirPlan != dirM or
+     strat != stratM or
+     (na(ent) != na(entM)) or (not na(ent) and not na(entM) and ent != entM) or
+     (na(sl) != na(slM)) or (not na(sl) and not na(slM) and sl != slM) or
+     (na(zBas) != na(zBasM)) or (not na(zBas) and not na(zBasM) and zBas != zBasM) or
+     (na(zHaut) != na(zHautM)) or (not na(zHaut) and not na(zHautM) and zHaut != zHautM) or
+     (na(tp1) != na(tp1M)) or (not na(tp1) and not na(tp1M) and tp1 != tp1M) or
+     (na(tp2) != na(tp2M)) or (not na(tp2) and not na(tp2M) and tp2 != tp2M)
+if planTpChange
+    tp1Ok := false
+    dirM := dirPlan
+    entM := ent
+    slM := sl
+    zBasM := zBas
+    zHautM := zHaut
+    tp1M := tp1
+    tp2M := tp2
+    stratM := strat
+    m1PlanLastProcessedTime := latestClosedM1Time
     m1StopConsecutive := 0
     m1StopPlanInvalidated := false
-    m1StopPlanDir := dirFig
-    m1StopLevel := sl
-m1StopNewClosed = not na(m1StopTime) and (na(m1StopLastTime) or m1StopTime > m1StopLastTime)
-if m1StopNewClosed
-    m1StopBroken = dirFig != 0 and not na(sl) and ((dirFig == -1 and m1StopClose > sl) or (dirFig == 1 and m1StopClose < sl))
-    m1StopConsecutive := m1StopBroken ? (not na(m1StopLastTime) and m1StopTime - m1StopLastTime == 60000 ? m1StopConsecutive + 1 : 1) : 0
-    m1StopLastTime := m1StopTime
-    if m1StopConsecutive >= 2
-        m1StopPlanInvalidated := true
-    if barstate.isrealtime and m1StopBroken and (m1StopConsecutive == 1 or m1StopConsecutive == 2)
-        alert(syminfo.ticker + " : " + (m1StopConsecutive == 1 ? "ALERTE M1 — première clôture au-delà de la ligne de retournement " : "CASSURE M1 CONFIRMÉE — deux clôtures consécutives au-delà de la ligne ") + px(sl) + ". Plan " + (dirFig == 1 ? "LONG" : "SHORT") + (m1StopConsecutive == 2 ? " invalidé ; aucune entrée inverse sans confirmation MTF." : " sous surveillance ; attendre la prochaine clôture M1."), alert.freq_all)
+if na(m1PlanLastProcessedTime) and not na(latestClosedM1Time)
+    m1PlanLastProcessedTime := latestClosedM1Time
+
+// request.security_lower_tf() restitue tous les M1 du chandelier courant, en ordre chronologique.
+// Le curseur évite de retraiter les minutes déjà vues, y compris sur H1/H2/H4/D1/W1.
+if array.size(m1PlanSnapshots) > 0
+    int firstNewM1Index = 0
+    if not na(m1PlanLastProcessedTime)
+        bool m1CursorFound = false
+        for i = array.size(m1PlanSnapshots) - 1 to 0
+            M1PlanSnapshot m1Probe = array.get(m1PlanSnapshots, i)
+            if m1Probe.closeTime <= m1PlanLastProcessedTime
+                firstNewM1Index := i + 1
+                m1CursorFound := true
+                break
+        if not m1CursorFound
+            firstNewM1Index := 0
+    if firstNewM1Index < array.size(m1PlanSnapshots)
+        for i = firstNewM1Index to array.size(m1PlanSnapshots) - 1
+            M1PlanSnapshot m1Bar = array.get(m1PlanSnapshots, i)
+            if not na(m1PlanLastProcessedTime) and m1Bar.closeTime > m1PlanLastProcessedTime
+                bool m1TpTouched = dirPlan == 1 ? m1Bar.highPrice >= tp1M : dirPlan == -1 ? m1Bar.lowPrice <= tp1M : false
+                if not tp1Ok and dirPlan != 0 and not na(tp1M) and m1TpTouched
+                    tp1Ok := true
+                if m1Bar.closeTime <= timenow
+                    bool m1StopBroken = dirFig != 0 and not na(sl) and ((dirFig == -1 and m1Bar.closePrice > sl) or (dirFig == 1 and m1Bar.closePrice < sl))
+                    m1StopConsecutive := m1StopBroken ? (m1Bar.closeTime - m1PlanLastProcessedTime == 60000 ? m1StopConsecutive + 1 : 1) : 0
+                    m1PlanLastProcessedTime := m1Bar.closeTime
+                    if m1StopConsecutive >= 2
+                        m1StopPlanInvalidated := true
+                    if barstate.isrealtime and m1StopBroken and (m1StopConsecutive == 1 or m1StopConsecutive == 2)
+                        alert(syminfo.ticker + " : " + (m1StopConsecutive == 1 ? "ALERTE M1 — première clôture au-delà de la ligne de retournement " : "CASSURE M1 CONFIRMÉE — deux clôtures consécutives au-delà de la ligne ") + px(sl) + ". Plan " + (dirFig == 1 ? "LONG" : "SHORT") + (m1StopConsecutive == 2 ? " invalidé ; aucune entrée inverse sans confirmation MTF." : " sous surveillance ; attendre la prochaine clôture M1."), alert.freq_all)
 planGeometryMismatch = dirPlan != 0 and (
      na(ent) or na(sl) or na(tp1) or na(tp2) or
      (dirPlan == 1 and (sl >= ent or tp1 <= ent or tp2 <= tp1)) or
@@ -523,44 +595,10 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
      tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut and tp2 < tp1
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
-// TP1 atteint = état mémorisé sur M1 ; un retracement ne réactive jamais l'ancien plan.
-// TP1 touché : l'état est lié à l'identité complète du plan exécutable, pas uniquement aux TP.
-varip bool tp1Ok = false
-varip float entM = na
-varip float slM = na
-varip float zBasM = na
-varip float zHautM = na
-varip float tp1M = na
-varip float tp2M = na
-varip string stratM = ""
-// varip conserve cette empreinte et le reset TP1 entre les ticks de la bougie temps réel.
-planTpChange = dirPlan != nz(dirPlan[1]) or
-     strat != stratM or
-     (na(ent) != na(entM)) or (not na(ent) and not na(entM) and ent != entM) or
-     (na(sl) != na(slM)) or (not na(sl) and not na(slM) and sl != slM) or
-     (na(zBas) != na(zBasM)) or (not na(zBas) and not na(zBasM) and zBas != zBasM) or
-     (na(zHaut) != na(zHautM)) or (not na(zHaut) and not na(zHautM) and zHaut != zHautM) or
-     (na(tp1) != na(tp1M)) or (not na(tp1) and not na(tp1M) and tp1 != tp1M) or
-     (na(tp2) != na(tp2M)) or (not na(tp2) and not na(tp2M) and tp2 != tp2M)
-if planTpChange
-    tp1Ok := false
-    entM := ent
-    slM := sl
-    zBasM := zBas
-    zHautM := zHaut
-    tp1M := tp1
-    tp2M := tp2
-    stratM := strat
-m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
-m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
-tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
-if not tp1Ok and dirPlan != 0 and not na(tp1M) and tp1TouchedOnM1
-    tp1Ok := true
-
-planPriceM1 = request.security(syminfo.tickerid, "1", close, lookahead=barmerge.lookahead_off)
+m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000
 planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
 planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
-planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
+planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
 
 
 // ═════════ SIGNAUX ═════════
@@ -834,7 +872,7 @@ if barstate.islast
 
 // ═════════ BRIDGE ALIGN — export structuré du Pine v25 (sans toucher aux signaux/visuels) ═════════
 // Le bridge ne publie LONG/SHORT que si le plan complet est confirmé.
-bridgePlanValid = not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
+bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
 bridgeClosedMtfOk = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= 75 and bridgeClosedMtfOk and not planTargetReachedUi and not planEntryPassedUi
 bridgeSignal = bridgeConfirmed ? (dirPlan == 1 ? "LONG" : "SHORT") : "WAIT"

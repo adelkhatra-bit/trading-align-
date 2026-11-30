@@ -103,7 +103,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         for assignment, closed_time in tuple_contracts:
             self.assertIn(assignment, self.source)
             self.assertNotIn(closed_time + " = request.security(", self.source)
-        request_sites = self.source.count("request.security(")
+        request_sites = self.source.count("request.security(") + self.source.count("request.security_lower_tf(")
         self.assertLessEqual(request_sites, 40)
         self.assertIn('bridgeTfSeconds == 180 ? "M3"', self.source)
         self.assertIn('bridgeTfSeconds == 600 ? "M10"', self.source)
@@ -168,7 +168,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertIn("ent = entC", self.source)
         self.assertIn("tp1 = tp1C", self.source)
         self.assertIn("sl = slC", self.source)
-        self.assertIn('bridgePlanValid = not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk', self.source)
+        self.assertIn('bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk', self.source)
 
     def test_gold_plan_geometry_is_recomputed_and_invalid_direction_is_suppressed(self):
         self.assertIn("planGeometryMismatch = dirPlan != 0 and (", self.source)
@@ -211,7 +211,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         ):
             self.assertIn(field, self.source)
             self.assertNotIn(field + " = request.security", self.source)
-        request_sites = self.source.count("request.security(")
+        request_sites = self.source.count("request.security(") + self.source.count("request.security_lower_tf(")
         self.assertLessEqual(request_sites, 40)
         self.assertIn('[d1, s1, r1, d1Fermee, r1Fermee, bridgeTimeM1] = f_etat_mtf("1")', self.source)
         self.assertIn('[dW, sW, rW, dWFermee, rWFermee, bridgeTimeW1] = f_etat_mtf("W")', self.source)
@@ -220,6 +220,10 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
     def test_plan_levels_use_last_closed_source_timeframe_candle_on_every_chart_interval(self):
         # A higher chart timeframe must not let request.security() select an
         # arbitrary lower-timeframe intrabar for the plan's support/resistance levels.
+        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)', self.source)
+        self.assertIn("m1FallbackFresh = not na(m1FallbackTime)", self.source)
+        self.assertIn("timenow - m1FallbackTime <= 90000", self.source)
+        self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", self.source)
         self.assertIn("f_niv_mtf(string tf) =>", self.source)
         self.assertIn("NivMtfSnapshot nivRequested = request.security(syminfo.tickerid, tf, f_niv(), lookahead=barmerge.lookahead_off)", self.source)
         self.assertIn("nivRequested.confirmed ? nivRequested.rANow : nivRequested.rAPrev", self.source)
@@ -233,7 +237,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertNotIn('request.security(syminfo.tickerid, "D",   f_niv())', self.source)
 
     def test_canonical_plan_levels_and_m15_price_snapshot_share_closed_bar_semantics(self):
-        self.assertNotIn("request.security_lower_tf", self.source)
+        self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', self.source)
         self.assertIn("time_close <= timenow", self.source)
         self.assertIn("type EtatMtfSnapshot", self.source)
         self.assertIn("type NivMtfSnapshot", self.source)

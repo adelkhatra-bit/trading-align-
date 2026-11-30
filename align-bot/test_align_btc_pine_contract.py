@@ -106,10 +106,10 @@ class AlignBtcPineContract(unittest.TestCase):
             ):
                 self.assertIn(f"[{high_name}, {low_name}] = f_fibo_mtf({tf})", source)
             self.assertIn("+ contexteOpposeCourt", next(line for line in source.splitlines() if line.strip().startswith("ligne = ")))
-            request_sites = source.count("request.security(")
+            request_sites = source.count("request.security(") + source.count("request.security_lower_tf(")
             self.assertLessEqual(request_sites, 40)
             self.assertIn("time_close <= timenow", source)
-            self.assertNotIn("request.security_lower_tf", source)
+            self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', source)
             self.assertIn("EtatMtfSnapshot etatRequested = request.security(syminfo.tickerid, tf, f_etat(), lookahead=barmerge.lookahead_off)", source)
             self.assertIn("NivMtfSnapshot nivRequested = request.security(syminfo.tickerid, tf, f_niv(), lookahead=barmerge.lookahead_off)", source)
             self.assertIn('PlanM15Snapshot planRequested = request.security(syminfo.tickerid, "15", f_plan_snapshot(), lookahead=barmerge.lookahead_off)', source)
@@ -169,7 +169,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= 2.0 and planRisk <= 1.5 * atr15", source)
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)
-        self.assertIn("bridgePlanValid = dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
+        self.assertIn("bridgePlanValid = m1DataReady and dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
 
     def test_plan_and_confirmation_are_independent_of_the_chart_timeframe(self):
         source = PINE.read_text(encoding="utf-8")
