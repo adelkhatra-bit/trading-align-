@@ -30,11 +30,11 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("voirSignauxV24 = false", self.source_v24)
         self.assertIn("PRESSION À LA RÉSISTANCE (CONTEXTE)", self.source_v24)
         self.assertIn("BIAIS HAUSSIER — CONTEXTE", self.source_v24)
-        self.assertIn("CONTEXTE MTF v24 — plan Entry / SL / TP sur v25", self.source_v24)
+        self.assertIn("CONTEXTE MTF v24 — clôtures par unité • décision et plan sur v25", self.source_v24)
         self.assertIn("dirsFermees = array.from(nz(d1Fermee), nz(d3Fermee)", self.source_v24)
         self.assertIn("dv = array.get(dirsFermees, i)", self.source_v24)
         self.assertIn("Bougie en formation :", self.source_v24)
-        self.assertIn("visuel MTF d'accompagnement", self.source_v24)
+        self.assertIn("CONTEXTE UNIQUEMENT", self.source_v24)
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
     def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
