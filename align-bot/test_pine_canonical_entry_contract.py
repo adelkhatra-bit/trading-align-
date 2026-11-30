@@ -192,7 +192,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn("line.set_color(lZH, dirPlan == 1 ? color.lime : color.red)", self.pine)
         self.assertIn("RETEST + DÉCLENCHEUR LONG VALIDÉ", self.pine)
         self.assertIn("RETEST + DÉCLENCHEUR SHORT VALIDÉ", self.pine)
-        self.assertIn("entryReadyUi = entryTriggeredUi and bridgeEntryClose >= zBas and bridgeEntryClose <= zHaut and (dirPlan == 1 ? bridgeEntryClose > (zBas + zHaut) / 2 : dirPlan == -1 ? bridgeEntryClose < (zBas + zHaut) / 2 : false)", self.pine)
+        self.assertIn("entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirPlan == 1 ? close > (zBas + zHaut) / 2 : dirPlan == -1 ? close < (zBas + zHaut) / 2 : false)", self.pine)
         self.assertIn("🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR", self.pine)
         self.assertIn("Ce niveau est le prix d'entrée planifié, pas un ordre.", self.pine)
         self.assertIn("line.set_color(lConf, dirPlan == 1 ? color.lime : color.red)", self.pine)
