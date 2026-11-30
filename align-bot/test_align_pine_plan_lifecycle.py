@@ -70,7 +70,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                         block,
                     )
                     self.assertIn(f"{remembered} := {current}", block)
-                self.assertLess(block.index("if planTpChange"), len(block))
+                self.assertLess(block.index("if planTpChange"), source.index("if not tp1Ok and dirPlan", start) - start)
 
     def test_reached_tp1_keeps_the_plan_levels_and_allows_optional_tp2_visuals(self):
         for name, source in self.sources.items():
