@@ -42,7 +42,7 @@ class VisualOnlyPineContractTests(unittest.TestCase):
     def test_indicator_identity_and_candle_close_visuals_are_preserved(self):
         self.assertIn('indicator("ALIGN MTF PRO (Inside)", shorttitle="ALIGN MTF"', self.source)
         self.assertIn("Prochaine clôture dans :", self.source)
-        self.assertIn("Clôture de validation ", self.source)
+        self.assertIn("seule la CLÔTURE compte", self.source)
         self.assertIn("f_reste(minUT)", self.source)
         self.assertIn("table.cell(t, i, 0", self.source)
         self.assertIn("VISUEL UNIQUEMENT", self.source)
