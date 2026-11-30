@@ -18,8 +18,8 @@ class PineTpPlanStateTests(unittest.TestCase):
         start = self.source.index("// TP1 touché :")
         end = self.source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
         block = self.source[start:end]
-        self.assertIn("(not na(tp1) and tp1 != tp1M)", block)
-        self.assertIn("(not na(tp2) and tp2 != tp2M)", block)
+        self.assertIn("(not na(tp1) and not na(tp1M) and tp1 != tp1M)", block)
+        self.assertIn("(not na(tp2) and not na(tp2M) and tp2 != tp2M)", block)
         self.assertIn("(na(tp1) != na(tp1M))", block)
         self.assertIn("(na(tp2) != na(tp2M))", block)
         self.assertLess(block.index("if planTpChange"), block.index("if not tp1Ok and dirPlan"))
