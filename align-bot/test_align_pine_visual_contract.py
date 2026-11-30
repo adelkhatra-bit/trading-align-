@@ -41,8 +41,8 @@ class VisualOnlyPineContractTests(unittest.TestCase):
 
     def test_indicator_identity_and_candle_close_visuals_are_preserved(self):
         self.assertIn('indicator("ALIGN MTF PRO (Inside)", shorttitle="ALIGN MTF"', self.source)
-        self.assertIn("Clôture dans :", self.source)
-        self.assertIn("Clôture de validation ", self.source)
+        self.assertIn("Prochaine clôture dans :", self.source)
+        self.assertIn("seule la CLÔTURE compte", self.source)
         self.assertIn("f_reste(minUT)", self.source)
         self.assertIn("table.cell(t, i, 0", self.source)
         self.assertIn("VISUEL UNIQUEMENT", self.source)
@@ -58,18 +58,42 @@ class VisualOnlyPineContractTests(unittest.TestCase):
         self.assertNotIn("bridgeEnabled", self.source)
         self.assertNotIn("ALIGN_MTF_PRO_V25", self.source)
 
-    def test_all_other_v24_source_bytes_match_the_verified_baseline(self):
-        normalized = self.source.replace(RSI_CROSSOVER_BLOCK, RSI_CROSSOVER_BASELINE_BLOCK, 1)
-        normalized = normalized.replace(VISUAL_ONLY_MARKER, BASELINE_ALERT_BLOCK, 1)
-        normalized = normalized.replace("// v24 est strictement contextuel : aucun Entry / SL / TP indépendant ne peut être affiché.\nvoirPlan = false", 'voirPlan = input.bool(false, "Afficher le plan (TP / SL)", group=grpA)', 1)
-        normalized = normalized.replace('voirFibo = false', 'voirFibo = input.bool(false, "Zone d\'entrée + Fibonacci", group=grpA)', 1)
-        normalized = normalized.replace("// Les signaux directionnels exécutables appartiennent exclusivement au v25.\nvoirSignauxV24 = false", 'voirSignauxV24 = input.bool(false, "Signaux indépendants v24 (désactivés par défaut)", group=grpA)', 1)
-        normalized = normalized.replace('titre = zoneBas ? "PRESSION À LA RÉSISTANCE (CONTEXTE)" : zoneHaut ? "PRESSION AU SUPPORT (CONTEXTE)" : rsiOB >= 3 ? "RSI SURACHAT — CONTEXTE" : rsiOS >= 3 ? "RSI SURVENTE — CONTEXTE" : surcharge ? "COMPRESSION — SURVEILLANCE" : sens == 1 ? "BIAIS HAUSSIER — CONTEXTE" : sens == -1 ? "BIAIS BAISSIER — CONTEXTE" : "CONTEXTE MIXTE"', 'titre = zoneBas ? "RETOURNEMENT ▼" : zoneHaut ? "REBOND ▲" : fortHaut ? "★ ACHAT FORT" : fortBas ? "★ VENTE FORTE" : retHaut ? "RETOURNEMENT ▲" : retBas ? "RETOURNEMENT ▼" : rsiOB >= 3 ? "RSI SURACHAT " + str.tostring(rsiOB) + "/11" : rsiOS >= 3 ? "RSI SURVENTE " + str.tostring(rsiOS) + "/11" : surcharge ? "⚡ SURCHARGE" : sens == 1 ? "HAUSSE" : sens == -1 ? "BAISSE" : "ATTENDRE"', 1)
-        raw = normalized.encode("utf-8")
-        git_blob = hashlib.sha1(
-            b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
-        ).hexdigest()
-        self.assertEqual(git_blob, BASELINE_GIT_BLOB_SHA)
+    def test_source_outside_the_dashboard_matches_the_verified_baseline(self):
+        # The dashboard is the only intentionally changed block in this PR.
+        source = self.source
+        marker = "// ═════════ BARRE (en bas, propre, explications au clic) ═════════"
+        visual_marker = "// VISUEL UNIQUEMENT"
+        dashboard_at = source.index(marker)
+        visual_at = source.index(visual_marker, dashboard_at)
+        prefix = source[:dashboard_at]
+        suffix = source[visual_at:]
+
+        prefix = prefix.replace(RSI_CROSSOVER_BLOCK, RSI_CROSSOVER_BASELINE_BLOCK, 1)
+        prefix = prefix.replace(
+            """// v24 est strictement contextuel : aucun Entry / SL / TP indépendant ne peut être affiché.
+voirPlan = false""",
+            'voirPlan = input.bool(false, "Afficher le plan (TP / SL)", group=grpA)', 1,
+        )
+        prefix = prefix.replace(
+            "voirFibo = false",
+            """voirFibo = input.bool(false, "Zone d'entrée + Fibonacci", group=grpA)""", 1,
+        )
+        prefix = prefix.replace(
+            """// Les signaux directionnels exécutables appartiennent exclusivement au v25.
+voirSignauxV24 = false""",
+            'voirSignauxV24 = input.bool(false, "Signaux indépendants v24 (désactivés par défaut)", group=grpA)', 1,
+        )
+        suffix = suffix.replace(VISUAL_ONLY_MARKER, BASELINE_ALERT_BLOCK, 1)
+
+        self.assertEqual(
+            hashlib.sha1(prefix.encode("utf-8")).hexdigest(),
+            "bbf3e6c08076dee7d89965e00044322d692f535d",
+        )
+        self.assertEqual(
+            hashlib.sha1(suffix.encode("utf-8")).hexdigest(),
+            "39253b6450c199def9cdb049b79d1af535cd0795",
+        )
+
 
 
 if __name__ == "__main__":
