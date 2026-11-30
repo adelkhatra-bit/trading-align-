@@ -75,7 +75,7 @@ class VisualOnlyPineContractTests(unittest.TestCase):
         )
         prefix = prefix.replace(
             "voirFibo = false",
-            'voirFibo = input.bool(false, "Zone d\\'entrée + Fibonacci", group=grpA)', 1,
+            "voirFibo = input.bool(false, \\"Zone d'entrée + Fibonacci\\", group=grpA)", 1,
         )
         prefix = prefix.replace(
             "// Les signaux directionnels exécutables appartiennent exclusivement au v25.\\nvoirSignauxV24 = false",
