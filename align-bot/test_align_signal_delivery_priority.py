@@ -17,10 +17,8 @@ class SignalDeliveryPriorityTests(unittest.TestCase):
         self.assertLess(market_loop, first_flush)
         self.assertLess(first_flush, live_screen)
         self.assertIn("_envoyer_envois_telegram(etat, chats, envois)", worker[first_flush:live_screen])
-        self.assertIn("envois.clear()", worker[first_flush:live_screen])
         self.assertIn("nb_envois_prioritaires = len(envois)", worker[first_flush:live_screen])
-        self.assertIn("if TOKEN:", worker[first_flush:live_screen])
-        self.assertIn("envois.clear()", worker[first_flush:live_screen])
+        self.assertIn("if TOKEN:\\n        envois.clear()", worker[first_flush:live_screen])
 
     def test_optional_messages_keep_their_later_delivery_pass(self):
         start = SOURCE.index("def un_tour(etat, chats):")
