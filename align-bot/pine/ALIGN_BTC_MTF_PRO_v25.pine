@@ -484,19 +484,33 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 // TP1 atteint = état mémorisé sur M1 ; un retracement ne réactive jamais l'ancien plan.
-// TP1 touché : l'état reste lié aux niveaux du plan actif, pas seulement à sa direction.
+// La mémoire est liée à l'empreinte complète du plan exécutable, pas uniquement aux TP.
 varip bool tp1Ok = false
+var float entM = na
+var float slM = na
+var float zBasM = na
+var float zHautM = na
 var float tp1M = na
 var float tp2M = na
-// Un plan change si la direction, TP1 ou TP2 change : le suivi repart sur les niveaux actifs.
+var string stratM = ""
+// Toute modification de direction, stratégie, Entry, SL, zone ou objectif ouvre un nouveau plan.
 planTpChange = dirPlan != nz(dirPlan[1]) or
-     (not na(tp1) and tp1 != tp1M) or
-     (not na(tp2) and tp2 != tp2M) or
-     (na(tp1) != na(tp1M)) or (na(tp2) != na(tp2M))
+     strat != stratM or
+     (na(ent) != na(entM)) or (not na(ent) and not na(entM) and ent != entM) or
+     (na(sl) != na(slM)) or (not na(sl) and not na(slM) and sl != slM) or
+     (na(zBas) != na(zBasM)) or (not na(zBas) and not na(zBasM) and zBas != zBasM) or
+     (na(zHaut) != na(zHautM)) or (not na(zHaut) and not na(zHautM) and zHaut != zHautM) or
+     (na(tp1) != na(tp1M)) or (not na(tp1) and not na(tp1M) and tp1 != tp1M) or
+     (na(tp2) != na(tp2M)) or (not na(tp2) and not na(tp2M) and tp2 != tp2M)
 if planTpChange
     tp1Ok := false
+    entM := ent
+    slM := sl
+    zBasM := zBas
+    zHautM := zHaut
     tp1M := tp1
     tp2M := tp2
+    stratM := strat
 m1TpHigh = request.security(syminfo.tickerid, "1", high, lookahead=barmerge.lookahead_off)
 m1TpLow = request.security(syminfo.tickerid, "1", low, lookahead=barmerge.lookahead_off)
 tp1TouchedOnM1 = dirPlan == 1 ? m1TpHigh >= tp1M : dirPlan == -1 ? m1TpLow <= tp1M : false
