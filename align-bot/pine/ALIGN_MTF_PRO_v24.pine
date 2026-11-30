@@ -116,24 +116,17 @@ rsiAchat = (rsiCrossSigUp and rC < 50) or rsiCross30Up or rsiCross50Up
 rsiVente = (rsiCrossSigDown and rC > 50) or rsiCross70Down or rsiCross50Down
 mom = ta.linreg(close - math.avg(math.avg(ta.highest(high, lenSqz), ta.lowest(low, lenSqz)), ta.sma(close, lenSqz)), lenSqz, 0)
 momS = mom > 0 ? (mom > mom[1] ? 1.0 : 0.4) : (mom < mom[1] ? -1.0 : -0.4)
-// Le score contextuel reste invariant à l'UT du graphique : momentum des deux dernières clôtures M15.
-f_mom15_context() =>
-    float m15 = ta.linreg(close - math.avg(math.avg(ta.highest(high, lenSqz), ta.lowest(low, lenSqz)), ta.sma(close, lenSqz)), lenSqz, 0)
-    [m15[1], m15[2]]
-[mom15Ferme, mom15Precedent] = request.security(syminfo.tickerid, "15", f_mom15_context(), lookahead=barmerge.lookahead_on)
-mom15S = mom15Ferme > 0 ? (mom15Ferme > mom15Precedent ? 1.0 : 0.4) : (mom15Ferme < mom15Precedent ? -1.0 : -0.4)
+
 liberation = sC[1] == 1 and sC == 0
 
-// ═════════ CONTEXTE DIRECTIONNEL INDICATIF — PAS UNE PROBABILITÉ ═════════
-trendS = ts / sw
-rsiS = math.max(-1.0, math.min(1.0, rs / sw * 2))
-score = 0.45 * trendS + 0.30 * rsiS + 0.25 * mom15S
+// Le sens du bandeau v24 reprend le consensus des UT supérieures MTF, jamais le momentum local du graphique.
+sens = longT >= 2 ? 1 : longT <= -2 ? -1 : 0
 sens = score > 0.15 ? 1 : score < -0.15 ? -1 : 0
 // Détection progressive commune au contexte v25 : M1 alerte, M3/M5 construisent.
 microBull = (nz(d1Fermee) == 1 ? 1 : 0) + (nz(d3Fermee) == 1 ? 1 : 0) + (nz(d5Fermee) == 1 ? 1 : 0)
 microBear = (nz(d1Fermee) == -1 ? 1 : 0) + (nz(d3Fermee) == -1 ? 1 : 0) + (nz(d5Fermee) == -1 ? 1 : 0)
-retHaut = nz(d1Fermee) == 1 and microBull >= 2 and longT <= -1 and mom15S > 0
-retBas  = nz(d1Fermee) == -1 and microBear >= 2 and longT >= 1 and mom15S < 0
+retHaut = nz(d1Fermee) == 1 and microBull >= 2 and longT <= -1 and microBull >= 2
+retBas  = nz(d1Fermee) == -1 and microBear >= 2 and longT >= 1 and microBear >= 2
 
 // ═════════ RÉSISTANCES / SUPPORTS 15m - 1h - 4h ═════════
 f_niv() =>
