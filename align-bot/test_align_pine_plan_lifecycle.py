@@ -44,7 +44,10 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("m1PlanLastProcessedTime := m1Bar.closeTime", source)
                 self.assertIn("or tp1Ok", next(line for line in source.splitlines() if line.startswith("planTargetReachedUi = ")))
                 self.assertLess(source.index("tp1Ok := true"), source.index("planTargetReachedUi = "))
-                self.assertIn("m1DataReady = not na(planPriceM1)", source)
+                self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)', source)
+                self.assertIn("m1FallbackFresh = not na(m1FallbackTime)", source)
+                self.assertIn("timenow - m1FallbackTime <= 90000", source)
+                self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", source)
 
     def test_tp1_touch_memory_is_reset_when_any_execution_level_changes(self):
         tracked_prices = (
