@@ -10100,7 +10100,8 @@ def membre(etat, user_id):
         print("membre", ex); return False
 
 def autorise(etat, cid, user_id):
-    if POSITIONS_GRATUITES:
+    # Le mode global gratuit doit primer sur le verrou VIP, comme le mode positions gratuites.
+    if TOUT_GRATUIT or POSITIONS_GRATUITES:
         return True
     return cid in proprio(etat) or cid in etat.get("offerts", []) or membre(etat, user_id)
 
