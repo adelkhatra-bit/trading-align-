@@ -486,14 +486,14 @@ planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee
 // TP1 atteint = état mémorisé sur M1 ; un retracement ne réactive jamais l'ancien plan.
 // TP1 touché : l'état est lié à l'identité complète du plan exécutable, pas uniquement aux TP.
 varip bool tp1Ok = false
-var float entM = na
-var float slM = na
-var float zBasM = na
-var float zHautM = na
-var float tp1M = na
-var float tp2M = na
-var string stratM = ""
-// Toute modification de direction, stratégie, Entry, SL, zone ou objectif ouvre un nouveau plan.
+varip float entM = na
+varip float slM = na
+varip float zBasM = na
+varip float zHautM = na
+varip float tp1M = na
+varip float tp2M = na
+varip string stratM = ""
+// varip conserve cette empreinte et le reset TP1 entre les ticks de la bougie temps réel.
 planTpChange = dirPlan != nz(dirPlan[1]) or
      strat != stratM or
      (na(ent) != na(entM)) or (not na(ent) and not na(entM) and ent != entM) or
