@@ -458,6 +458,13 @@ if array.size(m1PlanSnapshots) > 0
             planPriceM1 := m1Latest.closePrice
             latestClosedM1Time := m1Latest.closeTime
             break
+// Repli ponctuel à la dernière clôture M1 si le graphique supérieur vient juste d'ouvrir sa bougie.
+// Le suivi des événements continue exclusivement sur le tableau ordonné security_lower_tf.
+[m1FallbackClose, m1FallbackTime] = request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)
+m1FallbackFresh = not na(m1FallbackTime) and m1FallbackTime <= timenow and timenow - m1FallbackTime <= 90000
+if m1FallbackFresh and (na(latestClosedM1Time) or m1FallbackTime > latestClosedM1Time)
+    planPriceM1 := m1FallbackClose
+    latestClosedM1Time := m1FallbackTime
 
 // Mémoire de plan intrabar : la direction est mémorisée explicitement pour éviter les resets à chaque tick.
 varip bool tp1Ok = false
@@ -588,7 +595,7 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
      tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut and tp2 < tp1
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
-m1DataReady = not na(planPriceM1)
+m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000
 planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
 planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
 planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
