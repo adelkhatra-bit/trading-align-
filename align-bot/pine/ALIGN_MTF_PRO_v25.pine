@@ -524,7 +524,7 @@ bridgePlanGeometryOk = dirPlan == 1 ? (
 ) : false
 planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
 // TP1 atteint = état mémorisé sur M1 ; un retracement ne réactive jamais l'ancien plan.
-// La mémoire est liée à l'empreinte complète du plan exécutable, pas uniquement aux TP.
+// TP1 touché : l'état est lié à l'identité complète du plan exécutable, pas uniquement aux TP.
 varip bool tp1Ok = false
 var float entM = na
 var float slM = na
