@@ -121,12 +121,11 @@ liberation = sC[1] == 1 and sC == 0
 
 // Le sens du bandeau v24 reprend le consensus des UT supérieures MTF, jamais le momentum local du graphique.
 sens = longT >= 2 ? 1 : longT <= -2 ? -1 : 0
-sens = score > 0.15 ? 1 : score < -0.15 ? -1 : 0
 // Détection progressive commune au contexte v25 : M1 alerte, M3/M5 construisent.
 microBull = (nz(d1Fermee) == 1 ? 1 : 0) + (nz(d3Fermee) == 1 ? 1 : 0) + (nz(d5Fermee) == 1 ? 1 : 0)
 microBear = (nz(d1Fermee) == -1 ? 1 : 0) + (nz(d3Fermee) == -1 ? 1 : 0) + (nz(d5Fermee) == -1 ? 1 : 0)
-retHaut = nz(d1Fermee) == 1 and microBull >= 2 and longT <= -1 and microBull >= 2
-retBas  = nz(d1Fermee) == -1 and microBear >= 2 and longT >= 1 and microBear >= 2
+retHaut = nz(d1Fermee) == 1 and microBull >= 2 and longT <= -1
+retBas  = nz(d1Fermee) == -1 and microBear >= 2 and longT >= 1
 
 // ═════════ RÉSISTANCES / SUPPORTS 15m - 1h - 4h ═════════
 f_niv() =>
