@@ -15,6 +15,7 @@ class AffichageTPGraphiqueV25(unittest.TestCase):
         self.assertIn("planPreviewUi =", self.pine)
         self.assertIn("planPendingUi ?", bloc)
         self.assertIn("ZONE PRÉVISIONNELLE — NON VALIDÉE", bloc)
+        self.assertIn("TRAIT ORANGE — LIGNE DE DÉCISION PRÉVISIONNELLE", bloc)
         self.assertIn("STOP PRÉVISIONNEL", bloc)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
         self.assertIn("lTP2 := line.new(x1, tp2", bloc)
