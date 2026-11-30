@@ -178,7 +178,7 @@ Avant consolidation, deux superviseurs écoutaient les fins de workflows via `wo
 
 Cette séparation supprime le double abonnement événementiel sans perdre la détection automatique. Le rapport watchdog est créé automatiquement ; le coordinateur manuel peut ensuite y rattacher les détails de réparation sur le même SHA, sans ouvrir un deuxième ticket.
 
-L'API Actions avait précédemment renvoyé `total_count=15259`. Ce total est un relevé historique distinct et ne doit pas être confondu avec le contrôle du 30/11/2026 ci-dessous. Les runs historiques sont des traces d'audit, pas des définitions de workflow à supprimer.
+L'API Actions avait précédemment renvoyé `total_count=15259`. Ce total est un relevé historique distinct et ne doit pas être confondu avec l'inventaire du 29/11/2026 ci-dessous. Les runs historiques sont des traces d'audit, pas des définitions de workflow à supprimer.
 
 Inventaire exhaustif des métadonnées des runs Actions le 29/11/2026, snapshot arrêté vers 23:57 UTC : l'API renvoie `total_count=15315`. Les 154 pages (100 éléments par page, 15 éléments sur la dernière) ont toutes été récupérées, sans erreur de pagination : 15 315 enregistrements de runs ont été parcourus individuellement au niveau des métadonnées (ID, workflow, branche, SHA, horodatage et état). Limite explicite : cet inventaire n'ouvre pas les 15 315 journaux de jobs individuellement ; les journaux détaillés sont contrôlés séparément pour les runs qui présentent un risque ou un échec pertinent.
 
