@@ -54,7 +54,7 @@ class PineTpPlanStateTests(unittest.TestCase):
 
     def test_visual_confirmation_line_and_label_are_preserved_without_entry_marker(self):
         self.assertIn("lConf := line.new(bar_index, ent, bar_index + 30, ent", self.source)
-        self.assertIn('eConf := label.new(bar_index + 30, ent, "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"', self.source)
+        self.assertIn('eConf := label.new(bar_index + 30, ent, (planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR")', self.source)
         self.assertIn('tooltip="🎯 PRIX D\'ENTRÉE PLANIFIÉ : " + px(ent)', self.source)
         self.assertIn("line.delete(lConf)", self.source)
         self.assertIn("label.delete(eConf)", self.source)
@@ -64,9 +64,9 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("lZH := line.new(x1, zMil", self.source)
 
     def test_targets_and_stop_visual_contract_is_preserved(self):
-        self.assertIn('eTP1 := label.new(x2, tp1, "TP1 " + px(tp1)', self.source)
-        self.assertIn('eTP2 := label.new(x2, tp2, "TP2 " + px(tp2)', self.source)
-        self.assertIn('eSL  := label.new(x2, sl, "STOP " + px(sl)', self.source)
+        self.assertIn('eTP1 := label.new(x2, tp1, (planPendingUi ? "TP1 PRÉVU " : "TP1 ") + px(tp1)', self.source)
+        self.assertIn('eTP2 := label.new(x2, tp2, (planPendingUi ? "TP2 PRÉVU " : "TP2 ") + px(tp2)', self.source)
+        self.assertIn('eSL  := label.new(x2, sl, (planPendingUi ? "STOP PRÉVISIONNEL " : "STOP ") + px(sl)', self.source)
         self.assertIn('voirTP2  = input.bool(false, "TP1 touché : garder TP1 + afficher TP2", group=grpX)', self.source)
         self.assertIn('label.set_text(eTP1, "✅ TP1 TOUCHÉ " + px(tp1M)', self.source)
         self.assertIn('label.set_text(eTP2, "🎯 TP2 VISÉ " + px(tp2M)', self.source)
@@ -103,7 +103,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn('strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan)', self.source)
 
     def test_visual_and_bridge_share_the_coach_risk_reward_and_atr_gate(self):
-        self.assertIn('gainMin = input.float(1.5, "Gain minimum du TP1 (x le risque)"', self.source)
+        self.assertRegex(self.source, r'gainMin\s*=\s*input\.float\(1\.5, "Gain minimum du TP1 \(x le risque\)"')
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", self.source)
         self.assertIn("and bridgePlanGeometryOk and planRiskRewardOk and not na(ent)", self.source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", self.source)
