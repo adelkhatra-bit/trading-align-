@@ -11636,8 +11636,14 @@ def publier_live(etat, derniers, now=None):
     if not data["marches"]:
         return False
     stable = json.dumps(data["marches"], sort_keys=True)
-    if stable == etat.get("live_sig") and now - etat.get("live_pub", 0) < LIVE_RAFRAICHIR:
-        return False                              # rien n'a changé : pas de commit
+    derniere_publication = float(etat.get("live_pub", 0) or 0)
+    ecoule_depuis_publication = now - derniere_publication
+    if stable == etat.get("live_sig") and ecoule_depuis_publication < LIVE_RAFRAICHIR:
+        # Caler le prochain essai sur l'échéance réelle : ne pas rajouter 120 s
+        # après les 300 s de fraîcheur quand le dernier essai tombe juste avant.
+        attente_restante = max(0, LIVE_RAFRAICHIR - ecoule_depuis_publication)
+        etat["live_t"] = now - LIVE_INTERVALLE + min(LIVE_INTERVALLE, attente_restante)
+        return False                              # rien n'a changé : prochain essai à l'échéance
     try:
         try:
             sha = _api_github(f"/contents/{LIVE_FICHIER}?ref={LIVE_BRANCHE}").get("sha")
