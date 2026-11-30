@@ -16999,7 +16999,8 @@ def un_tour(etat, chats):
         # Aucun rappel promotionnel privé : une seule question quotidienne est autorisée.
     except Exception as ex:
         print("annonces", ex)
-    _envoyer_envois_telegram(etat, chats, envois)
+    if TOKEN:
+        _envoyer_envois_telegram(etat, chats, envois)
         try:
             preparer_chaines(etat)
             epingler_menus_chaines(etat)
