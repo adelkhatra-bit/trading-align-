@@ -35,12 +35,21 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("dv = array.get(dirsFermees, i)", self.source_v24)
         self.assertIn("Bougie en formation :", self.source_v24)
         self.assertIn("CONTEXTE UNIQUEMENT", self.source_v24)
+        self.assertIn('request.security(syminfo.tickerid, "15", f_mom15_context(), lookahead=barmerge.lookahead_on)', self.source_v24)
+        self.assertIn("score = 0.45 * trendS + 0.30 * rsiS + 0.25 * mom15S", self.source_v24)
+        self.assertNotIn("score = 0.45 * trendS + 0.30 * rsiS + 0.25 * momS", self.source_v24)
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
-    def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
-        self.assertIn("planConfirmedUi = not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
-        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", self.source)
-        self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
+    def test_provisional_levels_are_visible_only_for_a_valid_non_executable_candidate(self):
+        self.assertIn("planPreviewUi = not planConfirmedUi and not m1StopPlanInvalidated", self.source)
+        self.assertIn("bridgePlanGeometryOk and planRiskRewardOk and scoreV >= 60", self.source)
+        self.assertIn("if voirPlan and (planConfirmedUi or planPreviewUi or planTargetReachedUi)", self.source)
+        self.assertIn("ENTRY INDICATIVE — ", self.source)
+        self.assertIn("TP1 INDICATIF ", self.source)
+        self.assertIn("TP2 INDICATIF ", self.source)
+        self.assertIn("STOP INDICATIF ", self.source)
+        self.assertIn("INDICATIF / NON EXÉCUTABLE", self.source)
+        self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)
 
     def test_visual_confirmation_line_and_label_are_preserved_without_entry_marker(self):
@@ -49,8 +58,8 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn('tooltip="🎯 PRIX D\'ENTRÉE PLANIFIÉ : " + px(ent)', self.source)
         self.assertIn("line.delete(lConf)", self.source)
         self.assertIn("label.delete(eConf)", self.source)
-        self.assertNotIn('eE := label.new(x1, ent, "ENTRÉE "', self.source)
-        self.assertNotIn("lE := line.new(x1, ent", self.source)
+        self.assertIn('eE := label.new(x2, ent, (planPreviewUi ? "ENTRY INDICATIVE — " : "ENTRY PLANIFIÉE — ")', self.source)
+        self.assertIn("lE := line.new(x1, ent, x2, ent", self.source)
         self.assertIn("var table t = table.new(pos, 12, 3", self.source)
         self.assertIn("lZH := line.new(x1, zMil", self.source)
 
