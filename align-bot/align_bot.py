@@ -16648,6 +16648,50 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
             marquer_notif_du_jour(etat, cid, jour)
 
 
+
+def _envoyer_envois_telegram(etat, chats, envois):
+    """Publie les signaux calculés sans attendre les tâches secondaires du live."""
+    if TOKEN:
+        for t in envois:
+            texte, clavier = (t if isinstance(t, tuple) else (t, None))
+            if doublon_message(etat, texte):
+                print("anti-répétition : message identique ignoré —", texte.splitlines()[0][:80])
+                continue
+            for cid in destinataires_message(etat, chats, texte):
+                try:
+                    if doublon_chaine(etat, cid, texte):
+                        continue                                        # déjà dans la chaîne du marché
+                except Exception:
+                    pass
+                if deja_sorti(etat, cid, texte):
+                    continue                                            # sorti de cette position : plus de suivi BE / TP
+                if cid != str(etat.get("canal") or "") and etat.get("marches_par_chat", {}).get(str(cid)) is not None:
+                    texte_cid = filtrer_texte_par_marches(texte, marches_choisis(etat, cid))
+                    if not texte_cid:
+                        continue                                        # ne concerne aucun de ses marchés
+                else:
+                    texte_cid = texte
+                try:
+                    texte_cid = avec_risque(texte_cid)
+                    if cid == etat.get("canal"):
+                        # Chaîne VIP : pas de clavier possible dans une chaîne → boutons sous le message (ils ouvrent le bot)
+                        txt = avec_risque(texte).replace("\n\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.", "")
+                        telegram("sendMessage", chat_id=cid, text=txt, reply_markup=boutons_canal(etat, texte))
+                    elif clavier:
+                        telegram("sendMessage", chat_id=cid, text=texte_cid, reply_markup=clavier)
+                    else:
+                        telegram("sendMessage", chat_id=cid, text=texte_cid)
+                except Exception as ex:
+                    print("envoi", cid, ex)
+                    if "403" in str(ex) and cid not in proprio(etat):
+                        chats.discard(cid)   # l'abonné a bloqué le bot
+            # Visiteurs non abonnés : teaser (positions masquées + bouton de paiement)
+            alerte_gratuite_preparation(etat, texte)
+            envoyer_prospects(etat, texte, bool(re.search(r"(?<!\w)\d{1,3}(?: \d{3})*\.\d+", texte)) and (est_entree(texte) or "JE PRÉPARE" in texte), clavier)
+    return
+
+
+
 def un_tour(etat, chats):
     """Un tour complet : messages reçus, analyse BTC + Gold, envois, jauges, sauvegarde."""
     LANG_EN.clear(); LANG_EN.update(etat.get("en", []))
@@ -16897,6 +16941,12 @@ def un_tour(etat, chats):
                 demandes_servies.add((index, nom_marche))
         print(texte_etat(nom_marche, r, vip=False), "\n")      # journal du run PUBLIC (dépôt public) : jamais les niveaux VIP
 
+    # Publication prioritaire : les signaux calculés partent avant les tâches secondaires du live.
+    nb_envois_prioritaires = len(envois)
+    _envoyer_envois_telegram(etat, chats, envois)
+    if TOKEN:
+        envois.clear()
+
     try:
         if TOKEN:
             ecran_vers_telegram(etat)          # ce que l'écran du live a vu → détaillé dans la chaîne du marché
@@ -16954,42 +17004,7 @@ def un_tour(etat, chats):
     except Exception as ex:
         print("annonces", ex)
     if TOKEN:
-        for t in envois:
-            texte, clavier = (t if isinstance(t, tuple) else (t, None))
-            if doublon_message(etat, texte):
-                print("anti-répétition : message identique ignoré —", texte.splitlines()[0][:80])
-                continue
-            for cid in destinataires_message(etat, chats, texte):
-                try:
-                    if doublon_chaine(etat, cid, texte):
-                        continue                                        # déjà dans la chaîne du marché
-                except Exception:
-                    pass
-                if deja_sorti(etat, cid, texte):
-                    continue                                            # sorti de cette position : plus de suivi BE / TP
-                if cid != str(etat.get("canal") or "") and etat.get("marches_par_chat", {}).get(str(cid)) is not None:
-                    texte_cid = filtrer_texte_par_marches(texte, marches_choisis(etat, cid))
-                    if not texte_cid:
-                        continue                                        # ne concerne aucun de ses marchés
-                else:
-                    texte_cid = texte
-                try:
-                    texte_cid = avec_risque(texte_cid)
-                    if cid == etat.get("canal"):
-                        # Chaîne VIP : pas de clavier possible dans une chaîne → boutons sous le message (ils ouvrent le bot)
-                        txt = avec_risque(texte).replace("\n\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.", "")
-                        telegram("sendMessage", chat_id=cid, text=txt, reply_markup=boutons_canal(etat, texte))
-                    elif clavier:
-                        telegram("sendMessage", chat_id=cid, text=texte_cid, reply_markup=clavier)
-                    else:
-                        telegram("sendMessage", chat_id=cid, text=texte_cid)
-                except Exception as ex:
-                    print("envoi", cid, ex)
-                    if "403" in str(ex) and cid not in proprio(etat):
-                        chats.discard(cid)   # l'abonné a bloqué le bot
-            # Visiteurs non abonnés : teaser (positions masquées + bouton de paiement)
-            alerte_gratuite_preparation(etat, texte)
-            envoyer_prospects(etat, texte, bool(re.search(r"(?<!\w)\d{1,3}(?: \d{3})*\.\d+", texte)) and (est_entree(texte) or "JE PRÉPARE" in texte), clavier)
+        _envoyer_envois_telegram(etat, chats, envois)
         try:
             preparer_chaines(etat)
             epingler_menus_chaines(etat)
@@ -17017,7 +17032,8 @@ def un_tour(etat, chats):
                 demandes_servies.add((index, marche))
     journal_vider_sortants(etat)
     # Honnête : « préparés » = messages calculés ; « livrés » = réellement acceptés par Telegram depuis le démarrage.
-    print(f"{len(envois)} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
+    nb_envois_prepares = nb_envois_prioritaires + len(envois) if TOKEN else len(envois)
+    print(f"{nb_envois_prepares} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
     sauver_etat(etat, chats)
 
 STATE_SCHEMA_VERSION = 4
