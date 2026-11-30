@@ -37,9 +37,18 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("CONTEXTE UNIQUEMENT", self.source_v24)
         self.assertLessEqual(self.source_v24.count("request.security("), 40)
 
-    def test_entry_sl_tp_visuals_are_hidden_until_the_plan_is_confirmed(self):
+    def test_pending_plan_levels_are_visible_without_executable_confirmation(self):
         self.assertIn("planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
-        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", self.source)
+        self.assertIn("planPreviewUi = m1DataReady and not m1StopPlanInvalidated", self.source)
+        self.assertIn("planPendingUi = planPreviewUi and not planConfirmedUi", self.source)
+        self.assertIn("planDrawUi = planConfirmedUi or planPreviewUi or planTargetReachedUi", self.source)
+        self.assertIn("if voirPlan and planDrawUi", self.source)
+        self.assertIn("ZONE PRÉVISIONNELLE — NON VALIDÉE", self.source)
+        self.assertIn("ENTRÉE ANTICIPÉE — NON VALIDÉE MTF", self.source)
+        bridge_line = next(line for line in self.source.splitlines() if line.startswith("bridgeConfirmed = "))
+        self.assertIn('etatS == "CONFIRMÉ"', bridge_line)
+        self.assertIn("scoreV >= 75", bridge_line)
+        self.assertNotIn("planPreviewUi", bridge_line)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)
 
@@ -94,7 +103,8 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn('strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan)', self.source)
 
     def test_visual_and_bridge_share_the_coach_risk_reward_and_atr_gate(self):
-        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= 2.0 and planRisk <= 1.5 * atr15", self.source)
+        self.assertIn('gainMin = input.float(1.5, "Gain minimum du TP1 (x le risque)"', self.source)
+        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", self.source)
         self.assertIn("and bridgePlanGeometryOk and planRiskRewardOk and not na(ent)", self.source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", self.source)
         self.assertIn("AUCUNE ENTRÉE : risque ou gain/risque insuffisant", self.source)
@@ -107,7 +117,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertLess(rr_s, risk_gate)
         self.assertLess(risk_gate, rr_later)
         risk_line = next(line for line in self.source.splitlines() if line.startswith("planRiskRewardOk ="))
-        self.assertIn("rrS >= 2.0", risk_line)
+        self.assertIn("rrS >= gainMin", risk_line)
 
     def test_entry_ready_uses_current_chart_price_like_the_bridge_not_only_trigger_bar_close(self):
         expected = "entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirPlan == 1 ? close > (zBas + zHaut) / 2 : dirPlan == -1 ? close < (zBas + zHaut) / 2 : false)"
