@@ -234,6 +234,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertNotIn("lE := line.new", self.source)
         self.assertNotIn('eE := label.new(x2, ent, "ENTRÉE "', self.source)
         self.assertIn('eConf := label.new(bar_index + 30, ent, "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"', self.source)
+        self.assertIn("PRIX D'ENTRÉE PLANIFIÉ", self.source)
 
     def test_btc_visual_entry_trigger_matches_gold_fresh_closed_candle_gate(self):
         btc = PINE.read_text(encoding="utf-8")
