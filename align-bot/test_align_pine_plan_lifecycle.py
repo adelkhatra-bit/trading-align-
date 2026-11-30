@@ -84,7 +84,9 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 plan_block = source.split("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)", 1)[1].split("// ═════════ BARRE", 1)[0]
-                self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", plan_block)
+                self.assertIn("if voirPlan and planDrawUi", plan_block)
+                self.assertIn("planPreviewUi", plan_block)
+                self.assertIn("(planConfirmedUi or planPreviewUi) and voirFibo and fR > 0", plan_block)
                 self.assertIn("if planConfirmedUi and voirFibo and fR > 0", plan_block)
                 if name == "ALIGN_BTC_MTF_PRO_v25.pine":
                     self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", source)
