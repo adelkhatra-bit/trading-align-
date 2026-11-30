@@ -256,7 +256,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn("rsiOS += array.get(rsisFermees, i) <= 30 ? 1 : 0", self.pine)
         self.assertIn("score = 0.45 * trendS + 0.30 * rsiS + 0.25 * planMomS15", self.pine)
         self.assertIn("momS reste réservé aux signaux locaux", self.pine)
-        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= 2.0", self.pine)
+        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin", self.pine)
 
 
     def test_executable_direction_is_derived_only_from_confirmed_mtf_closes(self):
