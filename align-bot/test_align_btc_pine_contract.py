@@ -7,6 +7,9 @@ MTF_PINE = Path(__file__).resolve().parent / "pine" / "ALIGN_MTF_PRO_v25.pine"
 
 
 class AlignBtcPineContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = PINE.read_text(encoding="utf-8")
     def test_indicator_is_a_distinct_btc_only_script(self):
         source = PINE.read_text(encoding="utf-8")
         self.assertIn('indicator("ALIGN BTC MTF PRO v25 (Dedicated)", shorttitle="ALIGN BTC v25"', source)
@@ -180,8 +183,8 @@ class AlignBtcPineContract(unittest.TestCase):
 
     def test_entry_stop_targets_and_table_keep_explanatory_hover_text(self):
         source = PINE.read_text(encoding="utf-8")
-        self.assertIn("eE := label.new", source)
-        self.assertIn('tooltip="ENTRÉE ALIGN', source)
+        self.assertIn('eConf := label.new(bar_index + 30, ent, "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"', source)
+        self.assertIn('tooltip="🎯 PRIX D\'ENTRÉE PLANIFIÉ : "', source)
         self.assertIn('tooltip="Stop placé derrière', source)
         self.assertIn('tooltip="Objectif 1 :', source)
         self.assertIn('tooltip="Objectif 2 :', source)
