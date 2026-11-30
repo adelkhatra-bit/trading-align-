@@ -16942,8 +16942,10 @@ def un_tour(etat, chats):
         print(texte_etat(nom_marche, r, vip=False), "\n")      # journal du run PUBLIC (dépôt public) : jamais les niveaux VIP
 
     # Publication prioritaire : les signaux calculés partent avant les tâches secondaires du live.
+    nb_envois_prioritaires = len(envois)
     _envoyer_envois_telegram(etat, chats, envois)
-    envois.clear()
+    if TOKEN:
+        envois.clear()
 
     try:
         if TOKEN:
@@ -17030,7 +17032,8 @@ def un_tour(etat, chats):
                 demandes_servies.add((index, marche))
     journal_vider_sortants(etat)
     # Honnête : « préparés » = messages calculés ; « livrés » = réellement acceptés par Telegram depuis le démarrage.
-    print(f"{len(envois)} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
+    nb_envois_prepares = nb_envois_prioritaires + len(envois) if TOKEN else len(envois)
+    print(f"{nb_envois_prepares} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
     sauver_etat(etat, chats)
 
 STATE_SCHEMA_VERSION = 4
