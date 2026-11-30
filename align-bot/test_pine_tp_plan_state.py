@@ -132,6 +132,10 @@ class PineTpPlanStateTests(unittest.TestCase):
     def test_m1_stop_break_processes_every_new_closed_intrabar_in_order(self):
         self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', self.source)
         self.assertIn("varip int m1PlanLastProcessedTime = na", self.source)
+        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)', self.source)
+        self.assertIn("m1FallbackFresh = not na(m1FallbackTime)", self.source)
+        self.assertIn("timenow - m1FallbackTime <= 90000", self.source)
+        self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", self.source)
         self.assertIn("varip int m1StopConsecutive = 0", self.source)
         self.assertIn("varip bool m1StopPlanInvalidated = false", self.source)
         self.assertIn("m1Probe.closeTime <= m1PlanLastProcessedTime", self.source)
