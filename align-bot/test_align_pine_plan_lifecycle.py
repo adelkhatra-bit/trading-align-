@@ -44,6 +44,34 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertLess(source.index("if not tp1Ok and dirPlan"), source.index("planTargetReachedUi = "))
                 self.assertNotIn("request.security_lower_tf", source)
 
+    def test_tp1_touch_memory_is_reset_when_any_execution_level_changes(self):
+        tracked_prices = (
+            ("ent", "entM"),
+            ("sl", "slM"),
+            ("zBas", "zBasM"),
+            ("zHaut", "zHautM"),
+            ("tp1", "tp1M"),
+            ("tp2", "tp2M"),
+        )
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                start = source.index("// TP1 touché :")
+                end = source.index('m1TpHigh = request.security', start)
+                block = source[start:end]
+                self.assertIn('var string stratM = ""', block)
+                self.assertIn("strat != stratM", block)
+                self.assertIn("stratM := strat", block)
+                self.assertIn("dirPlan != nz(dirPlan[1])", block)
+                for current, remembered in tracked_prices:
+                    self.assertIn(f"var float {remembered} = na", block)
+                    self.assertIn(f"(na({current}) != na({remembered}))", block)
+                    self.assertIn(
+                        f"not na({current}) and not na({remembered}) and {current} != {remembered}",
+                        block,
+                    )
+                    self.assertIn(f"{remembered} := {current}", block)
+                self.assertLess(block.index("if planTpChange"), len(block))
+
     def test_reached_tp1_keeps_the_plan_levels_and_allows_optional_tp2_visuals(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
