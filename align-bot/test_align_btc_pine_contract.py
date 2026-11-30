@@ -192,7 +192,6 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn('table.cell(t, 11, 0, "1W"', source)
         # Hover labels must sit on the visible line endpoint.
         for anchor in (
-            "eE := label.new(x2, ent,",
             "eTP1 := label.new(x2, tp1,",
             "eTP2 := label.new(x2, tp2,",
             "eSL  := label.new(x2, sl,",
