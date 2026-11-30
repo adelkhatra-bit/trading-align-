@@ -109,6 +109,20 @@ class PineTpPlanStateTests(unittest.TestCase):
         risk_line = next(line for line in self.source.splitlines() if line.startswith("planRiskRewardOk ="))
         self.assertIn("rrS >= 2.0", risk_line)
 
+    def test_anticipation_and_reversal_labels_match_the_actual_mtf_conditions(self):
+        self.assertIn("SCORE DIRECTIONNEL INDICATIF (NON PROBABILISTE)", self.source)
+        self.assertNotIn("SENS PROBABLE", self.source)
+        self.assertIn("au moins 2/3 micro UT M1/M3/M5", self.source)
+        self.assertIn("clôtures M5 + M15", self.source)
+        self.assertNotIn("confirmé quand le 15 min ET la 1h clôturent", self.source)
+        self.assertIn("3/5 = alerte de divergence micro, pas une confirmation", self.source)
+
+    def test_entry_trigger_copy_matches_midpoint_retest_logic(self):
+        self.assertIn("ligne de décision (milieu de la zone)", self.source)
+        self.assertIn("touche la zone verte et clôture du bon côté de sa ligne médiane", self.source)
+        self.assertIn("RETEST + DÉCLENCHEUR LONG VALIDÉ", self.source)
+        self.assertIn("RETEST + DÉCLENCHEUR SHORT VALIDÉ", self.source)
+
     def test_visual_plan_status_does_not_claim_entry_is_already_executable(self):
         self.assertIn("PLAN LONG VALIDÉ — ATTENTE ENTRÉE", self.source)
         self.assertIn("PLAN SHORT VALIDÉ — ATTENTE ENTRÉE", self.source)
