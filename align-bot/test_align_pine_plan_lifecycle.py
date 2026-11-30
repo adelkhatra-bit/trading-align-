@@ -58,12 +58,12 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 start = source.index("// TP1 touché :")
                 end = source.index('m1TpHigh = request.security', start)
                 block = source[start:end]
-                self.assertIn('var string stratM = ""', block)
+                self.assertIn('varip string stratM = ""', block)
                 self.assertIn("strat != stratM", block)
                 self.assertIn("stratM := strat", block)
                 self.assertIn("dirPlan != nz(dirPlan[1])", block)
                 for current, remembered in tracked_prices:
-                    self.assertIn(f"var float {remembered} = na", block)
+                    self.assertIn(f"varip float {remembered} = na", block)
                     self.assertIn(f"(na({current}) != na({remembered}))", block)
                     self.assertIn(
                         f"not na({current}) and not na({remembered}) and {current} != {remembered}",
