@@ -129,16 +129,27 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? tp2 : na)', self.source)
 
 
-    def test_m1_stop_break_is_warned_once_then_invalidates_after_two_closed_minutes(self):
-        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]]', self.source)
-        self.assertIn("m1StopNewClosed =", self.source)
-        self.assertIn("m1StopTime - m1StopLastTime == 60000", self.source)
+    def test_m1_stop_break_processes_every_new_closed_intrabar_in_order(self):
+        self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', self.source)
+        self.assertIn("varip int m1PlanLastProcessedTime = na", self.source)
+        self.assertIn("varip int m1StopConsecutive = 0", self.source)
+        self.assertIn("varip bool m1StopPlanInvalidated = false", self.source)
+        self.assertIn("m1Probe.closeTime <= m1PlanLastProcessedTime", self.source)
+        self.assertIn("m1Bar.closeTime <= timenow", self.source)
+        self.assertIn("m1Bar.closeTime - m1PlanLastProcessedTime == 60000", self.source)
+        self.assertIn("m1PlanLastProcessedTime := m1Bar.closeTime", self.source)
         self.assertIn("m1StopConsecutive >= 2", self.source)
         self.assertIn("m1StopPlanInvalidated := true", self.source)
         self.assertIn("ALERTE M1 — première clôture", self.source)
         self.assertIn("CASSURE M1 CONFIRMÉE", self.source)
-        self.assertIn("bridgePlanValid = not m1StopPlanInvalidated", self.source)
+        self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated", self.source)
         self.assertIn("2 clôtures M1 consécutives", self.source)
+
+    def test_plan_identity_is_not_reinitialized_on_every_tick_after_a_direction_change(self):
+        self.assertIn("varip int dirM = 0", self.source)
+        self.assertIn("planTpChange = dirPlan != dirM or", self.source)
+        self.assertIn("dirM := dirPlan", self.source)
+        self.assertNotIn("dirPlan != nz(dirPlan[1])", self.source)
 
 
 
