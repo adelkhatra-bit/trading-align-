@@ -48,7 +48,8 @@ class AlignBtcPineContract(unittest.TestCase):
         mtf_ui = next(line for line in mtf_source.splitlines() if line.startswith("planClosedMtfOkUi = "))
         btc_ui = next(line.strip() for line in source.splitlines() if line.strip().startswith("planClosedMtfOkUi = "))
         self.assertEqual(btc_ui, mtf_ui)
-        self.assertLess(source.index("planConfirmedUi ="), source.index("if voirPlan and (planConfirmedUi or planTargetReachedUi)"))
+        self.assertLess(source.index("planConfirmedUi ="), source.index("planPreviewUi ="))
+        self.assertLess(source.index("planPreviewUi ="), source.index("if voirPlan and planDrawUi"))
         self.assertIn("planConfirmedUi", source)
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
 
@@ -166,7 +167,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0", source)
         self.assertIn('rsiT = strat == "SWING" ? nz(r60Fermee, 50) : strat == "DAY" ? nz(r5Fermee, 50) : nz(r1Fermee, 50)', source)
         self.assertIn("sensPlan = longT > 0 ? 1 : longT < 0 ? -1 : 0", source)
-        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= 2.0 and planRisk <= 1.5 * atr15", source)
+        self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", source)
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)
         self.assertIn("bridgePlanValid = m1DataReady and dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
@@ -178,7 +179,9 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("math.abs(v - a1) > refAtr * 0.3", levels)
         self.assertIn("math.abs(v - b1) > refAtr * 0.3", levels)
         self.assertNotIn("atrC", levels)
-        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", source)
+        self.assertIn("if voirPlan and planDrawUi", source)
+        self.assertIn("ZONE PRÉVISIONNELLE — NON VALIDÉE", source)
+        self.assertIn("planPreviewUi", source)
         self.assertIn("longT += i >= 7 ? dv : 0", source)
 
     def test_entry_stop_targets_and_table_keep_explanatory_hover_text(self):

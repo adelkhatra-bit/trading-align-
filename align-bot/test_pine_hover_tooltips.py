@@ -34,12 +34,14 @@ class TradingViewHoverTooltipContract(unittest.TestCase):
             line = next(line for line in source.splitlines() if marker in line)
             self.assertIn("tooltip=", line, marker)
 
-    def test_v24_remains_context_only_and_v25_keeps_confirmation_gate(self):
+    def test_v24_remains_context_only_and_v25_separates_preview_from_confirmation(self):
         v24 = self.read("ALIGN_MTF_PRO_v24.pine")
         v25 = self.read("ALIGN_MTF_PRO_v25.pine")
         self.assertIn("voirPlan = false", v24)
         self.assertIn("voirFibo = false", v24)
+        self.assertIn("planPreviewUi", v25)
         self.assertIn("planConfirmedUi", v25)
+        self.assertIn("bridgeConfirmed = bridgePlanValid", v25)
         self.assertIn("scoreV >= 75", v25)
 
 

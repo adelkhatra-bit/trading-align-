@@ -602,11 +602,11 @@ class AffichageTPGraphique(unittest.TestCase):
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         bloc = pine[pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):pine.index("// ═════════ BARRE (en bas")]
-        self.assertIn("if voirPlan and (planConfirmedUi or planTargetReachedUi)", bloc)
+        self.assertIn("if voirPlan and planDrawUi", bloc)
         self.assertIn("lTP1 := line.new(x1, tp1", bloc)
         self.assertIn("lTP2 := line.new(x1, tp2", bloc)
-        self.assertIn('eTP1 := label.new(x2, tp1, "TP1 "', bloc)
-        self.assertIn('eTP2 := label.new(x2, tp2, "TP2 "', bloc)
+        self.assertIn('eTP1 := label.new(x2, tp1, (planPendingUi ? "TP1 PRÉVU "', bloc)
+        self.assertIn('eTP2 := label.new(x2, tp2, (planPendingUi ? "TP2 PRÉVU "', bloc)
 
     def test_v25_option_apres_tp1_n_empile_pas_de_lignes(self):
         chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v25.pine")
