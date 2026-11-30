@@ -106,10 +106,10 @@ class AlignBtcPineContract(unittest.TestCase):
             ):
                 self.assertIn(f"[{high_name}, {low_name}] = f_fibo_mtf({tf})", source)
             self.assertIn("+ contexteOpposeCourt", next(line for line in source.splitlines() if line.strip().startswith("ligne = ")))
-            request_sites = source.count("request.security(")
+            request_sites = source.count("request.security(") + source.count("request.security_lower_tf(")
             self.assertLessEqual(request_sites, 40)
             self.assertIn("time_close <= timenow", source)
-            self.assertNotIn("request.security_lower_tf", source)
+            self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', source)
             self.assertIn("EtatMtfSnapshot etatRequested = request.security(syminfo.tickerid, tf, f_etat(), lookahead=barmerge.lookahead_off)", source)
             self.assertIn("NivMtfSnapshot nivRequested = request.security(syminfo.tickerid, tf, f_niv(), lookahead=barmerge.lookahead_off)", source)
             self.assertIn('PlanM15Snapshot planRequested = request.security(syminfo.tickerid, "15", f_plan_snapshot(), lookahead=barmerge.lookahead_off)', source)
