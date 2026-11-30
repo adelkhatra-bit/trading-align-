@@ -211,7 +211,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         ):
             self.assertIn(field, self.source)
             self.assertNotIn(field + " = request.security", self.source)
-        request_sites = self.source.count("request.security(")
+        request_sites = self.source.count("request.security(") + self.source.count("request.security_lower_tf(")
         self.assertLessEqual(request_sites, 40)
         self.assertIn('[d1, s1, r1, d1Fermee, r1Fermee, bridgeTimeM1] = f_etat_mtf("1")', self.source)
         self.assertIn('[dW, sW, rW, dWFermee, rWFermee, bridgeTimeW1] = f_etat_mtf("W")', self.source)
@@ -220,6 +220,10 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
     def test_plan_levels_use_last_closed_source_timeframe_candle_on_every_chart_interval(self):
         # A higher chart timeframe must not let request.security() select an
         # arbitrary lower-timeframe intrabar for the plan's support/resistance levels.
+        self.assertIn('request.security(syminfo.tickerid, "1", [close[1], time_close[1]], lookahead=barmerge.lookahead_off)', self.source)
+        self.assertIn("m1FallbackFresh = not na(m1FallbackTime)", self.source)
+        self.assertIn("timenow - m1FallbackTime <= 90000", self.source)
+        self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", self.source)
         self.assertIn("f_niv_mtf(string tf) =>", self.source)
         self.assertIn("NivMtfSnapshot nivRequested = request.security(syminfo.tickerid, tf, f_niv(), lookahead=barmerge.lookahead_off)", self.source)
         self.assertIn("nivRequested.confirmed ? nivRequested.rANow : nivRequested.rAPrev", self.source)
