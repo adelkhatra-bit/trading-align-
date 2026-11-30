@@ -70,15 +70,17 @@ class VisualOnlyPineContractTests(unittest.TestCase):
 
         prefix = prefix.replace(RSI_CROSSOVER_BLOCK, RSI_CROSSOVER_BASELINE_BLOCK, 1)
         prefix = prefix.replace(
-            "// v24 est strictement contextuel : aucun Entry / SL / TP indépendant ne peut être affiché.\\nvoirPlan = false",
+            """// v24 est strictement contextuel : aucun Entry / SL / TP indépendant ne peut être affiché.
+voirPlan = false""",
             'voirPlan = input.bool(false, "Afficher le plan (TP / SL)", group=grpA)', 1,
         )
         prefix = prefix.replace(
             "voirFibo = false",
-            "voirFibo = input.bool(false, \\"Zone d'entrée + Fibonacci\\", group=grpA)", 1,
+            """voirFibo = input.bool(false, "Zone d'entrée + Fibonacci", group=grpA)""", 1,
         )
         prefix = prefix.replace(
-            "// Les signaux directionnels exécutables appartiennent exclusivement au v25.\\nvoirSignauxV24 = false",
+            """// Les signaux directionnels exécutables appartiennent exclusivement au v25.
+voirSignauxV24 = false""",
             'voirSignauxV24 = input.bool(false, "Signaux indépendants v24 (désactivés par défaut)", group=grpA)', 1,
         )
         suffix = suffix.replace(VISUAL_ONLY_MARKER, BASELINE_ALERT_BLOCK, 1)
