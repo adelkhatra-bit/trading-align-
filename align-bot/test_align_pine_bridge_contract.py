@@ -103,7 +103,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         for assignment, closed_time in tuple_contracts:
             self.assertIn(assignment, self.source)
             self.assertNotIn(closed_time + " = request.security(", self.source)
-        request_sites = self.source.count("request.security(")
+        request_sites = self.source.count("request.security(") + self.source.count("request.security_lower_tf(")
         self.assertLessEqual(request_sites, 40)
         self.assertIn('bridgeTfSeconds == 180 ? "M3"', self.source)
         self.assertIn('bridgeTfSeconds == 600 ? "M10"', self.source)
@@ -233,7 +233,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertNotIn('request.security(syminfo.tickerid, "D",   f_niv())', self.source)
 
     def test_canonical_plan_levels_and_m15_price_snapshot_share_closed_bar_semantics(self):
-        self.assertNotIn("request.security_lower_tf", self.source)
+        self.assertIn('array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())', self.source)
         self.assertIn("time_close <= timenow", self.source)
         self.assertIn("type EtatMtfSnapshot", self.source)
         self.assertIn("type NivMtfSnapshot", self.source)
