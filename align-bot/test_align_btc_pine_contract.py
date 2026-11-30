@@ -264,8 +264,8 @@ class AlignBtcPineContract(unittest.TestCase):
             "bridgeEntryBeforeStopUi",
             "entryTriggeredUi = bridgeConfirmed and bridgeEntryFreshUi",
             "entryReadyUi = entryTriggeredUi",
-            "🟢 DÉCLENCHEUR LONG VALIDÉ",
-            "🔴 DÉCLENCHEUR SHORT VALIDÉ",
+            "RETEST + DÉCLENCHEUR LONG VALIDÉ",
+            "RETEST + DÉCLENCHEUR SHORT VALIDÉ",
             "🟢 ZONE ATTEINTE — LONG PRÊT",
             "🔴 ZONE ATTEINTE — SHORT PRÊT",
         ):
