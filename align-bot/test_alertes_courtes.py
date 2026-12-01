@@ -82,6 +82,72 @@ class Sessions(unittest.TestCase):
         self.assertGreaterEqual(len([1 for c, _ in envois if c == "canal"]), 3)
 
 
+    def test_15_min_opening_routes_safe_french_english_text_to_market_channels_only(self):
+        now = utc(2026, 11, 11, 14, 15)
+        events = ab.evenements_sessions({}, now, {})
+        event = next(e for e in events if e["code"] == "wall" and e["palier"] == 15)
+        derniers = {
+            "BTC": {"m1": [{"c": 100.5}], "dirs": [0] * 11, "niveaux": [(110.0, "1h"), (90.0, "4h")]},
+            "GOLD": {"m1": [{"c": 200.5}], "dirs": [0] * 11, "niveaux": [(220.0, "1h"), (180.0, "4h")]},
+        }
+        etat = {"canaux_marche": {"BTC": "btc-channel", "GOLD": "gold-channel"}}
+        calls = []
+        def capture(state, market, channel, text):
+            calls.append((market, channel, text))
+            return {"ok": True}
+        with patch.object(ab, "LANG_EN", {"gold-channel"}), patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=capture):
+            notices = ab.messages_ouverture_canaux(etat, event, derniers, now)
+            sent = ab._diffuser_annonces_canaux_marches(etat, notices, "test_open_15m")
+        self.assertEqual(sent, 2)
+        self.assertEqual({(m, c) for m, c, _ in calls}, {("BTC", "btc-channel"), ("GOLD", "gold-channel")})
+        btc = next(t for m, _, t in calls if m == "BTC")
+        gold = next(t for m, _, t in calls if m == "GOLD")
+        self.assertIn("Niveaux clés : VIP", btc)
+        self.assertIn("Key levels: VIP", gold)
+        for text in (btc, gold):
+            self.assertNotIn("Résistance :", text)
+            self.assertNotIn("Support :", text)
+            self.assertNotIn("Resistance:", text)
+            self.assertNotIn("110.0", text)
+            self.assertNotIn("220.0", text)
+
+    def test_5_min_session_prealert_routes_only_to_markets_named_by_session(self):
+        now = utc(2026, 11, 11, 14, 26)
+        event = next(e for e in ab.evenements_sessions({}, now, {}) if e["code"] == "wall" and e["palier"] == 5)
+        etat = {"canaux_marche": {"BTC": "btc-channel", "GOLD": "gold-channel"}}
+        ev = ({"BTC", "GOLD"}, ab.texte_session({}, event), ab.texte_session({}, event, True), event["mk"])
+        calls = []
+        def capture(state, market, channel, text):
+            calls.append((market, channel, text))
+            return {"ok": True}
+        with patch.object(ab, "LANG_EN", {"gold-channel"}), patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=capture):
+            sent = ab.diffuser_evenements_canaux(etat, [ev])
+        self.assertEqual(sent, 2)
+        self.assertEqual({(m, c) for m, c, _ in calls}, {("BTC", "btc-channel"), ("GOLD", "gold-channel")})
+        self.assertIn("5 min", next(t for m, _, t in calls if m == "BTC"))
+        self.assertIn("5 min", next(t for m, _, t in calls if m == "GOLD").lower())
+
+    def test_session_channel_relay_deduplicates_shared_market_channel(self):
+        now = utc(2026, 11, 11, 14, 15)
+        event = next(e for e in ab.evenements_sessions({}, now, {}) if e["code"] == "wall" and e["palier"] == 15)
+        derniers = {
+            "BTC": {"m1": [{"c": 100.5}], "dirs": [0] * 11, "niveaux": []},
+            "GOLD": {"m1": [{"c": 200.5}], "dirs": [0] * 11, "niveaux": []},
+        }
+        etat = {"canal": "vip-channel", "canaux_marche": {"BTC": "shared-channel", "GOLD": "shared-channel"}}
+        calls = []
+        def capture(state, market, channel, text):
+            calls.append((market, channel, text))
+            return {"ok": True}
+        with patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=capture):
+            notices = ab.messages_ouverture_canaux(etat, event, derniers, now)
+            sent = ab._diffuser_annonces_canaux_marches(etat, notices, "test_shared")
+        self.assertEqual(sent, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1], "shared-channel")
+        self.assertNotEqual(calls[0][1], etat["canal"])
+
+
 class EvenementsPine(unittest.TestCase):
     NOW = utc(2026, 11, 11, 15, 0)
 
