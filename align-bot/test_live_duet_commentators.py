@@ -173,13 +173,31 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("parlerLive(item, true, attente.apresLecture)", self.js)
         self.assertIn("if (!voixActive || !attente || !attente.item) return;", self.js)
 
-    def test_synthesis_error_does_not_block_the_remaining_duet_replies(self):
-        self.assertIn("utterance.onerror = event => {", self.js)
-        self.assertIn("terminerLecture(true);", self.js)
+    def test_synthesis_error_or_interruption_stops_duet_without_leaving_priority_lock_stuck(self):
+        start = self.js.index("      utterance.onerror = event => {")
+        end = self.js.index("\n      };", start)
+        handler = self.js[start:end]
+        self.assertIn("const interrupted = ['canceled', 'interrupted'].includes(normalizedError);", handler)
+        self.assertIn("if (item.source === 'coach') annulerDialogueCoach();", handler)
+        self.assertIn("terminerLecture(false);", handler)
+        self.assertNotIn("terminerLecture(true);", handler)
+        self.assertIn("utterance.onend = () => terminerLecture(true);", self.js)
         self.assertIn("if (continuer && typeof apresLecture === 'function') apresLecture();", self.js)
-        self.assertIn("coachDialogueActive = true;", self.js)
-        self.assertIn("coachDialogueActive = false;", self.js)
         self.assertIn("if (coachDialogueActive && item.source !== 'coach') return 0;", self.js)
+
+    def test_new_live_comment_joins_speech_queue_without_cutting_current_phrase(self):
+        start = self.js.index("  function parlerLive(item, forcer = false, apresLecture = null) {")
+        end = self.js.index("  // Polling du relais Cloudflare", start)
+        parler_live = self.js[start:end]
+        self.assertNotIn("window.speechSynthesis.cancel()", parler_live)
+        self.assertIn("window.speechSynthesis.speak(utterance);", parler_live)
+
+    def test_voice_off_still_cancels_the_speech_queue(self):
+        start = self.js.index("  voixBtn.addEventListener('click', () => {")
+        end = self.js.index("  let voixUtterance = null;", start)
+        click_handler = self.js[start:end]
+        self.assertIn("window.speechSynthesis.cancel();", click_handler)
+        self.assertIn("annulerDialogueCoach();", click_handler)
 
 
 
