@@ -11400,28 +11400,87 @@ def donnees_ouverture(etat, m, r, now):
     news = f"{ev[0]['titre']} à {heure(ev[0]['t'])}" if ev else "aucune annonce majeure"
     return dict(m=m, h4=tend(dirs[9] if len(dirs) > 9 else 0), h1=tend(dirs[7] if len(dirs) > 7 else 0), res=res, sup=sup, news=news)
 
-def texte_ouverture(nom, heure_txt, minutes, dn, vip=True, compression=False):
-    """Modèle 3 — « 🔔 OUVERTURE MARCHÉ : NOM », heure, tendance H4 / H1, niveaux clés (VIP), news. Une information par ligne."""
-    l = [f"🔔 OUVERTURE MARCHÉ : {str(nom).upper()}", "", f"{ICONE.get(dn['m'], '')} {dn['m']}",
-         f"⏰ Ouverture : {heure_txt} (dans {minutes} min)", f"📈 Tendance H4 : {dn['h4']}", f"📈 Tendance H1 : {dn['h1']}"]
-    if vip:
-        l += ["🔑 Niveaux clés :", f"· Résistance : {px(dn['res']) if dn['res'] is not None else '—'}", f"· Support : {px(dn['sup']) if dn['sup'] is not None else '—'}"]
+def texte_ouverture(nom, heure_txt, minutes, dn, vip=True, compression=False, anglais=False):
+    """Modèle 3 — ouverture de marché ; les niveaux sont réservés au canal VIP."""
+    if anglais:
+        l = [f"🔔 MARKET OPENING: {str(nom).upper()}", "", f"{ICONE.get(dn['m'], '')} {dn['m']}",
+             f"⏰ Opens: {heure_txt} (in {minutes} min)", f"📈 H4 trend: {dn['h4']}", f"📈 H1 trend: {dn['h1']}"]
+        if vip:
+            l += ["🔑 Key levels:", f"· Resistance: {px(dn['res']) if dn['res'] is not None else '—'}",
+                  f"· Support: {px(dn['sup']) if dn['sup'] is not None else '—'}"]
+        else:
+            l.append("🔒 Key levels: VIP")
+        l.append(f"⚠️ News: {dn['news']}")
+        if compression:
+            l.append("⚡ Squeeze: possible breakout")
     else:
-        l.append("🔒 Niveaux clés : VIP")
-    l.append(f"⚠️ News : {dn['news']}")
-    if compression:
-        l.append("⚡ Compression : explosion possible")
+        l = [f"🔔 OUVERTURE MARCHÉ : {str(nom).upper()}", "", f"{ICONE.get(dn['m'], '')} {dn['m']}",
+             f"⏰ Ouverture : {heure_txt} (dans {minutes} min)", f"📈 Tendance H4 : {dn['h4']}", f"📈 Tendance H1 : {dn['h1']}"]
+        if vip:
+            l += ["🔑 Niveaux clés :", f"· Résistance : {px(dn['res']) if dn['res'] is not None else '—'}",
+                  f"· Support : {px(dn['sup']) if dn['sup'] is not None else '—'}"]
+        else:
+            l.append("🔒 Niveaux clés : VIP")
+        l.append(f"⚠️ News : {dn['news']}")
+        if compression:
+            l.append("⚡ Compression : explosion possible")
     return "\n".join(l)
 
-def messages_ouverture(etat, ev, derniers, now, vip=True):
-    """[(marché, texte)] pour une ouverture de session (préavis 15 min) : un message par marché concerné qui a des données ; [] sinon."""
+def messages_ouverture(etat, ev, derniers, now, vip=True, anglais=False):
+    """[(marché, texte)] pour une ouverture de session (préavis 15 min)."""
     concernes = re.findall(r"BTC|GOLD", ev["mk"][0])
     out = []
     for m in dict.fromkeys(concernes):
         r = (derniers or {}).get(m)
         if r and r.get("m1"):
-            out.append((m, texte_ouverture(ev["nom"][0], heure(ev["t"]), int(ev["palier"]), donnees_ouverture(etat, m, r, now), vip, m in (ev.get("marches") or []))))
+            donnees = donnees_ouverture(etat, m, r, now)
+            out.append((m, texte_ouverture(ev["nom"][1 if anglais else 0], heure(ev["t"]), int(ev["palier"]),
+                                           donnees, vip, m in (ev.get("marches") or []), anglais)))
     return out
+
+def messages_ouverture_canaux(etat, ev, derniers, now):
+    """Préavis public d'ouverture : texte FR/EN et aucun Entry/SL/TP ni niveau VIP."""
+    notices = []
+    canaux = etat.get("canaux_marche") or {}
+    for marche in dict.fromkeys(re.findall(r"BTC|GOLD", ev["mk"][0])):
+        canal = str(canaux.get(marche) or "")
+        r = (derniers or {}).get(marche)
+        if not canal or canal == str(etat.get("canal") or "") or not r or not r.get("m1"):
+            continue
+        anglais = canal in LANG_EN
+        donnees = donnees_ouverture(etat, marche, r, now)
+        texte = texte_ouverture(ev["nom"][1 if anglais else 0], heure(ev["t"]), int(ev["palier"]),
+                                donnees, False, marche in (ev.get("marches") or []), anglais)
+        notices.append((marche, texte))
+    return notices
+
+def _diffuser_annonces_canaux_marches(etat, annonces, origine):
+    """Publie des alertes sans niveaux dans les seuls canaux BTC/GOLD configurés ; jamais en privé."""
+    canaux = etat.get("canaux_marche") or {}
+    canal_vip = str(etat.get("canal") or "")
+    par_canal = {}
+    for marche, texte in annonces:
+        marche = str(marche or "").upper()
+        if marche not in MARCHES:
+            continue
+        canal = str(canaux.get(marche) or "")
+        if not canal or canal == canal_vip:
+            continue
+        texte = re.sub(r"\bENTR[ÉE]E\b", "POSITION", str(texte), flags=re.I)
+        if _telegram_position_attendue(texte) or contient_niveaux(texte):
+            print(f"TELEGRAM_MARKET_NOTICE_BLOCKED market={marche} kind={origine} reason=trade_level_guard", flush=True)
+            continue
+        cible = par_canal.setdefault(canal, {"market": marche, "texts": []})
+        if texte not in cible["texts"]:
+            cible["texts"].append(texte)
+    delivered = 0
+    for canal, cible in par_canal.items():
+        texte = "\n\n".join(cible["texts"])
+        resultat = _telegram_envoyer_commentaire_canal(etat, cible["market"], canal, texte)
+        ok = isinstance(resultat, dict) and resultat.get("ok") is True
+        print(f"TELEGRAM_MARKET_NOTICE_{'DELIVERED' if ok else 'NOT_CONFIRMED'} market={cible['market']} kind={origine}", flush=True)
+        delivered += int(ok)
+    return delivered
 
 def fusion_ouvertures(textes):
     """Plusieurs fiches « 🔔 OUVERTURE MARCHÉ » de la MÊME session → UN seul message : titre, heure et news une seule fois, puis un bloc par marché."""
@@ -11439,7 +11498,7 @@ def fusion_ouvertures(textes):
     return "\n".join(out)
 
 def diffuser_messages(etat, chats, msgs):
-    """msgs = [(marché, texte)] routés selon le marché de chacun ; chaque personne reçoit UN seul message par session (ses marchés seulement)."""
+    """msgs = [(marché, texte)] routés vers le central et les abonnés coach."""
     par_cid = {}
     for m, texte in msgs:
         t = Msg(texte); t.marches = frozenset({m})
@@ -11454,6 +11513,23 @@ def diffuser_messages(etat, chats, msgs):
         for g in groupes.values():
             texte = fusion_ouvertures(g)
             _telegram_envoyer_coach_prealerte(etat, cid, texte, cible["marches"])
+
+def diffuser_evenements_canaux(etat, evts):
+    """Préavis de session 5 min vers les seuls canaux des marchés explicitement concernés."""
+    annonces = []
+    canaux = etat.get("canaux_marche") or {}
+    for evenement in evts:
+        marches, fr, en = evenement[:3]
+        mk = evenement[3] if len(evenement) > 3 else None
+        libelle = mk[0] if isinstance(mk, (tuple, list)) and mk else (mk or "")
+        cibles = (set(marches or ()) - {"*"}) or marches_du_message(libelle)
+        for marche in sorted(set(cibles) & set(MARCHES)):
+            canal = str(canaux.get(marche) or "")
+            if not canal or canal == str(etat.get("canal") or ""):
+                continue
+            texte = "\n".join(en if canal in LANG_EN else fr)
+            annonces.append((marche, texte))
+    return _diffuser_annonces_canaux_marches(etat, annonces, "session_open_5m") if annonces else 0
 
 def diffuser_evenements(etat, chats, evts):
     """evts = [(marches, lignes_fr, lignes_en[, (mk_fr, mk_en)])] : marches = {"GOLD"} pour un évènement de marché, {"*"} pour une session (global).
@@ -11499,22 +11575,26 @@ def diffuser_evenements(etat, chats, evts):
 def alertes_courtes(etat, chats, derniers, now=None):
     """Appelé à chaque tour : sessions + évènements Pine du moment. Gratuit : préavis 15 min des grandes ouvertures seulement."""
     now = now or time.time()
-    evts, libres = [], []
+    evts, evts_sessions, libres = [], [], []
     modele3 = []
+    ouvertures_canaux = []
     for ev in evenements_sessions(etat, now, derniers):
         if ev["evt"] == "ouvre" and ev["palier"] == 15:
             msgs = messages_ouverture(etat, ev, derniers, now, True)
             if msgs:                                       # Modèle 3 (un message complet par marché) ; sinon repli sur l'ancienne alerte
                 modele3 += msgs
+                ouvertures_canaux += messages_ouverture_canaux(etat, ev, derniers, now)
                 if (ev["code"], ev["evt"]) in SESSIONS_GRATUIT:
                     libres.append(ev)
                 continue
         marches_evt = marches_du_message(ev["mk"][0]) or {"*"}
-        evts.append((marches_evt, texte_session(etat, ev), texte_session(etat, ev, True), ev["mk"]))
-        if (ev["code"], ev["evt"]) in SESSIONS_GRATUIT and ev["palier"] == 15:
-            libres.append(ev)
+        evenement = (marches_evt, texte_session(etat, ev), texte_session(etat, ev, True), ev["mk"])
+        evts.append(evenement)
+        evts_sessions.append(evenement)
     if modele3 and TOKEN:
         diffuser_messages(etat, chats, modele3)
+    if ouvertures_canaux and TOKEN:
+        _diffuser_annonces_canaux_marches(etat, ouvertures_canaux, "session_open_15m")
     for m, r in derniers.items():
         if m != "BTC" and not cme_ouvert(int(now)):          # marché fermé : aucune alerte de l'indicateur
             continue
@@ -11529,6 +11609,8 @@ def alertes_courtes(etat, chats, derniers, now=None):
             evts.append(({m}, texte_pine(etat, ev), texte_pine(etat, ev, True)))
     if evts and TOKEN:
         diffuser_evenements(etat, chats, evts)
+    if evts_sessions and TOKEN:
+        diffuser_evenements_canaux(etat, evts_sessions)
     # Les alertes gratuites de session sont remplacées par la question quotidienne unique.
 
 def alerte_gratuite_preparation(etat, texte, now=None):
@@ -12633,6 +12715,15 @@ def annonces_et_sessions(etat, maintenant, derniers):
     # Ouvertures / fermetures de marché : voir alertes_courtes() (préavis 15 et 5 min, FR/EN, regroupées)
     del vus[:-200]
     return out
+
+def diffuser_annonces_calendrier_canaux(etat, annonces):
+    """Relaye le programme USD, les discours, préalertes et comptes rendus vers BTC/GOLD sans niveaux de trading."""
+    notices = []
+    for texte in annonces or []:
+        texte_public = re.sub(r"\bENTR[ÉE]E\b", "POSITION", str(texte), flags=re.I)
+        marches = {"GOLD"} if "FERMETURE DU GOLD" in texte_public.upper() else set(MARCHES)
+        notices.extend((marche, texte_public) for marche in marches)
+    return _diffuser_annonces_canaux_marches(etat, notices, "economic_calendar") if notices else 0
 
 JOURS_FR = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
 
@@ -16997,7 +17088,10 @@ def un_tour(etat, chats):
     except Exception as ex:
         print("live spectacle", ex)
     try:
-        envois += annonces_et_sessions(etat, int(time.time()), derniers)
+        annonces_programmees = annonces_et_sessions(etat, int(time.time()), derniers)
+        envois += annonces_programmees
+        if TOKEN and annonces_programmees:
+            diffuser_annonces_calendrier_canaux(etat, annonces_programmees)
         try:
             live_news(etat, int(time.time()))
         except Exception as ex:
