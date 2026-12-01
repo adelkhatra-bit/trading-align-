@@ -15,7 +15,11 @@ class LiveVoiceLanguagePreference(unittest.TestCase):
         self.assertIn("localStorage.setItem('alignVoixLangue'", source)
         # v12.2.7 (règle d'Adel) : plus de choix de langue, la voix dit le français PUIS l'anglais.
         self.assertIn("const suiteAnglaise = anglais && maintenant - voixDerniereFR < 60000;", source)
-        self.assertIn("if (!anglais && item.source !== 'coach') {", source)
+        self.assertIn("// Les nouvelles narrations rejoignent la file Web Speech : aucune phrase en cours n'est coupée.", source)
+        start = source.index("function parlerLive(item, forcer = false, apresLecture = null) {")
+        end = source.index("// Polling du relais Cloudflare", start)
+        self.assertNotIn("window.speechSynthesis.cancel()", source[start:end])
+        self.assertIn("window.speechSynthesis.cancel();", source)
         self.assertIn("window.speechSynthesis.cancel();", source)
         self.assertIn("utterance.lang = anglais ? 'en-US' : 'fr-FR';", source)
         self.assertIn("🇫🇷 → 🇬🇧 Voix", source)
