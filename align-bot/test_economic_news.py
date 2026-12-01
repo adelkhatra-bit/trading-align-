@@ -204,5 +204,47 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
         self.assertFalse(any("MISE À JOUR — VALEUR REÇUE" in message for message in again))
 
 
+    def test_scheduled_speeches_prealerts_and_post_event_reports_route_to_btc_and_gold_channels(self):
+        state = {"canal": "vip-channel", "canaux_marche": {"BTC": "btc-channel", "GOLD": "gold-channel"}}
+        messages = [
+            "⚠️ NEWS USA dans 15 min (16:00)\\n📰 FOMC Member Bowman Speaks\\nPAUSE ENTRÉE ±15 min\\n🔎 Source Fed",
+            "📰 COMPTE RENDU APRÈS NEWS — FOMC Member Bowman Speaks\\nValeur publiée: non reçue\\nRéaction de prix observée: +0.4 $",
+        ]
+        calls = []
+        def capture(etat, market, channel, text):
+            calls.append((market, channel, text))
+            return {"ok": True}
+        with mock.patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=capture):
+            sent = ab.diffuser_annonces_calendrier_canaux(state, messages)
+        self.assertEqual(sent, 4)
+        self.assertEqual({(m, c) for m, c, _ in calls}, {("BTC", "btc-channel"), ("GOLD", "gold-channel")})
+        for _, _, text in calls:
+            self.assertIn("FOMC Member Bowman Speaks", text)
+            self.assertNotIn("PAUSE ENTRÉE", text)
+            self.assertNotIn("SL ", text)
+            self.assertNotIn("TP1", text)
+            self.assertNotIn("Entry:", text)
+        self.assertTrue(all(c not in {"vip-channel", "42", "43"} for _, c, _ in calls))
+
+    def test_gold_close_reminder_routes_only_to_gold_channel(self):
+        state = {"canal": "vip-channel", "canaux_marche": {"BTC": "btc-channel", "GOLD": "gold-channel"}}
+        message = "🌙 FERMETURE DU GOLD DANS 60 MIN — 🥇 GOLD\\n🟥 Prop firms: close before 15:10\\n🛡 Vérifie ton SL"
+        calls = []
+        with mock.patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=lambda *args: calls.append(args) or {"ok": True}):
+            sent = ab.diffuser_annonces_calendrier_canaux(state, [message])
+        self.assertEqual(sent, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:3], ("GOLD", "gold-channel"))
+
+    def test_market_calendar_relay_never_publishes_entry_sl_tp_levels(self):
+        state = {"canaux_marche": {"BTC": "btc-channel", "GOLD": "gold-channel"}}
+        unsafe = "🚨 NEWS USA dans 5 min\\nEntrée: 98.50\\nSL: 97.00\\nTP1: 101.00"
+        calls = []
+        with mock.patch.object(ab, "_telegram_envoyer_commentaire_canal", side_effect=lambda *args: calls.append(args) or {"ok": True}):
+            sent = ab.diffuser_annonces_calendrier_canaux(state, [unsafe])
+        self.assertEqual(sent, 0)
+        self.assertEqual(calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
