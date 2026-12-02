@@ -10654,12 +10654,14 @@ def regrouper_alertes(blocs):
         return lignes[:9]
 
     selection = ([alignement] if alignement is not None else []) + autres
-    # Le détail MTF de l'alignement reste prioritaire ; les autres alertes gardent leur titre.
+    # En résumé multi-alertes, garder les titres et les marchés sans dépasser
+    # cinq lignes. Le détail MTF complet reste disponible sur l'alerte isolée ;
+    # un ticket d'entrée, traité plus haut, conserve toujours ses niveaux.
     for bloc in selection:
-        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
-        if len(lignes) >= 9:
+        ajouter_bloc(bloc, inclure_details=False)
+        if len(lignes) >= 5:
             break
-    return lignes[:9 if alignement is not None else 5]
+    return lignes[:5]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
