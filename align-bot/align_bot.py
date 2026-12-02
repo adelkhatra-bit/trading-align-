@@ -384,6 +384,7 @@ def plan_indicateur(r):
         and robot.get("entryTriggered") is True and retested_zone
         and candle_trigger and candle_before_stop
     )
+    price_on_decision_side = current_price > decision if direction == 1 else current_price < decision
 
     return {
         "timeframe": plan_tf, "active_timeframe": active_tf, "plan_timeframe": "M15", "entry_timeframe": entry_tf,
@@ -391,6 +392,7 @@ def plan_indicateur(r):
         "entry": entry, "sl": sl, "tp": tp1, "tp1": tp1, "tp2": tp2,
         "zone_low": zone_low, "zone_high": zone_high, "decision": decision,
         "price": current_price, "price_in_zone": prix_tradingview_dans_zone(current_price, zone_low, zone_high),
+        "price_on_decision_side": price_on_decision_side,
         "entry_bar_time": entry_bar_time, "entry_bar_open": entry_bar_open,
         "entry_bar_high": entry_bar_high, "entry_bar_low": entry_bar_low,
         "entry_bar_close": entry_bar_close, "triggered": triggered,
@@ -10247,8 +10249,8 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
     "sniper": (("🎯 SNIPER VALIDÉ — {profil} {ic} {m} : {ordre} Pine {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 Pine {tp1} • TP2 Pine {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • détection : {rejets} • validation ROBOT V12 avant position ouverte"),
                ("🔫 {ic} {m} : déclencheur SNIPER {profil} validé • {ordre} Pine {entree}", "🛑 Stop Pine {sl} • 🎯 TP1 {tp1}, puis TP2 {tp}", "📐 R/R {rr}/{rrp} • détection : {rejets} • confirmation finale ROBOT V12 requise"),
                ("🎯 SNIPER {profil} {ic} {m} : motifs M1/M3 confirmés : {rejets}", "📍 {ordre} Pine {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • position ouverte uniquement après validation bot")),
-    "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12"),
-                   ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp}"),
+    "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique"),
+                   ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique"),
                    ("🎯 SIGNAL D’ENTRÉE CONFIRMÉ — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique")),
     "confirmation": (("✅ {ic} {m} : CONFIRMATION {sens}", "🕯 Clôture {u} {pos} {niv}"), ("🔔 {ic} {m} : confirmation {sens} validée", "🕯 {u} clôturée {pos} {niv}"),
                      ("🎯 {ic} {m} : {sens} confirmé à la clôture {u}", "📍 Ligne de décision {niv}")),
@@ -10271,8 +10273,8 @@ _PINE_TEXTES_EN = {
     "sniper": (("🎯 SNIPER CONFIRMED — {profil} {ic} {m}: Pine {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • detected pattern: {rejets} • ROBOT V12 final check before position opens"),
                ("🔫 {ic} {m}: {profil} SNIPER trigger validated • Pine {ordre} {entree}", "🛑 Stop {sl} • 🎯 TP1 {tp1}, then TP2 {tp}", "📐 R/R {rr}/{rrp} • detected pattern: {rejets} • ROBOT V12 final confirmation required"),
                ("🎯 {profil} SNIPER {ic} {m}: confirmed M1/M3 patterns: {rejets}", "📍 Pine {ordre} {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • bot validation required before position opens")),
-    "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source"),
-                   ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp}"),
+    "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution"),
+                   ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution"),
                    ("🎯 ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution")),
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
@@ -10444,6 +10446,7 @@ def evenements_pine(etat, m, r, cle, now):
             plan_tv.get("available") is True and plan_tv.get("triggered") is True
             and plan_tv.get("confirmed") is True
             and plan_tv.get("price_in_zone") is True
+            and plan_tv.get("price_on_decision_side") is True
             and pine_direction in (-1, 1) and pine_levels_valid
         )
         if pine_trigger_valid:
