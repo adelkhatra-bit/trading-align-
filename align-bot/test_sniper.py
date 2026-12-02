@@ -195,7 +195,7 @@ class MessagesEtRegles(unittest.TestCase):
     M1 = chemin_nuit()
 
     PINE_PLAN = {
-        "available": True, "confirmed": True, "triggered": True, "direction": -1,
+        "available": True, "confirmed": True, "triggered": True, "price_in_zone": True, "direction": -1,
         "entry": 4000.5, "sl": 4020.0, "tp1": 3970.0, "tp2": 3895.54,
         "zone_low": 3993.28, "zone_high": 4012.79,
         "entry_bar_time": 1_795_017_600_000, "entry_timeframe": "H1", "strategy": "SWING",
@@ -249,11 +249,17 @@ class MessagesEtRegles(unittest.TestCase):
         cases = (
             dict(self.PINE_PLAN, available=False),
             dict(self.PINE_PLAN, triggered=False),
+            dict(self.PINE_PLAN, price_in_zone=False),
         )
         for plan in cases:
             with self.subTest(plan=plan):
                 _, events, _ = self.evenement(pine_plan=plan)
                 self.assertEqual(events, [])
+
+    def test_pine_entry_event_has_a_registered_priority(self):
+        self.assertEqual(ab._PINE_PRIO["pine_entry"], ab._PINE_PRIO["sniper"])
+        events = [{"kind": "pine_entry"}, {"kind": "sniper"}]
+        self.assertEqual(len(sorted(events, key=lambda event: ab._PINE_PRIO[event["kind"]])), 2)
 
     def test_pine_direction_remains_authoritative_when_local_sniper_disagrees(self):
         pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
