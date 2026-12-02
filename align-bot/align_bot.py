@@ -7520,6 +7520,7 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     else:
         role_ut = "🎯 Rôles : H4 tendance • H1 confirmation • M15 setup • M5 timing • M1 exécution"
     ligne_entree_ut = ligne_ut_entree_pine(r) if r.get("require_tv_bridge") is True else None
+    pine_strategy_missing = False
     if r.get("require_tv_bridge") is True:
         pine_context = unite_entree_pine(r)
         if pine_context:
@@ -7530,16 +7531,21 @@ def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
                 "SCALPING": "🎯 Rôles : H1 contexte • M15 direction • M5 structure • M1 déclencheur",
             }[pine_strategy]
         else:
-            role_ut = "🎯 Rôles : plan M15 canonique • stratégie Pine non définie"
+            # En attente Pine : ne pas afficher une cartographie UT générique qui ressemble à une stratégie active.
+            # Le décompte MTF et la ligne « entrée non définie » suffisent ; aucun rôle n'est inventé.
+            pine_strategy_missing = True
+            role_ut = None
+            unites = None
     l = ["🎙 COACH COMMENTATEUR", "👁 EN DIRECT", SEPARATEUR,
          "📊 BILAN 15 MIN", f"{ICONE.get(m, '')} {m} (prix actuel) : {px(p)}"]
     if public or not tr:
         l.append("ℹ️ Info, pas une entrée")
     l += [SEPARATEUR, sens_b, f"📏 Corps M15 : {'+' if c_ >= o_ else '-'}{px(corps)}", lecture,
           biais_ligne,
-          unites, bilan_ut, w1_txt, role_ut,
+          *([unites] if unites else []), bilan_ut, w1_txt,
+          *([role_ut] if role_ut else []),
           *([ligne_entree_ut] if ligne_entree_ut else []),
-          "ℹ️ ▲ LONG = hausse • ▼ SHORT = baisse • ➡️ neutre",
+          *([] if pine_strategy_missing else ["ℹ️ ▲ LONG = hausse • ▼ SHORT = baisse • ➡️ neutre"]),
           "ℹ️ UT alignées = contexte, jamais une entrée seule."]
     if sum((r.get("sqzs") or [0] * 11)[4:10]) >= 3:
         l.append("⚡ Compression : ça charge")
