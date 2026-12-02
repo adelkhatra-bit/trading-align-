@@ -10606,20 +10606,24 @@ def regrouper_alertes(blocs):
         # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
         # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
         ticket = next((b for b in blocs if b is not alignement and b and any(
-            marker in str(b[0]).upper() for marker in (
+            marker in str(line).upper() for line in b[:3] for marker in (
                 "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
                 "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
             )
         )), None)
         if ticket:
             # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
-            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [alignement[0]] + alignement[2:])[:9]
+            resume_alignement = alignement[1] if len(alignement) > 1 and alignement[0].strip() in {"🟠 BTC", "🥇 GOLD"} else alignement[0]
+            details_alignement = alignement[2:] if len(alignement) > 1 and alignement[0].strip() in {"🟠 BTC", "🥇 GOLD"} else alignement[1:]
+            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [resume_alignement] + details_alignement)[:9]
         autres = [b for b in blocs if b is not alignement]
         selection = [alignement] + autres[:2]
-        lignes = [f"⚡ {len(blocs)} infos"] + [b[0] for b in selection]
-        details = alignement[2:]   # direction + action précèdent le détail des 12 UT
+        titre_court = lambda bloc: bloc[1] if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"} else bloc[0]
+        lignes = [f"⚡ {len(blocs)} infos"] + [titre_court(b) for b in selection]
+        details = alignement[2:]   # le titre est déjà affiché ; conserver action + détail des 12 UT
         return (lignes + details)[:9]
-    lignes = [b[0] for b in blocs[:3]]
+    titre_court = lambda bloc: bloc[1] if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"} else bloc[0]
+    lignes = [titre_court(b) for b in blocs[:3]]
     return ([f"⚡ {len(blocs)} infos"] + lignes)[:4]
 
 def diffuser_alerte(etat, chats, fr, en):
