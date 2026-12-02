@@ -208,6 +208,18 @@ class LiveTikTok(unittest.TestCase):
         self.assertIn("Ton prénom doit apparaître", self.envoye[0][1]["text"])
         self.assertIn("2 min", self.envoye[1][1]["text"])
 
+    def test_evenement_ecran_demande_notification_sonore(self):
+        self.etat["canaux_marche"] = {"BTC": "-100123"}
+        with mock.patch.object(ab, "ecran_lire", return_value=["EVT|BTC|pression|-1|7|"]):
+            with mock.patch.object(ab, "DERNIERS", {"BTC": {"prix": 1}}):
+                with mock.patch.object(ab, "texte_ecran", return_value="Événement ALIGN"):
+                    with mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+                        ab.ecran_vers_telegram(self.etat)
+        self.assertEqual(len(self.envoye), 1)
+        canal, options = self.envoye[0]
+        self.assertEqual(canal, "-100123")
+        self.assertEqual(options.get("disable_notification"), "false")
+
     def test_heartbeat_ecran_frais_est_enregistre_sans_annonce_publique(self):
         self.etat["live_screen_seen_t"] = 0
         maintenant = __import__("time").time()
