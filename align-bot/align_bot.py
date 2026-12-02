@@ -384,6 +384,7 @@ def plan_indicateur(r):
         and robot.get("entryTriggered") is True and retested_zone
         and candle_trigger and candle_before_stop
     )
+    price_on_decision_side = current_price > decision if direction == 1 else current_price < decision
 
     return {
         "timeframe": plan_tf, "active_timeframe": active_tf, "plan_timeframe": "M15", "entry_timeframe": entry_tf,
@@ -391,6 +392,7 @@ def plan_indicateur(r):
         "entry": entry, "sl": sl, "tp": tp1, "tp1": tp1, "tp2": tp2,
         "zone_low": zone_low, "zone_high": zone_high, "decision": decision,
         "price": current_price, "price_in_zone": prix_tradingview_dans_zone(current_price, zone_low, zone_high),
+        "price_on_decision_side": price_on_decision_side,
         "entry_bar_time": entry_bar_time, "entry_bar_open": entry_bar_open,
         "entry_bar_high": entry_bar_high, "entry_bar_low": entry_bar_low,
         "entry_bar_close": entry_bar_close, "triggered": triggered,
@@ -10247,6 +10249,9 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
     "sniper": (("🎯 SNIPER VALIDÉ — {profil} {ic} {m} : {ordre} Pine {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 Pine {tp1} • TP2 Pine {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • détection : {rejets} • validation ROBOT V12 avant position ouverte"),
                ("🔫 {ic} {m} : déclencheur SNIPER {profil} validé • {ordre} Pine {entree}", "🛑 Stop Pine {sl} • 🎯 TP1 {tp1}, puis TP2 {tp}", "📐 R/R {rr}/{rrp} • détection : {rejets} • confirmation finale ROBOT V12 requise"),
                ("🎯 SNIPER {profil} {ic} {m} : motifs M1/M3 confirmés : {rejets}", "📍 {ordre} Pine {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • position ouverte uniquement après validation bot")),
+    "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique"),
+                   ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique"),
+                   ("🎯 SIGNAL D’ENTRÉE CONFIRMÉ — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique")),
     "confirmation": (("✅ {ic} {m} : CONFIRMATION {sens}", "🕯 Clôture {u} {pos} {niv}"), ("🔔 {ic} {m} : confirmation {sens} validée", "🕯 {u} clôturée {pos} {niv}"),
                      ("🎯 {ic} {m} : {sens} confirmé à la clôture {u}", "📍 Ligne de décision {niv}")),
 }
@@ -10268,10 +10273,13 @@ _PINE_TEXTES_EN = {
     "sniper": (("🎯 SNIPER CONFIRMED — {profil} {ic} {m}: Pine {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • detected pattern: {rejets} • ROBOT V12 final check before position opens"),
                ("🔫 {ic} {m}: {profil} SNIPER trigger validated • Pine {ordre} {entree}", "🛑 Stop {sl} • 🎯 TP1 {tp1}, then TP2 {tp}", "📐 R/R {rr}/{rrp} • detected pattern: {rejets} • ROBOT V12 final confirmation required"),
                ("🎯 {profil} SNIPER {ic} {m}: confirmed M1/M3 patterns: {rejets}", "📍 Pine {ordre} {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • bot validation required before position opens")),
+    "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution"),
+                   ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution"),
+                   ("🎯 ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution")),
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
-_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "impulsion": 3, "surcharge": 4, "relache": 5, "align_haut": 6, "align_bas": 7}
+_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "impulsion": 3, "surcharge": 4, "relache": 5, "align_haut": 6, "align_bas": 7}
 
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
@@ -10374,12 +10382,14 @@ def evenements_pine(etat, m, r, cle, now):
         mem.update(n=align_n, d=align_d, comp=comp)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
-    if align_available and prev_n is not None and not cle.get("trade"):
+    if align_available and (prev_n is not None or bridge_required) and not cle.get("trade"):
         sens_change = prev_d != align_d
         cooldown_ok = now - mem.get("t_align", 0) >= 1800 or sens_change
         if cooldown_ok:
-            franchit_haut = align_n >= MIN_ALIGN and (prev_n < MIN_ALIGN or sens_change)
-            franchit_bas = align_n < MIN_ALIGN <= prev_n and prev_d == align_d
+            # Au premier snapshot frais après démarrage, annoncer le biais Pine déjà confirmé
+            # si le seuil MTF est atteint ; ne pas attendre un faux « franchissement » absent.
+            franchit_haut = align_n >= MIN_ALIGN and (prev_n is None or prev_n < MIN_ALIGN or sens_change)
+            franchit_bas = prev_n is not None and align_n < MIN_ALIGN <= prev_n and prev_d == align_d
             align_base = dict(base, d=align_d, n=align_n, tf_total=align_total,
                               tf_lines=align_lines, tf_lines_en=align_lines_en, sens_label=sens_label,
                               pine_confirmed=bool(bridge_required and align_available))
@@ -10406,13 +10416,12 @@ def evenements_pine(etat, m, r, cle, now):
         ev.append(dict(kind="ret_cancel", **base))
     mem["rc"], mem["rd"] = rc, bool(rd)
     sn = r.get("sniper")
-    if sn and not cle.get("trade"):
-        # Le rejet M1/M3/M5 reste un filtre de timing local. Toute notification d'entrée
-        # dépend du plan Pine v25 confirmé, et tous les prix affichés viennent de ce plan.
+    if not cle.get("trade"):
+        # Pine v25 + ROBOT V12 sont la source du déclencheur. Le détecteur sniper
+        # local enrichit le message lorsqu'il confirme le même sens, mais ne peut
+        # plus empêcher la diffusion d'un déclencheur Pine frais et déjà validé.
         plan_tv = plan_indicateur(r)
         try:
-            sn_direction = int(sn.get("d") or 0)
-            sn_bar_time = int(sn.get("t") or 0)
             pine_direction = int(plan_tv.get("direction") or 0)
             pine_entry = float(plan_tv["entry"])
             pine_sl = float(plan_tv["sl"])
@@ -10435,32 +10444,43 @@ def evenements_pine(etat, m, r, cle, now):
             pine_levels_valid = False
             pine_entry = pine_sl = pine_tp1 = pine_zone_low = pine_zone_high = risk = 0.0
             pine_tp2 = None
-        sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
         pine_trigger_valid = (
             plan_tv.get("available") is True and plan_tv.get("triggered") is True
             and plan_tv.get("confirmed") is True
-            and sn_direction in (-1, 1) and pine_direction == sn_direction
-            and sn_fresh and pine_levels_valid
+            and plan_tv.get("price_in_zone") is True
+            and plan_tv.get("price_on_decision_side") is True
+            and pine_direction in (-1, 1) and pine_levels_valid
         )
         if pine_trigger_valid:
+            try:
+                sn_direction = int(sn.get("d") or 0) if isinstance(sn, dict) else 0
+                sn_bar_time = int(sn.get("t") or 0) if isinstance(sn, dict) else 0
+            except (TypeError, ValueError):
+                sn_direction, sn_bar_time = 0, 0
+            sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
+            local_sniper_valid = sn_direction == pine_direction and sn_fresh
             cle_sn = f"{plan_tv.get('entry_bar_time')}:{plan_tv.get('entry_timeframe')}:{pine_direction}"
             if mem.get("sn_cle") != cle_sn and now - mem.get("sn_t", 0) >= 1800:
                 mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 rr_tp1 = abs(pine_tp1 - pine_entry) / risk
                 rr_tp2 = abs(pine_tp2 - pine_entry) / risk if pine_tp2 is not None else None
                 fmt_rr = lambda value: str(round(value, 1)).replace(".", ",") if value is not None else "—"
+                pine_tf = str(plan_tv.get("entry_timeframe") or "—").upper()
+                local_rejets = (sn.get("rejets_detail") or sn.get("rejets") or []) if local_sniper_valid else []
+                local_rejets_en = (sn.get("rejets_detail_en") or sn.get("rejets_detail") or sn.get("rejets") or []) if local_sniper_valid else []
+                kind = "sniper" if local_sniper_valid else "pine_entry"
                 ev.append(dict(
-                    kind="sniper", **base,
+                    kind=kind, **{**base, "d": pine_direction},
                     ordre="vente" if pine_direction == -1 else "achat",
                     profil={"SWING": "SWING", "DAY": "INTRADAY", "SCALPING": "SCALP"}.get(
                         str(plan_tv.get("strategy") or "").upper(), str(plan_tv.get("strategy") or "NON DÉFINI").upper()
                     ),
-                    ut_plan=str(plan_tv.get("entry_timeframe") or "—").upper(),
+                    ut_plan=pine_tf,
                     entree=px(pine_entry), za=px(pine_zone_low), zb=px(pine_zone_high),
                     sl=px(pine_sl), tp1=px(pine_tp1), tp=px(pine_tp2) if pine_tp2 is not None else "—",
-                    ut=str(sn.get("ut") or "M1/M3"),
-                    rejets=" ; ".join(sn.get("rejets_detail") or sn.get("rejets") or []),
-                    rejets_en=" ; ".join(sn.get("rejets_detail_en") or sn.get("rejets_detail") or sn.get("rejets") or []),
+                    ut=str(sn.get("ut") or "M1/M3") if local_sniper_valid else pine_tf,
+                    rejets=" ; ".join(local_rejets) if local_rejets else f"Retest Pine + clôture {pine_tf} confirmée",
+                    rejets_en=" ; ".join(local_rejets_en) if local_rejets_en else f"Pine retest + confirmed {pine_tf} close",
                     rr=fmt_rr(rr_tp1), rrp=fmt_rr(rr_tp2),
                 ))
     # scalp_inverse() reste disponible pour les simulations et diagnostics locaux.
@@ -10520,14 +10540,30 @@ def texte_pine(etat, ev, anglais=False):
 
 def regrouper_alertes(blocs):
     """Regroupe les alertes sans supprimer le détail MTF d'un franchissement d'alignement."""
+    def contient_alignement(bloc):
+        marqueurs = (
+            "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
+            "UT DANS LE SENS DU PLAN", "CONFLUENCE EN HAUSSE", "UT CONVERGENT",
+            "TIMEFRAMES SUPPORT THE PLAN", "CONFLUENCE IS RISING", "TIMEFRAMES CONVERGE",
+        )
+        return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
+
     if len(blocs) == 1:
         bloc = blocs[0]
-        detail_mtf = any("UT favorables au " in str(l) or "LONG support (" in str(l) or "SHORT support (" in str(l) for l in bloc)
-        return bloc[:9] if detail_mtf else bloc[:4]
-    alignement = next((b for b in blocs if any(
-        "UT favorables au " in str(l) or "LONG support (" in str(l) or "SHORT support (" in str(l) for l in b
-    )), None)
+        return bloc[:9] if contient_alignement(bloc) else bloc[:4]
+    alignement = next((b for b in blocs if contient_alignement(b)), None)
     if alignement:
+        # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
+        # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
+        ticket = next((b for b in blocs if b is not alignement and b and any(
+            marker in str(b[0]).upper() for marker in (
+                "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
+                "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
+            )
+        )), None)
+        if ticket:
+            # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
+            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [alignement[0]] + alignement[2:])[:9]
         autres = [b for b in blocs if b is not alignement]
         selection = [alignement] + autres[:2]
         lignes = [f"⚡ {len(blocs)} infos"] + [b[0] for b in selection]

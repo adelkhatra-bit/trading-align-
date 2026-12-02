@@ -195,13 +195,14 @@ class MessagesEtRegles(unittest.TestCase):
     M1 = chemin_nuit()
 
     PINE_PLAN = {
-        "available": True, "confirmed": True, "triggered": True, "direction": -1,
+        "available": True, "confirmed": True, "triggered": True, "price_in_zone": True,
+        "price_on_decision_side": True, "direction": -1, "price": 4000.5, "decision": 4003.0,
         "entry": 4000.5, "sl": 4020.0, "tp1": 3970.0, "tp2": 3895.54,
         "zone_low": 3993.28, "zone_high": 4012.79,
         "entry_bar_time": 1_795_017_600_000, "entry_timeframe": "H1", "strategy": "SWING",
     }
 
-    def evenement(self, etat=None, now=None, k=None, pine_plan=None):
+    def evenement(self, etat=None, now=None, k=None, pine_plan=None, local_sniper=True):
         etat = {} if etat is None else etat
         k, sn = premiere_proposition(self.M1) if k is None else (k, None)
         r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20, sniper=sn)
@@ -212,12 +213,14 @@ class MessagesEtRegles(unittest.TestCase):
                                           "M3 : bougie englobante baissière"],
                        "rejets_detail_en": ["M1: upper bearish rejection wick (52% of candle range)",
                                             "M3: bearish engulfing candle"]}
+        if not local_sniper:
+            r["sniper"] = None
         now = now or r["m1"][-1]["t"]
         plan = self.PINE_PLAN if pine_plan is None else pine_plan
         with patch.object(ab, "cme_ouvert", return_value=True), \
              patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
              patch.object(ab, "plan_indicateur", return_value=plan):
-            return etat, [e for e in ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), now) if e["kind"] == "sniper"], r
+            return etat, [e for e in ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), now) if e["kind"] in ("sniper", "pine_entry")], r
 
     def test_message_in_addition_to_plan_short_varied_fr_en_once(self):
         etat, ev, r = self.evenement()
@@ -247,19 +250,122 @@ class MessagesEtRegles(unittest.TestCase):
         cases = (
             dict(self.PINE_PLAN, available=False),
             dict(self.PINE_PLAN, triggered=False),
-            dict(self.PINE_PLAN, direction=1),
+            dict(self.PINE_PLAN, price_in_zone=False),
+            dict(self.PINE_PLAN, price_on_decision_side=False),
         )
         for plan in cases:
             with self.subTest(plan=plan):
                 _, events, _ = self.evenement(pine_plan=plan)
                 self.assertEqual(events, [])
 
-    def test_local_sniper_rejection_expires_after_two_minutes(self):
+    def test_initial_confirmed_pine_bias_is_announced_after_bot_start(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True)
+        detail = {"direction": -1, "count": ab.MIN_ALIGN, "total": 12, "lines": []}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \
+             patch.object(ab, "plan_indicateur", return_value={"available": False}):
+            events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
+        bias = [event for event in events if event["kind"] == "align_haut"]
+        self.assertEqual(len(bias), 1)
+        self.assertEqual(bias[0]["d"], -1)
+        self.assertEqual(bias[0]["pine_confirmed"], True)
+
+    def test_initial_pine_bias_below_mtf_threshold_is_not_announced(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True)
+        detail = {"direction": 1, "count": ab.MIN_ALIGN - 1, "total": 12, "lines": []}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \
+             patch.object(ab, "plan_indicateur", return_value={"available": False}):
+            events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
+        self.assertNotIn("align_haut", [event["kind"] for event in events])
+
+    def test_pine_entry_event_has_a_registered_priority(self):
+        self.assertEqual(ab._PINE_PRIO["pine_entry"], ab._PINE_PRIO["sniper"])
+        events = [{"kind": "pine_entry"}, {"kind": "sniper"}]
+        self.assertEqual(len(sorted(events, key=lambda event: ab._PINE_PRIO[event["kind"]])), 2)
+
+    def test_pine_direction_remains_authoritative_when_local_sniper_disagrees(self):
+        pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4005.0,
+                         price_in_zone=True, price_on_decision_side=True)
+        _, events, _ = self.evenement(pine_plan=pine_long)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+        self.assertEqual(events[0]["d"], 1)
+        self.assertEqual(events[0]["ordre"], "achat")
+
+    def test_long_entry_waits_when_price_is_inside_zone_but_below_decision(self):
+        pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=3995.0,
+                         price_in_zone=True, price_on_decision_side=False)
+        _, events, _ = self.evenement(pine_plan=pine_long)
+        self.assertEqual(events, [])
+
+    def test_stale_local_sniper_does_not_block_a_fresh_confirmed_pine_trigger(self):
         k, _ = premiere_proposition(self.M1)
         r = r_at(self.M1, k)
         stale_now = r["m1"][-1]["t"] + 121
         _, events, _ = self.evenement(now=stale_now)
-        self.assertEqual(events, [])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+
+    def test_confirmed_pine_entry_is_sent_without_a_local_sniper_detection(self):
+        _, events, _ = self.evenement(local_sniper=False)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+        fr = ab.texte_pine({}, events[0])
+        self.assertIn("ENTRÉE PINE VALIDÉE", fr[0])
+        self.assertIn("4000,5", fr[0])
+        self.assertIn("SL Pine 4020", fr[1])
+        self.assertIn("TP1 3970", fr[1])
+        self.assertIn("clôture H1 confirmée", fr[2])
+        for variant in range(len(ab._PINE_TEXTES_EN["pine_entry"])):
+            state_en = {"al_rot": {"p:pine_entry:GOLD": variant - 1}}
+            en = " ".join(ab.texte_pine(state_en, events[0], True))
+            self.assertIn("no automatic broker execution", en)
+            state_fr = {"al_rot": {"p:pine_entry:GOLD": variant - 1}}
+            fr_variant = " ".join(ab.texte_pine(state_fr, events[0]))
+            self.assertIn("aucune exécution broker automatique", fr_variant)
+
+    def test_alertes_courtes_dispatches_confirmed_pine_long_and_short_to_telegram(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True)
+        long_plan = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4005.0,
+                         price_in_zone=True, price_on_decision_side=True)
+        scenarios = ((self.PINE_PLAN, "vente 4000,5"), (long_plan, "achat 4000,5"))
+        for plan, expected in scenarios:
+            with self.subTest(direction=plan["direction"]):
+                sent = []
+                etat = {}
+                now = r["m1"][-1]["t"]
+                with (
+                    patch.object(ab, "TOKEN", "test-token"),
+                    patch.object(ab, "cme_ouvert", return_value=True),
+                    patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)),
+                    patch.object(ab, "evenements_sessions", return_value=[]),
+                    patch.object(ab, "plan_indicateur", return_value=plan),
+                    patch.object(ab, "resume_alignement_tradingview",
+                                 return_value={"direction": plan["direction"], "count": 10, "total": 12,
+                                               "lines": ["UT testées : M1, M5, M15, H1"]}),
+                    patch.object(ab, "destinataires_message", return_value=["canal"]),
+                    patch.object(ab, "_telegram_envoyer_coach_prealerte",
+                                 side_effect=lambda state, cid, message, markets: sent.append((cid, message, markets))),
+                ):
+                    ab.alertes_courtes(etat, set(), {"GOLD": r}, now)
+                self.assertEqual(len(sent), 1)
+                self.assertIn("ENTRÉE PINE VALIDÉE", sent[0][1])
+                self.assertIn(expected, sent[0][1])
+                self.assertIn("SL Pine", sent[0][1])
+                self.assertIn("TP1", sent[0][1])
+                self.assertIn("TP2", sent[0][1])
+                self.assertIn("10/12 UT", sent[0][1])
+                self.assertEqual(sent[0][0], "canal")
 
     def test_free_sees_nothing_of_the_sniper_and_vip_gets_it(self):
         import inspect
