@@ -15918,7 +15918,7 @@ def ecran_vers_telegram(etat):
         court = "\n".join(txt.split("\n")[:3] + ["🧠 Pourquoi, où regarder : bouton En savoir plus 👇"])
         kb = json.loads(boutons_chaine_marche(etat) or '{"inline_keyboard": []}')
         kb.setdefault("inline_keyboard", []).insert(0, [{"text": "🧠 En savoir plus", "url": BOT_LIEN + "?start=ecran_" + m.lower()}])
-        _telegram_envoyer_commentaire_canal(etat, m, canal, court, reply_markup=json.dumps(kb))  # AVEC son : l'écran intrigue, le téléphone donne la réponse
+        _telegram_envoyer_commentaire_canal(etat, m, canal, court, reply_markup=json.dumps(kb), disable_notification="false")  # AVEC son : l'écran intrigue, le téléphone donne la réponse
 
 def promo_apres_tp(etat, m, now=None):
     """Demande d'Adel (15/11) : quand on tape un TP, on remet en avant le parrainage (compte démo gratuit + codes prop firms)
