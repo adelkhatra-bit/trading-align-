@@ -10382,12 +10382,14 @@ def evenements_pine(etat, m, r, cle, now):
         mem.update(n=align_n, d=align_d, comp=comp)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
-    if align_available and prev_n is not None and not cle.get("trade"):
+    if align_available and not cle.get("trade"):
         sens_change = prev_d != align_d
         cooldown_ok = now - mem.get("t_align", 0) >= 1800 or sens_change
         if cooldown_ok:
-            franchit_haut = align_n >= MIN_ALIGN and (prev_n < MIN_ALIGN or sens_change)
-            franchit_bas = align_n < MIN_ALIGN <= prev_n and prev_d == align_d
+            # Au premier snapshot frais après démarrage, annoncer le biais Pine déjà confirmé
+            # si le seuil MTF est atteint ; ne pas attendre un faux « franchissement » absent.
+            franchit_haut = align_n >= MIN_ALIGN and (prev_n is None or prev_n < MIN_ALIGN or sens_change)
+            franchit_bas = prev_n is not None and align_n < MIN_ALIGN <= prev_n and prev_d == align_d
             align_base = dict(base, d=align_d, n=align_n, tf_total=align_total,
                               tf_lines=align_lines, tf_lines_en=align_lines_en, sens_label=sens_label,
                               pine_confirmed=bool(bridge_required and align_available))
