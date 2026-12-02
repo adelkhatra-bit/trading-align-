@@ -568,6 +568,28 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertTrue(robot["entryTriggered"])
         self.assertEqual(robot["entryBarTime"], BASE_MS - 300_000)
 
+    def test_ingest_accepts_long_price_exactly_on_decision_line_after_closed_retest(self):
+        payload = valid_payload()
+        payload["price"] = payload["entryDecision"]
+        status, _ = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200)
+        _, data = self.store.read("BTCUSD", BASE_MS)
+        self.assertTrue(data["snapshots"]["M1"]["robotV12"]["entryTriggered"])
+
+    def test_ingest_accepts_short_price_exactly_on_decision_line_after_closed_retest(self):
+        payload = valid_payload()
+        payload.update({
+            "signal": "SHORT", "entry": 100.0, "sl": 105.0,
+            "tp1": 90.0, "tp2": 85.0, "long_score": 0, "short_score": 85,
+            "entryZoneLow": 99.0, "entryZoneHigh": 101.0, "entryDecision": 100.0,
+            "entryBarOpen": 100.5, "entryBarHigh": 101.0,
+            "entryBarLow": 99.0, "entryBarClose": 99.5, "price": 100.0,
+        })
+        status, _ = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200)
+        _, data = self.store.read("BTCUSD", BASE_MS)
+        self.assertTrue(data["snapshots"]["M1"]["robotV12"]["entryTriggered"])
+
     def test_ingest_does_not_trigger_without_retesting_zone(self):
         payload = valid_payload()
         payload["entryBarLow"] = 102.0
