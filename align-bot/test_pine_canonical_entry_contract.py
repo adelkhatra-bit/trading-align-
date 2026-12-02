@@ -146,6 +146,8 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn('plan_tv.get("available") is True', events)
         self.assertIn('plan_tv.get("confirmed") is True', events)
         self.assertIn('plan_tv.get("triggered") is True', events)
+        self.assertIn('plan_tv.get("price_in_zone") is True', events)
+        self.assertIn('plan_tv.get("price_on_decision_side") is True', events)
         self.assertIn("local_sniper_valid = sn_direction == pine_direction and sn_fresh", events)
         self.assertIn('kind = "sniper" if local_sniper_valid else "pine_entry"', events)
         self.assertIn('"pine_entry":', self.bot)
