@@ -152,7 +152,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn("prev_n is None or prev_n < MIN_ALIGN or sens_change", events)
         self.assertIn("def contient_alignement(bloc):", self.bot)
         self.assertIn("UT DANS LE SENS DU PLAN", self.bot)
-        self.assertIn("ticket = next((b for b in blocs if b is not alignement", self.bot)
+        self.assertIn("ticket = next((b for b in autres if any(", self.bot)
         self.assertIn("ajouter_bloc(ticket, inclure_details=True)", self.bot)
         self.assertIn("ajouter_bloc(alignement, inclure_details=True)", self.bot)
         self.assertIn("local_sniper_valid = sn_direction == pine_direction and sn_fresh", events)
