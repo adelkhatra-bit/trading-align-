@@ -384,7 +384,8 @@ def plan_indicateur(r):
         and robot.get("entryTriggered") is True and retested_zone
         and candle_trigger and candle_before_stop
     )
-    # Même convention que le bridge : le contact exact de la ligne médiane est accepté.\n    price_on_decision_side = current_price >= decision if direction == 1 else current_price <= decision
+    # Même convention que le bridge : le contact exact de la ligne médiane est accepté.
+    price_on_decision_side = current_price >= decision if direction == 1 else current_price <= decision
 
     return {
         "timeframe": plan_tf, "active_timeframe": active_tf, "plan_timeframe": "M15", "entry_timeframe": entry_tf,
