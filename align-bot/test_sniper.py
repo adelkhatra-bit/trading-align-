@@ -195,7 +195,8 @@ class MessagesEtRegles(unittest.TestCase):
     M1 = chemin_nuit()
 
     PINE_PLAN = {
-        "available": True, "confirmed": True, "triggered": True, "price_in_zone": True, "direction": -1,
+        "available": True, "confirmed": True, "triggered": True, "price_in_zone": True,
+        "price_on_decision_side": True, "direction": -1, "price": 4000.5, "decision": 4003.0,
         "entry": 4000.5, "sl": 4020.0, "tp1": 3970.0, "tp2": 3895.54,
         "zone_low": 3993.28, "zone_high": 4012.79,
         "entry_bar_time": 1_795_017_600_000, "entry_timeframe": "H1", "strategy": "SWING",
@@ -250,6 +251,7 @@ class MessagesEtRegles(unittest.TestCase):
             dict(self.PINE_PLAN, available=False),
             dict(self.PINE_PLAN, triggered=False),
             dict(self.PINE_PLAN, price_in_zone=False),
+            dict(self.PINE_PLAN, price_on_decision_side=False),
         )
         for plan in cases:
             with self.subTest(plan=plan):
@@ -263,12 +265,20 @@ class MessagesEtRegles(unittest.TestCase):
 
     def test_pine_direction_remains_authoritative_when_local_sniper_disagrees(self):
         pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
-                         zone_low=3990.0, zone_high=4010.0)
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4005.0,
+                         price_in_zone=True, price_on_decision_side=True)
         _, events, _ = self.evenement(pine_plan=pine_long)
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["kind"], "pine_entry")
         self.assertEqual(events[0]["d"], 1)
         self.assertEqual(events[0]["ordre"], "achat")
+
+    def test_long_entry_waits_when_price_is_inside_zone_but_below_decision(self):
+        pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=3995.0,
+                         price_in_zone=True, price_on_decision_side=False)
+        _, events, _ = self.evenement(pine_plan=pine_long)
+        self.assertEqual(events, [])
 
     def test_stale_local_sniper_does_not_block_a_fresh_confirmed_pine_trigger(self):
         k, _ = premiere_proposition(self.M1)
@@ -288,7 +298,13 @@ class MessagesEtRegles(unittest.TestCase):
         self.assertIn("SL Pine 4020", fr[1])
         self.assertIn("TP1 3970", fr[1])
         self.assertIn("clôture H1 confirmée", fr[2])
-        self.assertIn("no automatic broker execution", " ".join(ab.texte_pine({}, events[0], True)))
+        for variant in range(len(ab._PINE_TEXTES_EN["pine_entry"])):
+            state_en = {"al_rot": {"p:pine_entry:GOLD": variant - 1}}
+            en = " ".join(ab.texte_pine(state_en, events[0], True))
+            self.assertIn("no automatic broker execution", en)
+            state_fr = {"al_rot": {"p:pine_entry:GOLD": variant - 1}}
+            fr_variant = " ".join(ab.texte_pine(state_fr, events[0]))
+            self.assertIn("aucune exécution broker automatique", fr_variant)
 
     def test_free_sees_nothing_of_the_sniper_and_vip_gets_it(self):
         import inspect
