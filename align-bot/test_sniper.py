@@ -331,6 +331,36 @@ class MessagesEtRegles(unittest.TestCase):
             fr_variant = " ".join(ab.texte_pine(state_fr, events[0]))
             self.assertIn("aucune exécution broker automatique", fr_variant)
 
+    def test_alertes_courtes_dispatches_confirmed_pine_long_and_short_to_telegram(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20, sniper=None)
+        long_plan = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4005.0,
+                         price_in_zone=True, price_on_decision_side=True)
+        scenarios = ((self.PINE_PLAN, "vente 4000,5"), (long_plan, "achat 4000,5"))
+        for plan, expected in scenarios:
+            with self.subTest(direction=plan["direction"]):
+                sent = []
+                etat = {}
+                now = r["m1"][-1]["t"]
+                with (
+                    patch.object(ab, "TOKEN", "test-token"),
+                    patch.object(ab, "cme_ouvert", return_value=True),
+                    patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)),
+                    patch.object(ab, "evenements_sessions", return_value=[]),
+                    patch.object(ab, "plan_indicateur", return_value=plan),
+                    patch.object(ab, "destinataires_message", return_value=["canal"]),
+                    patch.object(ab, "_telegram_envoyer_coach_prealerte",
+                                 side_effect=lambda state, cid, message, markets: sent.append((cid, message, markets))),
+                ):
+                    ab.alertes_courtes(etat, set(), {"GOLD": r}, now)
+                self.assertEqual(len(sent), 1)
+                self.assertIn("ENTRÉE PINE VALIDÉE", sent[0][1])
+                self.assertIn(expected, sent[0][1])
+                self.assertIn("SL Pine", sent[0][1])
+                self.assertIn("TP1", sent[0][1])
+                self.assertEqual(sent[0][0], "canal")
+
     def test_free_sees_nothing_of_the_sniper_and_vip_gets_it(self):
         import inspect
         src = inspect.getsource(ab.alertes_courtes)
