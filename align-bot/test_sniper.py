@@ -298,6 +298,20 @@ class MessagesEtRegles(unittest.TestCase):
         self.assertEqual(events[0]["d"], 1)
         self.assertEqual(events[0]["ordre"], "achat")
 
+    def test_long_and_short_entry_accept_exact_decision_line_contact(self):
+        long_plan = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4000.0,
+                         price_in_zone=True, price_on_decision_side=True)
+        _, long_events, _ = self.evenement(pine_plan=long_plan, local_sniper=False)
+        self.assertEqual(len(long_events), 1)
+        self.assertEqual(long_events[0]["kind"], "pine_entry")
+        short_plan = dict(self.PINE_PLAN, direction=-1, entry=4003.0, sl=4020.0, tp1=3970.0, tp2=3900.0,
+                          zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4000.0,
+                          price_in_zone=True, price_on_decision_side=True)
+        _, short_events, _ = self.evenement(pine_plan=short_plan, local_sniper=False)
+        self.assertEqual(len(short_events), 1)
+        self.assertEqual(short_events[0]["kind"], "pine_entry")
+
     def test_long_entry_waits_when_price_is_inside_zone_but_below_decision(self):
         pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
                          zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=3995.0,
