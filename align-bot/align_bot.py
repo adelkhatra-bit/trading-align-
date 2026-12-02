@@ -10382,7 +10382,7 @@ def evenements_pine(etat, m, r, cle, now):
         mem.update(n=align_n, d=align_d, comp=comp)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
-    if align_available and not cle.get("trade"):
+    if align_available and (prev_n is not None or bridge_required) and not cle.get("trade"):
         sens_change = prev_d != align_d
         cooldown_ok = now - mem.get("t_align", 0) >= 1800 or sens_change
         if cooldown_ok:
@@ -10540,13 +10540,18 @@ def texte_pine(etat, ev, anglais=False):
 
 def regrouper_alertes(blocs):
     """Regroupe les alertes sans supprimer le détail MTF d'un franchissement d'alignement."""
+    def contient_alignement(bloc):
+        marqueurs = (
+            "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
+            "UT DANS LE SENS DU PLAN", "CONFLUENCE EN HAUSSE", "UT CONVERGENT",
+            "TIMEFRAMES SUPPORT THE PLAN", "CONFLUENCE IS RISING", "TIMEFRAMES CONVERGE",
+        )
+        return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
+
     if len(blocs) == 1:
         bloc = blocs[0]
-        detail_mtf = any("UT favorables au " in str(l) or "LONG support (" in str(l) or "SHORT support (" in str(l) for l in bloc)
-        return bloc[:9] if detail_mtf else bloc[:4]
-    alignement = next((b for b in blocs if any(
-        "UT favorables au " in str(l) or "LONG support (" in str(l) or "SHORT support (" in str(l) for l in b
-    )), None)
+        return bloc[:9] if contient_alignement(bloc) else bloc[:4]
+    alignement = next((b for b in blocs if contient_alignement(b)), None)
     if alignement:
         # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
         # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
