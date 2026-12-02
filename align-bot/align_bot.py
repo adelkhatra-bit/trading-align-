@@ -10548,6 +10548,17 @@ def regrouper_alertes(blocs):
         "UT favorables au " in str(l) or "LONG support (" in str(l) or "SHORT support (" in str(l) for l in b
     )), None)
     if alignement:
+        # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
+        # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
+        ticket = next((b for b in blocs if b is not alignement and b and any(
+            marker in str(b[0]).upper() for marker in (
+                "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
+                "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
+            )
+        )), None)
+        if ticket:
+            # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
+            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [alignement[0]] + alignement[2:])[:9]
         autres = [b for b in blocs if b is not alignement]
         selection = [alignement] + autres[:2]
         lignes = [f"⚡ {len(blocs)} infos"] + [b[0] for b in selection]
