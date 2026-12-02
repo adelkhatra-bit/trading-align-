@@ -15871,7 +15871,7 @@ def texte_ecran(m, typ, d, minutes, r, cle, ligne=""):
     return "\n".join(lignes)
 
 def ecran_vers_telegram(etat):
-    """Lit les événements de l'écran du live et les publie en détail dans la chaîne du marché (sans son)."""
+    """Lit les événements de l'écran du live et les publie avec notification sonore dans la chaîne du marché."""
     for brut in ecran_lire():
         p = brut.split("|")        # EVT|BTC|pression|-1|7 ou PING|LIVE_SCREEN|timestamp
         if len(p) >= 3 and p[0] == "PING" and p[1] == "LIVE_SCREEN":

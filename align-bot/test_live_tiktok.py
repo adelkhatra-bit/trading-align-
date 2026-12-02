@@ -211,7 +211,7 @@ class LiveTikTok(unittest.TestCase):
     def test_evenement_ecran_demande_notification_sonore(self):
         self.etat["canaux_marche"] = {"BTC": "-100123"}
         with mock.patch.object(ab, "ecran_lire", return_value=["EVT|BTC|pression|-1|7|"]):
-            with mock.patch.object(ab, "DERNIERS", {"BTC": {}}):
+            with mock.patch.object(ab, "DERNIERS", {"BTC": {"prix": 1}}):
                 with mock.patch.object(ab, "texte_ecran", return_value="Événement ALIGN"):
                     with mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
                         ab.ecran_vers_telegram(self.etat)
