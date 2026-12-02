@@ -422,7 +422,8 @@ class BridgeStore:
                     # A closed trigger candle is not enough: never publish an actionable entry
                     # after the live market has already left the planned retest zone.
                     current_price_in_zone = entry_zone_low <= price <= entry_zone_high
-                    current_price_confirmed = price > entry_decision if signal_direction == 1 else price < entry_decision
+                    # Même convention inclusive que le robot : le contact exact ne bloque pas le retest.
+                    current_price_confirmed = price >= entry_decision if signal_direction == 1 else price <= entry_decision
                     entry_triggered = bool(payload.get("confirmed") is True and signal_direction in (-1, 1)
                                            and retested_zone and trigger_closed
                                            and current_price_in_zone and current_price_confirmed
