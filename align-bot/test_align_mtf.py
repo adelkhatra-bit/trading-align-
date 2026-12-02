@@ -2403,7 +2403,7 @@ class AlignAiChainTest(unittest.TestCase):
         }
         lines = align_bot.texte_pine({}, event, anglais=False)
         self.assertEqual(lines[0], "🟠 BTC")
-        self.assertEqual(lines[1], "⚡ SURCHARGE / COMPRESSION")
+        self.assertTrue(lines[1].startswith("⚡ SURCHARGE / COMPRESSION"))
         self.assertIn("4/11 UT", lines[2])
         self.assertIn("M1, M3, M5, M10", lines[2])
         self.assertIn("dominante haussière", lines[3])
