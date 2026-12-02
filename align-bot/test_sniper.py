@@ -258,6 +258,31 @@ class MessagesEtRegles(unittest.TestCase):
                 _, events, _ = self.evenement(pine_plan=plan)
                 self.assertEqual(events, [])
 
+    def test_initial_confirmed_pine_bias_is_announced_after_bot_start(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True)
+        detail = {"direction": -1, "count": ab.MIN_ALIGN, "total": 12, "lines": []}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \\
+             patch.object(ab, "plan_indicateur", return_value={"available": False}):
+            events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
+        bias = [event for event in events if event["kind"] == "align_haut"]
+        self.assertEqual(len(bias), 1)
+        self.assertEqual(bias[0]["d"], -1)
+        self.assertEqual(bias[0]["pine_confirmed"], True)
+
+    def test_initial_pine_bias_below_mtf_threshold_is_not_announced(self):
+        k, _ = premiere_proposition(self.M1)
+        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True)
+        detail = {"direction": 1, "count": ab.MIN_ALIGN - 1, "total": 12, "lines": []}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \\
+             patch.object(ab, "plan_indicateur", return_value={"available": False}):
+            events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
+        self.assertNotIn("align_haut", [event["kind"] for event in events])
+
     def test_pine_entry_event_has_a_registered_priority(self):
         self.assertEqual(ab._PINE_PRIO["pine_entry"], ab._PINE_PRIO["sniper"])
         events = [{"kind": "pine_entry"}, {"kind": "sniper"}]
