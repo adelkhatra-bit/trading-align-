@@ -2452,6 +2452,16 @@ class AlignAiChainTest(unittest.TestCase):
         self.assertIn("🛑 SL Pine 69500", grouped)
         self.assertIn("📈 LONG à surveiller", grouped)
 
+    def test_regroupement_garde_les_entetes_marche_pour_plusieurs_alertes(self):
+        grouped = align_bot.regrouper_alertes([
+            ["🟠 BTC", "⚡ SURCHARGE / COMPRESSION", "Détail BTC"],
+            ["🥇 GOLD", "💥 COMPRESSION RELÂCHÉE", "Détail GOLD"],
+        ])
+        self.assertIn("🟠 BTC", grouped)
+        self.assertIn("⚡ SURCHARGE / COMPRESSION", grouped)
+        self.assertIn("🥇 GOLD", grouped)
+        self.assertIn("💥 COMPRESSION RELÂCHÉE", grouped)
+
 if __name__ == "__main__":
     unittest.main()
 
