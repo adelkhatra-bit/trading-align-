@@ -201,7 +201,7 @@ class MessagesEtRegles(unittest.TestCase):
         "entry_bar_time": 1_795_017_600_000, "entry_timeframe": "H1", "strategy": "SWING",
     }
 
-    def evenement(self, etat=None, now=None, k=None, pine_plan=None):
+    def evenement(self, etat=None, now=None, k=None, pine_plan=None, local_sniper=True):
         etat = {} if etat is None else etat
         k, sn = premiere_proposition(self.M1) if k is None else (k, None)
         r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20, sniper=sn)
@@ -212,12 +212,14 @@ class MessagesEtRegles(unittest.TestCase):
                                           "M3 : bougie englobante baissière"],
                        "rejets_detail_en": ["M1: upper bearish rejection wick (52% of candle range)",
                                             "M3: bearish engulfing candle"]}
+        if not local_sniper:
+            r["sniper"] = None
         now = now or r["m1"][-1]["t"]
         plan = self.PINE_PLAN if pine_plan is None else pine_plan
         with patch.object(ab, "cme_ouvert", return_value=True), \
              patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
              patch.object(ab, "plan_indicateur", return_value=plan):
-            return etat, [e for e in ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), now) if e["kind"] == "sniper"], r
+            return etat, [e for e in ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), now) if e["kind"] in ("sniper", "pine_entry")], r
 
     def test_message_in_addition_to_plan_short_varied_fr_en_once(self):
         etat, ev, r = self.evenement()
@@ -247,19 +249,40 @@ class MessagesEtRegles(unittest.TestCase):
         cases = (
             dict(self.PINE_PLAN, available=False),
             dict(self.PINE_PLAN, triggered=False),
-            dict(self.PINE_PLAN, direction=1),
         )
         for plan in cases:
             with self.subTest(plan=plan):
                 _, events, _ = self.evenement(pine_plan=plan)
                 self.assertEqual(events, [])
 
-    def test_local_sniper_rejection_expires_after_two_minutes(self):
+    def test_pine_direction_remains_authoritative_when_local_sniper_disagrees(self):
+        pine_long = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
+                         zone_low=3990.0, zone_high=4010.0)
+        _, events, _ = self.evenement(pine_plan=pine_long)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+        self.assertEqual(events[0]["d"], 1)
+        self.assertEqual(events[0]["ordre"], "achat")
+
+    def test_stale_local_sniper_does_not_block_a_fresh_confirmed_pine_trigger(self):
         k, _ = premiere_proposition(self.M1)
         r = r_at(self.M1, k)
         stale_now = r["m1"][-1]["t"] + 121
         _, events, _ = self.evenement(now=stale_now)
-        self.assertEqual(events, [])
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+
+    def test_confirmed_pine_entry_is_sent_without_a_local_sniper_detection(self):
+        _, events, _ = self.evenement(local_sniper=False)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "pine_entry")
+        fr = ab.texte_pine({}, events[0])
+        self.assertIn("ENTRÉE PINE VALIDÉE", fr[0])
+        self.assertIn("4000,5", fr[0])
+        self.assertIn("SL Pine 4020", fr[1])
+        self.assertIn("TP1 3970", fr[1])
+        self.assertIn("clôture H1 confirmée", fr[2])
+        self.assertIn("no automatic broker execution", " ".join(ab.texte_pine({}, events[0], True)))
 
     def test_free_sees_nothing_of_the_sniper_and_vip_gets_it(self):
         import inspect
