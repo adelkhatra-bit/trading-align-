@@ -2434,6 +2434,24 @@ class AlignAiChainTest(unittest.TestCase):
         self.assertIn("Direction is not confirmed", lines[4])
 
 
+    def test_regroupement_reconnait_un_ticket_pine_apres_entete_marche(self):
+        ticket = [
+            "🟠 BTC",
+            "🎯 ENTRÉE PINE VALIDÉE — INTRADAY LONG 70000",
+            "🛑 SL Pine 69500 • TP1 71000 • TP2 72000",
+            "📐 R/R 2,0 • clôture M5 confirmée",
+        ]
+        alignement = [
+            "🟠 BTC",
+            "📈 LONG à surveiller — 8/12 UT dans le sens du plan",
+            "Attendre le contrôle final ROBOT V12.",
+            "🟢 UT favorables au LONG (8/12) : M1, M3, M5",
+        ]
+        grouped = align_bot.regrouper_alertes([ticket, alignement])
+        self.assertIn("🎯 ENTRÉE PINE VALIDÉE", grouped)
+        self.assertIn("🛑 SL Pine 69500", grouped)
+        self.assertIn("📈 LONG à surveiller", grouped)
+
 if __name__ == "__main__":
     unittest.main()
 
