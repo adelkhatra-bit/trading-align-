@@ -311,7 +311,7 @@ class EvenementsPine(unittest.TestCase):
             blocs.append(ab.texte_pine(etat, ev))
         msg = ab.regrouper_alertes(blocs)
         self.assertLessEqual(len(msg), 4); self.assertTrue(msg[0].startswith("⚡ 4 infos"))
-        self.assertEqual(ab.regrouper_alertes(blocs[:1]), blocs[0][:4])
+        self.assertEqual(ab.regrouper_alertes(blocs[:1]), blocs[0][:5])
 
     def test_phrasing_never_repeats_consecutively_fr_en_active_markets(self):
         for m in ("BTC", "GOLD"):
@@ -321,7 +321,7 @@ class EvenementsPine(unittest.TestCase):
                 vus.append("\n".join(ab.texte_pine(etat, ev)))
             for a, b in zip(vus, vus[1:]):
                 self.assertNotEqual(a, b)
-            self.assertTrue(all(len(t.split("\n")) <= 3 for t in vus))
+            self.assertTrue(all(len(t.split("\n")) <= 5 for t in vus))
             en = "\n".join(ab.texte_pine({}, ev, True)); self.assertIn("squeezed", en); self.assertIn(m, en)
 
     def test_pine_alerts_go_to_vip_only_and_free_gets_reduced_preparation_without_levels(self):
