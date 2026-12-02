@@ -263,8 +263,8 @@ class MessagesEtRegles(unittest.TestCase):
         r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
         detail = {"direction": -1, "count": ab.MIN_ALIGN, "total": 12, "lines": []}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
-             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \\
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \
              patch.object(ab, "plan_indicateur", return_value={"available": False}):
             events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
         bias = [event for event in events if event["kind"] == "align_haut"]
@@ -277,8 +277,8 @@ class MessagesEtRegles(unittest.TestCase):
         r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
         detail = {"direction": 1, "count": ab.MIN_ALIGN - 1, "total": 12, "lines": []}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
-             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \\
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+             patch.object(ab, "resume_alignement_tradingview", return_value=detail), \
              patch.object(ab, "plan_indicateur", return_value={"available": False}):
             events = ab.evenements_pine({}, "GOLD", r, {}, r["m1"][-1]["t"])
         self.assertNotIn("align_haut", [event["kind"] for event in events])
