@@ -307,7 +307,7 @@ class MessagesEtRegles(unittest.TestCase):
         self.assertEqual(long_events[0]["kind"], "pine_entry")
         short_plan = dict(self.PINE_PLAN, price=4003.0, decision=4003.0,
                           price_in_zone=True, price_on_decision_side=True)
-        _, short_events, _ = self.evenement(pine_plan=short_plan)
+        _, short_events, _ = self.evenement(pine_plan=short_plan, local_sniper=False)
         self.assertEqual(len(short_events), 1)
         self.assertEqual(short_events[0]["kind"], "pine_entry")
 
