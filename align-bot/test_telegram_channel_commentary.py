@@ -345,6 +345,10 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
             "dirs": [-1] * 11,  # valeurs live volontairement opposées : elles ne doivent pas être utilisées
             "dirs_cloturees": [1] * 11,
             "sqzs": [0] * 11,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "SCALPING", "entryTimeframe": "M1"},
+            }}},
             "require_tv_bridge": True,
         }
         with patch.object(ab, "plan_indicateur", return_value={
