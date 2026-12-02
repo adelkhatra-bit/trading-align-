@@ -10647,11 +10647,10 @@ def regrouper_alertes(blocs):
         return lignes[:9]
 
     selection = ([alignement] if alignement is not None else []) + autres
-    for bloc in selection:
-        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
-        if len(lignes) >= 9:
-            break
-    return lignes[:9 if alignement is not None else 5]
+    # En résumé multi-alertes, garder les marchés et les titres sans noyer le message.
+    for bloc in selection[:2 if alignement is not None else 3]:
+        ajouter_bloc(bloc, inclure_details=False)
+    return lignes[:4 if alignement is not None else 5]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
