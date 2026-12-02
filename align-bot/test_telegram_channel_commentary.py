@@ -147,13 +147,19 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
                 "robotV12": {"strategy": "", "entryTimeframe": ""},
             }}},
             "m1": [{"c": 100.0}],
-            "dirs_cloturees": [0] * 11,
-            "dirs": [0] * 11,
+            "dirs_cloturees": [1] * 8 + [-1] + [0] * 2,
+            "dirs": [1] * 8 + [-1] + [0] * 2,
+            "dirW": -1,
             "rsis": [50] * 11,
         }
         candle = {"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5, "t": 2000}
         text = ab.texte_coach_live("BTC", candle, market, {}, public=True)
+        self.assertIn("Biais de contexte : LONG dominant • 8/11 haussières • 1 baissières • 2 neutres", text)
+        self.assertIn("🌐 W1 contexte : ⬇️", text)
         self.assertIn("UT d'entrée : non définie par Pine", text)
+        self.assertIn("aucune entrée autorisée", text)
+        self.assertNotIn("🎯 Rôles :", text)
+        self.assertNotIn("📊 UT clôturées : M1", text)
         self.assertNotIn("UT d'entrée : M1", text)
         self.assertNotIn("UT d'entrée : M5", text)
 
@@ -339,6 +345,10 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
             "dirs": [-1] * 11,  # valeurs live volontairement opposées : elles ne doivent pas être utilisées
             "dirs_cloturees": [1] * 11,
             "sqzs": [0] * 11,
+            "tv_indicator_mtf": {"snapshots": {"M15": {
+                "fresh": True, "robotFresh": True,
+                "robotV12": {"strategy": "SCALPING", "entryTimeframe": "M1"},
+            }}},
             "require_tv_bridge": True,
         }
         with patch.object(ab, "plan_indicateur", return_value={
