@@ -10277,7 +10277,7 @@ _PINE_TEXTES_EN = {
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
-_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "impulsion": 3, "surcharge": 4, "relache": 5, "align_haut": 6, "align_bas": 7}
+_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "impulsion": 3, "surcharge": 4, "relache": 5, "align_haut": 6, "align_bas": 7}
 
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
@@ -10443,6 +10443,7 @@ def evenements_pine(etat, m, r, cle, now):
         pine_trigger_valid = (
             plan_tv.get("available") is True and plan_tv.get("triggered") is True
             and plan_tv.get("confirmed") is True
+            and plan_tv.get("price_in_zone") is True
             and pine_direction in (-1, 1) and pine_levels_valid
         )
         if pine_trigger_valid:
