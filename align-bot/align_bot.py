@@ -10552,7 +10552,9 @@ def texte_pine(etat, ev, anglais=False):
     # Tous les événements Pine ont le même en-tête court : marché seul sur sa ligne.
     header = f"{ev.get('ic', '')} {ev.get('m', '')}".strip()
     if out and header:
-        first = out[0].replace(header, "", 1).strip(" :—-")
+        first = out[0]
+        if first.startswith(header):
+            first = first[len(header):].strip(" :—-")
         out = [header, first] + out[1:]
     if ev.get("kind") == "surcharge":
         labels = {
@@ -10570,7 +10572,7 @@ def texte_pine(etat, ev, anglais=False):
             bias = "dominante baissière" if not anglais else "bearish bias"
         else:
             bias = "aucun biais net" if not anglais else "no clear bias"
-        variant_title = lignes[0].replace(header, "", 1).strip(" :—-⚡🔋💤") if lignes else ""
+        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
         if anglais:
             out = [
                 header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
@@ -10594,7 +10596,12 @@ def regrouper_alertes(blocs):
     marqueurs_marche = {"🟠 BTC", "🥇 GOLD"}
 
     def est_entete(bloc):
-        return bool(bloc and str(bloc[0]).strip() in marqueurs_marche)
+        if not bloc:
+            return False
+        # Les en-têtes historiques BTC utilisent aussi ₿ BTC ; ne pas dépendre
+        # d'un emoji unique pour reconnaître le marché.
+        premiere = str(bloc[0]).strip()
+        return bool(re.fullmatch(r".*\b(?:BTC|GOLD|NASDAQ)\b", premiere) and len(premiere) <= 24)
 
     def titre(bloc):
         return bloc[1] if est_entete(bloc) and len(bloc) > 1 else (bloc[0] if bloc else "")
@@ -10647,10 +10654,12 @@ def regrouper_alertes(blocs):
         return lignes[:9]
 
     selection = ([alignement] if alignement is not None else []) + autres
-    # En résumé multi-alertes, garder les marchés et les titres sans noyer le message.
-    for bloc in selection[:2 if alignement is not None else 3]:
-        ajouter_bloc(bloc, inclure_details=False)
-    return lignes[:4 if alignement is not None else 5]
+    # Le détail MTF de l'alignement reste prioritaire ; les autres alertes gardent leur titre.
+    for bloc in selection:
+        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
+        if len(lignes) >= 9:
+            break
+    return lignes[:9 if alignement is not None else 5]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
