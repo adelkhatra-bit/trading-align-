@@ -1,0 +1,75 @@
+name: ALIGN Telegram private smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Identifiant numérique du chat privé Telegram à tester (jamais un canal ni un groupe)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: align-telegram-private-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  telegram-private-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Envoyer puis supprimer un message de test privé
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TEST_CHAT_ID: ${{ inputs.chat_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.parse
+          import urllib.request
+
+          token = os.environ.get("TELEGRAM_TOKEN", "").strip()
+          chat_id = os.environ.get("TEST_CHAT_ID", "").strip()
+
+          if not token:
+              raise SystemExit("ÉCHEC: secret TELEGRAM_TOKEN absent.")
+          if not chat_id.isdecimal():
+              raise SystemExit("ÉCHEC: fournir l'identifiant numérique positif d'un chat privé.")
+
+          api = "https://api.telegram.org/bot" + token + "/"
+
+          def call(method, params=None):
+              data = urllib.parse.urlencode(params or {}).encode()
+              request = urllib.request.Request(api + method, data=data)
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  payload = json.loads(response.read().decode("utf-8"))
+              if payload.get("ok") is not True:
+                  raise RuntimeError("Telegram a refusé " + method)
+              return payload.get("result")
+
+          identity = call("getMe")
+          if str(identity.get("username", "")).lower() != "align_mtf_adel_bot":
+              raise SystemExit("ÉCHEC: le jeton ne correspond pas au bot ALIGN attendu.")
+
+          message = (
+              "ALIGN — TEST PRIVÉ TELEGRAM\n"
+              "Contrôle technique de livraison. Ce message sera supprimé automatiquement."
+          )
+          sent = call("sendMessage", {"chat_id": chat_id, "text": message})
+          message_id = sent.get("message_id")
+          if not isinstance(message_id, int):
+              raise SystemExit("ÉCHEC: Telegram n'a pas retourné de message_id.")
+
+          print("TELEGRAM_TEST_SEND=accepted")
+          print("TELEGRAM_TEST_DELETE=waiting")
+          time.sleep(10)
+          deleted = call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+          if deleted is not True:
+              raise SystemExit("ÉCHEC: Telegram n'a pas confirmé la suppression.")
+          print("TELEGRAM_TEST_DELETE=confirmed")
+          print("TELEGRAM_PRIVATE_SMOKE_TEST=success")
+          PY
