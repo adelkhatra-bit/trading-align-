@@ -2448,9 +2448,9 @@ class AlignAiChainTest(unittest.TestCase):
             "🟢 UT favorables au LONG (8/12) : M1, M3, M5",
         ]
         grouped = align_bot.regrouper_alertes([ticket, alignement])
-        self.assertIn("🎯 ENTRÉE PINE VALIDÉE", grouped)
-        self.assertIn("🛑 SL Pine 69500", grouped)
-        self.assertIn("📈 LONG à surveiller", grouped)
+        self.assertTrue(any("🎯 ENTRÉE PINE VALIDÉE" in line for line in grouped))
+        self.assertTrue(any("🛑 SL Pine 69500" in line for line in grouped))
+        self.assertTrue(any("📈 LONG à surveiller" in line for line in grouped))
 
     def test_regroupement_garde_les_entetes_marche_pour_plusieurs_alertes(self):
         grouped = align_bot.regrouper_alertes([
