@@ -10570,16 +10570,17 @@ def texte_pine(etat, ev, anglais=False):
             bias = "dominante baissière" if not anglais else "bearish bias"
         else:
             bias = "aucun biais net" if not anglais else "no clear bias"
+        variant_title = lignes[0].replace(header, "", 1).strip(" :—-⚡🔋💤") if lignes else ""
         if anglais:
             out = [
-                header, "⚡ SQUEEZE / OVERLOAD",
+                header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
                 f"📊 Compression: {ev.get('c', 0)}/11 timeframes — {compression_text}",
                 f"🧭 Local timeframe bias: {bias} ({bull} bullish / {bear} bearish / {neutral} neutral)",
                 "⏳ Direction is not confirmed: wait for a candle close; no entry from compression alone.",
             ]
         else:
             out = [
-                header, "⚡ SURCHARGE / COMPRESSION",
+                header, f"⚡ SURCHARGE / COMPRESSION — {variant_title}",
                 f"📊 Compression : {ev.get('c', 0)}/11 UT — {compression_text}",
                 f"🧭 Biais local : {bias} ({bull} haussières / {bear} baissières / {neutral} neutres)",
                 "⏳ Direction non confirmée : attendre une clôture ; la compression seule n'est pas un signal d'entrée.",
@@ -10589,7 +10590,15 @@ def texte_pine(etat, ev, anglais=False):
     return out
 
 def regrouper_alertes(blocs):
-    """Regroupe les alertes sans supprimer le détail MTF d'un franchissement d'alignement."""
+    """Regroupe les alertes en préservant les en-têtes marché et les titres des événements."""
+    marqueurs_marche = {"🟠 BTC", "🥇 GOLD"}
+
+    def est_entete(bloc):
+        return bool(bloc and str(bloc[0]).strip() in marqueurs_marche)
+
+    def titre(bloc):
+        return bloc[1] if est_entete(bloc) and len(bloc) > 1 else (bloc[0] if bloc else "")
+
     def contient_alignement(bloc):
         marqueurs = (
             "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
@@ -10598,39 +10607,51 @@ def regrouper_alertes(blocs):
         )
         return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
 
+    if not blocs:
+        return []
     if len(blocs) == 1:
         bloc = blocs[0]
-        return bloc[:9] if contient_alignement(bloc) else bloc[:4]
+        limite = 9 if contient_alignement(bloc) else (5 if est_entete(bloc) else 4)
+        return bloc[:limite]
+
     alignement = next((b for b in blocs if contient_alignement(b)), None)
-    if alignement:
-        # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
-        # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
-        ticket = next((b for b in blocs if b is not alignement and b and any(
-            marker in str(line).upper() for line in b[:3] for marker in (
-                "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
-                "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
-            )
-        )), None)
-        if ticket:
-            # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
-            resume_alignement = alignement[1] if len(alignement) > 1 and alignement[0].strip() in {"🟠 BTC", "🥇 GOLD"} else alignement[0]
-            details_alignement = alignement[2:] if len(alignement) > 1 and alignement[0].strip() in {"🟠 BTC", "🥇 GOLD"} else alignement[1:]
-            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [resume_alignement] + details_alignement)[:9]
-        autres = [b for b in blocs if b is not alignement]
-        selection = [alignement] + autres[:2]
-        titre_court = lambda bloc: bloc[1] if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"} else bloc[0]
-        lignes = [f"⚡ {len(blocs)} infos"] + [titre_court(b) for b in selection]
-        details = alignement[2:]   # le titre est déjà affiché ; conserver action + détail des 12 UT
-        return (lignes + details)[:9]
-    lignes = []
-    for bloc in blocs[:3]:
-        if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"}:
-            if not lignes or lignes[-1] != bloc[0]:
-                lignes.append(bloc[0])
-            lignes.append(bloc[1])
-        elif bloc:
-            lignes.append(bloc[0])
-    return ([f"⚡ {len(blocs)} infos"] + lignes)[:4]
+    autres = [b for b in blocs if b is not alignement]
+    ticket = next((b for b in autres if any(
+        marker in str(line).upper() for line in b[:4] for marker in (
+            "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
+            "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
+        )
+    )), None)
+
+    lignes = [f"⚡ {len(blocs)} infos"]
+    marches_vus = set()
+
+    def ajouter_bloc(bloc, inclure_details=False):
+        if not bloc:
+            return
+        if est_entete(bloc):
+            marche = bloc[0].strip()
+            if marche not in marches_vus:
+                lignes.append(marche)
+                marches_vus.add(marche)
+        debut = 1 if est_entete(bloc) else 0
+        if len(bloc) > debut:
+            lignes.append(bloc[debut])
+        if inclure_details:
+            lignes.extend(bloc[debut + 1:])
+
+    if ticket is not None and alignement is not None:
+        # Le billet garde son titre et ses niveaux ; l'alignement garde son marché et son résumé.
+        ajouter_bloc(ticket, inclure_details=True)
+        ajouter_bloc(alignement, inclure_details=True)
+        return lignes[:9]
+
+    selection = ([alignement] if alignement is not None else []) + autres
+    for bloc in selection:
+        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
+        if len(lignes) >= 9:
+            break
+    return lignes[:9 if alignement is not None else 5]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
