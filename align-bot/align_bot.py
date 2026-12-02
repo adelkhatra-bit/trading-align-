@@ -10622,8 +10622,14 @@ def regrouper_alertes(blocs):
         lignes = [f"⚡ {len(blocs)} infos"] + [titre_court(b) for b in selection]
         details = alignement[2:]   # le titre est déjà affiché ; conserver action + détail des 12 UT
         return (lignes + details)[:9]
-    titre_court = lambda bloc: bloc[1] if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"} else bloc[0]
-    lignes = [titre_court(b) for b in blocs[:3]]
+    lignes = []
+    for bloc in blocs[:3]:
+        if len(bloc) > 1 and bloc[0].strip() in {"🟠 BTC", "🥇 GOLD"}:
+            if not lignes or lignes[-1] != bloc[0]:
+                lignes.append(bloc[0])
+            lignes.append(bloc[1])
+        elif bloc:
+            lignes.append(bloc[0])
     return ([f"⚡ {len(blocs)} infos"] + lignes)[:4]
 
 def diffuser_alerte(etat, chats, fr, en):
