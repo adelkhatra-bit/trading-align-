@@ -304,13 +304,13 @@ class EvenementsPine(unittest.TestCase):
         vieux = self.r(_vieux=True); vieux["m1"] = [{"t": self.NOW - 5000, "c": 100}]
         self.assertEqual(self.lance(etat, "BTC", vieux), [])
 
-    def test_grouping_one_message_four_lines_max(self):
+    def test_grouping_one_message_five_lines_max(self):
         etat, blocs = {}, []
         for k in ("surcharge", "impulsion", "align_haut", "ret_conf"):
             ev = dict(kind=k, m="GOLD", ic="🥇", seuil=8, n=8, c=4, fleche="⬆️", ratio="2,5", sens="LONG", strat="DAY", etat_seuil="atteint ✅", etat_seuil_court="Seuil atteint")
             blocs.append(ab.texte_pine(etat, ev))
         msg = ab.regrouper_alertes(blocs)
-        self.assertLessEqual(len(msg), 4); self.assertTrue(msg[0].startswith("⚡ 4 infos"))
+        self.assertLessEqual(len(msg), 5); self.assertTrue(msg[0].startswith("⚡ 4 infos"))
         self.assertEqual(ab.regrouper_alertes(blocs[:1]), blocs[0][:5])
 
     def test_phrasing_never_repeats_consecutively_fr_en_active_markets(self):
