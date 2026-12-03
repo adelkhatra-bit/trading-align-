@@ -17,16 +17,17 @@ class SurvolExplications(unittest.TestCase):
         for marqueur in ("SL :", "TP :", "ENTRÉE :", "ZONE DE RETOURNEMENT", "Ligne du plan"):
             self.assertIn(marqueur, body)
 
-    def test_aucun_chiffre_dans_les_explications(self):
+    def test_aucun_prix_dans_les_explications(self):
+        # Les unités de temps (1 min, 3 min) sont autorisées ; aucun prix ni décimal.
         body = _teaser_body(LIVE_JS.read_text(encoding="utf-8"))
         textes = re.findall(r"'([^']*)'", body)
         for texte in textes:
-            self.assertIsNone(re.search(r"\d", texte), texte)
+            self.assertIsNone(re.search(r"\d{3,}|\d[.,]\d", texte), texte)
 
     def test_version_bumpee(self):
         texte = LIVE_JS.read_text(encoding="utf-8")
-        self.assertIn("@version      12.2.36", texte)
-        self.assertIn("const VERSION = '12.2.36'", texte)
+        self.assertIn("@version      12.2.37", texte)
+        self.assertIn("const VERSION = '12.2.37'", texte)
 
 
 if __name__ == "__main__":
