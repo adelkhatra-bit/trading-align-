@@ -15,14 +15,20 @@ class PineTpPlanStateTests(unittest.TestCase):
         cls.source_v24 = PINE_V24.read_text(encoding="utf-8")
 
     def test_tp_touch_state_is_bound_to_current_plan_levels(self):
-        start = self.source.index("varip bool tp1Ok = false")
+        # Le toucher de TP1 se mesure sur le TP1 gelé (tp1M) ; tout nouveau plan gelé remet cet état à zéro.
+        start = self.source.index("varip int dirM = 0")
         end = self.source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
         block = self.source[start:end]
-        self.assertIn("(not na(tp1) and not na(tp1M) and tp1 != tp1M)", block)
-        self.assertIn("(not na(tp2) and not na(tp2M) and tp2 != tp2M)", block)
-        self.assertIn("(na(tp1) != na(tp1M))", block)
-        self.assertIn("(na(tp2) != na(tp2M))", block)
-        self.assertLess(block.index("if planTpChange"), block.index("if not tp1Ok and dirPlan"))
+        refreeze_start = block.index("if canonOk and not planMemeClos and (newM15 or not planFigeOn)")
+        refreeze = block[refreeze_start:block.index("if newM15 and not canonOk", refreeze_start)]
+        self.assertIn("float tp1 = planFigeOn ? tp1M : na", block)
+        self.assertIn("float tp2 = planFigeOn ? tp2M : na", block)
+        self.assertIn("tp1M := tp1C", refreeze)
+        self.assertIn("tp2M := tp2C", refreeze)
+        self.assertIn("tp1Ok := false", refreeze)
+        self.assertIn("bool m1TpTouched = dirM == 1 ? m1Bar.highPrice >= tp1M : dirM == -1 ? m1Bar.lowPrice <= tp1M : false", block)
+        self.assertIn("if planFigeOn and not tp1Ok and dirM != 0 and not na(tp1M) and m1TpTouched", block)
+        self.assertLess(refreeze_start, block.index("if planFigeOn and not tp1Ok and dirM != 0"))
 
     def test_v24_is_a_context_only_companion_and_does_not_publish_a_second_plan_by_default(self):
         self.assertIn("voirPlan = false", self.source_v24)
@@ -40,8 +46,8 @@ class PineTpPlanStateTests(unittest.TestCase):
     def test_pending_plan_levels_are_visible_without_executable_confirmation(self):
         self.assertIn("planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig", self.source)
         self.assertIn("planPreviewUi = m1DataReady and not m1StopPlanInvalidated", self.source)
-        self.assertIn("planPendingUi = planPreviewUi and not planConfirmedUi", self.source)
-        self.assertIn("planDrawUi = planConfirmedUi or planPreviewUi or planTargetReachedUi", self.source)
+        self.assertIn("planPendingUi = planAffUi and not planConfirmedUi and not planTargetReachedUi", self.source)
+        self.assertIn("planDrawUi = planAffUi or planTargetReachedUi", self.source)
         self.assertIn("if voirPlan and planDrawUi", self.source)
         self.assertIn("ZONE PRÉVISIONNELLE — NON VALIDÉE", self.source)
         self.assertIn("ENTRÉE ANTICIPÉE — NON VALIDÉE MTF", self.source)
@@ -51,6 +57,12 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertNotIn("planPreviewUi", bridge_line)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)
+
+    def test_decision_line_checks_invalidation_then_tp1_then_entry_zone_first(self):
+        decision = next(line for line in self.source.splitlines() if line.startswith("decisionS = "))
+        self.assertLess(decision.index("m1StopPlanInvalidated"), decision.index("planTargetReachedUi"))
+        self.assertLess(decision.index("planTargetReachedUi"), decision.index("planEntryPassedUi"))
+        self.assertLess(decision.index("planEntryPassedUi"), decision.index("planConfirmedUi"))
 
     def test_visual_confirmation_line_and_label_are_preserved_without_entry_marker(self):
         self.assertIn("lConf := line.new(bar_index, ent, bar_index + 30, ent", self.source)
@@ -75,9 +87,9 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("bridgePayload =", self.source)
         for tf in TIMEFRAMES:
             self.assertRegex(self.source, rf'"{tf}"\s*:\{{')
-        self.assertIn('strat == "SWING" ? "H1"', self.source)
-        self.assertIn('strat == "DAY" ? "M5"', self.source)
-        self.assertIn('strat == "SCALPING" ? "M1"', self.source)
+        self.assertIn('stratFig == "SWING" ? "H1"', self.source)
+        self.assertIn('stratFig == "DAY" ? "M5"', self.source)
+        self.assertIn('stratFig == "SCALPING" ? "M1"', self.source)
 
     def test_all_eleven_displayed_and_bridged_directions_use_the_last_closed_candle(self):
         for name in ("d1Fermee", "d3Fermee", "d5Fermee", "d10Fermee", "d15Fermee",
@@ -98,9 +110,9 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("d1Strat = nz(d1Fermee)", self.source)
         self.assertIn("uD  = nz(dDFermee) == dP", self.source)
         self.assertIn("uW  = nz(dWFermee) == dP", self.source)
-        self.assertIn('strat == "SWING" ? (nz(dDFermee) == dirPlan', self.source)
-        self.assertIn('strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan', self.source)
-        self.assertIn('strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan)', self.source)
+        self.assertIn('stratFig == "SWING" ? (nz(dDFermee) == dirFig', self.source)
+        self.assertIn('stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig', self.source)
+        self.assertIn('stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)', self.source)
 
     def test_visual_and_bridge_share_the_coach_risk_reward_and_atr_gate(self):
         self.assertRegex(self.source, r'gainMin\s*=\s*input\.float\(1\.5, "Gain minimum du TP1 \(x le risque\)"')
@@ -120,7 +132,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("rrS >= gainMin", risk_line)
 
     def test_entry_ready_uses_current_chart_price_like_the_bridge_not_only_trigger_bar_close(self):
-        expected = "entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirPlan == 1 ? close > (zBas + zHaut) / 2 : dirPlan == -1 ? close < (zBas + zHaut) / 2 : false)"
+        expected = "entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirFig == 1 ? close > (zBas + zHaut) / 2 : dirFig == -1 ? close < (zBas + zHaut) / 2 : false)"
         self.assertIn(expected, self.source)
         self.assertNotIn("entryReadyUi = entryTriggeredUi and bridgeEntryClose >=", self.source)
 
@@ -160,12 +172,14 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("2 clôtures M1 consécutives", self.source)
 
     def test_plan_identity_is_not_reinitialized_on_every_tick_after_a_direction_change(self):
+        # Gel : sens, stratégie et niveaux ne changent qu'à la clôture M15 (ou quand aucun plan n'est gelé).
         self.assertIn("varip int dirM = 0", self.source)
-        self.assertIn("planTpChange = dirPlan != dirM or", self.source)
+        self.assertIn("if canonOk and not planMemeClos and (newM15 or not planFigeOn)", self.source)
         self.assertIn("dirM := dirPlan", self.source)
+        self.assertIn("stratM := strat", self.source)
+        self.assertIn("int dirFig = planFigeOn ? dirM : 0", self.source)
+        self.assertNotIn("planTpChange", self.source)
         self.assertNotIn("dirPlan != nz(dirPlan[1])", self.source)
-
-
 
 if __name__ == "__main__":
     unittest.main()
