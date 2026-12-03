@@ -142,17 +142,27 @@ class ParcoursLiveEtBudget(unittest.TestCase):
         self.assertIsNone(ab.creneau_notif(a(12, 0)))
         self.assertIsNone(ab.creneau_notif(a(22, 0)))
 
-    def test_seconde_question_seulement_sans_reponse(self):
+    def test_question_une_seule_fois_par_jour_meme_sur_new_york(self):
+        # Une seule question par jour et par personne : le créneau de New York ne relance jamais Londres.
+        matin = ab.datetime.datetime(2026, 11, 18, 9, 0, tzinfo=ab.PARIS).timestamp()
+        apres_midi = ab.datetime.datetime(2026, 11, 18, 15, 30, tzinfo=ab.PARIS).timestamp()
+        etat = {}
+        envois = []
+        with mock.patch.object(ab, "_envoi_sur", side_effect=lambda c, **k: envois.append(str(c)) or {"ok": True}), \
+             mock.patch.object(ab, "en_position", return_value=[]), mock.patch.object(ab, "coach_actif", return_value=False):
+            ab.question_quotidienne(etat, {"11", "22"}, matin, creneau="londres")
+            ab.question_quotidienne(etat, {"11", "22"}, apres_midi, creneau="new-york")
+            ab.question_quotidienne(etat, {"11", "22"}, apres_midi, creneau="new-york")
+        self.assertEqual(envois, ["11", "22"])      # une question chacun, aucune relance le même jour
+
+    def test_personne_qui_a_repondu_nest_pas_relancee_sur_new_york(self):
         jour_ts = ab.datetime.datetime(2026, 11, 18, 15, 30, tzinfo=ab.PARIS).timestamp()
-        etat = {"question_quotidienne": {"11": "2026-11-18|londres", "22": "2026-11-18|londres"},
-                "notif_spontanee": {"11": {"jour": "2026-11-18", "n": 1}, "22": {"jour": "2026-11-18", "n": 1}},
-                "reponse_jour": {"22": "2026-11-18"}}
+        etat = {"reponse_jour": {"22": "2026-11-18"}}
         envois = []
         with mock.patch.object(ab, "_envoi_sur", side_effect=lambda c, **k: envois.append(str(c)) or {"ok": True}), \
              mock.patch.object(ab, "en_position", return_value=[]), mock.patch.object(ab, "coach_actif", return_value=False):
             ab.question_quotidienne(etat, {"11", "22"}, jour_ts, creneau="new-york")
-            ab.question_quotidienne(etat, {"11", "22"}, jour_ts, creneau="new-york")
-        self.assertEqual(envois, ["11"])            # 22 a déjà répondu ; 11 une seule fois sur ce créneau
+        self.assertEqual(envois, ["11"])            # 22 a déjà répondu ; 11 n'a jamais été sollicitée
 
     def test_question_quotidienne_lance_le_coach_en_un_clic(self):
         now = ab.datetime.datetime(2026, 11, 18, 9, 0, tzinfo=ab.PARIS).timestamp()
@@ -165,10 +175,12 @@ class ParcoursLiveEtBudget(unittest.TestCase):
         self.assertEqual(len(envois), 1)
         texte = envois[0][1]["text"]
         clavier = json.loads(envois[0][1]["reply_markup"])["inline_keyboard"]
-        self.assertIn("Tu es là ?", texte)
+        self.assertIn("Est-ce que tu vas trader aujourd'hui", texte)
         self.assertEqual(clavier[0][0]["callback_data"], "searchpos:BOTH")
-        self.assertIn("Chercher une position", clavier[0][0]["text"])
-        self.assertEqual(clavier[1][0]["callback_data"], "trade:no")
+        self.assertIn("Trouve-moi une position", clavier[0][0]["text"])
+        self.assertEqual(clavier[1][0]["callback_data"], "livemenu:x")
+        self.assertIn("Coach-moi, je suis en live", clavier[1][0]["text"])
+        self.assertEqual(clavier[2][0]["callback_data"], "trade:no")
 
     def test_recherche_du_coach_compte_comme_reponse_quotidienne(self):
         bloc = SOURCE.split('if choix == "searchpos" and mk == "BOTH":', 1)[1].split(

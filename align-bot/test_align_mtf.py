@@ -4539,7 +4539,7 @@ class PineOnlyEntryGateTests(unittest.TestCase):
             align_bot.repondre({}, "123", True, "BTC")
         payload = json.loads(send.call_args.kwargs["reply_markup"])
         button = payload["inline_keyboard"][0][0]
-        self.assertEqual(button["text"], "🎯 Chercher une position")
+        self.assertEqual(button["text"], "🎯 Trouve-moi une position")
         self.assertEqual(button["callback_data"], "searchpos:BOTH")
         self.assertIn("Aucun signal d'entrée confirmé", send.call_args.kwargs["text"])
 
@@ -4599,7 +4599,8 @@ class PineOnlyEntryGateTests(unittest.TestCase):
              }), \
              patch.object(align_bot, "plan_indicateur", return_value=plan):
             message = align_bot.texte_apercu("BTC", r, {}, vip=True)
-        self.assertIn("Biais de fond local (non décisionnel) : haussier", message)
+        self.assertIn("Biais de fond H1/H4 (non décisionnel) : haussier", message)
+        self.assertIn("Répartition locale ALIGN : LONG dominant • 11/11 haussières", message)
         self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", message)
         self.assertIn("Aucun point d'entrée n'est affiché avant confirmation MTF Pine", message)
         self.assertNotIn("🟨 Entrée :", message)
