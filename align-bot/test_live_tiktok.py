@@ -536,7 +536,7 @@ class LiveOutbox(unittest.TestCase):
              mock.patch.object(ab.time, "time", return_value=500):
             ab.activer_coach_live(state, cid, market, True)
         self.assertNotIn(cid, state["bot_off"])
-        self.assertEqual(state["coach_live"][market][cid], {"dernier_t": 100, "started_t": 500})
+        self.assertEqual(state["coach_live"][market][cid], {"dernier_t": 100, "dernier_m1_t": 0, "started_t": 500})
 
     def test_legacy_coach_subscriptions_get_a_stable_start_time_once(self):
         state = {"coach_live": {
@@ -899,8 +899,8 @@ class LiveAgendaMarketTimezoneTests(unittest.TestCase):
 
     def test_bande_visual_animations_are_initialized_and_preserved(self):
         bande = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "live", "align-bande-live.user.js")).read_text(encoding="utf-8")
-        self.assertIn("// @version      12.2.33", bande)
-        self.assertIn("const VERSION = '12.2.33';", bande)
+        self.assertIn("// @version      12.2.34", bande)
+        self.assertIn("const VERSION = '12.2.34';", bande)
         self.assertIn("document.head.appendChild(cssAnimationsToggle);\n  appliquerAnimations();", bande)
         self.assertIn("function afficherIA(", bande)
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", bande)
@@ -1293,8 +1293,8 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
 
     def test_bande_version_12_2_28_voice_recovery_and_sync(self):
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
-        self.assertIn("// @version      12.2.33", bande)
-        self.assertIn("const VERSION = '12.2.33';", bande)
+        self.assertIn("// @version      12.2.34", bande)
+        self.assertIn("const VERSION = '12.2.34';", bande)
         self.assertIn('let voixUtterance = null', bande)
         self.assertIn('const voixUtterances = new Set()', bande)
         self.assertIn('voixUtterance = utterance;', bande)
