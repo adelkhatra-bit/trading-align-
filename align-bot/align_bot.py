@@ -10714,9 +10714,9 @@ def proximite_marche(m, r, cle, now=None):
 
     if bridge_required:
         plan = plan_indicateur(r)
-        if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
+        if not isinstance(plan, dict) or plan.get("available") is not True:
             return dict(base, classe="sans_plan", rang=5, source="Pine v25",
-                        reason=(plan or {}).get("reason", "plan Pine v25 non confirmé"))
+                        reason=(plan or {}).get("reason", "plan Pine v25 indisponible"))
         d = plan.get("direction")
         za, zb = sorted((float(plan["zone_low"]), float(plan["zone_high"])))
         decision = float(plan["decision"])
@@ -10724,7 +10724,12 @@ def proximite_marche(m, r, cle, now=None):
         entry_tf = str(plan.get("entry_timeframe") or "").upper()
         triggered = plan.get("triggered") is True
         price_in_zone = plan.get("price_in_zone") is True
-        pine_confirmed = True
+        pine_confirmed = plan.get("confirmed") is True
+        pine_preview = not pine_confirmed
+        plan_key = ":".join(
+            [str(d), strategy] +
+            [f"{float(plan[k]):.8f}" for k in ("entry", "sl", "tp1", "zone_low", "zone_high", "decision")]
+        )
         pe = None
         zp = None
         o = None
@@ -10754,6 +10759,8 @@ def proximite_marche(m, r, cle, now=None):
         triggered = False
         price_in_zone = za <= prix <= zb
         pine_confirmed = False
+        pine_preview = False
+        plan_key = ""
 
     if d not in (1, -1):
         return dict(base, classe="sans_plan", rang=5)
@@ -10776,8 +10783,8 @@ def proximite_marche(m, r, cle, now=None):
             action = f"retest de la zone puis clôture {unite} {'sous' if d == -1 else 'au-dessus de'} la ligne de décision {px(decision)}"
         return dict(base, classe=classe, rang=rang, d=d, za=za, zb=zb, dist=dist, atr_n=atr_n,
                     action=action, au_dessus=prix < za, decision=decision, strategy=strategy,
-                    entry_timeframe=entry_tf, pine_confirmed=pine_confirmed,
-                    pine_triggered=triggered, price_in_zone=price_in_zone, source="Pine v25")
+                    entry_timeframe=entry_tf, pine_confirmed=pine_confirmed, pine_preview=pine_preview,
+                    plan_key=plan_key, pine_triggered=triggered, price_in_zone=price_in_zone, source="Pine v25")
 
     unite = pe["sl_ut"] if pe else HB_UNITE_VALIDATION.get(r.get("strat") or "", "15 min")
     action = (f"clôture {unite} {'sous' if d == -1 else 'au-dessus de'} {px(decision)}"
@@ -10830,7 +10837,8 @@ def _radar_pret(p, derniers):
         return False
     r = (derniers or {}).get(p.get("m")) or {}
     if r.get("require_tv_bridge"):
-        return p.get("pine_confirmed") is True
+        # Un plan prévisionnel frais doit déclencher la préparation, jamais une entrée.
+        return p.get("pine_confirmed") is True or p.get("pine_preview") is True
     return _radar_n_ut(r, p.get("d")) >= MIN_ALIGN
 def _radar_ordre(props, derniers):
     """Marchés prêts (proches + alignés) d'abord, puis l'ordre de proximité habituel."""
@@ -10842,12 +10850,13 @@ def radar_entree_sl(r, d, za=None, zb=None):
     if r.get("require_tv_bridge"):
         plan = plan_indicateur(r)
         if (not isinstance(plan, dict) or plan.get("available") is not True
-                or plan.get("confirmed") is not True or plan.get("direction") != d):
+                or plan.get("direction") != d):
             return None
+        confirmed = plan.get("confirmed") is True
         return dict(e=plan["entry"], sl=plan["sl"], tp1=plan["tp1"], tp2=plan.get("tp2"),
                     za=plan["zone_low"], zb=plan["zone_high"], src="Pine v25 / ROBOT V12",
                     ut=plan["entry_timeframe"], fvg=False, d=d, decision=plan["decision"],
-                    triggered=plan.get("triggered") is True)
+                    confirmed=confirmed, preview=not confirmed, triggered=plan.get("triggered") is True)
 
     pe = pine_entree(r, d) if r.get("b15") and "planH" in r else None
     if pe:
@@ -10873,7 +10882,8 @@ def texte_radar(props, derniers, vip=True, anglais=False, now=None, intro=None):
     t = actifs[0] if actifs else None
     l = []
     if t:
-        etat_t = ("get ready" if anglais else "prépare-toi") if _radar_pret(t, derniers) else \
+        etat_t = (("prepare — preview, not MTF-confirmed" if anglais else "prépare-toi — plan anticipé non validé") if t.get("pine_preview") else
+                  ("get ready" if anglais else "prépare-toi")) if _radar_pret(t, derniers) else \
                  ("close, alignment not reached yet" if anglais else "proche, alignement pas encore atteint") if t["rang"] <= RADAR_ALERTE_RANG else \
                  ("approaching" if anglais else "en approche") if t["rang"] == 2 else ("least far, nothing close" if anglais else "le moins loin, rien de proche")
         tete = SENS_TETE.get(t.get("d"))
@@ -10891,8 +10901,20 @@ def texte_radar(props, derniers, vip=True, anglais=False, now=None, intro=None):
             za_, zb_ = (es.get("za"), es.get("zb")) if es and es.get("za") is not None else (t["za"], t["zb"])
             l.append((f"📍 Entry zone : {px(za_)} → {px(zb_)}" if anglais else f"📍 Zone d'entrée : {px(za_)} → {px(zb_)}"))
             if es:
+                if es.get("preview"):
+                    l.append("🟠 PLAN PRÉVISIONNEL — NON VALIDÉ MTF · préparation uniquement" if not anglais else
+                             "🟠 PREVIEW PLAN — NOT MTF-CONFIRMED · preparation only")
                 l.append((f"🎯 Entry : {px(es['e'])}" if anglais else f"🎯 Entrée : {px(es['e'])}") + f" ({es['src']})")
                 l.append(f"🛑 SL : {px(es['sl'])} · {px(abs(es['e'] - es['sl']))} pts")
+                if es.get("decision") is not None:
+                    cote = "above" if d == 1 else "below"
+                    cote_fr = "AU-DESSUS" if d == 1 else "SOUS"
+                    l.append((f"⚪ White decision line : {px(es['decision'])} · {es['ut']} close {cote} required" if anglais else
+                              f"⚪ Ligne blanche de décision : {px(es['decision'])} · clôture {es['ut']} {cote_fr} requise"))
+                    sl_side = "below" if d == 1 else "above"
+                    sl_side_fr = "sous" if d == 1 else "au-dessus"
+                    l.append((f"⛔ Plan invalidated by a closed {es['ut']} candle {sl_side} SL {px(es['sl'])}" if anglais else
+                              f"⛔ Plan invalidé si clôture {es['ut']} {sl_side_fr} du SL {px(es['sl'])}"))
                 l.append(f"🏁 TP1 : {px(es['tp1'])} · R/R {abs(es['tp1'] - es['e']) / max(abs(es['e'] - es['sl']), 1e-9):.1f}".replace(".", ","))
                 if not anglais:
                     l.append(f"🧭 {'Ça peut couler' if d == -1 else 'Ça peut monter'} jusqu'au TP1 (ligne bleue) · "
@@ -10969,7 +10991,7 @@ def intro_ia_radar(etat, m, r, cle, p, es):
     """L'IA rédige l'annonce « prépare-toi » à partir du plan canonique et de l'unité réelle de déclenchement."""
     if not isinstance(r, dict) or not (r.get("m1") or []):
         return None
-    if r.get("require_tv_bridge") and (not es or es.get("src") != "Pine v25 / ROBOT V12"):
+    if r.get("require_tv_bridge") and (not es or es.get("src") != "Pine v25 / ROBOT V12" or es.get("preview")):
         return None
     try:
         unite = (es or {}).get("ut") or HB_UNITE_VALIDATION.get(r.get("strat") or "", "15 min")
@@ -11005,7 +11027,12 @@ def live_prepare_toi(etat, derniers, now=None):
             continue
         ic = ICONE.get(p["m"], "")
         sens = "ça peut couler 📉" if p["d"] == -1 else "ça peut décoller 📈"
-        if p.get("pine_confirmed"):
+        if p.get("pine_preview"):
+            unite = {"M1": "1 min", "M5": "5 min", "H1": "1h"}.get(p.get("entry_timeframe"), p.get("entry_timeframe") or "unité de stratégie")
+            cote = "SOUS" if p.get("d") == -1 else "AU-DESSUS"
+            detail = f"plan prévisionnel non validé MTF : retest zone puis clôture {unite} {cote} de la ligne blanche"
+            message = (f"BULLE:🟠 {ic} {p['m']} : prépare le scénario {'SHORT' if p['d'] == -1 else 'LONG'} • {detail} • SL Pine à respecter • niveaux exacts en privé")
+        elif p.get("pine_confirmed"):
             unite = {"M1": "1 min", "M5": "5 min", "H1": "1h"}.get(p.get("entry_timeframe"), p.get("entry_timeframe") or "unité de stratégie")
             if p.get("pine_triggered") and not p.get("price_in_zone"):
                 detail = "déclencheur validé : j'attends le retour du prix dans la zone d'entrée"
@@ -11043,8 +11070,10 @@ def radar_tick(etat, chats, derniers, now=None):
             focus = actifs[0]["m"] if actifs else ""
             pret = bool(actifs) and _radar_pret(actifs[0], derniers)
             rang = (actifs[0]["rang"] if pret else max(actifs[0]["rang"], RADAR_ALERTE_RANG + 1)) if actifs else 9
+            plan_key = actifs[0].get("plan_key") if actifs else None
+            nouveau_plan = bool(plan_key and plan_key != mem.get("plan_key"))
             alerte = (bool(focus) and pret and now - float(mem.get("t_alerte", 0)) >= RADAR_ALERTE_MIN_SEC
-                      and (mem.get("focus") != focus or int(mem.get("rang", 9)) > RADAR_ALERTE_RANG))
+                      and (mem.get("focus") != focus or int(mem.get("rang", 9)) > RADAR_ALERTE_RANG or nouveau_plan))
             if not (pret and mem.get("ia_focus") == focus):
                 mem.pop("ia", None); mem.pop("ia_focus", None)          # plus prêt ou autre marché : les phrases IA ne valent plus
             if alerte and vip and not anglais and IA_RADAR:
@@ -11061,6 +11090,8 @@ def radar_tick(etat, chats, derniers, now=None):
                 if isinstance(res, dict) and res.get("ok"):
                     _radar_supprimer(cid, mem.get("mid"), etat)
                     mem.update(mid=res["result"]["message_id"], t=now, fond=_radar_fond(txt), focus=focus, rang=rang)
+                    if plan_key:
+                        mem["plan_key"] = plan_key
                     if alerte:
                         mem["t_alerte"] = now
                 continue
