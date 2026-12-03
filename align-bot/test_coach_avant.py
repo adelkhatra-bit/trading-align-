@@ -56,10 +56,10 @@ class CoachEnDirect(unittest.TestCase):
             dict(t=now + 60, o=102, h=103, l=101, c=102, forming=True),
         ]
         with mock.patch.object(ab, "bot_on", return_value=True), mock.patch.object(ab, "dans_chaine", return_value=False), \
-             mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), \
+             mock.patch.object(ab, "_telegram_envoyer_commentaire_coach_prive", side_effect=lambda etat, cid, market, txt, **kw: envoyes.append(txt) or {"ok": True}), \
              mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH M1"), mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "flash_commentateur", return_value=None), \
-             mock.patch.object(ab.time, "time", side_effect=[now, now + 60]):
+             mock.patch.object(ab.time, "time", side_effect=[now, now, now + 60, now + 60]):
             ab.notifier_coach_live(etat, "BTC", {"m1": premiere}, {})
             ab.notifier_coach_live(etat, "BTC", {"m1": seconde}, {})
         self.assertEqual(len(envoyes), 1)
