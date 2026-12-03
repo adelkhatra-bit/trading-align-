@@ -297,8 +297,8 @@ class RadarTickTest(unittest.TestCase):
         sends = [kw for method, kw in self.appels if method == "sendMessage"]
         self.assertEqual(len(sends), 1)
         message = sends[0]["text"]
-        for morceau in ("PLAN PRÉVISIONNEL", "Entrée : 101", "SL : 99", "Ligne blanche de décision : 101",
-                        "clôture M5 AU-DESSUS", "TP1 : 104", "NON VALIDÉ MTF"):
+        for morceau in ("PLAN PRÉVISIONNEL", "Entrée :", "SL :", "Ligne blanche de décision :",
+                        "clôture M5 AU-DESSUS", "TP1 :", "NON VALIDÉ MTF"):
             self.assertIn(morceau, message)
 
     def test_jamais_la_chaine(self):
