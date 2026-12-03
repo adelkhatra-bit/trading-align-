@@ -7475,7 +7475,7 @@ def m1_bridge_candle_match(r, b):
     snap = snapshots.get("M1") or {}
     try:
         close_ms = (int(b.get("t") or 0) + 60) * 1000
-        return bridge.get("available") is True and snap.get("fresh") is True and int(snap.get("barTime") or 0) == close_ms
+        return snap.get("fresh") is True and int(snap.get("barTime") or 0) == close_ms
     except (AttributeError, TypeError, ValueError, OverflowError):
         return False
 
