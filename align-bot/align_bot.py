@@ -1764,7 +1764,7 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
             ["🔒 Direction et niveaux de trading réservés aux VIP", "💎 Accès VIP : 49,90 € / mois"]
         ))
     D, R = r["dirs"], r["rsis"]
-    maj, _ = alignement(r)
+    maj, n_ok = alignement(r)
     ut = [("1m", 0), ("5m", 2), ("15m", 4), ("1h", 7), ("4h", 9), ("Daily", 10)]
     if require_tv:
         nb_haussieres = sum(1 for direction_ut in D if direction_ut == 1)
@@ -6367,7 +6367,7 @@ def texte_apercu(m, r, cle, vip=True):
     cle = cle or {}
     require_tv = bool(r.get("require_tv_bridge"))
     tr = cle.get("trade")
-    maj, n_ok = alignement(r)
+    maj, _ = alignement(r)
     tv_price = prix_tradingview_actif(r) if require_tv else None
     tv_plan = plan_indicateur(r) if require_tv and not tr else None
     plan_confirme = bool(tv_plan and tv_plan.get("available") is True and tv_plan.get("confirmed") is True)
