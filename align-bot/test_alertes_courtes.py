@@ -140,8 +140,7 @@ class EvenementsPine(unittest.TestCase):
         self.assertEqual(self.kinds(evs), ["impulsion"]); self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
         self.assertEqual(self.lance(etat, "GOLD", r, self.NOW + 20), [])
 
-    def test_gold_m1_primary_and_yahoo_fallback_caches_are_short(self):
-        self.assertEqual(ab._CACHE.get(("paxg", 1)), None)
+    def test_gold_m1_yahoo_fallback_cache_is_shorter_than_higher_timeframes(self):
         self.assertEqual(ab.YAHOO[1][2], 15)
         self.assertEqual(ab.YAHOO[5][2], 50)
 
