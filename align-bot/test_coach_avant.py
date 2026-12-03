@@ -45,7 +45,7 @@ class CoachEnDirect(unittest.TestCase):
     def test_une_nouvelle_cloture_m1_declenche_le_point_suivant(self):
         envoyes = []
         now = 1_800_000_000
-        etat = {"coach_live": {"BTC": {"9": {"dernier_m1_t": now - 60}}}}
+        etat = {"coach_live": {"BTC": {"9": {"dernier_m1_t": now - 60, "pouls_t": now}}}}   # un message vient d'être envoyé
         premiere = [
             dict(t=now - 60, o=100, h=101, l=99, c=101),
             dict(t=now, o=101, h=102, l=100, c=101, forming=True),
@@ -55,12 +55,14 @@ class CoachEnDirect(unittest.TestCase):
             dict(t=now, o=101, h=103, l=100, c=102),
             dict(t=now + 60, o=102, h=103, l=101, c=102, forming=True),
         ]
+        horloge = [now]
         with mock.patch.object(ab, "bot_on", return_value=True), mock.patch.object(ab, "dans_chaine", return_value=False), \
              mock.patch.object(ab, "_telegram_envoyer_commentaire_coach_prive", side_effect=lambda etat, cid, market, txt, **kw: envoyes.append(txt) or {"ok": True}), \
              mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH M1"), mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "flash_commentateur", return_value=None), \
-             mock.patch.object(ab.time, "time", side_effect=[now, now, now + 60, now + 60]):
+             mock.patch.object(ab.time, "time", side_effect=lambda: horloge[0]):
             ab.notifier_coach_live(etat, "BTC", {"m1": premiere}, {})
+            horloge[0] = now + 60          # la bougie suivante vient de se clôturer
             ab.notifier_coach_live(etat, "BTC", {"m1": seconde}, {})
         self.assertEqual(len(envoyes), 1)
         self.assertIn("COACH M1", envoyes[0])

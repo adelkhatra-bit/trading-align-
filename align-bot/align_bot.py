@@ -49,7 +49,7 @@ TELEGRAM_CALLBACK_HANDLER_PREFIXES = (
     "followmarket", "history", "in", "jno", "jok", "levels", "likeobj",
     "likeok", "liveboost", "livemain", "liveoff", "liveon", "livemenu",
     "livemkt", "markets", "marketsmenu", "menulive", "next", "niveau",
-    "offrir", "out", "plateforme", "position", "previous", "pub", "quiet",
+    "offrir", "out", "plateforme", "position", "present", "previous", "pub", "quiet",
     "rawdetails", "refus", "resume", "retirer", "results", "searchpos",
     "son", "tfview", "timeframes", "trade", "tvoffre", "tvok", "vuegratuit", "why", "animlive",
 )
@@ -7987,6 +7987,8 @@ def accueil_liens(etat, cid, choix):
     boutons = [[{"text": f"{ICONE.get(mk, '')} Rejoindre ALIGN {mk}", "url": liens[mk]}] for mk in marches if liens.get(mk)]
     boutons += [[{"text": f"🧑‍🏫 Coach {mk} : préviens-moi", "callback_data": f"auto:{mk}"}] for mk in marches]
     boutons.append([{"text": "🔴 Le live", "callback_data": "menulive:x"}])
+    if live_actif(etat):   # présence : seulement pendant un live (sinon le prénom irait à l'écran pour rien)
+        boutons.append([{"text": "👋 Je suis là", "callback_data": "present:x"}])
     _envoi_sur(cid, text="✅ C'EST PARTI\n━━━━━━━━━━━━━━━\n" + "\n".join(f"{ICONE.get(mk, '')} {mk} : suivi activé" for mk in marches)
                + ("\n👇 Rejoins ta chaîne commentateur" if boutons else "") + "\n🔔 Active la cloche de la chaîne : tu ne rates rien"
                + "\n━━━━━━━━━━━━━━━\n🎙 Chaîne = commentateur en direct\n🧑‍🏫 Ici = ton coach perso, positions, live",
@@ -8090,6 +8092,9 @@ def canal_resultats(etat, m, textes):
         _envoi_sur(canal, text=msg, reply_markup=boutons_chaine_marche(etat))
 
 
+COACH_POULS_SEC = 300   # intervalle de l'envoi « recherche en cours » entre deux bougies M15
+
+
 def notifier_coach_live(etat, m, r, cle):
     """Surveille sans échéance ; bilan privé à chaque clôture M1 et position confirmée dès sa détection."""
     abonnes = etat.get("coach_live", {}).get(m) or {}
@@ -8097,8 +8102,9 @@ def notifier_coach_live(etat, m, r, cle):
         return
     bars = bougies_m1_coach(r)
     b = bars[-1] if bars else None
-    if b is not None and time.time() - (int(b["t"]) + 60) > 90:
-        b = None                              # ne jamais commenter une clôture M1 périmée
+    # Fraîcheur : une clôture M1 périmée ne déclenche jamais un nouveau bilan.
+    # Elle reste la référence du pouls « recherche en cours » (5 min sans nouvelle bougie).
+    b_bilan = None if (b is not None and time.time() - (int(b["t"]) + 60) > 90) else b
     silencieux = {str(x) for x in (etat.get("quiet") or [])}
     for cid, info in list(abonnes.items()):
         if not bot_on(etat, cid) or str(cid) in silencieux:
@@ -8144,11 +8150,25 @@ def notifier_coach_live(etat, m, r, cle):
             continue
         if b is None:
             continue
-        if int(info.get("dernier_m1_t", info.get("dernier_t", 0))) >= int(b["t"]):
+        consommee = int(info.get("dernier_m1_t", info.get("dernier_t", 0))) >= int(b["t"])
+        if not consommee and b_bilan is None:
+            continue                          # nouvelle clôture périmée : rien à commenter
+        if consommee:
+            # Recherche sans position : le coach continue de parler toutes les 5 min,
+            # même entre deux bougies M1, tant que ALIGN n'a pas trouvé d'entrée.
+            maintenant = time.time()
+            if not trade and maintenant - float(info.get("pouls_t", 0)) >= COACH_POULS_SEC:
+                resultat = _telegram_envoyer_commentaire_coach_prive(
+                    # Sans position : aucun niveau (entrée/SL/TP) dans ce message, la règle privée le bloquerait.
+                    etat, cid, m, f"🔎 Recherche en cours — {ICONE.get(m, '')} {m} : pas encore de position confirmée, je continue de surveiller.",
+                    reply_markup=markup_analyse(etat, m, r, cid)
+                )
+                if isinstance(resultat, dict) and resultat.get("ok") is True:
+                    info["pouls_t"] = maintenant
             flash = flash_commentateur(m, r, cle)
-            if flash and time.time() - float(info.get("flash_t", 0)) >= 300:
+            if flash and maintenant - float(info.get("flash_t", 0)) >= 300:
                 if _telegram_envoyer_commentaire_coach_prive(etat, cid, m, flash) is not None:
-                    info["flash_t"] = time.time()
+                    info["flash_t"] = maintenant
             continue
         resultat = _telegram_envoyer_commentaire_coach_prive(
             etat, cid, m, texte_coach_live_m1(m, b, r, cle),
@@ -8156,7 +8176,7 @@ def notifier_coach_live(etat, m, r, cle):
         )
         if isinstance(resultat, dict) and resultat.get("ok") is True:
             info["dernier_m1_t"] = int(b["t"])       # clôture consommée uniquement après acceptation Telegram
-
+            info["pouls_t"] = time.time()            # le prochain « recherche en cours » attend 5 min après ce bilan
 
 def initialiser_debut_coach_live(etat, maintenant=None):
     """Ancre une seule fois les anciens abonnements avant le prochain calcul de position."""
@@ -9939,7 +9959,7 @@ def traiter(etat, chats, updates):
                 prenom = etat.get("prenoms", {}).get(cid)
                 texte = f"Bonjour {prenom}, tu vas trader aujourd'hui ?" if prenom else "Bonjour, tu vas trader aujourd'hui ?"
                 clavier = json.dumps({"inline_keyboard": [
-                    [{"text": "🎯 Oui, chercher une position", "callback_data": "searchpos:BOTH"}],
+                    [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
                     [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
                     [{"text": "Pas aujourd'hui", "callback_data": "quiet:no"}]
                 ]})
@@ -10486,7 +10506,15 @@ def evenements_pine(etat, m, r, cle, now):
     statut, _ = etat_marche_hb(m, r, now)
     ev, e = [], hb_etat_surveille(r)
     d, n, comp = e["d"], e["n"], int(r.get("comp", 0))
-    base = dict(m=m, ic=ICONE.get(m, ""), seuil=MIN_ALIGN, n=n, c=comp, d=d)
+    sqzs_local = list(r.get("sqzs") or [])[:len(UT)]
+    dirs_local = list(r.get("dirs") or [])[:len(UT)]
+    compression_uts = [tf for tf, squeezed in zip(UT, sqzs_local) if squeezed]
+    bull_count = sum(value == 1 for value in dirs_local)
+    bear_count = sum(value == -1 for value in dirs_local)
+    neutral_count = sum(value == 0 for value in dirs_local)
+    base = dict(m=m, ic=ICONE.get(m, ""), seuil=MIN_ALIGN, n=n, c=comp, d=d,
+                compression_uts=compression_uts, bull_count=bull_count,
+                bear_count=bear_count, neutral_count=neutral_count)
     bridge_required = r.get("require_tv_bridge") is True
     if bridge_required:
         plan_tv = plan_indicateur(r)
@@ -10674,12 +10702,63 @@ def texte_pine(etat, ev, anglais=False):
                              if pine_confirme else "Alignement local uniquement : ce n'est pas une direction TradingView/Pine ni un signal d'entrée.")
         ev["sens_baisse"] = "Le scénario LONG perd du soutien ; ce message ne signale pas un SHORT." if direction == 1 else "Le scénario SHORT perd du soutien ; ce message ne signale pas un LONG." if direction == -1 else "Aucun retournement ni sens inverse n'est confirmé par ce message."
     out = [l.format(**{k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}) for l in lignes]
+    # Tous les événements Pine ont le même en-tête court : marché seul sur sa ligne.
+    header = f"{ev.get('ic', '')} {ev.get('m', '')}".strip()
+    if out and header:
+        first = out[0]
+        if first.startswith(header):
+            first = first[len(header):].strip(" :—-")
+        out = [header, first] + out[1:]
+    if ev.get("kind") == "surcharge":
+        labels = {
+            "1": "M1", "3": "M3", "5": "M5", "10": "M10", "15": "M15",
+            "30": "M30", "45": "M45", "1h": "H1", "2h": "H2", "4h": "H4", "D": "D1",
+        }
+        compressed = [labels.get(str(tf), str(tf)) for tf in ev.get("compression_uts", [])]
+        compression_text = ", ".join(compressed) if compressed else ("liste indisponible" if not anglais else "list unavailable")
+        bull = int(ev.get("bull_count") or 0)
+        bear = int(ev.get("bear_count") or 0)
+        neutral = int(ev.get("neutral_count") or 0)
+        if bull > bear:
+            bias = "dominante haussière" if not anglais else "bullish bias"
+        elif bear > bull:
+            bias = "dominante baissière" if not anglais else "bearish bias"
+        else:
+            bias = "aucun biais net" if not anglais else "no clear bias"
+        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
+        if anglais:
+            out = [
+                header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
+                f"📊 Compression: {ev.get('c', 0)}/11 timeframes — {compression_text}",
+                f"🧭 Local timeframe bias: {bias} ({bull} bullish / {bear} bearish / {neutral} neutral)",
+                "⏳ Direction is not confirmed: wait for a candle close; no entry from compression alone.",
+            ]
+        else:
+            out = [
+                header, f"⚡ SURCHARGE / COMPRESSION — {variant_title}",
+                f"📊 Compression : {ev.get('c', 0)}/11 UT — {compression_text}",
+                f"🧭 Biais local : {bias} ({bull} haussières / {bear} baissières / {neutral} neutres)",
+                "⏳ Direction non confirmée : attendre une clôture ; la compression seule n'est pas un signal d'entrée.",
+            ]
     if ev.get("kind") in {"align_haut", "align_bas"}:
         out.extend((ev.get("tf_lines_en") if anglais else ev.get("tf_lines")) or [])
     return out
 
 def regrouper_alertes(blocs):
-    """Regroupe les alertes sans supprimer le détail MTF d'un franchissement d'alignement."""
+    """Regroupe les alertes en préservant les en-têtes marché et les titres des événements."""
+    marqueurs_marche = {"🟠 BTC", "🥇 GOLD"}
+
+    def est_entete(bloc):
+        if not bloc:
+            return False
+        # Les en-têtes historiques BTC utilisent aussi ₿ BTC ; ne pas dépendre
+        # d'un emoji unique pour reconnaître le marché.
+        premiere = str(bloc[0]).strip()
+        return bool(re.fullmatch(r".*\b(?:BTC|GOLD|NASDAQ)\b", premiere) and len(premiere) <= 24)
+
+    def titre(bloc):
+        return bloc[1] if est_entete(bloc) and len(bloc) > 1 else (bloc[0] if bloc else "")
+
     def contient_alignement(bloc):
         marqueurs = (
             "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
@@ -10688,29 +10767,54 @@ def regrouper_alertes(blocs):
         )
         return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
 
+    if not blocs:
+        return []
     if len(blocs) == 1:
         bloc = blocs[0]
-        return bloc[:9] if contient_alignement(bloc) else bloc[:4]
+        limite = 9 if contient_alignement(bloc) else (5 if est_entete(bloc) else 4)
+        return bloc[:limite]
+
     alignement = next((b for b in blocs if contient_alignement(b)), None)
-    if alignement:
-        # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
-        # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
-        ticket = next((b for b in blocs if b is not alignement and b and any(
-            marker in str(b[0]).upper() for marker in (
-                "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
-                "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
-            )
-        )), None)
-        if ticket:
-            # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
-            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [alignement[0]] + alignement[2:])[:9]
-        autres = [b for b in blocs if b is not alignement]
-        selection = [alignement] + autres[:2]
-        lignes = [f"⚡ {len(blocs)} infos"] + [b[0] for b in selection]
-        details = alignement[2:]   # direction + action précèdent le détail des 12 UT
-        return (lignes + details)[:9]
-    lignes = [b[0] for b in blocs[:3]]
-    return ([f"⚡ {len(blocs)} infos"] + lignes)[:4]
+    autres = [b for b in blocs if b is not alignement]
+    ticket = next((b for b in autres if any(
+        marker in str(line).upper() for line in b[:4] for marker in (
+            "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
+            "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
+        )
+    )), None)
+
+    lignes = [f"⚡ {len(blocs)} infos"]
+    marches_vus = set()
+
+    def ajouter_bloc(bloc, inclure_details=False):
+        if not bloc:
+            return
+        if est_entete(bloc):
+            marche = bloc[0].strip()
+            if marche not in marches_vus:
+                lignes.append(marche)
+                marches_vus.add(marche)
+        debut = 1 if est_entete(bloc) else 0
+        if len(bloc) > debut:
+            lignes.append(bloc[debut])
+        if inclure_details:
+            lignes.extend(bloc[debut + 1:])
+
+    if ticket is not None and alignement is not None:
+        # Le billet garde son titre et ses niveaux ; l'alignement garde son marché et son résumé.
+        ajouter_bloc(ticket, inclure_details=True)
+        ajouter_bloc(alignement, inclure_details=True)
+        return lignes[:9]
+
+    selection = ([alignement] if alignement is not None else []) + autres
+    # Le détail MTF reste prioritaire avec son avertissement d'attente ; les
+    # autres événements conservent leur titre. Sans alignement, résumé compact.
+    limite = 5 if len(blocs) >= 4 else (9 if alignement is not None else 5)
+    for bloc in selection:
+        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
+        if len(lignes) >= limite:
+            break
+    return lignes[:limite]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
@@ -10847,9 +10951,9 @@ def proximite_marche(m, r, cle, now=None):
 
     if bridge_required:
         plan = plan_indicateur(r)
-        if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
+        if not isinstance(plan, dict) or plan.get("available") is not True:
             return dict(base, classe="sans_plan", rang=5, source="Pine v25",
-                        reason=(plan or {}).get("reason", "plan Pine v25 non confirmé"))
+                        reason=(plan or {}).get("reason", "plan Pine v25 indisponible"))
         d = plan.get("direction")
         za, zb = sorted((float(plan["zone_low"]), float(plan["zone_high"])))
         decision = float(plan["decision"])
@@ -10857,7 +10961,12 @@ def proximite_marche(m, r, cle, now=None):
         entry_tf = str(plan.get("entry_timeframe") or "").upper()
         triggered = plan.get("triggered") is True
         price_in_zone = plan.get("price_in_zone") is True
-        pine_confirmed = True
+        pine_confirmed = plan.get("confirmed") is True
+        pine_preview = not pine_confirmed
+        plan_key = ":".join(
+            [str(d), strategy] +
+            [f"{float(plan[k]):.8f}" for k in ("entry", "sl", "tp1", "zone_low", "zone_high", "decision")]
+        )
         pe = None
         zp = None
         o = None
@@ -10887,6 +10996,8 @@ def proximite_marche(m, r, cle, now=None):
         triggered = False
         price_in_zone = za <= prix <= zb
         pine_confirmed = False
+        pine_preview = False
+        plan_key = ""
 
     if d not in (1, -1):
         return dict(base, classe="sans_plan", rang=5)
@@ -10909,8 +11020,8 @@ def proximite_marche(m, r, cle, now=None):
             action = f"retest de la zone puis clôture {unite} {'sous' if d == -1 else 'au-dessus de'} la ligne de décision {px(decision)}"
         return dict(base, classe=classe, rang=rang, d=d, za=za, zb=zb, dist=dist, atr_n=atr_n,
                     action=action, au_dessus=prix < za, decision=decision, strategy=strategy,
-                    entry_timeframe=entry_tf, pine_confirmed=pine_confirmed,
-                    pine_triggered=triggered, price_in_zone=price_in_zone, source="Pine v25")
+                    entry_timeframe=entry_tf, pine_confirmed=pine_confirmed, pine_preview=pine_preview,
+                    plan_key=plan_key, pine_triggered=triggered, price_in_zone=price_in_zone, source="Pine v25")
 
     unite = pe["sl_ut"] if pe else HB_UNITE_VALIDATION.get(r.get("strat") or "", "15 min")
     action = (f"clôture {unite} {'sous' if d == -1 else 'au-dessus de'} {px(decision)}"
@@ -10963,7 +11074,8 @@ def _radar_pret(p, derniers):
         return False
     r = (derniers or {}).get(p.get("m")) or {}
     if r.get("require_tv_bridge"):
-        return p.get("pine_confirmed") is True
+        # Un plan prévisionnel frais doit déclencher la préparation, jamais une entrée.
+        return p.get("pine_confirmed") is True or p.get("pine_preview") is True
     return _radar_n_ut(r, p.get("d")) >= MIN_ALIGN
 def _radar_ordre(props, derniers):
     """Marchés prêts (proches + alignés) d'abord, puis l'ordre de proximité habituel."""
@@ -10975,12 +11087,13 @@ def radar_entree_sl(r, d, za=None, zb=None):
     if r.get("require_tv_bridge"):
         plan = plan_indicateur(r)
         if (not isinstance(plan, dict) or plan.get("available") is not True
-                or plan.get("confirmed") is not True or plan.get("direction") != d):
+                or plan.get("direction") != d):
             return None
+        confirmed = plan.get("confirmed") is True
         return dict(e=plan["entry"], sl=plan["sl"], tp1=plan["tp1"], tp2=plan.get("tp2"),
                     za=plan["zone_low"], zb=plan["zone_high"], src="Pine v25 / ROBOT V12",
                     ut=plan["entry_timeframe"], fvg=False, d=d, decision=plan["decision"],
-                    triggered=plan.get("triggered") is True)
+                    confirmed=confirmed, preview=not confirmed, triggered=plan.get("triggered") is True)
 
     pe = pine_entree(r, d) if r.get("b15") and "planH" in r else None
     if pe:
@@ -11006,7 +11119,8 @@ def texte_radar(props, derniers, vip=True, anglais=False, now=None, intro=None):
     t = actifs[0] if actifs else None
     l = []
     if t:
-        etat_t = ("get ready" if anglais else "prépare-toi") if _radar_pret(t, derniers) else \
+        etat_t = (("prepare — preview, not MTF-confirmed" if anglais else "prépare-toi — plan anticipé non validé") if t.get("pine_preview") else
+                  ("get ready" if anglais else "prépare-toi")) if _radar_pret(t, derniers) else \
                  ("close, alignment not reached yet" if anglais else "proche, alignement pas encore atteint") if t["rang"] <= RADAR_ALERTE_RANG else \
                  ("approaching" if anglais else "en approche") if t["rang"] == 2 else ("least far, nothing close" if anglais else "le moins loin, rien de proche")
         tete = SENS_TETE.get(t.get("d"))
@@ -11024,8 +11138,20 @@ def texte_radar(props, derniers, vip=True, anglais=False, now=None, intro=None):
             za_, zb_ = (es.get("za"), es.get("zb")) if es and es.get("za") is not None else (t["za"], t["zb"])
             l.append((f"📍 Entry zone : {px(za_)} → {px(zb_)}" if anglais else f"📍 Zone d'entrée : {px(za_)} → {px(zb_)}"))
             if es:
+                if es.get("preview"):
+                    l.append("🟠 PLAN PRÉVISIONNEL — NON VALIDÉ MTF · préparation uniquement" if not anglais else
+                             "🟠 PREVIEW PLAN — NOT MTF-CONFIRMED · preparation only")
                 l.append((f"🎯 Entry : {px(es['e'])}" if anglais else f"🎯 Entrée : {px(es['e'])}") + f" ({es['src']})")
                 l.append(f"🛑 SL : {px(es['sl'])} · {px(abs(es['e'] - es['sl']))} pts")
+                if es.get("decision") is not None:
+                    cote = "above" if d == 1 else "below"
+                    cote_fr = "AU-DESSUS" if d == 1 else "SOUS"
+                    l.append((f"⚪ White decision line : {px(es['decision'])} · {es['ut']} close {cote} required" if anglais else
+                              f"⚪ Ligne blanche de décision : {px(es['decision'])} · clôture {es['ut']} {cote_fr} requise"))
+                    sl_side = "below" if d == 1 else "above"
+                    sl_side_fr = "sous" if d == 1 else "au-dessus"
+                    l.append((f"⛔ Plan invalidated by a closed {es['ut']} candle {sl_side} SL {px(es['sl'])}" if anglais else
+                              f"⛔ Plan invalidé si clôture {es['ut']} {sl_side_fr} du SL {px(es['sl'])}"))
                 l.append(f"🏁 TP1 : {px(es['tp1'])} · R/R {abs(es['tp1'] - es['e']) / max(abs(es['e'] - es['sl']), 1e-9):.1f}".replace(".", ","))
                 if not anglais:
                     l.append(f"🧭 {'Ça peut couler' if d == -1 else 'Ça peut monter'} jusqu'au TP1 (ligne bleue) · "
@@ -11102,7 +11228,7 @@ def intro_ia_radar(etat, m, r, cle, p, es):
     """L'IA rédige l'annonce « prépare-toi » à partir du plan canonique et de l'unité réelle de déclenchement."""
     if not isinstance(r, dict) or not (r.get("m1") or []):
         return None
-    if r.get("require_tv_bridge") and (not es or es.get("src") != "Pine v25 / ROBOT V12"):
+    if r.get("require_tv_bridge") and (not es or es.get("src") != "Pine v25 / ROBOT V12" or es.get("preview")):
         return None
     try:
         unite = (es or {}).get("ut") or HB_UNITE_VALIDATION.get(r.get("strat") or "", "15 min")
@@ -11138,7 +11264,12 @@ def live_prepare_toi(etat, derniers, now=None):
             continue
         ic = ICONE.get(p["m"], "")
         sens = "ça peut couler 📉" if p["d"] == -1 else "ça peut décoller 📈"
-        if p.get("pine_confirmed"):
+        if p.get("pine_preview"):
+            unite = {"M1": "1 min", "M5": "5 min", "H1": "1h"}.get(p.get("entry_timeframe"), p.get("entry_timeframe") or "unité de stratégie")
+            cote = "SOUS" if p.get("d") == -1 else "AU-DESSUS"
+            detail = f"plan prévisionnel non validé MTF : retest zone puis clôture {unite} {cote} de la ligne blanche"
+            message = (f"BULLE:🟠 {ic} {p['m']} : prépare le scénario {'SHORT' if p['d'] == -1 else 'LONG'} • {detail} • SL Pine à respecter • niveaux exacts en privé")
+        elif p.get("pine_confirmed"):
             unite = {"M1": "1 min", "M5": "5 min", "H1": "1h"}.get(p.get("entry_timeframe"), p.get("entry_timeframe") or "unité de stratégie")
             if p.get("pine_triggered") and not p.get("price_in_zone"):
                 detail = "déclencheur validé : j'attends le retour du prix dans la zone d'entrée"
@@ -11176,8 +11307,10 @@ def radar_tick(etat, chats, derniers, now=None):
             focus = actifs[0]["m"] if actifs else ""
             pret = bool(actifs) and _radar_pret(actifs[0], derniers)
             rang = (actifs[0]["rang"] if pret else max(actifs[0]["rang"], RADAR_ALERTE_RANG + 1)) if actifs else 9
+            plan_key = actifs[0].get("plan_key") if actifs else None
+            nouveau_plan = bool(plan_key and plan_key != mem.get("plan_key"))
             alerte = (bool(focus) and pret and now - float(mem.get("t_alerte", 0)) >= RADAR_ALERTE_MIN_SEC
-                      and (mem.get("focus") != focus or int(mem.get("rang", 9)) > RADAR_ALERTE_RANG))
+                      and (mem.get("focus") != focus or int(mem.get("rang", 9)) > RADAR_ALERTE_RANG or nouveau_plan))
             if not (pret and mem.get("ia_focus") == focus):
                 mem.pop("ia", None); mem.pop("ia_focus", None)          # plus prêt ou autre marché : les phrases IA ne valent plus
             if alerte and vip and not anglais and IA_RADAR:
@@ -11194,6 +11327,8 @@ def radar_tick(etat, chats, derniers, now=None):
                 if isinstance(res, dict) and res.get("ok"):
                     _radar_supprimer(cid, mem.get("mid"), etat)
                     mem.update(mid=res["result"]["message_id"], t=now, fond=_radar_fond(txt), focus=focus, rang=rang)
+                    if plan_key:
+                        mem["plan_key"] = plan_key
                     if alerte:
                         mem["t_alerte"] = now
                 continue
@@ -16446,7 +16581,7 @@ def live_annoncer_debut(etat, chats):
 
 def live_callback(etat, chats, cb, choix, mk, qui):
     """Boutons du live. Renvoie True si le bouton appartenait au live."""
-    if choix not in ("liveon", "liveoff", "liveboost", "livemain", "menulive", "likeobj", "likeok", "animlive"):
+    if choix not in ("liveon", "liveoff", "liveboost", "livemain", "menulive", "likeobj", "likeok", "animlive", "present"):
         return False
     anglais = qui in LANG_EN
     if choix in ("likeobj", "likeok"):          # v8.8 : réservé au propriétaire
@@ -16488,6 +16623,16 @@ def live_callback(etat, chats, cb, choix, mk, qui):
         return True
     if choix == "menulive":          # bouton « 🔴 Le live » de l'accueil
         menu_live(etat, qui)
+        return True
+    if choix == "present":           # bouton « 👋 Je suis là » de l'accueil : même logique que le deep link ?start=present
+        if not live_actif(etat):
+            _envoi_sur(qui, text="🔕 Pas de live en cours pour le moment : ton passage sera affiché dès le prochain live 😉")
+        else:
+            live_present(etat, qui)
+        try:
+            telegram("answerCallbackQuery", callback_query_id=cb["id"])
+        except Exception:
+            pass
         return True
     if choix in ("liveon", "liveoff"):
         if qui not in {str(x) for x in proprio(etat)}:
@@ -16819,8 +16964,8 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
                for m in MARCHES):
             continue
         clavier = json.dumps({"inline_keyboard": [
-            [{"text": "🔎 Search the coach", "callback_data": "searchpos:BOTH"}] if cid in LANG_EN else
-             [{"text": "🔎 Rechercher le coach", "callback_data": "searchpos:BOTH"}],
+            [{"text": "🎯 Find a position", "callback_data": "searchpos:BOTH"}] if cid in LANG_EN else
+             [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
             [{"text": "❌ Not today", "callback_data": "trade:no"}] if cid in LANG_EN else
              [{"text": "❌ Pas aujourd'hui", "callback_data": "trade:no"}]
         ]})

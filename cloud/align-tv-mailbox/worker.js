@@ -71,6 +71,13 @@ async function lireShow(env) {
   catch { return { show: null, voice: null, voiceEnabled: false, voiceUpdatedAt: 0 }; }
 }
 
+async function lirePresence(env) {
+  const response = await showBox(env).fetch("https://box/presence");
+  if (response.status !== 200) return null;
+  try { return JSON.parse(await response.text()); }
+  catch { return null; }
+}
+
 async function ecrireShow(env, state) {
   await showBox(env).fetch("https://box/", { method: "PUT", body: JSON.stringify(state) });
 }
@@ -94,6 +101,14 @@ function sameSecret(a, b) {
 export class AlignMailbox {
   constructor(state) { this.state = state; }
   async fetch(request) {
+    if (new URL(request.url).pathname === "/presence") {
+      if (request.method === "POST") {
+        await this.state.storage.put("presence", await request.text());
+        return new Response("ok");
+      }
+      const presence = await this.state.storage.get("presence");
+      return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
+    }
     if (request.method === "PUT") {
       await this.state.storage.put("latest", await request.text());
       return new Response("ok");
@@ -120,8 +135,30 @@ export default {
         const now = Date.now();
         const show = state.show && now - Number(state.show.ts || 0) <= SHOW_MAX_AGE_MS ? state.show : null;
         const voice = state.voice && now - Number(state.voice.ts || 0) <= 30000 ? state.voice : null;
-        return json(200, { ok: true, show, voice, voiceEnabled: state.voiceEnabled === true,
+        const presenceBrute = await lirePresence(env);
+        const presence = presenceBrute && now - Number(presenceBrute.ts || 0) <= 60000 ? presenceBrute : null;
+        return json(200, { ok: true, show, voice, presence, voiceEnabled: state.voiceEnabled === true,
           voiceUpdatedAt: Number(state.voiceUpdatedAt || 0) }, cors);
+      }
+
+      // v1 « je suis là » : le bot relaie avec un jeton partagé dans l'en-tête Authorization (jamais dans l'URL).
+      // Fail-closed : sans ALIGN_PRESENCE_TOKEN configuré, la route refuse tout.
+      if (request.method === "GET" && url.pathname === "/show/presence") {
+        const attendu = env.ALIGN_PRESENCE_TOKEN;
+        const auth = request.headers.get("authorization") || "";
+        const recu = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+        if (!attendu || attendu.length < 32 || recu !== attendu) {
+          return json(401, { ok: false, error: "unauthorized" }, cors);
+        }
+        const marche = url.searchParams.has("market") ? url.searchParams.get("market") : "BTC";
+        if (marche !== "BTC" && marche !== "GOLD") return json(400, { ok: false, error: "invalid_market" }, cors);
+        const brut = url.searchParams.get("name") || "";
+        const nom = brut.replace(/[\u0000-\u001f<>]/g, "").replace(/https?:\/\/\S+/gi, "").trim().slice(0, 40);
+        if (!nom) return json(400, { ok: false, error: "invalid_name" }, cors);
+        const now = Date.now();
+        const presence = { type: "ALIGN_PRESENCE", name: nom, ts: now, marche };
+        await showBox(env).fetch("https://box/presence", { method: "POST", body: JSON.stringify(presence) });
+        return json(200, { ok: true, ts: now }, cors);
       }
 
       if (request.method === "GET" && url.pathname === "/show/publish") {
