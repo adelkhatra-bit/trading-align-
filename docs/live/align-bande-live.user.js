@@ -1502,7 +1502,7 @@
     const s = String(t || '').toUpperCase();
     return /\bSL\b|STOP/.test(s) ? '🧱 SL : niveau de protection • si le marché le franchit en clôture, le scénario est invalidé et le coach sort • détails : 📲 lien en bio 🎁'
       : /TP/.test(s) ? '🎯 TP : objectif de gain • le coach prend ses bénéfices quand le marché y arrive • détails : 📲 lien en bio 🎁'
-      : /ENTR/.test(s) ? '🔮 ENTRÉE : j\'attends la clôture 1 min ET la clôture 3 min dans le sens du plan, dans la zone • pas d\'entrée avant • 📲 lien en bio 🎁'
+      : /ENTR/.test(s) ? '🔮 ENTRÉE : j\'attends la clôture dans le sens du plan, dans la zone • SCALP : 1 min ET 3 min • DAY : 5 min • SWING : 1 h • pas d\'entrée avant • 📲 lien en bio 🎁'
       : /RETOURN|ZONE/.test(s) ? '🔄 ZONE DE RETOURNEMENT : si le marché clôture de l\'autre côté, le scénario s\'inverse • le coach te prévient • 📲 lien en bio 🎁'
       : '👀 Ligne du plan • explication complète et niveaux précis : 📲 lien en bio 🎁';
   }
