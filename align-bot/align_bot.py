@@ -10515,7 +10515,7 @@ def evenements_pine(etat, m, r, cle, now):
         silencieux = {str(x) for x in (etat.get("quiet") or [])}
         if any(bot_on(etat, cid) and str(cid) not in silencieux for cid in abonnes):
             sens = "haussière" if pre["direction"] == 1 else "baissière"
-            live_publier(f"BULLE:[{m}] ⚡ Pré-impulsion M1 {sens} détectée ; confirmation M3/M5/M15 attendue, aucune entrée.")
+            live_publier(f"BULLE:[{m}] ⚡ Pré-impulsion M1 {sens} détectée ; confirmation M3/M5/M15 attendue, aucune position.")
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
     if align_available and (prev_n is not None or bridge_required) and not cle.get("trade"):
         sens_change = prev_d != align_d
