@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.33
+// @version      12.2.34
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -57,6 +57,8 @@
   ];
   // v6.4 : traduction anglaise des messages de la bande (chaque info passe en FR puis en EN)
   const EN = [
+    ['Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune entrée.', 'Early bullish M1 impulse detected; M3/M5/M15 confirmation pending, no entry.'],
+    ['Pré-impulsion M1 baissière détectée ; confirmation M3/M5/M15 attendue, aucune entrée.', 'Early bearish M1 impulse detected; M3/M5/M15 confirmation pending, no entry.'],
     ['La tendance récente reste orientée à la hausse, mais les dernières bougies corrigent. Les acheteurs doivent défendre leur mouvement ; on attend une clôture avant de conclure.', 'The recent trend still points higher, but the latest candles are pulling back. Buyers need to defend the move; we wait for a candle close before drawing conclusions.'],
     ['Le mouvement de fond reste orienté à la baisse, mais le marché tente un rebond. Les vendeurs doivent encore montrer s’ils gardent la main ; aucune anticipation.', 'The broader move remains lower, but the market is attempting a rebound. Sellers still need to show whether they remain in control; no guessing ahead.'],
     ['Les acheteurs gardent l’avantage sur les dernières bougies. Je surveille si l’impulsion se prolonge ou si le marché commence à souffler.', 'Buyers have the edge in the latest candles. I’m watching whether momentum continues or the market starts to cool off.'],
@@ -1181,7 +1183,14 @@
       commande(sorte, valeur, prenom); return;
     }
     const bulle = txt.startsWith('BULLE:');
-    if (bulle) txt = txt.slice(6).trim();
+    if (bulle) {
+      txt = txt.slice(6).trim();
+      const marcheBulle = txt.match(/^\[(BTC|GOLD)\]\s*/i);
+      if (marcheBulle) {
+        if (marcheBulle[1].toUpperCase() !== codeMarche()) return;
+        txt = txt.slice(marcheBulle[0].length).trim();
+      }
+    }
     // v8.0 (demande d'Adel) : un abonné booste le live depuis le bot → son prénom passe TOUT DE SUITE, avec feu d'artifice et merci
     if (/BOOSTE LE LIVE/i.test(txt)) { const pr = ((txt.match(/MERCI\s+([^!]+)!/i) || [])[1] || '').trim(); montrer(txt, false, 1, 'membre', true); feuArtifice('🚀 MERCI ' + pr.toUpperCase() + ' !'); setTimeout(() => coeurs(1, ['🙏']), 2500); return; }
     if (/POSITION ALIGN CONFIRMÉE|ENTRE EN POSITION/i.test(txt)) { feuArtifice('🚀 POSITION CONFIRMÉE !'); coeurs(12, ['🚀', '🔥', '💚']); }
