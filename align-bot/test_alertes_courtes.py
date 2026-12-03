@@ -140,6 +140,11 @@ class EvenementsPine(unittest.TestCase):
         self.assertEqual(self.kinds(evs), ["impulsion"]); self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
         self.assertEqual(self.lance(etat, "GOLD", r, self.NOW + 20), [])
 
+    def test_gold_m1_primary_and_yahoo_fallback_caches_are_short(self):
+        self.assertEqual(ab._CACHE.get(("paxg", 1)), None)
+        self.assertEqual(ab.YAHOO[1][2], 15)
+        self.assertEqual(ab.YAHOO[5][2], 50)
+
     def test_m1_bridge_match_uses_fresh_exact_m1_close_even_if_other_timeframes_are_missing(self):
         candle = {"t": 1_800_000_000}
         state = {"require_tv_bridge": True, "tv_indicator_mtf": {
