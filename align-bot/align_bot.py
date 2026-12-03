@@ -10572,7 +10572,7 @@ def texte_pine(etat, ev, anglais=False):
             bias = "dominante baissière" if not anglais else "bearish bias"
         else:
             bias = "aucun biais net" if not anglais else "no clear bias"
-        variant_title = out[1].strip(" :—-⚡🔋💤") if len(out) > 1 else ""
+        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
         if anglais:
             out = [
                 header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
@@ -10656,7 +10656,7 @@ def regrouper_alertes(blocs):
     selection = ([alignement] if alignement is not None else []) + autres
     # Le détail MTF reste prioritaire avec son avertissement d'attente ; les
     # autres événements conservent leur titre. Sans alignement, résumé compact.
-    limite = 9 if alignement is not None else 5
+    limite = 5 if len(blocs) >= 4 else (9 if alignement is not None else 5)
     for bloc in selection:
         ajouter_bloc(bloc, inclure_details=(bloc is alignement))
         if len(lignes) >= limite:
