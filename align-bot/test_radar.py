@@ -276,6 +276,31 @@ class RadarTickTest(unittest.TestCase):
         self.assertEqual(second_sends, 2)
         self.assertIn("prévision", self.appels[-2][1]["text"].lower())
 
+    def test_radar_envoie_telegram_plan_preview_et_ligne_blanche(self):
+        self.props = [dict(
+            m="BTC", prix=101.25, atr_n=0.0, classe="dans_zone", rang=0, d=1,
+            za=100.0, zb=102.0, dist=0.0, action="retest puis clôture M5 au-dessus de 101",
+            au_dessus=False, strategy="DAY", entry_timeframe="M5",
+            pine_confirmed=False, pine_preview=True, plan_key="btc-preview-101",
+        )]
+        market = {"require_tv_bridge": True, "m1": [{"c": 101.25}], "atr": 1.0}
+        plan = {
+            "available": True, "confirmed": False, "direction": 1,
+            "entry": 101.0, "sl": 99.0, "tp1": 104.0, "tp2": 106.0,
+            "zone_low": 100.0, "zone_high": 102.0, "decision": 101.0,
+            "strategy": "DAY", "entry_timeframe": "M5", "triggered": False,
+        }
+        with mock.patch.object(ab, "destinataires_radar", return_value=["42"]), \
+             mock.patch.object(ab, "plan_indicateur", return_value=plan), \
+             mock.patch.object(ab, "live_bande", lambda *a, **k: None):
+            ab.radar_tick({"auto": {"BTC": ["42"]}}, {"42"}, {"BTC": market}, now=1_000_000.0)
+        sends = [kw for method, kw in self.appels if method == "sendMessage"]
+        self.assertEqual(len(sends), 1)
+        message = sends[0]["text"]
+        for morceau in ("PLAN PRÉVISIONNEL", "Entrée : 101", "SL : 99", "Ligne blanche de décision : 101",
+                        "clôture M5 AU-DESSUS", "TP1 : 104", "NON VALIDÉ MTF"):
+            self.assertIn(morceau, message)
+
     def test_jamais_la_chaine(self):
         self.props = props_test()
         ab.radar_tick({"canal": "-100"}, {"-100"}, DERNIERS, now=1.0)
