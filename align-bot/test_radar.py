@@ -274,7 +274,7 @@ class RadarTickTest(unittest.TestCase):
         ab.radar_tick(etat, {"42"}, DERNIERS, now=t0 + ab.RADAR_ALERTE_MIN_SEC + 1)
         second_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
         self.assertEqual(second_sends, 2)
-        self.assertIn("prévision", self.appels[-2][1]["text"].lower())
+        self.assertIn("plan anticipé", self.appels[-2][1]["text"].lower())
 
     def test_radar_envoie_telegram_plan_preview_et_ligne_blanche(self):
         self.props = [dict(
