@@ -50,51 +50,75 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000", source)
 
     def test_tp1_touch_memory_is_reset_when_any_execution_level_changes(self):
+        # Gel du plan : les niveaux exécutables ne changent qu'à la clôture M15 (ou quand aucun plan n'est gelé).
+        # Au gel, l'état TP1 et l'invalidation M1 sont remis à zéro avant toute lecture M1.
         tracked_prices = (
-            ("ent", "entM"),
-            ("sl", "slM"),
-            ("zBas", "zBasM"),
-            ("zHaut", "zHautM"),
-            ("tp1", "tp1M"),
-            ("tp2", "tp2M"),
+            ("ent", "entC", "entM"),
+            ("sl", "slC", "slM"),
+            ("zBas", "zBasC", "zBasM"),
+            ("zHaut", "zHautC", "zHautM"),
+            ("tp1", "tp1C", "tp1M"),
+            ("tp2", "tp2C", "tp2M"),
         )
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
-                start = source.index("varip bool tp1Ok = false")
+                start = source.index("varip int dirM = 0")
                 end = source.index("m1DataReady =", start)
                 block = source[start:end]
+                refreeze_start = block.index("if canonOk and not planMemeClos and (newM15 or not planFigeOn)")
+                refreeze = block[refreeze_start:block.index("if newM15 and not canonOk", refreeze_start)]
                 self.assertIn("varip int dirM = 0", block)
                 self.assertIn('varip string stratM = ""', block)
-                self.assertIn("strat != stratM", block)
-                self.assertIn("stratM := strat", block)
-                self.assertIn("planTpChange = dirPlan != dirM or", block)
-                self.assertIn("dirM := dirPlan", block)
+                self.assertIn("bool planMemeClos = planClos and dirPlan == dirClosM and slC == slClosM", block)
+                self.assertIn("dirM := dirPlan", refreeze)
+                self.assertIn("stratM := strat", refreeze)
                 self.assertNotIn("dirPlan != nz(dirPlan[1])", block)
-                for current, remembered in tracked_prices:
+                for current, canonical, remembered in tracked_prices:
                     self.assertIn(f"varip float {remembered} = na", block)
-                    self.assertIn(f"(na({current}) != na({remembered}))", block)
-                    self.assertIn(
-                        f"not na({current}) and not na({remembered}) and {current} != {remembered}",
-                        block,
-                    )
-                    self.assertIn(f"{remembered} := {current}", block)
-                self.assertLess(block.index("if planTpChange"), block.index("m1PlanLastProcessedTime := latestClosedM1Time"))
+                    self.assertIn(f"float {current} = planFigeOn ? {remembered} : na", block)
+                    self.assertIn(f"{remembered} := {canonical}", refreeze)
+                for reset in (
+                    "tp1Ok := false",
+                    "m1StopConsecutive := 0",
+                    "m1StopPlanInvalidated := false",
+                    "m1PlanLastProcessedTime := latestClosedM1Time",
+                ):
+                    self.assertIn(reset, refreeze)
+                self.assertLess(refreeze_start, block.index("tp1Ok := true"))
 
     def test_reached_tp1_keeps_the_plan_levels_and_allows_optional_tp2_visuals(self):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 plan_block = source.split("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)", 1)[1].split("// ═════════ BARRE", 1)[0]
                 self.assertIn("if voirPlan and planDrawUi", plan_block)
-                self.assertIn("planPreviewUi", plan_block)
-                self.assertIn("(planConfirmedUi or planPreviewUi) and voirFibo and fR > 0", plan_block)
-                self.assertIn("if (planConfirmedUi or planPreviewUi) and voirFibo and fR > 0", plan_block)
+                self.assertIn("planAffUi", plan_block)
+                self.assertIn("planAffUi and voirFibo and fR > 0", plan_block)
+                self.assertIn("if planAffUi and voirFibo and fR > 0", plan_block)
                 if name == "ALIGN_BTC_MTF_PRO_v25.pine":
-                    self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", source)
+                    self.assertIn("if voirPlan and planAffUi and not planTargetReachedUi", source)
                     self.assertIn("lConf := line.new(bar_index, ent", source)
                     self.assertIn("eConf := label.new(bar_index + 30, ent", source)
                     self.assertNotIn("lE := line.new", source)
                 tp2_gate = next(line for line in source.splitlines() if line.startswith("if barstate.islast and voirTP2 and tp1Ok and voirPlan"))
                 self.assertIn("planTargetReachedUi", tp2_gate)
+
+    def test_frozen_plan_state_and_entry_marker_are_shared_by_gold_and_btc(self):
+        # Gel M15, décision et repère d'entrée : mêmes règles sur les deux indicateurs.
+        # Le repère d'entrée n'apparaît jamais après TP1 atteint ; « ATTENTE DÉCLENCHEUR » seulement si le plan est confirmé.
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                self.assertIn("varip bool planFigeOn = false", source)
+                self.assertIn("if canonOk and not planMemeClos and (newM15 or not planFigeOn)", source)
+                self.assertIn("int dirFig = planFigeOn ? dirM : 0", source)
+                self.assertIn('string stratFig = planFigeOn ? stratM : ""', source)
+                self.assertIn("planAffUi = planFigeOn and not m1StopPlanInvalidated", source)
+                self.assertIn("planPendingUi = planAffUi and not planConfirmedUi and not planTargetReachedUi", source)
+                self.assertIn("if voirPlan and planAffUi and not planTargetReachedUi", source)
+                self.assertIn("decisionS = m1StopPlanInvalidated ?", source)
+                self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated", source)
+                self.assertIn("ALERTE M1", source)
+                self.assertIn("CASSURE M1 CONFIRMÉE", source)
+                self.assertIn("line.delete(lConf)\n    lConf := na\n    label.delete(eConf)\n    eConf := na", source)
 
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
         for name, source in self.sources.items():

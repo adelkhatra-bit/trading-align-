@@ -43,10 +43,14 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertIn(SETTINGS_BLOCK, self.source)
         self.assertIn(EXPORT_MARKER, self.source)
         self.assertIn("dirStable = dirBrut", self.source)
-        self.assertIn("ent = entC", self.source)
-        self.assertIn("tp1 = tp1C", self.source)
-        self.assertIn("tp2 = tp2C", self.source)
-        self.assertIn("sl = slC", self.source)
+        self.assertIn("float ent = planFigeOn ? entM : na", self.source)
+        self.assertIn("entM := entC", self.source)
+        self.assertIn("float tp1 = planFigeOn ? tp1M : na", self.source)
+        self.assertIn("tp1M := tp1C", self.source)
+        self.assertIn("float tp2 = planFigeOn ? tp2M : na", self.source)
+        self.assertIn("tp2M := tp2C", self.source)
+        self.assertIn("float sl = planFigeOn ? slM : na", self.source)
+        self.assertIn("slM := slC", self.source)
         self.assertIn("planClose15", self.source)
         self.assertIn("planAtr15", self.source)
         self.assertIn(RSI_CROSSOVER_BLOCK, self.source)
@@ -131,15 +135,15 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
 
     def test_robot_v12_exports_closed_mtf_directions_for_entry_confirmation(self):
         self.assertIn(
-            'bridgeClosedMtfOk = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan',
+            'bridgeClosedMtfOk = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig',
             self.source,
         )
         self.assertIn(
-            'strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan',
+            'stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig',
             self.source,
         )
         self.assertIn(
-            'strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan)',
+            'stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
             self.source,
         )
         self.assertIn(
@@ -158,22 +162,25 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
         self.assertIn('"entryZoneLow":', export_block)
         self.assertIn('"entryZoneHigh":', export_block)
         self.assertIn('"entryDecision":', export_block)
-        self.assertIn('strat == "SWING" ? "H1" : strat == "DAY" ? "M5" : strat == "SCALPING" ? "M1"', export_block)
+        self.assertIn('stratFig == "SWING" ? "H1" : stratFig == "DAY" ? "M5" : stratFig == "SCALPING" ? "M1"', export_block)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? zBas : na)', export_block)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? zHaut : na)', export_block)
         self.assertIn('f_align_v25_json_num(bridgePlanValid ? (zBas + zHaut) / 2 : na)', export_block)
 
     def test_plan_refreshes_on_direction_or_strategy_change_and_bridge_rejects_stale_plan(self):
         self.assertIn("// ═════════ PLAN CANONIQUE : références M15 clôturées, sans mémoire propre au graphique ═════════", self.source)
-        self.assertIn("ent = entC", self.source)
-        self.assertIn("tp1 = tp1C", self.source)
-        self.assertIn("sl = slC", self.source)
+        self.assertIn("float ent = planFigeOn ? entM : na", self.source)
+        self.assertIn("entM := entC", self.source)
+        self.assertIn("float tp1 = planFigeOn ? tp1M : na", self.source)
+        self.assertIn("tp1M := tp1C", self.source)
+        self.assertIn("float sl = planFigeOn ? slM : na", self.source)
+        self.assertIn("slM := slC", self.source)
         self.assertIn('bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk', self.source)
 
     def test_gold_plan_geometry_is_recomputed_and_invalid_direction_is_suppressed(self):
         self.assertIn("planGeometryMismatch = dirPlan != 0 and (", self.source)
         self.assertIn("not planGeometryMismatch and bridgePlanGeometryOk", self.source)
-        self.assertIn("bridgePlanGeometryOk = dirPlan == 1 ?", self.source)
+        self.assertIn("bridgePlanGeometryOk = dirFig == 1 ?", self.source)
         self.assertIn("sl < zBas and ent >= zBas and ent <= zHaut and tp1 > zHaut", self.source)
         self.assertIn("tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut", self.source)
         self.assertIn("and bridgePlanGeometryOk", self.source)

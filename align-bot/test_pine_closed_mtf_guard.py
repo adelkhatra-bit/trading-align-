@@ -33,15 +33,15 @@ class PineClosedMtfGuard(unittest.TestCase):
         self.assertIn("dDFermee", source)
         self.assertIn("dWFermee", source)
         self.assertIn(
-            'strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan)',
+            'stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig)',
             source,
         )
         self.assertIn(
-            'strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan)',
+            'stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig)',
             source,
         )
         self.assertIn(
-            'strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan)',
+            'stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
             source,
         )
 
@@ -51,12 +51,12 @@ class PineClosedMtfGuard(unittest.TestCase):
         bridge_line = next(line for line in source.splitlines() if line.startswith("bridgeClosedMtfOk = "))
         self.assertEqual(ui_line.replace("planClosedMtfOkUi", "bridgeClosedMtfOk", 1), bridge_line)
         for gate in (
-            'strat == "SWING" ?',
-            'strat == "DAY" ?',
-            'strat == "SCALPING" ?',
-            'nz(dDFermee) == dirPlan',
-            'nz(d5Fermee) == dirPlan',
-            'nz(d1Fermee) == dirPlan',
+            'stratFig == "SWING" ?',
+            'stratFig == "DAY" ?',
+            'stratFig == "SCALPING" ?',
+            'nz(dDFermee) == dirFig',
+            'nz(d5Fermee) == dirFig',
+            'nz(d1Fermee) == dirFig',
         ):
             self.assertIn(gate, ui_line)
             self.assertIn(gate, bridge_line)

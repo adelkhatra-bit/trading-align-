@@ -439,13 +439,24 @@ cMaxP = profNiv == 3 ? 15 : profNiv == 2 ? 11 : profNiv == 1 ? 7 : 15
 calePlan = profNiv == 3 ? "SL derrière la zone 1h / 4h • TP 4h / Daily • validation clôture 1h" : profNiv == 2 ? "SL derrière la zone 1h • TP 1h / 4h • validation clôture 5 min" : profNiv == 1 ? "SL derrière la zone 15 min • TP 15 min / 1h • validation clôture 1 min" : "plan standard 1h / 4h"
 [entC, tp1C, tp2C, slC, tTP1, tTP2] = f_plan(dirPlan == 0 ? 1 : dirPlan, sMinP, sMaxP, cMinP, cMaxP, planClose15, planAtr15, planLow15, planHigh15)
 // ═════════ PLAN CANONIQUE : références M15 clôturées, sans mémoire propre au graphique ═════════
-ent = entC
-tp1 = tp1C
-tp2 = tp2C
-sl = slC
-dirFig = dirPlan
-stratFig = strat
-slFranchi = not na(sl) and ((dirFig == -1 and planClose15 > sl) or (dirFig == 1 and planClose15 < sl))
+// Fibonacci du dernier mouvement 15 min (24 bougies clôturées) : même calcul que le robot Telegram
+[fH, fL] = f_fibo_mtf("15")
+fR = fH - fL
+f50  = dirPlan == -1 ? fL + 0.5 * fR : fH - 0.5 * fR
+f618 = dirPlan == -1 ? fL + 0.618 * fR : fH - 0.618 * fR
+f786 = dirPlan == -1 ? fL + 0.786 * fR : fH - 0.786 * fR
+// Zone d'entrée canonique : du meilleur prix au prix maximal acceptable (jamais à moins de 25 % du risque avant le stop)
+zMinC = dirPlan == -1 ? math.min(entC, f50) : math.max(math.min(entC, f786), slC + 0.25 * (entC - slC))
+zMaxC = dirPlan == -1 ? math.min(math.max(entC, f786), slC - 0.25 * (slC - entC)) : math.max(entC, f50)
+zBasC = math.min(zMinC, zMaxC)
+zHautC = math.max(zMinC, zMaxC)
+// Plan canonique incohérent : il n'est jamais gelé ni validé.
+planGeometryMismatch = dirPlan != 0 and (
+     na(entC) or na(slC) or na(tp1C) or na(tp2C) or
+     (dirPlan == 1 and (slC >= entC or tp1C <= entC or tp2C <= tp1C)) or
+     (dirPlan == -1 and (slC <= entC or tp1C >= entC or tp2C >= tp1C))
+)
+canonOk = dirPlan != 0 and strat != "" and not planGeometryMismatch
 
 // Une seule série ordonnée M1 alimente le suivi TP1, le prix M1 et l'invalidation du stop.
 array<M1PlanSnapshot> m1PlanSnapshots = request.security_lower_tf(syminfo.tickerid, "1", f_m1_plan_snapshot())
@@ -466,38 +477,58 @@ if m1FallbackFresh and (na(latestClosedM1Time) or m1FallbackTime > latestClosedM
     planPriceM1 := m1FallbackClose
     latestClosedM1Time := m1FallbackTime
 
-// Mémoire de plan intrabar : la direction est mémorisée explicitement pour éviter les resets à chaque tick.
-varip bool tp1Ok = false
+// ═════════ GEL DU PLAN : niveaux figés, mis à jour UNIQUEMENT à la clôture M15 (ou si aucun plan n'est gelé) ═════════
+// Un plan gelé ne bouge plus à chaque tick, à chaque clôture M1 / M3 / M5 ni à chaque changement d'UT supérieure.
+varip bool planFigeOn = false
+varip bool planClos = false
 varip int dirM = 0
+varip string stratM = ""
 varip float entM = na
 varip float slM = na
-varip float zBasM = na
-varip float zHautM = na
 varip float tp1M = na
 varip float tp2M = na
-varip string stratM = ""
+varip float zBasM = na
+varip float zHautM = na
+varip float f50M = na
+varip float f618M = na
+varip float f786M = na
+varip int dirClosM = 0
+varip float slClosM = na
+varip bool tp1Ok = false
 varip int m1PlanLastProcessedTime = na
 varip int m1StopConsecutive = 0
 varip bool m1StopPlanInvalidated = false
-planTpChange = dirPlan != dirM or
-     strat != stratM or
-     (na(ent) != na(entM)) or (not na(ent) and not na(entM) and ent != entM) or
-     (na(sl) != na(slM)) or (not na(sl) and not na(slM) and sl != slM) or
-     (na(zBas) != na(zBasM)) or (not na(zBas) and not na(zBasM) and zBas != zBasM) or
-     (na(zHaut) != na(zHautM)) or (not na(zHaut) and not na(zHautM) and zHaut != zHautM) or
-     (na(tp1) != na(tp1M)) or (not na(tp1) and not na(tp1M) and tp1 != tp1M) or
-     (na(tp2) != na(tp2M)) or (not na(tp2) and not na(tp2M) and tp2 != tp2M)
-if planTpChange
-    tp1Ok := false
+varip int m15RefDone = 0
+// Détection de la clôture M15 : la référence change une seule fois par bougie 15 min.
+int m15RefTime = request.security(syminfo.tickerid, "15", time_close, lookahead=barmerge.lookahead_off)
+bool newM15 = not na(m15RefTime) and m15RefTime != m15RefDone
+if newM15
+    m15RefDone := m15RefTime
+// Plan clôturé (TP1 touché ou stop invalidé) : il ne se rouvre qu'à la clôture M15 suivante, et seulement si le sens ou le stop change.
+bool planMemeClos = planClos and dirPlan == dirClosM and slC == slClosM
+if canonOk and not planMemeClos and (newM15 or not planFigeOn)
+    planFigeOn := true
+    planClos := false
     dirM := dirPlan
-    entM := ent
-    slM := sl
-    zBasM := zBas
-    zHautM := zHaut
-    tp1M := tp1
-    tp2M := tp2
     stratM := strat
+    entM := entC
+    slM := slC
+    tp1M := tp1C
+    tp2M := tp2C
+    zBasM := zBasC
+    zHautM := zHautC
+    f50M := f50
+    f618M := f618
+    f786M := f786
+    tp1Ok := false
+    m1StopConsecutive := 0
+    m1StopPlanInvalidated := false
     m1PlanLastProcessedTime := latestClosedM1Time
+if newM15 and not canonOk
+    // Clôture M15 sans plan valide : le plan gelé prend fin.
+    planFigeOn := false
+    planClos := false
+    tp1Ok := false
     m1StopConsecutive := 0
     m1StopPlanInvalidated := false
 if na(m1PlanLastProcessedTime) and not na(latestClosedM1Time)
@@ -521,22 +552,35 @@ if array.size(m1PlanSnapshots) > 0
         for i = firstNewM1Index to array.size(m1PlanSnapshots) - 1
             M1PlanSnapshot m1Bar = array.get(m1PlanSnapshots, i)
             if not na(m1PlanLastProcessedTime) and m1Bar.closeTime > m1PlanLastProcessedTime
-                bool m1TpTouched = dirPlan == 1 ? m1Bar.highPrice >= tp1M : dirPlan == -1 ? m1Bar.lowPrice <= tp1M : false
-                if not tp1Ok and dirPlan != 0 and not na(tp1M) and m1TpTouched
+                bool m1TpTouched = dirM == 1 ? m1Bar.highPrice >= tp1M : dirM == -1 ? m1Bar.lowPrice <= tp1M : false
+                if planFigeOn and not tp1Ok and dirM != 0 and not na(tp1M) and m1TpTouched
                     tp1Ok := true
                 if m1Bar.closeTime <= timenow
-                    bool m1StopBroken = dirFig != 0 and not na(sl) and ((dirFig == -1 and m1Bar.closePrice > sl) or (dirFig == 1 and m1Bar.closePrice < sl))
+                    bool m1StopBroken = planFigeOn and dirM != 0 and not na(slM) and ((dirM == -1 and m1Bar.closePrice > slM) or (dirM == 1 and m1Bar.closePrice < slM))
                     m1StopConsecutive := m1StopBroken ? (m1Bar.closeTime - m1PlanLastProcessedTime == 60000 ? m1StopConsecutive + 1 : 1) : 0
                     m1PlanLastProcessedTime := m1Bar.closeTime
                     if m1StopConsecutive >= 2
                         m1StopPlanInvalidated := true
                     if barstate.isrealtime and m1StopBroken and (m1StopConsecutive == 1 or m1StopConsecutive == 2)
-                        alert(syminfo.ticker + " : " + (m1StopConsecutive == 1 ? "ALERTE M1 — première clôture au-delà de la ligne de retournement " : "CASSURE M1 CONFIRMÉE — deux clôtures consécutives au-delà de la ligne ") + px(sl) + ". Plan " + (dirFig == 1 ? "LONG" : "SHORT") + (m1StopConsecutive == 2 ? " invalidé ; aucune entrée inverse sans confirmation MTF." : " sous surveillance ; attendre la prochaine clôture M1."), alert.freq_all)
-planGeometryMismatch = dirPlan != 0 and (
-     na(ent) or na(sl) or na(tp1) or na(tp2) or
-     (dirPlan == 1 and (sl >= ent or tp1 <= ent or tp2 <= tp1)) or
-     (dirPlan == -1 and (sl <= ent or tp1 >= ent or tp2 >= tp1))
-)
+                        alert(syminfo.ticker + " : " + (m1StopConsecutive == 1 ? "ALERTE M1 — première clôture au-delà de la ligne de retournement " : "CASSURE M1 CONFIRMÉE — deux clôtures consécutives au-delà de la ligne ") + px(slM) + ". Plan " + (dirM == 1 ? "LONG" : "SHORT") + (m1StopConsecutive == 2 ? " invalidé ; aucune entrée inverse sans confirmation MTF." : " sous surveillance ; attendre la prochaine clôture M1."), alert.freq_all)
+// Plan gelé clôturé : TP1 touché ou stop invalidé. Il reste affiché jusqu'à la clôture M15 suivante.
+if planFigeOn and not planClos and (tp1Ok or m1StopPlanInvalidated)
+    planClos := true
+    dirClosM := dirM
+    slClosM := slM
+// ═════════ AFFICHAGE : tout ce qui est tracé ou annoncé vient du plan gelé ; l'accord avec le live est vérifié plus bas ═════════
+float ent = planFigeOn ? entM : na
+float tp1 = planFigeOn ? tp1M : na
+float tp2 = planFigeOn ? tp2M : na
+float sl = planFigeOn ? slM : na
+float zBas = planFigeOn ? zBasM : na
+float zHaut = planFigeOn ? zHautM : na
+float pf50 = planFigeOn ? f50M : na
+float pf618 = planFigeOn ? f618M : na
+float pf786 = planFigeOn ? f786M : na
+int dirFig = planFigeOn ? dirM : 0
+string stratFig = planFigeOn ? stratM : ""
+bool slFranchi = not na(sl) and ((dirFig == -1 and planClose15 > sl) or (dirFig == 1 and planClose15 < sl))
 // ═════════ RETOURNEMENT : SL franchi à la clôture → position annulée ; confirmé quand le nouveau sens est validé ═════════
 var int retDir = 0
 var int retBar = 0
@@ -575,33 +619,24 @@ ptsRR = strat == "" ? 0 : rrS >= 2.0 ? 10 : rrS >= 1.5 ? 7 : 0
 scoreV = ptsAlign + ptsStruct + ptsZone + ptsVol + ptsInd + ptsRR
 planRisk = math.abs(ent - sl)
 planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15
-decisionS = strat == "" ? "AUCUNE ENTRÉE" : not planRiskRewardOk ? "AUCUNE ENTRÉE : risque ou gain/risque insuffisant" : scoreV < 60 ? "AUCUNE ENTRÉE : configuration insuffisante" : etatS != "CONFIRMÉ" ? "À SURVEILLER : confirmation manquante" : scoreV >= 85 ? "PLAN VALIDÉ : attendre le déclencheur" : scoreV >= 75 ? "INTÉRESSANT : attendre les conditions finales" : "À SURVEILLER : confirmation manquante"
 rr  = math.abs(tp1 - ent) / math.max(math.abs(ent - sl), syminfo.mintick)
 tEnt = ent == planClose15 ? "au marché" : "ordre limite"
-// Fibonacci du dernier mouvement 15 min (24 bougies clôturées) : même calcul que le robot Telegram
-[fH, fL] = f_fibo_mtf("15")
-fR = fH - fL
-f50  = dirPlan == -1 ? fL + 0.5 * fR : fH - 0.5 * fR
-f618 = dirPlan == -1 ? fL + 0.618 * fR : fH - 0.618 * fR
-f786 = dirPlan == -1 ? fL + 0.786 * fR : fH - 0.786 * fR
-// Zone d'entrée : du meilleur prix au prix maximal acceptable (jamais à moins de 25 % du risque avant le stop)
-zMin = dirPlan == -1 ? math.min(ent, f50) : math.max(math.min(ent, f786), sl + 0.25 * (ent - sl))
-zMax = dirPlan == -1 ? math.min(math.max(ent, f786), sl - 0.25 * (sl - ent)) : math.max(ent, f50)
-zBas = math.min(zMin, zMax)
-zHaut = math.max(zMin, zMax)
-bridgePlanGeometryOk = dirPlan == 1 ? (
+bridgePlanGeometryOk = dirFig == 1 ? (
      sl < zBas and ent >= zBas and ent <= zHaut and tp1 > zHaut and tp2 > tp1
-) : dirPlan == -1 ? (
+) : dirFig == -1 ? (
      tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut and tp2 < tp1
 ) : false
-planClosedMtfOkUi = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
+planClosedMtfOkUi = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig) : stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
 m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000
-planTargetReachedUi = (dirPlan == 1 ? planPriceM1 >= tp1 : dirPlan == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
-planEntryPassedUi = dirPlan == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirPlan == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
+planTargetReachedUi = (dirFig == 1 ? planPriceM1 >= tp1 : dirFig == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
+planEntryPassedUi = dirFig == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirFig == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
 planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
 planPreviewUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and planRiskRewardOk and scoreV >= 60 and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and not planTargetReachedUi
-planPendingUi = planPreviewUi and not planConfirmedUi
-planDrawUi = planConfirmedUi or planPreviewUi or planTargetReachedUi
+planAffUi = planFigeOn and not m1StopPlanInvalidated and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
+planPendingUi = planAffUi and not planConfirmedUi and not planTargetReachedUi
+planDrawUi = planAffUi or planTargetReachedUi
+// Décision unique du tableau de bord et du bridge : mêmes gardes que le statut (plan figé, TP1, zone dépassée, invalidation, accord live).
+decisionS = m1StopPlanInvalidated ? "PLAN INVALIDÉ : aucune entrée sur ce plan" : planTargetReachedUi ? "TP1 ATTEINT : ne pas entrer sur ce plan" : planEntryPassedUi ? "ZONE D'ENTRÉE DÉPASSÉE : attendre un retour dans la zone" : strat == "" ? "AUCUNE ENTRÉE" : dirFig == 0 ? "AUCUNE ENTRÉE : aucun plan figé pour l'instant" : planConfirmedUi ? "PLAN VALIDÉ : attendre le déclencheur" : planPreviewUi ? "PLAN ANTICIPÉ : non validé MTF" : dirPlan != dirFig or strat != stratFig ? "À SURVEILLER : le biais actuel ne confirme pas le plan figé" : not planRiskRewardOk ? "AUCUNE ENTRÉE : risque ou gain/risque insuffisant" : scoreV < 60 ? "AUCUNE ENTRÉE : configuration insuffisante" : etatS != "CONFIRMÉ" ? "À SURVEILLER : confirmation manquante" : scoreV >= 75 ? "INTÉRESSANT : attendre les conditions finales" : "À SURVEILLER : confirmation manquante"
 
 
 // ═════════ SIGNAUX ═════════
@@ -686,25 +721,25 @@ if barstate.islast
         // Le prix d'entrée planifié est affiché séparément du déclencheur réellement validé.
         eTP1 := label.new(x2, tp1, (planPendingUi ? "TP1 PRÉVU " : "TP1 ") + px(tp1), style=label.style_label_right, color=planPendingUi ? color.new(color.orange, 25) : color.new(color.aqua, 20), textcolor=color.black, size=size.small, tooltip="Objectif 1 : " + tTP1 + "\nGain/risque ≈ " + str.tostring(rr, "#.#"))
         eTP2 := label.new(x2, tp2, (planPendingUi ? "TP2 PRÉVU " : "TP2 ") + px(tp2), style=label.style_label_right, color=planPendingUi ? color.new(color.orange, 45) : color.new(color.aqua, 35), textcolor=color.black, size=size.small, tooltip="Objectif 2 : " + tTP2 + "\nObjectif final du plan ALIGN")
-        if (planConfirmedUi or planPreviewUi) and voirFibo and fR > 0
+        if planAffUi and voirFibo and fR > 0
             // Zone verte transparente = on peut rentrer de tel prix à tel prix
             bZone := box.new(x1, zHaut, bar_index + 20, zBas, border_color=planPendingUi ? color.new(color.orange, 40) : color.new(color.lime, 60), bgcolor=planPendingUi ? color.new(color.orange, 90) : color.new(color.lime, 85), extend=extend.right)
             // Zone rouge très légère = entre la limite d'entrée et le stop (ne plus rentrer ici)
-            bRisque := box.new(x1, dirPlan == 1 ? zBas : sl, bar_index + 20, dirPlan == 1 ? sl : zHaut, border_color= color.new(color.red, 100), bgcolor= color.new(color.red, 90), extend=extend.right)
-            lF50  := line.new(x1, f50, x2, f50, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
-            lF618 := line.new(x1, f618, x2, f618, color= color.new(color.orange, 30), style=line.style_dotted, extend=extend.right)
-            lF786 := line.new(x1, f786, x2, f786, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
-            eF50Plan := label.new(x2, f50, "FIBO 50 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % — milieu du mouvement de référence M15. Repère de retracement, pas un signal d'entrée à lui seul.\nPrix : " + px(f50))
-            eF618Plan := label.new(x2, f618, "FIBO 61,8 %", style=label.style_label_left, color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 61,8 % — retracement profond du mouvement de référence M15. Zone de réaction possible ; attendre une clôture de confirmation.\nPrix : " + px(f618))
-            eF786Plan := label.new(x2, f786, "FIBO 78,6 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 78,6 % — retracement très profond, proche de l'invalidation du mouvement. Ce niveau ne valide pas une entrée.\nPrix : " + px(f786))
-            eZone := label.new(bar_index + 6, (zHaut + zBas) / 2, (planPendingUi ? "ZONE PRÉVISIONNELLE — NON VALIDÉE " : "ZONE ") + (dirPlan == -1 ? "▼ " : "▲ ") + px(zBas) + " → " + px(zHaut), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(0, 120, 60), textcolor= color.white, size=size.small, tooltip=(dirPlan == -1 ? "ZONE D'ENTRÉE SHORT ▼" : "ZONE D'ENTRÉE LONG ▲") + "\n" + px(zBas) + " → " + px(zHaut) + "\n📺 Vue conseillée pour entrer : " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " (bougie de validation)\n🔒 Niveaux figés jusqu'à la prochaine clôture 15 min\n\n1. Attendre que le prix " + (dirPlan == -1 ? "remonte" : "redescende") + " dans la zone\n2. Entrer si une bougie " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " clôture " + (dirPlan == -1 ? "SOUS" : "AU-DESSUS de") + " la ligne de décision (milieu de la zone)\n   = " + (dirPlan == -1 ? "les vendeurs reprennent la main" : "les acheteurs reprennent la main") + "\n⏱ Prochaine clôture " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15))) + (etatS == "CONFIRMÉ" ? "\n✅ Clôture validée : alignement " + strat + " confirmé" : "\n⏳ En attente de la clôture de validation") + "\n3. Annulé si une bougie clôture " + (dirPlan == -1 ? "au-dessus" : "en dessous") + " du SL " + px(sl) + "\n\nFibonacci 50 % : " + px(f50) + "\nFibonacci 61,8 % : " + px(f618) + "\nFibonacci 78,6 % : " + px(f786) + "\n\nZone rouge : trop près du stop, ne plus entrer")
+            bRisque := box.new(x1, dirFig == 1 ? zBas : sl, bar_index + 20, dirFig == 1 ? sl : zHaut, border_color= color.new(color.red, 100), bgcolor= color.new(color.red, 90), extend=extend.right)
+            lF50  := line.new(x1, pf50, x2, pf50, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
+            lF618 := line.new(x1, pf618, x2, pf618, color= color.new(color.orange, 30), style=line.style_dotted, extend=extend.right)
+            lF786 := line.new(x1, pf786, x2, pf786, color= color.new(color.gray, 40), style=line.style_dotted, extend=extend.right)
+            eF50Plan := label.new(x2, pf50, "FIBO 50 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 50 % — milieu du mouvement de référence M15. Repère de retracement, pas un signal d'entrée à lui seul.\nPrix : " + px(pf50))
+            eF618Plan := label.new(x2, pf618, "FIBO 61,8 %", style=label.style_label_left, color=color.new(color.orange, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 61,8 % — retracement profond du mouvement de référence M15. Zone de réaction possible ; attendre une clôture de confirmation.\nPrix : " + px(pf618))
+            eF786Plan := label.new(x2, pf786, "FIBO 78,6 %", style=label.style_label_left, color=color.new(color.gray, 75), textcolor=color.white, size=size.tiny, tooltip="FIBONACCI 78,6 % — retracement très profond, proche de l'invalidation du mouvement. Ce niveau ne valide pas une entrée.\nPrix : " + px(pf786))
+            eZone := label.new(bar_index + 6, (zHaut + zBas) / 2, (planPendingUi ? "ZONE PRÉVISIONNELLE — NON VALIDÉE " : "ZONE ") + (dirFig == -1 ? "▼ " : "▲ ") + px(zBas) + " → " + px(zHaut), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(0, 120, 60), textcolor= color.white, size=size.small, tooltip=(dirFig == -1 ? "ZONE D'ENTRÉE SHORT ▼" : "ZONE D'ENTRÉE LONG ▲") + "\n" + px(zBas) + " → " + px(zHaut) + "\n📺 Vue conseillée pour entrer : " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " (bougie de validation)\n🔒 Niveaux figés jusqu'à la prochaine clôture 15 min\n\n1. Attendre que le prix " + (dirFig == -1 ? "remonte" : "redescende") + " dans la zone\n2. Entrer si une bougie " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " clôture " + (dirFig == -1 ? "SOUS" : "AU-DESSUS de") + " la ligne de décision (milieu de la zone)\n   = " + (dirFig == -1 ? "les vendeurs reprennent la main" : "les acheteurs reprennent la main") + "\n⏱ Prochaine clôture " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))) + (etatS == "CONFIRMÉ" ? "\n✅ Clôture validée : alignement " + stratFig + " confirmé" : "\n⏳ En attente de la clôture de validation") + "\n3. Annulé si une bougie clôture " + (dirFig == -1 ? "au-dessus" : "en dessous") + " du SL " + px(sl) + "\n\nFibonacci 50 % : " + px(pf50) + "\nFibonacci 61,8 % : " + px(pf618) + "\nFibonacci 78,6 % : " + px(pf786) + "\n\nZone rouge : trop près du stop, ne plus entrer")
             // Traits blancs de décision : lecture de la clôture sur la zone verte
-            uV = strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min"
-            chV = f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15)))
+            uV = stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min"
+            chV = f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15)))
             zMil = (zHaut + zBas) / 2
             lZH := line.new(x1, zMil, bar_index + 20, zMil, color=planPendingUi ? color.orange : color.white, width=2, style=line.style_dashed, extend=extend.right)
-            eZH := label.new(bar_index + 45, zMil, (dirPlan == -1 ? "⬇️ Clôture " + uV + " SOUS ce trait = SHORT" : "⬆️ Clôture " + uV + " AU-DESSUS de ce trait = LONG") + (planPendingUi ? " • À VALIDER MTF" : " ✅"), style=label.style_label_left, color= color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip=(planPendingUi ? "TRAIT ORANGE — LIGNE DE DÉCISION PRÉVISIONNELLE ≈ " : "TRAIT BLANC = LIGNE DE DÉCISION ≈ ") + px(zMil) + "\n(milieu de la zone verte " + px(zBas) + " → " + px(zHaut) + ")\n\n" + (dirPlan == -1 ? "⬇️ Bougie " + uV + " qui CLÔTURE SOUS le trait :\nles vendeurs gagnent → ça DESCEND → SHORT ✅\n\n⬆️ Bougie qui CLÔTURE AU-DESSUS :\nles acheteurs résistent → j'attends, pas d'entrée\n❌ Annulé si clôture au-dessus du SL " : "⬆️ Bougie " + uV + " qui CLÔTURE AU-DESSUS du trait :\nles acheteurs gagnent → ça MONTE → LONG ✅\n\n⬇️ Bougie qui CLÔTURE SOUS :\nles vendeurs résistent → j'attends, pas d'entrée\n❌ Annulé si clôture sous le SL ") + px(sl) + "\n\n🕯 Une mèche ne compte pas : seule la CLÔTURE compte\n⏱ Prochaine clôture " + uV + " dans " + chV)
-        eSL  := label.new(x2, sl, (planPendingUi ? "STOP PRÉVISIONNEL " : "STOP ") + px(sl), style=label.style_label_right, color= color.new(color.red, 20), textcolor= color.white, size=size.small, tooltip="Stop placé derrière la " + (dirPlan == 1 ? "zone de support" : "zone de résistance") + " 1h / 4h la plus proche (+ marge 0,3 ATR)")
+            eZH := label.new(bar_index + 45, zMil, (dirFig == -1 ? "⬇️ Clôture " + uV + " SOUS ce trait = SHORT" : "⬆️ Clôture " + uV + " AU-DESSUS de ce trait = LONG") + (planPendingUi ? " • À VALIDER MTF" : " ✅"), style=label.style_label_left, color= color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip=(planPendingUi ? "TRAIT ORANGE — LIGNE DE DÉCISION PRÉVISIONNELLE ≈ " : "TRAIT BLANC = LIGNE DE DÉCISION ≈ ") + px(zMil) + "\n(milieu de la zone verte " + px(zBas) + " → " + px(zHaut) + ")\n\n" + (dirFig == -1 ? "⬇️ Bougie " + uV + " qui CLÔTURE SOUS le trait :\nles vendeurs gagnent → ça DESCEND → SHORT ✅\n\n⬆️ Bougie qui CLÔTURE AU-DESSUS :\nles acheteurs résistent → j'attends, pas d'entrée\n❌ Annulé si clôture au-dessus du SL " : "⬆️ Bougie " + uV + " qui CLÔTURE AU-DESSUS du trait :\nles acheteurs gagnent → ça MONTE → LONG ✅\n\n⬇️ Bougie qui CLÔTURE SOUS :\nles vendeurs résistent → j'attends, pas d'entrée\n❌ Annulé si clôture sous le SL ") + px(sl) + "\n\n🕯 Une mèche ne compte pas : seule la CLÔTURE compte\n⏱ Prochaine clôture " + uV + " dans " + chV)
+        eSL  := label.new(x2, sl, (planPendingUi ? "STOP PRÉVISIONNEL " : "STOP ") + px(sl), style=label.style_label_right, color= color.new(color.red, 20), textcolor= color.white, size=size.small, tooltip="Stop placé derrière la " + (dirFig == 1 ? "zone de support" : "zone de résistance") + " 1h / 4h la plus proche (+ marge 0,3 ATR)")
 
 // ═════════ BARRE (en bas, propre, explications au clic) ═════════
 var table t = table.new(pos, 12, 3, border_width=1, frame_color= color.new(color.gray, 70), frame_width=1)
@@ -715,7 +750,7 @@ clignote = animer and tick % 2 == 0
 if barstate.islast
     int nVoy = 0
     for k = 0 to 4
-        nVoy += dirPlan != 0 and array.get(dirsFermees, k) == -dirPlan ? 1 : 0
+        nVoy += dirFig != 0 and array.get(dirsFermees, k) == -dirFig ? 1 : 0
     for i = 0 to 10
         dvLive = array.get(dirs, i)
         dv = array.get(dirsFermees, i)
@@ -723,15 +758,15 @@ if barstate.islast
         // RSI affiché = dernière valeur clôturée, comme la direction utilisée pour la décision.
         rv = array.get(rsisFermees, i)
         bg = sq ?  color.rgb(230, 130, 0) : dv == 1 ?  color.rgb(0, 140, 70) : dv == -1 ?  color.rgb(190, 30, 45) :  color.rgb(90, 90, 90)
-        sym = (dv == 1 ? "▲" : dv == -1 ? "▼" : "—") + (rv >= 70 ? "!" : rv <= 30 ? "!" : "") + (dirPlan != 0 and dv == -dirPlan and i <= 4 ? "↩" : "") + (dvLive != dv ? "~" : "")
+        sym = (dv == 1 ? "▲" : dv == -1 ? "▼" : "—") + (rv >= 70 ? "!" : rv <= 30 ? "!" : "") + (dirFig != 0 and dv == -dirFig and i <= 4 ? "↩" : "") + (dvLive != dv ? "~" : "")
         roleUT = array.get(array.from("pré-alerte • déclencheur SCALP", "confirmation microstructure SCALP", "structure SCALP • déclenchement DAY", "préparation", "direction SCALP • retracement DAY", "intermédiaire", "intermédiaire", "contexte SCALP • direction DAY • confirmation SWING", "intermédiaire", "contexte DAY • retracement SWING", "direction SWING"), i)
         minUT = array.get(array.from(1, 3, 5, 10, 15, 30, 45, 60, 120, 240, 0), i)
         sensUT = dv == 1 ? "HAUSSE ▲" : dv == -1 ? "BAISSE ▼" : "NEUTRE —"
         sensLive = dvLive == 1 ? "HAUSSE ▲" : dvLive == -1 ? "BAISSE ▼" : "NEUTRE —"
         tendUT = dv == 1 ? "prix au-dessus de l'EMA 20, EMA 20 au-dessus de l'EMA 50" : dv == -1 ? "prix sous l'EMA 20, EMA 20 sous l'EMA 50" : "prix entre les moyennes : pas de sens net"
         rsiUT = rv >= 70 ? "SURACHAT (risque de baisse)" : rv <= 30 ? "SURVENTE (risque de rebond)" : rv >= 55 ? "acheteurs plus forts" : rv <= 45 ? "vendeurs plus forts" : "équilibré"
-        planUT = dirPlan == 0 ? "pas de plan en cours" : dv == dirPlan ? "✅ va dans le sens du plan " + (dirPlan == 1 ? "LONG" : "SHORT") : dv == -dirPlan ? "⛔ contre le plan " + (dirPlan == 1 ? "LONG" : "SHORT") + " : attendre qu'elle se retourne" : "⏳ neutre : pas encore de confirmation"
-        tip = array.get(nomsL, i) + " — clôture : " + sensUT + "\nBougie en formation : " + sensLive + (dvLive != dv ? " • divergence temporaire (~)" : " • cohérente avec la clôture") + "\n━━━━━━━━━━━━\nTendance : " + tendUT + "\nRSI clôturé : " + str.tostring(rv, "#") + " — " + rsiUT + "\nCompression en formation : " + (sq ? "OUI ⚡ (information provisoire)" : "non") + "\nRôle : " + roleUT + (minUT > 0 ? "\nClôture dans : " + f_mmss(f_reste(minUT)) : "") + "\n━━━━━━━━━━━━\n" + planUT + (dirPlan != 0 and dv == -dirPlan and i <= 4 ? "\n↩ VOYANT RETOURNEMENT allumé : " + str.tostring(nVoy) + "/5 petites unités (1 à 15 min) ont tourné contre le plan\n3/5 = alerte de divergence micro, pas une confirmation • retournement confirmé par au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 dans le nouveau sens" : "")
+        planUT = dirFig == 0 ? "pas de plan en cours" : dv == dirFig ? "✅ va dans le sens du plan " + (dirFig == 1 ? "LONG" : "SHORT") : dv == -dirFig ? "⛔ contre le plan " + (dirFig == 1 ? "LONG" : "SHORT") + " : attendre qu'elle se retourne" : "⏳ neutre : pas encore de confirmation"
+        tip = array.get(nomsL, i) + " — clôture : " + sensUT + "\nBougie en formation : " + sensLive + (dvLive != dv ? " • divergence temporaire (~)" : " • cohérente avec la clôture") + "\n━━━━━━━━━━━━\nTendance : " + tendUT + "\nRSI clôturé : " + str.tostring(rv, "#") + " — " + rsiUT + "\nCompression en formation : " + (sq ? "OUI ⚡ (information provisoire)" : "non") + "\nRôle : " + roleUT + (minUT > 0 ? "\nClôture dans : " + f_mmss(f_reste(minUT)) : "") + "\n━━━━━━━━━━━━\n" + planUT + (dirFig != 0 and dv == -dirFig and i <= 4 ? "\n↩ VOYANT RETOURNEMENT allumé : " + str.tostring(nVoy) + "/5 petites unités (1 à 15 min) ont tourné contre le plan\n3/5 = alerte de divergence micro, pas une confirmation • retournement confirmé par au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 dans le nouveau sens" : "")
         table.cell(t, i, 0, array.get(noms, i), width=largCol, bgcolor=rv >= 70 ?  color.rgb(120, 20, 30) : rv <= 30 ?  color.rgb(0, 90, 50) :  color.rgb(30, 34, 45), text_color=rv >= 70 or rv <= 30 ?  color.white :  color.gray, text_size=size.small, tooltip=tip)
         table.cell(t, i, 1, sym, width=largCol, bgcolor=bg, text_color= color.white, text_size=size.normal, tooltip=tip)
     // Weekly : contexte clôturé affiché séparément, hors score 11 UT ; filtre de contexte SWING conservé.
@@ -746,16 +781,18 @@ if barstate.islast
 // État de confirmation calculé pour l'affichage ; les champs d'export restent dans le bloc bridge canonique.
 
     titre = zoneBas ? "RETOURNEMENT ▼" : zoneHaut ? "REBOND ▲" : fortHaut ? "★ ACHAT FORT" : fortBas ? "★ VENTE FORTE" : retHaut ? "RETOURNEMENT ▲" : retBas ? "RETOURNEMENT ▼" : rsiOB >= 3 ? "RSI SURACHAT " + str.tostring(rsiOB) + "/11" : rsiOS >= 3 ? "RSI SURVENTE " + str.tostring(rsiOS) + "/11" : surcharge ? "⚡ SURCHARGE" : sens == 1 ? "HAUSSE" : sens == -1 ? "BAISSE" : "ATTENDRE"
-    statutPlan = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ — 2 CLÔTURES M1 AU-DELÀ DU STOP" : planTargetReachedUi ? "🏁 TP1 ATTEINT — NE PAS ENTRER" : planEntryPassedUi ? "⚠️ ZONE D’ENTRÉE DÉPASSÉE — ATTENDRE UN RETOUR" : planConfirmedUi ? (dirPlan == 1 ? "▲ PLAN LONG VALIDÉ — ATTENTE ENTRÉE" : "▼ PLAN SHORT VALIDÉ — ATTENTE ENTRÉE") : planPreviewUi ? "🟠 PLAN ANTICIPÉ — NON VALIDÉ MTF" : strat != "" and dirPlan != 0 ? (dirPlan == 1 ? "⏳ BIAIS LONG — EN ATTENTE" : "⏳ BIAIS SHORT — EN ATTENTE") : "ATTENDRE • AUCUNE STRATÉGIE"
-    contexteOppose = dirPlan != 0 and (nz(dWFermee) == -dirPlan or nz(dDFermee) == -dirPlan or nz(d240Fermee) == -dirPlan or nz(d120Fermee) == -dirPlan or nz(d60Fermee) == -dirPlan)
-    contexteOpposeUts = (nz(dWFermee) == -dirPlan ? "W1 " : "") + (nz(dDFermee) == -dirPlan ? "D1 " : "") + (nz(d240Fermee) == -dirPlan ? "H4 " : "") + (nz(d120Fermee) == -dirPlan ? "H2 " : "") + (nz(d60Fermee) == -dirPlan ? "H1 " : "")
-    contexteOpposeSens = dirPlan == 1 ? "SHORT" : "LONG"
+    statutPlan = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ — 2 CLÔTURES M1 AU-DELÀ DU STOP" : planTargetReachedUi ? "🏁 TP1 ATTEINT — NE PAS ENTRER" : planEntryPassedUi ? "⚠️ ZONE D’ENTRÉE DÉPASSÉE — ATTENDRE UN RETOUR" : planConfirmedUi ? (dirFig == 1 ? "▲ PLAN LONG VALIDÉ — ATTENTE ENTRÉE" : "▼ PLAN SHORT VALIDÉ — ATTENTE ENTRÉE") : planPreviewUi ? "🟠 PLAN ANTICIPÉ — NON VALIDÉ MTF" : planAffUi ? (dirFig == 1 ? "🔒 PLAN LONG FIGÉ — VALIDATION EN COURS" : "🔒 PLAN SHORT FIGÉ — VALIDATION EN COURS") : strat != "" and dirPlan != 0 ? (dirPlan == 1 ? "⏳ BIAIS LONG — EN ATTENTE" : "⏳ BIAIS SHORT — EN ATTENTE") : "ATTENDRE • AUCUNE STRATÉGIE"
+
+    contexteOppose = dirFig != 0 and (nz(dWFermee) == -dirFig or nz(dDFermee) == -dirFig or nz(d240Fermee) == -dirFig or nz(d120Fermee) == -dirFig or nz(d60Fermee) == -dirFig)
+    contexteOpposeUts = (nz(dWFermee) == -dirFig ? "W1 " : "") + (nz(dDFermee) == -dirFig ? "D1 " : "") + (nz(d240Fermee) == -dirFig ? "H4 " : "") + (nz(d120Fermee) == -dirFig ? "H2 " : "") + (nz(d60Fermee) == -dirFig ? "H1 " : "")
+    contexteOpposeSens = dirFig == 1 ? "SHORT" : "LONG"
     contexteOpposeCourt = contexteOppose ? " • ⚠ " + contexteOpposeUts + contexteOpposeSens + " contre-plan" : ""
-    contexteOpposeTxt = contexteOppose ? "\n⚠ CONTEXTE SUPÉRIEUR OPPOSÉ : " + contexteOpposeUts + contexteOpposeSens + " contre le plan " + (dirPlan == 1 ? "LONG" : "SHORT") + ". Le biais macro est distinct du plan d'exécution." : ""
-    ligne = (retDir != 0 and not retConf ? "↩ RETOURNEMENT  " : nVoy >= 3 ? "↩ " + str.tostring(nVoy) + "/5  " : "") + statutPlan + (planConfirmedUi ? " • " + (strat == "SCALPING" ? "SCALP" : strat) + " • TP " + px(tp1) + " • SL " + px(sl) : planPreviewUi ? " • " + strat + " • ENTRY " + px(ent) + " • TP1 " + px(tp1) + " • SL " + px(sl) + " • À VALIDER" : strat != "" and dirPlan != 0 ? " • " + strat + " • confirmation requise" : "   " + titre) + contexteOpposeCourt
-    plan = (retTxt != "" ? retTxt + "\n\n" : "") + (dirPlan != 0 ? "STRATÉGIE : " + (strat == "" ? "aucune — aucun plan exécutable" : strat + " — " + etatS) + "\nScore : " + str.tostring(scoreV) + " / 100\n• Alignement : " + str.tostring(ptsAlign) + " / 25\n• Structure : " + str.tostring(ptsStruct) + " / 20\n• Zone d'entrée : " + str.tostring(ptsZone) + " / 20\n• Volume : " + str.tostring(ptsVol) + " / 15" + (volOk ? "" : " (indisponible)") + "\n• Indicateurs : " + str.tostring(ptsInd) + " / 10\n• Risque / rendement : " + str.tostring(ptsRR) + " / 10\n⏱ Clôture de validation " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15))) + "\nDécision : " + decisionS + "\nMotif : " + motifS + (planConfirmedUi ? "\nPlan confirmé : " + calePlan + "\n\n" : planPreviewUi ? "\n\nPLAN ANTICIPÉ — NON VALIDÉ MTF\nEntrée planifiée : " + px(ent) + " (" + tEnt + ")\nTP1 : " + px(tp1) + "\nTP2 : " + px(tp2) + "\nStop : " + px(sl) + "\nZone : " + px(zBas) + " → " + px(zHaut) + "\n\n⚠️ Niveaux de préparation uniquement. Attendre la confirmation MTF et le déclencheur " + (strat == "SWING" ? "H1" : strat == "DAY" ? "M5" : strat == "SCALPING" ? "M1" : "M15") + ". Aucun ordre n’est envoyé.\n\n" : "\n\nAUCUNE ENTRÉE : attendre la confirmation MTF et la clôture de validation. Aucun niveau Entry/TP/SL à suivre.\n\n") : "") + "SCORE DIRECTIONNEL INDICATIF (NON PROBABILISTE) : " + (sens == 1 ? "HAUSSE " : sens == -1 ? "BAISSE " : "INDÉCIS ") + str.tostring(pctH) + "/100 hausse • " + str.tostring(100 - pctH) + "/100 baisse\n" + str.tostring(bull) + " UT en hausse • " + str.tostring(bear) + " en baisse • " + str.tostring(comp) + " comprimées\nRSI : " + str.tostring(rsiOB) + " UT en surachat (>70) • " + str.tostring(rsiOS) + " en survente (<30)" + (rsiOB >= 3 ? "\nSURCHARGE RSI HAUTE : éviter d'acheter, retournement baissier possible" : rsiOS >= 3 ? "\nSURCHARGE RSI BASSE : éviter de vendre, rebond possible" : "") + (retHaut ? "\nM1 et au moins 2/3 micro UT M1/M3/M5 clôturées haussières face au biais supérieur : retournement HAUSSIER en préparation" : retBas ? "\nM1 et au moins 2/3 micro UT M1/M3/M5 clôturées baissières face au biais supérieur : retournement BAISSIER en préparation" : "") + (zoneBas ? "\nPrix sur une résistance " + tH1 + " : risque de retournement à la baisse" : zoneHaut ? "\nPrix sur un support " + tB1 + " : rebond possible" : "") + (planConfirmedUi ? "\n\nPLAN CONFIRMÉ " + (dirPlan == 1 ? "ACHAT" : "VENTE") + "\nEntrée " + px(ent) + " (" + tEnt + ")\nTP1 " + px(tp1) + " (" + tTP1 + ")\nTP2 " + px(tp2) + " (" + tTP2 + ")\nStop " + px(sl) + "\nGain/risque ≈ " + str.tostring(rr, "#.#") : "")
+    contexteOpposeTxt = contexteOppose ? "\n⚠ CONTEXTE SUPÉRIEUR OPPOSÉ : " + contexteOpposeUts + contexteOpposeSens + " contre le plan " + (dirFig == 1 ? "LONG" : "SHORT") + ". Le biais macro est distinct du plan d'exécution." : ""
+    ligne = (retDir != 0 and not retConf ? "↩ RETOURNEMENT  " : nVoy >= 3 ? "↩ " + str.tostring(nVoy) + "/5  " : "") + statutPlan + (planConfirmedUi ? " • " + (stratFig == "SCALPING" ? "SCALP" : stratFig) + " • TP " + px(tp1) + " • SL " + px(sl) : planPreviewUi ? " • " + stratFig + " • ENTRY " + px(ent) + " • TP1 " + px(tp1) + " • SL " + px(sl) + " • À VALIDER" : planAffUi ? " • " + stratFig + " • ENTRY " + px(ent) + " • SL " + px(sl) : strat != "" and dirPlan != 0 ? " • " + strat + " • confirmation requise" : "   " + titre) + contexteOpposeCourt
+
+    plan = (retTxt != "" ? retTxt + "\n\n" : "") + (dirFig != 0 ? "STRATÉGIE : " + (stratFig == "" ? "aucune — aucun plan exécutable" : stratFig + " — " + etatS) + "\nScore : " + str.tostring(scoreV) + " / 100\n• Alignement : " + str.tostring(ptsAlign) + " / 25\n• Structure : " + str.tostring(ptsStruct) + " / 20\n• Zone d'entrée : " + str.tostring(ptsZone) + " / 20\n• Volume : " + str.tostring(ptsVol) + " / 15" + (volOk ? "" : " (indisponible)") + "\n• Indicateurs : " + str.tostring(ptsInd) + " / 10\n• Risque / rendement : " + str.tostring(ptsRR) + " / 10\n⏱ Clôture de validation " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))) + "\nDécision : " + decisionS + "\nMotif : " + motifS + (planConfirmedUi ? "\nPlan confirmé : " + calePlan + "\n\n" : planPreviewUi ? "\n\nPLAN ANTICIPÉ — NON VALIDÉ MTF\nEntrée planifiée : " + px(ent) + " (" + tEnt + ")\nTP1 : " + px(tp1) + "\nTP2 : " + px(tp2) + "\nStop : " + px(sl) + "\nZone : " + px(zBas) + " → " + px(zHaut) + "\n\n⚠️ Niveaux de préparation uniquement. Attendre la confirmation MTF et le déclencheur " + (stratFig == "SWING" ? "H1" : stratFig == "DAY" ? "M5" : stratFig == "SCALPING" ? "M1" : "M15") + ". Aucun ordre n’est envoyé.\n\n" : "\n\nAUCUNE ENTRÉE : attendre la confirmation MTF et la clôture de validation. Aucun niveau Entry/TP/SL à suivre.\n\n") : "") + "SCORE DIRECTIONNEL INDICATIF (NON PROBABILISTE) : " + (sens == 1 ? "HAUSSE " : sens == -1 ? "BAISSE " : "INDÉCIS ") + str.tostring(pctH) + "/100 hausse • " + str.tostring(100 - pctH) + "/100 baisse\n" + str.tostring(bull) + " UT en hausse • " + str.tostring(bear) + " en baisse • " + str.tostring(comp) + " comprimées\nRSI : " + str.tostring(rsiOB) + " UT en surachat (>70) • " + str.tostring(rsiOS) + " en survente (<30)" + (rsiOB >= 3 ? "\nSURCHARGE RSI HAUTE : éviter d'acheter, retournement baissier possible" : rsiOS >= 3 ? "\nSURCHARGE RSI BASSE : éviter de vendre, rebond possible" : "") + (retHaut ? "\nM1 et au moins 2/3 micro UT M1/M3/M5 clôturées haussières face au biais supérieur : retournement HAUSSIER en préparation" : retBas ? "\nM1 et au moins 2/3 micro UT M1/M3/M5 clôturées baissières face au biais supérieur : retournement BAISSIER en préparation" : "") + (zoneBas ? "\nPrix sur une résistance " + tH1 + " : risque de retournement à la baisse" : zoneHaut ? "\nPrix sur un support " + tB1 + " : rebond possible" : "") + (planConfirmedUi ? "\n\nPLAN CONFIRMÉ " + (dirFig == 1 ? "ACHAT" : "VENTE") + "\nEntrée " + px(ent) + " (" + tEnt + ")\nTP1 " + px(tp1) + " (" + tTP1 + ")\nTP2 " + px(tp2) + " (" + tTP2 + ")\nStop " + px(sl) + "\nGain/risque ≈ " + str.tostring(rr, "#.#") : "")
     plan := plan + (planTargetReachedUi ? "\n\n⛔ TP1 ATTEINT : le mouvement a déjà atteint le premier objectif. Ne pas ouvrir une nouvelle position sur ce plan." : planEntryPassedUi ? "\n\n⚠️ ZONE D’ENTRÉE DÉPASSÉE : le prix a quitté la zone dans le sens du plan avant un nouveau déclencheur. Attendre un retour confirmé dans la zone." : "")
-    vbg0 = zoneBas or zoneHaut ? color.rgb(170, 130, 0) : planConfirmedUi and dirPlan == 1 ? color.rgb(0, 140, 70) : planConfirmedUi and dirPlan == -1 ? color.rgb(190, 30, 45) : color.rgb(60, 60, 60)
+    vbg0 = zoneBas or zoneHaut ? color.rgb(170, 130, 0) : planConfirmedUi and dirFig == 1 ? color.rgb(0, 140, 70) : planConfirmedUi and dirFig == -1 ? color.rgb(190, 30, 45) : color.rgb(60, 60, 60)
     actif = zoneBas or zoneHaut or fortHaut or fortBas or retHaut or retBas or surcharge
     table.cell(t, 0, 2, ligne, bgcolor=actif and clignote ? color.new(vbg0, 50) : vbg0, text_color= color.white, text_size=size.normal, tooltip=titre + "\n" + plan)
     table.merge_cells(t, 0, 2, 11, 2)
@@ -866,19 +903,23 @@ if barstate.islast
     line.delete(lRet)
     label.delete(eRet)
     line.delete(lConf)
+    lConf := na
     label.delete(eConf)
-    if voirPlan and (planConfirmedUi or planPreviewUi) and not na(sl) and not na(ent)
+    eConf := na
+    if voirPlan and planAffUi
         lRet := line.new(bar_index, sl, bar_index + 30, sl, color=planPendingUi ? color.new(color.orange, 15) : color.new(color.white, 30), style=line.style_dotted, width=1)
-        eRet := label.new(bar_index + 30, sl, (planPendingUi ? "↩ RETOURNEMENT PRÉVISIONNEL — NON VALIDÉ" : "↩ RETOURNEMENT"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="↩ LIGNE DE RETOURNEMENT : " + px(sl) + "\n\nSurveillance supplémentaire : une clôture M1 au-delà déclenche une alerte ; deux clôtures M1 consécutives invalident le plan.\n\nSi une bougie " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirPlan == -1 ? "AU-DESSUS" : "EN DESSOUS") + " de cette ligne :\n⛔ le " + (dirPlan == -1 ? "SHORT" : "LONG") + " est annulé\n↩ retournement possible vers le " + (dirPlan == -1 ? "LONG" : "SHORT") + "\n\nEntrée dans l'autre sens SEULEMENT si au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 confirment le nouveau sens\n(et les unités de la stratégie SWING / DAY / SCALP)\n\n⏱ Prochaine clôture " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15))) + (retTxt != "" ? "\n\n" + retTxt : ""))
+        eRet := label.new(bar_index + 30, sl, (planPendingUi ? "↩ RETOURNEMENT PRÉVISIONNEL — NON VALIDÉ" : "↩ RETOURNEMENT"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="↩ LIGNE DE RETOURNEMENT : " + px(sl) + "\n\nSurveillance supplémentaire : une clôture M1 au-delà déclenche une alerte ; deux clôtures M1 consécutives invalident le plan.\n\nSi une bougie " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirFig == -1 ? "AU-DESSUS" : "EN DESSOUS") + " de cette ligne :\n⛔ le " + (dirFig == -1 ? "SHORT" : "LONG") + " est annulé\n↩ retournement possible vers le " + (dirFig == -1 ? "LONG" : "SHORT") + "\n\nEntrée dans l'autre sens SEULEMENT si au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 confirment le nouveau sens\n(et les unités de la stratégie SWING / DAY / SCALP)\n\n⏱ Prochaine clôture " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))) + (retTxt != "" ? "\n\n" + retTxt : ""))
+    // Repère d'entrée : jamais après TP1 atteint (sinon « ATTENTE DÉCLENCHEUR » contredit « NE PAS ENTRER »)
+    if voirPlan and planAffUi and not planTargetReachedUi
         lConf := line.new(bar_index, ent, bar_index + 30, ent, color=planPendingUi ? color.new(color.orange, 15) : color.new(color.white, 30), style=line.style_dotted, width=1)
-        eConf := label.new(bar_index + 30, ent, (planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="🎯 PRIX D'ENTRÉE PLANIFIÉ : " + px(ent) + "\nCe niveau est le prix d'entrée planifié, pas un ordre. Attendre qu'une bougie clôturée de l'UT déclencheuse (M1 scalping, M5 day, H1 swing) touche la zone verte et clôture du bon côté de sa ligne médiane, sans franchir le stop." + "\n\nPour entrer en " + (dirPlan == -1 ? "SHORT" : "LONG") + " :\n1. le prix revient sur cette ligne\n2. une bougie " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirPlan == -1 ? "EN DESSOUS" : "AU-DESSUS") + "\n3. les unités de la stratégie " + (strat == "" ? "(aucune pour l'instant)" : strat) + " sont alignées\n\nÉtat des unités :\n" + "1h " + (u1h ? "✅" : "⏳") + "  15 min " + (u15 ? "✅" : "⏳") + "  5 min " + (u5 ? "✅" : "⏳") + "  3 min " + (u3 ? "✅" : "⏳") + "  1 min " + (u1 ? "✅" : "⏳") + "  4h " + (u4 ? "✅" : nz(d240) == 0 ? "—" : "⛔") + "  Daily " + (uD ? "✅" : "⏳") + "\n\nÉtat : " + (etatS == "CONFIRMÉ" and scoreV >= 75 ? "✅ entrée possible" : "⏳ pas encore : " + decisionS) + "\n⏱ Prochaine clôture " + (strat == "SWING" ? "1h" : strat == "DAY" ? "5 min" : strat == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((strat == "SWING" ? 60 : strat == "DAY" ? 5 : strat == "SCALPING" ? 1 : 15))))
+        eConf := label.new(bar_index + 30, ent, (planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="🎯 PRIX D'ENTRÉE PLANIFIÉ : " + px(ent) + "\nCe niveau est le prix d'entrée planifié, pas un ordre. Attendre qu'une bougie clôturée de l'UT déclencheuse (M1 scalping, M5 day, H1 swing) touche la zone verte et clôture du bon côté de sa ligne médiane, sans franchir le stop." + "\n\nPour entrer en " + (dirFig == -1 ? "SHORT" : "LONG") + " :\n1. le prix revient sur cette ligne\n2. une bougie " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirFig == -1 ? "EN DESSOUS" : "AU-DESSUS") + "\n3. les unités de la stratégie " + (stratFig == "" ? "(aucune pour l'instant)" : stratFig) + " sont alignées\n\nÉtat des unités :\n" + "1h " + (u1h ? "✅" : "⏳") + "  15 min " + (u15 ? "✅" : "⏳") + "  5 min " + (u5 ? "✅" : "⏳") + "  3 min " + (u3 ? "✅" : "⏳") + "  1 min " + (u1 ? "✅" : "⏳") + "  4h " + (u4 ? "✅" : nz(d240) == 0 ? "—" : "⛔") + "  Daily " + (uD ? "✅" : "⏳") + "\n\nÉtat : " + (planConfirmedUi ? "✅ entrée possible" : "⏳ pas encore : " + decisionS) + "\n⏱ Prochaine clôture " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))))
 
 // ═════════ BRIDGE ALIGN — export structuré du Pine v25 (sans toucher aux signaux/visuels) ═════════
 // Le bridge ne publie LONG/SHORT que si le plan complet est confirmé.
 bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
-bridgeClosedMtfOk = strat == "SWING" ? (nz(dDFermee) == dirPlan and nz(d60Fermee) == dirPlan and nz(d240Fermee) != -dirPlan and nz(dWFermee) != -dirPlan) : strat == "DAY" ? (nz(d60Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d240Fermee) != -dirPlan) : strat == "SCALPING" ? ((nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme)) and nz(d15Fermee) == dirPlan and nz(d5Fermee) == dirPlan and nz(d3Fermee) == dirPlan and nz(d1Fermee) == dirPlan) : false
+bridgeClosedMtfOk = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig) : stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
 bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= 75 and bridgeClosedMtfOk and not planTargetReachedUi and not planEntryPassedUi
-bridgeSignal = bridgeConfirmed ? (dirPlan == 1 ? "LONG" : "SHORT") : "WAIT"
+bridgeSignal = bridgeConfirmed ? (dirFig == 1 ? "LONG" : "SHORT") : "WAIT"
 bridgeZone = zoneHaut ? "SUPPORT" : zoneBas ? "RESISTANCE" : "PLAN"
 // Routage canonique : un graphique BTC ne peut publier que BTCUSD, un graphique Gold que XAUUSD.
 bridgeMarket = isBtc ? "BTCUSD" : isGold ? "XAUUSD" : "UNSUPPORTED"
@@ -900,7 +941,7 @@ bridgeTf = bridgeTfSeconds == 60 ? "M1" : bridgeTfSeconds == 180 ? "M3" : bridge
 f_bridge_entry_snapshot() =>
     EntryTriggerSnapshot.new(open, high, low, close, time_close, open[1], high[1], low[1], close[1], time_close[1], time_close <= timenow)
 
-bridgeEntryTf = strat == "SWING" ? "60" : strat == "DAY" ? "5" : strat == "SCALPING" ? "1" : ""
+bridgeEntryTf = stratFig == "SWING" ? "60" : stratFig == "DAY" ? "5" : stratFig == "SCALPING" ? "1" : ""
 float bridgeEntryOpen = na
 float bridgeEntryHigh = na
 float bridgeEntryLow = na
@@ -929,30 +970,30 @@ bridgeEntryAgeMs = not na(bridgeEntryTimeSafe) ? timenow - bridgeEntryTimeSafe :
 bridgeEntryFreshUi = bridgeEntryTfMs > 0 and not na(bridgeEntryAgeMs) and bridgeEntryAgeMs >= -5000 and bridgeEntryAgeMs <= bridgeEntryTfMs + 30000
 bridgeEntryOhlcValidUi = not na(bridgeEntryOpen) and not na(bridgeEntryHigh) and not na(bridgeEntryLow) and not na(bridgeEntryClose) and bridgeEntryLow <= math.min(bridgeEntryOpen, bridgeEntryClose) and math.max(bridgeEntryOpen, bridgeEntryClose) <= bridgeEntryHigh
 bridgeEntryRetestedUi = bridgeEntryHigh >= zBas and bridgeEntryLow <= zHaut
-bridgeEntryDecisionUi = dirPlan == 1 ? bridgeEntryClose > (zBas + zHaut) / 2 : dirPlan == -1 ? bridgeEntryClose < (zBas + zHaut) / 2 : false
-bridgeEntryBeforeStopUi = dirPlan == 1 ? bridgeEntryClose > sl : dirPlan == -1 ? bridgeEntryClose < sl : false
+bridgeEntryDecisionUi = dirFig == 1 ? bridgeEntryClose > (zBas + zHaut) / 2 : dirFig == -1 ? bridgeEntryClose < (zBas + zHaut) / 2 : false
+bridgeEntryBeforeStopUi = dirFig == 1 ? bridgeEntryClose > sl : dirFig == -1 ? bridgeEntryClose < sl : false
 entryTriggeredUi = bridgeConfirmed and bridgeEntryFreshUi and bridgeEntryOhlcValidUi and bridgeEntryRetestedUi and bridgeEntryDecisionUi and bridgeEntryBeforeStopUi
-entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirPlan == 1 ? close > (zBas + zHaut) / 2 : dirPlan == -1 ? close < (zBas + zHaut) / 2 : false)
+entryReadyUi = entryTriggeredUi and close >= zBas and close <= zHaut and (dirFig == 1 ? close > (zBas + zHaut) / 2 : dirFig == -1 ? close < (zBas + zHaut) / 2 : false)
 if barstate.islast and entryTriggeredUi
     if not na(lZH)
-        line.set_color(lZH, dirPlan == 1 ? color.lime : color.red)
+        line.set_color(lZH, dirFig == 1 ? color.lime : color.red)
         line.set_width(lZH, 4)
         line.set_style(lZH, line.style_solid)
     if not na(eZH)
-        label.set_text(eZH, (dirPlan == 1 ? "🟢 RETEST + DÉCLENCHEUR LONG VALIDÉ" : "🔴 RETEST + DÉCLENCHEUR SHORT VALIDÉ") + " • " + px(ent))
-        label.set_color(eZH, dirPlan == 1 ? color.new(color.lime, 0) : color.new(color.red, 0))
+        label.set_text(eZH, (dirFig == 1 ? "🟢 RETEST + DÉCLENCHEUR LONG VALIDÉ" : "🔴 RETEST + DÉCLENCHEUR SHORT VALIDÉ") + " • " + px(ent))
+        label.set_color(eZH, dirFig == 1 ? color.new(color.lime, 0) : color.new(color.red, 0))
         label.set_textcolor(eZH, color.white)
 if barstate.islast and entryReadyUi
     if not na(lConf)
-        line.set_color(lConf, dirPlan == 1 ? color.lime : color.red)
+        line.set_color(lConf, dirFig == 1 ? color.lime : color.red)
         line.set_width(lConf, 4)
         line.set_style(lConf, line.style_solid)
     if not na(eConf)
-        label.set_text(eConf, (dirPlan == 1 ? "🟢 ZONE ATTEINTE — LONG PRÊT" : "🔴 ZONE ATTEINTE — SHORT PRÊT") + " • " + px(ent))
-        label.set_color(eConf, dirPlan == 1 ? color.new(color.lime, 0) : color.new(color.red, 0))
+        label.set_text(eConf, (dirFig == 1 ? "🟢 ZONE ATTEINTE — LONG PRÊT" : "🔴 ZONE ATTEINTE — SHORT PRÊT") + " • " + px(ent))
+        label.set_color(eConf, dirFig == 1 ? color.new(color.lime, 0) : color.new(color.red, 0))
         label.set_textcolor(eConf, color.white)
 
-bridgePayload = '{"source":"ALIGN_MTF_PRO_V25","symbol":"' + bridgeMarket + '","tickerid":"' + syminfo.tickerid + '","timeframe":"' + bridgeTf + '","planTimeframe":"M15","entryTimeframe":"' + (strat == "SWING" ? "H1" : strat == "DAY" ? "M5" : strat == "SCALPING" ? "M1" : "UNSUPPORTED") + '","entryZoneLow":' + f_align_v25_json_num(bridgePlanValid ? zBas : na) + ',"entryZoneHigh":' + f_align_v25_json_num(bridgePlanValid ? zHaut : na) + ',"entryDecision":' + f_align_v25_json_num(bridgePlanValid ? (zBas + zHaut) / 2 : na) + ',"entryBarTime":' + f_align_v25_json_int(bridgeEntryTimeSafe) + ',"entryBarOpen":' + f_align_v25_json_num(bridgeEntryOpen) + ',"entryBarHigh":' + f_align_v25_json_num(bridgeEntryHigh) + ',"entryBarLow":' + f_align_v25_json_num(bridgeEntryLow) + ',"entryBarClose":' + f_align_v25_json_num(bridgeEntryClose) + ',"price":' + f_align_v25_json_num(close) + ',"timestamp":' + str.tostring(timenow) + ',"candle_time":' + str.tostring(time) + ',"confirmed":' + str.tostring(bridgeConfirmed) + ',"candle_confirmed":' + str.tostring(barstate.isconfirmed) + ',"bar_confirmed":' + str.tostring(barstate.isconfirmed) + ',"signal":"' + bridgeSignal + '","verdict":"' + decisionS + '","entry":' + f_align_v25_json_num(bridgePlanValid ? ent : na) + ',"sl":' + f_align_v25_json_num(bridgePlanValid ? sl : na) + ',"tp1":' + f_align_v25_json_num(bridgePlanValid ? tp1 : na) + ',"tp2":' + f_align_v25_json_num(bridgePlanValid ? tp2 : na) + ',"rrRatio":' + f_align_v25_json_num(rr) + ',"macro_bull":' + str.tostring(bullFermee) + ',"macro_bear":' + str.tostring(bearFermee) + ',"long_score":' + str.tostring(dirPlan == 1 ? scoreV : 0) + ',"short_score":' + str.tostring(dirPlan == -1 ? scoreV : 0) + ',"scalp_inverse":false,"strategy":"' + strat + '","anticipation":"' + (retHaut ? "HAUSSIER" : retBas ? "BAISSIER" : "AUCUNE") + '","zone_proche":"' + bridgeZone + '","volume":"' + (volOk ? "OK" : "INDISPONIBLE") + '","rsi_etat":"' + (rsiOBFermee >= 3 ? "SURACHAT" : rsiOSFermee >= 3 ? "SURVENTE" : "NORMAL") + '","rsi_1m":' + f_align_v25_json_num(r1Fermee) + ',"rsi_5m":' + f_align_v25_json_num(r5Fermee) + ',"rsi_15m":' + f_align_v25_json_num(r15Fermee) + ',"rsi_60m":' + f_align_v25_json_num(r60Fermee) + ',"lecture_1m":' + f_align_v25_json_dir(nz(d1Fermee)) + ',"lecture_5m":' + f_align_v25_json_dir(nz(d5Fermee)) + ',"lecture_15m":' + f_align_v25_json_dir(nz(d15Fermee)) + ',"lecture_60m":' + f_align_v25_json_dir(nz(d60Fermee)) + ',"mtf":{"M1":{"direction":' + f_align_v25_json_int(nz(d1Fermee)) + ',"rsi":' + f_align_v25_json_num(r1Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM1, 0)) + '},"M3":{"direction":' + f_align_v25_json_int(nz(d3Fermee)) + ',"rsi":' + f_align_v25_json_num(r2Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM3, 0)) + '},"M5":{"direction":' + f_align_v25_json_int(nz(d5Fermee)) + ',"rsi":' + f_align_v25_json_num(r5Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM5, 0)) + '},"M10":{"direction":' + f_align_v25_json_int(nz(d10Fermee)) + ',"rsi":' + f_align_v25_json_num(r10Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM10, 0)) + '},"M15":{"direction":' + f_align_v25_json_int(nz(d15Fermee)) + ',"rsi":' + f_align_v25_json_num(r15Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM15, 0)) + '},"M30":{"direction":' + f_align_v25_json_int(nz(d30Fermee)) + ',"rsi":' + f_align_v25_json_num(r30Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM30, 0)) + '},"M45":{"direction":' + f_align_v25_json_int(nz(d45Fermee)) + ',"rsi":' + f_align_v25_json_num(r45Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM45, 0)) + '},"H1":{"direction":' + f_align_v25_json_int(nz(d60Fermee)) + ',"rsi":' + f_align_v25_json_num(r60Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH1, 0)) + '},"H2":{"direction":' + f_align_v25_json_int(nz(d120Fermee)) + ',"rsi":' + f_align_v25_json_num(r120Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH2, 0)) + '},"H4":{"direction":' + f_align_v25_json_int(nz(d240Fermee)) + ',"rsi":' + f_align_v25_json_num(r240Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH4, 0)) + '},"D1":{"direction":' + f_align_v25_json_int(nz(dDFermee)) + ',"rsi":' + f_align_v25_json_num(rDFermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeD1, 0)) + '},"W1":{"direction":' + f_align_v25_json_int(nz(dWFermee)) + ',"rsi":' + f_align_v25_json_num(rWFermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeW1, 0)) + '}}}'
+bridgePayload = '{"source":"ALIGN_MTF_PRO_V25","symbol":"' + bridgeMarket + '","tickerid":"' + syminfo.tickerid + '","timeframe":"' + bridgeTf + '","planTimeframe":"M15","entryTimeframe":"' + (stratFig == "SWING" ? "H1" : stratFig == "DAY" ? "M5" : stratFig == "SCALPING" ? "M1" : "UNSUPPORTED") + '","entryZoneLow":' + f_align_v25_json_num(bridgePlanValid ? zBas : na) + ',"entryZoneHigh":' + f_align_v25_json_num(bridgePlanValid ? zHaut : na) + ',"entryDecision":' + f_align_v25_json_num(bridgePlanValid ? (zBas + zHaut) / 2 : na) + ',"entryBarTime":' + f_align_v25_json_int(bridgeEntryTimeSafe) + ',"entryBarOpen":' + f_align_v25_json_num(bridgeEntryOpen) + ',"entryBarHigh":' + f_align_v25_json_num(bridgeEntryHigh) + ',"entryBarLow":' + f_align_v25_json_num(bridgeEntryLow) + ',"entryBarClose":' + f_align_v25_json_num(bridgeEntryClose) + ',"price":' + f_align_v25_json_num(close) + ',"timestamp":' + str.tostring(timenow) + ',"candle_time":' + str.tostring(time) + ',"confirmed":' + str.tostring(bridgeConfirmed) + ',"candle_confirmed":' + str.tostring(barstate.isconfirmed) + ',"bar_confirmed":' + str.tostring(barstate.isconfirmed) + ',"signal":"' + bridgeSignal + '","verdict":"' + decisionS + '","entry":' + f_align_v25_json_num(bridgePlanValid ? ent : na) + ',"sl":' + f_align_v25_json_num(bridgePlanValid ? sl : na) + ',"tp1":' + f_align_v25_json_num(bridgePlanValid ? tp1 : na) + ',"tp2":' + f_align_v25_json_num(bridgePlanValid ? tp2 : na) + ',"rrRatio":' + f_align_v25_json_num(rr) + ',"macro_bull":' + str.tostring(bullFermee) + ',"macro_bear":' + str.tostring(bearFermee) + ',"long_score":' + str.tostring(dirFig == 1 ? scoreV : 0) + ',"short_score":' + str.tostring(dirFig == -1 ? scoreV : 0) + ',"scalp_inverse":false,"strategy":"' + stratFig + '","anticipation":"' + (retHaut ? "HAUSSIER" : retBas ? "BAISSIER" : "AUCUNE") + '","zone_proche":"' + bridgeZone + '","volume":"' + (volOk ? "OK" : "INDISPONIBLE") + '","rsi_etat":"' + (rsiOBFermee >= 3 ? "SURACHAT" : rsiOSFermee >= 3 ? "SURVENTE" : "NORMAL") + '","rsi_1m":' + f_align_v25_json_num(r1Fermee) + ',"rsi_5m":' + f_align_v25_json_num(r5Fermee) + ',"rsi_15m":' + f_align_v25_json_num(r15Fermee) + ',"rsi_60m":' + f_align_v25_json_num(r60Fermee) + ',"lecture_1m":' + f_align_v25_json_dir(nz(d1Fermee)) + ',"lecture_5m":' + f_align_v25_json_dir(nz(d5Fermee)) + ',"lecture_15m":' + f_align_v25_json_dir(nz(d15Fermee)) + ',"lecture_60m":' + f_align_v25_json_dir(nz(d60Fermee)) + ',"mtf":{"M1":{"direction":' + f_align_v25_json_int(nz(d1Fermee)) + ',"rsi":' + f_align_v25_json_num(r1Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM1, 0)) + '},"M3":{"direction":' + f_align_v25_json_int(nz(d3Fermee)) + ',"rsi":' + f_align_v25_json_num(r2Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM3, 0)) + '},"M5":{"direction":' + f_align_v25_json_int(nz(d5Fermee)) + ',"rsi":' + f_align_v25_json_num(r5Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM5, 0)) + '},"M10":{"direction":' + f_align_v25_json_int(nz(d10Fermee)) + ',"rsi":' + f_align_v25_json_num(r10Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM10, 0)) + '},"M15":{"direction":' + f_align_v25_json_int(nz(d15Fermee)) + ',"rsi":' + f_align_v25_json_num(r15Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM15, 0)) + '},"M30":{"direction":' + f_align_v25_json_int(nz(d30Fermee)) + ',"rsi":' + f_align_v25_json_num(r30Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM30, 0)) + '},"M45":{"direction":' + f_align_v25_json_int(nz(d45Fermee)) + ',"rsi":' + f_align_v25_json_num(r45Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeM45, 0)) + '},"H1":{"direction":' + f_align_v25_json_int(nz(d60Fermee)) + ',"rsi":' + f_align_v25_json_num(r60Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH1, 0)) + '},"H2":{"direction":' + f_align_v25_json_int(nz(d120Fermee)) + ',"rsi":' + f_align_v25_json_num(r120Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH2, 0)) + '},"H4":{"direction":' + f_align_v25_json_int(nz(d240Fermee)) + ',"rsi":' + f_align_v25_json_num(r240Fermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeH4, 0)) + '},"D1":{"direction":' + f_align_v25_json_int(nz(dDFermee)) + ',"rsi":' + f_align_v25_json_num(rDFermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeD1, 0)) + '},"W1":{"direction":' + f_align_v25_json_int(nz(dWFermee)) + ',"rsi":' + f_align_v25_json_num(rWFermee) + ',"bar_time":' + str.tostring(nz(bridgeTimeW1, 0)) + '}}}'
 
 varip int lastBridgeSent = na
 bridgeDue = bridgeEnabled and isSupportedMarket and bridgeTf != "UNSUPPORTED" and barstate.isrealtime and (na(lastBridgeSent) or timenow - lastBridgeSent >= 20000)

@@ -34,15 +34,15 @@ class AlignBtcPineContract(unittest.TestCase):
     def test_btc_ui_and_bridge_use_the_strategy_specific_closed_mtf_gates(self):
         source = PINE.read_text(encoding="utf-8")
         bridge = next(line for line in source.splitlines() if line.startswith("bridgeClosedMtfOk = "))
-        self.assertIn('strat == "SWING" ?', bridge)
-        self.assertIn('strat == "DAY" ?', bridge)
-        self.assertIn('strat == "SCALPING" ?', bridge)
-        self.assertIn("nz(d3Fermee) == dirPlan", bridge)
+        self.assertIn('stratFig == "SWING" ?', bridge)
+        self.assertIn('stratFig == "DAY" ?', bridge)
+        self.assertIn('stratFig == "SCALPING" ?', bridge)
+        self.assertIn("nz(d3Fermee) == dirFig", bridge)
         self.assertIn("and u15 and u5 and u3 and u1", source)
-        self.assertIn("nz(dDFermee) == dirPlan", bridge)
-        self.assertIn("nz(dWFermee) != -dirPlan", bridge)
-        self.assertIn("nz(d5Fermee) == dirPlan", bridge)
-        self.assertIn("nz(d1Fermee) == dirPlan", bridge)
+        self.assertIn("nz(dDFermee) == dirFig", bridge)
+        self.assertIn("nz(dWFermee) != -dirFig", bridge)
+        self.assertIn("nz(d5Fermee) == dirFig", bridge)
+        self.assertIn("nz(d1Fermee) == dirFig", bridge)
         mtf_source = MTF_PINE.read_text(encoding="utf-8")
         self.assertEqual(bridge, next(line for line in mtf_source.splitlines() if line.startswith("bridgeClosedMtfOk = ")))
         mtf_ui = next(line for line in mtf_source.splitlines() if line.startswith("planClosedMtfOkUi = "))
@@ -97,7 +97,7 @@ class AlignBtcPineContract(unittest.TestCase):
             self.assertIn('tEnt = ent == planClose15 ? "au marché" : "ordre limite"', source)
             self.assertIn("contexteOpposeCourt", source)
             self.assertIn("contexteOpposeTxt", source)
-            self.assertIn("nz(d120Fermee) == -dirPlan", source)
+            self.assertIn("nz(d120Fermee) == -dirFig", source)
             self.assertIn('"H2 "', source)
             for tf, high_name, low_name in (
                 ('"15"', "fH", "fL"),
@@ -152,10 +152,14 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("d15Strat = nz(d15Fermee)", source)
         self.assertIn("d5Strat = nz(d5Fermee)", source)
         self.assertIn("d1Strat = nz(d1Fermee)", source)
-        self.assertIn("ent = entC", source)
-        self.assertIn("tp1 = tp1C", source)
-        self.assertIn("tp2 = tp2C", source)
-        self.assertIn("sl = slC", source)
+        self.assertIn("float ent = planFigeOn ? entM : na", source)
+        self.assertIn("entM := entC", source)
+        self.assertIn("float tp1 = planFigeOn ? tp1M : na", source)
+        self.assertIn("tp1M := tp1C", source)
+        self.assertIn("float tp2 = planFigeOn ? tp2M : na", source)
+        self.assertIn("tp2M := tp2C", source)
+        self.assertIn("float sl = planFigeOn ? slM : na", source)
+        self.assertIn("slM := slC", source)
         self.assertNotIn("var float ent = na", source)
         self.assertNotIn("var int dirStable = 0", source)
         self.assertIn("[planOpen15, planHigh15, planLow15, planClose15, planAtr15, planRsi15, planMom15, planMomPrev15, planVol15, planVolMoy15] = f_plan_snapshot_mtf()", source)
@@ -170,7 +174,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", source)
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)
-        self.assertIn("bridgePlanValid = m1DataReady and dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
+        self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != \"\" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk", source)
 
     def test_plan_and_confirmation_are_independent_of_the_chart_timeframe(self):
         source = PINE.read_text(encoding="utf-8")
@@ -186,7 +190,7 @@ class AlignBtcPineContract(unittest.TestCase):
 
     def test_entry_stop_targets_and_table_keep_explanatory_hover_text(self):
         source = PINE.read_text(encoding="utf-8")
-        self.assertIn('eConf := label.new(bar_index + 30, ent, "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"', source)
+        self.assertIn('eConf := label.new(bar_index + 30, ent, (planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR")', source)
         self.assertIn('tooltip="🎯 PRIX D\'ENTRÉE PLANIFIÉ : "', source)
         self.assertIn('tooltip="Stop placé derrière', source)
         self.assertIn('tooltip="Objectif 1 :', source)
@@ -228,13 +232,14 @@ class AlignBtcPineContract(unittest.TestCase):
         source = MTF_PINE.read_text(encoding="utf-8")
         ui = next(line for line in source.splitlines() if line.startswith("planClosedMtfOkUi = "))
         bridge = next(line for line in source.splitlines() if line.startswith("bridgeClosedMtfOk = "))
-        reversal_exception = "(nz(d60Fermee) != -dirPlan or (dirPlan == 1 and retLongConfirme) or (dirPlan == -1 and retShortConfirme))"
+        reversal_exception = "(nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme))"
         self.assertIn(reversal_exception, ui)
         self.assertIn(reversal_exception, bridge)
 
 
     def test_btc_plan_entry_marker_is_only_shown_after_the_canonical_plan_confirmation_gate(self):
-        self.assertIn("if voirPlan and planConfirmedUi and not na(sl) and not na(ent)", self.source)
+        self.assertIn("if voirPlan and planAffUi and not planTargetReachedUi", self.source)
+        self.assertIn('(planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR")', self.source)
         self.assertNotIn("if voirPlan and dirPlan != 0 and not na(sl) and not na(ent)", self.source)
         self.assertIn("PLAN LONG VALIDÉ — ATTENTE ENTRÉE", self.source)
         self.assertIn("PLAN SHORT VALIDÉ — ATTENTE ENTRÉE", self.source)
@@ -246,7 +251,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertNotIn("var label eE = na", self.source)
         self.assertNotIn("lE := line.new", self.source)
         self.assertNotIn('eE := label.new(x2, ent, "ENTRÉE "', self.source)
-        self.assertIn('eConf := label.new(bar_index + 30, ent, "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR"', self.source)
+        self.assertIn('eConf := label.new(bar_index + 30, ent, (planPendingUi ? "🟠 ENTRÉE ANTICIPÉE — NON VALIDÉE MTF" : "🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR")', self.source)
         self.assertIn("PRIX D'ENTRÉE PLANIFIÉ", self.source)
 
     def test_btc_visual_entry_trigger_matches_gold_fresh_closed_candle_gate(self):
