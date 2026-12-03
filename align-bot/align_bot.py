@@ -8010,6 +8010,9 @@ def canal_resultats(etat, m, textes):
         _envoi_sur(canal, text=msg, reply_markup=boutons_chaine_marche(etat))
 
 
+COACH_POULS_SEC = 300   # intervalle de l'envoi « recherche en cours » entre deux bougies M15
+
+
 def notifier_coach_live(etat, m, r, cle):
     """Surveille sans échéance ; ne pousse qu'une nouvelle position confirmée à l'utilisateur qui l'a demandée."""
     abonnes = etat.get("coach_live", {}).get(m) or {}
@@ -8063,10 +8066,21 @@ def notifier_coach_live(etat, m, r, cle):
         if b is None:
             continue
         if int(info.get("dernier_t", 0)) >= int(b["t"]):
+            # Recherche sans position : le coach continue de parler toutes les 5 min,
+            # même entre deux bougies M15, tant que ALIGN n'a pas trouvé d'entrée.
+            maintenant = time.time()
+            if not trade and maintenant - float(info.get("pouls_t", 0)) >= COACH_POULS_SEC:
+                resultat = _telegram_envoyer_commentaire_coach_prive(
+                    # Sans position : aucun niveau (entrée/SL/TP) dans ce message, la règle privée le bloquerait.
+                    etat, cid, m, f"🔎 Recherche en cours — {ICONE.get(m, '')} {m} : pas encore de position confirmée, je continue de surveiller.",
+                    reply_markup=markup_analyse(etat, m, r, cid)
+                )
+                if isinstance(resultat, dict) and resultat.get("ok") is True:
+                    info["pouls_t"] = maintenant
             flash = flash_commentateur(m, r, cle)
-            if flash and time.time() - float(info.get("flash_t", 0)) >= 300:
+            if flash and maintenant - float(info.get("flash_t", 0)) >= 300:
                 if _telegram_envoyer_commentaire_coach_prive(etat, cid, m, flash) is not None:
-                    info["flash_t"] = time.time()
+                    info["flash_t"] = maintenant
             continue
         resultat = _telegram_envoyer_commentaire_coach_prive(
             etat, cid, m, texte_coach_live(m, b, r, cle, positions_bot(etat)),
@@ -8074,6 +8088,7 @@ def notifier_coach_live(etat, m, r, cle):
         )
         if isinstance(resultat, dict) and resultat.get("ok") is True:
             info["dernier_t"] = int(b["t"])       # clôture consommée uniquement après acceptation Telegram
+            info["pouls_t"] = time.time()         # le prochain « recherche en cours » attend 5 min après ce message
 
 
 def initialiser_debut_coach_live(etat, maintenant=None):
