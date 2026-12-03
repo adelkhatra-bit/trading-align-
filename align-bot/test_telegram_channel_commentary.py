@@ -60,8 +60,9 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
              patch.object(ab, "DERNIER_ETAT", state), \
              patch.object(ab, "LANG_EN", {"101"}), \
              patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 43}}) as request, \
-             patch.object(ab, "texte_coach_live", return_value="🎙 COACH COMMENTATEUR\nℹ️ Info, pas une entrée"), \
-             patch.object(ab, "markup_analyse", return_value=None), \\\n             patch.object(ab.time, "time", return_value=2060):
+             patch.object(ab, "texte_coach_live_m1", return_value="🎙 COACH COMMENTATEUR\nℹ️ Info, pas une entrée"), \
+             patch.object(ab, "markup_analyse", return_value=None), \
+             patch.object(ab.time, "time", return_value=2060):
             ab.notifier_coach_live(state, "BTC", result, {})
 
         self.assertEqual(request.call_count, 1)
