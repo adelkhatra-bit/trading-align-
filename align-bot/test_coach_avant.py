@@ -32,7 +32,7 @@ class CoachEnDirect(unittest.TestCase):
     def test_carte_a_chaque_cloture_puis_pas_de_doublon(self):
         envoyes = []
         etat = {"coach_live": {"BTC": {"9": {"expire": 9e12, "dernier_t": 0}}}}
-        now = time.time()
+        now = ab.time.time()
         m1 = [dict(t=int(now) - 60 * (5 - i), o=100, h=101, l=98, c=99) for i in range(5)]
         r = {"m1": m1, "confirme": -1, "dirs": [0] * 11}
         with mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), \
