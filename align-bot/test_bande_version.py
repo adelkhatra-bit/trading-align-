@@ -19,10 +19,10 @@ class VersionBandeTests(unittest.TestCase):
         self.assertIsNotNone(constante)
         self.assertEqual(entete.group(1), constante.group(1))
 
-    def test_version_au_moins_12234(self):
+    def test_version_au_moins_12235(self):
         texte = SCRIPT.read_text(encoding="utf-8")
         version = re.search(r"@version\s+([0-9.]+)", texte).group(1)
-        self.assertGreaterEqual(tuple(int(x) for x in version.split(".")), (12, 2, 34))
+        self.assertGreaterEqual(tuple(int(x) for x in version.split(".")), (12, 2, 35))
 
 
 if __name__ == "__main__":
