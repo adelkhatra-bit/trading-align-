@@ -7907,7 +7907,8 @@ def accueil_liens(etat, cid, choix):
     boutons = [[{"text": f"{ICONE.get(mk, '')} Rejoindre ALIGN {mk}", "url": liens[mk]}] for mk in marches if liens.get(mk)]
     boutons += [[{"text": f"🧑‍🏫 Coach {mk} : préviens-moi", "callback_data": f"auto:{mk}"}] for mk in marches]
     boutons.append([{"text": "🔴 Le live", "callback_data": "menulive:x"}])
-    boutons.append([{"text": "👋 Je suis là", "callback_data": "present:x"}])   # présence : prénom affiché à l'écran (anti-spam dans live_present)
+    if live_actif(etat):   # présence : seulement pendant un live (sinon le prénom irait à l'écran pour rien)
+        boutons.append([{"text": "👋 Je suis là", "callback_data": "present:x"}])
     _envoi_sur(cid, text="✅ C'EST PARTI\n━━━━━━━━━━━━━━━\n" + "\n".join(f"{ICONE.get(mk, '')} {mk} : suivi activé" for mk in marches)
                + ("\n👇 Rejoins ta chaîne commentateur" if boutons else "") + "\n🔔 Active la cloche de la chaîne : tu ne rates rien"
                + "\n━━━━━━━━━━━━━━━\n🎙 Chaîne = commentateur en direct\n🧑‍🏫 Ici = ton coach perso, positions, live",
@@ -16488,7 +16489,10 @@ def live_callback(etat, chats, cb, choix, mk, qui):
         menu_live(etat, qui)
         return True
     if choix == "present":           # bouton « 👋 Je suis là » de l'accueil : même logique que le deep link ?start=present
-        live_present(etat, qui)
+        if not live_actif(etat):
+            _envoi_sur(qui, text="🔕 Pas de live en cours pour le moment : ton passage sera affiché dès le prochain live 😉")
+        else:
+            live_present(etat, qui)
         try:
             telegram("answerCallbackQuery", callback_query_id=cb["id"])
         except Exception:
