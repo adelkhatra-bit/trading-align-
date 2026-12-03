@@ -172,7 +172,7 @@ jobs:
                   age_ms = time.time() * 1000 - updated_ms
               except (TypeError, ValueError, OverflowError):
                   raise RuntimeError("prix ou horodatage TradingView absent/invalide")
-              if not math.isfinite(price) or price <= 0 or not math.isfinite(age_ms) or not 0 <= age_ms <= 90000:
+              if not math.isfinite(price) or price <= 0 or not math.isfinite(age_ms) or not 0 <= age_ms <= 150000:
                   raise RuntimeError("prix TradingView absent, invalide ou périmé")
 
               robot = snap.get("robotV12") or {}

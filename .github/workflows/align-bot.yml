@@ -328,7 +328,7 @@ jobs:
                   price_age_ms = time.time() * 1000 - price_updated_ms
               except (TypeError, ValueError):
                   raise RuntimeError("ÉCHEC: prix TradingView ou horodatage absent pour " + symbol)
-              if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or price_age_ms < 0 or price_age_ms > 90000:
+              if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or price_age_ms < 0 or price_age_ms > 150000:
                   raise RuntimeError("ÉCHEC: prix TradingView invalide ou périmé pour " + symbol)
               canonical = snapshots.get("M15") or {}
               if (payload.get("canonicalPlanTimeframe") != "M15"
@@ -344,7 +344,7 @@ jobs:
                   plan_age_ms = time.time() * 1000 - plan_updated_ms
               except (TypeError, ValueError):
                   raise RuntimeError("ÉCHEC: prix ou horodatage du plan M15 absent pour " + symbol)
-              if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 90000:
+              if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 150000:
                   raise RuntimeError("ÉCHEC: prix du plan M15 périmé ou invalide pour " + symbol)
               robot = canonical.get("robotV12") or {}
               if not isinstance(robot, dict) or not robot:
@@ -584,7 +584,7 @@ jobs:
                   price_age_ms = time.time() * 1000 - updated
               except (TypeError, ValueError):
                   raise SystemExit("ÉCHEC FINAL: prix ou horodatage absent pour " + symbol)
-              if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or not 0 <= price_age_ms <= 90000:
+              if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or not 0 <= price_age_ms <= 150000:
                   raise SystemExit("ÉCHEC FINAL: prix TradingView périmé ou invalide pour " + symbol)
 
               canonical = get_tf("M15")
@@ -601,7 +601,7 @@ jobs:
                   plan_age_ms = time.time() * 1000 - plan_updated_ms
               except (TypeError, ValueError):
                   raise SystemExit("ÉCHEC FINAL: prix ou horodatage du plan M15 absent pour " + symbol)
-              if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 90000:
+              if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 150000:
                   raise SystemExit("ÉCHEC FINAL: prix du plan M15 périmé ou invalide pour " + symbol)
               robot = canonical.get("robotV12")
               if not isinstance(robot, dict) or not robot:

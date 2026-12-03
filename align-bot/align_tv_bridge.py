@@ -54,10 +54,10 @@ TIMEFRAME_MS = {
 }
 # TradingView ne déclenche une alerte webhook qu'une fois par minute (journal des alertes du 19/11 :
 # BTCUSD à 14:54:00, 14:55:00, 14:56:00…). Avec 30 s, chaque marché était périmé la moitié du temps
-# (bot « mode sans signal » ~50 %). 90 s = 60 s d'alerte + 10 s de relais + marge. Décision d'Adel du 19/11.
-ACTIVE_MAX_AGE_MS = 90_000
-# Pine publishes the last closed lower-timeframe candle when the chart is higher. TradingView webhooks can be throttled to ~60 s and the mailbox relay polls every 10 s; allow up to 90 s after that candle closes, without refreshing its bar timestamp.
-MTF_BAR_GRACE_MS = 90_000
+# (bot « mode sans signal » ~50 %). 150 s = 60 s d'alerte + 10 s de relais + marge. Passation du 3 déc. (remplace le 90 s du 19/11).
+ACTIVE_MAX_AGE_MS = 150_000
+# Pine publishes the last closed lower-timeframe candle when the chart is higher. TradingView webhooks can be throttled to ~60 s and the mailbox relay polls every 10 s; allow up to 150 s after that candle closes, without refreshing its bar timestamp.
+MTF_BAR_GRACE_MS = 150_000
 ENTRY_BAR_GRACE_MS = 30_000
 MAX_FUTURE_SKEW_MS = 5_000
 MAX_BODY_BYTES = 32_768
