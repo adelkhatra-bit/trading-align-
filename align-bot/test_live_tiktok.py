@@ -925,7 +925,7 @@ class BandePulsion(unittest.TestCase):
         self.assertIn("ALIGN", texte)
         urls = [b["url"] for l in json.loads(kb)["inline_keyboard"] for b in l]
         self.assertIn(ab.BOT_LIEN, urls)
-        self.assertIn(ab.LIVE_LIEN, urls)
+        self.assertIn(ab.BOT_LIEN + "?start=live", urls)   # le Live des chaînes ouvre le choix BTC / Gold
         self.assertIn(ab.LIENS_CHAINES["GOLD"], urls)
         self.assertNotIn(ab.LIENS_CHAINES["BTC"], urls)
 
