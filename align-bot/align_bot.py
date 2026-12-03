@@ -7891,7 +7891,7 @@ def menu_chaine(etat, m):
           [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}]]
     if autres:
         kb.append([{"text": f"{ICONE.get(mk, '')} ALIGN {mk}", "url": LIENS_CHAINES[mk]} for mk in autres])
-    kb.append([{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "📺 Le live ALIGN", "url": LIVE_LIEN}])
+    kb.append([{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "📺 Le live ALIGN", "url": BOT_LIEN + "?start=live"}])   # Le live : choix BTC / Gold du bot en premier
     return texte, json.dumps({"inline_keyboard": kb})
 
 
@@ -9168,7 +9168,7 @@ def boutons_menu_rapide(etat):
         + ([[{"text": "✅ Je suis rentré", "url": BOT_LIEN + "?start=rentre"}, {"text": "🙅 Pas rentré", "url": BOT_LIEN + "?start=pasrentre"}],
             [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
         + [[{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]   # v8.9 : parrainage Topstep
-        + [[{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": LIVE_LIEN}]]})   # VIP / Live toujours en bas
+        + [[{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # VIP / Live toujours en bas : le Live ouvre le choix BTC / Gold du bot
 
 
 def publier_resultat(etat, m, tr, sortie, motif, gain):

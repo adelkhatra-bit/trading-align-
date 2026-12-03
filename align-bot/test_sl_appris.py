@@ -79,5 +79,5 @@ class ClotureUnique(unittest.TestCase):
         kb = json.loads(ab.boutons_menu_rapide({}))["inline_keyboard"]
         urls = [b["url"] for l in kb for b in l]
         self.assertIn(ab.BOT_LIEN + "?start=gagnantes", urls)
-        self.assertIn(ab.LIVE_LIEN, urls)
+        self.assertIn(ab.BOT_LIEN + "?start=live", urls)   # le Live du menu ouvre le choix BTC / Gold
         self.assertIn("/gagnantes", ab.COMMANDES)
