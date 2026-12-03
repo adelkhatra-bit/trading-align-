@@ -299,6 +299,19 @@
   let voixEnAttente = null;  // commentaire FR gardé si les voix du navigateur arrivent après le premier message
   let voixRetryTimers = [];
   function rafraichirVoix() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
+  // Keep-alive : évite que Chrome coupe la phrase en cours après ~15 s. S'arrête seul quand plus rien n'est lu.
+  let keepAliveVoixTimer = null;
+  function demarrerKeepAliveVoix() {
+    if (keepAliveVoixTimer) return;
+    keepAliveVoixTimer = setInterval(() => {
+      try {
+        const s = window.speechSynthesis;
+        if (!s) return;
+        if (s.speaking && !s.paused) { s.pause(); s.resume(); }
+        else if (!s.speaking) { clearInterval(keepAliveVoixTimer); keepAliveVoixTimer = null; }
+      } catch (e) {}
+    }, 10000);
+  }
   function mettreEtatVoix() {
     if (!voixBtn || !voixActive) return;
     if (!voixWorkerConfirmee) {
@@ -600,6 +613,7 @@
         terminerLecture(false);
       };
       window.speechSynthesis.speak(utterance);
+      demarrerKeepAliveVoix();   // Chrome coupe une lecture longue vers 15 s : pause/reprise périodique
       if (anglais) { voixTexteEN = phrase; voixDerniereFR = 0; }
       else { voixTexte = phrase; voixDerniereFR = maintenant; }
       voixDerniere = maintenant;
