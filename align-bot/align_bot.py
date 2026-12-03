@@ -602,7 +602,8 @@ def paxg_or(interval):
     """Bougies de l'or : PAXG (Kraken, fiable, sans limite) recalées sur le prix spot XAUUSD (Swissquote).
     Mêmes mouvements, mêmes mèches, au prix du graphique XAUUSD."""
     c = _CACHE.get(("paxg", interval))
-    if not c or time.time() - c[0] > 50:
+    ttl = 10 if interval == 1 else 50       # M1 : rafraîchir avant la prochaine clôture, sans ralentir les UT supérieures
+    if not c or time.time() - c[0] > ttl:
         rows = kraken("PAXGUSD", interval)
         _CACHE[("paxg", interval)] = c = (time.time(), rows)
         if interval == 1 and rows:
@@ -8076,6 +8077,8 @@ def notifier_coach_live(etat, m, r, cle):
         return
     bars = bougies_m1_cloturees(r)
     b = bars[-1] if bars else None
+    if b is not None and time.time() - (int(b["t"]) + 60) > 90:
+        b = None                              # ne jamais commenter une clôture M1 périmée
     silencieux = {str(x) for x in (etat.get("quiet") or [])}
     for cid, info in list(abonnes.items()):
         if not bot_on(etat, cid) or str(cid) in silencieux:
@@ -9757,7 +9760,7 @@ def traiter(etat, chats, updates):
                     contenu = intro
                     clavier = None
                     if r_now:
-                        m1_cloturees = bougies_m1_cloturees(r_now)
+                        m1_cloturees = [b for b in bougies_m1_cloturees(r_now) if time.time() - (int(b["t"]) + 60) <= 90]
                         try:
                             if m1_cloturees:
                                 contenu = texte_coach_live_m1(mk, m1_cloturees[-1], r_now, etat.get(mk, {})) + "\n\n" + intro
