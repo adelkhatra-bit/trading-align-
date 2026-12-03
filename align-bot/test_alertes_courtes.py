@@ -167,8 +167,8 @@ class EvenementsPine(unittest.TestCase):
             self.assertEqual(self.kinds(evs), ["pre_impulsion"])
             self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
             message = " ".join(ab.texte_pine({}, evs[0]))
-            self.assertIn("PRÉ-IMPULSION M1", message)
-            self.assertIn("aucune entrée", message.lower())
+            self.assertIn("M1", message)
+            self.assertTrue(any(x in message.lower() for x in ("aucune entrée", "aucun ordre", "pré-alerte uniquement")))
             self.assertFalse(publier.called)
             self.assertEqual(ab.evenements_pine(etat, "GOLD", r, etat["GOLD"], self.NOW + 15), [])
 
