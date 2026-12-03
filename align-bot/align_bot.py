@@ -1596,6 +1596,22 @@ def alignement(r):
     maj = d4h if d4h != 0 and d1h == d4h else 0
     return maj, (2 if maj else 0)
 
+def resume_biais_mtf_local(r):
+    """Répartition des 11 UT locales ; distincte du filtre de fond H1/H4 et jamais un signal."""
+    dirs = (r or {}).get("dirs")
+    if not isinstance(dirs, (list, tuple)):
+        return "📊 Répartition locale ALIGN : indisponible • aucune direction déduite"
+    values = list(dirs[:11])
+    valid = [v for v in values if v in (-1, 0, 1)]
+    if len(values) != 11 or len(valid) != 11:
+        return f"📊 Répartition locale ALIGN : données incomplètes • {len(valid)}/11 UT valides"
+    bullish = sum(1 for v in values if v == 1)
+    bearish = sum(1 for v in values if v == -1)
+    neutral = sum(1 for v in values if v == 0)
+    majority = "LONG dominant" if bullish > bearish else "SHORT dominant" if bearish > bullish else "MIXTE"
+    return (f"📊 Répartition locale ALIGN : {majority} • {bullish}/11 haussières • "
+            f"{bearish} baissières • {neutral} neutres (pas un signal)")
+
 
 def directions_pour_strategie(r):
     """Source MTF de décision : clôtures pour GOLD, série historique pour BTC."""
@@ -3371,6 +3387,16 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "Direction Pine à surveiller :": "Pine direction to watch:",
     "Position mémorisée :": "Stored position:",
     "📊 LECTURES LOCALES ALIGN (CONTEXTE NON DÉCISIONNEL)": "📊 LOCAL ALIGN READINGS (NON-DECISIONAL CONTEXT)",
+    "🌡 Biais de fond H1/H4 (non décisionnel) : ": "🌡 H1/H4 background bias (non-decisional): ",
+    "📊 Répartition locale ALIGN : LONG dominant • ": "📊 Local ALIGN distribution: LONG majority • ",
+    "📊 Répartition locale ALIGN : SHORT dominant • ": "📊 Local ALIGN distribution: SHORT majority • ",
+    "📊 Répartition locale ALIGN : MIXTE • ": "📊 Local ALIGN distribution: MIXED • ",
+    "📊 Répartition locale ALIGN : données incomplètes • ": "📊 Local ALIGN distribution: incomplete data • ",
+    "📊 Répartition locale ALIGN : indisponible • aucune direction déduite": "📊 Local ALIGN distribution: unavailable • no direction inferred",
+    " haussières • ": " bullish • ",
+    " baissières • ": " bearish • ",
+    " neutres (pas un signal)": " neutral (not a signal)",
+    "UT valides": "valid timeframes",
     "Les clôtures MTF Pine ne sont pas toutes confirmées. Aucun sens ni niveau de trade n'est publié.": "Pine MTF closes are not all confirmed. No trade direction or levels are published.",
     "Le plan M15 est confirmé, mais la clôture de l'unité de validation n'a pas encore déclenché l'entrée.": "The M15 plan is confirmed, but the validation-timeframe close has not triggered the entry yet.",
     "Le prix TradingView est hors de la zone d'entrée M15. Aucune entrée au marché.": "TradingView price is outside the M15 entry zone. No market entry.",
@@ -6414,7 +6440,8 @@ def texte_apercu(m, r, cle, vip=True):
         if r.get("m1"):
             lignes.append(f"💹 Prix local M1 (contexte uniquement) : {px(r['m1'][-1]['c'])}")
         biais_contexte_txt = "haussier" if maj == 1 else "baissier" if maj == -1 else "mixte"
-        lignes.append(f"🌡 Biais de fond local (non décisionnel) : {biais_contexte_txt} • {n_ok}/11 UT")
+        lignes.append(f"🌡 Biais de fond H1/H4 (non décisionnel) : {biais_contexte_txt}")
+        lignes.append(resume_biais_mtf_local(r))
         if not tr:
             lignes.append(f"🚦 {decision}")
             lignes.append(f"🧭 Sens candidat Pine M15 (non exécutable) : {direction}" + (f" ({type_})" if type_ else ""))
