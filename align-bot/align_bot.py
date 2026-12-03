@@ -7459,7 +7459,8 @@ def bougies_m1_cloturees(r, now=None):
         if not isinstance(b, dict) or b.get("forming"):
             continue
         try:
-            if int(b.get("t") or 0) + 60 <= now:
+            t = int(b.get("t") or 0)
+            if t > 0 and t + 60 <= now:
                 out.append(b)
         except (TypeError, ValueError, OverflowError):
             continue
@@ -8111,7 +8112,7 @@ def notifier_coach_live(etat, m, r, cle):
             abonnes.pop(cid, None)
             continue
 
-        # Une position nouvellement détectée ne doit pas attendre la prochaine clôture M15.
+        # Une position nouvellement détectée ne doit pas attendre la prochaine clôture M1.
         position_envoyee = False
         trade = cle.get("trade")
         if trade:
@@ -10510,7 +10511,9 @@ def evenements_pine(etat, m, r, cle, now):
     pre = pre_impulsion_m1(r, mem, now) if not cle.get("trade") else None
     if pre:
         fleche = "⬆️ HAUSSIER 🟢" if pre["direction"] == 1 else "⬇️ BAISSIER 🔴"
-        ev.append(dict(kind="pre_impulsion", **base, d=pre["direction"], fleche=fleche, ratio=pre["ratio"]))
+        event = dict(kind="pre_impulsion", **base)
+        event.update(d=pre["direction"], fleche=fleche, ratio=pre["ratio"])
+        ev.append(event)
         abonnes = etat.get("coach_live", {}).get(m) or {}
         silencieux = {str(x) for x in (etat.get("quiet") or [])}
         if any(bot_on(etat, cid) and str(cid) not in silencieux for cid in abonnes):
