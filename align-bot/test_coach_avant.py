@@ -32,20 +32,21 @@ class CoachEnDirect(unittest.TestCase):
     def test_carte_a_chaque_cloture_puis_pas_de_doublon(self):
         envoyes = []
         etat = {"coach_live": {"BTC": {"9": {"expire": 9e12, "dernier_t": 0}}}}
-        b15 = [dict(t=900 * i, o=100, h=101, l=98, c=99) for i in range(5)]
-        r = {"b15": b15, "m1": [dict(c=99)], "confirme": -1, "dirs": [0] * 11}
+        now = time.time()
+        m1 = [dict(t=int(now) - 60 * (5 - i), o=100, h=101, l=98, c=99) for i in range(5)]
+        r = {"m1": m1, "confirme": -1, "dirs": [0] * 11}
         with mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), \
-             mock.patch.object(ab, "raison_attente", return_value="J'attends la zone"):
+             mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH M1\nBougie en baisse — M1 clôturée\nBILAN M1"):
             ab.notifier_coach_live(etat, "BTC", r, {})
             ab.notifier_coach_live(etat, "BTC", r, {})
         self.assertEqual(len(envoyes), 1)
-        self.assertIn("COACH COMMENTATEUR", envoyes[0]); self.assertIn("Bougie en baisse", envoyes[0]); self.assertIn("BILAN 15 MIN", envoyes[0])
+        self.assertIn("COACH M1", envoyes[0]); self.assertIn("Bougie en baisse", envoyes[0]); self.assertIn("BILAN M1", envoyes[0])
 
     def test_ancienne_expiration_de_2h_est_ignoree(self):
         envoyes = []
         etat = {"coach_live": {"GOLD": {"9": {"expire": 0, "dernier_t": 0}}}}
-        r = {"b15": [dict(t=0, o=1, h=1, l=1, c=1), dict(t=900, o=1, h=1, l=1, c=1)]}
-        with mock.patch.object(ab, "bot_on", return_value=True), mock.patch.object(ab, "dans_chaine", return_value=False), mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), mock.patch.object(ab, "texte_coach_live", return_value="COACH GOLD"), mock.patch.object(ab, "markup_analyse", return_value=None), mock.patch.object(ab, "positions_bot", return_value=[]), mock.patch.object(ab.time, "time", return_value=1000):
+        r = {"m1": [dict(t=900, o=1, h=1, l=1, c=1)]}
+        with mock.patch.object(ab, "bot_on", return_value=True), mock.patch.object(ab, "dans_chaine", return_value=False), mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH GOLD M1"), mock.patch.object(ab, "markup_analyse", return_value=None), mock.patch.object(ab, "positions_bot", return_value=[]), mock.patch.object(ab.time, "time", return_value=1000):
             ab.notifier_coach_live(etat, "GOLD", r, {})
         self.assertIn("9", etat["coach_live"]["GOLD"])
         self.assertFalse(any("TERMINÉ" in x for x in envoyes))
