@@ -24,9 +24,24 @@ class CoachVoixContinu(unittest.TestCase):
             self.assertIn(garde, body)
 
     def test_version_12236(self):
-        self.assertIn("@version      12.2.37", self.source)
-        self.assertIn("const VERSION = '12.2.37'", self.source)
+        self.assertIn("@version      12.2.38", self.source)
+        self.assertIn("const VERSION = '12.2.38'", self.source)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestChienDeGardeSynchronisation(unittest.TestCase):
+    """v12.2.38 : le bouton coach ne doit jamais rester bloqué sur « SYNCHRONISATION »."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = LIVE_JS.read_text(encoding="utf-8")
+
+    def test_chien_de_garde_force_la_fin(self):
+        self.assertIn("const chienDeGarde = setTimeout(() => terminer(false), 8000);", self.source)
+
+    def test_fin_unique_et_annulation_du_chien(self):
+        self.assertIn("if (termine) return;", self.source)
+        self.assertIn("clearTimeout(chienDeGarde);", self.source)
