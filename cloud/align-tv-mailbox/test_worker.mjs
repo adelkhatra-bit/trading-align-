@@ -107,6 +107,8 @@ ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la bo�
   ok(st === 400, "présence refusée si le nom n'est qu'un lien");
   [st] = await pr("name=Adel&market=FOO", bon);
   ok(st === 400, "présence refusée si le marché est inconnu");
+  [st] = await pr("name=Adel&market=", bon);
+  ok(st === 400, "présence refusée si le marché est vide (jamais de repli silencieux sur BTC)");
   const r2 = await w.fetch(new Request("https://x/show/presence?name=Adel", { headers: { authorization: "Bearer " } }), { ...env, ALIGN_PRESENCE_TOKEN: "" });
   ok(r2.status === 401, "présence fermée si aucun jeton configuré (fail-closed)");
   let b2;

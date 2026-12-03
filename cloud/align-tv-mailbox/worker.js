@@ -150,7 +150,7 @@ export default {
         if (!attendu || attendu.length < 32 || recu !== attendu) {
           return json(401, { ok: false, error: "unauthorized" }, cors);
         }
-        const marche = url.searchParams.get("market") || "BTC";
+        const marche = url.searchParams.has("market") ? url.searchParams.get("market") : "BTC";
         if (marche !== "BTC" && marche !== "GOLD") return json(400, { ok: false, error: "invalid_market" }, cors);
         const brut = url.searchParams.get("name") || "";
         const nom = brut.replace(/[\u0000-\u001f<>]/g, "").replace(/https?:\/\/\S+/gi, "").trim().slice(0, 40);
