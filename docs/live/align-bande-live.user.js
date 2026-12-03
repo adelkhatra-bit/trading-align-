@@ -1493,7 +1493,8 @@
     document.querySelectorAll('[class*="common-tooltip-"][class*="common-tooltip--"]').forEach(t => {
       const txt = t.innerText || '';
       if (!/[━]|ENTRÉE|SL|TP|ZONE|RETOURNEMENT|CONFIRMATION/.test(txt)) return;
-      t.style.visibility = 'hidden';                 // la fenêtre ne s'affiche plus : tout passe dans la bande
+      // Infobulle TradingView conservée : au survol de ENTRÉE, SL, TP, ZONE, l'explication complète reste visible.
+      // La bande défilante garde en plus son teaser (sans niveau).
       const ligne = texteLigne(txt), now = Date.now();
       if (ligne && now - (vuTT[ligne] || 0) > 45000 && now - (window.__alignExpl || 0) > 5000) { vuTT[ligne] = now; montrer(teaserLigne(ligne), false, 2, couleurLigne(ligne)); }
     });
