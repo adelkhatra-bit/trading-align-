@@ -9868,7 +9868,7 @@ def traiter(etat, chats, updates):
                 prenom = etat.get("prenoms", {}).get(cid)
                 texte = f"Bonjour {prenom}, tu vas trader aujourd'hui ?" if prenom else "Bonjour, tu vas trader aujourd'hui ?"
                 clavier = json.dumps({"inline_keyboard": [
-                    [{"text": "🎯 Oui, chercher une position", "callback_data": "searchpos:BOTH"}],
+                    [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
                     [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
                     [{"text": "Pas aujourd'hui", "callback_data": "quiet:no"}]
                 ]})
@@ -16732,8 +16732,8 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
                for m in MARCHES):
             continue
         clavier = json.dumps({"inline_keyboard": [
-            [{"text": "🔎 Search the coach", "callback_data": "searchpos:BOTH"}] if cid in LANG_EN else
-             [{"text": "🔎 Rechercher le coach", "callback_data": "searchpos:BOTH"}],
+            [{"text": "🎯 Find a position", "callback_data": "searchpos:BOTH"}] if cid in LANG_EN else
+             [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
             [{"text": "❌ Not today", "callback_data": "trade:no"}] if cid in LANG_EN else
              [{"text": "❌ Pas aujourd'hui", "callback_data": "trade:no"}]
         ]})

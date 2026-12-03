@@ -167,7 +167,7 @@ class ParcoursLiveEtBudget(unittest.TestCase):
         clavier = json.loads(envois[0][1]["reply_markup"])["inline_keyboard"]
         self.assertIn("Tu es là ?", texte)
         self.assertEqual(clavier[0][0]["callback_data"], "searchpos:BOTH")
-        self.assertIn("Rechercher le coach", clavier[0][0]["text"])
+        self.assertIn("Chercher une position", clavier[0][0]["text"])
         self.assertEqual(clavier[1][0]["callback_data"], "trade:no")
 
     def test_recherche_du_coach_compte_comme_reponse_quotidienne(self):
