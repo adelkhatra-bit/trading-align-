@@ -7853,6 +7853,7 @@ def menu_chaine(etat, m):
           [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}]]
     if autres:
         kb.append([{"text": f"{ICONE.get(mk, '')} ALIGN {mk}", "url": LIENS_CHAINES[mk]} for mk in autres])
+    kb.append([{"text": "🎙 Choisir BTC ou Gold", "url": BOT_LIEN + "?start=live"}])
     kb.append([{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "📺 Le live ALIGN", "url": LIVE_LIEN}])
     return texte, json.dumps({"inline_keyboard": kb})
 
@@ -9124,7 +9125,8 @@ def boutons_menu_rapide(etat):
         + ([[{"text": "✅ Je suis rentré", "url": BOT_LIEN + "?start=rentre"}, {"text": "🙅 Pas rentré", "url": BOT_LIEN + "?start=pasrentre"}],
             [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
         + [[{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]   # v8.9 : parrainage Topstep
-        + [[{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": LIVE_LIEN}]]})   # VIP / Live toujours en bas
+        + [[{"text": "🎙 Choisir BTC ou Gold", "url": BOT_LIEN + "?start=live"}],
+           [{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": LIVE_LIEN}]]})   # VIP / Live toujours en bas
 
 
 def publier_resultat(etat, m, tr, sortie, motif, gain):
@@ -10088,6 +10090,8 @@ def traiter(etat, chats, updates):
             _envoi_sur(cid, text=texte_compte_finance())
         elif "topstep" in txt or "compte finance" in txt:   # v8.9 (demande d'Adel) : parrainage compte financé
             _envoi_sur(cid, text=texte_compte_finance_court(), reply_markup=markup_compte_finance())
+        elif "start live" in txt or txt.strip() == "live":   # bouton « Choisir BTC ou Gold » des chaînes
+            menu_live(etat, cid)
         elif "start present" in txt or txt.strip() == "present":   # v8.9 : « je regarde le live » → l'écran le dit
             live_present(etat, cid)
         elif "pasrentre" in txt or "pas rentre" in txt:   # v8.7 (demande d'Adel) : « pas rentré cette fois » → on le garde connecté
