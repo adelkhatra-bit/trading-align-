@@ -10448,14 +10448,14 @@ def resume_alignement_tradingview(r, plan, anglais=False):
 
 def pre_impulsion_m1(r, mem, now):
     """Pré-alerte directionnelle sur une M1 clôturée ; ne valide jamais une entrée."""
-    bars = bougies_m1_coach(r, now)
+    bars = bougies_m1_cloturees(r, now)
     if len(bars) < 15:
         return None
     b = bars[-1]
     try:
         t = int(b["t"])
         age = float(now) - (t + 60)
-        if t <= 0 or age < -5 or age > 90 or mem.get("pre_imp_t") == t:
+        if t <= 0 or age < -5 or age > 90 or mem.get("pre_imp_t") == t or not m1_bridge_candle_match(r, b):
             return None
         atr_values = atr(bars[-15:], 14)
         atr_m1 = atr_values[-1] if atr_values else None
