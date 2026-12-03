@@ -1489,12 +1489,19 @@
   }
   function couleurLigne(t) { const h = String(t).slice(0, 28); return /\bSL\b|STOP/.test(h) ? 'sl' : /TP/.test(h) ? 'tp' : /ENTR/.test(h) ? 'alerte' : 'membre'; }   // la couleur suit le DÉBUT du texte (le nom de la ligne)
   function texteLigne(t) { return String(t || '').replace(/[━─]+/g, ' ').replace(/\s*\n+\s*/g, ' • ').replace(/(\s•\s)+/g, ' • ').replace(/^\s*•\s*|\s*•\s*$/g, '').trim(); }
+  function masquerNiveaux(t) {
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    const prix = /(?<![\p{L}\d])\d{1,3}(?:[ \u00a0.,]\d{3})+(?!\d)(?:[.,]\d+)?|(?<![\p{L}\d])\d+[.,]\d+|(?<![\p{L}\d])\d{3,}(?!\d)/gu;   // prix seulement : jamais TP1, 1 min, 50 %
+    let n;
+    while ((n = w.nextNode())) { const v = n.nodeValue; const r = v.replace(prix, '❓'); if (r !== v) n.nodeValue = r; }
+  }
   const obs = new MutationObserver(() => {
     document.querySelectorAll('[class*="common-tooltip-"][class*="common-tooltip--"]').forEach(t => {
       const txt = t.innerText || '';
       if (!/[━]|ENTRÉE|SL|TP|ZONE|RETOURNEMENT|CONFIRMATION/.test(txt)) return;
-      // Infobulle TradingView conservée : au survol de ENTRÉE, SL, TP, ZONE, l'explication complète reste visible.
-      // La bande défilante garde en plus son teaser (sans niveau).
+      // Infobulle TradingView conservée : l'explication reste visible au survol, mais les prix sont masqués (❓)
+      // pour que la capture TikTok ne montre jamais un niveau privé. La bande garde son teaser sans niveau.
+      masquerNiveaux(t);
       const ligne = texteLigne(txt), now = Date.now();
       if (ligne && now - (vuTT[ligne] || 0) > 45000 && now - (window.__alignExpl || 0) > 5000) { vuTT[ligne] = now; montrer(teaserLigne(ligne), false, 2, couleurLigne(ligne)); }
     });
