@@ -149,11 +149,11 @@ class BridgeStoreTests(unittest.TestCase):
     def test_frequent_m1_alerts_cannot_keep_an_old_m15_plan_fresh(self):
         status, _ = self.store.ingest(valid_payload(now_ms=BASE_MS, timeframe="M15"), INGEST, BASE_MS)
         self.assertEqual(status, 200)
-        status, _ = self.store.ingest(valid_payload(now_ms=BASE_MS + 100_000, timeframe="M1"),
-                                      INGEST, BASE_MS + 100_000)
+        status, _ = self.store.ingest(valid_payload(now_ms=BASE_MS + ACTIVE_MAX_AGE_MS + 10_000, timeframe="M1"),
+                                      INGEST, BASE_MS + ACTIVE_MAX_AGE_MS + 10_000)
         self.assertEqual(status, 200)
 
-        _, data = self.store.read("BTCUSD", BASE_MS + 101_000)
+        _, data = self.store.read("BTCUSD", BASE_MS + ACTIVE_MAX_AGE_MS + 11_000)
         self.assertTrue(data["activeTimeframeFresh"])
         self.assertEqual(data["activeTimeframe"], "M1")
         self.assertFalse(data["snapshots"]["M15"]["robotFresh"])
@@ -397,7 +397,7 @@ class BridgeStoreTests(unittest.TestCase):
     def test_last_rejection_is_exposed_for_diagnosis_and_cleared_by_a_valid_snapshot(self):
         # Le journal du bot doit pouvoir dire POURQUOI un marché est indisponible (jamais de secret).
         refuse = valid_payload()
-        refuse["timestamp"] = BASE_MS - 120_000  # trop vieux : stale_or_future_snapshot
+        refuse["timestamp"] = BASE_MS - 180_000  # trop vieux : stale_or_future_snapshot
         status, body = self.store.ingest(refuse, INGEST, BASE_MS)
         self.assertEqual(status, 400, body)
         _, data = self.store.read("BTCUSD", BASE_MS + 4_000)
@@ -438,9 +438,9 @@ class BridgeStoreTests(unittest.TestCase):
         _, data = self.store.read("BTCUSD", BASE_MS + 70_000)
         self.assertTrue(data["activeTimeframeFresh"])
 
-    def test_active_snapshot_expires_after_ninety_seconds(self):
+    def test_active_snapshot_expires_after_freshness_window(self):
         self.store.ingest(valid_payload(), INGEST, BASE_MS)
-        _, data = self.store.read("BTCUSD", BASE_MS + 91_000)
+        _, data = self.store.read("BTCUSD", BASE_MS + ACTIVE_MAX_AGE_MS + 1_000)
         self.assertFalse(data["ok"])
         self.assertFalse(data["activeTimeframeFresh"])
 
@@ -449,7 +449,7 @@ class BridgeStoreTests(unittest.TestCase):
         # The webhook may arrive up to 60 s later and the mailbox relay polls every 10 s.
         payload = valid_payload()
         for tf in ("M5", "M15"):
-            payload["mtf"][tf]["bar_time"] = BASE_MS - TIMEFRAME_MS[tf] - 80_000
+            payload["mtf"][tf]["bar_time"] = BASE_MS - TIMEFRAME_MS[tf] - MTF_BAR_GRACE_MS + 10_000
 
         status, result = self.store.ingest(payload, INGEST, BASE_MS)
         self.assertEqual(status, 200, result)
@@ -460,7 +460,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertTrue(fresh["snapshots"]["M15"]["fresh"])
         self.assertTrue(fresh["ok"])
 
-        # Once the same closed bars exceed the 90 s delivery window, they are stale.
+        # Once the same closed bars exceed the delivery window (MTF_BAR_GRACE_MS), they are stale.
         _, expired = self.store.read("BTCUSD", BASE_MS + 11_000)
         self.assertFalse(expired["snapshots"]["M5"]["fresh"])
         self.assertFalse(expired["snapshots"]["M15"]["fresh"])

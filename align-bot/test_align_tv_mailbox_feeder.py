@@ -27,7 +27,7 @@ class MailboxFeederTests(unittest.TestCase):
         self.assertTrue(body["ok"])
 
     def test_bridge_rejection_is_reported_not_hidden(self):
-        stale = valid_payload(BASE_MS - 120_000, "BTCUSD")
+        stale = valid_payload(BASE_MS - 180_000, "BTCUSD")
         res = feeder.relay_once(lambda s: {"ok": True, "payload": stale}, self._ingest, symbols=("BTCUSD",))
         self.assertTrue(res["BTCUSD"].startswith("rejected:"))
         self.assertFalse(self.store.read("BTCUSD", now_ms=BASE_MS)[1]["ok"])

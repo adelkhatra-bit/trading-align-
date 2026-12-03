@@ -43,7 +43,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
 
         self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', section)
         self.assertIn('payload.get("ok") is not True or stale', section)
-        self.assertIn("price_age_ms <= 90000", section)
+        self.assertIn("price_age_ms <= 150000", section)
         self.assertIn("BRIDGE_FINAL_CONFIRMED", section)
         self.assertLess(
             WORKFLOW_SOURCE.index("name: Vérifier le bridge TradingView après le worker"),
@@ -56,7 +56,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("BRIDGE_WAIT symbol=", WORKFLOW_SOURCE)
         self.assertIn("time.sleep(min(10.0, remaining))", WORKFLOW_SOURCE)
         self.assertIn("last_rejection=", WORKFLOW_SOURCE)
-        self.assertIn("price_age_ms > 90000", WORKFLOW_SOURCE)
+        self.assertIn("price_age_ms > 150000", WORKFLOW_SOURCE)
         self.assertIn("snapshots TradingView absents/périmés pour", WORKFLOW_SOURCE)
         self.assertIn("ALIGN_TV_BRIDGE_PRET=0", WORKFLOW_SOURCE)
 
