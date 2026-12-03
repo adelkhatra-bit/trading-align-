@@ -267,11 +267,12 @@ class RadarTickTest(unittest.TestCase):
         self.props[0] = dict(self.props[0], rang=1, classe="proche", pine_confirmed=False,
                              pine_preview=True, plan_key="gold-plan-a")
         t0 = 1_000_000.0
-        ab.radar_tick(etat, {"42"}, DERNIERS, now=t0)
-        first_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
-        self.assertEqual(first_sends, 1)
-        self.props[0] = dict(self.props[0], plan_key="gold-plan-b")
-        ab.radar_tick(etat, {"42"}, DERNIERS, now=t0 + ab.RADAR_ALERTE_MIN_SEC + 1)
+        with mock.patch.object(ab, "live_bande", lambda *a, **k: None):
+            ab.radar_tick(etat, {"42"}, DERNIERS, now=t0)
+            first_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
+            self.assertEqual(first_sends, 1)
+            self.props[0] = dict(self.props[0], plan_key="gold-plan-b")
+            ab.radar_tick(etat, {"42"}, DERNIERS, now=t0 + ab.RADAR_ALERTE_MIN_SEC + 1)
         second_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
         self.assertEqual(second_sends, 2)
         self.assertIn("plan anticipé", self.appels[-2][1]["text"].lower())
