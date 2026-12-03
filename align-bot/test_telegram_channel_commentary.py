@@ -6,6 +6,18 @@ import align_bot as ab
 
 
 class TelegramMarketChannelCommentaryTests(unittest.TestCase):
+    def test_gold_local_mtf_summary_reports_actual_eleven_timeframe_distribution(self):
+        summary = ab.resume_biais_mtf_local({"dirs": [1] * 8 + [-1] + [0] * 2})
+        self.assertEqual(
+            summary,
+            "📊 Répartition locale ALIGN : LONG dominant • 8/11 haussières • 1 baissières • 2 neutres (pas un signal)",
+        )
+
+    def test_gold_local_mtf_summary_never_labels_h1_h4_alignment_as_eleven_timeframes(self):
+        summary = ab.resume_biais_mtf_local({"dirs": [1] * 8})
+        self.assertIn("données incomplètes", summary)
+        self.assertNotIn("0/11", summary)
+
     def test_m15_commentary_reaches_only_its_configured_channel_in_pull_mode(self):
         state = {"canaux_marche": {"BTC": "-100btc"}}
         result = {"b15": [{"t": 1000}, {"t": 2000}]}
