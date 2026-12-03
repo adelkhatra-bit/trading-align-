@@ -2395,6 +2395,73 @@ class AlignAiChainTest(unittest.TestCase):
         r = align_bot.resumer_donnees({"a": list(range(100)), "b": "y" * 1000, "c": 1.23456789}, 300)
         self.assertLessEqual(len(r), 330); self.assertIn("1.2346", align_bot.resumer_donnees({"c": 1.23456789}, 300))
 
+    def test_surcharge_telegram_affiche_marche_seul_compression_et_biais_local(self):
+        event = {
+            "kind": "surcharge", "m": "BTC", "ic": "🟠", "d": 1, "c": 4,
+            "compression_uts": ["1", "3", "5", "10"],
+            "bull_count": 6, "bear_count": 3, "neutral_count": 2,
+        }
+        lines = align_bot.texte_pine({}, event, anglais=False)
+        self.assertEqual(lines[0], "🟠 BTC")
+        self.assertTrue(lines[1].startswith("⚡ SURCHARGE / COMPRESSION"))
+        self.assertIn("4/11 UT", lines[2])
+        self.assertIn("M1, M3, M5, M10", lines[2])
+        self.assertIn("dominante haussière", lines[3])
+        self.assertIn("6 haussières / 3 baissières / 2 neutres", lines[3])
+        self.assertIn("Direction non confirmée", lines[4])
+        self.assertFalse(any("BTC :" in line for line in lines))
+
+    def test_surcharge_telegram_ne_fabrique_pas_de_direction_si_biais_egal(self):
+        event = {
+            "kind": "surcharge", "m": "BTC", "ic": "🟠", "d": 0, "c": 4,
+            "compression_uts": ["15", "30", "1h", "4h"],
+            "bull_count": 4, "bear_count": 4, "neutral_count": 3,
+        }
+        lines = align_bot.texte_pine({}, event, anglais=False)
+        self.assertIn("aucun biais net", lines[3])
+        self.assertIn("4 haussières / 4 baissières / 3 neutres", lines[3])
+
+    def test_surcharge_telegram_anglais_garde_le_meme_format_compact(self):
+        event = {
+            "kind": "surcharge", "m": "BTC", "ic": "🟠", "d": -1, "c": 4,
+            "compression_uts": ["1", "3", "5", "10"],
+            "bull_count": 2, "bear_count": 7, "neutral_count": 2,
+        }
+        lines = align_bot.texte_pine({}, event, anglais=True)
+        self.assertEqual(lines[0], "🟠 BTC")
+        self.assertIn("4/11 timeframes", lines[2])
+        self.assertIn("bearish bias", lines[3])
+        self.assertIn("Direction is not confirmed", lines[4])
+
+
+    def test_regroupement_reconnait_un_ticket_pine_apres_entete_marche(self):
+        ticket = [
+            "🟠 BTC",
+            "🎯 ENTRÉE PINE VALIDÉE — INTRADAY LONG 70000",
+            "🛑 SL Pine 69500 • TP1 71000 • TP2 72000",
+            "📐 R/R 2,0 • clôture M5 confirmée",
+        ]
+        alignement = [
+            "🟠 BTC",
+            "📈 LONG à surveiller — 8/12 UT dans le sens du plan",
+            "Attendre le contrôle final ROBOT V12.",
+            "🟢 UT favorables au LONG (8/12) : M1, M3, M5",
+        ]
+        grouped = align_bot.regrouper_alertes([ticket, alignement])
+        self.assertTrue(any("🎯 ENTRÉE PINE VALIDÉE" in line for line in grouped))
+        self.assertTrue(any("🛑 SL Pine 69500" in line for line in grouped))
+        self.assertTrue(any("📈 LONG à surveiller" in line for line in grouped))
+
+    def test_regroupement_garde_les_entetes_marche_pour_plusieurs_alertes(self):
+        grouped = align_bot.regrouper_alertes([
+            ["🟠 BTC", "⚡ SURCHARGE / COMPRESSION", "Détail BTC"],
+            ["🥇 GOLD", "💥 COMPRESSION RELÂCHÉE", "Détail GOLD"],
+        ])
+        self.assertIn("🟠 BTC", grouped)
+        self.assertIn("⚡ SURCHARGE / COMPRESSION", grouped)
+        self.assertIn("🥇 GOLD", grouped)
+        self.assertIn("💥 COMPRESSION RELÂCHÉE", grouped)
+
 if __name__ == "__main__":
     unittest.main()
 

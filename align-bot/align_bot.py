@@ -10379,7 +10379,15 @@ def evenements_pine(etat, m, r, cle, now):
     statut, _ = etat_marche_hb(m, r, now)
     ev, e = [], hb_etat_surveille(r)
     d, n, comp = e["d"], e["n"], int(r.get("comp", 0))
-    base = dict(m=m, ic=ICONE.get(m, ""), seuil=MIN_ALIGN, n=n, c=comp, d=d)
+    sqzs_local = list(r.get("sqzs") or [])[:len(UT)]
+    dirs_local = list(r.get("dirs") or [])[:len(UT)]
+    compression_uts = [tf for tf, squeezed in zip(UT, sqzs_local) if squeezed]
+    bull_count = sum(value == 1 for value in dirs_local)
+    bear_count = sum(value == -1 for value in dirs_local)
+    neutral_count = sum(value == 0 for value in dirs_local)
+    base = dict(m=m, ic=ICONE.get(m, ""), seuil=MIN_ALIGN, n=n, c=comp, d=d,
+                compression_uts=compression_uts, bull_count=bull_count,
+                bear_count=bear_count, neutral_count=neutral_count)
     bridge_required = r.get("require_tv_bridge") is True
     if bridge_required:
         plan_tv = plan_indicateur(r)
@@ -10556,12 +10564,63 @@ def texte_pine(etat, ev, anglais=False):
                              if pine_confirme else "Alignement local uniquement : ce n'est pas une direction TradingView/Pine ni un signal d'entrée.")
         ev["sens_baisse"] = "Le scénario LONG perd du soutien ; ce message ne signale pas un SHORT." if direction == 1 else "Le scénario SHORT perd du soutien ; ce message ne signale pas un LONG." if direction == -1 else "Aucun retournement ni sens inverse n'est confirmé par ce message."
     out = [l.format(**{k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}) for l in lignes]
+    # Tous les événements Pine ont le même en-tête court : marché seul sur sa ligne.
+    header = f"{ev.get('ic', '')} {ev.get('m', '')}".strip()
+    if out and header:
+        first = out[0]
+        if first.startswith(header):
+            first = first[len(header):].strip(" :—-")
+        out = [header, first] + out[1:]
+    if ev.get("kind") == "surcharge":
+        labels = {
+            "1": "M1", "3": "M3", "5": "M5", "10": "M10", "15": "M15",
+            "30": "M30", "45": "M45", "1h": "H1", "2h": "H2", "4h": "H4", "D": "D1",
+        }
+        compressed = [labels.get(str(tf), str(tf)) for tf in ev.get("compression_uts", [])]
+        compression_text = ", ".join(compressed) if compressed else ("liste indisponible" if not anglais else "list unavailable")
+        bull = int(ev.get("bull_count") or 0)
+        bear = int(ev.get("bear_count") or 0)
+        neutral = int(ev.get("neutral_count") or 0)
+        if bull > bear:
+            bias = "dominante haussière" if not anglais else "bullish bias"
+        elif bear > bull:
+            bias = "dominante baissière" if not anglais else "bearish bias"
+        else:
+            bias = "aucun biais net" if not anglais else "no clear bias"
+        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
+        if anglais:
+            out = [
+                header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
+                f"📊 Compression: {ev.get('c', 0)}/11 timeframes — {compression_text}",
+                f"🧭 Local timeframe bias: {bias} ({bull} bullish / {bear} bearish / {neutral} neutral)",
+                "⏳ Direction is not confirmed: wait for a candle close; no entry from compression alone.",
+            ]
+        else:
+            out = [
+                header, f"⚡ SURCHARGE / COMPRESSION — {variant_title}",
+                f"📊 Compression : {ev.get('c', 0)}/11 UT — {compression_text}",
+                f"🧭 Biais local : {bias} ({bull} haussières / {bear} baissières / {neutral} neutres)",
+                "⏳ Direction non confirmée : attendre une clôture ; la compression seule n'est pas un signal d'entrée.",
+            ]
     if ev.get("kind") in {"align_haut", "align_bas"}:
         out.extend((ev.get("tf_lines_en") if anglais else ev.get("tf_lines")) or [])
     return out
 
 def regrouper_alertes(blocs):
-    """Regroupe les alertes sans supprimer le détail MTF d'un franchissement d'alignement."""
+    """Regroupe les alertes en préservant les en-têtes marché et les titres des événements."""
+    marqueurs_marche = {"🟠 BTC", "🥇 GOLD"}
+
+    def est_entete(bloc):
+        if not bloc:
+            return False
+        # Les en-têtes historiques BTC utilisent aussi ₿ BTC ; ne pas dépendre
+        # d'un emoji unique pour reconnaître le marché.
+        premiere = str(bloc[0]).strip()
+        return bool(re.fullmatch(r".*\b(?:BTC|GOLD|NASDAQ)\b", premiere) and len(premiere) <= 24)
+
+    def titre(bloc):
+        return bloc[1] if est_entete(bloc) and len(bloc) > 1 else (bloc[0] if bloc else "")
+
     def contient_alignement(bloc):
         marqueurs = (
             "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
@@ -10570,29 +10629,54 @@ def regrouper_alertes(blocs):
         )
         return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
 
+    if not blocs:
+        return []
     if len(blocs) == 1:
         bloc = blocs[0]
-        return bloc[:9] if contient_alignement(bloc) else bloc[:4]
+        limite = 9 if contient_alignement(bloc) else (5 if est_entete(bloc) else 4)
+        return bloc[:limite]
+
     alignement = next((b for b in blocs if contient_alignement(b)), None)
-    if alignement:
-        # Un billet d'entrée (LONG/SHORT + Entry/SL/TP) ne doit jamais être tronqué
-        # lorsqu'un changement d'alignement MTF arrive dans le même cycle.
-        ticket = next((b for b in blocs if b is not alignement and b and any(
-            marker in str(b[0]).upper() for marker in (
-                "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
-                "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
-            )
-        )), None)
-        if ticket:
-            # 1 en-tête + 3 lignes du billet + résumé MTF + 4 lignes de détail = 9 lignes.
-            return ([f"⚡ {len(blocs)} infos"] + ticket[:3] + [alignement[0]] + alignement[2:])[:9]
-        autres = [b for b in blocs if b is not alignement]
-        selection = [alignement] + autres[:2]
-        lignes = [f"⚡ {len(blocs)} infos"] + [b[0] for b in selection]
-        details = alignement[2:]   # direction + action précèdent le détail des 12 UT
-        return (lignes + details)[:9]
-    lignes = [b[0] for b in blocs[:3]]
-    return ([f"⚡ {len(blocs)} infos"] + lignes)[:4]
+    autres = [b for b in blocs if b is not alignement]
+    ticket = next((b for b in autres if any(
+        marker in str(line).upper() for line in b[:4] for marker in (
+            "ENTRÉE PINE", "DÉCLENCHEUR VALIDÉ", "SIGNAL D’ENTRÉE",
+            "PINE ENTRY", "TRIGGER CONFIRMED", "ENTRY SIGNAL", "SNIPER"
+        )
+    )), None)
+
+    lignes = [f"⚡ {len(blocs)} infos"]
+    marches_vus = set()
+
+    def ajouter_bloc(bloc, inclure_details=False):
+        if not bloc:
+            return
+        if est_entete(bloc):
+            marche = bloc[0].strip()
+            if marche not in marches_vus:
+                lignes.append(marche)
+                marches_vus.add(marche)
+        debut = 1 if est_entete(bloc) else 0
+        if len(bloc) > debut:
+            lignes.append(bloc[debut])
+        if inclure_details:
+            lignes.extend(bloc[debut + 1:])
+
+    if ticket is not None and alignement is not None:
+        # Le billet garde son titre et ses niveaux ; l'alignement garde son marché et son résumé.
+        ajouter_bloc(ticket, inclure_details=True)
+        ajouter_bloc(alignement, inclure_details=True)
+        return lignes[:9]
+
+    selection = ([alignement] if alignement is not None else []) + autres
+    # Le détail MTF reste prioritaire avec son avertissement d'attente ; les
+    # autres événements conservent leur titre. Sans alignement, résumé compact.
+    limite = 5 if len(blocs) >= 4 else (9 if alignement is not None else 5)
+    for bloc in selection:
+        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
+        if len(lignes) >= limite:
+            break
+    return lignes[:limite]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
