@@ -10572,7 +10572,7 @@ def texte_pine(etat, ev, anglais=False):
             bias = "dominante baissière" if not anglais else "bearish bias"
         else:
             bias = "aucun biais net" if not anglais else "no clear bias"
-        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
+        variant_title = out[1].strip(" :—-⚡🔋💤") if len(out) > 1 else ""
         if anglais:
             out = [
                 header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
@@ -10654,14 +10654,14 @@ def regrouper_alertes(blocs):
         return lignes[:9]
 
     selection = ([alignement] if alignement is not None else []) + autres
-    # En résumé multi-alertes, garder les titres et les marchés sans dépasser
-    # cinq lignes. Le détail MTF complet reste disponible sur l'alerte isolée ;
-    # un ticket d'entrée, traité plus haut, conserve toujours ses niveaux.
+    # Le détail MTF reste prioritaire avec son avertissement d'attente ; les
+    # autres événements conservent leur titre. Sans alignement, résumé compact.
+    limite = 9 if alignement is not None else 5
     for bloc in selection:
-        ajouter_bloc(bloc, inclure_details=False)
-        if len(lignes) >= 5:
+        ajouter_bloc(bloc, inclure_details=(bloc is alignement))
+        if len(lignes) >= limite:
             break
-    return lignes[:5]
+    return lignes[:limite]
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
