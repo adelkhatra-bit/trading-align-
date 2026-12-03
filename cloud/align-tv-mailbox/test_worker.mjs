@@ -93,23 +93,26 @@ ok(s === 200 && !b.voiceEnabled, "désactivation coach vocal propagée à la sc�
 ok(s === 200 && !b.voiceEnabled && b.voice === null, "désactivation arrête aussi l'avatar");
 [s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
 ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la boîte BTC");
-// « je suis là » : jeton obligatoire, nom nettoyé, état visible côté overlay
+// « je suis là » : jeton en en-tête uniquement, marché validé, présence isolée de l'état d'affichage
 {
-  const pr = async (q) => { const r = await w.fetch(new Request("https://x/show/presence?" + q, { method: "GET" }), env); return [r.status, await r.json()]; };
+  const pr = async (q, headers = {}) => { const r = await w.fetch(new Request("https://x/show/presence?" + q, { method: "GET", headers }), env); return [r.status, await r.json()]; };
+  const bon = { authorization: "Bearer " + env.ALIGN_PRESENCE_TOKEN };
   let [st] = await pr("name=Adel");
   ok(st === 401, "présence refusée sans jeton");
-  [st] = await pr("token=" + "x".repeat(40) + "&name=Adel");
+  [st] = await pr("name=Adel", { authorization: "Bearer " + "x".repeat(40) });
   ok(st === 401, "présence refusée avec mauvais jeton");
-  [st] = await pr("token=" + env.ALIGN_PRESENCE_TOKEN + "&name=" + encodeURIComponent("https://evil.example"));
+  [st] = await pr("name=Adel&token=" + env.ALIGN_PRESENCE_TOKEN);
+  ok(st === 401, "présence refusée si le jeton est passé dans l'URL");
+  [st] = await pr("name=" + encodeURIComponent("https://evil.example"), bon);
   ok(st === 400, "présence refusée si le nom n'est qu'un lien");
-  const env2 = { ...env, ALIGN_PRESENCE_TOKEN: "" };
-  const r2 = await w.fetch(new Request("https://x/show/presence?token=&name=Adel"), env2);
+  [st] = await pr("name=Adel&market=FOO", bon);
+  ok(st === 400, "présence refusée si le marché est inconnu");
+  const r2 = await w.fetch(new Request("https://x/show/presence?name=Adel", { headers: { authorization: "Bearer " } }), { ...env, ALIGN_PRESENCE_TOKEN: "" });
   ok(r2.status === 401, "présence fermée si aucun jeton configuré (fail-closed)");
   let b2;
-  [st, b2] = await pr("token=" + env.ALIGN_PRESENCE_TOKEN + "&name=" + encodeURIComponent("Marie<>") + "&market=GOLD");
-  ok(st === 200 && b2.ok, "présence acceptée avec jeton");
-  const r3 = await w.fetch(new Request("https://x/show/state"), env);
-  const d3 = await r3.json();
+  [st, b2] = await pr("name=" + encodeURIComponent("Marie<>") + "&market=GOLD", bon);
+  ok(st === 200 && b2.ok, "présence acceptée avec jeton en en-tête");
+  const d3 = await (await w.fetch(new Request("https://x/show/state"), env)).json();
   ok(d3.presence && d3.presence.name === "Marie" && d3.presence.marche === "GOLD", "présence visible dans /show/state, nom nettoyé");
 }
 console.log("OK   présence « je suis là » validée");
