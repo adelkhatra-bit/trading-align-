@@ -181,7 +181,7 @@ class EvenementsPine(unittest.TestCase):
         etat = {"coach_live": {"GOLD": {"user-1": {}}}}
         with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "bot_on", return_value=True), patch.object(ab, "live_publier") as publier:
             ab.evenements_pine(etat, "GOLD", r, {}, self.NOW)
-        publier.assert_called_once_with("BULLE:[GOLD] ⚡ Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune entrée.")
+        publier.assert_called_once_with("BULLE:[GOLD] ⚡ Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune position.")
 
 
     def test_reversal_cancel_then_confirmed(self):
