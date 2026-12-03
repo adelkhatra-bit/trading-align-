@@ -123,14 +123,22 @@ class RadarPineV25SourceTest(unittest.TestCase):
         self.assertIn("5 min", p["action"])
         self.assertIn("101", p["action"])
 
-    def test_un_plan_pine_non_confirme_ne_declenche_pas_prepare_toi(self):
+    def test_un_plan_pine_non_confirme_est_publie_comme_prevision_non_executable(self):
         r = self.market()
-        with mock.patch.object(ab, "plan_indicateur", return_value=self.plan(confirmed=False)):
+        plan = self.plan(confirmed=False)
+        with mock.patch.object(ab, "plan_indicateur", return_value=plan):
             p = ab.proximite_marche("BTC", r, {}, now=1_000_000.0)
             es = ab.radar_entree_sl(r, 1, 200.0, 210.0)
-        self.assertEqual((p["classe"], p["rang"]), ("sans_plan", 5))
-        self.assertIsNone(es)
-        self.assertFalse(ab._radar_pret({"m": "BTC", "rang": 1, "pine_confirmed": False, "d": 1}, {"BTC": r}))
+            txt = ab.texte_radar([p], {"BTC": r}, vip=True, now=1_000_000.0)
+        self.assertEqual((p["classe"], p["rang"]), ("dans_zone", 0))
+        self.assertTrue(p["pine_preview"])
+        self.assertFalse(p["pine_confirmed"])
+        self.assertTrue(ab._radar_pret(p, {"BTC": r}))
+        self.assertIsNotNone(es)
+        self.assertTrue(es["preview"])
+        for morceau in ("PLAN PRÉVISIONNEL", "Entrée :", "SL :", "TP1 :", "Ligne blanche de décision", "clôture M5 AU-DESSUS", "Plan invalidé"):
+            self.assertIn(morceau, txt)
+        self.assertIn("NON VALIDÉ MTF", txt)
 
     def test_radar_entree_sl_uses_exact_pine_values_and_never_calls_local_calculation(self):
         r = self.market()
@@ -252,6 +260,21 @@ class RadarTickTest(unittest.TestCase):
         ab.radar_tick(etat, {"42"}, DERNIERS, now=t0 + 660)
         self.assertFalse(any(a[0] == "sendMessage" for a in self.appels[n:]))
         self.assertTrue(all(a[0] == "editMessageText" for a in self.appels[n:]))
+
+    def test_nouveau_plan_meme_marche_declenche_une_nouvelle_alerte_apres_cooldown(self):
+        etat = {"auto": {"GOLD": ["42"]}}
+        self.props = props_test()
+        self.props[0] = dict(self.props[0], rang=1, classe="proche", pine_confirmed=False,
+                             pine_preview=True, plan_key="gold-plan-a")
+        t0 = 1_000_000.0
+        ab.radar_tick(etat, {"42"}, DERNIERS, now=t0)
+        first_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
+        self.assertEqual(first_sends, 1)
+        self.props[0] = dict(self.props[0], plan_key="gold-plan-b")
+        ab.radar_tick(etat, {"42"}, DERNIERS, now=t0 + ab.RADAR_ALERTE_MIN_SEC + 1)
+        second_sends = sum(1 for method, _ in self.appels if method == "sendMessage")
+        self.assertEqual(second_sends, 2)
+        self.assertIn("prévision", self.appels[-2][1]["text"].lower())
 
     def test_jamais_la_chaine(self):
         self.props = props_test()
