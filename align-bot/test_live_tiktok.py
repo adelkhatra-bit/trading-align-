@@ -536,7 +536,8 @@ class LiveOutbox(unittest.TestCase):
              mock.patch.object(ab.time, "time", return_value=500):
             ab.activer_coach_live(state, cid, market, True)
         self.assertNotIn(cid, state["bot_off"])
-        self.assertEqual(state["coach_live"][market][cid], {"dernier_t": 100, "started_t": 500})
+        # dernier_t : repère M15 conservé ; dernier_m1_t : repère M1 (aucune bougie M1 ici)
+        self.assertEqual(state["coach_live"][market][cid], {"dernier_t": 100, "dernier_m1_t": 0, "started_t": 500})
 
     def test_legacy_coach_subscriptions_get_a_stable_start_time_once(self):
         state = {"coach_live": {
@@ -552,17 +553,17 @@ class LiveOutbox(unittest.TestCase):
     def test_coach_live_ignores_legacy_expiry_and_keeps_monitoring(self):
         market = "BTC"
         cid = "user-42"
-        candle = {"t": 300, "o": 100, "h": 102, "l": 99, "c": 101}
+        candle = {"t": 300, "o": 100, "h": 102, "l": 99, "c": 101}   # M1 clôturée à 360 s, fraîche à 380 s
         state = {"coach_live": {market: {cid: {"expire": 1, "dernier_t": 0}}}}
         sent = []
         with mock.patch.object(ab, "bot_on", return_value=True), \
              mock.patch.object(ab, "dans_chaine", return_value=False), \
              mock.patch.object(ab, "_envoi_sur", side_effect=lambda *a, **kw: sent.append((a, kw)) or {"ok": True}), \
-             mock.patch.object(ab, "texte_coach_live", return_value="COACH BTC"), \
+             mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH BTC"), \
              mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "positions_bot", return_value=[]), \
-             mock.patch.object(ab.time, "time", return_value=500):
-            ab.notifier_coach_live(state, market, {"b15": [candle, {"t": 600}]}, {})
+             mock.patch.object(ab.time, "time", return_value=380):
+            ab.notifier_coach_live(state, market, {"m1": [candle, {"t": 600, "o": 1, "h": 1, "l": 1, "c": 1, "forming": True}]}, {})
         self.assertIn(cid, state["coach_live"][market])
         self.assertTrue(any("COACH BTC" in str(item) for item in sent))
         self.assertFalse(any("COACH EN DIRECT TERMINÉ" in str(item) for item in sent))
@@ -898,8 +899,9 @@ class LiveAgendaMarketTimezoneTests(unittest.TestCase):
 
     def test_bande_visual_animations_are_initialized_and_preserved(self):
         bande = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "live", "align-bande-live.user.js")).read_text(encoding="utf-8")
-        self.assertIn("// @version      12.2.33", bande)
-        self.assertIn("const VERSION = '12.2.33';", bande)
+        # Version non figée : test_bande_version.py vérifie que l'en-tête et la constante concordent.
+        self.assertRegex(bande, r"// @version\s+12\.2\.\d+")
+        self.assertRegex(bande, r"const VERSION = '12\.2\.\d+';")
         self.assertIn("document.head.appendChild(cssAnimationsToggle);\n  appliquerAnimations();", bande)
         self.assertIn("function afficherIA(", bande)
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", bande)
@@ -1292,8 +1294,9 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
 
     def test_bande_version_12_2_28_voice_recovery_and_sync(self):
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
-        self.assertIn("// @version      12.2.33", bande)
-        self.assertIn("const VERSION = '12.2.33';", bande)
+        # Version non figée : test_bande_version.py vérifie que l'en-tête et la constante concordent.
+        self.assertRegex(bande, r"// @version\s+12\.2\.\d+")
+        self.assertRegex(bande, r"const VERSION = '12\.2\.\d+';")
         self.assertIn('let voixUtterance = null', bande)
         self.assertIn('const voixUtterances = new Set()', bande)
         self.assertIn('voixUtterance = utterance;', bande)

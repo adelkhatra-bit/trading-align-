@@ -40,7 +40,11 @@ class LiveVoiceDisplayLanguage(unittest.TestCase):
         self.assertIn("#align-etiq", toggle_css)
         self.assertNotIn("animation:none", toggle_css)
         self.assertNotIn("transition:none", toggle_css)
-        self.assertNotIn(".pause()", source)
+        # Les animations ne sont jamais mises en pause ; seul le keep-alive vocal (speechSynthesis) en a le droit.
+        keep_start = source.index("function demarrerKeepAliveVoix()")
+        keep_end = source.index("\n  }\n", keep_start) + len("\n  }\n")
+        animations_source = source[:keep_start] + source[keep_end:]
+        self.assertNotIn(".pause()", animations_source)
         self.assertIn("localStorage.setItem('alignAnimationsEnabled'", source)
 
     def test_voice_is_optional_and_reads_french_live_comments(self):

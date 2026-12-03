@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.33
+// @version      12.2.39
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (window.__ALIGN_BANDE__) { try { window.__ALIGN_BANDE__.stop(); } catch (e) {} }
-  const VERSION = '12.2.33';  // v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
+  const VERSION = '12.2.39';  // v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
   // v7.2 : bandes du haut un peu plus grosses (86 px, texte 40 px)
   const SUJET = 'align-live-2a4bccafd9548d93';
   const WORKER_SHOW_URL = 'https://align-tv-mailbox.adel-khatra.workers.dev';
@@ -57,6 +57,8 @@
   ];
   // v6.4 : traduction anglaise des messages de la bande (chaque info passe en FR puis en EN)
   const EN = [
+    ['Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune position.', 'Early bullish M1 impulse detected; M3/M5/M15 confirmation pending, no position.'],
+    ['Pré-impulsion M1 baissière détectée ; confirmation M3/M5/M15 attendue, aucune position.', 'Early bearish M1 impulse detected; M3/M5/M15 confirmation pending, no position.'],
     ['La tendance récente reste orientée à la hausse, mais les dernières bougies corrigent. Les acheteurs doivent défendre leur mouvement ; on attend une clôture avant de conclure.', 'The recent trend still points higher, but the latest candles are pulling back. Buyers need to defend the move; we wait for a candle close before drawing conclusions.'],
     ['Le mouvement de fond reste orienté à la baisse, mais le marché tente un rebond. Les vendeurs doivent encore montrer s’ils gardent la main ; aucune anticipation.', 'The broader move remains lower, but the market is attempting a rebound. Sellers still need to show whether they remain in control; no guessing ahead.'],
     ['Les acheteurs gardent l’avantage sur les dernières bougies. Je surveille si l’impulsion se prolonge ou si le marché commence à souffler.', 'Buyers have the edge in the latest candles. I’m watching whether momentum continues or the market starts to cool off.'],
@@ -299,6 +301,19 @@
   let voixEnAttente = null;  // commentaire FR gardé si les voix du navigateur arrivent après le premier message
   let voixRetryTimers = [];
   function rafraichirVoix() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
+  // Keep-alive : évite que Chrome coupe la phrase en cours après ~15 s. S'arrête seul quand plus rien n'est lu.
+  let keepAliveVoixTimer = null;
+  function demarrerKeepAliveVoix() {
+    if (keepAliveVoixTimer) return;
+    keepAliveVoixTimer = setInterval(() => {
+      try {
+        const s = window.speechSynthesis;
+        if (!s) return;
+        if (s.speaking && !s.paused) { s.pause(); s.resume(); }
+        else if (!s.speaking) { clearInterval(keepAliveVoixTimer); keepAliveVoixTimer = null; }
+      } catch (e) {}
+    }, 10000);
+  }
   function mettreEtatVoix() {
     if (!voixBtn || !voixActive) return;
     if (!voixWorkerConfirmee) {
@@ -475,8 +490,12 @@
     const sequence = ++voixSyncSeq;
     voixWorkerConfirmee = false;
     const owner = enabled ? prendreLeaseHeartbeat() : (forceOwner || estProprietaireEcran());
+    let termine = false;
     const terminer = ok => {
+      if (termine) return;
       if (sequence !== voixSyncSeq) return;
+      termine = true;
+      clearTimeout(chienDeGarde);
       voixWorkerConfirmee = !!ok && enabled;
       if (typeof callback === 'function') { callback(!!ok); return; }
       if (!voixBtn) return;
@@ -507,6 +526,8 @@
         voixBtn.title = "Lecture locale arrêtée, mais l'état serveur n'a pas été confirmé.";
       }
     };
+    // Chien de garde (v12.2.38) : sans réponse du Worker, le bouton ne reste jamais bloqué sur « SYNCHRONISATION ».
+    const chienDeGarde = setTimeout(() => terminer(false), 8000);
     if (!owner) { terminer(false); return false; }
     requeteWorkerShow('/show/coach?enabled=' + (enabled ? '1' : '0'), result => {
       terminer(!!result && result.ok === true && result.voiceEnabled === enabled);
@@ -600,6 +621,7 @@
         terminerLecture(false);
       };
       window.speechSynthesis.speak(utterance);
+      demarrerKeepAliveVoix();   // Chrome coupe une lecture longue vers 15 s : pause/reprise périodique
       if (anglais) { voixTexteEN = phrase; voixDerniereFR = 0; }
       else { voixTexte = phrase; voixDerniereFR = maintenant; }
       voixDerniere = maintenant;
@@ -975,6 +997,22 @@
     if (!pool.length) return;
     afficherIA(pool[iaN++ % pool.length]);
   }, 75 * 1000);
+  // v12.2.36 (demande d'Adel : le coach parle en continu) : relecture vocale seule, toutes les 15 s, sans bulle
+  // ni changement visuel. Elle reprend les commentaires IA du marché affiché, FR puis EN, sans rien inventer.
+  let voixContinuN = 0;
+  const voixContinuT = setInterval(() => {
+    if (!vivant || !voixActive || !voixWorkerConfirmee || !estProprietaireEcran()) return;
+    const m = codeMarche();
+    const pool = Object.keys(iaPools).length ? (iaPools[m] || []) : iaPool;
+    if (!pool.length) return;
+    const phrase = String(pool[voixContinuN++ % pool.length] || '').trim();
+    if (!phrase) return;
+    const anglais = enAnglais(phrase);
+    const fr = { texte: '🇫🇷 ' + plateforme(phrase), source: 'ia', en: false, market: m };
+    const en = { texte: '🇬🇧 ' + plateforme(anglais), source: 'ia', en: true, anglaisTraduit: anglais !== phrase, market: m };
+    const dureeFR = parlerLive(fr, true);
+    if (dureeFR > 0 && en.anglaisTraduit) parlerLive(en, true);
+  }, 15 * 1000);
   let astuceN = 0;
   const astuceT = setInterval(() => {
     if (occupe || file.length) return;            // jamais par-dessus une vraie info (TP, SL, news…)
@@ -1181,7 +1219,14 @@
       commande(sorte, valeur, prenom); return;
     }
     const bulle = txt.startsWith('BULLE:');
-    if (bulle) txt = txt.slice(6).trim();
+    if (bulle) {
+      txt = txt.slice(6).trim();
+      const marcheBulle = txt.match(/^\[(BTC|GOLD)\]\s*/i);
+      if (marcheBulle) {
+        if (marcheBulle[1].toUpperCase() !== codeMarche()) return;
+        txt = txt.slice(marcheBulle[0].length).trim();
+      }
+    }
     // v8.0 (demande d'Adel) : un abonné booste le live depuis le bot → son prénom passe TOUT DE SUITE, avec feu d'artifice et merci
     if (/BOOSTE LE LIVE/i.test(txt)) { const pr = ((txt.match(/MERCI\s+([^!]+)!/i) || [])[1] || '').trim(); montrer(txt, false, 1, 'membre', true); feuArtifice('🚀 MERCI ' + pr.toUpperCase() + ' !'); setTimeout(() => coeurs(1, ['🙏']), 2500); return; }
     if (/POSITION ALIGN CONFIRMÉE|ENTRE EN POSITION/i.test(txt)) { feuArtifice('🚀 POSITION CONFIRMÉE !'); coeurs(12, ['🚀', '🔥', '💚']); }
@@ -1467,19 +1512,30 @@
   // v6.2 (demande d'Adel) : plus de petite fenêtre au survol : l'explication de la ligne (ENTRÉE, SL, TP, ZONE…)
   // passe dans la BANDE qui défile, 2 fois, avec la couleur de la ligne (TP vert/or, SL rouge, entrée orange)
   const vuTT = {};
+  // v12.2.35 : explication de la ligne au survol (rôle, zone, condition) — AUCUN prix ni chiffre sur la bande
   function teaserLigne(t) {
-    const c = couleurLigne(t);
-    return c === 'tp' ? '👀 Zone clé : le marché pourrait y souffler… ce qu\'il prépare : 📲 lien en bio 🎁'
-      : c === 'sl' ? '👀 Zone clé : le marché teste la patience de tout le monde… 📲 lien en bio 🎁'
-      : '👀 Zone clé du marché • ce qu\'elle annonce : 📲 lien en bio 🎁';
+    const s = String(t || '').toUpperCase();
+    return /\bSL\b|STOP/.test(s) ? '🧱 SL : niveau de protection • si le marché le franchit en clôture, le scénario est invalidé et le coach sort • détails : 📲 lien en bio 🎁'
+      : /TP/.test(s) ? '🎯 TP : objectif de gain • le coach prend ses bénéfices quand le marché y arrive • détails : 📲 lien en bio 🎁'
+      : /ENTR/.test(s) ? '🔮 ENTRÉE : j\'attends la clôture dans le sens du plan, dans la zone • SCALP : 1 min ET 3 min • DAY : 5 min • SWING : 1 h • pas d\'entrée avant • 📲 lien en bio 🎁'
+      : /RETOURN|ZONE/.test(s) ? '🔄 ZONE DE RETOURNEMENT : si le marché clôture de l\'autre côté, le scénario s\'inverse • le coach te prévient • 📲 lien en bio 🎁'
+      : '👀 Ligne du plan • explication complète et niveaux précis : 📲 lien en bio 🎁';
   }
   function couleurLigne(t) { const h = String(t).slice(0, 28); return /\bSL\b|STOP/.test(h) ? 'sl' : /TP/.test(h) ? 'tp' : /ENTR/.test(h) ? 'alerte' : 'membre'; }   // la couleur suit le DÉBUT du texte (le nom de la ligne)
   function texteLigne(t) { return String(t || '').replace(/[━─]+/g, ' ').replace(/\s*\n+\s*/g, ' • ').replace(/(\s•\s)+/g, ' • ').replace(/^\s*•\s*|\s*•\s*$/g, '').trim(); }
+  function masquerNiveaux(t) {
+    const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    const prix = /(?<![\p{L}\d])\d{1,3}(?:[ \u00a0.,]\d{3})+(?!\d)(?:[.,]\d+)?|(?<![\p{L}\d])\d+[.,]\d+|(?<![\p{L}\d])\d{3,}(?!\d)/gu;   // prix seulement : jamais TP1, 1 min, 50 %
+    let n;
+    while ((n = w.nextNode())) { const v = n.nodeValue; const r = v.replace(prix, '❓'); if (r !== v) n.nodeValue = r; }
+  }
   const obs = new MutationObserver(() => {
     document.querySelectorAll('[class*="common-tooltip-"][class*="common-tooltip--"]').forEach(t => {
       const txt = t.innerText || '';
       if (!/[━]|ENTRÉE|SL|TP|ZONE|RETOURNEMENT|CONFIRMATION/.test(txt)) return;
-      t.style.visibility = 'hidden';                 // la fenêtre ne s'affiche plus : tout passe dans la bande
+      // Infobulle TradingView conservée : l'explication reste visible au survol, mais les prix sont masqués (❓)
+      // pour que la capture TikTok ne montre jamais un niveau privé. La bande garde son teaser sans niveau.
+      masquerNiveaux(t);
       const ligne = texteLigne(txt), now = Date.now();
       if (ligne && now - (vuTT[ligne] || 0) > 45000 && now - (window.__alignExpl || 0) > 5000) { vuTT[ligne] = now; montrer(teaserLigne(ligne), false, 2, couleurLigne(ligne)); }
     });

@@ -140,6 +140,67 @@ class EvenementsPine(unittest.TestCase):
         self.assertEqual(self.kinds(evs), ["impulsion"]); self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
         self.assertEqual(self.lance(etat, "GOLD", r, self.NOW + 20), [])
 
+    def test_gold_m1_yahoo_fallback_cache_is_shorter_than_higher_timeframes(self):
+        self.assertEqual(ab.YAHOO[1][2], 15)
+        self.assertEqual(ab.YAHOO[5][2], 50)
+
+    def test_m1_bridge_match_uses_fresh_exact_m1_close_even_if_other_timeframes_are_missing(self):
+        candle = {"t": 1_800_000_000}
+        state = {"require_tv_bridge": True, "tv_indicator_mtf": {
+            "available": False,
+            "snapshots": {"M1": {"fresh": True, "barTime": (candle["t"] + 60) * 1000}},
+        }}
+        self.assertTrue(ab.m1_bridge_candle_match(state, candle))
+        state["tv_indicator_mtf"]["snapshots"]["M1"]["barTime"] -= 60_000
+        self.assertFalse(ab.m1_bridge_candle_match(state, candle))
+        state["tv_indicator_mtf"]["snapshots"]["M1"]["barTime"] += 60_000
+        state["tv_indicator_mtf"]["snapshots"]["M1"]["fresh"] = False
+        self.assertFalse(ab.m1_bridge_candle_match(state, candle))
+
+    def test_pre_impulsion_m1_is_directional_and_not_an_entry(self):
+        etat = {}
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1[-1] = dict(t=self.NOW - 60, o=100.0, h=104.0, l=99.5, c=103.5)
+        m1.append(dict(t=self.NOW, o=103.5, h=110.0, l=103.0, c=109.0, forming=True))
+        r["m1"] = m1
+        with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "live_publier") as publier:
+            evs = ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), self.NOW)
+            self.assertEqual(self.kinds(evs), ["pre_impulsion"])
+            self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
+            message = " ".join(ab.texte_pine({}, evs[0]))
+            self.assertIn("M1", message)
+            self.assertTrue(any(x in message.lower() for x in ("aucune entrée", "aucun ordre", "pré-alerte uniquement")))
+            self.assertFalse(publier.called)
+            self.assertEqual(ab.evenements_pine(etat, "GOLD", r, etat["GOLD"], self.NOW + 15), [])
+
+    def test_pre_impulsion_ignores_a_large_m1_candle_still_forming(self):
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1.append(dict(t=self.NOW, o=100.0, h=105.0, l=99.5, c=104.5, forming=True))
+        r["m1"] = m1
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            evs = ab.evenements_pine({}, "BTC", r, {}, self.NOW)
+        self.assertNotIn("pre_impulsion", self.kinds(evs))
+
+    def test_pre_impulsion_is_routed_to_the_matching_market_voice(self):
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1[-1] = dict(t=self.NOW - 60, o=100.0, h=104.0, l=99.5, c=103.5)
+        m1.append(dict(t=self.NOW, o=103.5, h=104.0, l=103.0, c=103.5, forming=True))
+        r["m1"] = m1
+        etat = {"coach_live": {"GOLD": {"user-1": {}}}}
+        with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "bot_on", return_value=True), patch.object(ab, "live_publier") as publier:
+            ab.evenements_pine(etat, "GOLD", r, {}, self.NOW)
+        publier.assert_called_once_with("BULLE:[GOLD] ⚡ Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune position.")
+
+
     def test_reversal_cancel_then_confirmed(self):
         etat = {}
         self.lance(etat, "GOLD", self.r())
@@ -304,14 +365,14 @@ class EvenementsPine(unittest.TestCase):
         vieux = self.r(_vieux=True); vieux["m1"] = [{"t": self.NOW - 5000, "c": 100}]
         self.assertEqual(self.lance(etat, "BTC", vieux), [])
 
-    def test_grouping_one_message_four_lines_max(self):
+    def test_grouping_one_message_five_lines_max(self):
         etat, blocs = {}, []
         for k in ("surcharge", "impulsion", "align_haut", "ret_conf"):
             ev = dict(kind=k, m="GOLD", ic="🥇", seuil=8, n=8, c=4, fleche="⬆️", ratio="2,5", sens="LONG", strat="DAY", etat_seuil="atteint ✅", etat_seuil_court="Seuil atteint")
             blocs.append(ab.texte_pine(etat, ev))
         msg = ab.regrouper_alertes(blocs)
-        self.assertLessEqual(len(msg), 4); self.assertTrue(msg[0].startswith("⚡ 4 infos"))
-        self.assertEqual(ab.regrouper_alertes(blocs[:1]), blocs[0][:4])
+        self.assertLessEqual(len(msg), 5); self.assertTrue(msg[0].startswith("⚡ 4 infos"))
+        self.assertEqual(ab.regrouper_alertes(blocs[:1]), blocs[0][:5])
 
     def test_phrasing_never_repeats_consecutively_fr_en_active_markets(self):
         for m in ("BTC", "GOLD"):
@@ -321,7 +382,7 @@ class EvenementsPine(unittest.TestCase):
                 vus.append("\n".join(ab.texte_pine(etat, ev)))
             for a, b in zip(vus, vus[1:]):
                 self.assertNotEqual(a, b)
-            self.assertTrue(all(len(t.split("\n")) <= 3 for t in vus))
+            self.assertTrue(all(len(t.split("\n")) <= 5 for t in vus))
             en = "\n".join(ab.texte_pine({}, ev, True)); self.assertIn("squeezed", en); self.assertIn(m, en)
 
     def test_pine_alerts_go_to_vip_only_and_free_gets_reduced_preparation_without_levels(self):
