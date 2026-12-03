@@ -1392,3 +1392,12 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertIn("🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR", pine)
         self.assertIn("Ce niveau est le prix d'entrée planifié, pas un ordre.", pine)
         self.assertNotIn('label.new(x1, ent, "ENTRÉE "', pine)
+
+
+    def test_market_tagged_m1_voice_bubble_only_plays_on_matching_chart(self):
+        bande = self._lire(["docs", "live", "align-bande-live.user.js"])
+        self.assertIn("// @version      12.2.34", bande)
+        self.assertIn("const marcheBulle = txt.match(/^\\[(BTC|GOLD)\\]\\s*/i);", bande)
+        self.assertIn("marcheBulle[1].toUpperCase() !== codeMarche()", bande)
+        self.assertIn("Early bullish M1 impulse detected", bande)
+        self.assertIn("Early bearish M1 impulse detected", bande)
