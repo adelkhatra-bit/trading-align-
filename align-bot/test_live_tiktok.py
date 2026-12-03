@@ -558,13 +558,14 @@ class LiveOutbox(unittest.TestCase):
         with mock.patch.object(ab, "bot_on", return_value=True), \
              mock.patch.object(ab, "dans_chaine", return_value=False), \
              mock.patch.object(ab, "_envoi_sur", side_effect=lambda *a, **kw: sent.append((a, kw)) or {"ok": True}), \
-             mock.patch.object(ab, "texte_coach_live", return_value="COACH BTC"), \
+             mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH BTC M1"), \
              mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "positions_bot", return_value=[]), \
              mock.patch.object(ab.time, "time", return_value=500):
-            ab.notifier_coach_live(state, market, {"b15": [candle, {"t": 600}]}, {})
+            forming = {"t": 600, "o": 101, "h": 104, "l": 100, "c": 103, "forming": True}
+            ab.notifier_coach_live(state, market, {"m1": [candle, forming]}, {})
         self.assertIn(cid, state["coach_live"][market])
-        self.assertTrue(any("COACH BTC" in str(item) for item in sent))
+        self.assertTrue(any("COACH BTC M1" in str(item) for item in sent))
         self.assertFalse(any("COACH EN DIRECT TERMINÉ" in str(item) for item in sent))
 
 
