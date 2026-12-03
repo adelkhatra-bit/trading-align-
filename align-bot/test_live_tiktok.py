@@ -552,7 +552,7 @@ class LiveOutbox(unittest.TestCase):
     def test_coach_live_ignores_legacy_expiry_and_keeps_monitoring(self):
         market = "BTC"
         cid = "user-42"
-        candle = {"t": 300, "o": 100, "h": 102, "l": 99, "c": 101}
+        candle = {"t": 420, "o": 100, "h": 102, "l": 99, "c": 101}
         state = {"coach_live": {market: {cid: {"expire": 1, "dernier_t": 0}}}}
         sent = []
         with mock.patch.object(ab, "bot_on", return_value=True), \
