@@ -53,15 +53,16 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
     def test_private_live_coach_commentary_reaches_only_opted_in_subscriber(self):
         state = {"coach_live": {"BTC": {"101": {"started_t": 1000}}}}
-        result = {"b15": [{"t": 1000}, {"t": 2000}]}
+        result = {"m1": [{"t": 2000, "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5}]}
 
         with patch.object(ab, "TOKEN", "test-token"), \
              patch.object(ab, "TELEGRAM_PULL_MODE", True), \
              patch.object(ab, "DERNIER_ETAT", state), \
              patch.object(ab, "LANG_EN", {"101"}), \
              patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 43}}) as request, \
-             patch.object(ab, "texte_coach_live", return_value="🎙 COACH COMMENTATEUR\nℹ️ Info, pas une entrée"), \
-             patch.object(ab, "markup_analyse", return_value=None):
+             patch.object(ab, "texte_coach_live_m1", return_value="🎙 COACH COMMENTATEUR\nℹ️ Info, pas une entrée"), \
+             patch.object(ab, "markup_analyse", return_value=None), \
+             patch.object(ab.time, "time", return_value=2060):
             ab.notifier_coach_live(state, "BTC", result, {})
 
         self.assertEqual(request.call_count, 1)
@@ -69,7 +70,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         sent_text = urllib.parse.parse_qs(request.call_args.args[1].decode())["text"][0]
         self.assertIn("LIVE COMMENTATOR", sent_text)
         self.assertNotIn("COACH COMMENTATEUR", sent_text)
-        self.assertEqual(state["coach_live"]["BTC"]["101"]["dernier_t"], 1000)
+        self.assertEqual(state["coach_live"]["BTC"]["101"]["dernier_m1_t"], 2000)
 
     def test_confirmed_private_position_message_is_fully_translated(self):
         trade = {

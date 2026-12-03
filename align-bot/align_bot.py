@@ -538,7 +538,7 @@ def _kraken(pair, interval):
 
 # ───────── Gold = XAUUSD spot (même prix que FOREXCOM:XAUUSD sur TradingView) ─────────
 _CACHE = {}
-YAHOO = {1: ("1m", "5d", 50), 5: ("5m", "1mo", 50), 15: ("15m", "1mo", 50), 30: ("30m", "1mo", 120),
+YAHOO = {1: ("1m", "5d", 15), 5: ("5m", "1mo", 50), 15: ("15m", "1mo", 50), 30: ("30m", "1mo", 120),
          60: ("60m", "3mo", 300), 1440: ("1d", "2y", 1800), 10080: ("1wk", "10y", 3600)}
 
 def or_spot():
@@ -602,7 +602,8 @@ def paxg_or(interval):
     """Bougies de l'or : PAXG (Kraken, fiable, sans limite) recalées sur le prix spot XAUUSD (Swissquote).
     Mêmes mouvements, mêmes mèches, au prix du graphique XAUUSD."""
     c = _CACHE.get(("paxg", interval))
-    if not c or time.time() - c[0] > 50:
+    ttl = 10 if interval == 1 else 50       # M1 : rafraîchir avant la prochaine clôture, sans ralentir les UT supérieures
+    if not c or time.time() - c[0] > ttl:
         rows = kraken("PAXGUSD", interval)
         _CACHE[("paxg", interval)] = c = (time.time(), rows)
         if interval == 1 and rows:
@@ -7450,6 +7451,41 @@ def ligne_ut_entree_pine(r):
     return "🎯 UT d'entrée : non définie par Pine — aucune entrée autorisée."
 
 
+def bougies_m1_cloturees(r, now=None):
+    """Ne conserve que les bougies M1 réellement clôturées, jamais la minute en formation."""
+    now = time.time() if now is None else float(now)
+    out = []
+    for b in (r or {}).get("m1") or []:
+        if not isinstance(b, dict) or b.get("forming"):
+            continue
+        try:
+            t = int(b.get("t") or 0)
+            if t > 0 and t + 60 <= now:
+                out.append(b)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return out
+
+
+def m1_bridge_candle_match(r, b):
+    """Quand le bridge est obligatoire, aligne la M1 locale sur la clôture M1 exacte de TradingView."""
+    if not (r or {}).get("require_tv_bridge"):
+        return True
+    bridge = (r or {}).get("tv_indicator_mtf") or {}
+    snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+    snap = snapshots.get("M1") or {}
+    try:
+        close_ms = (int(b.get("t") or 0) + 60) * 1000
+        return snap.get("fresh") is True and int(snap.get("barTime") or 0) == close_ms
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def bougies_m1_coach(r, now=None):
+    """Bougies M1 clôturées, fraîches et alignées sur la clôture M1 TradingView si le bridge est requis."""
+    return [b for b in bougies_m1_cloturees(r, now) if m1_bridge_candle_match(r, b)]
+
+
 def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     """Bilan de clôture 15 min : un titre clair, une info par ligne, chaque ligne tient sur un téléphone
     sans retour à la ligne (règle d'Adel : jamais plus large que « 🎙 COACH COMMENTATEUR »)."""
@@ -7616,6 +7652,50 @@ def positions_bot(etat):
         if tr and tr.get("d") in (1, -1):
             l.append(f"{ICONE.get(mk, '')} {mk} : {'🟢 LONG' if tr['d'] == 1 else '🔴 SHORT'}")
     return l
+
+
+def texte_coach_live_m1(m, bougie, r, cle):
+    """Point privé à chaque clôture M1 ; distingue la couleur de la bougie du biais MTF."""
+    o_, c_ = float(bougie["o"]), float(bougie["c"])
+    if c_ > o_:
+        sens_b = "🟢 Bougie M1 haussière — clôture confirmée"
+    elif c_ < o_:
+        sens_b = "🔴 Bougie M1 baissière — clôture confirmée"
+    else:
+        sens_b = "⚪ Bougie M1 neutre — clôture confirmée"
+
+    d, origine = biais_commentateur_confirme(r)
+    if d in (-1, 1):
+        biais = f"🧭 Biais {('Pine' if origine == 'pine' else 'local')} confirmé : {'🟢 haussier' if d == 1 else '🔴 baissier'}"
+    else:
+        biais = "🧭 Biais Pine : non confirmé — attente"
+
+    dirs = r.get("dirs_cloturees")
+    if isinstance(dirs, (list, tuple)) and len(dirs) >= 11:
+        vals = list(dirs[:11])
+        haut = sum(1 for x in vals if x == 1)
+        bas = sum(1 for x in vals if x == -1)
+        neutres = 11 - haut - bas
+        mtf = f"📊 Clôtures MTF : {haut}/11 haussières • {bas} baissières • {neutres} neutres"
+    else:
+        mtf = "📊 Clôtures MTF : données incomplètes"
+
+    trade = (cle or {}).get("trade")
+    if trade and int(trade.get("d") or 0) in (-1, 1):
+        d_trade = int(trade["d"])
+        mouvement = "dans le sens de la position" if d_trade * (c_ - o_) > 0 else "contre la position" if d_trade * (c_ - o_) < 0 else "neutre"
+        attente = f"🛡 Position suivie : bougie M1 {mouvement}."
+    else:
+        attente = "⏳ M1 = observation, pas une entrée ; attendre le déclencheur Pine et le contrôle ROBOT V12."
+
+    return "\n".join([
+        "🎙 COACH COMMENTATEUR",
+        f"{ICONE.get(m, '')} {m} — BILAN M1",
+        sens_b,
+        biais,
+        mtf,
+        attente,
+    ])
 
 
 def flash_commentateur(m, r, cle):
@@ -8016,12 +8096,15 @@ COACH_POULS_SEC = 300   # intervalle de l'envoi « recherche en cours » entre d
 
 
 def notifier_coach_live(etat, m, r, cle):
-    """Surveille sans échéance ; ne pousse qu'une nouvelle position confirmée à l'utilisateur qui l'a demandée."""
+    """Surveille sans échéance ; bilan privé à chaque clôture M1 et position confirmée dès sa détection."""
     abonnes = etat.get("coach_live", {}).get(m) or {}
     if not abonnes:
         return
-    bars = (r.get("b15") or [])[:-1]                 # la dernière bougie est en formation
+    bars = bougies_m1_coach(r)
     b = bars[-1] if bars else None
+    # Fraîcheur : une clôture M1 périmée ne déclenche jamais un nouveau bilan.
+    # Elle reste la référence du pouls « recherche en cours » (5 min sans nouvelle bougie).
+    b_bilan = None if (b is not None and time.time() - (int(b["t"]) + 60) > 90) else b
     silencieux = {str(x) for x in (etat.get("quiet") or [])}
     for cid, info in list(abonnes.items()):
         if not bot_on(etat, cid) or str(cid) in silencieux:
@@ -8035,7 +8118,7 @@ def notifier_coach_live(etat, m, r, cle):
             abonnes.pop(cid, None)
             continue
 
-        # Une position nouvellement détectée ne doit pas attendre la prochaine clôture M15.
+        # Une position nouvellement détectée ne doit pas attendre la prochaine clôture M1.
         position_envoyee = False
         trade = cle.get("trade")
         if trade:
@@ -8063,13 +8146,16 @@ def notifier_coach_live(etat, m, r, cle):
             info.pop("position_key", None)
 
         if position_envoyee and b is not None:
-            info["dernier_t"] = int(b["t"])
+            info["dernier_m1_t"] = int(b["t"])
             continue
         if b is None:
             continue
-        if int(info.get("dernier_t", 0)) >= int(b["t"]):
+        consommee = int(info.get("dernier_m1_t", info.get("dernier_t", 0))) >= int(b["t"])
+        if not consommee and b_bilan is None:
+            continue                          # nouvelle clôture périmée : rien à commenter
+        if consommee:
             # Recherche sans position : le coach continue de parler toutes les 5 min,
-            # même entre deux bougies M15, tant que ALIGN n'a pas trouvé d'entrée.
+            # même entre deux bougies M1, tant que ALIGN n'a pas trouvé d'entrée.
             maintenant = time.time()
             if not trade and maintenant - float(info.get("pouls_t", 0)) >= COACH_POULS_SEC:
                 resultat = _telegram_envoyer_commentaire_coach_prive(
@@ -8085,13 +8171,12 @@ def notifier_coach_live(etat, m, r, cle):
                     info["flash_t"] = maintenant
             continue
         resultat = _telegram_envoyer_commentaire_coach_prive(
-            etat, cid, m, texte_coach_live(m, b, r, cle, positions_bot(etat)),
+            etat, cid, m, texte_coach_live_m1(m, b, r, cle),
             reply_markup=markup_analyse(etat, m, r, cid)
         )
         if isinstance(resultat, dict) and resultat.get("ok") is True:
-            info["dernier_t"] = int(b["t"])       # clôture consommée uniquement après acceptation Telegram
-            info["pouls_t"] = time.time()         # le prochain « recherche en cours » attend 5 min après ce message
-
+            info["dernier_m1_t"] = int(b["t"])       # clôture consommée uniquement après acceptation Telegram
+            info["pouls_t"] = time.time()            # le prochain « recherche en cours » attend 5 min après ce bilan
 
 def initialiser_debut_coach_live(etat, maintenant=None):
     """Ancre une seule fois les anciens abonnements avant le prochain calcul de position."""
@@ -8114,8 +8199,10 @@ def activer_coach_live(etat, cid, m, actif=True):
         if str(cid) not in {str(x) for x in actifs}:
             actifs.append(str(cid))
         dernier = int(((DERNIERS.get(m) or {}).get("b15") or [{"t": 0}, {"t": 0}])[-2]["t"]) if len((DERNIERS.get(m) or {}).get("b15") or []) > 1 else 0
+        m1_cloturees = bougies_m1_coach(DERNIERS.get(m) or {})
+        dernier_m1 = int(m1_cloturees[-1]["t"]) if m1_cloturees else 0
         # Pas d'expiration automatique : surveillance jusqu'à arrêt manuel ou première entrée confirmée.
-        abonnes[str(cid)] = {"dernier_t": dernier, "started_t": time.time()}
+        abonnes[str(cid)] = {"dernier_t": dernier, "dernier_m1_t": dernier_m1, "started_t": time.time()}
     else:
         abonnes.pop(str(cid), None)
         encore_actif = any(str(cid) in {str(x) for x in (a or {})} for a in (etat.get("coach_live") or {}).values())
@@ -9707,15 +9794,17 @@ def traiter(etat, chats, updates):
                 if choix == "coachlive":
                     intro = (f"🎙 COACH COMMENTATEUR ACTIVÉ — {ICONE.get(mk, '')} {mk}\n"
                              "🔎 Surveillance continue : je cherche une configuration d'entrée confirmée, sans inventer de signal.\n"
-                             "🕯 Commentaire aux clôtures 15 min utiles ; aucune Entry/SL/TP sans confirmation Pine.\n"
+                             "🕯 Commentaire à chaque clôture M1 ; pré-alerte sur impulsion M1, confirmation M3/M5/M15 avant toute entrée.\n"
                              "📍 Dès qu'une position est ouverte par ALIGN, je poursuis son suivi.\n"
                              "⏹ Pour arrêter : le bouton sous mes messages.")
                     contenu = intro
                     clavier = None
-                    if r_now and len(r_now.get("b15") or []) > 1:
+                    if r_now:
+                        m1_cloturees = [b for b in bougies_m1_coach(r_now) if time.time() - (int(b["t"]) + 60) <= 90]
                         try:
-                            contenu = texte_coach_live(mk, r_now["b15"][-2], r_now, etat.get(mk, {}), positions_bot(etat)) + "\n\n" + intro
-                            clavier = markup_analyse(etat, mk, r_now, qui)
+                            if m1_cloturees:
+                                contenu = texte_coach_live_m1(mk, m1_cloturees[-1], r_now, etat.get(mk, {})) + "\n\n" + intro
+                                clavier = markup_analyse(etat, mk, r_now, qui)
                         except Exception as ex:
                             print("coach live immédiat", ex)
                     _envoi_sur(qui, text=contenu, **({"reply_markup": clavier} if clavier else {}))
@@ -10264,6 +10353,9 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
                   ("💤 {ic} {m} : marché très comprimé ({c}/11)", "⚠️ Ça peut partir d'un coup")),
     "relache": (("💥 {ic} {m} : compression relâchée", "🧭 Sens à confirmer à la clôture"), ("🚀 {ic} {m} : ça se libère après la compression", "👀 Pas de précipitation, on attend la bougie"),
                 ("🎆 {ic} {m} : la compression saute", "🕯 Lis la clôture avant d'agir")),
+    "pre_impulsion": (("⚡ {ic} {m} : PRÉ-IMPULSION M1 {fleche}", "👀 Bougie M1 x{ratio} l'ATR M1 ; confirmation M3/M5/M15 attendue, aucune entrée"),
+                      ("🔔 {ic} {m} : accélération M1 {fleche}", "⏳ Pré-alerte uniquement : attendre la confirmation des unités supérieures"),
+                      ("🚦 {ic} {m} : mouvement M1 précoce {fleche}", "🛑 Aucun ordre : le plan Pine et ROBOT V12 doivent confirmer")),
     "impulsion": (("🚀 {ic} {m} : impulsion {fleche}", "🕯 Bougie 15 min x{ratio} l'ATR"), ("💥 {ic} {m} : mouvement fort {fleche}", "😮 Grosse bougie 15 min (x{ratio})"),
                   ("⚡ {ic} {m} : pulsion {fleche}", "🧘 Ne cours pas après, attends le repli")),
     "ret_conf": (("✅ {ic} {m} : RETOURNEMENT CONFIRMÉ {sens}", "🎯 {strat}"), ("🔁 {ic} {m} : le retournement est validé ({sens})", "🎯 Profil {strat}"),
@@ -10288,6 +10380,9 @@ _PINE_TEXTES_EN = {
                   ("💤 {ic} {m}: very tight market ({c}/11)", "⚠️ It can go all at once")),
     "relache": (("💥 {ic} {m}: squeeze released", "🧭 Direction to confirm at the close"), ("🚀 {ic} {m}: it's freeing up after the squeeze", "👀 No rush, wait for the candle"),
                 ("🎆 {ic} {m}: the squeeze pops", "🕯 Read the close before acting")),
+    "pre_impulsion": (("⚡ {ic} {m}: EARLY M1 IMPULSE {fleche}", "👀 M1 candle x{ratio} its ATR; M3/M5/M15 confirmation pending, no entry"),
+                      ("🔔 {ic} {m}: M1 acceleration {fleche}", "⏳ Early warning only: wait for higher-timeframe confirmation"),
+                      ("🚦 {ic} {m}: early M1 move {fleche}", "🛑 No order: Pine plan and ROBOT V12 must confirm")),
     "impulsion": (("🚀 {ic} {m}: impulse {fleche}", "🕯 15 min candle x{ratio} the ATR"), ("💥 {ic} {m}: strong move {fleche}", "😮 Big 15 min candle (x{ratio})"),
                   ("⚡ {ic} {m}: surge {fleche}", "🧘 Don't chase it, wait for the pullback")),
     "ret_conf": (("✅ {ic} {m}: REVERSAL CONFIRMED {sens}", "🎯 {strat}"), ("🔁 {ic} {m}: the reversal is validated ({sens})", "🎯 Profile {strat}"),
@@ -10303,7 +10398,7 @@ _PINE_TEXTES_EN = {
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
-_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "impulsion": 3, "surcharge": 4, "relache": 5, "align_haut": 6, "align_bas": 7}
+_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "pre_impulsion": 3, "impulsion": 4, "surcharge": 5, "relache": 6, "align_haut": 7, "align_bas": 8}
 
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
@@ -10372,6 +10467,36 @@ def resume_alignement_tradingview(r, plan, anglais=False):
             lines.append(f"🎯 Plan {strategy} M15 confirmé : attendre la clôture {trigger_tf} ; aucune entrée pour l'instant.")
     return {"direction": direction, "count": len(favorables), "total": len(TELEGRAM_TF_VIEWS), "lines": lines}
 
+def pre_impulsion_m1(r, mem, now):
+    """Pré-alerte directionnelle sur une M1 clôturée ; ne valide jamais une entrée."""
+    bars = bougies_m1_cloturees(r, now)
+    if len(bars) < 15:
+        return None
+    b = bars[-1]
+    try:
+        t = int(b["t"])
+        age = float(now) - (t + 60)
+        if t <= 0 or age < -5 or age > 90 or mem.get("pre_imp_t") == t or not m1_bridge_candle_match(r, b):
+            return None
+        atr_values = atr(bars[-15:], 14)
+        atr_m1 = atr_values[-1] if atr_values else None
+        amplitude = float(b["h"]) - float(b["l"])
+        corps = abs(float(b["c"]) - float(b["o"]))
+        if atr_m1 is None or not math.isfinite(float(atr_m1)) or float(atr_m1) <= 0:
+            return None
+        if amplitude <= 0 or amplitude < 1.5 * float(atr_m1) or corps < 0.6 * amplitude:
+            return None
+        direction = 1 if float(b["c"]) > float(b["o"]) else -1 if float(b["c"]) < float(b["o"]) else 0
+        if direction == 0:
+            return None
+        if float(now) - float(mem.get("pre_imp_sent_t") or 0) < 60:
+            return None                       # cooldown : la bougie reste disponible pour un prochain passage
+        mem["pre_imp_t"] = t
+        mem["pre_imp_sent_t"] = float(now)
+        return {"direction": direction, "ratio": str(round(amplitude / float(atr_m1), 1)).replace(".", ",")}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
 
 def evenements_pine(etat, m, r, cle, now):
     """Évènements de l'indicateur au moment où ils arrivent : chacun une seule fois (fronts montants mémorisés par marché)."""
@@ -10413,6 +10538,17 @@ def evenements_pine(etat, m, r, cle, now):
     if statut != "ouvert":
         mem.update(n=align_n, d=align_d, comp=comp)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
+    pre = pre_impulsion_m1(r, mem, now) if not cle.get("trade") else None
+    if pre:
+        fleche = "⬆️ HAUSSIER 🟢" if pre["direction"] == 1 else "⬇️ BAISSIER 🔴"
+        event = dict(kind="pre_impulsion", **base)
+        event.update(d=pre["direction"], fleche=fleche, ratio=pre["ratio"])
+        ev.append(event)
+        abonnes = etat.get("coach_live", {}).get(m) or {}
+        silencieux = {str(x) for x in (etat.get("quiet") or [])}
+        if any(bot_on(etat, cid) and str(cid) not in silencieux for cid in abonnes):
+            sens = "haussière" if pre["direction"] == 1 else "baissière"
+            live_publier(f"BULLE:[{m}] ⚡ Pré-impulsion M1 {sens} détectée ; confirmation M3/M5/M15 attendue, aucune position.")
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
     if align_available and (prev_n is not None or bridge_required) and not cle.get("trade"):
         sens_change = prev_d != align_d

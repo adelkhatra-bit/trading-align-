@@ -57,5 +57,25 @@ class JeSuisLa(unittest.TestCase):
         self.assertIn("Déjà envoyé", self.envoyes[-1][1]["text"])
 
 
+class PreImpulsionCooldown(unittest.TestCase):
+    """Régression Codex : une bougie vue pendant le cooldown ne doit pas être perdue."""
+    def _bars(self, dernier_t):
+        bars = [{"t": dernier_t - 60 * (16 - i), "o": 100.0, "h": 100.5, "l": 99.5, "c": 100.2} for i in range(15)]
+        bars.append({"t": dernier_t, "o": 100.0, "h": 110.0, "l": 99.0, "c": 109.0})
+        return bars
+
+    def test_bougie_qualifiante_reste_disponible_apres_cooldown(self):
+        t = 1_800_000_000 - 1_800_000_000 % 60
+        now = t + 60 + 5
+        r = {"m1": self._bars(t)}
+        mem = {"pre_imp_sent_t": now - 10}           # une pré-alerte vient d'être envoyée
+        self.assertIsNone(ab.pre_impulsion_m1(r, mem, now))
+        self.assertNotIn("pre_imp_t", mem)           # rien consommé pendant le cooldown
+        res = ab.pre_impulsion_m1(r, mem, now + 60)  # 60 s plus tard, bougie encore fraîche
+        self.assertIsNotNone(res)
+        self.assertEqual(res["direction"], 1)
+        self.assertEqual(mem["pre_imp_t"], t)
+
+
 if __name__ == "__main__":
     unittest.main()
