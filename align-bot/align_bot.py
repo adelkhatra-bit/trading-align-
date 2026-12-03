@@ -4678,6 +4678,17 @@ def marquer_notif_du_jour(etat, cid, jour):
     etat.setdefault("notif_spontanee", {})[str(cid)] = {"jour": jour, "n": _compteur_notif(etat, cid, jour) + 1}
 
 
+def question_posee_aujourdhui(etat, cid, jour):
+    """Vrai si la question « Est-ce que tu vas trader aujourd'hui ? » (ou sa relance après une fin de position)
+    a déjà été envoyée à cette personne ce jour-là : une seule question par jour et par personne."""
+    return str((etat.get("question_quotidienne") or {}).get(str(cid)) or "").split("|", 1)[0] == jour
+
+
+def marquer_question_posee(etat, cid, cle):
+    """Mémorise l'envoi de la question. cle = « AAAA-MM-JJ » ou « AAAA-MM-JJ|origine »."""
+    etat.setdefault("question_quotidienne", {})[str(cid)] = cle
+
+
 def creneau_notif(now=None):
     """Nom du créneau de notification en cours (heure de Paris), sinon None."""
     t = datetime.datetime.fromtimestamp(time.time() if now is None else float(now), PARIS)
@@ -8422,13 +8433,19 @@ def noter(etat, cid, m, pos, sortie, motif):
             for marche in MARCHES:
                 etat.setdefault("veille_cloture", {}).setdefault(marche, {}).pop(cid, None)
                 (etat.get("coach_live", {}).get(marche) or {}).pop(cid, None)
-            texte += "\n\n⏸ Coach mis en pause : aucune nouvelle position ni commentaire automatique.\nSouhaites-tu rechercher une autre position ?"
-            boutons_fin = json.loads(clavier).get("inline_keyboard", [])
-            boutons_fin += [
-                [{"text": "✅ Oui, chercher une position", "callback_data": "next:yes"}],
-                [{"text": "⏸ Non, rester en pause", "callback_data": "next:no"}]
-            ]
-            clavier = json.dumps({"inline_keyboard": boutons_fin})
+            texte += "\n\n⏸ Coach mis en pause : aucune nouvelle position ni commentaire automatique."
+            # Une seule question par jour et par personne : la question « autre position ? » n'est posée qu'une fois.
+            # Une clôture suivante le même jour (autre marché) ne la repose pas.
+            aujourdhui = datetime.datetime.now(PARIS).strftime("%Y-%m-%d")
+            if not question_posee_aujourdhui(etat, cid, aujourdhui):
+                texte += "\nSouhaites-tu rechercher une autre position ?"
+                boutons_fin = json.loads(clavier).get("inline_keyboard", [])
+                boutons_fin += [
+                    [{"text": "🎯 Trouve-moi une position", "callback_data": "next:yes"}],
+                    [{"text": "⏸ Non, rester en pause", "callback_data": "next:no"}]
+                ]
+                clavier = json.dumps({"inline_keyboard": boutons_fin})
+                marquer_question_posee(etat, cid, f"{aujourdhui}|fermeture")
     trade = (etat.get(m) or {}).get("trade")
     _telegram_envoyer_commentaire_coach_prive(
         etat, cid, m, texte, trade=trade, position=pos, fermeture=notifier_cloture, reply_markup=clavier
@@ -8548,7 +8565,7 @@ def repondre(etat, cid, oui, mk=None):
         if not cands:
             _envoi_sur(cid, text=("🔴 Aucun signal d'entrée confirmé n'est actuellement ouvert.\n"
                                   "🎯 Lance la recherche pour être prévenu du prochain signal Pine v25 confirmé."),
-                       reply_markup=json.dumps({"inline_keyboard": [[{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}]]}))
+                       reply_markup=json.dumps({"inline_keyboard": [[{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}]]}))
             return
         m = cands[0]; tr = etat[m]["trade"]
         r_suivi = (DERNIERS or {}).get(m) or {}
@@ -9959,7 +9976,7 @@ def traiter(etat, chats, updates):
                 prenom = etat.get("prenoms", {}).get(cid)
                 texte = f"Bonjour {prenom}, tu vas trader aujourd'hui ?" if prenom else "Bonjour, tu vas trader aujourd'hui ?"
                 clavier = json.dumps({"inline_keyboard": [
-                    [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
+                    [{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
                     [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
                     [{"text": "Pas aujourd'hui", "callback_data": "quiet:no"}]
                 ]})
@@ -12623,7 +12640,7 @@ def destinataires_message(etat, chats, texte):
     canal = str(etat.get("canal") or "")
     # Pas de diffusion privée pour news, agenda, DXY ou messages globaux :
     # l'utilisateur les consulte dans l'analyse demandée ou le live public.
-    # Recherche persistante : opt-in explicite via « Oui, chercher une position ».
+    # Recherche persistante : opt-in explicite via « Trouve-moi une position ».
     # Les prospects ne sont pas dans chats ; on inclut uniquement ceux encore actifs, puis on
     # exige une entrée confirmée avec niveaux et marché sélectionné avant de leur envoyer.
     recherche_active = {str(x) for x in (etat.get("recherche_positions_active") or [])}
@@ -16509,7 +16526,7 @@ def clavier_live(etat, cid, anglais=False):
                              "callback_data": f"autostop:{k}"} for k in suivis_actifs])
         lignes.append([{"text": "🔎 Faire une analyse" if not anglais else "🔎 Research markets",
                         "callback_data": "analysechoice:BOTH"}])
-        lignes.append([{"text": "🎯 Chercher une position" if not anglais else "🎯 Find a position",
+        lignes.append([{"text": "🎯 Trouve-moi une position" if not anglais else "🎯 Find a position",
                         "callback_data": "searchpos:BOTH"}])
         lignes.append([{"text": "📡 Sélectionner mes marchés" if not anglais else "📡 Select my markets",
                         "callback_data": "marketsmenu:x"}])
@@ -16939,11 +16956,10 @@ def surveiller_releve():
             print("surveiller releve", type(ex).__name__, flush=True)
 
 def question_quotidienne(etat, chats, now=None, creneau=None):
-    """Question « tu trades aujourd'hui ? » : 1 par créneau (Londres puis New York), 2 par jour au maximum,
-    la seconde seulement si la personne n'a pas répondu à la première."""
+    """Question « Est-ce que tu vas trader aujourd'hui ? » : UNE seule fois par jour et par personne.
+    Le premier créneau atteint (Londres ou New York) la pose ; aucune seconde relance le même jour."""
     now = time.time() if now is None else float(now)
     jour = datetime.datetime.fromtimestamp(now, PARIS).strftime("%Y-%m-%d")
-    deja = etat.setdefault("question_quotidienne", {})
     cle_jour = f"{jour}|{creneau}" if creneau else jour
     repondu = {str(c) for c, j in (etat.get("reponse_jour") or {}).items() if j == jour}
     # Le rappel quotidien ne vise que les conversations privées actives, jamais les prospects.
@@ -16954,7 +16970,7 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
     for cid in sorted(cibles - {canal, ""}):
         if cid in silencieux:
             continue
-        if deja.get(cid) in (jour, cle_jour) or cid in repondu or en_position(etat, cid) or not notif_du_jour_libre(etat, cid, jour):
+        if question_posee_aujourdhui(etat, cid, jour) or cid in repondu or en_position(etat, cid) or not notif_du_jour_libre(etat, cid, jour):
             continue
         if any(coach_actif(etat, cid, m) for m in MARCHES):
             continue
@@ -16964,15 +16980,14 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
                for m in MARCHES):
             continue
         clavier = json.dumps({"inline_keyboard": [
-            [{"text": "🎯 Find a position", "callback_data": "searchpos:BOTH"}] if cid in LANG_EN else
-             [{"text": "🎯 Chercher une position", "callback_data": "searchpos:BOTH"}],
-            [{"text": "❌ Not today", "callback_data": "trade:no"}] if cid in LANG_EN else
-             [{"text": "❌ Pas aujourd'hui", "callback_data": "trade:no"}]
+            [{"text": "🎯 Find a position" if cid in LANG_EN else "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
+            [{"text": "🔴 Coach me, I'm live" if cid in LANG_EN else "🔴 Coach-moi, je suis en live", "callback_data": "livemenu:x"}],
+            [{"text": "❌ Not today" if cid in LANG_EN else "❌ Pas aujourd'hui", "callback_data": "trade:no"}]
         ]})
-        texte = "Are you around? Planning to trade today?" if cid in LANG_EN else "Tu es là ? Tu comptes trader aujourd'hui ?"
+        texte = "Are you going to trade today?" if cid in LANG_EN else "Est-ce que tu vas trader aujourd'hui ?"
         resultat = _envoi_sur(cid, text=texte, reply_markup=clavier)
         if isinstance(resultat, dict) and resultat.get("ok") is True:
-            deja[cid] = cle_jour
+            marquer_question_posee(etat, cid, cle_jour)
             marquer_notif_du_jour(etat, cid, jour)
 
 
