@@ -13821,14 +13821,11 @@ def macro(etat):
             print("dxy", ex)
     if now - mc.get("us10_t", 0) >= 3 * 3600:
         try:
-            an = datetime.datetime.now(PARIS).year
-            req = urllib.request.Request(f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{an}/all?type=daily_treasury_yield_curve&field_tdr_date_value={an}&page&_format=csv",
+            # Série officielle DGS10 (Trésor américain, republiée par FRED). Le CSV du Trésor répond 404.
+            req = urllib.request.Request("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10",
                                          headers={"User-Agent": "align-bot"})
             lignes = urllib.request.urlopen(req, timeout=15).read().decode().splitlines()
-            tete = [x.strip().strip('"') for x in lignes[0].split(",")]; i10 = tete.index("10 Yr")
-            l0 = [x.strip().strip('"') for x in lignes[1].split(",")]
-            l1 = [x.strip().strip('"') for x in lignes[2].split(",")]
-            mc["us10"] = (float(l0[i10]), float(l1[i10]), l0[0])
+            mc["us10"] = rendements_us10_depuis_fred(lignes)
             mc["us10_t"] = now
         except Exception as ex:
             mc["us10_t"] = now - 3 * 3600 + 600  # nouvel essai dans 10 minutes
@@ -13861,6 +13858,24 @@ def dxy_info(etat, maintenant=None):
         return None
     ch, mn = variation
     return dernier_prix, ch, mn
+
+def rendements_us10_depuis_fred(lignes):
+    """Deux derniers rendements publiés (valeur, précédente, date ISO) depuis la série FRED DGS10.
+
+    FRED liste les jours par ordre croissant ; « . » marque un jour sans cotation (fériés).
+    Moins de deux valeurs publiées = ValueError (échec fermé, pas de valeur inventée).
+    """
+    valides = []
+    for ligne in lignes[1:]:
+        date_txt, _, valeur = ligne.partition(",")
+        valeur = valeur.strip()
+        if valeur and valeur != ".":
+            valides.append((date_txt.strip(), float(valeur)))
+    if len(valides) < 2:
+        raise ValueError("moins de deux rendements US10Y publiés")
+    (date_pub, valeur), (_, precedente) = valides[-1], valides[-2]
+    return valeur, precedente, date_pub
+
 
 def us10_info(etat):
     """Dernier rendement US Treasury 10 ans publié, avec date et fraîcheur contrôlées."""
