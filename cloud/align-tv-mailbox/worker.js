@@ -120,8 +120,27 @@ export default {
         const now = Date.now();
         const show = state.show && now - Number(state.show.ts || 0) <= SHOW_MAX_AGE_MS ? state.show : null;
         const voice = state.voice && now - Number(state.voice.ts || 0) <= 30000 ? state.voice : null;
-        return json(200, { ok: true, show, voice, voiceEnabled: state.voiceEnabled === true,
+        const presence = state.presence && now - Number(state.presence.ts || 0) <= 60000 ? state.presence : null;
+        return json(200, { ok: true, show, voice, presence, voiceEnabled: state.voiceEnabled === true,
           voiceUpdatedAt: Number(state.voiceUpdatedAt || 0) }, cors);
+      }
+
+      // v1 « je suis là » : un abonné appuie sur le bouton du bot ; le bot relaie ici avec un jeton partagé.
+      // Fail-closed : sans ALIGN_PRESENCE_TOKEN configuré, la route refuse tout.
+      if (request.method === "GET" && url.pathname === "/show/presence") {
+        const attendu = env.ALIGN_PRESENCE_TOKEN;
+        if (!attendu || attendu.length < 32 || url.searchParams.get("token") !== attendu) {
+          return json(401, { ok: false, error: "unauthorized" }, cors);
+        }
+        const brut = url.searchParams.get("name") || "";
+        const nom = brut.replace(/[\u0000-\u001f<>]/g, "").replace(/https?:\/\/\S+/gi, "").trim().slice(0, 40);
+        if (!nom) return json(400, { ok: false, error: "invalid_name" }, cors);
+        const now = Date.now();
+        const state = await lireShow(env);
+        state.presence = { type: "ALIGN_PRESENCE", name: nom, ts: now, marche: url.searchParams.get("market") === "GOLD" ? "GOLD" : "BTC" };
+        state.updatedAt = now;
+        await ecrireShow(env, state);
+        return json(200, { ok: true, ts: now }, cors);
       }
 
       if (request.method === "GET" && url.pathname === "/show/publish") {

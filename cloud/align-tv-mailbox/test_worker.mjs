@@ -9,7 +9,7 @@ const namespace = {
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
   },
 };
-const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_TV_MAILBOX: namespace };
+const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace };
 const call = async (m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), env); return [r.status, await r.json()]; };
 const ok = (c, msg) => { if (!c) { console.log("ÉCHEC", msg); process.exit(1); } console.log("OK  ", msg); };
 let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok, "health");
@@ -93,3 +93,23 @@ ok(s === 200 && !b.voiceEnabled, "désactivation coach vocal propagée à la sc�
 ok(s === 200 && !b.voiceEnabled && b.voice === null, "désactivation arrête aussi l'avatar");
 [s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
 ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la boîte BTC");
+// « je suis là » : jeton obligatoire, nom nettoyé, état visible côté overlay
+{
+  const pr = async (q) => { const r = await w.fetch(new Request("https://x/show/presence?" + q, { method: "GET" }), env); return [r.status, await r.json()]; };
+  let [st] = await pr("name=Adel");
+  ok(st === 401, "présence refusée sans jeton");
+  [st] = await pr("token=" + "x".repeat(40) + "&name=Adel");
+  ok(st === 401, "présence refusée avec mauvais jeton");
+  [st] = await pr("token=" + env.ALIGN_PRESENCE_TOKEN + "&name=" + encodeURIComponent("https://evil.example"));
+  ok(st === 400, "présence refusée si le nom n'est qu'un lien");
+  const env2 = { ...env, ALIGN_PRESENCE_TOKEN: "" };
+  const r2 = await w.fetch(new Request("https://x/show/presence?token=&name=Adel"), env2);
+  ok(r2.status === 401, "présence fermée si aucun jeton configuré (fail-closed)");
+  let b2;
+  [st, b2] = await pr("token=" + env.ALIGN_PRESENCE_TOKEN + "&name=" + encodeURIComponent("Marie<>") + "&market=GOLD");
+  ok(st === 200 && b2.ok, "présence acceptée avec jeton");
+  const r3 = await w.fetch(new Request("https://x/show/state"), env);
+  const d3 = await r3.json();
+  ok(d3.presence && d3.presence.name === "Marie" && d3.presence.marche === "GOLD", "présence visible dans /show/state, nom nettoyé");
+}
+console.log("OK   présence « je suis là » validée");
