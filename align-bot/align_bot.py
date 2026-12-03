@@ -49,7 +49,7 @@ TELEGRAM_CALLBACK_HANDLER_PREFIXES = (
     "followmarket", "history", "in", "jno", "jok", "levels", "likeobj",
     "likeok", "liveboost", "livemain", "liveoff", "liveon", "livemenu",
     "livemkt", "markets", "marketsmenu", "menulive", "next", "niveau",
-    "offrir", "out", "plateforme", "position", "previous", "pub", "quiet",
+    "offrir", "out", "plateforme", "position", "present", "previous", "pub", "quiet",
     "rawdetails", "refus", "resume", "retirer", "results", "searchpos",
     "son", "tfview", "timeframes", "trade", "tvoffre", "tvok", "vuegratuit", "why", "animlive",
 )
@@ -7907,6 +7907,8 @@ def accueil_liens(etat, cid, choix):
     boutons = [[{"text": f"{ICONE.get(mk, '')} Rejoindre ALIGN {mk}", "url": liens[mk]}] for mk in marches if liens.get(mk)]
     boutons += [[{"text": f"🧑‍🏫 Coach {mk} : préviens-moi", "callback_data": f"auto:{mk}"}] for mk in marches]
     boutons.append([{"text": "🔴 Le live", "callback_data": "menulive:x"}])
+    if live_actif(etat):   # présence : seulement pendant un live (sinon le prénom irait à l'écran pour rien)
+        boutons.append([{"text": "👋 Je suis là", "callback_data": "present:x"}])
     _envoi_sur(cid, text="✅ C'EST PARTI\n━━━━━━━━━━━━━━━\n" + "\n".join(f"{ICONE.get(mk, '')} {mk} : suivi activé" for mk in marches)
                + ("\n👇 Rejoins ta chaîne commentateur" if boutons else "") + "\n🔔 Active la cloche de la chaîne : tu ne rates rien"
                + "\n━━━━━━━━━━━━━━━\n🎙 Chaîne = commentateur en direct\n🧑‍🏫 Ici = ton coach perso, positions, live",
@@ -16443,7 +16445,7 @@ def live_annoncer_debut(etat, chats):
 
 def live_callback(etat, chats, cb, choix, mk, qui):
     """Boutons du live. Renvoie True si le bouton appartenait au live."""
-    if choix not in ("liveon", "liveoff", "liveboost", "livemain", "menulive", "likeobj", "likeok", "animlive"):
+    if choix not in ("liveon", "liveoff", "liveboost", "livemain", "menulive", "likeobj", "likeok", "animlive", "present"):
         return False
     anglais = qui in LANG_EN
     if choix in ("likeobj", "likeok"):          # v8.8 : réservé au propriétaire
@@ -16485,6 +16487,16 @@ def live_callback(etat, chats, cb, choix, mk, qui):
         return True
     if choix == "menulive":          # bouton « 🔴 Le live » de l'accueil
         menu_live(etat, qui)
+        return True
+    if choix == "present":           # bouton « 👋 Je suis là » de l'accueil : même logique que le deep link ?start=present
+        if not live_actif(etat):
+            _envoi_sur(qui, text="🔕 Pas de live en cours pour le moment : ton passage sera affiché dès le prochain live 😉")
+        else:
+            live_present(etat, qui)
+        try:
+            telegram("answerCallbackQuery", callback_query_id=cb["id"])
+        except Exception:
+            pass
         return True
     if choix in ("liveon", "liveoff"):
         if qui not in {str(x) for x in proprio(etat)}:
