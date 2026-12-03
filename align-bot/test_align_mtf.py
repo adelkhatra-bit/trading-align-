@@ -4539,7 +4539,7 @@ class PineOnlyEntryGateTests(unittest.TestCase):
             align_bot.repondre({}, "123", True, "BTC")
         payload = json.loads(send.call_args.kwargs["reply_markup"])
         button = payload["inline_keyboard"][0][0]
-        self.assertEqual(button["text"], "🎯 Chercher une position")
+        self.assertEqual(button["text"], "🎯 Trouve-moi une position")
         self.assertEqual(button["callback_data"], "searchpos:BOTH")
         self.assertIn("Aucun signal d'entrée confirmé", send.call_args.kwargs["text"])
 
