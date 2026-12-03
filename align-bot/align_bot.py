@@ -7466,6 +7466,25 @@ def bougies_m1_cloturees(r, now=None):
     return out
 
 
+def m1_bridge_candle_match(r, b):
+    """Quand le bridge est obligatoire, aligne la M1 locale sur la clôture M1 exacte de TradingView."""
+    if not (r or {}).get("require_tv_bridge"):
+        return True
+    bridge = (r or {}).get("tv_indicator_mtf") or {}
+    snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+    snap = snapshots.get("M1") or {}
+    try:
+        close_ms = (int(b.get("t") or 0) + 60) * 1000
+        return bridge.get("available") is True and snap.get("fresh") is True and int(snap.get("barTime") or 0) == close_ms
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def bougies_m1_coach(r, now=None):
+    """Bougies M1 clôturées, fraîches et alignées sur la clôture M1 TradingView si le bridge est requis."""
+    return [b for b in bougies_m1_cloturees(r, now) if m1_bridge_candle_match(r, b)]
+
+
 def texte_coach_live(m, bougie, r, cle, positions=None, public=False):
     """Bilan de clôture 15 min : un titre clair, une info par ligne, chaque ligne tient sur un téléphone
     sans retour à la ligne (règle d'Adel : jamais plus large que « 🎙 COACH COMMENTATEUR »)."""
@@ -8075,7 +8094,7 @@ def notifier_coach_live(etat, m, r, cle):
     abonnes = etat.get("coach_live", {}).get(m) or {}
     if not abonnes:
         return
-    bars = bougies_m1_cloturees(r)
+    bars = bougies_m1_coach(r)
     b = bars[-1] if bars else None
     if b is not None and time.time() - (int(b["t"]) + 60) > 90:
         b = None                              # ne jamais commenter une clôture M1 périmée
@@ -8159,7 +8178,7 @@ def activer_coach_live(etat, cid, m, actif=True):
         if str(cid) not in {str(x) for x in actifs}:
             actifs.append(str(cid))
         dernier = int(((DERNIERS.get(m) or {}).get("b15") or [{"t": 0}, {"t": 0}])[-2]["t"]) if len((DERNIERS.get(m) or {}).get("b15") or []) > 1 else 0
-        m1_cloturees = bougies_m1_cloturees(DERNIERS.get(m) or {})
+        m1_cloturees = bougies_m1_coach(DERNIERS.get(m) or {})
         dernier_m1 = int(m1_cloturees[-1]["t"]) if m1_cloturees else 0
         # Pas d'expiration automatique : surveillance jusqu'à arrêt manuel ou première entrée confirmée.
         abonnes[str(cid)] = {"dernier_t": dernier, "dernier_m1_t": dernier_m1, "started_t": time.time()}
@@ -9760,7 +9779,7 @@ def traiter(etat, chats, updates):
                     contenu = intro
                     clavier = None
                     if r_now:
-                        m1_cloturees = [b for b in bougies_m1_cloturees(r_now) if time.time() - (int(b["t"]) + 60) <= 90]
+                        m1_cloturees = [b for b in bougies_m1_coach(r_now) if time.time() - (int(b["t"]) + 60) <= 90]
                         try:
                             if m1_cloturees:
                                 contenu = texte_coach_live_m1(mk, m1_cloturees[-1], r_now, etat.get(mk, {})) + "\n\n" + intro
@@ -10429,7 +10448,7 @@ def resume_alignement_tradingview(r, plan, anglais=False):
 
 def pre_impulsion_m1(r, mem, now):
     """Pré-alerte directionnelle sur une M1 clôturée ; ne valide jamais une entrée."""
-    bars = bougies_m1_cloturees(r, now)
+    bars = bougies_m1_coach(r, now)
     if len(bars) < 15:
         return None
     b = bars[-1]
@@ -10438,12 +10457,6 @@ def pre_impulsion_m1(r, mem, now):
         age = float(now) - (t + 60)
         if t <= 0 or age < -5 or age > 90 or mem.get("pre_imp_t") == t:
             return None
-        if r.get("require_tv_bridge") is True:
-            bridge = r.get("tv_indicator_mtf") or {}
-            snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
-            snap = snapshots.get("M1") or {}
-            if bridge.get("available") is not True or snap.get("fresh") is not True:
-                return None
         atr_values = atr(bars[-15:], 14)
         atr_m1 = atr_values[-1] if atr_values else None
         amplitude = float(b["h"]) - float(b["l"])
