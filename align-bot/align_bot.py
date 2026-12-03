@@ -10467,9 +10467,11 @@ def pre_impulsion_m1(r, mem, now):
         if amplitude <= 0 or amplitude < 1.5 * float(atr_m1) or corps < 0.6 * amplitude:
             return None
         direction = 1 if float(b["c"]) > float(b["o"]) else -1 if float(b["c"]) < float(b["o"]) else 0
-        if direction == 0 or float(now) - float(mem.get("pre_imp_sent_t") or 0) < 60:
+        if direction == 0:
             return None
         mem["pre_imp_t"] = t
+        if float(now) - float(mem.get("pre_imp_sent_t") or 0) < 60:
+            return None
         mem["pre_imp_sent_t"] = float(now)
         return {"direction": direction, "ratio": str(round(amplitude / float(atr_m1), 1)).replace(".", ",")}
     except (KeyError, TypeError, ValueError, OverflowError):
