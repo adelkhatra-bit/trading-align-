@@ -140,6 +140,50 @@ class EvenementsPine(unittest.TestCase):
         self.assertEqual(self.kinds(evs), ["impulsion"]); self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
         self.assertEqual(self.lance(etat, "GOLD", r, self.NOW + 20), [])
 
+    def test_pre_impulsion_m1_is_directional_and_not_an_entry(self):
+        etat = {}
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1[-1] = dict(t=self.NOW - 60, o=100.0, h=104.0, l=99.5, c=103.5)
+        m1.append(dict(t=self.NOW, o=103.5, h=110.0, l=103.0, c=109.0, forming=True))
+        r["m1"] = m1
+        with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "live_publier") as publier:
+            evs = ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), self.NOW)
+            self.assertEqual(self.kinds(evs), ["pre_impulsion"])
+            self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
+            message = " ".join(ab.texte_pine({}, evs[0]))
+            self.assertIn("PRÉ-IMPULSION M1", message)
+            self.assertIn("aucune entrée", message.lower())
+            self.assertFalse(publier.called)
+            self.assertEqual(ab.evenements_pine(etat, "GOLD", r, etat["GOLD"], self.NOW + 15), [])
+
+    def test_pre_impulsion_ignores_a_large_m1_candle_still_forming(self):
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1.append(dict(t=self.NOW, o=100.0, h=105.0, l=99.5, c=104.5, forming=True))
+        r["m1"] = m1
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            evs = ab.evenements_pine({}, "BTC", r, {}, self.NOW)
+        self.assertNotIn("pre_impulsion", self.kinds(evs))
+
+    def test_pre_impulsion_is_routed_to_the_matching_market_voice(self):
+        r = self.r()
+        m1 = []
+        for i in range(15):
+            m1.append(dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1))
+        m1[-1] = dict(t=self.NOW - 60, o=100.0, h=104.0, l=99.5, c=103.5)
+        m1.append(dict(t=self.NOW, o=103.5, h=104.0, l=103.0, c=103.5, forming=True))
+        r["m1"] = m1
+        etat = {"coach_live": {"GOLD": {"user-1": {}}}}
+        with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "bot_on", return_value=True), patch.object(ab, "live_publier") as publier:
+            ab.evenements_pine(etat, "GOLD", r, {}, self.NOW)
+        publier.assert_called_once_with("BULLE:[GOLD] ⚡ Pré-impulsion M1 haussière détectée ; confirmation M3/M5/M15 attendue, aucune entrée.")
+
+
     def test_reversal_cancel_then_confirmed(self):
         etat = {}
         self.lance(etat, "GOLD", self.r())
