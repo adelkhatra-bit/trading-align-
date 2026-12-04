@@ -10397,7 +10397,7 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
                   ("💤 {ic} {m} : marché très comprimé ({c}/11)", "⚠️ Ça peut partir d'un coup")),
     "relache": (("💥 {ic} {m} : compression relâchée", "🧭 Sens à confirmer à la clôture"), ("🚀 {ic} {m} : ça se libère après la compression", "👀 Pas de précipitation, on attend la bougie"),
                 ("🎆 {ic} {m} : la compression saute", "🕯 Lis la clôture avant d'agir")),
-    "pre_impulsion": (("🟡 ATTENTE {fleche}",),),   # une seule information : en attente, jamais un ordre
+    "pre_impulsion": (("🟡 ATTENTE {fleche} — pas encore confirmé",),),   # une seule ligne : en attente, pas encore confirmé, jamais un ordre
     "impulsion": (("🚀 {ic} {m} : impulsion {fleche}", "🕯 Bougie 15 min x{ratio} l'ATR"), ("💥 {ic} {m} : mouvement fort {fleche}", "😮 Grosse bougie 15 min (x{ratio})"),
                   ("⚡ {ic} {m} : pulsion {fleche}", "🧘 Ne cours pas après, attends le repli")),
     "ret_conf": (("✅ {ic} {m} : RETOURNEMENT CONFIRMÉ {sens}", "🎯 {strat}"), ("🔁 {ic} {m} : le retournement est validé ({sens})", "🎯 Profil {strat}"),
@@ -10422,7 +10422,7 @@ _PINE_TEXTES_EN = {
                   ("💤 {ic} {m}: very tight market ({c}/11)", "⚠️ It can go all at once")),
     "relache": (("💥 {ic} {m}: squeeze released", "🧭 Direction to confirm at the close"), ("🚀 {ic} {m}: it's freeing up after the squeeze", "👀 No rush, wait for the candle"),
                 ("🎆 {ic} {m}: the squeeze pops", "🕯 Read the close before acting")),
-    "pre_impulsion": (("🟡 WAIT {fleche}",),),   # one piece of information: waiting, never an order
+    "pre_impulsion": (("🟡 WAIT {fleche} — not confirmed yet",),),   # one plain line: waiting, not confirmed yet, never an order
     "impulsion": (("🚀 {ic} {m}: impulse {fleche}", "🕯 15 min candle x{ratio} the ATR"), ("💥 {ic} {m}: strong move {fleche}", "😮 Big 15 min candle (x{ratio})"),
                   ("⚡ {ic} {m}: surge {fleche}", "🧘 Don't chase it, wait for the pullback")),
     "ret_conf": (("✅ {ic} {m}: REVERSAL CONFIRMED {sens}", "🎯 {strat}"), ("🔁 {ic} {m}: the reversal is validated ({sens})", "🎯 Profile {strat}"),
