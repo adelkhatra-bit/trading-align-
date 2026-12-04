@@ -10009,8 +10009,10 @@ def traiter(etat, chats, updates):
             # Accueil gratuit : une seule fois par personne. Le choix BTC / Gold / les 2 donne le lien de la chaîne,
             # puis l'info de chaque marché choisi, séparée (voir choixcanal). Les /start suivants redonnent le menu.
             deja = etat.setdefault("accueil_gratuit_v1", [])
+            # Migration : une personne déjà accueillie avant ce changement (ancien marqueur bienvenue_pull_v1) ne revoit pas la pub.
+            anciens = {str(x) for x in (etat.get("bienvenue_pull_v1") or [])}
             clavier = CLAVIER if autorise(etat, cid, msg.get("from", {}).get("id")) else CLAVIER_VISITEUR
-            if cid not in {str(x) for x in deja}:
+            if cid not in {str(x) for x in deja} and cid not in anciens:
                 res_accueil = accueil_gratuit(etat, cid, clavier)
                 if isinstance(res_accueil, dict) and res_accueil.get("ok") is True:
                     deja.append(cid)

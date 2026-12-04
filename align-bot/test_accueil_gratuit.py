@@ -76,6 +76,14 @@ class AccueilGratuit(unittest.TestCase):
         self.assertIn("/boutons", self.envoyes[0][1]["text"])
         self.assertEqual(demandes, [])
 
+    def test_ancien_accueil_bienvenue_pull_ne_revient_pas_en_double(self):
+        # P2 Codex : une personne accueillie avant ce changement (marqueur bienvenue_pull_v1) reçoit le menu, pas la pub.
+        etat = {"bienvenue_pull_v1": ["42"]}
+        demandes = ab.traiter(etat, set(), [_start()])
+        self.assertEqual(len(self.envoyes), 1)
+        self.assertIn("/boutons", self.envoyes[0][1]["text"])
+        self.assertEqual(demandes, [])
+
     def test_choix_les_2_donne_les_deux_liens_puis_les_deux_infos_pour_abonne(self):
         etat = {}
         demandes = ab.traiter(etat, set(), [_choix("choixcanal:BOTH")])
