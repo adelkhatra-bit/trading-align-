@@ -26,8 +26,8 @@ class SurvolExplications(unittest.TestCase):
 
     def test_version_bumpee(self):
         texte = LIVE_JS.read_text(encoding="utf-8")
-        self.assertIn("@version      12.2.39", texte)
-        self.assertIn("const VERSION = '12.2.39'", texte)
+        self.assertIn("@version      12.2.41", texte)
+        self.assertIn("const VERSION = '12.2.41'", texte)
 
 
 if __name__ == "__main__":

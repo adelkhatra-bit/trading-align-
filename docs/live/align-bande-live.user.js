@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.39
+// @version      12.2.41
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (window.__ALIGN_BANDE__) { try { window.__ALIGN_BANDE__.stop(); } catch (e) {} }
-  const VERSION = '12.2.39';  // v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
+  const VERSION = '12.2.41';  // v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
   // v7.2 : bandes du haut un peu plus grosses (86 px, texte 40 px)
   const SUJET = 'align-live-2a4bccafd9548d93';
   const WORKER_SHOW_URL = 'https://align-tv-mailbox.adel-khatra.workers.dev';
@@ -169,6 +169,9 @@
     text-shadow:0 2px 3px rgba(0,0,0,.45);transition:opacity .2s}
   #align-bande .piste{position:absolute;white-space:nowrap;will-change:transform}
   #align-bande .piste span{margin-right:70px}
+  /* v12.2.41 : le défilement est borné entre les deux présentateurs (il ne passe jamais sous leur avatar) */
+  #align-bande .zone{position:absolute;top:0;bottom:0;left:0;right:0;overflow:hidden}
+  #align-bande.duo-actif .zone{left:96px;right:96px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%)}
   #align-bande .flash{position:absolute;inset:0;display:none;align-items:center;justify-content:flex-start;
     padding:0;white-space:nowrap;overflow:hidden;font:900 40px/86px system-ui,Segoe UI,Arial,sans-serif;
     background:linear-gradient(90deg,#ff4fa3,#ffd400);color:#000;text-shadow:none;text-transform:uppercase}   /* v7.4 : même rendu que la bande d'accueil (majuscules, 86 px, 40 px) */
@@ -182,18 +185,74 @@
   #align-bande .flash.haut{background:linear-gradient(90deg,#00c853,#00e5ff);color:#000}
   #align-bande .flash.alerte{background:linear-gradient(90deg,#ff9100,#ffd400);color:#000}
   #align-bande .flash span{display:inline-block;will-change:transform}
+  /* v12.2.41 : présentateurs portés depuis la page ALIGN LIVE (mêmes gestes : flotte, clignement, bouche qui parle) */
+  #align-bande .align-av{position:absolute;top:6px;width:64px;height:64px;border-radius:50%;display:none;z-index:3;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.55);animation:alignFlotte 3.2s ease-in-out infinite}
+  #align-bande.duo-actif .align-av{display:block}
+  #align-bande .align-av.t{left:14px;background:linear-gradient(145deg,#4d7cff,#243b8a)}
+  #align-bande .align-av.l{right:14px;background:linear-gradient(145deg,#ff6fb1,#8a2455);animation-delay:-1.6s}
+  #align-bande .align-av .yeux{position:absolute;top:24px;left:14px;right:14px;display:flex;justify-content:space-between}
+  #align-bande .align-av .yeux b{width:9px;height:11px;border-radius:50%;background:#fff;animation:alignCligne 5s infinite}
+  #align-bande .align-av .bouche{position:absolute;bottom:15px;left:23px;width:18px;height:5px;border-radius:0 0 12px 12px;background:#fff}
+  #align-bande .align-av.parle{animation:alignFlotte 3.2s ease-in-out infinite,alignPulse 1.2s ease-in-out infinite}
+  #align-bande .align-av.parle .bouche{animation:alignParle .35s infinite alternate}
+  #align-bande .align-av span{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;padding:0 6px;border-radius:6px;background:rgba(15,15,25,.82);font:800 11px/13px system-ui,Segoe UI,Arial,sans-serif;color:#fff;white-space:nowrap}
+  /* v12.2.41 (revue Codex) : le défilement est découpé dans la zone centrale (même retrait que .zone), jamais sous les présentateurs */
+  #align-bande.duo-actif .flash{left:96px;right:96px;padding-left:0;padding-right:0}
+  /* petit écran : le duo se retire pour ne jamais recouvrir le texte de la bande */
+  @media (max-width:700px){#align-bande .align-av{display:none!important}#align-bande.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}}
+  /* bande étroite (graphique réduit) : le duo se retire, quelle que soit la taille de l'écran */
+  #align-bande.duo-etroit .align-av{display:none!important}#align-bande.duo-etroit.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}
+  @keyframes alignFlotte{50%{transform:translateY(-4px)}}
+  @keyframes alignPulse{50%{filter:brightness(1.35)}}
+  @keyframes alignCligne{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+  @keyframes alignParle{to{height:10px}}
   #align-bande.on .piste{visibility:hidden} #align-bande.on .flash{display:flex}
   [class*="common-tooltip__body"]{background:#ffc0dc!important;color:#000!important;max-width:330px!important;
     width:330px!important;font-weight:600!important;border:2px solid #ff4fa3!important;border-radius:10px!important}
   [class*="common-tooltip__body"] *{color:#000!important}`;
   document.head.appendChild(css);
+  // v12.2.41 (demande d'Adel) : seules les deux animations (Thomas et Leïla) restent. Les petites fenêtres animées qui
+  // s'ouvraient une à une sont masquées. Les caches de prix (align-masque, align-etiq) ne figurent PAS ici : ce sont des
+  // règles produit (prix cachés, « lien en bio »), jamais retirées par un réglage d'affichage.
+  const SEULS_PRESENTATEURS = true;
+  const cssSeuls = document.createElement('style');
+  cssSeuls.id = 'align-seuls-presentateurs-css';
+  cssSeuls.textContent = 'html.align-seuls-presentateurs #align-feu,html.align-seuls-presentateurs .align-billet,html.align-seuls-presentateurs .align-argent,html.align-seuls-presentateurs #align-flash-or,html.align-seuls-presentateurs #align-pnl,html.align-seuls-presentateurs #align-show,html.align-seuls-presentateurs #align-cadre,html.align-seuls-presentateurs #align-chrono,html.align-seuls-presentateurs .align-coeur,html.align-seuls-presentateurs .align-punch,html.align-seuls-presentateurs .align-ping,html.align-seuls-presentateurs #align-ennui{display:none!important}';
+  document.head.appendChild(cssSeuls);
+  if (SEULS_PRESENTATEURS) document.documentElement.classList.add('align-seuls-presentateurs');
 
   // ───── bande ─────
   const bande = document.createElement('div');
   bande.id = 'align-bande';
-  bande.innerHTML = '<div class="piste"></div><div class="flash"></div>';
+  bande.innerHTML = '<div class="zone"><div class="piste"></div></div><div class="flash"></div>' +
+    '<div class="align-av t" id="align-av-t" aria-hidden="true"><div class="yeux"><b></b><b></b></div><div class="bouche"></div><span>Thomas</span></div>' +
+    '<div class="align-av l" id="align-av-l" aria-hidden="true"><div class="yeux"><b></b><b></b></div><div class="bouche"></div><span>Leïla</span></div>';
   document.body.appendChild(bande);
   const piste = bande.querySelector('.piste'), flash = bande.querySelector('.flash');
+  // v12.2.41 (demande d'Adel) : Thomas (gauche) et Leïla (droite) sont les SEULES animations de la bande.
+  // Présents quand le coach vocal est ON ; celui qui parle a la bouche animée (gestes de la page ALIGN LIVE).
+  const presentateurs = { t: bande.querySelector('#align-av-t'), l: bande.querySelector('#align-av-l') };
+  function animerLocuteur(speaker, actif) {
+    const av = presentateurs[speaker === 'l' ? 'l' : 't'];
+    if (av) av.classList.toggle('parle', !!actif);
+  }
+  function appliquerEtatDuo() {
+    bande.classList.toggle('duo-actif', !!voixActive && animationsActives);
+    if (!voixActive || !animationsActives) { animerLocuteur('t', false); animerLocuteur('l', false); }
+  }
+  // Alternance du duo : chaque NOUVEAU commentaire FR passe à l'autre présentateur. Sa version EN (replayEN) parle avec lui,
+  // et une relecture du même objet garde le même présentateur. Une réplique de la scène ALIGN LIVE (source 'coach') porte son locuteur.
+  let duoDernierLocuteur = 'l';   // le premier commentaire est dit par Thomas
+  function locuteurPour(item) {
+    if (item.speaker !== 't' && item.speaker !== 'l') {
+      if (!item.en) duoDernierLocuteur = duoDernierLocuteur === 't' ? 'l' : 't';
+      item.speaker = duoDernierLocuteur;
+      if (!item.en && item.replayEN) item.replayEN.speaker = item.speaker;
+    } else if (item.source === 'coach') {
+      duoDernierLocuteur = item.speaker;
+    }
+    return item.speaker;
+  }
   // Voix optionnelle : une nouvelle page exige un clic explicite (politique audio du navigateur).
   // Une préférence « ON » persistée ne vaut pas autorisation de lecture après rechargement.
   let voixEtatInitial = false;
@@ -236,6 +295,7 @@
     animationsActives = !animationsActives;
     try { localStorage.setItem('alignAnimationsEnabled', animationsActives ? '1' : '0'); } catch (e) {}
     appliquerAnimations();
+    appliquerEtatDuo();
   });
   // Dock unique des commandes ALIGN : toujours en bas, repliable, sans recouvrir l'en-tête TradingView.
   document.getElementById('align-live-controls-dock')?.remove();
@@ -288,6 +348,7 @@
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   });
   let voixActive = voixEtatInitial, voixDerniere = 0, voixTexte = '', voixDerniereFR = 0, voixTexteEN = '';
+  appliquerEtatDuo();   // présentateurs : visibles seulement quand le coach vocal est ON et les animations ON
   let voixWorkerConfirmee = false, voixSyncSeq = 0;
   let dernierCommentaireIA = null;  // dernier commentaire IA effectivement affiché, avec sa paire FR/EN
   let dernierDialogueCoach = null;  // dernier dialogue Thomas/Leïla reçu de la scène ALIGN LIVE
@@ -301,7 +362,8 @@
   let voixEnAttente = null;  // commentaire FR gardé si les voix du navigateur arrivent après le premier message
   let voixRetryTimers = [];
   function rafraichirVoix() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
-  // Keep-alive : évite que Chrome coupe la phrase en cours après ~15 s. S'arrête seul quand plus rien n'est lu.
+  // Keep-alive (v12.2.40) : ne fait plus pause()/resume() pendant une phrase (ce cycle de 10 s coupait la voix).
+  // Il ne fait que reprendre une synthèse restée en pause. S'arrête seul quand plus rien n'est lu.
   let keepAliveVoixTimer = null;
   function demarrerKeepAliveVoix() {
     if (keepAliveVoixTimer) return;
@@ -309,7 +371,7 @@
       try {
         const s = window.speechSynthesis;
         if (!s) return;
-        if (s.speaking && !s.paused) { s.pause(); s.resume(); }
+        if (s.speaking && s.paused) { s.resume(); }
         else if (!s.speaking) { clearInterval(keepAliveVoixTimer); keepAliveVoixTimer = null; }
       } catch (e) {}
     }, 10000);
@@ -401,6 +463,7 @@
       return;
     }
     voixActive = !voixActive;
+    appliquerEtatDuo();
     try { localStorage.setItem('alignVoixActive', voixActive ? '1' : '0'); } catch (e) {}
     if (voixActive) {
       window.speechSynthesis.cancel();
@@ -420,6 +483,7 @@
       voixDerniere = Date.now();
       const refuserActivation = () => {
         voixActive = false;
+        appliquerEtatDuo();
         voixWorkerConfirmee = false;
         try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -464,6 +528,7 @@
     }
   });
   let voixUtterance = null;
+  let voixDerniereActivite = 0;   // v12.2.41 : dernier signe de vie de la synthèse (mise en file, début, fin) : garde-fou de la relecture continue
   const voixUtterances = new Set(); // conserve aussi les phrases déjà mises en file (duo)
   // Relais Cloudflare dédié à la scène live : aucune consommation du quota ntfy.
   function requeteWorkerShow(path, callback) {
@@ -510,6 +575,7 @@
         voixBtn.title = 'Coach vocal désactivé et arrêt confirmé par le Worker.';
       } else if (enabled) {
         voixActive = false;
+        appliquerEtatDuo();
         voixWorkerConfirmee = false;
         try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -546,7 +612,6 @@
   let coachDialogueActive = false;
   function parlerLive(item, forcer = false, apresLecture = null) {
     if (!vivant || !item || !voixActive || !voixWorkerConfirmee || !estProprietaireEcran() || !['ia', 'marche', 'coach'].includes(item.source) || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return 0;
-    const speaker = item.speaker === 'l' ? 'l' : 't';
     // v12.2.7 (règle d'Adel) : chaque info est dite en FRANÇAIS, puis la même en ANGLAIS, jamais mélangées.
     const anglais = !!item.en;
     if (anglais && item.source === 'marche' && !item.anglaisTraduit) return 0;  // une bulle non traduite reste silencieuse en EN
@@ -571,6 +636,7 @@
       phrase = coupe[0];
     }
     if (coachDialogueActive && item.source !== 'coach') return 0; // le duo garde la priorité jusqu'à ses quatre répliques.
+    const speaker = locuteurPour(item);   // Thomas ou Leïla : celui qui dit cette réplique (la bouche s'anime sur son avatar)
     try {
       const utterance = new SpeechSynthesisUtterance(phrase);
       utterance.lang = anglais ? 'en-US' : 'fr-FR';
@@ -596,12 +662,16 @@
       utterance.onstart = () => {
         voixBtn.title = 'Synthèse démarrée : ' + v.name + ' (' + (anglais ? 'en-US' : 'fr-FR') + ').';
         if (voixActive && voixWorkerConfirmee && choisirVoix('fr', 't') && choisirVoix('fr', 'l')) voixBtn.textContent = '🔊 COACH VOCAL ON';
+        animerLocuteur(speaker, true);
+        voixDerniereActivite = Date.now();   // v12.2.41 : la phrase joue réellement
         signalVoix('START', anglais ? 'en' : 'fr', speaker, phrase, duree);
       };
       let lectureTerminee = false;
       const terminerLecture = (continuer) => {
         if (lectureTerminee) return;
         lectureTerminee = true;
+        voixDerniereActivite = Date.now();   // v12.2.41 : fin réelle de la phrase : le garde-fou de relecture repart de là
+        animerLocuteur(speaker, false);
         signalVoix('STOP', anglais ? 'en' : 'fr', speaker);
         voixUtterances.delete(utterance);
         if (voixUtterance === utterance) voixUtterance = Array.from(voixUtterances).pop() || null;
@@ -620,8 +690,9 @@
         if (item.source === 'coach') annulerDialogueCoach();
         terminerLecture(false);
       };
+      voixDerniereActivite = maintenant;
       window.speechSynthesis.speak(utterance);
-      demarrerKeepAliveVoix();   // Chrome coupe une lecture longue vers 15 s : pause/reprise périodique
+      demarrerKeepAliveVoix();   // v12.2.40 : Chrome coupe les lectures très longues ; le keep-alive ne met plus la synthèse en pause
       if (anglais) { voixTexteEN = phrase; voixDerniereFR = 0; }
       else { voixTexte = phrase; voixDerniereFR = maintenant; }
       voixDerniere = maintenant;
@@ -761,7 +832,9 @@
     const marge = 40;  // à gauche : un peu plus large (v5.2) tout en restant dans la zone filmée par TikTok
     bande.style.left = (r.left + marge) + 'px';
     bande.style.top = r.top + 'px';
-    bande.style.width = Math.max(200, r.width - axe - marge) + 'px';
+    const largeur = Math.max(200, r.width - axe - marge);
+    bande.style.width = largeur + 'px';
+    bande.classList.toggle('duo-etroit', largeur < 520);   // v12.2.41 : graphique étroit → duo retiré, le texte n'est jamais recouvert
     const dt = Math.min(64, now - last); last = now;
     x -= dt * 0.09;
     const demi = piste.scrollWidth / 2;
@@ -1000,9 +1073,26 @@
   // v12.2.36 (demande d'Adel : le coach parle en continu) : relecture vocale seule, toutes les 15 s, sans bulle
   // ni changement visuel. Elle reprend les commentaires IA du marché affiché, FR puis EN, sans rien inventer.
   let voixContinuN = 0;
+  // v12.2.40 (demande d'Adel) : sur GOLD, la phrase du propriétaire est lue en français puis en anglais, une relecture sur quatre.
+  const PHRASE_GOLD = {
+    fr: 'Les unités de temps confirment la hausse. Le contexte général reste baissier, mais les grosses unités de temps confirment la hausse.',
+    en: 'Time frames confirm the rise. The broader context remains bearish, but the higher time frames confirm the rise.'
+  };
   const voixContinuT = setInterval(() => {
     if (!vivant || !voixActive || !voixWorkerConfirmee || !estProprietaireEcran()) return;
+    // v12.2.40 : jamais de relecture par-dessus la phrase en cours (les relectures empilées répétaient et coupaient la voix).
+    // v12.2.41 : le garde-fou se fonde sur le dernier signe de vie réel de la synthèse (mise en file, début, fin), et non sur
+    // le moment de la mise en file : une paire FR+EN longue ne laisse plus passer une nouvelle paire par-dessus.
+    // Au-delà de 60 s sans aucun signe de vie, un drapeau « speaking » resté bloqué par Chrome n'arrête pas le coach.
+    if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending) && Date.now() - voixDerniereActivite < 60000) return;
     const m = codeMarche();
+    if (m === 'GOLD' && voixContinuN % 4 === 3) {
+      voixContinuN++;
+      const frGold = { texte: '🇫🇷 ' + PHRASE_GOLD.fr, source: 'ia', en: false, market: 'GOLD' };
+      const enGold = { texte: '🇬🇧 ' + PHRASE_GOLD.en, source: 'ia', en: true, anglaisTraduit: true, market: 'GOLD' };
+      if (parlerLive(frGold, true) > 0) parlerLive(enGold, true);
+      return;
+    }
     const pool = Object.keys(iaPools).length ? (iaPools[m] || []) : iaPool;
     if (!pool.length) return;
     const phrase = String(pool[voixContinuN++ % pool.length] || '').trim();
@@ -1084,6 +1174,7 @@
       animationsActives = valeur === 'on';
       try { localStorage.setItem('alignAnimationsEnabled', animationsActives ? '1' : '0'); } catch (e) {}
       appliquerAnimations();
+      appliquerEtatDuo();
       return;
     }
     const c = chart(); if (!c) return;
@@ -1431,6 +1522,7 @@
       if (!es) { ecouter(); pingEcran(); }
       if (estProprietaireEcran()) {
         try { voixActive = localStorage.getItem('alignVoixActive') === '1'; } catch (e) {}
+        appliquerEtatDuo();
         voixWorkerConfirmee = false;
         if (voixBtn) {
           voixBtn.disabled = !!voixActive;
@@ -1447,6 +1539,7 @@
   window.addEventListener('storage', event => {
     if (!event || event.key !== 'alignVoixActive') return;
     voixActive = event.newValue === '1';
+    appliquerEtatDuo();
     voixWorkerConfirmee = false;
     if (voixBtn) {
       voixBtn.disabled = !!voixActive;
@@ -1468,6 +1561,7 @@
         if (!voixActive) return;
         if (!ok) {
           voixActive = false;
+          appliquerEtatDuo();
           voixWorkerConfirmee = false;
           try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
           try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -2320,7 +2414,7 @@
       window.removeEventListener('pagehide', libererLeaseHeartbeat);
       if (suitT) { cancelAnimationFrame(suitT); suitT = 0; }
       libererLeaseHeartbeat();
-      clearTimeout(survolT); cancelAnimationFrame(raf); clearInterval(suivi); clearInterval(coachT); clearInterval(iaT); clearInterval(astuceT); clearInterval(regardT); clearInterval(chronoT); clearInterval(coeurT); clearInterval(posT); clearInterval(botEtatSyncT); clearInterval(heartbeatT); clearTimeout(ecranRetryTimer); clearInterval(masqueT); try { window.speechSynthesis && window.speechSynthesis.cancel(); window.speechSynthesis && window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees); voixEnAttente = null; voixUtterances.clear(); voixUtterance = null; } catch (e) {} try { arreterEcouteDialoguesCoach(); publierEtatCoach(false); } catch (e) {} try { controlsDock.remove(); } catch (e) {} try { voixBtn.remove(); } catch (e) {} try { voixLangueBtn.remove(); } catch (e) {} try { animationsBtn.remove(); cssAnimationsToggle.remove(); document.documentElement.classList.remove('align-animations-off'); } catch (e) {} masque.remove(); try { cssPunch.remove(); } catch (e) {}   /* v8.4 : plus de vieux styles qui restent après une réinjection */ clearInterval(etiqT); etiqBox.remove(); try { cssEnnui.remove(); document.getElementById('align-ennui')?.remove(); } catch (e) {}
+      clearTimeout(survolT); cancelAnimationFrame(raf); clearInterval(suivi); clearInterval(coachT); clearInterval(iaT); clearInterval(astuceT); clearInterval(regardT); clearInterval(chronoT); clearInterval(coeurT); clearInterval(posT); clearInterval(botEtatSyncT); clearInterval(heartbeatT); clearTimeout(ecranRetryTimer); clearInterval(masqueT); try { window.speechSynthesis && window.speechSynthesis.cancel(); window.speechSynthesis && window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees); voixEnAttente = null; voixUtterances.clear(); voixUtterance = null; } catch (e) {} try { arreterEcouteDialoguesCoach(); publierEtatCoach(false); } catch (e) {} try { controlsDock.remove(); } catch (e) {} try { voixBtn.remove(); } catch (e) {} try { voixLangueBtn.remove(); } catch (e) {} try { animationsBtn.remove(); cssAnimationsToggle.remove(); document.documentElement.classList.remove('align-animations-off'); } catch (e) {} try { cssSeuls.remove(); document.documentElement.classList.remove('align-seuls-presentateurs'); } catch (e) {} masque.remove(); try { cssPunch.remove(); } catch (e) {}   /* v8.4 : plus de vieux styles qui restent après une réinjection */ clearInterval(etiqT); etiqBox.remove(); try { cssEnnui.remove(); document.getElementById('align-ennui')?.remove(); } catch (e) {}
       [cadre, chrono, cssShow].forEach(x => { try { x.remove(); } catch (e) {} }); document.querySelectorAll('.align-coeur,.align-billet,.align-argent,.align-punch,.align-ping').forEach(x => x.remove()); try { cssBillet.remove(); } catch (e) {} obs.disconnect(); try { es && es.close(); es = null; } catch (e) {} bande.remove(); css.remove(); }
   };
 })();
