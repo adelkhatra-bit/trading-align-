@@ -507,7 +507,9 @@ if newM15
     m15RefDone := m15RefTime
 // Plan clôturé (TP1 touché ou stop invalidé) : il ne se rouvre qu'à la clôture M15 suivante, et seulement si le sens ou le stop change.
 bool planMemeClos = planClos and dirPlan == dirClosM and slC == slClosM
-if canonOk and not planMemeClos and (newM15 or not planFigeOn)
+// Plan gelé : pas de redessin à la clôture M15 tant que sens, stratégie et état clôturé ne changent pas (entrée, SL, TP et zone restent figés).
+bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)
+if canonOk and not planMemeClos and (not planFigeOn or planMajM15)
     planFigeOn := true
     planClos := false
     dirM := dirPlan

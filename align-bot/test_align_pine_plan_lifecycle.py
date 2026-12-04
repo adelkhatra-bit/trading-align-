@@ -65,7 +65,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 start = source.index("varip int dirM = 0")
                 end = source.index("m1DataReady =", start)
                 block = source[start:end]
-                refreeze_start = block.index("if canonOk and not planMemeClos and (newM15 or not planFigeOn)")
+                refreeze_start = block.index("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)")
                 refreeze = block[refreeze_start:block.index("if newM15 and not canonOk", refreeze_start)]
                 self.assertIn("varip int dirM = 0", block)
                 self.assertIn('varip string stratM = ""', block)
@@ -108,7 +108,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 self.assertIn("varip bool planFigeOn = false", source)
-                self.assertIn("if canonOk and not planMemeClos and (newM15 or not planFigeOn)", source)
+                self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", source)
                 self.assertIn("int dirFig = planFigeOn ? dirM : 0", source)
                 self.assertIn('string stratFig = planFigeOn ? stratM : ""', source)
                 self.assertIn("planAffUi = planFigeOn and not m1StopPlanInvalidated", source)
@@ -119,6 +119,26 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("ALERTE M1", source)
                 self.assertIn("CASSURE M1 CONFIRMÉE", source)
                 self.assertIn("line.delete(lConf)\n    lConf := na\n    label.delete(eConf)\n    eConf := na", source)
+
+    def test_frozen_plan_levels_do_not_move_on_m15_close_without_a_plan_change(self):
+        # Régression : chaque clôture M15 redessinait le plan gelé (entrée, SL, TP, zone) même sans changement de sens ni de stratégie.
+        # Un plan gelé ne se redessine plus qu'à la clôture M15 où le sens ou la stratégie change, ou quand un plan clôturé se rouvre.
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                self.assertNotIn("(newM15 or not planFigeOn)", source)
+                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)", source)
+                self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", source)
+                self.assertIn("if newM15 and not canonOk", source)
+
+    def test_frozen_plan_block_is_identical_on_gold_and_btc(self):
+        # Parité GOLD / BTC : le bloc de gel et la reprise du curseur M1 doivent être strictement identiques sur les deux indicateurs.
+        blocks = {}
+        for name, source in self.sources.items():
+            start = source.index("// Plan clôturé (TP1 touché ou stop invalidé)")
+            end = source.index("if na(m1PlanLastProcessedTime) and not na(latestClosedM1Time)", start)
+            blocks[name] = source[start:end]
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(len(set(blocks.values())), 1, "Le bloc de gel diffère entre GOLD et BTC")
 
     def test_tp1_does_not_claim_break_even_without_a_tracked_position(self):
         for name, source in self.sources.items():
