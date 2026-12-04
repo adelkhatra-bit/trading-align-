@@ -9810,7 +9810,12 @@ def traiter(etat, chats, updates):
                     telegram("answerCallbackQuery", callback_query_id=cb["id"], text="✅ C'est noté")
                 except Exception:
                     pass
-                accueil_liens(etat, qui, mk)
+                accueil_liens(etat, qui, mk)          # 1) le lien de la chaîne du ou des marchés choisis
+                # 2) l'info de chaque marché choisi, dans un message séparé (même chemin que « Analyse BTC / Gold »)
+                if autorise(etat, qui, (cb.get("from") or {}).get("id")):
+                    demandes.extend((qui, m_) for m_ in (sorted(MARCHES) if mk == "BOTH" else [mk]))
+                else:
+                    analyse_visiteur(etat, qui, None if mk == "BOTH" else mk)
                 continue
             if choix == "coachlive" and mk in MARCHES and dans_chaine(etat, qui, mk):
                 # Pas de doublon : le commentateur tourne déjà dans la chaîne du marché où il est abonné
@@ -9981,6 +9986,10 @@ def traiter(etat, chats, updates):
                 _envoi_sur(cid, text=det or "🎬 Pas d'événement récent sur ce marché\n🔔 Je te préviens dès que l'écran s'agite",
                            reply_markup=boutons_menu_rapide(etat))
                 continue
+            if charge == "topstep":
+                # « 🏦 Compte financé -15 % » (menus du bot, des chaînes et de l'accueil) : l'offre, pas l'accueil
+                _envoi_sur(cid, text=texte_compte_finance_court(), reply_markup=markup_compte_finance())
+                continue
             if "/" + charge in COMMANDES:
                 cmd = "/" + charge
         if cmd in COMMANDES:
@@ -9997,23 +10006,16 @@ def traiter(etat, chats, updates):
                 print("ALIGN_DIAG_ACCESS_DENIED", flush=True)
             continue
         if cmd == "/start":
-            # Un seul accueil par utilisateur ; toutes les autres actions passent par ses boutons.
-            deja = etat.setdefault("bienvenue_pull_v1", [])
+            # Accueil gratuit : une seule fois par personne. Le choix BTC / Gold / les 2 donne le lien de la chaîne,
+            # puis l'info de chaque marché choisi, séparée (voir choixcanal). Les /start suivants redonnent le menu.
+            deja = etat.setdefault("accueil_gratuit_v1", [])
+            clavier = CLAVIER if autorise(etat, cid, msg.get("from", {}).get("id")) else CLAVIER_VISITEUR
             if cid not in {str(x) for x in deja}:
-                prenom = etat.get("prenoms", {}).get(cid)
-                texte = f"Bonjour {prenom}, tu vas trader aujourd'hui ?" if prenom else "Bonjour, tu vas trader aujourd'hui ?"
-                clavier = json.dumps({"inline_keyboard": [
-                    [{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
-                    [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
-                    [{"text": "Pas aujourd'hui", "callback_data": "quiet:no"}]
-                ]})
-                res_bienvenue = _envoi_sur(cid, text=texte, reply_markup=clavier)
-                if isinstance(res_bienvenue, dict) and res_bienvenue.get("ok") is True:
+                res_accueil = accueil_gratuit(etat, cid, clavier)
+                if isinstance(res_accueil, dict) and res_accueil.get("ok") is True:
                     deja.append(cid)
             else:
-                # /start répété est une action volontaire : ne pas renvoyer le message de bienvenue,
-                # mais répondre et redonner un accès au menu pour ne pas sembler muet.
-                clavier = CLAVIER if autorise(etat, cid, msg.get("from", {}).get("id")) else CLAVIER_VISITEUR
+                # /start répété est une action volontaire : pas de nouvel accueil, mais le menu pour ne pas sembler muet.
                 _envoi_sur(cid, text="Tu as déjà reçu le message d'accueil. Voici ton menu ; tu peux aussi utiliser /boutons.",
                            reply_markup=clavier)
             continue
@@ -12060,19 +12062,38 @@ def analyse_visiteur(etat, cid, mq=None):
         except Exception as ex:
             print("analyse visiteur", ex)
 
+# Pub « ALIGN Gratuit » : un seul texte pour l'accueil (premier /start) et pour le refus (refuser)
+ENTETE_SIGNAUX = "👋 ALIGN Signaux — BTC + Gold\n⬆️⬇️ Les positions arrivent ici en direct"
+PITCH_GRATUIT = ("👋 Bienvenue sur ALIGN Gratuit 🎁\n"
+                 "🟠 BTC • 🥇 GOLD\n\n"
+                 "🎁 1 POSITION PROPOSÉE CHAQUE JOUR\n"
+                 "🙋 Tu choisis de la prendre ou non\n"
+                 "🕯 Expliquée en bougies (vue 15 min) + coach jusqu'au TP\n"
+                 "📡 Bouton Mes marchés : coche seulement ceux que tu trades\n"
+                 "🤖 Bouton Mon bot : ON / OFF quand tu veux\n\n"
+                 "🔒 Ensuite : tu sais qu'une position arrive, mais sans le sens ni les niveaux\n"
+                 "💎 VIP 49,90 € / mois : toutes les positions + le coach en direct\n")
+
+def accueil_gratuit(etat, cid, clavier):
+    """Premier /start : la pub ALIGN Gratuit et le choix du marché. Le choix donne le lien de la chaîne,
+    puis l'info de chaque marché choisi (voir choixcanal) ; les boutons de la pub restent en bas."""
+    _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=clavier)
+    boutons = [[{"text": "🟠 BTC", "callback_data": "choixcanal:BTC"}, {"text": "🥇 Gold", "callback_data": "choixcanal:GOLD"}],
+               [{"text": "🔥 Les 2", "callback_data": "choixcanal:BOTH"}],
+               [{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
+               [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}]]
+    if etat.get("lien"):
+        boutons.append([{"text": "🔓 Débloquer les positions (49,90 € / mois)", "url": etat["lien"]}])
+    boutons.append([{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}])
+    return _envoi_sur(cid, text=PITCH_GRATUIT + "\n👇 Qu'est-ce que tu veux suivre ?\n"
+                      "🔗 Le lien de la chaîne du marché, puis son info\n\n" + AVERTISSEMENT,
+                      reply_markup=json.dumps({"inline_keyboard": boutons}))
+
 def refuser(etat, cid):
-    _envoi_sur(cid, text="👋 ALIGN Signaux — BTC + Gold\n⬆️⬇️ Les positions arrivent ici en direct", reply_markup=CLAVIER_VISITEUR)
+    _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=CLAVIER_VISITEUR)
     kw = {"reply_markup": bouton_payer(etat)} if etat.get("lien") else {}
-    _envoi_sur(cid, text=("👋 Bienvenue sur ALIGN Gratuit 🎁\n"
-                          "🟠 BTC • 🥇 GOLD\n\n"
-                          "🎁 1 POSITION PROPOSÉE CHAQUE JOUR\n"
-                          "🙋 Tu choisis de la prendre ou non\n"
-                          "🕯 Expliquée en bougies (vue 15 min) + coach jusqu'au TP\n"
-                          "📡 Bouton Mes marchés : coche seulement ceux que tu trades\n"
-                          "🤖 Bouton Mon bot : ON / OFF quand tu veux\n\n"
-                          "🔒 Ensuite : tu sais qu'une position arrive, mais sans le sens ni les niveaux\n"
-                          "💎 VIP 49,90 € / mois : toutes les positions + le coach en direct\n"
-                          "👉 Bouton ci-dessous : tu paies et tu entres directement dans le canal ALIGN VIP 💎\n\n" + AVERTISSEMENT), **kw)
+    _envoi_sur(cid, text=(PITCH_GRATUIT + "👉 Bouton ci-dessous : tu paies et tu entres directement dans le canal ALIGN VIP 💎\n\n"
+                          + AVERTISSEMENT), **kw)
 
 def masquer(texte):
     """Cache tous les prix (entrée, stop, TP) pour les visiteurs non abonnés."""
