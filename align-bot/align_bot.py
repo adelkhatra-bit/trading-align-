@@ -6915,6 +6915,10 @@ def inscrire_auto(etat, cid, m, notifier=True):
     cid = str(cid)
     etat["quiet"] = [x for x in (etat.get("quiet") or []) if str(x) != cid]
     etat["bot_off"] = [x for x in etat.get("bot_off", []) if str(x) != cid]
+    # Toute réinscription explicite lève l'arrêt « ⏹ Arrêter » de ce marché : coach et recherche restent d'accord.
+    arretes = (etat.get("recherche_marches_arretes") or {}).get(cid) or []
+    if m in arretes:
+        etat["recherche_marches_arretes"][cid] = [x for x in arretes if x != m]
     liste = etat.setdefault("auto", {}).setdefault(m, [])
     if cid not in liste:
         liste.append(cid)
@@ -6993,8 +6997,10 @@ def inscrire_auto(etat, cid, m, notifier=True):
 
 
 def desinscrire_auto(etat, cid, m):
-    """Arrête le suivi de la prochaine position pour un seul marché et un seul chat."""
+    """Arrête le suivi de la prochaine position pour un seul marché et un seul chat.
+    Arrêter un marché coupe aussi sa livraison par la recherche à ce chat ; sa sélection reste intacte."""
     cid = str(cid)
+    arreter_recherche_marche(etat, cid, m)
     auto = etat.setdefault("auto", {}).setdefault(m, [])
     etat["auto"][m] = [x for x in auto if str(x) != cid]
     veille = etat.setdefault("veille_cloture", {}).setdefault(m, {})
@@ -7022,7 +7028,8 @@ def desinscrire_auto(etat, cid, m):
     etat["telegram_outbox"] = file_conservee
     auto_reste = any(cid in {str(x) for x in (etat.get("auto", {}).get(k) or [])} for k in MARCHES)
     live_reste = any(cid in {str(x) for x in (abonnes or {})} for abonnes in (etat.get("coach_live") or {}).values())
-    if not auto_reste and not live_reste:
+    # La recherche reste ouverte tant qu'un marché coché n'est pas arrêté : arrêter GOLD ne coupe pas BTC.
+    if not auto_reste and not live_reste and not marches_recherche_actifs(etat, cid):
         etat["recherche_positions_active"] = [x for x in etat.get("recherche_positions_active", []) if str(x) != cid]
     return True
 
@@ -8250,7 +8257,8 @@ def activer_coach_live(etat, cid, m, actif=True):
 def demarrer_recherche_positions(etat, cid, marche=None):
     """Démarre le coach de position Pine sur la sélection de marchés, jusqu'à arrêt manuel.
     Bouton par marché (marche = BTC ou GOLD) : ce marché rejoint la sélection sans retirer les autres.
-    Seul ce marché reçoit l'alerte « préviens-moi » ; la recherche et le message suivent toute la sélection."""
+    Seul ce marché reçoit l'alerte « préviens-moi » ; la recherche et le message suivent la sélection,
+    moins les marchés arrêtés par « ⏹ Arrêter » (source unique : marches_recherche_actifs)."""
     cid = str(cid)
     # Un nouvel abonné reste en attente tant que sa sélection n'a pas été validée.
     # Ne jamais convertir son absence d'opt-in en abonnement automatique BTC + GOLD.
@@ -8260,19 +8268,20 @@ def demarrer_recherche_positions(etat, cid, marche=None):
         if marche not in MARCHES:
             return ()
         ajouter_marche_suivi(etat, cid, marche)
-    marches = tuple(sorted(marches_choisis(etat, cid)))
+    selection = tuple(sorted(marches_choisis(etat, cid)))
     # Une préférence vide est un état invalide (la sélection normale impose au moins un marché).
     # Réparer les anciennes mémoires en réactivant BTC + GOLD plutôt que d'enregistrer
     # une recherche « active » qui ne suit en réalité aucun marché.
-    if not marches:
-        marches = tuple(sorted(MARCHES))
-        selectionner_marches_suivi(etat, cid, marches)
-    for m in ((marche,) if marche is not None else marches):
+    if not selection:
+        selection = tuple(sorted(MARCHES))
+        selectionner_marches_suivi(etat, cid, selection)
+    # inscrire_auto lève l'arrêt explicite du marché réinscrit : relancer BTC lui rend ses entrées.
+    for m in ((marche,) if marche is not None else selection):
         inscrire_auto(etat, cid, m, notifier=False)
     actifs = etat.setdefault("recherche_positions_active", [])
     if cid not in {str(x) for x in actifs}:
         actifs.append(cid)
-    return marches
+    return marches_recherche_actifs(etat, cid)
 
 
 
@@ -12277,6 +12286,20 @@ def ajouter_marche_suivi(etat, cid, marche):
     elif marche not in marches_choisis(etat, cid):
         selectionner_marches_suivi(etat, cid, sorted(marches_choisis(etat, cid) | {marche}))
 
+def marches_recherche_actifs(etat, cid):
+    """Source unique de la recherche de position : marchés cochés moins ceux arrêtés par « ⏹ Arrêter »."""
+    arretes = {str(x) for x in ((etat.get("recherche_marches_arretes") or {}).get(str(cid)) or [])}
+    return tuple(sorted(m for m in marches_choisis(etat, cid) if m not in arretes))
+
+def arreter_recherche_marche(etat, cid, marche):
+    """« ⏹ Arrêter <marché> » : la recherche ne livre plus ce marché à ce chat, sans toucher à sa sélection.
+    Seule une nouvelle inscription explicite de ce marché (inscrire_auto) le rend de nouveau livrable."""
+    if marche not in MARCHES:
+        return
+    arretes = etat.setdefault("recherche_marches_arretes", {}).setdefault(str(cid), [])
+    if marche not in arretes:
+        arretes.append(marche)
+
 def premier_choix_marche(etat, cid, m):
     """L'utilisateur décide : sans choix enregistré, analyser un marché = ne recevoir que ce marché (pas le Gold s'il regarde le BTC).
     Il ajoute les autres avec « Mes marchés » ou le bouton Coach d'une autre analyse."""
@@ -12689,7 +12712,7 @@ def destinataires_message(etat, chats, texte):
     prives_coach = [c for c in cibles if c != canal and ens
                     and any(m in marches_choisis(etat, c) and coach_actif(etat, c, m) for m in ens)]
     prives_recherche = [c for c in recherche_active if c != canal and c not in quiet and bot_on(etat, c)
-                        and ens and any(m in marches_choisis(etat, c) for m in ens)
+                        and ens and any(m in marches_recherche_actifs(etat, c) for m in ens)
                         and _telegram_position_attendue(texte) and contient_niveaux(texte)]
     prives = list(dict.fromkeys(prives_coach + prives_recherche))
     # Règle d'Adel : en privé, aucun niveau (entrée, SL, TP) tant que la position n'est pas validée.

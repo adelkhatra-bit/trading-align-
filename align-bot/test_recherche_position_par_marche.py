@@ -11,6 +11,28 @@ def _boutons(clavier):
     return [bouton for ligne in payload["inline_keyboard"] for bouton in ligne]
 
 
+ENTREE_BTC = "🟢 BTC - LONG\nEntrée 60000\nSL 59000\nTP 62000"
+ENTREE_GOLD = "🟢 GOLD - LONG\nEntrée 2400\nSL 2390\nTP 2420"
+
+
+def _cliquer(etat, donnee, update_id):
+    """Passe un vrai callback Telegram dans le dispatch du bot, sans rien envoyer ni appeler le réseau."""
+    update = {
+        "update_id": update_id,
+        "callback_query": {
+            "id": f"cb-{update_id}",
+            "data": donnee,
+            "message": {"chat": {"id": 101, "type": "private"}},
+            "from": {"id": 101},
+        },
+    }
+    with patch.object(ab, "telegram", return_value={"ok": True}), \
+         patch.object(ab, "_envoi_sur"), \
+         patch.object(ab, "lancer_chrono"), \
+         patch.dict(ab.DERNIERS, {}, clear=True):
+        ab.traiter(etat, set(), [update])
+
+
 class RecherchePositionParMarcheTests(unittest.TestCase):
     def test_marche_seul_rejoint_la_selection_et_la_recherche_suit_toute_la_selection(self):
         # GOLD rejoint la sélection sans retirer BTC ; la recherche (et le message) couvrent BTC + GOLD,
@@ -86,6 +108,64 @@ class RecherchePositionParMarcheTests(unittest.TestCase):
         self.assertEqual(anglais["searchpos:GOLD"], "🎯 Find a position GOLD")
         self.assertIn("searchpos:BOTH", francais)
         self.assertIn("coachlive:BTC", francais)
+
+    def test_arret_d_un_marche_coupe_ses_entrees_sans_toucher_l_autre(self):
+        # Retour Codex P2 (PR #1356) : « ⏹ Arrêter BTC » ne retirait que l'abonnement coach de BTC ;
+        # BTC restant coché, les entrées BTC continuaient d'arriver. L'arrêt doit couper BTC, rien d'autre.
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99301)
+        _cliquer(etat, "autostop:BTC", 99302)
+
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), [])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), ["101"])
+        self.assertEqual(ab.marches_recherche_actifs(etat, "101"), ("GOLD",))
+        self.assertEqual(set(etat["marches_par_chat"]["101"]), {"BTC", "GOLD"})  # la sélection reste intacte
+
+    def test_arret_apres_recherche_globale_coupe_aussi_les_entrees(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:BOTH", 99303)
+        _cliquer(etat, "autostop:BTC", 99304)
+
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), [])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), ["101"])
+
+    def test_relancer_un_marche_rend_ses_entrees(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99305)
+        _cliquer(etat, "autostop:BTC", 99306)
+        _cliquer(etat, "searchpos:BTC", 99307)
+
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), ["101"])
+
+    def test_recherche_globale_relance_tous_les_marches_arretes(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99308)
+        _cliquer(etat, "autostop:BTC", 99309)
+        _cliquer(etat, "searchpos:BOTH", 99310)
+
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), ["101"])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), ["101"])
+
+    def test_arret_du_marche_abonne_garde_la_recherche_de_l_autre(self):
+        # Le message promet « Le suivi de l'autre marché reste inchangé » : arrêter GOLD (abonné coach)
+        # ne doit pas couper la recherche BTC, qui reste cochée sans être abonnée au coach.
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99311)
+        _cliquer(etat, "autostop:GOLD", 99312)
+
+        self.assertIn("101", etat["recherche_positions_active"])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), ["101"])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), [])
+
+    def test_arreter_tous_les_marches_termine_la_recherche(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99313)
+        _cliquer(etat, "autostop:GOLD", 99314)
+        _cliquer(etat, "autostop:BTC", 99315)
+
+        self.assertNotIn("101", etat["recherche_positions_active"])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), [])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), [])
 
 
 if __name__ == "__main__":
