@@ -1,4 +1,4 @@
-"""La carte ATTENTE doit dire clairement le sens (SHORT / LONG) : une alerte sans sens ne se comprend pas d'un coup d'œil."""
+"""La carte ATTENTE doit dire tout de suite LONG ou SHORT à venir (code couleur), puis « pas d'entrée »."""
 import unittest
 from unittest.mock import patch
 
@@ -24,19 +24,21 @@ def carte(dir_plan):
 
 
 class AttenteSensTests(unittest.TestCase):
-    def test_short_plan_is_labelled_short(self):
-        message = carte(-1)
-        self.assertIn("🔻 Sens : SHORT (vente)", message)
-        self.assertNotIn("LONG (achat)", message)
+    def test_short_is_in_the_headline(self):
+        lines = carte(-1).split("\n")
+        self.assertEqual(lines[1], "🔴 SHORT à venir")
+        self.assertEqual(lines[2], "⛔ Pas d'entrée — attendre")
+        self.assertNotIn("LONG à venir", carte(-1))
 
-    def test_long_plan_is_labelled_long(self):
-        message = carte(1)
-        self.assertIn("🔺 Sens : LONG (achat)", message)
-        self.assertNotIn("SHORT (vente)", message)
+    def test_long_is_in_the_headline(self):
+        lines = carte(1).split("\n")
+        self.assertEqual(lines[1], "🟢 LONG à venir")
+        self.assertNotIn("SHORT à venir", carte(1))
 
-    def test_no_direction_when_no_plan(self):
+    def test_no_direction_is_said_plainly(self):
         message = carte(0)
-        self.assertNotIn("Sens :", message)
+        self.assertIn("⚪ Sens pas encore validé", message)
+        self.assertNotIn("à venir", message)
 
 
 if __name__ == "__main__":

@@ -52,8 +52,8 @@ class CarteCoach(unittest.TestCase):
         with patch.object(ab, "heure", return_value="14:30"):
             txt = ab.carte_coach("GOLD", r, {}, "attente", raison="Hors zone", declencheur="Clôture 1h sous 4005,22", etat=self.etat())
         l = txt.split("\n")
-        # Le sens (SHORT/LONG) est affiché juste après la raison : une carte ATTENTE doit se lire d'un coup d'œil.
-        self.assertEqual(l[:7], ["📍 GOLD - ATTENTE", "", "⏳ Raison : Hors zone", "🔻 Sens : SHORT (vente)", "🚀 Déclencheur : Clôture 1h sous 4005,22", "🔑 Zone : 3994 → 4012", ""])
+        # Tête de carte : le sens (code couleur) puis « pas d'entrée », avant la raison.
+        self.assertEqual(l[:8], ["📍 GOLD - ATTENTE", "🔴 SHORT à venir", "⛔ Pas d'entrée — attendre", "", "⏳ Raison : Hors zone", "🚀 Déclencheur : Clôture 1h sous 4005,22", "🔑 Zone : 3994 → 4012", ""])
         for k in ("🔹 DXY :", "🔹 News :", "🔹 Niveaux :", "🤖 Agent Auto-Trade :", "🛡️ Action : NE PAS RENTRER", "🔌 Sys:"):
             self.assertTrue(any(x.startswith(k) for x in l), k)
 
