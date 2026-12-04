@@ -121,10 +121,6 @@ class MailboxFeederTests(unittest.TestCase):
         self.assertTrue(feeder.relay_failed({"BTCUSD": "rejected:stale_or_future_snapshot"}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class JetonLectureDerive(unittest.TestCase):
     def test_secret_direct_prioritaire(self):
         import align_tv_mailbox_feeder as f
@@ -148,3 +144,66 @@ class AgentUtilisateur(unittest.TestCase):
         import align_tv_mailbox_feeder as f
         self.assertTrue(f.USER_AGENT.startswith("ALIGN-relais/"))
         self.assertNotIn("Python-urllib", f.USER_AGENT)
+
+
+class RelaisParTimeframe(unittest.TestCase):
+    """Régression du 04/12 : une alerte M1 ou M3 ne doit plus effacer le plan M15 avant le bridge."""
+
+    def setUp(self):
+        self.store = bridge.BridgeStore(INGEST, READ)
+
+    def _ingest(self, payload):
+        return self.store.ingest(payload, INGEST, now_ms=BASE_MS)
+
+    @staticmethod
+    def _boite(*payloads):
+        return {"ok": True, "payload": payloads[-1], "payloads": list(payloads), "_http_status": 200}
+
+    def test_plan_m15_reaches_bridge_next_to_m1_and_m3(self):
+        boite = self._boite(valid_payload(BASE_MS, "BTCUSD", timeframe="M1"),
+                            valid_payload(BASE_MS, "BTCUSD", timeframe="M3"),
+                            valid_payload(BASE_MS, "BTCUSD", timeframe="M15"))
+        res = feeder.relay_once(lambda s: boite if s == "BTCUSD" else {"ok": False}, self._ingest,
+                                symbols=("BTCUSD",), now_ms=BASE_MS)
+        self.assertEqual(res["BTCUSD"], "ok")
+        self.assertTrue(self.store.read("BTCUSD", now_ms=BASE_MS)[1]["canonicalPlanFresh"])
+
+    def test_single_slot_mailbox_leaves_plan_m15_stale(self):
+        # Témoin de l'ancien défaut : une boîte à un seul emplacement ne transmet que la dernière alerte (M1).
+        ancienne = {"ok": True, "payload": valid_payload(BASE_MS, "BTCUSD", timeframe="M1"), "_http_status": 200}
+        feeder.relay_once(lambda s: ancienne, self._ingest, symbols=("BTCUSD",), now_ms=BASE_MS)
+        self.assertFalse(self.store.read("BTCUSD", now_ms=BASE_MS)[1]["canonicalPlanFresh"])
+
+    def test_message_older_than_bridge_window_is_skipped_not_sent(self):
+        envoyes = []
+
+        def ingest(payload):
+            envoyes.append(payload)
+            return self._ingest(payload)
+
+        boite = self._boite(valid_payload(BASE_MS - 180_000, "BTCUSD", timeframe="M1"))
+        res = feeder.relay_once(lambda s: boite, ingest, symbols=("BTCUSD",), now_ms=BASE_MS)
+        self.assertEqual(res["BTCUSD"], "stale_skipped")
+        self.assertEqual(envoyes, [])
+        self.assertFalse(feeder.relay_failed(res))
+
+    def test_rejected_timeframe_is_never_hidden_by_an_ok_one(self):
+        rejete = valid_payload(BASE_MS, "BTCUSD", timeframe="M3")
+        rejete["mtf"].pop("M5")
+        boite = self._boite(valid_payload(BASE_MS, "BTCUSD", timeframe="M1"), rejete)
+        res = feeder.relay_once(lambda s: boite, self._ingest, symbols=("BTCUSD",), now_ms=BASE_MS)
+        self.assertEqual(res["BTCUSD"], "rejected:missing_mtf_timeframe:tf=M5")
+        self.assertTrue(feeder.relay_failed(res))
+
+    def test_relay_window_is_the_bridge_window(self):
+        self.assertEqual(feeder.MAX_RELAY_AGE_MS, bridge.ACTIVE_MAX_AGE_MS)
+
+    def test_payloads_a_relayer_accepts_both_mailbox_shapes(self):
+        p = valid_payload(BASE_MS, "BTCUSD")
+        self.assertEqual(feeder.payloads_a_relayer({"ok": True, "payload": p}), [p])
+        self.assertEqual(feeder.payloads_a_relayer({"ok": True, "payloads": [p, p]}), [p, p])
+        self.assertEqual(feeder.payloads_a_relayer({"ok": False, "error": "empty"}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -5,12 +5,16 @@
 //
 // Stockage : un Durable Object par marché (lecture toujours à jour, contrairement
 // à KV dont le cache peut dépasser la fenêtre de fraîcheur de 30 s du bridge).
+// Dans chaque marché, un emplacement par timeframe (« tf:<TF> ») : une alerte M1 ou M3 n'écrase
+// jamais le dernier plan M15, car les alertes de tous les graphiques partent à la même minute.
 //
 // Routes :
 //   POST /ingest/tradingview                  ← webhook TradingView, SANS jeton dans l'URL :
 //                                               accepté seulement depuis les 4 IP officielles de TradingView
 //   POST /ingest/<ALIGN_TV_INGEST_TOKEN>      ← envoi manuel / tests (jeton)
-//   GET  /mailbox?symbol=BTCUSD               ← lecture (Authorization: Bearer <ALIGN_TV_MAILBOX_TOKEN>)
+//   GET  /mailbox?symbol=BTCUSD               ← lecture (Authorization: Bearer <ALIGN_TV_MAILBOX_TOKEN>) :
+//                                               « payloads » = dernier message de CHAQUE timeframe ;
+//                                               « payload » = le plus récent (compatibilité)
 //   GET  /health                              ← santé, sans secret
 // Liaison : ALIGN_TV_MAILBOX (Durable Object). Secrets : ALIGN_TV_INGEST_TOKEN, ALIGN_TV_MAILBOX_TOKEN.
 
@@ -18,6 +22,7 @@ const SOURCE = "ALIGN_MTF_PRO_V25";
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
 const MAX_AGE_MS = 10 * 60 * 1000; // au-delà de 10 min, le message n'est plus servi
+const SANS_TIMEFRAME = "SANS_TF"; // alerte sans timeframe lisible : rangée à part, jamais écrasée
 // Canal séparé pour la scène Thomas/Leïla. Il utilise un ID DO distinct de BTCUSD/XAUUSD.
 const SHOW_ORIGIN = "https://adelkhatra-bit.github.io";
 const SHOW_MAX_AGE_MS = 60 * 1000;
@@ -101,7 +106,8 @@ function sameSecret(a, b) {
 export class AlignMailbox {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    if (new URL(request.url).pathname === "/presence") {
+    const chemin = new URL(request.url).pathname;
+    if (chemin === "/presence") {
       if (request.method === "POST") {
         await this.state.storage.put("presence", await request.text());
         return new Response("ok");
@@ -109,6 +115,17 @@ export class AlignMailbox {
       const presence = await this.state.storage.get("presence");
       return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
     }
+    // Boîte d'un marché : un emplacement par timeframe (clé « tf:<TF> »).
+    if (request.method === "PUT" && chemin.startsWith("/tf/")) {
+      await this.state.storage.put("tf:" + chemin.slice("/tf/".length), await request.text());
+      return new Response("ok");
+    }
+    if (chemin === "/all") {
+      // Tous les emplacements en un tableau JSON : chaque valeur stockée est déjà un JSON complet.
+      const emplacements = await this.state.storage.list({ prefix: "tf:" });
+      return new Response("[" + [...emplacements.values()].join(",") + "]", { status: 200 });
+    }
+    // Boîte du spectacle (LIVE_SHOW) : un seul emplacement « latest ».
     if (request.method === "PUT") {
       await this.state.storage.put("latest", await request.text());
       return new Response("ok");
@@ -120,6 +137,13 @@ export class AlignMailbox {
 
 function box(env, symbol) {
   return env.ALIGN_TV_MAILBOX.get(env.ALIGN_TV_MAILBOX.idFromName(symbol));
+}
+
+// Un emplacement par timeframe : les alertes de tous les graphiques partent à la même minute ;
+// une alerte M1 ou M3 ne doit jamais écraser le dernier plan M15 (le bridge en a besoin).
+function emplacementTimeframe(payload) {
+  const tf = String(payload.timeframe || "").trim().toUpperCase();
+  return /^[A-Z0-9]{1,8}$/.test(tf) ? tf : SANS_TIMEFRAME;
 }
 
 export default {
@@ -241,7 +265,8 @@ export default {
       if (!tickerMatchesSymbol(symbol, payload.tickerid)) {
         return json(400, { ok: false, error: "symbol_tickerid_mismatch", symbol });
       }
-      await box(env, symbol).fetch("https://box/", { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload }) });
+      await box(env, symbol).fetch("https://box/tf/" + emplacementTimeframe(payload),
+        { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload }) });
       return json(200, { ok: true, symbol });
     }
 
@@ -252,10 +277,16 @@ export default {
       }
       const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
       if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      const res = await box(env, symbol).fetch("https://box/");
-      const stored = res.status === 200 ? JSON.parse(await res.text()) : null;
-      if (!stored || Date.now() - stored.receivedAt > MAX_AGE_MS) return json(200, { ok: false, symbol, error: "empty" });
-      return json(200, { ok: true, symbol, ...stored });
+      // Un message par timeframe, le plus récent d'abord. Au-delà de MAX_AGE_MS, rien n'est servi.
+      const res = await box(env, symbol).fetch("https://box/all");
+      const maintenant = Date.now();
+      const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
+      const frais = emplacements
+        .filter((e) => e && e.payload && maintenant - Number(e.receivedAt) <= MAX_AGE_MS)
+        .sort((a, b) => Number(b.receivedAt) - Number(a.receivedAt));
+      if (frais.length === 0) return json(200, { ok: false, symbol, error: "empty" });
+      return json(200, { ok: true, symbol, receivedAt: frais[0].receivedAt, payload: frais[0].payload,
+        payloads: frais.map((e) => e.payload) });
     }
 
     return json(404, { ok: false, error: "not_found" });

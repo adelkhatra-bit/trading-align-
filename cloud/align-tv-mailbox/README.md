@@ -26,7 +26,7 @@ Le bridge sur 4100 démarre dans le même runner GitHub que le BOT. Il est éph�
 |---|---|---|
 | `POST /ingest/tradingview` | TradingView, depuis l'une des quatre IP officielles autorisées | Reçoit le JSON des alertes ; aucun jeton dans l'URL |
 | `POST /ingest/<ALIGN_TV_INGEST_TOKEN>` | Envoi manuel ou tests autorisés | Route à jeton, pas l'URL webhook de production TradingView |
-| `GET /mailbox?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit le dernier payload brut du symbole ; idem pour `XAUUSD` |
+| `GET /mailbox?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit, pour le symbole, le dernier payload de **chaque timeframe** (`payloads`) ; `payload` reste le plus récent (compatibilité). Idem pour `XAUUSD` |
 | `GET /health` | Contrôle technique | Retourne l'identité et l'état du Worker, sans exposer de secret |
 | `GET /show/publish?message=<JSON>` | Page ALIGN LIVE, origine GitHub Pages autorisée | Publie une paire de répliques Thomas/Leïla ; validation stricte et cadence minimale |
 | `GET /show/state` | Page ALIGN LIVE et userscript TradingView | Lit la dernière paire, l'état du bouton vocal et le dernier événement de voix |
@@ -41,7 +41,8 @@ Les seuls symboles acceptés sont `BTCUSD` et `XAUUSD`. Le Worker rejette un sym
 
 ## Stockage et fraîcheur
 
-- Durable Object : un espace de stockage isolé par symbole, clé `latest`.
+- Durable Object : un espace de stockage isolé par symbole, avec **un emplacement par timeframe** (`tf:M1`, `tf:M3`, `tf:M15`…). Les alertes de tous les graphiques partent à la même minute : avec un seul emplacement, une alerte M1 ou M3 effaçait le plan M15 avant que le feeder ne le relaie (« plan ROBOT V12 M15 absent ou périmé »). Une alerte sans timeframe lisible est rangée à part (`SANS_TF`).
+- Le feeder relaie chaque emplacement à chaque cycle. Il n'envoie pas un message plus vieux que la fenêtre du bridge (150 s) et signale `stale_skipped` au lieu d'un faux rejet.
 - La scène utilise un ID distinct `LIVE_SHOW` dans le même namespace ; son objet `show/voice/voiceEnabled` ne touche jamais les boîtes `BTCUSD` ou `XAUUSD`.
 - Le JSON marché est conservé brut avec `receivedAt`.
 - Le Worker ne sert pas un message de plus de **10 minutes** : il retourne `ok:false, error:"empty"`.

@@ -4,7 +4,8 @@ const objets = new Map();
 const namespace = {
   idFromName: (n) => n,
   get: (id) => {
-    if (!objets.has(id)) { const m = new Map(); objets.set(id, new AlignMailbox({ storage: { put: async (k, v) => m.set(k, v), get: async (k) => m.get(k) } })); }
+    if (!objets.has(id)) { const m = new Map(); objets.set(id, new AlignMailbox({ storage: { put: async (k, v) => m.set(k, v), get: async (k) => m.get(k),
+      list: async ({ prefix = "" } = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } })); }
     const o = objets.get(id);
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
   },
@@ -118,3 +119,34 @@ ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la bo�
   ok(d3.presence && d3.presence.name === "Marie" && d3.presence.marche === "GOLD", "présence visible dans /show/state, nom nettoyé");
 }
 console.log("OK   présence « je suis là » validée");
+
+// Régression 04/12 : une alerte M1 ou M3 reçue dans la même fenêtre de relais ne doit jamais effacer le plan M15.
+{
+  const alerte = (timeframe, price) => ({ source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD", timeframe, price });
+  const envoi = (p) => call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, JSON.stringify(p));
+  const lire = () => call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
+  const parTf = (b) => Object.fromEntries((b.payloads || []).filter((p) => p.timeframe).map((p) => [p.timeframe, p]));
+  let [s] = await envoi(alerte("M15", 64100)); ok(s === 200, "alerte M15 stockée");
+  [s] = await envoi(alerte("M1", 64110)); ok(s === 200, "alerte M1 stockée juste après le M15");
+  [s] = await envoi(alerte("M3", 64120)); ok(s === 200, "alerte M3 stockée juste après");
+  let b;
+  [s, b] = await lire();
+  ok(s === 200 && parTf(b).M15?.price === 64100 && parTf(b).M1?.price === 64110 && parTf(b).M3?.price === 64120,
+    "M15, M1 et M3 coexistent dans la boîte : aucun écrasement");
+  ok(b.ok && b.payload && Array.isArray(b.payloads) && b.receivedAt > 0, "forme de réponse compatible : payload + payloads + receivedAt");
+  await envoi(alerte("M1", 64130));
+  [s, b] = await lire();
+  const m1 = (b.payloads || []).filter((p) => p.timeframe === "M1");
+  ok(m1.length === 1 && m1[0].price === 64130, "un seul emplacement par timeframe : la plus récente remplace l'ancienne");
+  ok(parTf(b).M15?.price === 64100, "le plan M15 reste intact après le nouvel M1");
+  await env.ALIGN_TV_MAILBOX.get("BTCUSD").fetch("https://box/tf/H4", { method: "PUT",
+    body: JSON.stringify({ receivedAt: Date.now() - 11 * 60 * 1000, payload: alerte("H4", 1) }) });
+  [s, b] = await lire();
+  ok(s === 200 && !(b.payloads || []).some((p) => p.timeframe === "H4"), "emplacement vieux de plus de 10 min jamais servi");
+  const sansTf = await envoi({ source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD", price: 64140 });
+  ok(sansTf[0] === 200, "alerte sans timeframe acceptée (rangée à part)");
+  [s, b] = await lire();
+  ok(s === 200 && (b.payloads || []).some((p) => p.price === 64140 && !p.timeframe) && parTf(b).M15?.price === 64100,
+    "alerte sans timeframe ne remplace aucun timeframe");
+}
+console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3");
