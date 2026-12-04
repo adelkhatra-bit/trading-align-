@@ -66,6 +66,61 @@ class DoublonMessage(unittest.TestCase):
         self.assertTrue(ab.doublon_message(e2, ZONE, T0 + 60))
 
 
+class CoursDuMomentNeRefaitPasUnMessage(unittest.TestCase):
+    """Doublons de la carte « ATTENTE » : le cours du moment (écrit « 4215,30 ») bougeait à chaque tour et renvoyait la même carte."""
+    CARTE = ("⏳ ATTENTE — biais candidat LONG\n"
+             "📡 Prix TradingView M5 : {p} · actualisé il y a {age} s\n"
+             "Score candidat LONG : 45/100. Pas de plan confirmé.\n"
+             "Aucune entrée autorisée : pas de plan complet confirmé ; aucun Entry/SL/TP à suivre.")
+
+    def test_carte_attente_dont_seul_le_cours_bouge_est_un_doublon(self):
+        e = {}
+        self.assertFalse(ab.doublon_message(e, self.CARTE.format(p="4215,30", age=3), T0))
+        self.assertTrue(ab.doublon_message(e, self.CARTE.format(p="4218,90", age=41), T0 + 600))
+
+    def test_cours_du_moment_seul_ne_compte_pas_dans_les_nombres(self):
+        self.assertEqual(ab._forme_message("💹 Prix actuel : 4215,30")[1], [])
+        self.assertEqual(ab._forme_message("📡 Prix TradingView M5 : 4215,30 · actualisé il y a 12 s")[1], [])
+        self.assertEqual(ab._forme_message("📏 Prix à 9,4 de la zone (≈ 2,3 ATR 15 min)")[1], [])
+        self.assertEqual(ab._forme_message("🕯 Prix actuel 4215,30 : encore près de l'entrée du bot")[1], [])
+
+    def test_lignes_de_niveaux_gardent_leurs_chiffres(self):
+        self.assertEqual(ab._forme_message("🎯 Prix dans la zone 🟨 : 4200 – 4230")[1], [4200.0, 4230.0])
+        self.assertEqual(ab._forme_message("⏳ Prix TradingView hors zone Pine M15 : 4215 • zone 4200 → 4230")[1], [4215.0, 4200.0, 4230.0])
+        self.assertEqual(ab._forme_message("🔴 SL : 4240,50")[1], [4240.5])
+
+    def test_prix_avec_virgule_est_une_seule_valeur(self):
+        self.assertEqual(ab._forme_message("⛔ GOLD : zone 4195,20 – 4197,20")[1], [4195.2, 4197.2])
+        self.assertEqual(ab._forme_message("⛔ GOLD : zone 3 995,20 – 3 997,20")[1], [3995.2, 3997.2])
+
+    def test_derive_avec_virgule_est_un_doublon(self):
+        e = {}
+        ab.doublon_message(e, "⛔ GOLD : zone 4195,20 – 4197,20", T0)
+        self.assertTrue(ab.doublon_message(e, "⛔ GOLD : zone 4195,90 – 4197,60", T0 + 600))
+
+    def test_zone_qui_change_avec_virgule_est_une_information_nouvelle(self):
+        e = {}
+        ab.doublon_message(e, "⛔ GOLD : zone 4195,20 – 4197,20", T0)
+        self.assertFalse(ab.doublon_message(e, "⛔ GOLD : zone 4180,20 – 4182,20", T0 + 600))
+
+    def test_alerte_ca_va_tester_au_meme_niveau_est_un_doublon(self):
+        e = {}
+        a = "🔮 ÇA VA TESTER — 🥇 GOLD\n🎯 Le prix se rapproche de la zone de vente ≈ 4200\n💰 Prix : 4215,30\n"
+        ab.doublon_message(e, a, T0)
+        self.assertTrue(ab.doublon_message(e, a.replace("4215,30", "4201,70"), T0 + 900))
+
+    def test_niveau_qui_change_dans_la_meme_alerte_reste_nouveau(self):
+        e = {}
+        a = "🔮 ÇA VA TESTER — 🥇 GOLD\n🎯 Le prix se rapproche de la zone de vente ≈ 4200\n💰 Prix : 4215,30\n"
+        ab.doublon_message(e, a, T0)
+        self.assertFalse(ab.doublon_message(e, a.replace("≈ 4200", "≈ 4150"), T0 + 900))
+
+    def test_zone_affichee_avec_le_cours_reste_comparee(self):
+        e = {}
+        ab.doublon_message(e, "🎯 Prix dans la zone 🟨 : 4200 – 4230\n💰 Prix : 4215,30", T0)
+        self.assertFalse(ab.doublon_message(e, "🎯 Prix dans la zone 🟨 : 4180 – 4210\n💰 Prix : 4190,10", T0 + 600))
+
+
 class CommentaireIaOrphelin(unittest.TestCase):
     def test_pas_de_commentaire_ia_si_le_message_principal_est_un_doublon(self):
         e = {}
