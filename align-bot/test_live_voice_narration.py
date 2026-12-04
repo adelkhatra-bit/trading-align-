@@ -22,12 +22,12 @@ class LiveVoiceNarration(unittest.TestCase):
         self.assertIn("parleNarration ? 'marche' : undefined", self.source)
 
     def test_enabling_voice_never_replays_cached_old_commentary(self):
-        start = self.source.index("// Nettoyer le cache avant même la synchronisation Worker")
+        # v12.2.42 : le nettoyage du cache se fait dans le gestionnaire du clic d'activation
+        start = self.source.index("voixBtn.addEventListener('click', () => {")
         end = self.source.index("\n    } else {", start)
         activation = self.source[start:end]
         self.assertIn("dernierDialogueCoach = null;", activation)
         self.assertIn("dernierDialogueCoachTs = Date.now();", activation)
-        self.assertIn("dernierCommentaireIA = null;", activation)
         self.assertNotIn("jouerDialogueCoach(dialogue, true)", activation)
         self.assertNotIn("parlerLive(dernier.fr, true)", activation)
 
@@ -35,7 +35,12 @@ class LiveVoiceNarration(unittest.TestCase):
         storage_end = self.source.index("\n    } else {", storage)
         synced_activation = self.source[storage:storage_end]
         self.assertIn("dernierDialogueCoachTs = Date.now();", synced_activation)
-        self.assertIn("dernierCommentaireIA = null;", synced_activation)
+        # v12.2.42 : le cache « dernier commentaire IA » est écrit mais jamais relu pour parler : il ne peut pas rejouer une ancienne phrase.
+        # Le garde-fou réel contre un dialogue ancien est l'horodatage (ts <= dernierDialogueCoachTs).
+        self.assertNotIn("parlerLive(dernierCommentaireIA", self.source)
+        self.assertNotIn("dernierCommentaireIA.", self.source)
+        self.assertNotIn("parlerLive(dernierDialogueCoach", self.source)
+        self.assertIn("ts <= dernierDialogueCoachTs", self.source)
         self.assertNotIn("parlerLive(dernier.fr, true)", synced_activation)
 
     def test_ai_comments_still_spoken(self):

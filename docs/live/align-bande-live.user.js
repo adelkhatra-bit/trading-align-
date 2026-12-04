@@ -618,8 +618,10 @@
       publierEtatCoach(true, false, ok => { voixWorkerConfirmee = !!ok; if (voixActive) mettreEtatVoix(); });
     }, ms)));
   }
+  // Une voix qui arrive en retard (voiceschanged) met seulement le libellé à jour. Déclaré hors du bloc if pour que stop() puisse le retirer.
+  const voixSurVoixChangees = () => { if (voixActive) mettreEtatVoix(); };
   if ('speechSynthesis' in window) {
-    try { window.speechSynthesis.addEventListener('voiceschanged', () => { if (voixActive) mettreEtatVoix(); }); } catch (e) {}
+    try { window.speechSynthesis.addEventListener('voiceschanged', voixSurVoixChangees); } catch (e) {}
   }
   voixBtn.addEventListener('click', () => {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
@@ -2498,6 +2500,7 @@
       window.removeEventListener('pagehide', libererLeaseHeartbeat);
       if (suitT) { cancelAnimationFrame(suitT); suitT = 0; }
       libererLeaseHeartbeat();
+      try { window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees); } catch (e) {}   // v12.2.42 : pas de listener orphelin après rechargement
       clearTimeout(survolT); cancelAnimationFrame(raf); clearInterval(suivi); clearInterval(coachT); clearInterval(iaT); clearInterval(astuceT); clearInterval(regardT); clearInterval(chronoT); clearInterval(coeurT); clearInterval(posT); clearInterval(botEtatSyncT); clearInterval(heartbeatT); clearTimeout(ecranRetryTimer); clearInterval(masqueT); try { window.speechSynthesis && window.speechSynthesis.cancel(); voixVider(); annulerReprisesVoix(); arreterDialogue(); } catch (e) {} try { duo.remove(); document.getElementById('align-duo-css')?.remove(); } catch (e) {} try { arreterEcouteDialoguesCoach(); publierEtatCoach(false); } catch (e) {} try { controlsDock.remove(); } catch (e) {} try { voixBtn.remove(); } catch (e) {} try { voixLangueBtn.remove(); } catch (e) {} try { animationsBtn.remove(); cssAnimationsToggle.remove(); document.documentElement.classList.remove('align-animations-off'); } catch (e) {} try { cssSeuls.remove(); document.documentElement.classList.remove('align-seuls-presentateurs'); } catch (e) {} masque.remove(); try { cssPunch.remove(); } catch (e) {}   /* v8.4 : plus de vieux styles qui restent après une réinjection */ clearInterval(etiqT); etiqBox.remove(); try { cssEnnui.remove(); document.getElementById('align-ennui')?.remove(); } catch (e) {}
       [cadre, chrono, cssShow].forEach(x => { try { x.remove(); } catch (e) {} }); document.querySelectorAll('.align-coeur,.align-billet,.align-argent,.align-punch,.align-ping').forEach(x => x.remove()); try { cssBillet.remove(); } catch (e) {} obs.disconnect(); try { es && es.close(); es = null; } catch (e) {} bande.remove(); css.remove(); }
   };

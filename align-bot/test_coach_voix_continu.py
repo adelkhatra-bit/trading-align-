@@ -6,26 +6,41 @@ from pathlib import Path
 LIVE_JS = Path(__file__).resolve().parent.parent / "docs" / "live" / "align-bande-live.user.js"
 
 
+def corps_convtick(source):
+    """v12.2.42 : la relecture est le moteur de dialogue (convTick), plus le setInterval 15 s."""
+    start = source.index("function convTick()")
+    return source[start:source.index("function demarrerDialogue()", start)]
+
+
 class CoachVoixContinu(unittest.TestCase):
     def setUp(self):
         self.source = LIVE_JS.read_text(encoding="utf-8")
 
     def test_minuterie_15s_existe_et_parle_seulement(self):
-        start = self.source.index("const voixContinuT = setInterval(")
-        body = self.source[start:self.source.index("}, 15 * 1000);", start)]
-        self.assertIn("parlerLive(fr, true)", body)
+        """v12.2.42 : la relecture 15 s est remplacée par le moteur de dialogue (convTick toutes les 1,5 s,
+        file de voix). Garantie conservée : la relecture ne déclenche jamais d'affichage (montrer / afficherIA)."""
+        body = corps_convtick(self.source)
+        self.assertIn("VOIX_FILE.push(", body)
+        self.assertIn("voixAvancer();", body)
         self.assertNotIn("montrer(", body)
         self.assertNotIn("afficherIA(", body)
+        self.assertIn("setInterval(convTick, 1500)", self.source)
 
     def test_garde_fous_voix_active_et_confirmee(self):
-        start = self.source.index("const voixContinuT = setInterval(")
-        body = self.source[start:self.source.index("}, 15 * 1000);", start)]
-        for garde in ("!voixActive", "!voixWorkerConfirmee", "!estProprietaireEcran()"):
+        """v12.2.42 : la porte « Worker confirmé » a été retirée : c'était la cause du silence (la voix attendait
+        une confirmation qui pouvait arriver en retard). Les gardes qui restent : voix active et propriétaire d'écran.
+        Le test vérifie donc que la porte n'est plus là, au lieu de la réclamer."""
+        body = corps_convtick(self.source)
+        for garde in ("!voixActive", "!estProprietaireEcran()"):
             self.assertIn(garde, body)
+        start = self.source.index("function parlerLive(")
+        fin = self.source.index("\n  }", start)
+        self.assertNotIn("!voixWorkerConfirmee", self.source[start:fin])
 
     def test_version_12241(self):
-        self.assertIn("@version      12.2.41", self.source)
-        self.assertIn("const VERSION = '12.2.41'", self.source)
+        """Version pin mise à jour en 12.2.42 (le test s'appelait _12241 ; le nom est gardé pour l'historique)."""
+        self.assertIn("@version      12.2.42", self.source)
+        self.assertIn("const VERSION = '12.2.42'", self.source)
 
 
 if __name__ == "__main__":
@@ -55,8 +70,7 @@ class TestVoixSansCoupure(unittest.TestCase):
         cls.source = LIVE_JS.read_text(encoding="utf-8")
 
     def _corps_relecture(self):
-        start = self.source.index("const voixContinuT = setInterval(")
-        return self.source[start:self.source.index("}, 15 * 1000);", start)]
+        return corps_convtick(self.source)
 
     def test_keep_alive_ne_met_jamais_la_synthese_en_pause(self):
         start = self.source.index("function demarrerKeepAliveVoix()")
@@ -65,18 +79,20 @@ class TestVoixSansCoupure(unittest.TestCase):
         self.assertIn("if (s.speaking && s.paused) { s.resume(); }", body)
 
     def test_relecture_continue_attend_la_fin_de_la_phrase(self):
+        """v12.2.42 : on attend la fin réelle de la phrase en cours (file VOIX_FILE et voixEnCours), pas un délai estimé."""
         body = self._corps_relecture()
-        self.assertIn("window.speechSynthesis.speaking || window.speechSynthesis.pending", body)
-        self.assertLess(body.index("window.speechSynthesis.speaking"), body.index("parlerLive(fr, true)"))
+        self.assertIn("VOIX_FILE.length || voixEnCours", body)
 
     def test_relecture_continue_n_appelle_jamais_cancel(self):
         self.assertNotIn("cancel()", self._corps_relecture())
 
     def test_phrase_gold_fr_puis_en_exacte_et_gold_seulement(self):
-        self.assertIn("'Les unités de temps confirment la hausse. Le contexte général reste baissier, mais les grosses unités de temps confirment la hausse.'", self.source)
-        self.assertIn("'Time frames confirm the rise. The broader context remains bearish, but the higher time frames confirm the rise.'", self.source)
+        """v12.2.42 : la phrase GOLD figée (PHRASE_GOLD) est remplacée par le dialogue continu (CONV) : question puis
+        réponse en français, puis la même chose en anglais. Le marché affiché filtre la lecture."""
+        self.assertNotIn("PHRASE_GOLD", self.source)
         body = self._corps_relecture()
-        self.assertIn("m === 'GOLD' && voixContinuN % 4 === 3", body)
-        self.assertLess(body.index("parlerLive(frGold, true)"), body.index("parlerLive(enGold, true)"))
+        self.assertLess(body.index("texte: v.q,"), body.index("texte: v.qe,"))
+        self.assertLess(body.index("texte: v.a,"), body.index("texte: v.qe,"))
+        self.assertIn("marche", body)
         self.assertNotIn("montrer(", body)
         self.assertNotIn("afficherIA(", body)
