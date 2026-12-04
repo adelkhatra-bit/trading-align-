@@ -120,6 +120,24 @@ class PresentateursEtPopups(unittest.TestCase):
         self.assertFalse(out["presenceAnimOff"])
         self.assertTrue(out["presenceAnimOn"])
 
+    def test_relecture_garde_sur_activite_reelle(self):
+        # v12.2.41 (revue Codex P2) : la garde de relecture ne se fonde plus sur la mise en file seule.
+        # Une paire FR+EN de plus de 25 s ne doit plus laisser passer une nouvelle paire par-dessus.
+        self.assertNotIn("voixDebutLecture", self.source)
+        self.assertIn("let voixDerniereActivite = 0;", self.source)
+        self.assertIn("voixDerniereActivite = maintenant;", self.source)          # mise en file
+        self.assertGreaterEqual(self.source.count("voixDerniereActivite = Date.now();"), 2)  # début et fin réels
+        garde = self.source.index("Date.now() - voixDerniereActivite < 60000) return;")
+        self.assertGreater(garde, self.source.index("const voixContinuT = setInterval"))
+        self.assertNotIn("< 25000) return;", self.source)
+
+    def test_duo_retire_sur_bande_etroite(self):
+        # v12.2.41 (revue Codex P2) : sous 520 px de large, les avatars ne recouvrent plus le texte de la bande.
+        self.assertIn("const largeur = Math.max(200, r.width - axe - marge);", self.source)
+        self.assertIn("bande.classList.toggle('duo-etroit', largeur < 520);", self.source)
+        self.assertIn("#align-bande.duo-etroit .align-av{display:none!important}", self.source)
+        self.assertIn("#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
