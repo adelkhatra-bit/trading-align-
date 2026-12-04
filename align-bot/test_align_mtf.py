@@ -1997,8 +1997,9 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertEqual(lines[0], "📍 GOLD - ATTENTE")                      # carte unique : le marché est dans le titre
         self.assertTrue(lines[1].startswith(("🔴 SHORT à venir", "🟢 LONG à venir", "⚪ Sens pas encore validé")))   # sens d'abord
         self.assertEqual(lines[2], "⛔ Pas d'entrée — attendre")
-        self.assertTrue(lines[3].startswith("⏳ Raison :"))
-        self.assertTrue(lines[4].startswith("🚀 Déclencheur :"))
+        self.assertEqual(lines[3], "")
+        self.assertTrue(lines[4].startswith("⏳ Raison :"))
+        self.assertTrue(lines[5].startswith("🚀 Déclencheur :"))
         self.assertLess(len(message), 420)
         self.assertNotIn("POURQUOI", message)
         self.assertNotIn("RÉSULTAT DE LA BOUGIE", message)
