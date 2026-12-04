@@ -21,7 +21,7 @@ class DuoAvatarsDansLaBande(unittest.TestCase):
 
     def test_styles_des_avatars_scopes_a_la_bande(self):
         for regle in ("#align-bande .align-av{", "#align-bande .align-av.t{",
-                      "#align-bande .align-av.l{", "#align-bande .align-av.on{",
+                      "#align-bande .align-av.l{", "#align-bande.duo-actif .align-av{",
                       "#align-bande .align-av.parle .bouche{"):
             self.assertIn(regle, self.source)
 

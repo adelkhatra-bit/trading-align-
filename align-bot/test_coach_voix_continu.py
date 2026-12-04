@@ -23,9 +23,9 @@ class CoachVoixContinu(unittest.TestCase):
         for garde in ("!voixActive", "!voixWorkerConfirmee", "!estProprietaireEcran()"):
             self.assertIn(garde, body)
 
-    def test_version_12240(self):
-        self.assertIn("@version      12.2.40", self.source)
-        self.assertIn("const VERSION = '12.2.40'", self.source)
+    def test_version_12241(self):
+        self.assertIn("@version      12.2.41", self.source)
+        self.assertIn("const VERSION = '12.2.41'", self.source)
 
 
 if __name__ == "__main__":

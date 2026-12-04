@@ -10,10 +10,20 @@ Le propriétaire utilise l'indicateur ALIGN et la plateforme TradingView. La pag
 
 | Composant | Rôle | Règle |
 |---|---|---|
-| `docs/live/align-bande-live.user.js` | Overlay Tampermonkey TradingView : bande, bulles, effets, boutons, commentaires IA et voix navigateur | Surface principale à vérifier et préserver |
+| `docs/live/align-bande-live.user.js` | Overlay Tampermonkey TradingView : bande, duo Thomas/Leïla, boutons, commentaires IA et voix navigateur | Surface principale à vérifier et préserver |
 | `docs/live/index.html` | Scène transparente ALIGN LIVE, prévue pour TikTok LIVE Studio, avec Thomas/Leïla et animation des avatars | Auxiliaire ; pas l'overlay TradingView |
 | `cloud/align-tv-mailbox/worker.js` | Worker et Durable Object `LIVE_SHOW` : relais de dialogues, état du coach et événements START/STOP | Dépendance technique à préserver tant que le producteur de dialogues l'utilise |
 | `live-data/live.json` sur `live-data` | Résumé public de marché lu par la scène auxiliaire | Ne pas confondre avec les données privées de signal ni avec le script d'animation |
+
+## Animations retenues (v12.2.41)
+
+Décision écrite du propriétaire (4 décembre 2026) : **seules les deux animations Thomas et Leïla restent**. Les petites fenêtres qui s'ouvraient une à une sont retirées.
+
+- Thomas (gauche, bleu) et Leïla (droite, rose) apparaissent seulement quand `COACH VOCAL ON` et `ANIMATIONS ON` sont actifs. La bouche du locuteur s'anime pendant la synthèse.
+- Chaque nouveau commentaire FR passe à l'autre présentateur. Sa version EN parle avec lui. Une relecture garde le même présentateur. Une réplique de la scène ALIGN LIVE garde le locuteur qu'elle indique.
+- Les popups animées sont masquées par `html.align-seuls-presentateurs` : feu d'artifice, billets, argent, flash or, panneau, fenêtre show, cadre, chrono, cœurs, bulles au prix, pings, ennui.
+- Les caches de prix `align-masque` et `align-etiq` ne sont **jamais** retirés : ce sont des règles produit (v8.2 et v8.3, prix remplacés par « ❓ + lien en bio »). Le test `align-bot/test_bande_presentateurs_popups.py` le verrouille.
+- Sous 700 px de large, le duo se retire pour ne jamais recouvrir le texte de la bande.
 
 ## Chemin vocal réel
 
@@ -36,6 +46,6 @@ Le propriétaire utilise l'indicateur ALIGN et la plateforme TradingView. La pag
 
 - Ne pas supprimer `/live/`, son producteur de dialogues ou `LIVE_SHOW` simplement parce que le propriétaire n'utilise pas la page comme interface.
 - Ne pas détourner une demande « animations sur TradingView » vers la page `/live/`.
-- Ne pas remplacer, simplifier, renommer ou repositionner les animations et contrôles existants sans autorisation explicite.
+- Ne pas remplacer, simplifier, renommer ou repositionner les animations et contrôles existants sans autorisation explicite. L'autorisation du 4 décembre 2026 ne vise que le retrait des petites fenêtres animées : elle ne couvre pas les caches de prix.
 - Ne pas substituer une voix robot ou une voix d'un autre locuteur si la voix naturelle attendue manque ; signaler la voix manquante et corriger à la source.
 - Ne pas fusionner ni déployer tant que les tests concernés et le contrôle réel TradingView ne sont pas concluants.

@@ -98,7 +98,8 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("function choisirVoix(lang, speaker = 't')", self.js)
         self.assertIn("filtreRole.test(v.name)", self.js)
         self.assertIn("conseil financier", self.js)
-        self.assertIn("const speaker = item.speaker === 'l' ? 'l' : 't';", self.js)
+        self.assertIn("function locuteurPour(item)", self.js)
+        self.assertIn("const speaker = locuteurPour(item);", self.js)
         self.assertIn("choisirVoix(anglais ? 'en' : 'fr', speaker)", self.js)
 
     def test_dialogue_audio_is_gated_by_the_existing_coach_voice_toggle(self):
