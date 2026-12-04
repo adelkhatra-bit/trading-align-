@@ -215,7 +215,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         # never from chart-local persistent state or chart-local momentum.
         self.assertIn("dirs = array.from(nz(d1Fermee), nz(d3Fermee)", self.pine)
         self.assertIn("dirStable = dirBrut", self.pine)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : longT >= 2 ? 1 : longT <= -2 ? -1 : 0", self.pine)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0", self.pine)
         self.assertNotIn("var int dirStable", self.pine)
         self.assertNotIn("var float ent = na", self.pine)
         self.assertIn("float ent = planFigeOn ? entM : na", self.pine)
@@ -247,7 +247,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         # H1 is included in the macro context; a confirmed reversal is still a scalp,
         # not permission to override the higher-timeframe filter for DAY/SWING.
         self.assertIn("longT += i >= 7 ? dv : 0", self.pine)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : longT >= 2 ? 1", self.pine)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1", self.pine)
         self.assertIn('(nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme))', self.pine)
         self.assertIn('scOk  = dP != 0 and (not o1h or retLongConfirme or retShortConfirme) and u15 and u5 and u3 and u1', self.pine)
         self.assertNotIn("dirBrut = zoneHaut ? 1 : zoneBas ? -1", self.pine)
@@ -275,7 +275,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
 
     def test_executable_direction_is_derived_only_from_confirmed_mtf_closes(self):
         self.assertIn("dirStable = dirBrut", self.pine)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : longT >= 2 ? 1 : longT <= -2 ? -1 : 0", self.pine)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0", self.pine)
         self.assertNotIn("var int dirStable = 0", self.pine)
         decision = self.pine[self.pine.index("dirBrut ="):self.pine.index("// GOLD : aucune direction de trade")]
         self.assertNotIn("nz(d15)", decision)

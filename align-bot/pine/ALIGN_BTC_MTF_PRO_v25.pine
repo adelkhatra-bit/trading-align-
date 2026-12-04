@@ -369,7 +369,8 @@ f_plan(d, sMin, sMax, cMin, cMax, refClose, refAtr, refLow10, refHigh10) =>
 // Le sens exécutable vient des clôtures MTF ; un retournement contre le contexte exige M5 et M15.
 zoneLongConfirmee = (zoneHaut or retHaut) and retLongConfirme
 zoneShortConfirmee = (zoneBas or retBas) and retShortConfirme
-dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : longT >= 2 ? 1 : longT <= -2 ? -1 : 0
+// Garde Daily : le vote de biais ne donne pas de long si le Daily fermé est baissier, ni de short s'il est haussier ; les zones confirmées restent prioritaires.
+dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0
 dirStable = dirBrut
 // GOLD : aucune direction de trade tant que les clôtures M5, M15, H1 et H4 ne concordent pas.
 tickerUpper = str.upper(syminfo.ticker)

@@ -139,7 +139,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("EtatMtfSnapshot etatRequested = request.security(syminfo.tickerid, tf, f_etat(), lookahead=barmerge.lookahead_off)", source)
         self.assertIn("time_close <= timenow", source)
         self.assertIn("dirs = array.from(nz(d1Fermee), nz(d3Fermee)", source)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : longT >= 2 ? 1 : longT <= -2 ? -1 : 0", source)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0", source)
         self.assertIn("dirStable = dirBrut", source)
         self.assertNotIn("var int dirStable = 0", source)
 
