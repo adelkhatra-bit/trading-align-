@@ -14367,17 +14367,22 @@ ANTI_REPETITION_EXEMPTS = ("J'ENTRE MAINTENANT", "TP1 TOUCHÉ", "TP2 TOUCHÉ", "
 # « 4215,30 » (écriture de px()) et « 4215.30 » sont une seule valeur : sans cela, les centimes étaient comparés comme un nombre à part.
 _NOMBRE_RE = re.compile(r"(?<![\w.])\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|(?<![\w.])\d+(?:[.,]\d+)?")
 # Cours du moment : « 💹 Prix actuel », « 📡 Prix TradingView M5 : … (actualisé il y a 12 s) », « 📏 Prix à 9,4 de la zone », « 💰 Prix : … ».
-# Il bouge à chaque tour : ni sa valeur ni son âge ne rendent un message nouveau. Une ligne qui porte une zone (→ ou –) reste comparée.
+# Il bouge à chaque tour : ni sa valeur ni son âge ne rendent un message nouveau.
 _COURS_DU_MOMENT_RE = re.compile(r"Prix(?:\s+(?:actuel|local|TradingView)\b[^:\n]*)?\s*(?::|\d|à\s*\d|encore\b)")
+# Ligne de cours qui porte une zone : « ⏳ Prix TradingView hors zone Pine M15 : 4215,30 • zone 4200 → 4230 ». Seul le cours, entre « : » et « • », est retiré :
+# les niveaux de zone restent comparés, car une zone qui change est une information nouvelle.
+_COURS_DANS_LIGNE_DE_ZONE_RE = re.compile(r"(?<=:)[^:•\n]*(?=•)")
 
 def _forme_message(texte):
     """(modèle, nombres) : le modèle est le texte sans ses chiffres (heures comprises) ; les nombres servent à juger si l'information a changé.
-    Les lignes de cours du moment ne sont pas comptées dans les nombres ; le modèle, lui, les garde."""
+    Les lignes de cours du moment ne comptent pas, sauf leurs niveaux de zone : le cours qui bouge n'est pas une information."""
     t = re.sub(r"\b\d{1,2}[:h]\d{2}\b", "HH:MM", texte)
     nombres = []
     for ligne in t.split("\n"):
-        if not re.search(r"[→–]", ligne) and _COURS_DU_MOMENT_RE.match(re.sub(r"^\W+", "", ligne)):
-            continue
+        if _COURS_DU_MOMENT_RE.match(re.sub(r"^\W+", "", ligne)):
+            if not re.search(r"[→–]", ligne):
+                continue
+            ligne = _COURS_DANS_LIGNE_DE_ZONE_RE.sub(" ", ligne)
         nombres += [float(x.replace(" ", "").replace(",", ".")) for x in _NOMBRE_RE.findall(ligne)]
     modele = re.sub(r"\s+", " ", _NOMBRE_RE.sub("#", t)).strip()
     return modele, nombres

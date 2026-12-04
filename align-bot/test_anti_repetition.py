@@ -86,7 +86,7 @@ class CoursDuMomentNeRefaitPasUnMessage(unittest.TestCase):
 
     def test_lignes_de_niveaux_gardent_leurs_chiffres(self):
         self.assertEqual(ab._forme_message("🎯 Prix dans la zone 🟨 : 4200 – 4230")[1], [4200.0, 4230.0])
-        self.assertEqual(ab._forme_message("⏳ Prix TradingView hors zone Pine M15 : 4215 • zone 4200 → 4230")[1], [4215.0, 4200.0, 4230.0])
+        self.assertEqual(ab._forme_message("⏳ Prix TradingView hors zone Pine M15 : 4215 • zone 4200 → 4230")[1], [4200.0, 4230.0])
         self.assertEqual(ab._forme_message("🔴 SL : 4240,50")[1], [4240.5])
 
     def test_prix_avec_virgule_est_une_seule_valeur(self):
@@ -119,6 +119,19 @@ class CoursDuMomentNeRefaitPasUnMessage(unittest.TestCase):
         e = {}
         ab.doublon_message(e, "🎯 Prix dans la zone 🟨 : 4200 – 4230\n💰 Prix : 4215,30", T0)
         self.assertFalse(ab.doublon_message(e, "🎯 Prix dans la zone 🟨 : 4180 – 4210\n💰 Prix : 4190,10", T0 + 600))
+
+    def test_carte_hors_zone_dont_seul_le_cours_bouge_est_un_doublon(self):
+        # Retour Codex P2 : le cours de la ligne « hors zone » bouge à chaque tour, la zone non : la carte ne doit pas revenir.
+        e = {}
+        carte = "⏳ Prix TradingView hors zone Pine M15 : {p} • zone 4200,00 → 4230,00\nAucune entrée au marché ; attendre le retour dans la zone."
+        self.assertFalse(ab.doublon_message(e, carte.format(p="4215,30"), T0))
+        self.assertTrue(ab.doublon_message(e, carte.format(p="4221,85"), T0 + 600))
+
+    def test_carte_hors_zone_dont_la_zone_change_reste_nouvelle(self):
+        e = {}
+        carte = "⏳ Prix TradingView hors zone Pine M15 : {p} • zone {za} → {zb}\nAucune entrée au marché ; attendre le retour dans la zone."
+        ab.doublon_message(e, carte.format(p="4215,30", za="4200,00", zb="4230,00"), T0)
+        self.assertFalse(ab.doublon_message(e, carte.format(p="4190,10", za="4180,00", zb="4210,00"), T0 + 600))
 
 
 class CommentaireIaOrphelin(unittest.TestCase):
