@@ -196,11 +196,12 @@
   #align-bande .align-av.parle{animation:alignFlotte 3.2s ease-in-out infinite,alignPulse 1.2s ease-in-out infinite}
   #align-bande .align-av.parle .bouche{animation:alignParle .35s infinite alternate}
   #align-bande .align-av span{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;padding:0 6px;border-radius:6px;background:rgba(15,15,25,.82);font:800 11px/13px system-ui,Segoe UI,Arial,sans-serif;color:#fff;white-space:nowrap}
-  #align-bande.duo-actif .flash{padding-left:96px;padding-right:96px}
+  /* v12.2.41 (revue Codex) : le défilement est découpé dans la zone centrale (même retrait que .zone), jamais sous les présentateurs */
+  #align-bande.duo-actif .flash{left:96px;right:96px;padding-left:0;padding-right:0}
   /* petit écran : le duo se retire pour ne jamais recouvrir le texte de la bande */
-  @media (max-width:700px){#align-bande .align-av{display:none!important}#align-bande.duo-actif .flash{padding-left:0;padding-right:0}#align-bande.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}}
+  @media (max-width:700px){#align-bande .align-av{display:none!important}#align-bande.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}}
   /* bande étroite (graphique réduit) : le duo se retire, quelle que soit la taille de l'écran */
-  #align-bande.duo-etroit .align-av{display:none!important}#align-bande.duo-etroit.duo-actif .flash{padding-left:0;padding-right:0}#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}
+  #align-bande.duo-etroit .align-av{display:none!important}#align-bande.duo-etroit.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}
   @keyframes alignFlotte{50%{transform:translateY(-4px)}}
   @keyframes alignPulse{50%{filter:brightness(1.35)}}
   @keyframes alignCligne{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}

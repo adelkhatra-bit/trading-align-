@@ -138,6 +138,14 @@ class PresentateursEtPopups(unittest.TestCase):
         self.assertIn("#align-bande.duo-etroit .align-av{display:none!important}", self.source)
         self.assertIn("#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;", self.source)
 
+    def test_texte_defilant_decoupe_hors_presentateurs(self):
+        # v12.2.41 (revue Codex) : une alerte qui défile ne passe jamais sous les présentateurs.
+        # Le retrait se fait sur la boîte (left/right), car un padding ne découpe pas le texte qui défile.
+        self.assertIn("#align-bande.duo-actif .flash{left:96px;right:96px;padding-left:0;padding-right:0}", self.source)
+        self.assertIn("#align-bande.duo-etroit.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}", self.source)
+        self.assertIn("#align-bande.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-actif .zone{left:0;right:0;", self.source)
+        self.assertNotIn("#align-bande.duo-actif .flash{padding-left:96px", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
