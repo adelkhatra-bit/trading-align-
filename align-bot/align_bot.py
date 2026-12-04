@@ -13438,14 +13438,13 @@ def coach_fvg(r, d, prix, attente=True, tr=None):
         l.append(f"📍 Prix DANS la zone d'entrée (vue {ut})")
     al = [n for n, k in (("5 min", 2), ("15 min", 4)) if len(dirs) > k and dirs[k] == d]
     l.append("✅ 5 min + 15 min alignés" if len(al) == 2 else f"⏳ Alignement : {' + '.join(al) if al else 'ni 5 min ni 15 min'} pour l'instant")
-    l.append(f"🧱 {'Order block + ' if 'Order block' in str(pe.get('src')) else ''}FVG {'rouge' if d == -1 else 'verte'} {ut} ({px(pe['e'])}) : elle bloque la {'hausse' if d == -1 else 'baisse'}")
-    l.append(f"🛡️ SL {px(pe['sl'])} protégé derrière {'l’order block, ' if 'Order block' in str(pe.get('src')) else ''}la FVG et la mèche")
+    l.append(f"🧱 {'OB + ' if 'Order block' in str(pe.get('src')) else ''}FVG {'rouge' if d == -1 else 'verte'} {ut} ({px(pe['e'])}) • ⛔ {'hausse' if d == -1 else 'baisse'}")
+    l.append(f"🛡️ SL {px(pe['sl'])} (derrière {'OB, ' if 'Order block' in str(pe.get('src')) else ''}FVG, mèche)")
     bars = (r.get(UT_FVG_BARS.get(UT_FVG.get(r.get("strat") or "", "5"), "b5")) or [])[-4:]
     if any((x["h"] > pe["zmil"] and x["c"] < pe["zmil"]) if d == -1 else (x["l"] < pe["zmil"] and x["c"] > pe["zmil"]) for x in bars):
-        l.append("🎣 Mèche qui dépasse puis revient = manipulation (chasse aux stops), c'est normal")
+        l.append("🎣 MANIPULATION : mèche puis retour")
     if attente:
-        l.append(f"⏳ Patiente : j'entre quand une bougie {ut} clôture {'sous' if d == -1 else 'au-dessus de'} {px(pe['zmil'])}")
-    l.append("🧘 Ça peut piquer un peu, t'inquiète pas tant que le SL tient")
+        l.append(f"⏳ ATTENTE : bougie {ut} {'sous' if d == -1 else 'au-dessus de'} {px(pe['zmil'])}")
     return l
 
 def pine_entree(r, d):
