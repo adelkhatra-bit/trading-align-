@@ -3252,7 +3252,7 @@ TRAD.update({
     "jusqu'à la clôture 15 min": "until the 15 min close", "jusqu'à la clôture 5 min": "until the 5 min close", "Cassure confirmée, clôture 5 min au-dessus": "Breakout confirmed, 5 min close above",
     "Cassure confirmée, clôture 5 min sous": "Breakout confirmed, 5 min close below", "Prix hors zone": "Price outside the zone",
     "Le prix doit revenir en zone": "Price must return to the zone",
-    "⏳ Raison :": "⏳ Reason:", "🔑 Zone :": "🔑 Zone:", "⏱ Valide :": "⏱ Valid:", "🔹 Signal :": "🔹 Signal:", "🤖 Agent Auto-Trade :": "🤖 Auto-Trade agent:",
+    "⏳ Raison :": "⏳ Reason:", "🔻 Sens : SHORT (vente)": "🔻 Side: SHORT (sell)", "🔺 Sens : LONG (achat)": "🔺 Side: LONG (buy)", "🔑 Zone :": "🔑 Zone:", "⏱ Valide :": "⏱ Valid:", "🔹 Signal :": "🔹 Signal:", "🤖 Agent Auto-Trade :": "🤖 Auto-Trade agent:",
     "Action : NE PAS RENTRER": "Action: DO NOT ENTER", "Action : ENTRER": "Action: ENTER", "Action : Prêt à entrer": "Action: Ready to enter",
     "🔔 OUVERTURE MARCHÉ :": "🔔 MARKET OPEN:", "⏰ Ouverture :": "⏰ Opening:", "📈 Tendance H4 :": "📈 H4 trend:", "📈 Tendance H1 :": "📈 H1 trend:",
     "🔑 Niveaux clés :": "🔑 Key levels:", "· Résistance :": "· Resistance:", "· Support :": "· Support:", "⚠️ News :": "⚠️ News:",
@@ -3610,6 +3610,9 @@ def carte_coach(m, r, cle, genre, tr=None, raison=None, declencheur=None, signal
         action = "ENTRÉE AUTORISÉE — EXÉCUTION MANUELLE"
     else:
         l = [f"📍 {m} - ATTENTE", "", f"⏳ Raison : {raison}"]
+        sens_attente = r.get("dirPlan")
+        if sens_attente in (1, -1):
+            l.append("🔻 Sens : SHORT (vente)" if sens_attente == -1 else "🔺 Sens : LONG (achat)")
         if declencheur:
             l.append(f"🚀 Déclencheur : {declencheur}")
         zp = r.get("zone_pine") if r.get("dirPlan") else None
