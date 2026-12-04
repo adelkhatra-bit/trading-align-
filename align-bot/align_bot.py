@@ -9890,8 +9890,6 @@ def traiter(etat, chats, updates):
                                               "👇 Ton suivi personnel démarre après ton exécution et le clic « J'ai exécuté le plan »."
                                               if _deja else
                                               "🎯 Tu recevras la prochaine position confirmée.\n"
-                                              "📍 Entrée, SL et TP seulement après validation Pine et contrôle du prix.\n"
-                                              "👇 Exécute manuellement, puis clique « J'ai exécuté le plan » pour activer ton suivi.\n"
                                               "🔕 Aucun ordre broker n'est envoyé.")
                                           + "\n🔕 Tu peux me couper à tout moment : « Mon bot »"
                                           if qui not in LANG_EN else
