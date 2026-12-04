@@ -49,19 +49,24 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("l: { fr: /\\b(?:hortense|julie|audrey|charlotte|amelie|amélie|denise|eloise|éloïse|female)\\b/i", self.js)
 
     def test_voice_retry_does_not_depend_only_on_voiceschanged(self):
-        self.assertIn("function programmerRepriseVoix()", self.js)
-        self.assertIn("const delais = [250, 750, 1500, 3000, 6000];", self.js)
-        self.assertIn("const langue = item && item.en ? 'en' : 'fr';", self.js)
-        self.assertIn("voixRetryTimers.push(setTimeout(tenter, 0));", self.js)
-        self.assertIn("programmerRepriseVoix();", self.js)
-
+        """v12.2.42 : programmerRepriseVoix (délais 250 ms à 6 s) est remplacé par deux mécanismes :
+        1) la file : chaque fin de phrase relance voixAvancer ; 2) resynchroniserCoach (3, 8, 20, 45, 90 s).
+        Le repli de voix ne dépend pas seulement de voiceschanged : voixPourLocuteur tente 4 niveaux."""
+        self.assertNotIn("function programmerRepriseVoix()", self.js)
+        self.assertIn("function resynchroniserCoach()", self.js)
+        self.assertIn("[3000, 8000, 20000, 45000, 90000]", self.js)
+        self.assertIn("window.speechSynthesis.addEventListener('voiceschanged'", self.js)
+        self.assertIn("const choix = voixPourLocuteur(langue, seg.speaker);", self.js)
+        self.assertIn("if (!demarre && essai === 0) { cloturer(); voixLire(seg, 1); return; }", self.js)
     def test_voice_button_reports_missing_voices_and_synthesis_errors(self):
+        """v12.2.42 : « VOIX FR INCOMPLÈTE » est remplacé par le libellé « voix de secours » (repli à 4 niveaux).
+        Les erreurs de synthèse restent signalées dans le titre du bouton."""
         self.assertIn("function mettreEtatVoix()", self.js)
-        self.assertIn("⚠️ VOIX FR INCOMPLÈTE", self.js)
-        self.assertIn("utterance.onerror = event => {", self.js)
-        self.assertIn("event && event.error", self.js)
-        self.assertIn("Synthèse démarrée :", self.js)
-
+        self.assertIn("'🔊 COACH VOCAL ON (voix de secours)'", self.js)
+        self.assertIn("u.onerror = ev => {", self.js)
+        self.assertIn("String(ev && ev.error || 'erreur').toLowerCase()", self.js)
+        self.assertIn("'Erreur de synthèse vocale : ' + erreur", self.js)
+        self.assertIn("'Impossible de démarrer la synthèse vocale : '", self.js)
     def test_ai_commentary_from_ntfy_is_connected_to_the_speech_engine(self):
         self.assertIn("const source = new EventSource('https://ntfy.sh/' + SUJET + '/sse');", self.js)
         self.assertIn("if (txt.startsWith('IA:')) { recuIA(txt.slice(3)); return; }", self.js)
@@ -100,16 +105,18 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("conseil financier", self.js)
         self.assertIn("function locuteurPour(item)", self.js)
         self.assertIn("const speaker = locuteurPour(item);", self.js)
-        self.assertIn("choisirVoix(anglais ? 'en' : 'fr', speaker)", self.js)
+        self.assertIn("const choix = voixPourLocuteur(langue, seg.speaker);", self.js)  # v12.2.42 : voixLire choisit la voix par rôle
 
     def test_dialogue_audio_is_gated_by_the_existing_coach_voice_toggle(self):
+        """v12.2.42 : le dialogue n'est joué que si le coach vocal est ON (voixActive). Le verrou coachDialogueActive
+        est supprimé ; les coachs (source 'coach') passent par la file avec une priorité 0."""
         self.assertIn("if (!vivant || !item || !voixActive", self.js)
         self.assertIn("['ia', 'marche', 'coach'].includes(item.source)", self.js)
-        self.assertIn("if (voixActive) jouerDialogueCoach(show)", self.js)
+        self.assertIn("if (voixActive) jouerDialogueCoach(show);", self.js)
         self.assertIn("publierEtatCoach(true, false, ok => {", self.js)
         self.assertIn("publierEtatCoach(false, false, ok => {", self.js)
-        self.assertIn("if (coachDialogueActive && item.source !== 'coach') return 0;", self.js)
-
+        self.assertIn("if (item.source !== 'coach') {", self.js)
+        self.assertNotIn("coachDialogueActive", self.js)
     def test_voice_events_move_the_matching_avatar_not_alternate_randomly(self):
         self.assertIn("type: 'ALIGN_VOICE', action, speaker:", self.js)
         self.assertIn("requeteWorkerShow('/show/voice?message='", self.js)
@@ -147,69 +154,78 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertNotIn("ntfy.sh", self.page)
 
     def test_dialogue_pacing_waits_for_speech_completion_not_estimated_duration(self):
+        """v12.2.42 : le rythme du dialogue attend la fin réelle de chaque phrase (u.onend -> cloturer -> suite),
+        plus de délai estimé (« pause + 500 », jouer(index + 1)). La page scène garde son échéancier de publication."""
         self.assertIn("startAt: ts + 4000", self.page)
         self.assertIn("duration1EN: duration1EN", self.page)
         self.assertIn("duration2EN: duration2EN", self.page)
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", self.js)
-        self.assertIn("utterance.onend = () => terminerLecture(true);", self.js)
-        self.assertIn("if (continuer && typeof apresLecture === 'function') apresLecture();", self.js)
+        self.assertIn("u.onend = () => {", self.js)
+        self.assertIn("cloturer(); signalVoix('STOP', langue, seg.speaker); suite();", self.js)
+        self.assertIn("if (seg.fin) dialogueWorkerFini = Date.now();", self.js)
         self.assertIn("{ texte: show.text1, speaker: show.speaker1, en: false }", self.js)
         self.assertIn("{ texte: show.text2, speaker: show.speaker2, en: false }", self.js)
         self.assertIn("{ texte: show.text1EN, speaker: show.speaker1EN || show.speaker1, en: true }", self.js)
         self.assertIn("{ texte: show.text2EN, speaker: show.speaker2EN || show.speaker2, en: true }", self.js)
-        self.assertIn("jouer(index + 1)", self.js)
-        self.assertIn("coachPairTimers.push(setTimeout(() => jouer(index + 1), 500));", self.js)
         self.assertNotIn("pause + 500", self.js)
         self.assertIn("setInterval(echange, 30000)", self.page)
         self.assertIn('fetch(WORKER_SHOW_URL + "/show/publish?message="', self.page)
-
     def test_dialogue_is_only_spoken_on_the_chart_matching_its_market(self):
-        self.assertIn("const marcheDialogue = String(show.market || '').toUpperCase();", self.js)
-        self.assertIn("if (!['BTC', 'GOLD'].includes(marcheDialogue) || marcheDialogue !== codeMarche()) return;", self.js)
-        self.assertIn("codeMarche() !== marcheDialogue", self.js)
-
+        """v12.2.42 : jouerDialogueCoach ne lit que le marché affiché (BTC ou GOLD) : marche !== codeMarche() bloque."""
+        self.assertIn("const marche = String(show.market || '').toUpperCase();", self.js)
+        self.assertIn("if (!['BTC', 'GOLD'].includes(marche) || marche !== codeMarche()) return;", self.js)
     def test_duet_continuation_survives_delayed_browser_voice_loading(self):
-        self.assertIn("voixEnAttente = { item, apresLecture };", self.js)
-        self.assertIn("const item = attente.item;", self.js)
-        self.assertIn("parlerLive(item, true, attente.apresLecture)", self.js)
-        self.assertIn("if (!voixActive || !attente || !attente.item) return;", self.js)
-
+        """v12.2.42 : la file d'attente voixEnAttente est supprimée. Une voix qui arrive en retard est prise en compte
+        par voiceschanged (mise à jour du libellé) et la lecture garde son repli si la voix manque (pitch dédié)."""
+        self.assertNotIn("voixEnAttente", self.js)
+        # v12.2.42 : l'écouteur est nommé (voixSurVoixChangees) et déclaré HORS du bloc if, pour que stop() puisse le retirer
+        # (déclaré dans le bloc, la référence de stop() serait invalide et l'écouteur ne serait jamais retiré).
+        self.assertIn("  const voixSurVoixChangees = () => { if (voixActive) mettreEtatVoix(); };\n  if ('speechSynthesis' in window) {", self.js)
+        self.assertNotIn("    const voixSurVoixChangees", self.js)
+        self.assertIn("window.speechSynthesis.addEventListener('voiceschanged', voixSurVoixChangees);", self.js)
+        self.assertIn("window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees);", self.js)
+        self.assertIn("u.pitch = choix.secours ?", self.js)
     def test_synthesis_error_or_interruption_stops_duet_without_leaving_priority_lock_stuck(self):
-        start = self.js.index("      utterance.onerror = event => {")
+        """v12.2.42 : une erreur ou une interruption ferme la phrase et passe à la suite (cloturer, suite).
+        Une erreur de démarrage relance la phrase une fois, avec le repli. Aucun verrou ne reste bloqué."""
+        start = self.js.index("      u.onerror = ev => {")
         end = self.js.index("\n      };", start)
         handler = self.js[start:end]
-        self.assertIn("const interrupted = ['canceled', 'interrupted'].includes(normalizedError);", handler)
-        self.assertIn("if (item.source === 'coach') annulerDialogueCoach();", handler)
-        self.assertIn("terminerLecture(false);", handler)
-        self.assertNotIn("terminerLecture(true);", handler)
-        self.assertIn("utterance.onend = () => terminerLecture(true);", self.js)
-        self.assertIn("if (continuer && typeof apresLecture === 'function') apresLecture();", self.js)
-        self.assertIn("if (coachDialogueActive && item.source !== 'coach') return 0;", self.js)
-
+        self.assertIn("['canceled', 'interrupted'].includes(erreur)", handler)
+        self.assertIn("if (['canceled', 'interrupted'].includes(erreur)) { cloturer(); suite(); return; }", handler)
+        self.assertIn("if (!demarre && essai === 0) { cloturer(); voixLire(seg, 1); return; }", handler)
+        self.assertIn("cloturer(); signalVoix('STOP', langue, seg.speaker); suite();", handler)
+        self.assertIn("u.onend = () => {", self.js)
+        self.assertNotIn("coachDialogueActive", self.js)
     def test_new_live_comment_joins_speech_queue_without_cutting_current_phrase(self):
+        """v12.2.42 : parlerLive ne fait que mettre en file (VOIX_FILE) et n'appelle jamais cancel().
+        La synthèse (speak) est dans voixLire, qui joue un segment à la fois."""
         start = self.js.index("  function parlerLive(item, forcer = false, apresLecture = null) {")
         end = self.js.index("  // Polling du relais Cloudflare", start)
         parler_live = self.js[start:end]
         self.assertNotIn("window.speechSynthesis.cancel()", parler_live)
-        self.assertIn("window.speechSynthesis.speak(utterance);", parler_live)
-
+        self.assertNotIn("speechSynthesis.speak(", parler_live)
+        self.assertIn("VOIX_FILE.push({", parler_live)
+        self.assertIn("window.speechSynthesis.speak(u);", self.js)
+        self.assertIn("if (VOIX_FILE.length || voixEnCours) return;", self.js)
     def test_voice_off_still_cancels_the_speech_queue(self):
+        """v12.2.42 : couper le coach vide la file ET annule la synthèse (voixVider -> speechSynthesis.cancel)."""
         start = self.js.index("  voixBtn.addEventListener('click', () => {")
-        end = self.js.index("  let voixUtterance = null;", start)
+        end = self.js.index("  function signalVoix(", start)
         click_handler = self.js[start:end]
-        self.assertIn("window.speechSynthesis.cancel();", click_handler)
-        self.assertIn("annulerDialogueCoach();", click_handler)
-
-
-
+        self.assertIn("voixVider();", click_handler)
+        self.assertIn("annulerReprisesVoix();", click_handler)
+        voider = self.js[self.js.index("  function voixVider() {"):]
+        voider = voider[:voider.index("\n  }")]
+        self.assertIn("VOIX_FILE.length = 0;", voider)
+        self.assertIn("window.speechSynthesis.cancel()", voider)
     def test_missing_browser_voice_does_not_leave_coach_priority_lock_stuck(self):
-        self.assertIn("if (item.source === 'coach') coachDialogueActive = true;", self.js)
-        self.assertIn("if (item.source === 'coach' && dureeFR <= 0) coachDialogueActive = false;", self.js)
-        self.assertIn("const duree = parlerLive(", self.js)
-        self.assertIn("if (duree <= 0) coachDialogueActive = false;", self.js)
-        self.assertIn("if (!['t', 'l'].includes(item.speaker)) { coachDialogueActive = false; return; }", self.js)
-        self.assertIn("if (!vivant || !voixActive || codeMarche() !== marcheDialogue) { coachDialogueActive = false; return; }", self.js)
-
+        """v12.2.42 : le verrou coachDialogueActive est supprimé : il pouvait rester bloqué quand la voix manquait.
+        Une phrase sans voix passe au repli, puis la suite de la file reprend (suite() relance voixAvancer)."""
+        self.assertNotIn("coachDialogueActive", self.js)
+        self.assertIn("const choix = voixPourLocuteur(langue, seg.speaker);", self.js)
+        self.assertIn("const suite = () => {", self.js)
+        self.assertIn("voixAvancer();", self.js)
     def test_coach_duet_contains_separate_french_and_english_lines(self):
         self.assertIn("var anglaisPremiere;", self.page)
         self.assertIn("var secondeEN =", self.page)

@@ -50,13 +50,14 @@ class LiveVoiceDisplayLanguage(unittest.TestCase):
     def test_voice_is_optional_and_reads_french_live_comments(self):
         source = LIVE_JS.read_text(encoding="utf-8")
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", source)
-        self.assertIn("if (!vivant || !item || !voixActive || !voixWorkerConfirmee", source)
+        self.assertIn("if (!vivant || !item || !voixActive || !estProprietaireEcran()", source)
+        self.assertNotIn("!voixWorkerConfirmee", source[source.index("function parlerLive("):source.index("// Polling du relais Cloudflare")])  # v12.2.42 : pas de porte Worker
         self.assertIn("const voixDuree = m.voiceOnce ? parlerLive(m) : 0", source)
         self.assertIn("!['ia', 'marche', 'coach'].includes(item.source)", source)
         self.assertIn("const dureeFR = parlerLive(fr);", source)
         self.assertIn("voiceOnce: source === 'marche' && (bulle || g === 'danger') && i === 0", source)
         self.assertIn("Math.max(4000, (W + w) / 0.38, voixDuree)", source)
-        self.assertIn("window.speechSynthesis.speak(utterance)", source)
+        self.assertIn("window.speechSynthesis.speak(u);", source)   # v12.2.42 : la synthèse est dans voixLire
 
     def test_animation_off_hides_visuals_without_pausing_runtime(self):
         source = LIVE_JS.read_text(encoding="utf-8")
@@ -76,12 +77,15 @@ class LiveVoiceDisplayLanguage(unittest.TestCase):
         self.assertIn("result.ok === true && result.voiceEnabled === enabled", publisher)
         self.assertIn("typeof callback === 'function'", publisher)
         click_start = source.index("voixBtn.addEventListener('click', () => {")
-        click_end = source.index("let voixUtterance = null;", click_start)
+        click_end = source.index("function signalVoix(", click_start)  # v12.2.42 : le gestionnaire se termine à signalVoix (voixUtterance est déclaré plus haut)
         click = source[click_start:click_end]
         self.assertIn("publierEtatCoach(true, false, ok =>", click)
-        self.assertIn("⏳ SYNCHRONISATION...", click)
-        self.assertIn("⚠️ COACH VOCAL NON CONNECTÉ", click)
-        self.assertIn("!voixWorkerConfirmee", source)
+        # v12.2.42 : le bouton ne montre plus « SYNCHRONISATION » ni « NON CONNECTÉ » : la voix démarre tout de suite
+        self.assertNotIn("⏳ SYNCHRONISATION", click)
+        self.assertNotIn("⚠️ COACH VOCAL NON CONNECTÉ", click)
+        # v12.2.42 : le Worker ne bloque plus la voix ; il enregistre seulement sa réponse (relances, libellé)
+        self.assertIn("voixWorkerConfirmee = !!ok;", source)
+        self.assertNotIn("!voixActive || !voixWorkerConfirmee", source)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.41
+// @version      12.2.42
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (window.__ALIGN_BANDE__) { try { window.__ALIGN_BANDE__.stop(); } catch (e) {} }
-  const VERSION = '12.2.41';  // v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
+  const VERSION = '12.2.42';  // v12.2.42 : voix SANS porte (file de lecture, plus de délai de 12 s, plus de verrou, plus de coupure à 220 caractères : morceaux de 150) ; un échec du Worker ne coupe plus jamais la voix et n'écrit plus « 0 » ; repli de voix à 4 niveaux (« voix de secours » affiché) ; Thomas et Leïla posés AU-DESSUS du tableau des unités (1 min et 1 jour), plus sur la bande ; dialogue continu FR puis EN qui lit les flèches et couleurs réelles du tableau (aucun prix, aucun sens d'entrée) ; événements de la bande et état du bot comme sujets ; etatVoix() pour le diagnostic. v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
   // v7.2 : bandes du haut un peu plus grosses (86 px, texte 40 px)
   const SUJET = 'align-live-2a4bccafd9548d93';
   const WORKER_SHOW_URL = 'https://align-tv-mailbox.adel-khatra.workers.dev';
@@ -169,9 +169,7 @@
     text-shadow:0 2px 3px rgba(0,0,0,.45);transition:opacity .2s}
   #align-bande .piste{position:absolute;white-space:nowrap;will-change:transform}
   #align-bande .piste span{margin-right:70px}
-  /* v12.2.41 : le défilement est borné entre les deux présentateurs (il ne passe jamais sous leur avatar) */
   #align-bande .zone{position:absolute;top:0;bottom:0;left:0;right:0;overflow:hidden}
-  #align-bande.duo-actif .zone{left:96px;right:96px;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 28px,#000 calc(100% - 28px),transparent 100%)}
   #align-bande .flash{position:absolute;inset:0;display:none;align-items:center;justify-content:flex-start;
     padding:0;white-space:nowrap;overflow:hidden;font:900 40px/86px system-ui,Segoe UI,Arial,sans-serif;
     background:linear-gradient(90deg,#ff4fa3,#ffd400);color:#000;text-shadow:none;text-transform:uppercase}   /* v7.4 : même rendu que la bande d'accueil (majuscules, 86 px, 40 px) */
@@ -185,23 +183,18 @@
   #align-bande .flash.haut{background:linear-gradient(90deg,#00c853,#00e5ff);color:#000}
   #align-bande .flash.alerte{background:linear-gradient(90deg,#ff9100,#ffd400);color:#000}
   #align-bande .flash span{display:inline-block;will-change:transform}
-  /* v12.2.41 : présentateurs portés depuis la page ALIGN LIVE (mêmes gestes : flotte, clignement, bouche qui parle) */
-  #align-bande .align-av{position:absolute;top:6px;width:64px;height:64px;border-radius:50%;display:none;z-index:3;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.55);animation:alignFlotte 3.2s ease-in-out infinite}
-  #align-bande.duo-actif .align-av{display:block}
-  #align-bande .align-av.t{left:14px;background:linear-gradient(145deg,#4d7cff,#243b8a)}
-  #align-bande .align-av.l{right:14px;background:linear-gradient(145deg,#ff6fb1,#8a2455);animation-delay:-1.6s}
-  #align-bande .align-av .yeux{position:absolute;top:24px;left:14px;right:14px;display:flex;justify-content:space-between}
-  #align-bande .align-av .yeux b{width:9px;height:11px;border-radius:50%;background:#fff;animation:alignCligne 5s infinite}
-  #align-bande .align-av .bouche{position:absolute;bottom:15px;left:23px;width:18px;height:5px;border-radius:0 0 12px 12px;background:#fff}
-  #align-bande .align-av.parle{animation:alignFlotte 3.2s ease-in-out infinite,alignPulse 1.2s ease-in-out infinite}
-  #align-bande .align-av.parle .bouche{animation:alignParle .35s infinite alternate}
-  #align-bande .align-av span{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;padding:0 6px;border-radius:6px;background:rgba(15,15,25,.82);font:800 11px/13px system-ui,Segoe UI,Arial,sans-serif;color:#fff;white-space:nowrap}
-  /* v12.2.41 (revue Codex) : le défilement est découpé dans la zone centrale (même retrait que .zone), jamais sous les présentateurs */
-  #align-bande.duo-actif .flash{left:96px;right:96px;padding-left:0;padding-right:0}
-  /* petit écran : le duo se retire pour ne jamais recouvrir le texte de la bande */
-  @media (max-width:700px){#align-bande .align-av{display:none!important}#align-bande.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}}
-  /* bande étroite (graphique réduit) : le duo se retire, quelle que soit la taille de l'écran */
-  #align-bande.duo-etroit .align-av{display:none!important}#align-bande.duo-etroit.duo-actif .flash{left:0;right:0;padding-left:0;padding-right:0}#align-bande.duo-etroit.duo-actif .zone{left:0;right:0;-webkit-mask-image:none;mask-image:none}
+  /* v12.2.42 : Thomas et Leïla sont posés AU-DESSUS du tableau des unités (#align-duo), plus dans la bande */
+  #align-duo{position:fixed;left:0;top:0;z-index:140;pointer-events:none;display:none;width:0;height:0}
+  #align-duo.actif{display:block}
+  #align-duo .align-av{position:absolute;top:0;width:64px;height:64px;border-radius:50%;z-index:3;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.55);animation:alignFlotte 3.2s ease-in-out infinite}
+  #align-duo .align-av.t{left:0;background:linear-gradient(145deg,#4d7cff,#243b8a)}
+  #align-duo .align-av.l{left:0;background:linear-gradient(145deg,#ff6fb1,#8a2455);animation-delay:-1.6s}
+  #align-duo .align-av .yeux{position:absolute;top:24px;left:14px;right:14px;display:flex;justify-content:space-between}
+  #align-duo .align-av .yeux b{width:9px;height:11px;border-radius:50%;background:#fff;animation:alignCligne 5s infinite}
+  #align-duo .align-av .bouche{position:absolute;bottom:15px;left:23px;width:18px;height:5px;border-radius:0 0 12px 12px;background:#fff}
+  #align-duo .align-av.parle{animation:alignFlotte 3.2s ease-in-out infinite,alignPulse 1.2s ease-in-out infinite}
+  #align-duo .align-av.parle .bouche{animation:alignParle .35s infinite alternate}
+  #align-duo .align-av span{position:absolute;top:100%;left:50%;transform:translateX(-50%);width:max-content;padding:0 6px;border-radius:6px;background:rgba(15,15,25,.82);font:800 11px/13px system-ui,Segoe UI,Arial,sans-serif;color:#fff;white-space:nowrap}
   @keyframes alignFlotte{50%{transform:translateY(-4px)}}
   @keyframes alignPulse{50%{filter:brightness(1.35)}}
   @keyframes alignCligne{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
@@ -224,21 +217,45 @@
   // ───── bande ─────
   const bande = document.createElement('div');
   bande.id = 'align-bande';
-  bande.innerHTML = '<div class="zone"><div class="piste"></div></div><div class="flash"></div>' +
-    '<div class="align-av t" id="align-av-t" aria-hidden="true"><div class="yeux"><b></b><b></b></div><div class="bouche"></div><span>Thomas</span></div>' +
-    '<div class="align-av l" id="align-av-l" aria-hidden="true"><div class="yeux"><b></b><b></b></div><div class="bouche"></div><span>Leïla</span></div>';
+  bande.innerHTML = '<div class="zone"><div class="piste"></div></div><div class="flash"></div>';
   document.body.appendChild(bande);
   const piste = bande.querySelector('.piste'), flash = bande.querySelector('.flash');
-  // v12.2.41 (demande d'Adel) : Thomas (gauche) et Leïla (droite) sont les SEULES animations de la bande.
-  // Présents quand le coach vocal est ON ; celui qui parle a la bouche animée (gestes de la page ALIGN LIVE).
-  const presentateurs = { t: bande.querySelector('#align-av-t'), l: bande.querySelector('#align-av-l') };
+  // ───── présentateurs (v12.2.42) ─────
+  // Thomas et Leïla ne sont plus sur la bande : ils sont posés JUSTE AU-DESSUS du tableau des unités (demande d'Adel),
+  // Thomas au-dessus de la colonne 1 min, Leïla au-dessus de la colonne 1 jour. Ce sont les seules animations du coach.
+  const DECALAGE_TABLEAU_PX = 102;   // mesuré : le haut du tableau des unités est 102 px au-dessus du masque du plan (ligne du bas)
+  const duo = document.createElement('div');
+  duo.id = 'align-duo';
+  duo.setAttribute('aria-hidden', 'true');
+  duo.innerHTML = '<div class="align-av t" id="align-av-t"><span>Thomas</span><div class="yeux"><b></b><b></b></div><div class="bouche"></div></div>' +
+    '<div class="align-av l" id="align-av-l"><span>Leïla</span><div class="yeux"><b></b><b></b></div><div class="bouche"></div></div>';
+  document.body.appendChild(duo);
+  const presentateurs = { t: duo.querySelector('#align-av-t'), l: duo.querySelector('#align-av-l') };
   function animerLocuteur(speaker, actif) {
     const av = presentateurs[speaker === 'l' ? 'l' : 't'];
     if (av) av.classList.toggle('parle', !!actif);
   }
-  function appliquerEtatDuo() {
-    bande.classList.toggle('duo-actif', !!voixActive && animationsActives);
-    if (!voixActive || !animationsActives) { animerLocuteur('t', false); animerLocuteur('l', false); }
+  // Pose le duo sur le tableau : 11 colonnes égales ; Thomas sur la première (1 min), Leïla sur la dernière (1 jour).
+  // Masqué quand le coach est OFF, les animations OFF, le graphique caché, le tableau absent, trop étroit ou hors écran.
+  function poserDuo() {
+    const racine = document.documentElement;
+    const mq = document.getElementById('align-masque');
+    const r = mq && mq.style.display === 'flex' ? mq.getBoundingClientRect() : null;
+    const haut = r ? r.top - DECALAGE_TABLEAU_PX - 64 - 8 : -1;
+    const visible = !!voixActive && animationsActives && !racine.classList.contains('align-cache') &&
+      !racine.classList.contains('align-animations-off') && innerWidth > 700 && !!r && r.width >= 440 && haut >= 40;
+    if (!visible) {
+      duo.classList.remove('actif');
+      animerLocuteur('t', false);
+      animerLocuteur('l', false);
+      return;
+    }
+    const colonne = r.width / 11;
+    presentateurs.t.style.left = Math.round(r.left + colonne / 2 - 32) + 'px';
+    presentateurs.l.style.left = Math.round(r.left + colonne * 10.5 - 32) + 'px';
+    presentateurs.t.style.top = Math.round(haut) + 'px';
+    presentateurs.l.style.top = Math.round(haut) + 'px';
+    duo.classList.add('actif');
   }
   // Alternance du duo : chaque NOUVEAU commentaire FR passe à l'autre présentateur. Sa version EN (replayEN) parle avec lui,
   // et une relecture du même objet garde le même présentateur. Une réplique de la scène ALIGN LIVE (source 'coach') porte son locuteur.
@@ -295,7 +312,7 @@
     animationsActives = !animationsActives;
     try { localStorage.setItem('alignAnimationsEnabled', animationsActives ? '1' : '0'); } catch (e) {}
     appliquerAnimations();
-    appliquerEtatDuo();
+    poserDuo();
   });
   // Dock unique des commandes ALIGN : toujours en bas, repliable, sans recouvrir l'en-tête TradingView.
   document.getElementById('align-live-controls-dock')?.remove();
@@ -348,7 +365,7 @@
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   });
   let voixActive = voixEtatInitial, voixDerniere = 0, voixTexte = '', voixDerniereFR = 0, voixTexteEN = '';
-  appliquerEtatDuo();   // présentateurs : visibles seulement quand le coach vocal est ON et les animations ON
+  poserDuo();   // présentateurs : visibles seulement quand le coach vocal est ON et les animations ON
   let voixWorkerConfirmee = false, voixSyncSeq = 0;
   let dernierCommentaireIA = null;  // dernier commentaire IA effectivement affiché, avec sa paire FR/EN
   let dernierDialogueCoach = null;  // dernier dialogue Thomas/Leïla reçu de la scène ALIGN LIVE
@@ -359,12 +376,52 @@
     t: { fr: /\b(?:paul|henri|pierre|david|thomas|remy|rémy|male)\b/i, en: /\b(?:david|mark|guy|alex|daniel|james|male)\b/i },
     l: { fr: /\b(?:hortense|julie|audrey|charlotte|amelie|amélie|denise|eloise|éloïse|female)\b/i, en: /\b(?:zira|samantha|ava|jenny|aria|hazel|susan|victoria|female)\b/i }
   };
-  let voixEnAttente = null;  // commentaire FR gardé si les voix du navigateur arrivent après le premier message
-  let voixRetryTimers = [];
-  function rafraichirVoix() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
-  // Keep-alive (v12.2.40) : ne fait plus pause()/resume() pendant une phrase (ce cycle de 10 s coupait la voix).
-  // Il ne fait que reprendre une synthèse restée en pause. S'arrête seul quand plus rien n'est lu.
+  // ───── voix (v12.2.42) : une file, aucune porte de synchronisation ─────
+  // Une phrase n'est jamais bloquée par l'état du Worker, par un délai ou par un verrou. Le Worker ne sert qu'à signaler
+  // l'état aux autres écrans (START / STOP, coach ON / OFF). Un échec du Worker ne coupe jamais la voix locale, et ne
+  // remet jamais « alignVoixActive » à 0 (demande d'Adel : le coach ne doit plus se couper en silence).
+  let vivant = true;
+  let dernierDialogueCoachTs = 0;
+  let coachPollTimer = null, coachPollEnCours = false;
+  let voixUtterance = null;
+  let voixDerniereActivite = 0;
+  const voixUtterances = new Set();   // garde une référence vivante à chaque phrase (Chrome coupe sinon)
+  const VOIX_FILE = [];               // phrases en attente : { texte, en, speaker, prio, marche, ts, source, apres, fin }
+  let voixEnCours = false, voixGeneration = 0, dialogueWorkerFini = 0;
+  const voixVus = new Map();          // anti-répétition : phrase -> date de la dernière lecture (commentaires et bulles)
+  const VOIX_TTL = 90000;             // une phrase plus vieille que 90 s n'est plus lue (le live a déjà avancé)
+  const VOIX_DEDOUBLE = 180000;       // la même phrase n'est pas relue dans les 3 minutes
   let keepAliveVoixTimer = null;
+  let resyncTimers = [];
+  // Phrases qui ne se disent jamais à l'oral : disclaimers, appels au public, sens, prix, ordres, protection.
+  const NON_MARCHE = /lien (en|dans la) bio|link in (the )?bio|spectacle|tapote|tap the screen|tap on the screen|partage|share (the|this) (live|stream|video)|share it|DYOR|do your own research|fais tes propres recherches|conseil en investissement|conseil financier|not financial advice|not investment advice|financial advice|investment advice|risque (élevé |eleve )?de perte|high risk of (capital )?loss|risk of loss|\brisques?\b|\brisks?\b|perte en capital|capital loss/i;
+  const INTERDIT_VOIX = /\b(long|short|achat|achats|vente|ventes|entrée|entree|sl|tp)\b/i;
+  const PRIX_VOIX = /\d{3,}|\d+[.,]\d{2,}/;
+  // Voix système naturelles disponibles : Thomas (Paul/David), Leïla (Hortense/Zira).
+  function rafraichirVoix() { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } }
+  // Quatre niveaux de repli, jamais de silence :
+  // 1 = voix naturelle du bon rôle ; 2 = voix du bon rôle ; 3 = autre voix naturelle de la langue (ton ajusté) ;
+  // 4 = voix par défaut du navigateur, avec la langue demandée.
+  function voixPourLocuteur(lang, speaker = 't') {
+    try {
+      const toutes = rafraichirVoix();
+      const role = speaker === 'l' ? 'l' : 't';
+      const langue = lang === 'en' ? 'en' : 'fr';
+      const dansLangue = toutes.filter(v => String(v.lang || '').toLowerCase().startsWith(langue));
+      const filtreRole = VOIX_PAR_ROLE[role][langue];
+      const naturelle = dansLangue.find(v => VOIX_NATURELLES.test(v.name) && filtreRole.test(v.name));
+      if (naturelle) return { voice: naturelle, secours: false, niveau: 1 };
+      const parRole = dansLangue.find(v => filtreRole.test(v.name));
+      if (parRole) return { voice: parRole, secours: false, niveau: 2 };
+      const autreNaturelle = dansLangue.find(v => VOIX_NATURELLES.test(v.name)) || dansLangue[0];
+      if (autreNaturelle) return { voice: autreNaturelle, secours: true, niveau: 3 };
+      return { voice: null, secours: true, niveau: 4 };
+    } catch (e) { return { voice: null, secours: true, niveau: 4 }; }
+  }
+  function choisirVoix(lang, speaker = 't') {
+    return voixPourLocuteur(lang, speaker).voice;
+  }
+  // Keep-alive : ne fait que reprendre une synthèse restée en pause ; s'arrête seul quand plus rien n'est lu.
   function demarrerKeepAliveVoix() {
     if (keepAliveVoixTimer) return;
     keepAliveVoixTimer = setInterval(() => {
@@ -376,13 +433,25 @@
       } catch (e) {}
     }, 10000);
   }
+  function etatVoix() {
+    let s = null;
+    try { s = window.speechSynthesis; } catch (e) {}
+    return {
+      version: VERSION,
+      coachActif: !!voixActive,
+      animations: !!animationsActives,
+      ecranProprietaire: !!estProprietaireEcran(),
+      workerConfirme: !!voixWorkerConfirmee,
+      voixDisponibles: rafraichirVoix().length,
+      enCours: !!voixEnCours,
+      fileEnAttente: VOIX_FILE.length,
+      synthese: !!(s && s.speaking),
+      derniereActiviteIl: voixDerniereActivite ? Math.round((Date.now() - voixDerniereActivite) / 1000) : null,
+      marche: codeMarche()
+    };
+  }
   function mettreEtatVoix() {
     if (!voixBtn || !voixActive) return;
-    if (!voixWorkerConfirmee) {
-      voixBtn.textContent = '⏳ SYNCHRONISATION...';
-      voixBtn.setAttribute('aria-pressed', 'false');
-      return;
-    }
     const frThomas = choisirVoix('fr', 't'), frLeila = choisirVoix('fr', 'l');
     const enThomas = choisirVoix('en', 't'), enLeila = choisirVoix('en', 'l');
     const manquantes = [];
@@ -390,67 +459,169 @@
     if (!frLeila) manquantes.push('Leïla FR');
     if (!enThomas) manquantes.push('Thomas EN');
     if (!enLeila) manquantes.push('Leïla EN');
-    voixBtn.title = manquantes.length
-      ? 'Voix navigateur non trouvées : ' + manquantes.join(', ') + '. Vérifie les voix installées dans Chrome/Windows.'
-      : 'Voix navigateur prêtes : Thomas et Leïla en français et en anglais.';
-    voixBtn.textContent = (!frThomas || !frLeila)
-      ? '⚠️ VOIX FR INCOMPLÈTE'
-      : '🔊 COACH VOCAL ON';
+    voixBtn.title = (manquantes.length
+      ? 'Voix navigateur absentes (lecture de secours) : ' + manquantes.join(', ') + '. '
+      : 'Voix navigateur prêtes : Thomas et Leïla en français et en anglais. ') +
+      (voixWorkerConfirmee ? 'Worker confirmé.' : 'Worker non confirmé : la voix locale reste active.');
+    voixBtn.textContent = manquantes.length ? '🔊 COACH VOCAL ON (voix de secours)' : '🔊 COACH VOCAL ON';
+    voixBtn.setAttribute('aria-pressed', 'true');
+  }
+  function indicateurVoix(choix, langue) {
+    if (!voixBtn) return;
+    voixBtn.title = 'Synthèse démarrée : ' + (choix.voice ? choix.voice.name : 'voix par défaut du navigateur') +
+      ' (' + (langue === 'en' ? 'en-US' : 'fr-FR') + ')' + (choix.secours ? ' — voix de secours' : '');
+    if (voixActive) voixBtn.textContent = choix.secours ? '🔊 COACH VOCAL ON (voix de secours)' : '🔊 COACH VOCAL ON';
+  }
+  // Découpe une réplique en morceaux lisibles : jamais de prix, d'ordre, de sens ni de mention légale à l'oral,
+  // et jamais plus de 150 caractères par morceau (Chrome coupe les longues phrases).
+  function voixSegments(texte) {
+    const propre = String(texte || '').replace(/^🇫🇷\s*|^🇬🇧\s*/, '')
+      .replace(/⚠️ Ceci n'est pas un conseil en investissement[^•]*/gi, '')
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/[\p{Extended_Pictographic}️]/gu, ' ')
+      .replace(/\s+/g, ' ').trim();
+    const sortie = [];
+    propre.split(/\s*•\s*/).forEach(morceau => {
+      let reste = morceau.trim();
+      if (reste.length < 12 || NON_MARCHE.test(reste) || INTERDIT_VOIX.test(reste) || PRIX_VOIX.test(reste)) return;
+      while (reste.length > 150) {
+        const phrase = reste.slice(0, 150).match(/^.*[.!?…;:,]\s/);
+        const espace = reste.lastIndexOf(' ', 150);
+        const pos = phrase && phrase[0].length > 40 ? phrase[0].length : (espace > 40 ? espace : 150);
+        sortie.push(reste.slice(0, pos).trim());
+        reste = reste.slice(pos).trim();
+      }
+      if (reste.length >= 12) sortie.push(reste);
+    });
+    return sortie;
+  }
+  function voixVider() {
+    voixGeneration++;               // invalide les rappels des phrases en cours
+    VOIX_FILE.length = 0;
+    voixEnCours = false;
+    voixUtterances.clear(); voixUtterance = null;
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  // Lit la prochaine phrase : priorité la plus basse d'abord, puis ordre d'arrivée (les paires FR puis EN restent contiguës).
+  function voixAvancer() {
+    if (voixEnCours || !voixActive || !vivant) return;
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    if (!estProprietaireEcran()) { VOIX_FILE.length = 0; return; }
+    if (!VOIX_FILE.length) return;
+    let k = 0;
+    for (let i = 1; i < VOIX_FILE.length; i++) { if (VOIX_FILE[i].prio < VOIX_FILE[k].prio) k = i; }
+    const seg = VOIX_FILE.splice(k, 1)[0];
+    if (Date.now() - seg.ts > VOIX_TTL) { voixAvancer(); return; }
+    if (seg.marche && seg.marche !== codeMarche()) { voixAvancer(); return; }
+    voixLire(seg, 0);
+  }
+  // Une phrase : démarrage, fin, relance unique si rien ne démarre, et arrêt forcé si Chrome ne renvoie jamais la fin.
+  function voixLire(seg, essai) {
+    const generation = voixGeneration;
+    const langue = seg.en ? 'en' : 'fr';
+    const choix = voixPourLocuteur(langue, seg.speaker);
+    const duree = Math.max(3000, Math.ceil(seg.texte.length * 75 + 500));
+    let u = null, demarre = false, fini = false, chien = null;
+    const armer = ms => { clearTimeout(chien); chien = setTimeout(surChien, ms); };
+    const cloturer = () => {
+      fini = true; clearTimeout(chien);
+      if (u) { voixUtterances.delete(u); if (voixUtterance === u) voixUtterance = null; }
+      animerLocuteur(seg.speaker, false);
+      voixDerniereActivite = Date.now();
+      voixEnCours = false;
+    };
+    const suite = () => {
+      if (seg.fin) dialogueWorkerFini = Date.now();
+      if (typeof seg.apres === 'function') { const f = seg.apres; seg.apres = null; try { f(); } catch (e) {} }
+      voixAvancer();
+    };
+    const surChien = () => {
+      if (fini || generation !== voixGeneration) return;
+      if (!demarre) {
+        cloturer();
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        if (essai === 0) { voixLire(seg, 1); return; }
+        suite(); return;
+      }
+      cloturer(); signalVoix('STOP', langue, seg.speaker); suite();   // démarrée mais jamais terminée (bug Chrome)
+    };
+    try {
+      u = new SpeechSynthesisUtterance(seg.texte);
+      u.lang = langue === 'en' ? 'en-US' : 'fr-FR';
+      if (choix.voice) u.voice = choix.voice;
+      u.rate = 1.04;
+      u.pitch = choix.secours ? (seg.speaker === 'l' ? 1.12 : 0.95) : 1.08;
+      voixUtterances.add(u); voixUtterance = u;
+      u.onstart = () => {
+        if (fini || generation !== voixGeneration) return;
+        demarre = true; voixDerniereActivite = Date.now();
+        animerLocuteur(seg.speaker, true);
+        indicateurVoix(choix, langue);
+        signalVoix('START', langue, seg.speaker, seg.texte, duree);
+        armer(duree + 4000);
+      };
+      u.onend = () => {
+        if (fini || generation !== voixGeneration) return;
+        cloturer(); signalVoix('STOP', langue, seg.speaker); suite();
+      };
+      u.onerror = ev => {
+        if (fini || generation !== voixGeneration) return;
+        const erreur = String(ev && ev.error || 'erreur').toLowerCase();
+        if (['canceled', 'interrupted'].includes(erreur)) { cloturer(); suite(); return; }
+        if (!demarre && essai === 0) { cloturer(); voixLire(seg, 1); return; }
+        if (voixBtn) voixBtn.title = 'Erreur de synthèse vocale : ' + erreur;
+        cloturer(); signalVoix('STOP', langue, seg.speaker); suite();
+      };
+      armer(2500);
+      voixEnCours = true;
+      window.speechSynthesis.speak(u);
+      demarrerKeepAliveVoix();
+    } catch (e) {
+      cloturer();
+      if (voixBtn) voixBtn.title = 'Impossible de démarrer la synthèse vocale : ' + String(e && e.message || e);
+      suite();
+    }
+  }
+  // Ajoute une réplique (commentaire IA, bulle de marché, dialogue) à la file. Retourne la durée estimée (0 = rien à dire).
+  function parlerLive(item, forcer = false, apresLecture = null) {
+    if (!vivant || !item || !voixActive || !estProprietaireEcran() || !['ia', 'marche', 'coach'].includes(item.source) || !('speechSynthesis' in window)) return 0;
+    const anglais = !!item.en;
+    if (anglais && item.source === 'marche' && !item.anglaisTraduit) return 0;   // une bulle non traduite reste silencieuse en EN
+    const maintenant = Date.now();
+    const segments = voixSegments(item.texte);
+    if (!segments.length) return 0;
+    const cle = (anglais ? 'en|' : 'fr|') + segments.join('|');
+    if (item.source !== 'coach') {
+      const vu = voixVus.get(cle);
+      if (!forcer && vu && maintenant - vu < VOIX_DEDOUBLE) return 0;
+      voixVus.set(cle, maintenant);
+    }
+    const speaker = locuteurPour(item);   // Thomas ou Leïla : celui qui dit cette réplique
+    const prio = item.source === 'coach' ? 0 : 1;
+    let duree = 0;
+    segments.forEach((texte, i) => {
+      VOIX_FILE.push({ texte, en: anglais, speaker, prio, marche: item.market || '', ts: maintenant, source: item.source, apres: i === segments.length - 1 ? apresLecture : null, fin: false });
+      duree += Math.max(3000, Math.ceil(texte.length * 75 + 500));
+    });
+    voixAvancer();
+    return duree;
   }
   function annulerReprisesVoix() {
-    voixRetryTimers.forEach(timer => clearTimeout(timer));
-    voixRetryTimers = [];
+    resyncTimers.forEach(timer => clearTimeout(timer));
+    resyncTimers = [];
   }
-  function programmerRepriseVoix() {
+  // Le Worker n'a pas encore confirmé ? On le relance à 3, 8, 20, 45 et 90 s. La voix, elle, ne dépend jamais de ce délai.
+  function resynchroniserCoach() {
     annulerReprisesVoix();
-    const delais = [250, 750, 1500, 3000, 6000];
-    let index = 0;
-    const tenter = () => {
-      if (!voixActive || !voixEnAttente) { annulerReprisesVoix(); return; }
-      rafraichirVoix();
-      const item = voixEnAttente.item;
-      const langue = item && item.en ? 'en' : 'fr';
-      const speaker = item && item.speaker === 'l' ? 'l' : 't';
-      if (item && choisirVoix(langue, speaker)) {
-        annulerReprisesVoix();
-        voixSurVoixChangees();
-        return;
-      }
-      if (index >= delais.length) {
-        mettreEtatVoix();
-        annulerReprisesVoix();
-        return;
-      }
-      voixRetryTimers.push(setTimeout(tenter, delais[index++]));
-    };
-    voixRetryTimers.push(setTimeout(tenter, 0));
+    [3000, 8000, 20000, 45000, 90000].forEach(ms => resyncTimers.push(setTimeout(() => {
+      if (!voixActive || voixWorkerConfirmee || !vivant) return;
+      publierEtatCoach(true, false, ok => { voixWorkerConfirmee = !!ok; if (voixActive) mettreEtatVoix(); });
+    }, ms)));
   }
-  function voixSurVoixChangees() {
-    annulerReprisesVoix();
-    rafraichirVoix();
-    mettreEtatVoix();
-    const attente = voixEnAttente; voixEnAttente = null;
-    if (!voixActive || !attente || !attente.item) return;
-    const item = attente.item;
-    if (item.source === 'ia' && (!item.market || item.market !== codeMarche())) return;
-    if (item.source === 'coach') coachDialogueActive = true;
-    const dureeFR = parlerLive(item, true, attente.apresLecture);
-    if (item.source === 'coach' && dureeFR <= 0) coachDialogueActive = false;
-    if (dureeFR > 0 && item.replayEN && item.replayEN.anglaisTraduit) parlerLive(item.replayEN, true);
-  }
+  // Une voix qui arrive en retard (voiceschanged) met seulement le libellé à jour. Déclaré hors du bloc if pour que stop() puisse le retirer.
+  const voixSurVoixChangees = () => { if (voixActive) mettreEtatVoix(); };
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.addEventListener('voiceschanged', voixSurVoixChangees); } catch (e) {}
-  }
-  function choisirVoix(lang, speaker = 't') {
-    try {
-      const toutes = window.speechSynthesis.getVoices() || [];
-      const dansLangue = toutes.filter(v => String(v.lang || '').toLowerCase().startsWith(lang));
-      const role = speaker === 'l' ? 'l' : 't';
-      const langue = lang === 'en' ? 'en' : 'fr';
-      const filtreRole = VOIX_PAR_ROLE[role][langue];
-      // Aucun repli croisé : Thomas reste masculin, Leïla reste féminine dans chaque langue.
-      return dansLangue.find(v => VOIX_NATURELLES.test(v.name) && filtreRole.test(v.name)) || null;
-    } catch (e) { return null; }
   }
   voixBtn.addEventListener('click', () => {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
@@ -463,73 +634,36 @@
       return;
     }
     voixActive = !voixActive;
-    appliquerEtatDuo();
+    poserDuo();
     try { localStorage.setItem('alignVoixActive', voixActive ? '1' : '0'); } catch (e) {}
     if (voixActive) {
-      window.speechSynthesis.cancel();
-      voixUtterances.clear(); voixUtterance = null;
-      window.speechSynthesis.resume();
+      voixVider();
+      try { window.speechSynthesis.resume(); } catch (e) {}
       voixWorkerConfirmee = false;
-      voixBtn.disabled = true;
-      voixBtn.textContent = '⏳ SYNCHRONISATION...';
-      voixBtn.setAttribute('aria-pressed', 'false');
-      voixBtn.title = 'Attente de confirmation du Worker vocal.';
-      mettreEtatVoix();
       if (!es) { ecouter(); pingEcran(); }
-      // Nettoyer le cache avant même la synchronisation Worker : aucun ancien commentaire ne doit repartir.
-      dernierDialogueCoach = null;
-      dernierDialogueCoachTs = Date.now();
-      dernierCommentaireIA = null;
-      voixDerniere = Date.now();
-      const refuserActivation = () => {
-        voixActive = false;
-        appliquerEtatDuo();
-        voixWorkerConfirmee = false;
-        try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-        voixEnAttente = null;
-        annulerReprisesVoix();
-        voixUtterances.clear(); voixUtterance = null;
-        annulerDialogueCoach();
-        voixBtn.disabled = false;
-        voixBtn.textContent = '⚠️ COACH VOCAL NON CONNECTÉ';
-        voixBtn.setAttribute('aria-pressed', 'false');
-        voixBtn.title = "Le Worker n'a pas confirmé l'activation. Le coach vocal reste désactivé.";
-      };
-      if (!publierEtatCoach(true, false, ok => {
-        if (!voixActive) return;
-        voixBtn.disabled = false;
-        if (!ok) { refuserActivation(); return; }
-        voixBtn.textContent = '🔊 COACH VOCAL ON';
-        voixBtn.setAttribute('aria-pressed', 'true');
-        voixBtn.title = 'Activation confirmée par le Worker ALIGN.';
-        voixDerniere = Date.now();
-      })) return;
+      dernierDialogueCoach = null; dernierDialogueCoachTs = Date.now();
+      voixBtn.textContent = '🔊 COACH VOCAL ON';   // la voix démarre tout de suite, sans attendre le Worker
+      voixBtn.setAttribute('aria-pressed', 'true');
+      mettreEtatVoix();
+      publierEtatCoach(true, false, ok => { voixWorkerConfirmee = !!ok; if (voixActive) mettreEtatVoix(); });
+      resynchroniserCoach();
+      ecouterDialoguesCoach();
+      demarrerDialogue();
+      voixAvancer();
     } else {
-      voixWorkerConfirmee = false;
-      try { window.speechSynthesis.cancel(); } catch (e) {}
-      voixEnAttente = null;
+      voixVider();
       annulerReprisesVoix();
-      voixUtterances.clear(); voixUtterance = null;
-      annulerDialogueCoach();
-      voixBtn.disabled = true;
-      voixBtn.textContent = '⏳ ARRÊT...';
+      voixWorkerConfirmee = false;
+      arreterEcouteDialoguesCoach();
+      poserDuo();
+      voixBtn.textContent = '🔇 COACH VOCAL OFF';
       voixBtn.setAttribute('aria-pressed', 'false');
-      if (!publierEtatCoach(false, false, ok => {
-        voixBtn.disabled = false;
-        if (ok) {
-          voixBtn.title = 'Coach vocal désactivé et arrêt confirmé par le Worker.';
-          voixBtn.textContent = '🔇 COACH VOCAL OFF';
-        } else {
-          voixBtn.title = "Lecture locale arrêtée, mais l'état serveur n'a pas été confirmé.";
-          voixBtn.textContent = '⚠️ ARRÊT NON CONFIRMÉ';
-        }
-      })) return;
+      voixBtn.title = 'Coach vocal désactivé.';
+      publierEtatCoach(false, false, ok => {
+        voixBtn.title = ok ? 'Coach vocal désactivé et arrêt confirmé par le Worker.' : "Coach vocal désactivé localement ; l'arrêt n'a pas été confirmé par le Worker.";
+      });
     }
   });
-  let voixUtterance = null;
-  let voixDerniereActivite = 0;   // v12.2.41 : dernier signe de vie de la synthèse (mise en file, début, fin) : garde-fou de la relecture continue
-  const voixUtterances = new Set(); // conserve aussi les phrases déjà mises en file (duo)
   // Relais Cloudflare dédié à la scène live : aucune consommation du quota ntfy.
   function requeteWorkerShow(path, callback) {
     const done = typeof callback === 'function' ? callback : function () {};
@@ -549,8 +683,7 @@
       }
     } catch (e) { done(null); }
   }
-  // v12.2.27 : état initialisé avant tout callback/poll qui le consulte (évite la zone morte temporelle).
-  let vivant = true;
+  // Signale l'état au Worker. Un échec n'arrête JAMAIS la voix locale et n'écrit jamais « 0 » dans le navigateur.
   function publierEtatCoach(enabled, forceOwner = false, callback = null) {
     const sequence = ++voixSyncSeq;
     voixWorkerConfirmee = false;
@@ -558,41 +691,12 @@
     let termine = false;
     const terminer = ok => {
       if (termine) return;
-      if (sequence !== voixSyncSeq) return;
       termine = true;
       clearTimeout(chienDeGarde);
+      if (sequence !== voixSyncSeq) return;
       voixWorkerConfirmee = !!ok && enabled;
-      if (typeof callback === 'function') { callback(!!ok); return; }
-      if (!voixBtn) return;
-      voixBtn.disabled = false;
-      if (ok && enabled && voixActive) {
-        voixBtn.textContent = '🔊 COACH VOCAL ON';
-        voixBtn.setAttribute('aria-pressed', 'true');
-        voixBtn.title = 'Activation confirmée par le Worker ALIGN.';
-      } else if (ok && !enabled) {
-        voixBtn.textContent = '🔇 COACH VOCAL OFF';
-        voixBtn.setAttribute('aria-pressed', 'false');
-        voixBtn.title = 'Coach vocal désactivé et arrêt confirmé par le Worker.';
-      } else if (enabled) {
-        voixActive = false;
-        appliquerEtatDuo();
-        voixWorkerConfirmee = false;
-        try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-        voixEnAttente = null;
-        annulerReprisesVoix();
-        voixUtterances.clear(); voixUtterance = null;
-        annulerDialogueCoach();
-        voixBtn.textContent = '⚠️ COACH VOCAL NON CONNECTÉ';
-        voixBtn.setAttribute('aria-pressed', 'false');
-        voixBtn.title = "Le Worker n'a pas confirmé l'activation. Le coach vocal reste désactivé.";
-      } else {
-        voixBtn.textContent = '⚠️ ARRÊT NON CONFIRMÉ';
-        voixBtn.setAttribute('aria-pressed', 'false');
-        voixBtn.title = "Lecture locale arrêtée, mais l'état serveur n'a pas été confirmé.";
-      }
+      if (typeof callback === 'function') callback(!!ok);
     };
-    // Chien de garde (v12.2.38) : sans réponse du Worker, le bouton ne reste jamais bloqué sur « SYNCHRONISATION ».
     const chienDeGarde = setTimeout(() => terminer(false), 8000);
     if (!owner) { terminer(false); return false; }
     requeteWorkerShow('/show/coach?enabled=' + (enabled ? '1' : '0'), result => {
@@ -609,144 +713,29 @@
     };
     requeteWorkerShow('/show/voice?message=' + encodeURIComponent(JSON.stringify(payload)));
   }
-  let coachDialogueActive = false;
-  function parlerLive(item, forcer = false, apresLecture = null) {
-    if (!vivant || !item || !voixActive || !voixWorkerConfirmee || !estProprietaireEcran() || !['ia', 'marche', 'coach'].includes(item.source) || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return 0;
-    // v12.2.7 (règle d'Adel) : chaque info est dite en FRANÇAIS, puis la même en ANGLAIS, jamais mélangées.
-    const anglais = !!item.en;
-    if (anglais && item.source === 'marche' && !item.anglaisTraduit) return 0;  // une bulle non traduite reste silencieuse en EN
+  // Dialogue reçu de la scène ALIGN LIVE : priorité 0, FR puis EN, contrôlé au moment de la lecture (marché affiché).
+  function jouerDialogueCoach(show) {
+    if (!show || !voixActive || !vivant || !estProprietaireEcran()) return;
+    const marche = String(show.market || '').toUpperCase();
+    if (!['BTC', 'GOLD'].includes(marche) || marche !== codeMarche()) return;
+    const repliques = [
+      { texte: show.text1, speaker: show.speaker1, en: false },
+      { texte: show.text2, speaker: show.speaker2, en: false },
+      { texte: show.text1EN, speaker: show.speaker1EN || show.speaker1, en: true },
+      { texte: show.text2EN, speaker: show.speaker2EN || show.speaker2, en: true }
+    ];
+    if (repliques.some(r => typeof r.texte !== 'string' || r.texte.trim().length < 12 || !['t', 'l'].includes(r.speaker))) return;
     const maintenant = Date.now();
-    const suiteAnglaise = anglais && maintenant - voixDerniereFR < 60000;   // l'anglais suit le français qu'on vient de dire
-    if (anglais && !suiteAnglaise && !forcer) return 0;                     // pas d'anglais orphelin, sauf relecture explicite
-    if (!anglais && maintenant - voixDerniere < 12000 && !forcer) return 0; // pas de mitraillette vocale
-    let phrase = String(item.texte || '').replace(/^🇫🇷\s*|^🇬🇧\s*/, '')
-      .replace(/⚠️ Ceci n'est pas un conseil en investissement[^•]*/gi, '')
-      .replace(/https?:\/\/\S+/g, '')
-      .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ')
-      .replace(/\s+/g, ' ').trim();
-    // v12.2.6 : on retire SEULEMENT les morceaux « disclaimer » et « appel au public » (séparés par •),
-    // jamais le commentaire de marché lui-même ; s'il ne reste rien de réel, on ne dit rien.
-    const NON_MARCHE = /lien (en|dans la) bio|link in (the )?bio|spectacle|tapote|tap the screen|tap on the screen|partage|share (the|this) (live|stream|video)|share it|DYOR|do your own research|fais tes propres recherches|conseil en investissement|conseil financier|not financial advice|not investment advice|financial advice|investment advice|risque (élevé |eleve )?de perte|high risk of (capital )?loss|risk of loss|\brisques?\b|\brisks?\b|perte en capital|capital loss/i;
-    phrase = phrase.split(/\s*•\s*/).filter(m => m && !NON_MARCHE.test(m)).join(' • ').trim();
-    if (phrase.length < 12 || (!forcer && phrase === (anglais ? voixTexteEN : voixTexte))) return 0;
-    // v12.2.6 : jamais de phrase coupée au milieu : on ne lit qu'une phrase complète
-    if (phrase.length > 220) {
-      const coupe = phrase.slice(0, 220).match(/^.*[.!?…]/);
-      if (!coupe) return 0;
-      phrase = coupe[0];
-    }
-    if (coachDialogueActive && item.source !== 'coach') return 0; // le duo garde la priorité jusqu'à ses quatre répliques.
-    const speaker = locuteurPour(item);   // Thomas ou Leïla : celui qui dit cette réplique (la bouche s'anime sur son avatar)
-    try {
-      const utterance = new SpeechSynthesisUtterance(phrase);
-      utterance.lang = anglais ? 'en-US' : 'fr-FR';
-      const v = choisirVoix(anglais ? 'en' : 'fr', speaker);
-      if (!v) {
-        // Les voix FR et EN peuvent arriver tard ; certains Chrome ne déclenchent pas toujours voiceschanged.
-        if (voixActive) {
-          voixEnAttente = { item, apresLecture };
-          mettreEtatVoix();
-          programmerRepriseVoix();
-        }
-        return 0;   // reprise à voiceschanged ou après les tentatives temporisées
-      }
-      utterance.voice = v;
-      utterance.rate = 1.04;     // ton d'animateur : un peu plus vif
-      utterance.pitch = 1.08;
-      // Les nouvelles narrations rejoignent la file Web Speech : aucune phrase en cours n'est coupée.
-      // v12.2.10 : Chrome coupe la lecture (2-3 mots) si l'objet utterance est ramassé par le ramasse-miettes :
-      // on garde une référence jusqu'à la fin de la phrase.
-      voixUtterances.add(utterance);
-      voixUtterance = utterance;
-      const duree = Math.max(4000, Math.ceil(phrase.length * 75 + 500));
-      utterance.onstart = () => {
-        voixBtn.title = 'Synthèse démarrée : ' + v.name + ' (' + (anglais ? 'en-US' : 'fr-FR') + ').';
-        if (voixActive && voixWorkerConfirmee && choisirVoix('fr', 't') && choisirVoix('fr', 'l')) voixBtn.textContent = '🔊 COACH VOCAL ON';
-        animerLocuteur(speaker, true);
-        voixDerniereActivite = Date.now();   // v12.2.41 : la phrase joue réellement
-        signalVoix('START', anglais ? 'en' : 'fr', speaker, phrase, duree);
-      };
-      let lectureTerminee = false;
-      const terminerLecture = (continuer) => {
-        if (lectureTerminee) return;
-        lectureTerminee = true;
-        voixDerniereActivite = Date.now();   // v12.2.41 : fin réelle de la phrase : le garde-fou de relecture repart de là
-        animerLocuteur(speaker, false);
-        signalVoix('STOP', anglais ? 'en' : 'fr', speaker);
-        voixUtterances.delete(utterance);
-        if (voixUtterance === utterance) voixUtterance = Array.from(voixUtterances).pop() || null;
-        if (continuer && typeof apresLecture === 'function') apresLecture();
-      };
-      utterance.onend = () => terminerLecture(true);
-      utterance.onerror = event => {
-        const error = String(event && event.error || 'erreur inconnue');
-        const normalizedError = error.toLowerCase();
-        const interrupted = ['canceled', 'interrupted'].includes(normalizedError);
-        if (!interrupted && voixActive && voixWorkerConfirmee) {
-          voixBtn.title = 'Erreur de synthèse vocale : ' + error + ' — voix ' + v.name;
-          voixBtn.textContent = '⚠️ ERREUR COACH VOCAL';
-        }
-        // Une erreur, une annulation ou une interruption ne valide jamais la fin de la phrase.
-        if (item.source === 'coach') annulerDialogueCoach();
-        terminerLecture(false);
-      };
-      voixDerniereActivite = maintenant;
-      window.speechSynthesis.speak(utterance);
-      demarrerKeepAliveVoix();   // v12.2.40 : Chrome coupe les lectures très longues ; le keep-alive ne met plus la synthèse en pause
-      if (anglais) { voixTexteEN = phrase; voixDerniereFR = 0; }
-      else { voixTexte = phrase; voixDerniereFR = maintenant; }
-      voixDerniere = maintenant;
-      return duree;
-    } catch (e) {
-      if (voixActive && voixBtn) {
-        voixBtn.title = 'Impossible de démarrer la synthèse vocale : ' + String(e && e.message || e);
-        voixBtn.textContent = '⚠️ ERREUR COACH VOCAL';
-      }
-      return 0;
-    }
+    repliques.forEach((r, i) => {
+      const segments = voixSegments(r.texte);
+      segments.forEach((texte, j) => VOIX_FILE.push({
+        texte, en: r.en, speaker: r.speaker, prio: 0, marche, ts: maintenant, source: 'coach', apres: null,
+        fin: i === repliques.length - 1 && j === segments.length - 1
+      }));
+    });
+    voixAvancer();
   }
-  // Polling du relais Cloudflare : le duo est lu depuis le même événement que la scène affiche.
-  let coachPollTimer = null, coachPollEnCours = false, dernierDialogueCoachTs = 0, coachPairTimers = [];
-  function annulerDialogueCoach() {
-    coachDialogueActive = false;
-    coachPairTimers.forEach(t => clearTimeout(t));
-    coachPairTimers = [];
-  }
-  function jouerDialogueCoach(show, replay = false) {
-    if (!show || !voixActive || !vivant) return;
-    annulerDialogueCoach();
-    const startAt = replay ? Date.now() + 250 : Number(show.startAt || 0);
-    const attendre = Math.max(0, Math.min(12000, startAt - Date.now()));
-    coachPairTimers.push(setTimeout(() => {
-      if (!vivant || !voixActive) return;
-      const marcheDialogue = String(show.market || '').toUpperCase();
-      if (!['BTC', 'GOLD'].includes(marcheDialogue) || marcheDialogue !== codeMarche()) return;
-      const utterances = [
-        { texte: show.text1, speaker: show.speaker1, en: false },
-        { texte: show.text2, speaker: show.speaker2, en: false },
-        { texte: show.text1EN, speaker: show.speaker1EN || show.speaker1, en: true },
-        { texte: show.text2EN, speaker: show.speaker2EN || show.speaker2, en: true }
-      ];
-      if (utterances.some(item => typeof item.texte !== 'string' || item.texte.trim().length < 12)) return;
-      coachDialogueActive = true;
-      const jouer = index => {
-        if (!vivant || !voixActive || !estProprietaireEcran() || codeMarche() !== marcheDialogue || index >= utterances.length) { coachDialogueActive = false; return; }
-        const item = utterances[index];
-        if (!['t', 'l'].includes(item.speaker)) { coachDialogueActive = false; return; }
-        const duree = parlerLive(
-          { texte: item.texte, source: 'coach', speaker: item.speaker, en: item.en, market: marcheDialogue },
-          true,
-          () => {
-            if (!vivant || !voixActive || codeMarche() !== marcheDialogue) { coachDialogueActive = false; return; }
-            coachPairTimers.push(setTimeout(() => jouer(index + 1), 500));
-          }
-        );
-        // Un navigateur sans voix compatible ne doit pas verrouiller les autres commentaires.
-        if (duree <= 0) coachDialogueActive = false;
-      };
-      jouer(0);
-    }, attendre));
-  }
+  // Polling du relais Cloudflare : le dialogue de la scène est lu depuis le même événement que la scène affiche.
   function ecouterDialoguesCoach() {
     if (!vivant || document.visibilityState !== 'visible' || !estProprietaireEcran() || coachPollTimer) return;
     const poll = () => {
@@ -771,7 +760,6 @@
     if (coachPollTimer) clearInterval(coachPollTimer);
     coachPollTimer = null;
     coachPollEnCours = false;
-    annulerDialogueCoach();
   }
   // Le polling LIVE_SHOW démarre uniquement après acquisition du bail du graphique visible.
   let extra = [];
@@ -834,7 +822,6 @@
     bande.style.top = r.top + 'px';
     const largeur = Math.max(200, r.width - axe - marge);
     bande.style.width = largeur + 'px';
-    bande.classList.toggle('duo-etroit', largeur < 520);   // v12.2.41 : graphique étroit → duo retiré, le texte n'est jamais recouvert
     const dt = Math.min(64, now - last); last = now;
     x -= dt * 0.09;
     const demi = piste.scrollWidth / 2;
@@ -935,7 +922,6 @@
   EN.push(["Pour l'analyse complète de BTC et GOLD, ouvre le lien dans la bio", "For the full BTC and GOLD analysis, open the link in the bio"],
           ["Tu veux savoir si le feu vert est confirmé ? Ouvre le lien dans la bio pour voir le plan complet.", "Want to know if the green light is confirmed? Open the link in the bio to see the full plan."]);
   // v8.5 (demande d'Adel) : phrases inventées par l'IA gratuite du bot (FR | EN), toujours nouvelles, jamais de prix
-  const HAUT_TABLEAU = 3.4;   // hauteur du tableau des unités ≈ 3,4 × la ligne du bas
   // v8.5 (constat d'Adel) : la bande ne dit « ça encaisse / vous êtes rentrés ? » QUE si le bot a vraiment donné la position (Telegram)
   const botPos = {};
   function cleMarche(t) { const x = String(t || '').match(/BTC|GOLD|XAU/i); return x ? x[0].toUpperCase().replace('XAU', 'GOLD') : ''; }
@@ -1070,39 +1056,162 @@
     if (!pool.length) return;
     afficherIA(pool[iaN++ % pool.length]);
   }, 75 * 1000);
-  // v12.2.36 (demande d'Adel : le coach parle en continu) : relecture vocale seule, toutes les 15 s, sans bulle
-  // ni changement visuel. Elle reprend les commentaires IA du marché affiché, FR puis EN, sans rien inventer.
-  let voixContinuN = 0;
-  // v12.2.40 (demande d'Adel) : sur GOLD, la phrase du propriétaire est lue en français puis en anglais, une relecture sur quatre.
-  const PHRASE_GOLD = {
-    fr: 'Les unités de temps confirment la hausse. Le contexte général reste baissier, mais les grosses unités de temps confirment la hausse.',
-    en: 'Time frames confirm the rise. The broader context remains bearish, but the higher time frames confirm the rise.'
+  // ───── dialogue continu Thomas / Leïla (v12.2.42) ─────
+  // Ils se répondent : question FR → réponse FR → question EN → réponse EN, en alternant qui pose la question.
+  // Le sujet vient de l'état RÉEL du tableau des unités (flèches et couleurs), d'un événement récent de la bande, ou de
+  // l'état officiel du bot. Jamais de prix, de LONG / SHORT, d'entrée, de SL, de chiffre ni de « risque ».
+  // Sans lecture fiable du tableau, ils ne disent rien (plutôt qu'une affirmation inventée).
+  let evenementRecent = 0, evenementTexte = '';
+  let convT = null, convDernier = 0, convLocuteur = 'l', convSujetDernier = '';
+  const convVariante = {};
+  // Une version FR et EN par réplique, sans aucun chiffre.
+  const CONV = {
+    vert: [
+      { q: 'Pourquoi tout est en vert ?', a: 'Les petites unités comme les grosses pointent vers le haut : les acheteurs tiennent le marché.', qe: 'Why is everything green?', ae: 'Small and large timeframes all point up: buyers are in control.' },
+      { q: 'Le vert, ça veut dire quoi ?', a: 'Toutes les unités sont orientées à la hausse. On garde le cap, mais on ne court jamais après le prix.', qe: 'What does the green mean?', ae: 'Every timeframe points up. We hold the course, but we never chase the price.' }
+    ],
+    rouge: [
+      { q: 'Pourquoi tout est en rouge ?', a: 'Les unités pointent vers le bas : les vendeurs tiennent la main. On attend la clôture pour le confirmer.', qe: 'Why is everything red?', ae: 'The timeframes point down: sellers are in control. We wait for the close to confirm it.' },
+      { q: 'Le rouge, c\'est un danger ?', a: 'C\'est une pression baissière visible sur toutes les unités. On observe, on confirme, on ne devine pas.', qe: 'Is the red a danger?', ae: 'It is visible downward pressure across every timeframe. We observe, we confirm, we don\'t guess.' }
+    ],
+    retournement: [
+      { q: 'Est-ce que le marché va se retourner ?', a: 'Les petites unités et les grosses ne sont plus d\'accord. C\'est le signe d\'une pause : on attend la clôture avant de conclure.', qe: 'Is the market going to reverse?', ae: 'Small and large timeframes disagree. That is the sign of a pause: we wait for the close before concluding.' },
+      { q: 'C\'est un retournement ou une simple pause ?', a: 'Pour l\'instant c\'est une pause. Un vrai retournement se voit quand les grosses unités basculent à leur tour.', qe: 'Is it a reversal or just a pause?', ae: 'For now it is a pause. A real reversal shows when the larger timeframes flip too.' }
+    ],
+    explosion: [
+      { q: 'Est-ce que ça va exploser ?', a: 'Les unités se resserrent. Une compression annonce souvent un mouvement fort, mais pas sa direction : on attend la confirmation.', qe: 'Is it going to explode?', ae: 'The timeframes are tightening. A squeeze often announces a strong move, but not its direction: we wait for confirmation.' },
+      { q: 'Le marché se prépare à partir ?', a: 'Oui, ça se resserre. Le sens viendra de la clôture, pas de notre impatience.', qe: 'Is the market getting ready to move?', ae: 'Yes, it is tightening. The direction will come from the close, not from our impatience.' }
+    ],
+    indecis: [
+      { q: 'Pourquoi ça hésite ?', a: 'Aucune majorité nette : chaque unité hésite. Le marché se décide souvent à l\'ouverture, on reste patient.', qe: 'Why is it hesitating?', ae: 'No clear majority: every timeframe hesitates. The market often decides at the open, so we stay patient.' },
+      { q: 'On attend quoi là ?', a: 'Une clôture qui tranche. Tant qu\'elle ne tranche pas, le marché reste indécis.', qe: 'What are we waiting for?', ae: 'A close that settles it. Until then, the market stays undecided.' }
+    ],
+    tp2: [
+      { q: 'On vise le TP2 ?', a: 'Si la position est ouverte, la cible reste le TP2. On ne court jamais après le prix, on suit la protection.', qe: 'Are we aiming for TP2?', ae: 'If the trade is open, the target stays TP2. We never chase the price, we follow the protection.' },
+      { q: 'Le TP2, c\'est loin ?', a: 'La cible est fixée par le plan. Notre job : suivre la position, pas deviner la suite.', qe: 'Is TP2 far away?', ae: 'The target is set by the plan. Our job: follow the trade, not guess what comes next.' }
+    ],
+    evenement: [
+      { q: 'Il se passe quoi là ?', a: 'Un mouvement vient d\'arriver sur le graphique. On le regarde se confirmer, sans se précipiter.', qe: 'What is happening there?', ae: 'A move just appeared on the chart. We watch it confirm, without rushing.' },
+      { q: 'Ce mouvement, on le garde en tête ?', a: 'Oui. Il compte, mais on attend la clôture avant toute conclusion.', qe: 'Do we keep this move in mind?', ae: 'Yes. It matters, but we wait for the close before any conclusion.' }
+    ]
   };
-  const voixContinuT = setInterval(() => {
-    if (!vivant || !voixActive || !voixWorkerConfirmee || !estProprietaireEcran()) return;
-    // v12.2.40 : jamais de relecture par-dessus la phrase en cours (les relectures empilées répétaient et coupaient la voix).
-    // v12.2.41 : le garde-fou se fonde sur le dernier signe de vie réel de la synthèse (mise en file, début, fin), et non sur
-    // le moment de la mise en file : une paire FR+EN longue ne laisse plus passer une nouvelle paire par-dessus.
-    // Au-delà de 60 s sans aucun signe de vie, un drapeau « speaking » resté bloqué par Chrome n'arrête pas le coach.
-    if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending) && Date.now() - voixDerniereActivite < 60000) return;
-    const m = codeMarche();
-    if (m === 'GOLD' && voixContinuN % 4 === 3) {
-      voixContinuN++;
-      const frGold = { texte: '🇫🇷 ' + PHRASE_GOLD.fr, source: 'ia', en: false, market: 'GOLD' };
-      const enGold = { texte: '🇬🇧 ' + PHRASE_GOLD.en, source: 'ia', en: true, anglaisTraduit: true, market: 'GOLD' };
-      if (parlerLive(frGold, true) > 0) parlerLive(enGold, true);
-      return;
-    }
-    const pool = Object.keys(iaPools).length ? (iaPools[m] || []) : iaPool;
-    if (!pool.length) return;
-    const phrase = String(pool[voixContinuN++ % pool.length] || '').trim();
-    if (!phrase) return;
-    const anglais = enAnglais(phrase);
-    const fr = { texte: '🇫🇷 ' + plateforme(phrase), source: 'ia', en: false, market: m };
-    const en = { texte: '🇬🇧 ' + plateforme(anglais), source: 'ia', en: true, anglaisTraduit: anglais !== phrase, market: m };
-    const dureeFR = parlerLive(fr, true);
-    if (dureeFR > 0 && en.anglaisTraduit) parlerLive(en, true);
-  }, 15 * 1000);
+  // Lit les unités du tableau TradingView (ligne 0 = libellés, ligne 1 = flèche et couleur) sans aucune coordonnée pixel.
+  function normaliserUnite(texte) {
+    const t = String(texte || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    let m = t.match(/^(\d+)\s*(M|MIN)\b/); if (m) return 'm' + m[1];
+    m = t.match(/^(\d+)\s*H\b/); if (m) return 'h' + m[1];
+    if (/\b1?D\b|JOUR/.test(t)) return 'j';
+    m = t.match(/^(\d+)/); if (m) return 'm' + m[1];
+    return t.slice(0, 6);
+  }
+  function sensCellule(c) {
+    const t = String(c.t || '');
+    if (/▲|↑/.test(t)) return 'haut';
+    if (/▼|↓/.test(t)) return 'bas';
+    const bgc = Number(c.bgc) || 0;
+    const R = bgc & 255, G = (bgc >> 8) & 255, B = (bgc >> 16) & 255;
+    if (R > 200 && G > 100 && G < 190 && B < 90) return 'compression';   // orange : resserrement
+    if (G > R + 40 && G > B) return 'haut';
+    if (R > G + 40 && R > B) return 'bas';
+    return 'neutre';
+  }
+  function lireTableau() {
+    try {
+      const mod = chart()._chartWidget.model().model();
+      let cellules = [];
+      for (const ds of mod.dataSources()) {
+        if (!/ALIGN/.test(String(ds.title && ds.title()))) continue;
+        const vu = new Set(), trouvees = [];
+        (function walk(o, d, dansData) {
+          if (!o || d > 8 || typeof o !== 'object' || vu.has(o)) return;
+          vu.add(o);
+          if (o instanceof Map) { o.forEach(v => walk(v, d + 1, dansData)); return; }
+          if (dansData && typeof o.t === 'string' && typeof o.bgc === 'number' && o.tid !== undefined && o.col !== undefined) { trouvees.push(o); return; }
+          for (const k of Object.keys(o)) walk(o[k], d + 1, dansData || k === '_primitivesDataById');
+        })(ds.graphics()._primitivesCollection.dwgtablecells, 0, false);
+        if (trouvees.length) { cellules = trouvees; break; }
+      }
+      const parTable = {};
+      cellules.forEach(c => { (parTable[c.tid] = parTable[c.tid] || []).push(c); });
+      let meilleure = null;
+      Object.values(parTable).forEach(liste => { if (!meilleure || liste.length > meilleure.length) meilleure = liste; });
+      if (!meilleure) return null;
+      const unites = [];
+      for (let col = 0; col < 11; col++) {
+        const lab = meilleure.find(c => c.row === 0 && c.col === col);
+        const val = meilleure.find(c => c.row === 1 && c.col === col);
+        if (!lab || !val) continue;
+        unites.push({ nom: normaliserUnite(lab.t), sens: sensCellule(val) });
+      }
+      return unites.length >= 6 ? unites : null;
+    } catch (e) { return null; }
+  }
+  function majorite(liste) {
+    const haut = liste.filter(u => u.sens === 'haut').length, bas = liste.filter(u => u.sens === 'bas').length;
+    return haut > bas ? 'haut' : bas > haut ? 'bas' : 'indecis';
+  }
+  function analyserTableau(unites) {
+    const haut = unites.filter(u => u.sens === 'haut').length;
+    const bas = unites.filter(u => u.sens === 'bas').length;
+    const comp = unites.filter(u => u.sens === 'compression').length;
+    const dominant = haut >= bas + 3 ? 'haut' : bas >= haut + 3 ? 'bas' : 'indecis';
+    const sensPetit = majorite(unites.slice(0, 4)), sensGros = majorite(unites.slice(-4));
+    const pause = sensPetit !== 'indecis' && sensGros !== 'indecis' && sensPetit !== sensGros;
+    return { haut, bas, comp, dominant, pause };
+  }
+  // Choix du sujet : événement récent > TP2 (position ouverte) > compression > retournement > couleur dominante > hésitation.
+  // Un sujet n'est jamais répété deux fois de suite.
+  function choisirSujet(etat, marche) {
+    const candidats = [];
+    if (evenementRecent && Date.now() - evenementRecent < 90000) candidats.push('evenement');
+    if (botEtat[marche] === 'entree') candidats.push('tp2');
+    if (etat && etat.comp >= 3) candidats.push('explosion');
+    if (etat && etat.pause) candidats.push('retournement');
+    if (etat && etat.dominant === 'haut') candidats.push('vert');
+    if (etat && etat.dominant === 'bas') candidats.push('rouge');
+    if (etat && etat.dominant === 'indecis') candidats.push('indecis');
+    if (!candidats.length) return '';
+    const choix = candidats.find(c => c !== convSujetDernier) || candidats[0];
+    convSujetDernier = choix;
+    return choix;
+  }
+  function choisirVariante(sujet) {
+    const liste = CONV[sujet] || [];
+    if (!liste.length) return null;
+    const i = ((convVariante[sujet] === undefined ? -1 : convVariante[sujet]) + 1) % liste.length;
+    convVariante[sujet] = i;
+    return liste[i];
+  }
+  function convTick() {
+    if (!vivant || !voixActive || !estProprietaireEcran() || document.visibilityState !== 'visible') return;
+    if (VOIX_FILE.length || voixEnCours) return;                       // jamais par-dessus une phrase en cours ou en attente
+    if (Date.now() - convDernier < 40000) return;                       // une discussion environ toutes les 40 s
+    if (dialogueWorkerFini && Date.now() - dialogueWorkerFini < 4000) return;   // laisse finir le dialogue de la scène
+    const marche = codeMarche();
+    if (!marche) return;
+    const unites = lireTableau();
+    const sujet = choisirSujet(unites ? analyserTableau(unites) : null, marche);
+    if (!sujet) return;
+    const v = choisirVariante(sujet);
+    if (!v) return;
+    convDernier = Date.now();
+    const question = convLocuteur, reponse = question === 'l' ? 't' : 'l';
+    convLocuteur = reponse;                                              // le prochain échange commence par l'autre
+    const maintenant = Date.now();
+    [
+      { texte: v.q, speaker: question, en: false }, { texte: v.a, speaker: reponse, en: false },
+      { texte: v.qe, speaker: question, en: true }, { texte: v.ae, speaker: reponse, en: true }
+    ].forEach(r => VOIX_FILE.push({ texte: r.texte, en: r.en, speaker: r.speaker, prio: 1, marche, ts: maintenant, source: 'coach', apres: null, fin: false }));
+    voixAvancer();
+  }
+  function demarrerDialogue() {
+    if (convT) return;
+    convT = setInterval(convTick, 1500);
+  }
+  function arreterDialogue() {
+    if (convT) clearInterval(convT);
+    convT = null;
+  }
   let astuceN = 0;
   const astuceT = setInterval(() => {
     if (occupe || file.length) return;            // jamais par-dessus une vraie info (TP, SL, news…)
@@ -1174,7 +1283,7 @@
       animationsActives = valeur === 'on';
       try { localStorage.setItem('alignAnimationsEnabled', animationsActives ? '1' : '0'); } catch (e) {}
       appliquerAnimations();
-      appliquerEtatDuo();
+      poserDuo();
       return;
     }
     const c = chart(); if (!c) return;
@@ -1505,91 +1614,66 @@
       const etaitProprietaire = estProprietaireEcran();
       if (ecouteRetryTimer) { clearTimeout(ecouteRetryTimer); ecouteRetryTimer = null; }
       if (etaitProprietaire) {
+        // Onglet caché : la voix locale s'arrête et le Worker est prévenu. « alignVoixActive » reste à 1 :
+        // au retour, la voix repart sans recliquer.
+        voixVider();
         voixWorkerConfirmee = false;
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-        voixEnAttente = null;
-        annulerReprisesVoix();
-        voixUtterances.clear(); voixUtterance = null;
         publierEtatCoach(false, true);
         signalVoix('STOP', 'fr', 't');
       }
       try { es && es.close(); } catch (e) {}
       es = null;
       arreterEcouteDialoguesCoach();
+      arreterDialogue();
+      annulerReprisesVoix();
       libererLeaseHeartbeat();
       try { document.documentElement.dataset.alignLiveScreenOwner = 'hidden'; } catch (e) {}
     } else {
       if (!es) { ecouter(); pingEcran(); }
       if (estProprietaireEcran()) {
         try { voixActive = localStorage.getItem('alignVoixActive') === '1'; } catch (e) {}
-        appliquerEtatDuo();
+        poserDuo();
         voixWorkerConfirmee = false;
         if (voixBtn) {
-          voixBtn.disabled = !!voixActive;
-          voixBtn.textContent = voixActive ? '⏳ SYNCHRONISATION...' : '🔇 COACH VOCAL OFF';
-          voixBtn.setAttribute('aria-pressed', 'false');
-          if (voixActive) mettreEtatVoix();
+          voixBtn.disabled = false;
+          voixBtn.textContent = voixActive ? '🔊 COACH VOCAL ON' : '🔇 COACH VOCAL OFF';
+          voixBtn.setAttribute('aria-pressed', String(voixActive));
         }
-        publierEtatCoach(voixActive);
-        if (!coachPollTimer) ecouterDialoguesCoach();
+        if (voixActive) {
+          publierEtatCoach(true, false, ok => { voixWorkerConfirmee = !!ok; if (voixActive) mettreEtatVoix(); });
+          resynchroniserCoach();
+          ecouterDialoguesCoach();
+          demarrerDialogue();
+          voixAvancer();
+        }
       }
     }
   }
   document.addEventListener('visibilitychange', gererVisibilite);
+  // Un autre onglet a changé le coach : on suit, sans jamais écrire « 0 » sur un échec du Worker.
   window.addEventListener('storage', event => {
     if (!event || event.key !== 'alignVoixActive') return;
     voixActive = event.newValue === '1';
-    appliquerEtatDuo();
-    voixWorkerConfirmee = false;
+    poserDuo();
     if (voixBtn) {
-      voixBtn.disabled = !!voixActive;
       voixBtn.textContent = voixActive
-        ? (estProprietaireEcran() ? '⏳ SYNCHRONISATION...' : '🔊 COACH VOCAL SUR AUTRE ONGLET')
+        ? (estProprietaireEcran() ? '🔊 COACH VOCAL ON' : '🔊 COACH VOCAL SUR AUTRE ONGLET')
         : '🔇 COACH VOCAL OFF';
-      voixBtn.setAttribute('aria-pressed', 'false');
-      voixBtn.title = voixActive ? 'Activation en cours ou coach contrôlé par un autre onglet.' : 'Coach vocal désactivé.';
-      if (voixActive) mettreEtatVoix();
+      voixBtn.setAttribute('aria-pressed', String(voixActive));
     }
     if (!estProprietaireEcran()) return;
     if (voixActive) {
-      // Activation synchronisée depuis un autre onglet : repartir sans commentaire ancien.
-      dernierDialogueCoach = null;
       dernierDialogueCoachTs = Date.now();
-      dernierCommentaireIA = null;
-      if (!coachPollTimer) ecouterDialoguesCoach();
-      publierEtatCoach(true, false, ok => {
-        if (!voixActive) return;
-        if (!ok) {
-          voixActive = false;
-          appliquerEtatDuo();
-          voixWorkerConfirmee = false;
-          try { localStorage.setItem('alignVoixActive', '0'); } catch (e) {}
-          try { window.speechSynthesis.cancel(); } catch (e) {}
-          voixEnAttente = null;
-          annulerReprisesVoix();
-          voixUtterances.clear(); voixUtterance = null;
-          annulerDialogueCoach();
-          if (voixBtn) {
-            voixBtn.disabled = false;
-            voixBtn.textContent = '⚠️ COACH VOCAL NON CONNECTÉ';
-            voixBtn.setAttribute('aria-pressed', 'false');
-            voixBtn.title = "Le Worker n'a pas confirmé l'activation depuis l'autre onglet.";
-          }
-          return;
-        }
-        if (voixBtn) {
-          voixBtn.disabled = false;
-          voixBtn.textContent = '🔊 COACH VOCAL ON';
-          voixBtn.setAttribute('aria-pressed', 'true');
-          voixBtn.title = 'Activation confirmée par le Worker ALIGN.';
-        }
-      });
+      voixVider();
+      publierEtatCoach(true, false, ok => { voixWorkerConfirmee = !!ok; if (voixActive) mettreEtatVoix(); });
+      resynchroniserCoach();
+      ecouterDialoguesCoach();
+      demarrerDialogue();
+      voixAvancer();
     } else {
-      try { window.speechSynthesis.cancel(); } catch (e) {}
-      voixEnAttente = null;
+      voixVider();
       annulerReprisesVoix();
-      voixUtterances.clear(); voixUtterance = null;
-      annulerDialogueCoach();
+      arreterEcouteDialoguesCoach();
       publierEtatCoach(false, true);
       signalVoix('STOP', 'fr', 't');
     }
@@ -1600,6 +1684,7 @@
     publierEtatCoach(voixActive);
     ecouterDialoguesCoach();
   }
+  demarrerDialogue();
   const heartbeatT = setInterval(pingEcran, 45000); // 45 s; quota ntfy Supporter 2 500/jour avec marge.
 
   // ───── infobulles : baissier → en haut, haussier → en bas, collées à gauche ─────
@@ -1681,6 +1766,7 @@
   }
   // v5.5 (demande d'Adel) : le spectacle passe DANS la bande, en défilant comme les autres infos (rouge = ça baisse, vert = ça monte)
   function pop(emo, texte, sens, suite) {
+    evenementRecent = Date.now(); evenementTexte = String(texte || '');   // v12.2.42 : le dialogue Thomas / Leïla réagit à cet événement
     montrer(emo + ' ' + texte + (suite ? ' • ' + suite : ''), false, 1, sens === -1 ? 'bas' : sens === 1 ? 'haut' : 'membre');
   }
   function lueur(sens) {
@@ -2211,7 +2297,7 @@
       //        marché qui monte → en bas à droite, un peu au-dessus du tableau de bord (sans le mordre)
       if (!mq) chrono.style.top = (enAttente && arme.d === -1 ? r.top + 82 : r.top + (r.height || 700) - 205 - chrono.offsetHeight) + 'px';
       // v8.5 (règle d'Adel) : chrono AU-DESSUS des colonnes 1 min / 3 min / 5 min du tableau (3 colonnes sur 11)
-      else { const col3 = mq.width * 3 / 11; chrono.style.boxSizing = 'border-box'; chrono.style.width = col3 + 'px'; chrono.style.left = mq.left + 'px'; chrono.style.top = Math.max(r.top + 90, mq.top - mq.height * HAUT_TABLEAU - chrono.offsetHeight - 8) + 'px'; }
+      else { const col3 = mq.width * 3 / 11; chrono.style.boxSizing = 'border-box'; chrono.style.width = col3 + 'px'; chrono.style.left = mq.left + 'px'; chrono.style.top = Math.max(r.top + 90, mq.top - DECALAGE_TABLEAU_PX - chrono.offsetHeight - 8) + 'px'; }
       if (reste === 45 && uneFois('cl' + s)) bandeShow('⏱ Clôture 15 min dans 45 s sur ' + nomMarche() + ' • c\'est elle qui décide 👀 • la suite en temps réel : lien en bio 🎁');
     } else if (chrono.style.display !== 'none') {
       chrono.style.display = 'none';
@@ -2398,12 +2484,12 @@
   let suitT = 0;
   const suivreGraphique = e => {
     if (!vivant || (e.type === 'pointermove' && !e.buttons) || suitT) return;
-    suitT = requestAnimationFrame(() => { suitT = 0; poserEtiquettes(); poserMasque(); });
+    suitT = requestAnimationFrame(() => { suitT = 0; poserEtiquettes(); poserMasque(); poserDuo(); });
   };
   ['wheel', 'pointermove'].forEach(ev => document.addEventListener(ev, suivreGraphique, { passive: true, capture: true }));   // v8.3 : suit le graphique quand tu bouges la souris poserEtiquettes();
-  const masqueT = setInterval(poserMasque, 300); poserMasque();
+  const masqueT = setInterval(() => { poserMasque(); poserDuo(); }, 300); poserMasque(); poserDuo();   // v12.2.42 : Thomas et Leïla suivent le tableau
   window.__ALIGN_BANDE__ = {
-    version: VERSION, recu, punch: c => coeurs(1, [c]), plateforme: v => choisirPlateforme(v),
+    version: VERSION, recu, punch: c => coeurs(1, [c]), plateforme: v => choisirPlateforme(v), etatVoix, lireTableau,
     stop() {
       vivant = false;
       if (ecouteRetryTimer) { clearTimeout(ecouteRetryTimer); ecouteRetryTimer = null; }
@@ -2414,7 +2500,8 @@
       window.removeEventListener('pagehide', libererLeaseHeartbeat);
       if (suitT) { cancelAnimationFrame(suitT); suitT = 0; }
       libererLeaseHeartbeat();
-      clearTimeout(survolT); cancelAnimationFrame(raf); clearInterval(suivi); clearInterval(coachT); clearInterval(iaT); clearInterval(astuceT); clearInterval(regardT); clearInterval(chronoT); clearInterval(coeurT); clearInterval(posT); clearInterval(botEtatSyncT); clearInterval(heartbeatT); clearTimeout(ecranRetryTimer); clearInterval(masqueT); try { window.speechSynthesis && window.speechSynthesis.cancel(); window.speechSynthesis && window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees); voixEnAttente = null; voixUtterances.clear(); voixUtterance = null; } catch (e) {} try { arreterEcouteDialoguesCoach(); publierEtatCoach(false); } catch (e) {} try { controlsDock.remove(); } catch (e) {} try { voixBtn.remove(); } catch (e) {} try { voixLangueBtn.remove(); } catch (e) {} try { animationsBtn.remove(); cssAnimationsToggle.remove(); document.documentElement.classList.remove('align-animations-off'); } catch (e) {} try { cssSeuls.remove(); document.documentElement.classList.remove('align-seuls-presentateurs'); } catch (e) {} masque.remove(); try { cssPunch.remove(); } catch (e) {}   /* v8.4 : plus de vieux styles qui restent après une réinjection */ clearInterval(etiqT); etiqBox.remove(); try { cssEnnui.remove(); document.getElementById('align-ennui')?.remove(); } catch (e) {}
+      try { window.speechSynthesis.removeEventListener('voiceschanged', voixSurVoixChangees); } catch (e) {}   // v12.2.42 : pas de listener orphelin après rechargement
+      clearTimeout(survolT); cancelAnimationFrame(raf); clearInterval(suivi); clearInterval(coachT); clearInterval(iaT); clearInterval(astuceT); clearInterval(regardT); clearInterval(chronoT); clearInterval(coeurT); clearInterval(posT); clearInterval(botEtatSyncT); clearInterval(heartbeatT); clearTimeout(ecranRetryTimer); clearInterval(masqueT); try { window.speechSynthesis && window.speechSynthesis.cancel(); voixVider(); annulerReprisesVoix(); arreterDialogue(); } catch (e) {} try { duo.remove(); document.getElementById('align-duo-css')?.remove(); } catch (e) {} try { arreterEcouteDialoguesCoach(); publierEtatCoach(false); } catch (e) {} try { controlsDock.remove(); } catch (e) {} try { voixBtn.remove(); } catch (e) {} try { voixLangueBtn.remove(); } catch (e) {} try { animationsBtn.remove(); cssAnimationsToggle.remove(); document.documentElement.classList.remove('align-animations-off'); } catch (e) {} try { cssSeuls.remove(); document.documentElement.classList.remove('align-seuls-presentateurs'); } catch (e) {} masque.remove(); try { cssPunch.remove(); } catch (e) {}   /* v8.4 : plus de vieux styles qui restent après une réinjection */ clearInterval(etiqT); etiqBox.remove(); try { cssEnnui.remove(); document.getElementById('align-ennui')?.remove(); } catch (e) {}
       [cadre, chrono, cssShow].forEach(x => { try { x.remove(); } catch (e) {} }); document.querySelectorAll('.align-coeur,.align-billet,.align-argent,.align-punch,.align-ping').forEach(x => x.remove()); try { cssBillet.remove(); } catch (e) {} obs.disconnect(); try { es && es.close(); es = null; } catch (e) {} bande.remove(); css.remove(); }
   };
 })();

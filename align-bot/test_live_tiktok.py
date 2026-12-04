@@ -336,7 +336,7 @@ class LiveTikTok(unittest.TestCase):
     def test_live_script_has_click_to_enable_voice_and_cleans_it_up(self):
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "live", "align-bande-live.user.js")
         source = Path(path).read_text(encoding="utf-8")
-        self.assertIn("speechSynthesis.speak(utterance)", source)
+        self.assertIn("speechSynthesis.speak(u)", source)   # v12.2.42 : voixLire joue la file
         self.assertIn("PING|LIVE_SCREEN|", source)
         self.assertIn("setInterval(pingEcran, 45000)", source)
         self.assertIn("clearInterval(heartbeatT)", source)
@@ -357,8 +357,9 @@ class LiveTikTok(unittest.TestCase):
         self.assertIn("!['ia', 'marche', 'coach'].includes(item.source)", source)
         self.assertIn("voiceschanged", source)  # voix navigateur parfois disponibles après document-idle
         self.assertIn("removeEventListener('voiceschanged', voixSurVoixChangees)", source)  # listener nettoyé à la réinjection
-        self.assertIn("voixEnAttente = { item, apresLecture };", source)  # commentaire et callback conservés jusqu’au chargement des voix
-        self.assertIn("hortense|audrey|julie|charlotte", source)  # noms courants de voix FR, sans repli robot
+        self.assertNotIn("voixEnAttente", source)   # v12.2.42 : remplacée par la file VOIX_FILE (commentaire conservé jusqu'à sa lecture)
+        self.assertIn("VOIX_FILE.push({", source)
+        self.assertIn("hortense|julie|audrey|charlotte", source)  # noms courants de voix FR (VOIX_PAR_ROLE, v12.2.42)
         self.assertIn("localStorage.removeItem('alignVoixActive')", source)  # ON persisted ne contourne pas la gesture audio
         self.assertNotIn("Le coach ALIGN est en direct", source)  # v12.2.8 : plus de phrase d'accueil
 
@@ -1299,7 +1300,7 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertRegex(bande, r"const VERSION = '12\.2\.\d+';")
         self.assertIn('let voixUtterance = null', bande)
         self.assertIn('const voixUtterances = new Set()', bande)
-        self.assertIn('voixUtterance = utterance;', bande)
+        self.assertIn('voixUtterance = u;', bande)
         self.assertIn("setInterval(pingEcran, 45000)", bande)
         self.assertIn("__ALIGN_LIVE_SCREEN_OWNER_V1__", bande)
         self.assertIn("ECRAN_OWNER_TTL_MS = 90000", bande)
@@ -1322,27 +1323,24 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertIn("retry-after:", bande)
         self.assertIn("'Content-Type': 'text/plain; charset=utf-8'", bande)
         self.assertIn("voiceschanged", bande)
-        self.assertIn("voixEnAttente = { item, apresLecture };", bande)
+        self.assertNotIn("voixEnAttente", bande)   # v12.2.42 : remplacée par la file VOIX_FILE
         self.assertIn("bulle ? 'marche' : 'live'", bande)
 
     def test_voice_button_does_not_replay_stale_comment_but_keeps_fresh_ai_audio(self):
+        """v12.2.42 : voixEnAttente est supprimée ; la file (voixAvancer) et le filtre de marché empêchent de relire
+        un commentaire périmé. Un commentaire frais du marché affiché reste lisible. Le clic d'activation ne rejoue rien."""
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
+        self.assertNotIn("voixEnAttente", bande)
         self.assertIn("let dernierCommentaireIA = null", bande)
         self.assertIn("market: (source === 'ia' || source === 'marche') ? codeMarche() : ''", bande)
         self.assertIn("voiceOnce: source === 'marche' && (bulle || g === 'danger') && i === 0", bande)
-        self.assertIn("const item = attente.item;", bande)
-        self.assertIn("if (item.source === 'ia' && (!item.market || item.market !== codeMarche())) return;", bande)
-        self.assertIn("items[i].replayEN = commentaireEN", bande)
-        self.assertIn("if (dureeFR > 0 && item.replayEN && item.replayEN.anglaisTraduit) parlerLive(item.replayEN, true)", bande)
         self.assertIn("dernierCommentaireIA = { fr: m, en: m.replayEN || null, market: m.market || '' }", bande)
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", bande)
-
-        activation_start = bande.index("// Nettoyer le cache avant même la synchronisation Worker")
-        activation_end = bande.index("\n      } else {", activation_start)
+        activation_start = bande.index("  voixBtn.addEventListener('click', () => {")
+        activation_end = bande.index("    } else {", activation_start)
         activation = bande[activation_start:activation_end]
         self.assertIn("dernierDialogueCoach = null;", activation)
         self.assertIn("dernierDialogueCoachTs = Date.now();", activation)
-        self.assertIn("dernierCommentaireIA = null;", activation)
         self.assertNotIn("parlerLive(dernier.fr, true)", activation)
         self.assertNotIn("jouerDialogueCoach(dialogue, true)", activation)
         self.assertNotIn("Le coach ALIGN est en direct", bande)
@@ -1366,14 +1364,15 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertNotIn("I am now commenting on market action", bande)
 
     def test_bande_sans_voix_robot_ni_repli(self):
+        """v12.2.42 : la règle « sans voix naturelle, on ne parle pas » est remplacée par un repli à 4 niveaux
+        (voixPourLocuteur). Le repli n'est plus silencieux : il est signalé « voix de secours » sur le bouton
+        et dans le titre, et la voix est choisie par rôle (Thomas / Leïla). Aucun repli n'est caché."""
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
-        # plus aucun repli sur "dansLangue[0]" (= voix robot) ; sans voix naturelle, on ne parle pas
-        self.assertNotIn("utterance.voice = dansLangue[0]", bande)
-        self.assertNotIn("dansLangue[0]", bande)
-        self.assertIn("if (!v) {", bande)
-        self.assertIn("if (voixActive) {\n          voixEnAttente = { item, apresLecture };", bande)
-        self.assertIn("return 0;   // reprise à voiceschanged ou après les tentatives temporisées", bande)
-        self.assertIn("utterance.voice = v;", bande)
+        self.assertIn("function voixPourLocuteur(lang, speaker = 't')", bande)
+        self.assertIn("return { voice: null, secours: true, niveau: 4 };", bande)
+        self.assertIn("'🔊 COACH VOCAL ON (voix de secours)'", bande)
+        self.assertIn("' — voix de secours'", bande)
+        self.assertIn("if (choix.voice) u.voice = choix.voice;", bande)
 
     def test_bande_off_coupe_toute_la_parole(self):
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
@@ -1384,7 +1383,7 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         bande = self._lire(["docs", "live", "align-bande-live.user.js"])
         self.assertIn("function parlerLive(item, forcer = false, apresLecture = null)", bande)
         self.assertIn("if (!vivant || !item || !voixActive", bande)
-        self.assertIn("return dansLangue.find(v => VOIX_NATURELLES.test(v.name) && filtreRole.test(v.name)) || null;", bande)
+        self.assertIn("const naturelle = dansLangue.find(v => VOIX_NATURELLES.test(v.name) && filtreRole.test(v.name));", bande)  # v12.2.42
         self.assertIn("window.speechSynthesis.cancel()", bande)
 
     def test_pine_plus_de_point_entree_trace(self):

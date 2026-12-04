@@ -14,25 +14,29 @@ class LiveVoiceLanguagePreference(unittest.TestCase):
         self.assertIn("localStorage.getItem('alignVoixLangue')", source)
         self.assertIn("localStorage.setItem('alignVoixLangue'", source)
         # v12.2.7 (règle d'Adel) : plus de choix de langue, la voix dit le français PUIS l'anglais.
-        self.assertIn("const suiteAnglaise = anglais && maintenant - voixDerniereFR < 60000;", source)
-        self.assertIn("// Les nouvelles narrations rejoignent la file Web Speech : aucune phrase en cours n'est coupée.", source)
+        # v12.2.42 : l'anglais suit toujours son français dans la file (plus de fenêtre de 60 s : suiteAnglaise supprimée)
+        self.assertNotIn("const suiteAnglaise", source)
+        self.assertIn("function voixAvancer()", source)
+        self.assertIn("VOIX_FILE.push({", source)
         start = source.index("function parlerLive(item, forcer = false, apresLecture = null) {")
         end = source.index("// Polling du relais Cloudflare", start)
         self.assertNotIn("window.speechSynthesis.cancel()", source[start:end])
         self.assertIn("window.speechSynthesis.cancel();", source)
         self.assertIn("window.speechSynthesis.cancel();", source)
-        self.assertIn("utterance.lang = anglais ? 'en-US' : 'fr-FR';", source)
+        self.assertIn("u.lang = langue === 'en' ? 'en-US' : 'fr-FR';", source)   # v12.2.42 : voixLire
         self.assertIn("🇫🇷 → 🇬🇧 Voix", source)
 
     def test_voice_never_says_risk_and_prefers_natural_voice(self):
         source = LIVE_JS.read_text(encoding="utf-8")
         self.assertIn("\\brisques?\\b|\\brisks?\\b", source)
         self.assertIn("function choisirVoix(lang, speaker = 't')", source)
-        self.assertIn("if (!v) {", source)
-        self.assertIn("if (voixActive) {\n          voixEnAttente = { item, apresLecture };", source)
-        self.assertIn("return 0;   // reprise à voiceschanged ou après les tentatives temporisées", source)   # v12.2.8 : sans voix naturelle, silence (plus de voix robot)
+        # v12.2.42 : sans voix naturelle, le repli à 4 niveaux parle avec l'étiquette « voix de secours » (plus de silence)
+        self.assertIn("const choix = voixPourLocuteur(langue, seg.speaker);", source)
+        self.assertIn("return { voice: autreNaturelle, secours: true, niveau: 3 };", source)
+        self.assertIn("'🔊 COACH VOCAL ON (voix de secours)'", source)
+        self.assertNotIn("voixEnAttente", source)
         self.assertIn("VOIX_PAR_ROLE", source)
-        self.assertIn("utterance.voice = v;", source)
+        self.assertIn("if (choix.voice) u.voice = choix.voice;", source)
 
     def test_animation_toggle_remains_independent_and_persisted(self):
         source = LIVE_JS.read_text(encoding="utf-8")
