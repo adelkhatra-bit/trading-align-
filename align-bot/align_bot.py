@@ -2476,31 +2476,31 @@ def verdict(r, cle):
         sens = "⬆️ ACHAT" if tr["d"] == 1 else "⬇️ VENTE"
         prog = tr["d"] * (p - tr["e"]) / max(abs(tr["tp1"] - tr["e"]), 1e-9)
         if tr["statut"] == "entree" and prog < 0.25 and not tr.get("tard"):
-            return (f"🟢 TU PEUX ENTRER\n{SENS[tr['d']]}", f"👀 Vue {tr.get('sl_ut', '5 min')}\n🛑 SL un peu {meche_sl(tr)}\n🙅 Jamais pile sur la mèche\n📍 Repère prix : SL ≈ {px(tr['sl'])} • TP1 ≈ {px(tr['tp1'])}\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.")
-        return ("🔴🔴 N'ENTRE PAS", f"⏰ Trop tard : la position {sens} est déjà partie\n⏳ J'attends le prochain setup")
+            return (f"🟢 TU PEUX ENTRER\n{SENS[tr['d']]}", f"👀 Vue {tr.get('sl_ut', '5 min')}\n🛑 SL {meche_sl(tr)}\n📍 SL ≈ {px(tr['sl'])} • TP1 ≈ {px(tr['tp1'])}")
+        return ("🔴🔴 N'ENTRE PAS", f"⏰ Trop tard : position {sens} partie\n⏳ ATTENTE prochain setup")
     if r.get("annonce"):
-        return ("🔴🔴 N'ENTRE PAS", "📰 News dans moins de 15 min\n💥 Le prix peut bouger très fort")
+        return ("🔴🔴 N'ENTRE PAS", "📰 NEWS < 15 MIN")
     al = r.get("confirme") or 0
     if not al:
         if r.get("market") == "GOLD":
             attente = prochaine(r, cle).replace("🔜 Prochaine entrée", "⏳ En attente")
-            return ("🔴🔴 N'ENTRE PAS", attente + "\n🔔 Je te préviens dès que les clôtures et le cours valident l'entrée")
+            return ("🔴🔴 N'ENTRE PAS", attente + "\n🔔 ATTENTE de validation")
         # BTC conserve le filtre H1/H4, désormais lu sur des bougies clôturées et cohérent avec le setup.
         attente = prochaine(r, cle)
-        return ("🔴🔴 N'ENTRE PAS", "⏳ " + attente.replace("🔜 Prochaine entrée : ", "") + "\n🔔 Je te préviens dès que le setup est confirmé")
+        return ("🔴🔴 N'ENTRE PAS", "⏳ " + attente.replace("🔜 Prochaine entrée : ", "") + "\n🔔 ATTENTE de confirmation")
     if etire(r, al):
-        return ("⛔ TROP TARD — le marché est déjà parti", "😎 Patience, on trouve une autre entrée\n" + prochaine(r, cle))
+        return ("⛔ TROP TARD — le marché est déjà parti", prochaine(r, cle))
     bloque_zone_extreme = bloque_dw(r, al, r["m1"][-1]["c"])
     if not bloque_zone_extreme and not cle.get("ordre"):
         candidat_repli = zone_repli(r, al)
         if candidat_repli is not None:
             bloque_zone_extreme = bloque_dw(r, al, candidat_repli["e"])
     if bloque_zone_extreme:
-        return ("🔴🔴 N'ENTRE PAS", f"📍 Prix {zone_txt(r['posD'])} Daily / {zone_txt(r['posW'])} Weekly\n🔄 Pas de poursuite du {'LONG' if al == 1 else 'SHORT'} en zone extrême. Attendre le repli ou une inversion confirmée.")
+        return ("🔴🔴 N'ENTRE PAS", f"📍 Daily {zone_txt(r['posD'])} • Weekly {zone_txt(r['posW'])}\n🔄 {'LONG' if al == 1 else 'SHORT'} bloqué en zone extrême")
     zone = bool(cle.get("attente_rsi"))
     return (f"🟡 PATIENCE   {SENS[al]} bientôt\n🚦 ⏳ JE N'ENTRE PAS ENCORE" + (f"\n💰 TP visé ≈ {px(cle['ordre']['tp1'])}" if cle.get("ordre") else ""),
-            f"✅ Tendance 4h + confirmation 1h\n{'✅' if zone else '⏳'} Prix dans la zone 🟨\n⏳ Rejet / clôture 5 min requis\n✅ Pas de news proche\n"
-            "🚦 Attends mon 🟢 J'ENTRE MAINTENANT")
+            f"✅ 4h + 1h\n{'✅' if zone else '⏳'} Zone 🟨\n⏳ Rejet / clôture 5 min\n✅ Pas de news\n"
+            "🟢 ENTRÉE OK ensuite")
 
 # ───────── Langue : chaque utilisateur choisit 🇫🇷 / 🇬🇧, tout le système suit ─────────
 TRAD = {
@@ -2572,7 +2572,7 @@ TRAD = {
 "ℹ️ Une bougie clôturée ne déclenche jamais une entrée à elle seule. Aucun ordre n'est envoyé à ton broker.": "ℹ️ A candle close alone never triggers an entry. No order is sent to your broker.",
 
 "🔴🔴 N'ENTRE PAS": "🔴🔴 DON'T ENTER",
-"🟢 TU PEUX ENTRER": "🟢 YOU CAN ENTER", "🟡 PATIENCE": "🟡 BE PATIENT",
+"🔔 ATTENTE de validation": "🔔 WAITING for confirmation", "🔔 ATTENTE de confirmation": "🔔 WAITING for confirmation", "⏳ ATTENTE prochain setup": "⏳ WAITING for next setup", "🟢 ENTRÉE OK ensuite": "🟢 ENTRY OK next", "📰 NEWS < 15 MIN": "📰 NEWS < 15 MIN", "🟢 TU PEUX ENTRER": "🟢 YOU CAN ENTER", "🟡 PATIENCE": "🟡 BE PATIENT",
 "⛔ TROP TARD — le marché est déjà parti": "⛔ TOO LATE — the market has already moved",
 "😎 Patience, on trouve une autre entrée": "😎 Be patient, we'll find another entry",
 "⏳ 15 min / 1 h / 4 h pas alignées": "⏳ 15 min / 1 h / 4 h not aligned",
