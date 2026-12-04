@@ -19,7 +19,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         start = self.source.index("varip int dirM = 0")
         end = self.source.index("// ═════════ LIGNES BLANCHES D'EXPLICATION", start)
         block = self.source[start:end]
-        refreeze_start = block.index("if canonOk and not planMemeClos and (newM15 or not planFigeOn)")
+        refreeze_start = block.index("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)")
         refreeze = block[refreeze_start:block.index("if newM15 and not canonOk", refreeze_start)]
         self.assertIn("float tp1 = planFigeOn ? tp1M : na", block)
         self.assertIn("float tp2 = planFigeOn ? tp2M : na", block)
@@ -174,7 +174,8 @@ class PineTpPlanStateTests(unittest.TestCase):
     def test_plan_identity_is_not_reinitialized_on_every_tick_after_a_direction_change(self):
         # Gel : sens, stratégie et niveaux ne changent qu'à la clôture M15 (ou quand aucun plan n'est gelé).
         self.assertIn("varip int dirM = 0", self.source)
-        self.assertIn("if canonOk and not planMemeClos and (newM15 or not planFigeOn)", self.source)
+        self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)", self.source)
+        self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", self.source)
         self.assertIn("dirM := dirPlan", self.source)
         self.assertIn("stratM := strat", self.source)
         self.assertIn("int dirFig = planFigeOn ? dirM : 0", self.source)
