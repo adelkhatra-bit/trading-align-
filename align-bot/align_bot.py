@@ -8247,21 +8247,27 @@ def activer_coach_live(etat, cid, m, actif=True):
         if not encore_actif:
             etat["recherche_positions_active"] = [x for x in etat.get("recherche_positions_active", []) if str(x) != str(cid)]
 
-def demarrer_recherche_positions(etat, cid):
-    """Démarre le vrai coach de position Pine sur les marchés choisis, jusqu'à arrêt manuel."""
+def demarrer_recherche_positions(etat, cid, marche=None):
+    """Démarre le coach de position Pine sur la sélection de marchés, jusqu'à arrêt manuel.
+    Bouton par marché (marche = BTC ou GOLD) : ce marché rejoint la sélection sans retirer les autres.
+    Seul ce marché reçoit l'alerte « préviens-moi » ; la recherche et le message suivent toute la sélection."""
     cid = str(cid)
-    marches = tuple(sorted(marches_choisis(etat, cid)))
     # Un nouvel abonné reste en attente tant que sa sélection n'a pas été validée.
     # Ne jamais convertir son absence d'opt-in en abonnement automatique BTC + GOLD.
     if cid in {str(x) for x in etat.get("coach_pending", [])}:
         return ()
+    if marche is not None:
+        if marche not in MARCHES:
+            return ()
+        ajouter_marche_suivi(etat, cid, marche)
+    marches = tuple(sorted(marches_choisis(etat, cid)))
     # Une préférence vide est un état invalide (la sélection normale impose au moins un marché).
     # Réparer les anciennes mémoires en réactivant BTC + GOLD plutôt que d'enregistrer
     # une recherche « active » qui ne suit en réalité aucun marché.
     if not marches:
         marches = tuple(sorted(MARCHES))
         selectionner_marches_suivi(etat, cid, marches)
-    for m in marches:
+    for m in ((marche,) if marche is not None else marches):
         inscrire_auto(etat, cid, m, notifier=False)
     actifs = etat.setdefault("recherche_positions_active", [])
     if cid not in {str(x) for x in actifs}:
@@ -9442,10 +9448,11 @@ def traiter(etat, chats, updates):
                 except Exception:
                     pass
                 continue
-            if choix == "searchpos" and mk == "BOTH":
+            if choix == "searchpos" and (mk == "BOTH" or mk in MARCHES):
                 # Une réponse à la sollicitation quotidienne vaut réponse pour toute la journée.
                 etat.setdefault("reponse_jour", {})[qui] = datetime.datetime.now(PARIS).strftime("%Y-%m-%d")
-                marches_recherche = demarrer_recherche_positions(etat, qui)
+                # « BOTH » suit la sélection cochée ; BTC ou GOLD seul ajoute ce marché sans retirer les autres.
+                marches_recherche = demarrer_recherche_positions(etat, qui, None if mk == "BOTH" else mk)
                 if not marches_recherche:
                     try:
                         telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Choisis tes marchés et valide-les d'abord")
@@ -12259,6 +12266,16 @@ def _vers_ensemble(choix):
     if choix == "ALL":
         return set(MARCHES)
     return {choix} if choix in MARCHES else set()
+
+def ajouter_marche_suivi(etat, cid, marche):
+    """Bouton par marché : ajoute ce marché à la sélection sans retirer les autres.
+    Sans choix enregistré, la sélection devient ce seul marché (même règle que premier_choix_marche)."""
+    if marche not in MARCHES:
+        return
+    if etat.setdefault("marches_par_chat", {}).get(str(cid)) is None:
+        selectionner_marches_suivi(etat, cid, [marche])
+    elif marche not in marches_choisis(etat, cid):
+        selectionner_marches_suivi(etat, cid, sorted(marches_choisis(etat, cid) | {marche}))
 
 def premier_choix_marche(etat, cid, m):
     """L'utilisateur décide : sans choix enregistré, analyser un marché = ne recevoir que ce marché (pas le Gold s'il regarde le BTC).
@@ -16578,6 +16595,8 @@ def clavier_live(etat, cid, anglais=False):
                              "callback_data": f"autostop:{k}"} for k in suivis_actifs])
         lignes.append([{"text": "🔎 Faire une analyse" if not anglais else "🔎 Research markets",
                         "callback_data": "analysechoice:BOTH"}])
+        lignes.append([{"text": (f"🎯 Find a position {k}" if anglais else f"🎯 Trouve-moi une position {k}"),
+                         "callback_data": f"searchpos:{k}"} for k in ("BTC", "GOLD")])
         lignes.append([{"text": "🎯 Trouve-moi une position" if not anglais else "🎯 Find a position",
                         "callback_data": "searchpos:BOTH"}])
         lignes.append([{"text": "📡 Sélectionner mes marchés" if not anglais else "📡 Select my markets",

@@ -183,7 +183,7 @@ class ParcoursLiveEtBudget(unittest.TestCase):
         self.assertEqual(clavier[2][0]["callback_data"], "trade:no")
 
     def test_recherche_du_coach_compte_comme_reponse_quotidienne(self):
-        bloc = SOURCE.split('if choix == "searchpos" and mk == "BOTH":', 1)[1].split(
+        bloc = SOURCE.split('if choix == "searchpos" and (mk == "BOTH" or mk in MARCHES):', 1)[1].split(
             'if choix == "analysechoice"', 1
         )[0]
         self.assertIn('etat.setdefault("reponse_jour", {})[qui]', bloc)
