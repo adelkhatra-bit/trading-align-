@@ -171,10 +171,28 @@ class EvenementsPine(unittest.TestCase):
             self.assertEqual(self.kinds(evs), ["pre_impulsion"])
             self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
             message = " ".join(ab.texte_pine({}, evs[0]))
-            self.assertIn("M1", message)
-            self.assertTrue(any(x in message.lower() for x in ("aucune entrée", "aucun ordre", "pré-alerte uniquement")))
+            self.assertIn("ATTENTE", message)
+            self.assertIn("pas encore confirmé", message)
+            self.assertNotIn("ENTRÉE", message.upper())
+            self.assertNotIn("SIGNAL", message.upper())
             self.assertFalse(publier.called)
             self.assertEqual(ab.evenements_pine(etat, "GOLD", r, etat["GOLD"], self.NOW + 15), [])
+
+    def test_pre_impulsion_is_one_plain_line_fr_and_en(self):
+        """Une seule ligne : « ATTENTE » + la direction + « pas encore confirmé ». Aucun jargon (Pine, ROBOT, ATR, UT) ni mot d'entrée."""
+        ev = dict(kind="pre_impulsion", ic="🥇", m="GOLD", d=1, fleche="⬆️ HAUSSIER 🟢", ratio="1,4")
+        self.assertEqual(ab.texte_pine({}, ev), ["🥇 GOLD", "🟡 ATTENTE ⬆️ HAUSSIER 🟢 — pas encore confirmé"])
+        self.assertEqual(ab.texte_pine({}, ev, True), ["🥇 GOLD", "🟡 WAIT ⬆️ BULLISH 🟢 — not confirmed yet"])
+        baisse = dict(ev, d=-1, fleche="⬇️ BAISSIER 🔴")
+        self.assertEqual(ab.texte_pine({}, baisse, True), ["🥇 GOLD", "🟡 WAIT ⬇️ BEARISH 🔴 — not confirmed yet"])
+        for texte in (" ".join(ab.texte_pine({}, ev)), " ".join(ab.texte_pine({}, ev, True))):
+            for mot in ("PINE", "ROBOT", "ATR", " UT", "ENTRÉE", "SIGNAL", "ORDRE", "ORDER"):
+                self.assertNotIn(mot, texte.upper())
+
+    def test_pre_impulsion_wording_never_rotates(self):
+        ev = dict(kind="pre_impulsion", ic="🥇", m="GOLD", d=1, fleche="⬆️ HAUSSIER 🟢")
+        vus = {tuple(ab.texte_pine({"al_rot": {"p:pre_impulsion:GOLD": k}}, ev)) for k in range(-1, 6)}
+        self.assertEqual(vus, {("🥇 GOLD", "🟡 ATTENTE ⬆️ HAUSSIER 🟢 — pas encore confirmé")})
 
     def test_pre_impulsion_ignores_a_large_m1_candle_still_forming(self):
         r = self.r()
