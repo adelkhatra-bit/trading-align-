@@ -77,9 +77,9 @@ class PlanFVG(unittest.TestCase):
         l = ab.coach_fvg(r, -1, 106.5)
         txt = "\n".join(l)
         self.assertIn("✅ 5 min + 15 min alignés", txt)
-        self.assertIn("🧱 Order block + FVG rouge 5 min (105,80)", txt)
+        self.assertIn("🧱 OB + FVG rouge 5 min (105,80)", txt)
         self.assertIn("🛡️ SL", txt)
-        self.assertIn("⏳ Patiente : j'entre quand une bougie 5 min clôture sous", txt)
+        self.assertIn("⏳ ATTENTE : bougie 5 min sous", txt)
         self.assertIn("📍 Prix DANS la zone d'entrée (vue 5 min)", txt)
         self.assertEqual(ab.coach_fvg(dict(r, struct_ut={}), -1, 106.5), [])        # pas de FVG : rien d'inventé
         # carte d'un trade ouvert : le SL de l'explication = celui de la carte (65704 vs 65977 vu en direct)
