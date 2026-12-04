@@ -16,7 +16,11 @@ import sys
 import time
 import urllib.request
 
+import align_tv_bridge as bridge  # même horloge et même conversion d'horodatage que le bridge
+
 SYMBOLS = ("BTCUSD", "XAUUSD")
+# Au-delà de ce délai, le bridge refuserait le message (stale_or_future_snapshot) : on ne le renvoie pas.
+MAX_RELAY_AGE_MS = bridge.ACTIVE_MAX_AGE_MS
 DEFAULT_MAILBOX_URL = "https://align-tv-mailbox.adel-khatra.workers.dev"
 _LABEL_LECTURE = b"align-tv-mailbox-read-v1"
 
@@ -60,8 +64,49 @@ def fetch_mailbox_with_retry(fetch_mailbox, symbol, attempts=3, delay=0.5, sleep
         raise last_error
     return {}
 
-def relay_once(fetch_mailbox, ingest, symbols=SYMBOLS):
-    """Transmet le dernier message de chaque marché. Retourne {symbole: statut}."""
+def payloads_a_relayer(box):
+    """Messages d'une boîte : un par timeframe (forme actuelle) ou le seul « payload » (forme ancienne)."""
+    if not isinstance(box, dict) or not box.get("ok"):
+        return []
+    multiples = box.get("payloads")
+    if isinstance(multiples, list):
+        return [p for p in multiples if isinstance(p, dict)]
+    unique = box.get("payload")
+    return [unique] if isinstance(unique, dict) else []
+
+
+def _relayer_un(payload, ingest, now_ms):
+    """Transmet UN message au bridge et retourne son statut. Jamais de donnée inventée."""
+    # Message déjà trop vieux pour le bridge : il serait refusé à chaque cycle. Non relayé, sans fausse alerte.
+    horodatage = bridge._epoch_ms(payload.get("timestamp"))
+    if horodatage is not None and now_ms - horodatage > MAX_RELAY_AGE_MS:
+        return "stale_skipped"
+    try:
+        status, body = ingest(payload)
+    except Exception as exc:  # bridge local momentanément indisponible : on réessaiera au cycle suivant
+        return "ingest_error:" + type(exc).__name__
+    if status == 200:
+        return "ok"
+    error = str(body.get("error", status))
+    # Expose only the rejected timeframe (never the payload) for MTF diagnosis.
+    missing_tf = str(body.get("timeframe") or "").strip().upper()
+    detail = f":tf={missing_tf}" if error == "missing_mtf_timeframe" and missing_tf.isalnum() and len(missing_tf) <= 8 else ""
+    return "rejected:" + error + detail
+
+
+def _statut_marche(statuts):
+    """Statut d'un marché = son pire message : un rejet ou une panne n'est jamais masqué par un « ok » voisin."""
+    if not statuts:
+        return "empty"
+    for statut in statuts:
+        if statut.startswith(("ingest_error:", "rejected:")):
+            return statut
+    return "ok" if "ok" in statuts else "stale_skipped"
+
+
+def relay_once(fetch_mailbox, ingest, symbols=SYMBOLS, now_ms=None):
+    """Transmet, pour chaque marché, le dernier message de CHAQUE timeframe. Retourne {symbole: statut}."""
+    now = int(now_ms if now_ms is not None else time.time() * 1000)
     results = {}
     for symbol in symbols:
         try:
@@ -74,29 +119,17 @@ def relay_once(fetch_mailbox, ingest, symbols=SYMBOLS):
             # 401 (mauvais jeton), 5xx… : on le dit, on ne le confond pas avec « vide ».
             results[symbol] = "mailbox_http_" + str(http_status)
             continue
-        payload = box.get("payload") if box.get("ok") else None
-        if not isinstance(payload, dict):
-            results[symbol] = "empty"
-            continue
-        try:
-            status, body = ingest(payload)
-        except Exception as exc:  # bridge local momentanément indisponible : on réessaiera au cycle suivant
-            results[symbol] = "ingest_error:" + type(exc).__name__
-            continue
-        if status == 200:
-            results[symbol] = "ok"
-        else:
-            error = str(body.get("error", status))
-            # Expose only the rejected timeframe (never the payload) for MTF diagnosis.
-            missing_tf = str(body.get("timeframe") or "").strip().upper()
-            detail = f":tf={missing_tf}" if error == "missing_mtf_timeframe" and missing_tf.isalnum() and len(missing_tf) <= 8 else ""
-            results[symbol] = "rejected:" + error + detail
+        results[symbol] = _statut_marche([_relayer_un(p, ingest, now) for p in payloads_a_relayer(box)])
     return results
 
 
+# « empty » = boîte vide ; « stale_skipped » = messages trop anciens pour le bridge. Ni l'un ni l'autre n'est une panne du relais.
+STATUTS_SANS_PANNE = ("ok", "empty", "stale_skipped")
+
+
 def relay_failed(results):
-    """Vrai si un marché a échoué (réseau, HTTP, bridge, rejet). « empty » n'est pas une panne."""
-    return any(not (v == "ok" or v == "empty") for v in results.values())
+    """Vrai si un marché a échoué (réseau, HTTP, bridge, rejet)."""
+    return any(v not in STATUTS_SANS_PANNE for v in results.values())
 
 
 # Cloudflare refuse l'agent par défaut « Python-urllib » (HTTP 403) : on s'identifie clairement.
