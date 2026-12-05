@@ -10702,23 +10702,26 @@ def evenements_pine(etat, m, r, cle, now):
             pine_levels_valid = False
             pine_entry = pine_sl = pine_tp1 = pine_zone_low = pine_zone_high = risk = 0.0
             pine_tp2 = None
-        pine_trigger_valid = (
-            plan_tv.get("available") is True and plan_tv.get("triggered") is True
-            and plan_tv.get("confirmed") is True
+        plan_core_valid = (
+            plan_tv.get("available") is True and plan_tv.get("confirmed") is True
             and plan_tv.get("price_in_zone") is True
             and plan_tv.get("price_on_decision_side") is True
             and pine_direction in (-1, 1) and pine_levels_valid
         )
+        try:
+            sn_direction = int(sn.get("d") or 0) if isinstance(sn, dict) else 0
+            sn_bar_time = int(sn.get("t") or 0) if isinstance(sn, dict) else 0
+        except (TypeError, ValueError):
+            sn_direction, sn_bar_time = 0, 0
+        sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
+        local_sniper_valid = sn_direction == pine_direction and sn_fresh
+        # Retracement M1/M3 : le détecteur local (zone, H1/H4, rejet confirmé) suffit
+        # sur un plan Pine confirmé dans le même sens. Le déclencheur M5 Pine reste
+        # une confirmation supplémentaire, pas une condition obligatoire.
+        pine_trigger_valid = plan_core_valid and (plan_tv.get("triggered") is True or local_sniper_valid)
         if pine_trigger_valid:
-            try:
-                sn_direction = int(sn.get("d") or 0) if isinstance(sn, dict) else 0
-                sn_bar_time = int(sn.get("t") or 0) if isinstance(sn, dict) else 0
-            except (TypeError, ValueError):
-                sn_direction, sn_bar_time = 0, 0
-            sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
-            local_sniper_valid = sn_direction == pine_direction and sn_fresh
             cle_sn = f"{plan_tv.get('entry_bar_time')}:{plan_tv.get('entry_timeframe')}:{pine_direction}"
-            if mem.get("sn_cle") != cle_sn and now - mem.get("sn_t", 0) >= 1800:
+            if mem.get("sn_cle") != cle_sn and now - mem.get("sn_t", 0) >= 300:
                 mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 rr_tp1 = abs(pine_tp1 - pine_entry) / risk
                 rr_tp2 = abs(pine_tp2 - pine_entry) / risk if pine_tp2 is not None else None
