@@ -327,9 +327,12 @@ class LiveTikTok(unittest.TestCase):
         self.etat["live_on"] = True
         kb = json.loads(ab.clavier_live(self.etat, "2"))["inline_keyboard"]
         actions = {b.get("callback_data"): b["text"] for row in kb for b in row if b.get("callback_data")}
-        self.assertIn("analysechoice:BOTH", actions)
-        self.assertIn("searchpos:BOTH", actions)
-        self.assertIn("marketsmenu:x", actions)
+        # Nettoyage : plus de doublons ; la recherche reste par marché (BTC, GOLD)
+        self.assertNotIn("analysechoice:BOTH", actions)
+        self.assertNotIn("searchpos:BOTH", actions)
+        self.assertNotIn("marketsmenu:x", actions)
+        self.assertIn("searchpos:BTC", actions)
+        self.assertIn("searchpos:GOLD", actions)
         for market in ("BTC", "GOLD"):
             self.assertIn(f"coachlive:{market}", actions)
 
