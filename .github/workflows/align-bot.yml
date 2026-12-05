@@ -629,7 +629,7 @@ jobs:
           BRIDGE_OUTCOME: ${{ steps.bridge.outcome }}
         run: |
           if [ "$BRIDGE_OUTCOME" = "skipped" ]; then
-            echo "ÉCHEC: bridge TradingView non vérifié, une étape précédente a échoué (connexion Telegram ou IA, voir le journal). Aucun signal n'a été émis."
+            echo "ÉCHEC: bridge TradingView non vérifié, une étape précédente du run a échoué (voir le journal). Aucun signal n'a été émis."
           else
             echo "ÉCHEC: bridge TradingView ROBOT V12 indisponible (secrets ALIGN_TV_* absents ou données invalides). Aucun signal n'a été émis."
           fi

@@ -137,7 +137,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         final = final.split("      - name: Sanitiser le journal du relais TradingView", 1)[0]
         self.assertIn("BRIDGE_OUTCOME: ${{ steps.bridge.outcome }}", final)
         self.assertIn('if [ "$BRIDGE_OUTCOME" = "skipped" ]; then', final)
-        self.assertIn("une étape précédente a échoué", final)
+        self.assertIn("une étape précédente du run a échoué", final)
+        self.assertNotIn("connexion Telegram ou IA", final)  # message neutre : le bridge peut être sauté par n'importe quelle étape
         self.assertIn("secrets ALIGN_TV_* absents ou données invalides", final)
         self.assertIn("exit 1", final)
 
