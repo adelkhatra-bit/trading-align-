@@ -1,6 +1,6 @@
 """v12.2.40 : le duo Thomas/Leïla vit dans l'overlay TradingView (Tampermonkey), pas seulement dans la scène TikTok.
-v12.2.43 : Thomas et Leïla ne sont plus dans la bande : ils sont posés SOUS le tableau des unités, dans
-#align-duo (overlay séparé, pointer-events:none). Les tests suivent cette nouvelle architecture."""
+v12.2.44 : Thomas et Leïla sont posés AU-DESSUS du tableau des unités, dans #align-duo (overlay séparé,
+pointer-events:none), avec de vrais portraits SVG. Les tests suivent cette architecture."""
 import unittest
 from pathlib import Path
 
@@ -16,12 +16,20 @@ class DuoAvatarsDansLaBande(unittest.TestCase):
         cls.scene = SCENE.read_text(encoding="utf-8")
 
     def test_deux_avatars_dans_le_markup_de_la_bande(self):
-        """v12.2.43 : les avatars sont dans #align-duo (sous le tableau), pas dans la bande."""
+        """v12.2.44 : les avatars sont dans #align-duo (au-dessus du tableau), pas dans la bande."""
         self.assertIn('id="align-av-t"', self.source)
         self.assertIn('id="align-av-l"', self.source)
         self.assertIn("duo.querySelector('#align-av-t')", self.source)
         self.assertIn("duo.querySelector('#align-av-l')", self.source)
         self.assertNotIn("bande.querySelector('#align-av-t')", self.source)
+
+    def test_portraits_svg_remplacent_les_emoticones(self):
+        # v12.2.44 (demande d'Adel) : deux vrais portraits (SVG) au lieu des émoticônes (yeux / bouche en CSS).
+        self.assertEqual(self.source.count('<svg viewBox="0 0 64 64"'), 2)
+        self.assertIn('class="cligne"', self.source)     # les yeux clignent
+        self.assertIn('class="bouche"', self.source)     # la bouche bouge quand ils parlent
+        self.assertNotIn('class="yeux"', self.source)
+        self.assertIn("#align-duo .align-av svg{", self.source)
 
     def test_styles_des_avatars_scopes_a_la_bande(self):
         for regle in ("#align-duo .align-av{", "#align-duo .align-av.t{",
