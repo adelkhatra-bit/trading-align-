@@ -33,6 +33,25 @@ def _cliquer(etat, donnee, update_id):
         ab.traiter(etat, set(), [update])
 
 
+def _mise_a_jour(donnee, update_id):
+    """Un callback Telegram minimal (chat 101), prêt à passer dans traiter()."""
+    return {
+        "update_id": update_id,
+        "callback_query": {
+            "id": f"cb-{update_id}",
+            "data": donnee,
+            "message": {"chat": {"id": 101, "type": "private"}},
+            "from": {"id": 101},
+        },
+    }
+
+
+def _toasts(telegram_mock):
+    """Textes des réponses answerCallbackQuery (toasts) envoyées pendant le dispatch."""
+    return [appel.kwargs["text"] for appel in telegram_mock.call_args_list
+            if appel.args and appel.args[0] == "answerCallbackQuery"]
+
+
 class RecherchePositionParMarcheTests(unittest.TestCase):
     def test_marche_seul_rejoint_la_selection_et_la_recherche_suit_toute_la_selection(self):
         # GOLD rejoint la sélection sans retirer BTC ; la recherche (et le message) couvrent BTC + GOLD,
@@ -166,6 +185,81 @@ class RecherchePositionParMarcheTests(unittest.TestCase):
         self.assertNotIn("101", etat["recherche_positions_active"])
         self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), [])
         self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_GOLD), [])
+
+    def test_arret_du_commentateur_ne_coupe_pas_une_recherche_ouverte(self):
+        # Retour Codex P2 (PR #1356) : « searchpos:GOLD » ouvre la recherche sur toute la sélection (BTC + GOLD).
+        # Lancer puis arrêter le commentateur BTC retirait le drapeau commun : les entrées BTC étaient perdues.
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99316)
+        _cliquer(etat, "coachlive:BTC", 99317)
+        _cliquer(etat, "coachstop:BTC", 99318)
+
+        self.assertIn("101", etat["recherche_positions_active"])
+        self.assertEqual(ab.destinataires_message(etat, set(), ENTREE_BTC), ["101"])
+
+    def test_arret_du_commentateur_sans_recherche_retire_toujours_le_drapeau(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "coachlive:BTC", 99319)
+        _cliquer(etat, "coachstop:BTC", 99320)
+
+        self.assertNotIn("101", etat["recherche_positions_active"])
+
+    def test_refus_quotidien_coupe_la_recherche_ouverte(self):
+        # Le refus « Pas aujourd'hui » coupe toute recherche : elle ne doit pas survivre à la coupure globale.
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99321)
+        _cliquer(etat, "trade:no", 99322)
+
+        self.assertNotIn("101", etat["recherche_positions_active"])
+
+    def test_refus_persistant_coupe_la_recherche_ouverte(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        _cliquer(etat, "searchpos:GOLD", 99323)
+        _cliquer(etat, "quiet:x", 99324)
+
+        self.assertNotIn("101", etat["recherche_positions_active"])
+
+    def test_recherche_par_marche_repond_en_anglais_aux_utilisateurs_anglais(self):
+        # Retour Codex P2 (PR #1356) : toast, message et boutons « ⏹ Arrêter » restaient en français pour LANG_EN.
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        with patch.object(ab, "LANG_EN", {"101"}), \
+             patch.object(ab, "telegram", return_value={"ok": True}) as telegram, \
+             patch.object(ab, "_envoi_sur") as envoi, \
+             patch.object(ab, "inscrire_auto"):
+            ab.traiter(etat, set(), [_mise_a_jour("searchpos:BOTH", 99325)])
+
+        self.assertEqual(_toasts(telegram), ["🎯 Search activated"])
+        texte = envoi.call_args.kwargs["text"]
+        self.assertIn("POSITION SEARCH ACTIVE — BTC + GOLD", texte)
+        self.assertNotIn("Arrêter", texte)
+        self.assertNotIn("RECHERCHE", texte)
+        boutons = [(b["text"], b["callback_data"]) for b in _boutons(envoi.call_args.kwargs["reply_markup"])]
+        self.assertEqual(boutons, [("⏹ Stop BTC", "autostop:BTC"), ("⏹ Stop GOLD", "autostop:GOLD")])
+
+    def test_recherche_sans_selection_validee_repond_en_anglais(self):
+        etat = {"coach_pending": ["101"], "marches_par_chat": {"101": []}, "recherche_positions_active": []}
+        with patch.object(ab, "LANG_EN", {"101"}), \
+             patch.object(ab, "telegram", return_value={"ok": True}) as telegram, \
+             patch.object(ab, "_envoi_sur") as envoi, \
+             patch.object(ab, "menu_marches"):
+            ab.traiter(etat, set(), [_mise_a_jour("searchpos:GOLD", 99326)])
+
+        self.assertEqual(_toasts(telegram), ["Pick your markets and confirm them first"])
+        self.assertIn("First pick the markets", envoi.call_args_list[0].kwargs["text"])
+        self.assertNotIn("101", etat["recherche_positions_active"])
+
+    def test_bouton_arreter_un_marche_repond_en_anglais(self):
+        etat = {"marches_par_chat": {"101": ["BTC", "GOLD"]}, "recherche_positions_active": []}
+        with patch.object(ab, "LANG_EN", {"101"}), \
+             patch.object(ab, "telegram", return_value={"ok": True}) as telegram, \
+             patch.object(ab, "_envoi_sur") as envoi, \
+             patch.object(ab, "desinscrire_auto"):
+            ab.traiter(etat, set(), [_mise_a_jour("autostop:BTC", 99327)])
+
+        self.assertEqual(_toasts(telegram), ["⏹ Coach follow-up stopped for BTC"])
+        texte = envoi.call_args.kwargs["text"]
+        self.assertIn("COACH FOLLOW-UP STOPPED", texte)
+        self.assertNotIn("ARRÊTÉ", texte)
 
 
 if __name__ == "__main__":

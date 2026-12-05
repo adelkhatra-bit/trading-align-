@@ -4479,6 +4479,7 @@ def telegram(methode, **params):
         texte_envoye = str(params.get("text") or params.get("caption") or "")
         if cid_envoye in {str(x) for x in actifs} and _telegram_position_attendue(texte_envoye):
             etat_courant["recherche_positions_active"] = [x for x in actifs if str(x) != cid_envoye]
+            fermer_recherche_demandee(etat_courant, cid_envoye)
             for abonnes in (etat_courant.get("coach_live") or {}).values():
                 if isinstance(abonnes, dict):
                     abonnes.pop(cid_envoye, None)
@@ -7029,6 +7030,8 @@ def desinscrire_auto(etat, cid, m):
     auto_reste = any(cid in {str(x) for x in (etat.get("auto", {}).get(k) or [])} for k in MARCHES)
     live_reste = any(cid in {str(x) for x in (abonnes or {})} for abonnes in (etat.get("coach_live") or {}).values())
     # La recherche reste ouverte tant qu'un marché coché n'est pas arrêté : arrêter GOLD ne coupe pas BTC.
+    if not marches_recherche_actifs(etat, cid):
+        fermer_recherche_demandee(etat, cid)
     if not auto_reste and not live_reste and not marches_recherche_actifs(etat, cid):
         etat["recherche_positions_active"] = [x for x in etat.get("recherche_positions_active", []) if str(x) != cid]
     return True
@@ -8251,7 +8254,8 @@ def activer_coach_live(etat, cid, m, actif=True):
     else:
         abonnes.pop(str(cid), None)
         encore_actif = any(str(cid) in {str(x) for x in (a or {})} for a in (etat.get("coach_live") or {}).values())
-        if not encore_actif:
+        # Une recherche « Trouve-moi une position » encore ouverte reste livrée : couper le commentateur ne la ferme pas.
+        if not encore_actif and not recherche_demandee_ouverte(etat, cid):
             etat["recherche_positions_active"] = [x for x in etat.get("recherche_positions_active", []) if str(x) != str(cid)]
 
 def demarrer_recherche_positions(etat, cid, marche=None):
@@ -8281,6 +8285,10 @@ def demarrer_recherche_positions(etat, cid, marche=None):
     actifs = etat.setdefault("recherche_positions_active", [])
     if cid not in {str(x) for x in actifs}:
         actifs.append(cid)
+    # Recherche ouverte par ce bouton : elle survit à l'arrêt du commentateur tant qu'un marché reste suivi.
+    demandees = etat.setdefault("recherche_demandee", [])
+    if cid not in {str(x) for x in demandees}:
+        demandees.append(cid)
     return marches_recherche_actifs(etat, cid)
 
 
@@ -9390,6 +9398,7 @@ def traiter(etat, chats, updates):
                     for abonnements in etat.setdefault("auto", {}).values():
                         if isinstance(abonnements, list):
                             abonnements[:] = [x for x in abonnements if str(x) != qui]
+                    fermer_recherche_demandee(etat, qui)
                     for marche in MARCHES:
                         activer_coach_live(etat, qui, marche, False)
                     retirer_suivi_positions(etat, qui)
@@ -9449,6 +9458,7 @@ def traiter(etat, chats, updates):
                 for abonnements in etat.setdefault("auto", {}).values():
                     if isinstance(abonnements, list):
                         abonnements[:] = [x for x in abonnements if str(x) != qui]
+                fermer_recherche_demandee(etat, qui)
                 for marche in MARCHES:
                     activer_coach_live(etat, qui, marche, False)
                 retirer_suivi_positions(etat, qui)
@@ -9464,20 +9474,31 @@ def traiter(etat, chats, updates):
                 marches_recherche = demarrer_recherche_positions(etat, qui, None if mk == "BOTH" else mk)
                 if not marches_recherche:
                     try:
-                        telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Choisis tes marchés et valide-les d'abord")
+                        telegram("answerCallbackQuery", callback_query_id=cb["id"], text=("Pick your markets and confirm them first" if qui in LANG_EN else "Choisis tes marchés et valide-les d'abord"))
                     except Exception:
                         pass
-                    _envoi_sur(qui, text="📡 Choisis d'abord les marchés à surveiller et valide ta sélection avant de lancer la recherche.")
+                    _envoi_sur(qui, text=("📡 First pick the markets to watch and confirm your selection before starting the search." if qui in LANG_EN else "📡 Choisis d'abord les marchés à surveiller et valide ta sélection avant de lancer la recherche."))
                     menu_marches(etat, qui)
                     continue
                 try:
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="🎯 Recherche activée")
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=("🎯 Search activated" if qui in LANG_EN else "🎯 Recherche activée"))
                 except Exception:
                     pass
                 noms = " + ".join(marches_recherche)
                 deja_ouverts = [m for m in marches_recherche if (etat.get(m) or {}).get("trade")]
                 precision_retard = (f"\n⚠️ Position déjà en cours sur {', '.join(deja_ouverts)} : je ne te ferai pas entrer en retard. Je cherche la prochaine entrée."
                                     if deja_ouverts else "")
+                if qui in LANG_EN:
+                    precision_retard_en = (f"\n⚠️ Position already open on {', '.join(deja_ouverts)}: I won't have you enter late. I'm looking for the next entry."
+                                           if deja_ouverts else "")
+                    _envoi_sur(qui, text=(f"🎯 POSITION SEARCH ACTIVE — {noms}\n"
+                                          "🔎 The coach follows the Pine v25 plan, the TradingView snapshots and the trigger for the next position.\n"
+                                          "⏳ A countdown shows the next re-evaluation; only useful closes trigger an update.\n"
+                                          "📍 Entry/SL/TP are only sent after Pine confirmation and price validation in the zone.\n"
+                                          "🛑 No broker order is sent; you keep control of execution.\n"
+                                          "⏹ Each market can be stopped separately." + precision_retard_en),
+                               reply_markup=json.dumps({"inline_keyboard": [[{"text": f"⏹ Stop {m}", "callback_data": f"autostop:{m}"} for m in marches_recherche]]}))
+                    continue
                 boutons_stop = [[{"text": f"⏹ Arrêter {m}", "callback_data": f"autostop:{m}"} for m in marches_recherche]]
                 _envoi_sur(qui, text=(f"🎯 RECHERCHE DE POSITION ACTIVE — {noms}\n"
                                       "🔎 Le coach suit le plan Pine v25, les snapshots TradingView et le déclencheur de la prochaine position.\n"
@@ -9839,10 +9860,10 @@ def traiter(etat, chats, updates):
             if choix == "autostop" and mk in MARCHES:
                 desinscrire_auto(etat, qui, mk)
                 try:
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="⏹ Suivi coach arrêté pour " + mk)
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=(f"⏹ Coach follow-up stopped for {mk}" if qui in LANG_EN else "⏹ Suivi coach arrêté pour " + mk))
                 except Exception:
                     pass
-                _envoi_sur(qui, text=f"⏹ SUIVI COACH ARRÊTÉ — {ICONE.get(mk, '')} {mk}\nLe suivi de l'autre marché reste inchangé.")
+                _envoi_sur(qui, text=(f"⏹ COACH FOLLOW-UP STOPPED — {ICONE.get(mk, '')} {mk}\nThe other market's follow-up stays unchanged." if qui in LANG_EN else f"⏹ SUIVI COACH ARRÊTÉ — {ICONE.get(mk, '')} {mk}\nLe suivi de l'autre marché reste inchangé."))
                 continue
             if choix in ("coachlive", "coachstop") and mk in MARCHES:
                 activer_coach_live(etat, qui, mk, choix == "coachlive")
@@ -12290,6 +12311,15 @@ def marches_recherche_actifs(etat, cid):
     """Source unique de la recherche de position : marchés cochés moins ceux arrêtés par « ⏹ Arrêter »."""
     arretes = {str(x) for x in ((etat.get("recherche_marches_arretes") or {}).get(str(cid)) or [])}
     return tuple(sorted(m for m in marches_choisis(etat, cid) if m not in arretes))
+
+def recherche_demandee_ouverte(etat, cid):
+    """Recherche ouverte par « Trouve-moi une position » : couper le commentateur ne la ferme pas
+    tant qu'un marché coché reste suivi (source unique : marches_recherche_actifs)."""
+    return str(cid) in {str(x) for x in (etat.get("recherche_demandee") or [])} and bool(marches_recherche_actifs(etat, str(cid)))
+
+def fermer_recherche_demandee(etat, cid):
+    """Ferme la recherche explicite : premier signal livré, arrêt de tous les marchés ou refus global."""
+    etat["recherche_demandee"] = [x for x in (etat.get("recherche_demandee") or []) if str(x) != str(cid)]
 
 def arreter_recherche_marche(etat, cid, marche):
     """« ⏹ Arrêter <marché> » : la recherche ne livre plus ce marché à ce chat, sans toucher à sa sélection.
