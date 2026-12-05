@@ -4972,28 +4972,34 @@ def menu_canal_vip(etat):
         print("menu VIP", ex)
 
 # ───────── IA (GitHub Models, gratuite avec le jeton GitHub du workflow) ─────────
-# IA : Google Gemini (gratuit). GitHub Models a été fermé le 30/07/2026 → clé GEMINI_API_KEY dans les secrets GitHub.
-# IA : plusieurs IA GRATUITES à la suite — si l'une tombe, la suivante répond (aucune clé obligatoire).
-# 1) Google Gemini (si la clé GEMINI_API_KEY existe)  2) OVHcloud Llama 3.3 70B (sans clé)  3) OVHcloud Mistral (sans clé)
-# 4) Pollinations (sans clé)  5) LLM7 (sans clé). Et si TOUT tombe : l'analyse interne du bot répond quand même.
+# IA : plusieurs IA à la suite — si l'une tombe, la suivante répond (les fournisseurs sans clé n'en demandent aucune).
+# Ordre (révisé le 05/12/2026) : 1) Pollinations  2) Groq (si clé)  3) OVHcloud Llama 3.3 70B puis Mistral  4) LLM7
+#   puis 5) Gemini (si clé ; GitHub Models fermé le 30/07/2026)  6) OpenAI / Claude (payants, plafonnés).
+# Budget total par commentaire : IA_BUDGET_SEC (12 s) ; si TOUT tombe, l'analyse interne du bot répond quand même.
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 IA_FOURNISSEURS = [
-    # 1) Gemini (niveau gratuit, API native). « Gemini 3.8 » = modèle recommandé par Google (gemini-2.5-flash est refusé aux nouveaux comptes, 404 constaté) : essayé en premier pour la recherche Google ; si le grounding gratuit est refusé, repli silencieux sur la chaîne.
-    ("Gemini", GEMINI_BASE, os.environ.get("GEMINI_MODEL") or "gemini-3.6-flash", _GEMINI_KEY, True),
-    ("Gemini 3.8", GEMINI_BASE, "gemini-3.8-flash", _GEMINI_KEY, True),
-    # 2) Groq (plan gratuit, ~8K tokens/min : prompts courts + intervalle minimal)
+    # 1) Pollinations (sans clé) : fournisseur gratuit qui répond le plus souvent en production.
+    ("Pollinations", "https://text.pollinations.ai/openai", "openai", "", False),
+    # 2) Groq (plan gratuit, ~8K tokens/min : prompts courts + intervalle minimal) : seulement si GROQ_API_KEY existe.
     ("Groq", "https://api.groq.com/openai/v1/chat/completions", os.environ.get("GROQ_MODEL") or "openai/gpt-oss-120b", os.environ.get("GROQ_API_KEY", ""), True),
-    # 3) IA sans clé
+    # 3) OVHcloud (sans clé ; quota serré par IP : après Groq).
     ("OVH Llama", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", "Meta-Llama-3_3-70B-Instruct", "", False),
     ("OVH Mistral", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", "Mistral-Small-3.2-24B-Instruct-2506", "", False),
-    ("Pollinations", "https://text.pollinations.ai/openai", "openai", "", False),
+    # 4) LLM7 (sans clé) : quota souvent épuisé ; une réponse 429 passe immédiatement au fournisseur suivant.
     ("LLM7", "https://api.llm7.io/v1/chat/completions", "default", "", False),
-    # 4) Payants : seulement sans aucune IA gratuite disponible (OpenAI n'est actif que si une clé est fournie)
+    # 5) Gemini (niveau gratuit, API native ; seulement si GEMINI_API_KEY existe). « Gemini 3.8 » = modèle recommandé par Google (gemini-2.5-flash est refusé aux nouveaux comptes, 404 constaté) : essayé en premier pour la recherche Google ; si le grounding gratuit est refusé, repli silencieux sur la chaîne.
+    ("Gemini", GEMINI_BASE, os.environ.get("GEMINI_MODEL") or "gemini-3.6-flash", _GEMINI_KEY, True),
+    ("Gemini 3.8", GEMINI_BASE, "gemini-3.8-flash", _GEMINI_KEY, True),
+    # 6) Payants : seulement sans aucune IA gratuite disponible (OpenAI n'est actif que si une clé est fournie)
     ("OpenAI", "https://api.openai.com/v1/chat/completions", os.environ.get("OPENAI_MODEL") or "chat-latest", os.environ.get("OPENAI_API_KEY", ""), True),
     # Claude Haiku : dernier recours, moments clés VIP seulement (premium=True), plafond/jour ANTHROPIC_MAX_JOUR, ignoré sans crédit.
     ("Anthropic", "https://api.anthropic.com/v1/messages", os.environ.get("ANTHROPIC_MODEL") or "claude-haiku-5-5", os.environ.get("ANTHROPIC_API_KEY", ""), True),
 ]
+# Budget IA : chaque fournisseur reçoit au plus IA_DELAI_FOURNISSEUR_SEC ; un commentaire ne dépasse jamais IA_BUDGET_SEC au total.
+# 8 s : Pollinations répond en ~6-7 s (journal du 04/12/2026) ; Groq (~2,5 s) garde une chance dans le budget restant.
+IA_DELAI_FOURNISSEUR_SEC = float(os.environ.get("IA_DELAI_FOURNISSEUR_SEC") or "8")
+IA_BUDGET_SEC = float(os.environ.get("IA_BUDGET_SEC") or "12")
 # Limites gratuites : appels par jour et intervalle minimal entre deux appels (secondes)
 IA_PLAFOND_JOUR = {"Gemini": int(os.environ.get("GEMINI_MAX_JOUR") or "250"), "Gemini 3.8": int(os.environ.get("GEMINI_MAX_JOUR") or "250"),
                    "Groq": int(os.environ.get("GROQ_MAX_JOUR") or "500")}
@@ -5071,7 +5077,12 @@ def prix_inventes(texte, donnees):
 
 _SOURCES_IA = []        # sources de la dernière réponse avec recherche Google (noms de sites)
 
-def _appel_ia(url, modele, cle, messages, recherche=False):
+def _horloge_ia():
+    """Horloge monotone du budget IA (isolée pour pouvoir la simuler dans les tests)."""
+    return time.monotonic()
+
+def _appel_ia(url, modele, cle, messages, recherche=False, timeout=10):
+    debut = _horloge_ia()
     h = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "align-bot"}
     anthropic = "api.anthropic.com" in url
     gemini = "generativelanguage.googleapis.com" in url
@@ -5102,10 +5113,11 @@ def _appel_ia(url, modele, cle, messages, recherche=False):
         corps = json.dumps(corps_).encode()
         if cle:
             h["Authorization"] = f"Bearer {cle}"
-    # Chaque fournisseur dispose de 10 s maximum ; un timeout déclenche immédiatement le fournisseur suivant.
+    # Délai fourni par ia() (au plus IA_DELAI_FOURNISSEUR_SEC, sans dépasser le reste du budget) ; 10 s par défaut.
+    # Un timeout déclenche immédiatement le fournisseur suivant.
     requete = urllib.request.Request(url, data=corps, headers=h)
     try:
-        with urllib.request.urlopen(requete, timeout=10) as rep_:
+        with urllib.request.urlopen(requete, timeout=timeout) as rep_:
             j = json.loads(rep_.read().decode())
     except urllib.error.HTTPError as ex:
         # Certains comptes Groq ne disposent pas du tier Flex. Si « auto » est refusé
@@ -5127,8 +5139,10 @@ def _appel_ia(url, modele, cle, messages, recherche=False):
                 and ex.code in (400, 422) and tier_unsupported):
             raise RuntimeError(f"HTTP Error {ex.code}: {error_body or ex.reason}") from ex
         corps_["service_tier"] = "on_demand"
+        # Nouvel essai : il ne reçoit que le temps restant du délai, jamais un second délai complet.
+        restant = max(0.5, timeout - (_horloge_ia() - debut))
         requete = urllib.request.Request(url, data=json.dumps(corps_).encode(), headers=h)
-        with urllib.request.urlopen(requete, timeout=10) as rep_:
+        with urllib.request.urlopen(requete, timeout=restant) as rep_:
             j = json.loads(rep_.read().decode())
     if gemini:
         cand = (j.get("candidates") or [{}])[0]
@@ -5154,7 +5168,8 @@ def ligne_sources(etat, cle_cache):
     return ("\n🔎 Sources : " + ", ".join(src[:4])) if src else ""
 
 def ia(etat, consigne, donnees, cle_cache=None, duree=600, premium=False, recherche=False, prefer_paid=False):
-    """Commentaire court d'une vraie IA. Ordre : Gemini -> Groq -> IA sans clé -> (payants) -> Claude en dernier recours.
+    """Commentaire court d'une vraie IA. Ordre : Pollinations -> Groq (si clé) -> OVH -> LLM7 -> Gemini (si clé) -> (payants) -> Claude en dernier recours.
+    Budget total borné (IA_BUDGET_SEC) : chaque fournisseur a au plus IA_DELAI_FOURNISSEUR_SEC, sans jamais dépasser le temps restant.
     premium = moment clé VIP (seul cas où Claude peut être appelé) ; recherche = Google Search (analyse « En savoir plus » et news seulement).
     Compteurs par jour, intervalle minimal, pause croissante après échec, cache : jamais de boucle d'appels. '' si tout est tombé."""
     cache = etat.setdefault("ia_cache", {})
@@ -5185,6 +5200,7 @@ def ia(etat, consigne, donnees, cle_cache=None, duree=600, premium=False, recher
         ordre.sort(key=lambda f: 0 if f[0] == "Gemini 3.8" else 1)
     elif sain and any(f[0] == sain for f in IA_FOURNISSEURS):
         ordre.sort(key=lambda f: 0 if f[0] == sain else 1)  # fournisseur confirmé en premier
+    fin_budget = _horloge_ia() + IA_BUDGET_SEC      # budget TOTAL du commentaire, même si chaque fournisseur expire
     for nom, url, modele, cle, besoin_cle in ordre:
         # Après le plafond global, on garde uniquement les fournisseurs gratuits : les services sans clé
         # et les API gratuites configurées. Les providers payants ne sont plus sollicités.
@@ -5209,9 +5225,14 @@ def ia(etat, consigne, donnees, cle_cache=None, duree=600, premium=False, recher
         contexte = resumer_donnees(donnees, limite) if limite else json.dumps(donnees, ensure_ascii=False)
         messages = [{"role": "system", "content": IA_REGLES},
                     {"role": "user", "content": consigne + "\n\nDonnées :\n" + contexte}]
+        restant = fin_budget - _horloge_ia()
+        if restant < 0.5:
+            erreurs.append("budget IA épuisé")
+            break                                       # plus assez de temps pour interroger un fournisseur de plus
+        delai = min(IA_DELAI_FOURNISSEUR_SEC, restant)
         etat["ia_dernier_appel"][nom] = maintenant
         try:
-            brut = _appel_ia(url, modele, cle, messages, recherche=avec_recherche) if avec_recherche else _appel_ia(url, modele, cle, messages)
+            brut = _appel_ia(url, modele, cle, messages, recherche=avec_recherche, timeout=delai) if avec_recherche else _appel_ia(url, modele, cle, messages, timeout=delai)
             faux = prix_inventes(brut, donnees)
             if faux:
                 raise ValueError("prix absents des données : " + ", ".join(faux[:3]))      # l'IA n'invente jamais un prix
