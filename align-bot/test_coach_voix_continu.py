@@ -38,9 +38,9 @@ class CoachVoixContinu(unittest.TestCase):
         self.assertNotIn("!voixWorkerConfirmee", self.source[start:fin])
 
     def test_version_12241(self):
-        """Version pin mise à jour en 12.2.42 (le test s'appelait _12241 ; le nom est gardé pour l'historique)."""
-        self.assertIn("@version      12.2.42", self.source)
-        self.assertIn("const VERSION = '12.2.42'", self.source)
+        """Version pin mise à jour en 12.2.43 (le test s'appelait _12241 ; le nom est gardé pour l'historique)."""
+        self.assertIn("@version      12.2.43", self.source)
+        self.assertIn("const VERSION = '12.2.43'", self.source)
 
 
 if __name__ == "__main__":
