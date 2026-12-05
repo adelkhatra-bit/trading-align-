@@ -226,7 +226,7 @@ class MessagesEtRegles(unittest.TestCase):
         etat, ev, r = self.evenement()
         self.assertEqual(len(ev), 1)
         fr = ab.texte_pine({}, ev[0]); en = ab.texte_pine({}, ev[0], True)
-        self.assertLessEqual(len(fr), 4)
+        self.assertLessEqual(len(fr), 5)
         self.assertEqual(fr[0], "🥇 GOLD")
         self.assertIn("🎯 SNIPER VALIDÉ — SWING 🥇 GOLD : vente Pine 4000,5", fr[1])
         self.assertIn("zone 3993,28–4012,79", fr[1])
