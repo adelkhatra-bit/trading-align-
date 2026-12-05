@@ -77,7 +77,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
 
     def test_workflow_uses_same_cme_session_rule_and_keeps_gold_fail_closed(self):
         self.assertIn("required_symbols = align_bot.symboles_bridge_obligatoires(time.time())", WORKFLOW_SOURCE)
-        self.assertIn("for symbol in required_symbols:", WORKFLOW_SOURCE)
+        self.assertIn("requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]", WORKFLOW_SOURCE)
         self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", WORKFLOW_SOURCE)
         self.assertIn('ALIGN_REQUIRE_TV_BRIDGE: "1"', WORKFLOW_SOURCE)
         self.assertIn('"; active_age_ms=" + str(active_age)', WORKFLOW_SOURCE)
@@ -162,6 +162,22 @@ def postrun_gate_script():
     return textwrap.dedent(section[start:end])
 
 
+def preflight_bridge_script():
+    """Extrait le script Python de l'étape « Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD) » (pré-run)."""
+    section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+    marker = "if python3 - <<'PY'\n"
+    start = section.index(marker) + len(marker)
+    end = section.index("\n          PY\n          then", start)
+    return textwrap.dedent(section[start:end])
+
+
+def patch_required_symbols(symbols):
+    """Liste requise fixe, ou fonction (ts) -> liste : simule l'ouverture de la session CME pendant l'attente."""
+    if callable(symbols):
+        return mock.patch.object(ab, "symboles_bridge_obligatoires", side_effect=symbols)
+    return mock.patch.object(ab, "symboles_bridge_obligatoires", return_value=symbols)
+
+
 class FakeClock:
     """Horloge simulée : sleep() avance le temps sans attendre réellement."""
 
@@ -207,6 +223,8 @@ class FakeBridge:
         self.calls.append((self.clock.now, symbol))
         queue = self.queues[symbol]
         outcome = queue.pop(0) if len(queue) > 1 else queue[0]
+        if callable(outcome):  # réponse fabriquée à l'appel : la fraîcheur se mesure sur l'horloge simulée
+            outcome = outcome(self.clock.now)
         if isinstance(outcome, BaseException):
             raise outcome
         return FakeBridgeResponse(outcome)
@@ -238,6 +256,16 @@ def bridge_payload(now_s, stale_timeframes=()):
     }
 
 
+def stale_at(now_s):
+    """Réponse ROBOT V12 dont l'UT M5 est périmée, produite à l'instant de l'appel."""
+    return bridge_payload(now_s, ("M5",))
+
+
+def fresh_at(now_s):
+    """Réponse ROBOT V12 entièrement fraîche, produite à l'instant de l'appel."""
+    return bridge_payload(now_s)
+
+
 class PostRunBridgeRetryTests(unittest.TestCase):
     """Exécute le vrai script du contrôle final contre un bridge simulé (aucun réseau, aucune attente réelle)."""
 
@@ -246,7 +274,7 @@ class PostRunBridgeRetryTests(unittest.TestCase):
     def run_gate(self, clock, bridge, symbols, out):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.ENV))
-            stack.enter_context(mock.patch.object(ab, "symboles_bridge_obligatoires", return_value=symbols))
+            stack.enter_context(patch_required_symbols(symbols))
             stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
             stack.enter_context(mock.patch("time.time", new=clock.time))
             stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
@@ -285,6 +313,25 @@ class PostRunBridgeRetryTests(unittest.TestCase):
         self.assertEqual(out.getvalue().count("BRIDGE_FINAL_WAIT symbol=BTCUSD"), 12)
         self.assertNotIn("BRIDGE_FINAL_CONFIRMED", out.getvalue())
 
+    def test_final_gate_rechecks_gold_when_cme_opens_during_btc_retry(self):
+        clock = FakeClock()
+        cme_opens_at = clock.now + 5  # la session CME s'ouvre pendant l'attente de BTC
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [stale_at, fresh_at],
+            "XAUUSD": [fresh_at],
+        })
+        out = io.StringIO()
+
+        def requis(ts=None):
+            return ("BTCUSD", "XAUUSD") if clock.now >= cme_opens_at else ("BTCUSD",)
+
+        self.run_gate(clock, bridge, requis, out)
+
+        text = out.getvalue()
+        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", text)
+        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=XAUUSD", text)
+        self.assertEqual(sum(1 for _, symbol in bridge.calls if symbol == "XAUUSD"), 1)
+
     def test_refused_bridge_access_fails_immediately_without_waiting(self):
         clock = FakeClock()
         refused = urllib.error.HTTPError("https://bridge.test", 401, "Unauthorized", None, io.BytesIO(b""))
@@ -321,6 +368,74 @@ class PostRunBridgeRetryTests(unittest.TestCase):
         self.assertIn("BRIDGE_FINAL_WAIT symbol=", script)
         self.assertIn("time.sleep(min(10.0, remaining))", script)
         self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour", script)
+
+
+class PreflightBridgeRetryTests(unittest.TestCase):
+    """Exécute le vrai script du pré-run (ALIGN_TV_BRIDGE_PRET) contre un bridge simulé, sans réseau ni attente réelle."""
+
+    ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
+
+    def run_preflight(self, clock, bridge, symbols, out):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, self.ENV))
+            stack.enter_context(patch_required_symbols(symbols))
+            stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
+            stack.enter_context(mock.patch("time.time", new=clock.time))
+            stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
+            stack.enter_context(mock.patch("time.sleep", new=clock.sleep))
+            stack.enter_context(contextlib.redirect_stdout(out))
+            code = compile(preflight_bridge_script(), "<align-tv-bridge-preflight>", "exec")
+            exec(code, {"__name__": "align_preflight_gate"})
+
+    def test_gold_gets_its_own_120_second_window_after_a_slow_btc(self):
+        clock = FakeClock()
+        start = clock.now
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [stale_at] * 10 + [fresh_at],  # BTC redevient frais à 100 s
+            "XAUUSD": [stale_at] * 10 + [fresh_at],  # GOLD redevient frais à 200 s, soit 100 s après BTC
+        })
+        out = io.StringIO()
+
+        self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+
+        text = out.getvalue()
+        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
+        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
+        # Avec un délai partagé (ancien code), GOLD échouait à 120 s ; avec une fenêtre propre, il passe à 200 s.
+        self.assertEqual(clock.now - start, 200)
+        self.assertEqual(sum(1 for _, symbol in bridge.calls if symbol == "XAUUSD"), 11)
+
+    def test_preflight_rechecks_gold_when_cme_opens_during_btc_retry(self):
+        clock = FakeClock()
+        cme_opens_at = clock.now + 5  # la session CME s'ouvre pendant l'attente de BTC
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [stale_at, fresh_at],
+            "XAUUSD": [fresh_at],
+        })
+        out = io.StringIO()
+
+        def requis(ts=None):
+            return ("BTCUSD", "XAUUSD") if clock.now >= cme_opens_at else ("BTCUSD",)
+
+        self.run_preflight(clock, bridge, requis, out)
+
+        text = out.getvalue()
+        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", text)
+        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
+        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
+
+    def test_preflight_stays_fail_closed_when_gold_never_becomes_fresh(self):
+        clock = FakeClock()
+        start = clock.now
+        bridge = FakeBridge(clock, {"BTCUSD": [fresh_at], "XAUUSD": [stale_at]})
+        out = io.StringIO()
+
+        with self.assertRaises(SystemExit) as raised:
+            self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+
+        self.assertIn("ÉCHEC: bridge TradingView non prêt après 120 s pour XAUUSD", str(raised.exception.code))
+        self.assertNotIn("BRIDGE_CONFIRMED symbol=XAUUSD", out.getvalue())
+        self.assertEqual(clock.now - start, 120)
 
 
 if __name__ == "__main__":
