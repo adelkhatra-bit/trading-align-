@@ -3503,10 +3503,19 @@ def epurer_blabla(lignes):
 
 _ENTREE_RE = re.compile(r"^(?:[🟢🔴]|📍) [A-Z0-9]+ - (?:LONG|SHORT)\s*$")
 
+def _titres_entree_pine():
+    """Préfixes des titres « entrée Pine validée » (gabarit pine_entry, FR et EN) : lus dans les gabarits, jamais recopiés."""
+    return tuple(str(gabarit[0]).split("{", 1)[0].strip()
+                 for gabarits in (_PINE_TEXTES, _PINE_TEXTES_EN) for gabarit in gabarits.get("pine_entry", ()))
+
 def est_entree(texte):
-    """Vrai pour un message de signal d'entrée : ancien titre « J'ENTRE MAINTENANT » ou modèle « 🟢 GOLD - LONG »."""
+    """Vrai pour un message de signal d'entrée : ancien titre « J'ENTRE MAINTENANT », modèle « 🟢 GOLD - LONG » en première ligne,
+    ou titre d'entrée Pine validée sur N'IMPORTE QUELLE ligne (l'en-tête marché le précède ; le regroupement « ⚡ N infos » le décale)."""
     t = str(texte or "")
-    return "J'ENTRE MAINTENANT" in t or bool(_ENTREE_RE.match(t.split("\n", 1)[0].strip()))
+    if "J'ENTRE MAINTENANT" in t or _ENTREE_RE.match(t.split("\n", 1)[0].strip()):
+        return True
+    titres = _titres_entree_pine()
+    return any(ligne.strip().startswith(titres) for ligne in t.split("\n"))
 
 _RAISONS = (   # (mots-clés, abréviation de 2 mots) — la première qui correspond gagne
     (("zone extrême", "daily / weekly", "daily/weekly"), "Zone extrême D/W"), (("4 h est neutre", "4h est neutre", "4 h neutre"), "4h neutre"),
@@ -4361,7 +4370,11 @@ def _telegram_sortant_autorise(methode, params):
     chaines = {str(etat.get("canal") or ""), str(etat.get("canal_preuves") or "")}
     chaines |= {str(v) for v in (etat.get("canaux_marche") or {}).values()}
     chaines.discard("")
-    if cid and cid in chaines and methode in ("sendMessage", "sendPhoto", "editMessageText") and _telegram_position_attendue(texte):
+    # Isolation des marchés : une entrée d'un marché ne passe jamais dans la chaîne d'un autre marché.
+    marches_chaine = {m for m, c in (etat.get("canaux_marche") or {}).items() if str(c) == cid}
+    marches_texte = set(marches_message(texte))
+    if (cid and cid in chaines and methode in ("sendMessage", "sendPhoto", "editMessageText") and _telegram_position_attendue(texte)
+            and (not marches_chaine or not marches_texte or marches_chaine & marches_texte)):
         return True
     action = str(getattr(TELEGRAM_PULL_CONTEXT, "callback_action", "") or "").split(":", 1)[0][:40] or "outside_callback"
     log_key = (str(methode)[:40], action)
@@ -12749,6 +12762,12 @@ def destinataires_message(etat, chats, texte):
     # Les pré-alertes sans niveau passent pour le coach ; les niveaux avant validation sont bloqués.
     if prives and not est_entree(texte) and contient_niveaux(texte):
         prives = []
+    # Entrée validée : elle part dans la chaîne de SON marché (BTC → chaîne BTC, GOLD → chaîne GOLD), jamais dans la VIP.
+    # Repli sur la VIP seulement si aucune chaîne de ce marché n'est configurée : une entrée n'est jamais perdue en silence.
+    canaux_marche = etat.get("canaux_marche") or {}
+    chaines_marche = {str(canaux_marche[m]) for m in ens if canaux_marche.get(m)} if est_entree(texte) else set()
+    if chaines_marche:
+        return sorted(set(chaines_marche | set(prives)))
     if canal:
         return sorted(set([canal] + prives))
     return sorted(set(prives))
