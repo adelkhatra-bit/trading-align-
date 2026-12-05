@@ -118,6 +118,29 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertNotIn("actions/upload-artifact@v4", sanitize)
         self.assertNotIn("path: ${{ runner.temp }}/align_relais.log", sanitize)
 
+    def test_telegram_preflight_tolerates_short_outages_and_stays_fail_closed(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier la connexion à Telegram sans envoyer de message", 1)[1]
+        section = section.split("      - name: Vérifier une connexion IA réelle", 1)[0]
+        self.assertIn("ESSAIS, DELAI = 5, 60", section)
+        self.assertIn("PAUSES = (15, 30, 45, 60)", section)
+        self.assertIn("time.sleep(PAUSES[n - 1])", section)
+        self.assertIn("getMe sans réponse après 5 essais", section)
+        self.assertIn("raise SystemExit(1)", section)
+        self.assertNotIn("ESSAIS, PAUSE, DELAI = 3, 15, 60", section)
+        marker = "python3 - <<'PY'\n"
+        start = section.index(marker) + len(marker)
+        end = section.index("\n          PY\n", start)
+        compile(textwrap.dedent(section[start:end]), "<align-telegram-preflight>", "exec")
+
+    def test_bridge_gate_names_the_real_cause_when_the_bridge_check_was_skipped(self):
+        final = WORKFLOW_SOURCE.split("name: Bridge TradingView obligatoire — échec signalé", 1)[1]
+        final = final.split("      - name: Sanitiser le journal du relais TradingView", 1)[0]
+        self.assertIn("BRIDGE_OUTCOME: ${{ steps.bridge.outcome }}", final)
+        self.assertIn('if [ "$BRIDGE_OUTCOME" = "skipped" ]; then', final)
+        self.assertIn("une étape précédente a échoué", final)
+        self.assertIn("secrets ALIGN_TV_* absents ou données invalides", final)
+        self.assertIn("exit 1", final)
+
 
 if __name__ == "__main__":
     unittest.main()
