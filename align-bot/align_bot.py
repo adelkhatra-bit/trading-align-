@@ -16694,14 +16694,10 @@ def clavier_live(etat, cid, anglais=False):
         if suivis_actifs:
             lignes.append([{"text": (f"⏹ Stop coach {k}" if anglais else f"⏹ Arrêter coach {k}"),
                              "callback_data": f"autostop:{k}"} for k in suivis_actifs])
-        lignes.append([{"text": "🔎 Faire une analyse" if not anglais else "🔎 Research markets",
-                        "callback_data": "analysechoice:BOTH"}])
+        # Nettoyage (demande d'Adel, 05/12) : une seule commande par action. « Trouve-moi une position »
+        # est donné par marché (BTC, GOLD) ; « Faire une analyse » et « Mes marchés » restent dans le clavier du bas.
         lignes.append([{"text": (f"🎯 Find a position {k}" if anglais else f"🎯 Trouve-moi une position {k}"),
                          "callback_data": f"searchpos:{k}"} for k in ("BTC", "GOLD")])
-        lignes.append([{"text": "🎯 Trouve-moi une position" if not anglais else "🎯 Find a position",
-                        "callback_data": "searchpos:BOTH"}])
-        lignes.append([{"text": "📡 Sélectionner mes marchés" if not anglais else "📡 Select my markets",
-                        "callback_data": "marketsmenu:x"}])
     if str(cid) in {str(x) for x in proprio(etat)}:
         # v8.8 (demande d'Adel) : objectif de likes affiché à l'écran, puis « objectif atteint » avec feu d'artifice
         lignes.append([{"text": f"🎯 {k} likes", "callback_data": f"likeobj:{k}"} for k in ("1K", "5K", "10K", "20K")])

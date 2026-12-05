@@ -125,7 +125,7 @@ class RecherchePositionParMarcheTests(unittest.TestCase):
         self.assertEqual(francais["searchpos:BTC"], "🎯 Trouve-moi une position BTC")
         self.assertEqual(francais["searchpos:GOLD"], "🎯 Trouve-moi une position GOLD")
         self.assertEqual(anglais["searchpos:GOLD"], "🎯 Find a position GOLD")
-        self.assertIn("searchpos:BOTH", francais)
+        self.assertNotIn("searchpos:BOTH", francais)          # doublon supprimé : une recherche par marché
         self.assertIn("coachlive:BTC", francais)
 
     def test_arret_d_un_marche_coupe_ses_entrees_sans_toucher_l_autre(self):
