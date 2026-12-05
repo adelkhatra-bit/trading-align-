@@ -247,10 +247,26 @@ class MessagesEtRegles(unittest.TestCase):
         etat2, ev2, _ = self.evenement(etat, now=r["m1"][-1]["t"] + 60, k=None)
         self.assertEqual(ev2, [])                                                                 # une seule fois (même niveau, même UT)
 
+    def test_retracement_m1_m3_sniper_fires_on_confirmed_scalp_without_pine_trigger(self):
+        plan = dict(self.PINE_PLAN, triggered=False, strategy="SCALPING", entry_timeframe="M5")
+        _, events, _ = self.evenement(pine_plan=plan)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["kind"], "sniper")
+        self.assertEqual(events[0]["ut"], "M1/M3")
+
+    def test_swing_or_day_plan_waits_for_pine_trigger_even_with_local_sniper(self):
+        plan = dict(self.PINE_PLAN, triggered=False)
+        _, events, _ = self.evenement(pine_plan=plan)
+        self.assertEqual(events, [])
+
+    def test_no_message_without_local_sniper_and_without_pine_m5_trigger(self):
+        plan = dict(self.PINE_PLAN, triggered=False)
+        _, events, _ = self.evenement(pine_plan=plan, local_sniper=False)
+        self.assertEqual(events, [])
+
     def test_local_sniper_never_publishes_without_matching_confirmed_pine_trigger(self):
         cases = (
             dict(self.PINE_PLAN, available=False),
-            dict(self.PINE_PLAN, triggered=False),
             dict(self.PINE_PLAN, price_in_zone=False),
             dict(self.PINE_PLAN, price_on_decision_side=False),
         )
