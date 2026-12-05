@@ -140,5 +140,70 @@ class AIProviderModelConfig(unittest.TestCase):
         self.assertIn(".github/workflows/ai-check.yml", validation_content)
 
 
+class AIProviderChainBudget(unittest.TestCase):
+    """Chaîne gratuite Pollinations -> Groq -> OVH et budget total borné d'un commentaire IA."""
+
+    def test_chaine_commence_par_pollinations_puis_groq_puis_ovh(self):
+        names = [p[0] for p in ab.IA_FOURNISSEURS]
+        self.assertEqual(names[:4], ["Pollinations", "Groq", "OVH Llama", "OVH Mistral"])
+        self.assertLess(names.index("OVH Mistral"), names.index("Gemini"))
+        self.assertEqual(names[-2:], ["OpenAI", "Anthropic"])
+
+    def test_budget_total_borne_meme_si_chaque_fournisseur_expire(self):
+        from unittest.mock import patch
+        horloge = {"t": 1000.0}
+        tentatives = []
+
+        def fournisseur_muet(url, modele, cle, messages, recherche=False, timeout=None):
+            delai = 10.0 if timeout is None else float(timeout)   # sans budget, chaque fournisseur consomme son délai complet
+            tentatives.append(delai)
+            horloge["t"] += delai
+            raise TimeoutError("The read operation timed out")
+
+        fournisseurs = [(f"Fournisseur {i}", f"https://fournisseur{i}.example/v1", "modele-test", "", False) for i in range(5)]
+        with patch.object(ab, "IA_FOURNISSEURS", fournisseurs), \
+             patch.object(ab, "_appel_ia", side_effect=fournisseur_muet), \
+             patch.object(ab, "_horloge_ia", side_effect=lambda: horloge["t"], create=True), \
+             patch.dict("os.environ", {"ALIGN_AI_HEALTHY_PROVIDER": ""}):
+            resultat = ab.ia({}, "Analyse", {"symbol": "BTC"}, cle_cache=None)
+        self.assertEqual(resultat, "")
+        self.assertLessEqual(horloge["t"] - 1000.0, 12.0 + 1e-9)
+        self.assertLessEqual(len(tentatives), 2)
+
+    def test_groq_nouvel_essai_respecte_le_delai_restant(self):
+        import io
+        import json
+        import urllib.error
+        from unittest.mock import patch
+        horloge = {"t": 500.0}
+        delais = []
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"choices": [{"message": {"content": "Réponse IA réelle de test."}}]}).encode()
+
+        def urlopen_factice(requete, timeout=None):
+            delais.append(float(timeout))
+            if len(delais) == 1:
+                horloge["t"] += 9.0                                # premier essai : 9 s déjà écoulées avant le refus
+                corps = json.dumps({"error": {"message": "service_tier auto is not supported"}}).encode()
+                raise urllib.error.HTTPError(requete.full_url, 400, "Bad Request", {}, io.BytesIO(corps))
+            return FakeResponse()
+
+        with patch("align_bot.urllib.request.urlopen", side_effect=urlopen_factice), \
+             patch.object(ab, "_horloge_ia", side_effect=lambda: horloge["t"], create=True):
+            reply = ab._appel_ia("https://api.groq.com/openai/v1/chat/completions", "model-test", "key",
+                                 [{"role": "user", "content": "test"}])
+        self.assertIn("Réponse IA réelle", reply)
+        self.assertEqual(len(delais), 2)
+        self.assertLessEqual(delais[1], 1.0 + 1e-9)               # délai de base 10 s - 9 s déjà écoulées
+
+
 if __name__ == "__main__":
     unittest.main()

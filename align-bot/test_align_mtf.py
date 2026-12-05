@@ -2196,7 +2196,7 @@ class AlignSoundAndAiBudgetTest(unittest.TestCase):
 
 
 class AlignAiChainTest(unittest.TestCase):
-    """Chaîne IA : Gemini -> Groq -> IA sans clé -> payants -> Claude en dernier recours (moments clés VIP, plafond, sans crédit)."""
+    """Chaîne IA par défaut : Pollinations -> Groq -> IA sans clé -> Gemini -> payants -> Claude en dernier recours (moments clés VIP, plafond, sans crédit)."""
     CLE = "sk-ant-api03-FAKEKEYFAKEKEYFAKEKEY123456"
     GKEY = "AIzaSyFAKEKEYFAKEKEYFAKEKEY1234567"
 
@@ -2212,7 +2212,7 @@ class AlignAiChainTest(unittest.TestCase):
         import io
         import urllib.error
         appels = []
-        def faux(url, modele, cle, messages, recherche=False):
+        def faux(url, modele, cle, messages, recherche=False, timeout=None):
             nom = "Anthropic" if "anthropic" in url else "Gemini" if "googleapis" in url else "Groq" if "groq" in url else "OVH"
             nom_cle = "Gemini 3.8" if nom == "Gemini" and "3.8" in modele else nom
             appels.append((nom_cle, recherche, messages))
@@ -2228,7 +2228,7 @@ class AlignAiChainTest(unittest.TestCase):
 
     def test_order_free_first_claude_last(self):
         self.assertEqual([p[0] for p in align_bot.IA_FOURNISSEURS],
-                         ["Gemini", "Gemini 3.8", "Groq", "OVH Llama", "OVH Mistral", "Pollinations", "LLM7", "OpenAI", "Anthropic"])
+                         ["Pollinations", "Groq", "OVH Llama", "OVH Mistral", "LLM7", "Gemini", "Gemini 3.8", "OpenAI", "Anthropic"])
         self.assertEqual(align_bot.ANTHROPIC_MAX_JOUR, 100)
         self.assertEqual(align_bot.ANTHROPIC_MAX_TOKENS, 300)
 
