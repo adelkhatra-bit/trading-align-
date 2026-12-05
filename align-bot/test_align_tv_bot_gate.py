@@ -1,7 +1,13 @@
 from datetime import datetime, timezone
+import contextlib
+import io
+import json
+import os
 import pathlib
 import textwrap
 import unittest
+import urllib.error
+from unittest import mock
 
 import align_bot as ab
 
@@ -141,6 +147,180 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertNotIn("connexion Telegram ou IA", final)  # message neutre : le bridge peut être sauté par n'importe quelle étape
         self.assertIn("secrets ALIGN_TV_* absents ou données invalides", final)
         self.assertIn("exit 1", final)
+
+
+REQUIRED_TIMEFRAMES = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")
+
+
+def postrun_gate_script():
+    """Extrait le script Python exécuté par l'étape « Vérifier le bridge TradingView après le worker »."""
+    section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
+    section = section.split("      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]
+    marker = "python3 - <<'PY'\n"
+    start = section.index(marker) + len(marker)
+    end = section.index("\n          PY", start)
+    return textwrap.dedent(section[start:end])
+
+
+class FakeClock:
+    """Horloge simulée : sleep() avance le temps sans attendre réellement."""
+
+    def __init__(self, start=1_800_000_000.0):
+        self.now = start
+        self.sleeps = []
+
+    def time(self):
+        return self.now
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class FakeBridgeResponse:
+    def __init__(self, payload):
+        self._body = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def read(self):
+        return self._body
+
+
+class FakeBridge:
+    """Réponses scriptées par symbole ; la dernière réponse d'une file est répétée quand la file est épuisée."""
+
+    def __init__(self, clock, outcomes_by_symbol):
+        self.clock = clock
+        self.queues = {symbol: list(outcomes) for symbol, outcomes in outcomes_by_symbol.items()}
+        self.calls = []
+
+    def __call__(self, request, timeout=None):
+        symbol = next(s for s in self.queues if "symbol=" + s in request.full_url)
+        self.calls.append((self.clock.now, symbol))
+        queue = self.queues[symbol]
+        outcome = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return FakeBridgeResponse(outcome)
+
+
+def bridge_payload(now_s, stale_timeframes=()):
+    """Réponse ROBOT V12 conforme au contrat du contrôle final ; les UT listées sont périmées."""
+    updated_ms = int((now_s - 5) * 1000)
+    snapshots = {}
+    for tf in REQUIRED_TIMEFRAMES:
+        stale = tf in stale_timeframes
+        snapshots[tf] = {
+            "fresh": not stale,
+            "ageMs": 421000 if stale else 5000,
+            "price": 65000.5,
+            "updatedAt": updated_ms,
+            "robotFresh": True,
+            "robotUpdatedAt": updated_ms,
+            "robotV12": {"lecture_15m": "HAUSSIER"},
+        }
+    return {
+        "ok": not stale_timeframes,
+        "activeTimeframe": "M5",
+        "activeTimeframeFresh": True,
+        "canonicalPlanTimeframe": "M15",
+        "canonicalPlanFresh": True,
+        "lastRejection": {"error": "stale_or_future_entry_trigger_candle"} if stale_timeframes else None,
+        "snapshots": snapshots,
+    }
+
+
+class PostRunBridgeRetryTests(unittest.TestCase):
+    """Exécute le vrai script du contrôle final contre un bridge simulé (aucun réseau, aucune attente réelle)."""
+
+    ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
+
+    def run_gate(self, clock, bridge, symbols, out):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, self.ENV))
+            stack.enter_context(mock.patch.object(ab, "symboles_bridge_obligatoires", return_value=symbols))
+            stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
+            stack.enter_context(mock.patch("time.time", new=clock.time))
+            stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
+            stack.enter_context(mock.patch("time.sleep", new=clock.sleep))
+            stack.enter_context(contextlib.redirect_stdout(out))
+            code = compile(postrun_gate_script(), "<align-tv-bridge-postrun>", "exec")
+            exec(code, {"__name__": "align_postrun_gate"})
+
+    def test_transient_stale_snapshot_is_retried_then_confirmed(self):
+        clock = FakeClock()
+        bridge = FakeBridge(clock, {"BTCUSD": [bridge_payload(clock.now, ("M5",)), bridge_payload(clock.now)]})
+        out = io.StringIO()
+
+        self.run_gate(clock, bridge, ("BTCUSD",), out)
+
+        text = out.getvalue()
+        self.assertIn("BRIDGE_FINAL_WAIT symbol=BTCUSD remaining_sec=120", text)
+        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", text)
+        self.assertEqual(len(bridge.calls), 2)
+        self.assertEqual(clock.sleeps, [10.0])
+
+    def test_persistently_stale_bridge_fails_closed_after_120_seconds(self):
+        clock = FakeClock()
+        start = clock.now
+        bridge = FakeBridge(clock, {"BTCUSD": [bridge_payload(clock.now, ("M5",))]})
+        out = io.StringIO()
+
+        with self.assertRaises(SystemExit) as raised:
+            self.run_gate(clock, bridge, ("BTCUSD",), out)
+
+        message = str(raised.exception.code)
+        self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour BTCUSD", message)
+        self.assertIn("stale_or_future_entry_trigger_candle", message)
+        self.assertEqual(len(bridge.calls), 13)  # tentatives à 0, 10, … 120 s
+        self.assertEqual(clock.now - start, 120)
+        self.assertEqual(out.getvalue().count("BRIDGE_FINAL_WAIT symbol=BTCUSD"), 12)
+        self.assertNotIn("BRIDGE_FINAL_CONFIRMED", out.getvalue())
+
+    def test_refused_bridge_access_fails_immediately_without_waiting(self):
+        clock = FakeClock()
+        refused = urllib.error.HTTPError("https://bridge.test", 401, "Unauthorized", None, io.BytesIO(b""))
+        bridge = FakeBridge(clock, {"BTCUSD": [refused]})
+
+        with self.assertRaises(SystemExit) as raised:
+            self.run_gate(clock, bridge, ("BTCUSD",), io.StringIO())
+
+        self.assertIn("ÉCHEC FINAL: accès bridge refusé (HTTP 401)", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
+        self.assertEqual(clock.sleeps, [])
+
+    def test_each_symbol_gets_its_own_120_second_window(self):
+        clock = FakeClock()
+        start = clock.now
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [bridge_payload(clock.now, ("M5",)), bridge_payload(clock.now)],
+            "XAUUSD": [bridge_payload(clock.now, ("M5",))],
+        })
+        out = io.StringIO()
+
+        with self.assertRaises(SystemExit) as raised:
+            self.run_gate(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+
+        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", out.getvalue())
+        self.assertIn("pour XAUUSD", str(raised.exception.code))
+        # BTC est confirmé à 10 s : GOLD garde sa fenêtre complète de 120 s, donc l'échec tombe à 130 s.
+        self.assertEqual(clock.now - start, 130)
+        self.assertEqual(len(bridge.calls), 15)
+
+    def test_postrun_gate_declares_its_120_second_retry_budget(self):
+        script = postrun_gate_script()
+        self.assertIn("deadline = time.monotonic() + 120", script)
+        self.assertIn("BRIDGE_FINAL_WAIT symbol=", script)
+        self.assertIn("time.sleep(min(10.0, remaining))", script)
+        self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour", script)
 
 
 if __name__ == "__main__":

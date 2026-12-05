@@ -546,7 +546,7 @@ jobs:
               raise SystemExit("ÉCHEC FINAL: URL ou jeton du bridge TradingView absent.")
 
           required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")
-          for symbol in align_bot.symboles_bridge_obligatoires(time.time()):
+          def verifier_symbole_final(symbol):
               url = base + "/bridge/robot-v12/mtf?symbol=" + urllib.parse.quote(symbol)
               req = urllib.request.Request(
                   url,
@@ -555,7 +555,7 @@ jobs:
               with urllib.request.urlopen(req, timeout=12) as response:
                   payload = json.loads(response.read().decode("utf-8"))
               if not isinstance(payload, dict):
-                  raise SystemExit("ÉCHEC FINAL: réponse bridge non-JSON pour " + symbol)
+                  raise RuntimeError("réponse bridge non-JSON pour " + symbol)
 
               snapshots = payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {}
               def get_tf(tf):
@@ -566,8 +566,8 @@ jobs:
                   detail = ",".join(
                       f"{tf}={get_tf(tf).get('ageMs', 'missing')}ms" for tf in stale
                   ) or "none"
-                  raise SystemExit(
-                      "ÉCHEC FINAL: bridge non frais pour " + symbol
+                  raise RuntimeError(
+                      "bridge non frais pour " + symbol
                       + "; UT_absentes_ou_périmées=" + detail
                       + "; dernier_refus=" + str(rejection.get("error") or "none")
                   )
@@ -576,7 +576,7 @@ jobs:
               if payload.get("activeTimeframeFresh") is not True or active not in {
                   "M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1"
               }:
-                  raise SystemExit("ÉCHEC FINAL: UT active invalide pour " + symbol)
+                  raise RuntimeError("UT active invalide pour " + symbol)
 
               snap = get_tf(active)
               try:
@@ -586,16 +586,16 @@ jobs:
                       updated *= 1000
                   price_age_ms = time.time() * 1000 - updated
               except (TypeError, ValueError):
-                  raise SystemExit("ÉCHEC FINAL: prix ou horodatage absent pour " + symbol)
+                  raise RuntimeError("prix ou horodatage absent pour " + symbol)
               if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or not 0 <= price_age_ms <= 150000:
-                  raise SystemExit("ÉCHEC FINAL: prix TradingView périmé ou invalide pour " + symbol)
+                  raise RuntimeError("prix TradingView périmé ou invalide pour " + symbol)
 
               canonical = get_tf("M15")
               if (payload.get("canonicalPlanTimeframe") != "M15"
                       or payload.get("canonicalPlanFresh") is not True
                       or canonical.get("fresh") is not True
                       or canonical.get("robotFresh") is not True):
-                  raise SystemExit("ÉCHEC FINAL: plan ROBOT V12 canonique M15 absent ou périmé pour " + symbol)
+                  raise RuntimeError("plan ROBOT V12 canonique M15 absent ou périmé pour " + symbol)
               try:
                   plan_price = float(canonical.get("price"))
                   plan_updated_ms = float(canonical.get("robotUpdatedAt"))
@@ -603,22 +603,47 @@ jobs:
                       plan_updated_ms *= 1000
                   plan_age_ms = time.time() * 1000 - plan_updated_ms
               except (TypeError, ValueError):
-                  raise SystemExit("ÉCHEC FINAL: prix ou horodatage du plan M15 absent pour " + symbol)
+                  raise RuntimeError("prix ou horodatage du plan M15 absent pour " + symbol)
               if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 150000:
-                  raise SystemExit("ÉCHEC FINAL: prix du plan M15 périmé ou invalide pour " + symbol)
+                  raise RuntimeError("prix du plan M15 périmé ou invalide pour " + symbol)
               robot = canonical.get("robotV12")
               if not isinstance(robot, dict) or not robot:
-                  raise SystemExit("ÉCHEC FINAL: lecture ROBOT V12 M15 absente pour " + symbol)
+                  raise RuntimeError("lecture ROBOT V12 M15 absente pour " + symbol)
               if not any(robot.get(key) not in (None, "") for key in (
                   "lecture_1m", "lecture_5m", "lecture_15m", "lecture_60m"
               )):
-                  raise SystemExit("ÉCHEC FINAL: aucune lecture ROBOT V12 exploitable dans le plan M15 pour " + symbol)
+                  raise RuntimeError("aucune lecture ROBOT V12 exploitable dans le plan M15 pour " + symbol)
 
               print(
                   f"BRIDGE_FINAL_CONFIRMED symbol={symbol} active={active} "
                   f"price_age_ms={int(price_age_ms)} required_fresh={','.join(required)} robot_v12=true",
                   flush=True,
               )
+
+          for symbol in align_bot.symboles_bridge_obligatoires(time.time()):
+              # Chaque symbole a sa propre fenêtre de 120 s : l'attente de BTC ne réduit pas celle de GOLD.
+              deadline = time.monotonic() + 120
+              while True:
+                  try:
+                      verifier_symbole_final(symbol)
+                      break
+                  except urllib.error.HTTPError as exc:
+                      if exc.code in (401, 403, 404):
+                          raise SystemExit("ÉCHEC FINAL: accès bridge refusé (HTTP " + str(exc.code) + ")")
+                      reason = "HTTP " + str(exc.code)
+                  except Exception as exc:
+                      reason = str(exc).replace("\n", " ")[:400] or type(exc).__name__
+                  remaining = deadline - time.monotonic()
+                  if remaining <= 0:
+                      raise SystemExit(
+                          "ÉCHEC FINAL: bridge TradingView non frais après 120 s pour " + symbol
+                          + "; dernier contrôle: " + reason
+                      )
+                  print(
+                      f"BRIDGE_FINAL_WAIT symbol={symbol} remaining_sec={int(remaining)} reason={reason}",
+                      flush=True,
+                  )
+                  time.sleep(min(10.0, remaining))
           PY
 
       - name: Bridge TradingView obligatoire — échec signalé
