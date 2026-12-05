@@ -16399,6 +16399,8 @@ def ecran_vers_telegram(etat):
         canal = (etat.get("canaux_marche") or {}).get(m)
         if not r or not canal:
             continue
+        if m != "BTC" and not cme_ouvert(int(time.time())):
+            continue        # GOLD fermé (week-end, nuit CME) : aucun message « EN DIRECT DU LIVE » hors session
         cle_vu = f"ecran{m}{typ}{d}{ligne}"
         if typ in ("pression", "manip", "annonce", "respire", "feinte"):
             # une annonce = UNE fois par quart d'heure (même si l'écran du live est rechargé) : jamais 3 « distribution en vue » de suite

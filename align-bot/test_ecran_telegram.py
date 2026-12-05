@@ -32,6 +32,30 @@ class EcranVersTelegram(unittest.TestCase):
         self.assertIn("Dernier plus haut", etat["ecran_detail"]["BTC"])
 
 
+class GoldFermeSansMessageDirect(unittest.TestCase):
+    def r(self):
+        return {"m1": [{"c": 4200.0}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}
+
+    def _envois(self, ts, marche="GOLD"):
+        envois = []
+        with mock.patch.object(ab, "ecran_lire", return_value=[f"EVT|{marche}|pression|-1|7"]), \
+             mock.patch.dict(ab.DERNIERS, {marche: self.r()}), \
+             mock.patch.object(ab.time, "time", return_value=ts), \
+             mock.patch.object(ab, "_envoi_sur", side_effect=lambda c, **k: envois.append(k["text"])), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+            ab._LIVE_DERNIER.clear()
+            ab.ecran_vers_telegram({"canaux_marche": {marche: -3}})
+        return envois
+
+    def test_samedi_matin_paris_gold_ferme_aucun_message(self):
+        # Samedi 2026-12-05 07:17 Paris = 06:17 UTC : CME fermé
+        self.assertEqual(self._envois(1796451420), [])
+
+    def test_mardi_session_ouverte_gold_publie(self):
+        # Mardi 2026-12-08 15:00 UTC = 09:00 Chicago : session CME ouverte
+        self.assertEqual(len(self._envois(1796742000)), 1)
+
+
 class RebondSurLigne(unittest.TestCase):
     def test_rebond_tp_rassure(self):
         r = {"m1": [{"c": 95.5}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}
