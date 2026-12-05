@@ -360,11 +360,19 @@ jobs:
                   raise RuntimeError("ÉCHEC: snapshots TradingView absents/périmés pour " + symbol + " : " + ",".join(ages))
               print(f"BRIDGE_CONFIRMED symbol={symbol} active={active} age_ms={payload.get('activeTimeframeAgeMs')} received={','.join(payload.get('receivedTimeframes', []))} required_fresh={','.join(required)} fresh_snapshot=true robot_v12=true")
               
-          deadline = time.monotonic() + 120
-          for symbol in required_symbols:
+          # Liste requise recalculée à chaque tour, et fenêtre de 120 s propre à chaque symbole :
+          # si la session CME s'ouvre pendant l'attente de BTC, GOLD devient obligatoire et est vérifié.
+          verifies = set()
+          while True:
+              requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]
+              if not requis:
+                  break
+              symbol = requis[0]
+              deadline = time.monotonic() + 120
               while True:
                   try:
                       verifier_symbol(symbol)
+                      verifies.add(symbol)
                       break
                   except urllib.error.HTTPError as exc:
                       if exc.code in (401, 403, 404):
@@ -620,12 +628,19 @@ jobs:
                   flush=True,
               )
 
-          for symbol in align_bot.symboles_bridge_obligatoires(time.time()):
+          # Liste recalculée à chaque tour : si la session CME s'ouvre pendant l'attente de BTC, GOLD est vérifié aussi.
+          verifies = set()
+          while True:
+              requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]
+              if not requis:
+                  break
+              symbol = requis[0]
               # Chaque symbole a sa propre fenêtre de 120 s : l'attente de BTC ne réduit pas celle de GOLD.
               deadline = time.monotonic() + 120
               while True:
                   try:
                       verifier_symbole_final(symbol)
+                      verifies.add(symbol)
                       break
                   except urllib.error.HTTPError as exc:
                       if exc.code in (401, 403, 404):

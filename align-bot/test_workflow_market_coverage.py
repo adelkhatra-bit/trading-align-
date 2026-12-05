@@ -16,7 +16,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
 
     def test_worker_operational_scope_is_btc_and_gold_only(self):
         self.assertIn("required_symbols = align_bot.symboles_bridge_obligatoires(time.time())", self.workflow)
-        self.assertIn("for symbol in required_symbols:", self.workflow)
+        self.assertIn("requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]", self.workflow)
         self.assertIn("def symboles_bridge_obligatoires(ts=None):", self.bot)
         self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", self.workflow)
         self.assertIn("Analyse BTC + Gold et envoi Telegram", self.workflow)
