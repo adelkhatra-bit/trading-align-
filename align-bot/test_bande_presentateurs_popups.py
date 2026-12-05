@@ -44,6 +44,12 @@ class PresentateursEtPopups(unittest.TestCase):
         self.assertIn("const SEULS_PRESENTATEURS = true;", self.source)
         self.assertIn("document.documentElement.classList.add('align-seuls-presentateurs');", self.source)
 
+    def test_decalage_tableau_reste_declare_pour_le_chronometre(self):
+        """Régression v12.2.43 : DECALAGE_TABLEAU_PX a été retiré du duo, mais le chronomètre (v8.5) la lit encore.
+        Sans déclaration, la ligne du chrono lève une ReferenceError à chaque mise à jour. La constante doit rester déclarée."""
+        self.assertIn("mq.top - DECALAGE_TABLEAU_PX", self.source)
+        self.assertRegex(self.source, r"\n  const DECALAGE_TABLEAU_PX = \d+;")
+
     def test_popups_animees_masquees(self):
         ligne = _ligne_masquage(self.source)
         for selecteur in POPUPS_MASQUEES:

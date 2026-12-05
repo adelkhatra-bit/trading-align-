@@ -220,6 +220,7 @@
   bande.innerHTML = '<div class="zone"><div class="piste"></div></div><div class="flash"></div>';
   document.body.appendChild(bande);
   const piste = bande.querySelector('.piste'), flash = bande.querySelector('.flash');
+  const DECALAGE_TABLEAU_PX = 102;   // mesuré : le haut du tableau des unités est 102 px au-dessus du masque du plan (ligne du bas). Lu par le chronomètre (v8.5), plus par le duo.
   // ───── présentateurs (v12.2.43) ─────
   // Thomas et Leïla ne sont plus sur la bande : ils sont posés JUSTE SOUS le tableau des unités, au bas du graphique (demande d'Adel),
   // Thomas sous la colonne 1 min, Leïla sous la colonne 1 jour. Ce sont les seules animations du coach.
