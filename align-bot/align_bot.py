@@ -10718,7 +10718,10 @@ def evenements_pine(etat, m, r, cle, now):
         # Retracement M1/M3 : le détecteur local (zone, H1/H4, rejet confirmé) suffit
         # sur un plan Pine confirmé dans le même sens. Le déclencheur M5 Pine reste
         # une confirmation supplémentaire, pas une condition obligatoire.
-        pine_trigger_valid = plan_core_valid and (plan_tv.get("triggered") is True or local_sniper_valid)
+        # Le retracement M1/M3 sans déclencheur Pine ne vaut que pour le SCALP ; SWING et DAY
+        # attendent toujours la clôture du déclencheur Pine (M5 / H1).
+        sniper_scalp_ok = local_sniper_valid and str(plan_tv.get("strategy") or "").upper() == "SCALPING"
+        pine_trigger_valid = plan_core_valid and (plan_tv.get("triggered") is True or sniper_scalp_ok)
         if pine_trigger_valid:
             cle_sn = f"{plan_tv.get('entry_bar_time')}:{plan_tv.get('entry_timeframe')}:{pine_direction}"
             if mem.get("sn_cle") != cle_sn and now - mem.get("sn_t", 0) >= 300:
