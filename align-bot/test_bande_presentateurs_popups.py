@@ -1,6 +1,7 @@
 """v12.2.41 : Thomas et Leïla sont les seules animations de la bande ALIGN Bande Live.
 v12.2.42 : Thomas et Leïla étaient posés AU-DESSUS du tableau des unités (#align-duo, poserDuo), et non plus sur la bande.
-v12.2.43 : ils sont posés SOUS le tableau des unités, au bas du graphique (ou au bas de la fenêtre s'il n'y a pas la place).
+v12.2.43 : ils étaient posés SOUS le tableau des unités (refusé par Adel).
+v12.2.44 : ils sont posés AU-DESSUS du tableau des unités, dans le tableau de bord, jamais en dessous ; sans place au-dessus, ils sont masqués.
 Les tests de structure (version, duo-etroit, padding de la bande) suivent cette nouvelle architecture ; la logique
 d'alternance (locuteurPour) est inchangée et reste exécutée réellement via node.
 
@@ -38,17 +39,20 @@ class PresentateursEtPopups(unittest.TestCase):
         cls.source = LIVE_JS.read_text(encoding="utf-8")
 
     def test_version_et_drapeau_presentateurs(self):
-        """Version pin mise à jour en 12.2.43."""
-        self.assertIn("@version      12.2.43", self.source)
-        self.assertIn("const VERSION = '12.2.43'", self.source)
+        """Version pin mise à jour en 12.2.44."""
+        self.assertIn("@version      12.2.44", self.source)
+        self.assertIn("const VERSION = '12.2.44'", self.source)
         self.assertIn("const SEULS_PRESENTATEURS = true;", self.source)
         self.assertIn("document.documentElement.classList.add('align-seuls-presentateurs');", self.source)
 
     def test_decalage_tableau_reste_declare_pour_le_chronometre(self):
-        """Régression v12.2.43 : DECALAGE_TABLEAU_PX a été retiré du duo, mais le chronomètre (v8.5) la lit encore.
-        Sans déclaration, la ligne du chrono lève une ReferenceError à chaque mise à jour. La constante doit rester déclarée."""
+        """Régression : DECALAGE_TABLEAU_PX est lue par le chronomètre (v8.5) ET par poserDuo (v12.2.44).
+        Sans déclaration, la ligne du chrono lève une ReferenceError à chaque mise à jour. La constante doit rester déclarée,
+        et dans le bloc que le test de placement exécute dans node (sinon poserDuo lèverait la même erreur)."""
         self.assertIn("mq.top - DECALAGE_TABLEAU_PX", self.source)
         self.assertRegex(self.source, r"\n  const DECALAGE_TABLEAU_PX = \d+;")
+        bloc = self.source[self.source.index("  const presentateurs = {"):self.source.index("  // Voix optionnelle")]
+        self.assertIn("const DECALAGE_TABLEAU_PX = ", bloc)
 
     def test_popups_animees_masquees(self):
         ligne = _ligne_masquage(self.source)
@@ -154,10 +158,10 @@ class PresentateursEtPopups(unittest.TestCase):
         self.assertIn("if (VOIX_FILE.length || voixEnCours) return;", self.source)
         self.assertNotIn("< 25000) return;", self.source)
 
-    def test_duo_pose_sous_le_tableau_et_jamais_hors_ecran(self):
-        # v12.2.43 (demande d'Adel) : Thomas et Leïla descendent sous le tableau des unités, au bas du graphique.
-        """Exécute le vrai code de poserDuo dans node. Sous le tableau (bas du masque + écart), jamais au-dessus ;
-        sans place en dessous, le duo se pose au bas de la fenêtre ; sans place du tout, il est masqué."""
+    def test_duo_pose_au_dessus_du_tableau_et_jamais_en_dessous(self):
+        # v12.2.44 (demande d'Adel) : Thomas et Leïla sont au-dessus du tableau de bord, jamais en dessous.
+        """Exécute le vrai code de poserDuo dans node. Le haut du tableau = haut du masque - 102 px ; le duo se pose
+        au-dessus de ce haut (avec son écart), jamais dessous ; sans place au-dessus, il est masqué."""
         node = shutil.which("node")
         if not node:
             self.skipTest("node indisponible")
@@ -187,21 +191,28 @@ class PresentateursEtPopups(unittest.TestCase):
             self.assertEqual(resultat.returncode, 0, resultat.stderr[:800])
             return json.loads(resultat.stdout.strip().splitlines()[-1])
 
-        # Cas 1 : de la place sous le tableau (masque 470-500, fenêtre 900) : le duo est 6 px sous le tableau.
+        # Cas 1 : de la place au-dessus du tableau (masque 470-500 : tableau à 368, fenêtre 900). Duo : 368 - 6 - 82 = 280.
         place = poser(470, 500, 900)
         self.assertTrue(place["actif"])
-        self.assertEqual(place["tTop"], "506px")
-        self.assertEqual(place["lTop"], "506px")
+        self.assertEqual(place["tTop"], "280px")
+        self.assertEqual(place["lTop"], "280px")
         self.assertEqual(place["tLeft"], "1px")     # colonne 1 min
         self.assertEqual(place["lLeft"], "661px")   # colonne 1 jour
-        # Cas 2 : pas de place sous le tableau (masque 860-890, fenêtre 900) : posé au bas de la fenêtre, entièrement visible.
+        self.assertLessEqual(280 + 64 + 18 + 6, 470 - 102)   # le duo (étiquette comprise) finit au-dessus du tableau
+        # Cas 2 : tableau bas (masque 860-890 : tableau à 758, fenêtre 900). Le duo reste AU-DESSUS (670), jamais
+        # au bas de la fenêtre (812, ancien repli v12.2.43) ni sous le tableau.
         bas = poser(860, 890, 900)
         self.assertTrue(bas["actif"])
-        self.assertEqual(bas["tTop"], "812px")
-        self.assertLessEqual(812 + 64 + 18, 900)
-        # Cas 3 : fenêtre trop basse pour loger le duo : masqué, jamais hors écran.
-        trop_bas = poser(40, 70, 80)
-        self.assertFalse(trop_bas["actif"])
+        self.assertEqual(bas["tTop"], "670px")
+        self.assertLessEqual(670 + 64 + 18 + 6, 860 - 102)
+        # Cas 3 : pas de place au-dessus (masque 150-180 : tableau à 48). Masqué, et rien n'est posé en dessous.
+        haut = poser(150, 180, 900)
+        self.assertFalse(haut["actif"])
+        self.assertNotIn("tTop", haut)
+        # Garde-fou : le repli v12.2.43 (« bas du masque + écart », puis « au bas de la fenêtre ») ne doit plus exister.
+        self.assertNotIn("r.bottom + DUO_ECART_PX", self.source)
+        self.assertNotIn("innerHeight - encombrement - DUO_ECART_PX", self.source)
+        self.assertIn("const hautTableau = r ? r.top - DECALAGE_TABLEAU_PX : -1;", self.source)
 
     def test_duo_retire_sur_bande_etroite(self):
         # v12.2.41 (revue Codex P2) : sous 520 px de large, les avatars ne recouvrent plus le texte de la bande.
