@@ -36,7 +36,7 @@ jobs:
       run:
         working-directory: align-bot
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Le worker est lancé par planification ou demande manuelle après validation.
           ref: ${{ github.sha }}
@@ -84,7 +84,7 @@ jobs:
 
       - name: Récupérer la mémoire du robot
         id: restore_state
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: align-bot/state.json
           key: align-etat-${{ github.run_id }}
@@ -148,7 +148,7 @@ jobs:
           PY
 
       - name: Publier le contrôle mémoire (sans données personnelles)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: align-state-audit-${{ github.run_id }}
           path: align-bot/state-audit.txt
@@ -515,14 +515,14 @@ jobs:
         # Un cache GitHub est immuable : l'ancienne clé fixe « align-etat-<run> » était refusée à l'arrêt (« Unable to reserve cache »)
         # et la mémoire était perdue à chaque déploiement. Clés uniques datées ; le restore prend la plus récente (préfixe align-etat-).
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: align-bot/state.json
           key: ${{ steps.cle_sauvegarde.outputs.a }}
 
       - name: Sauver la mémoire du robot (deuxième exemplaire)
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: align-bot/state.json
           key: ${{ steps.cle_sauvegarde.outputs.b }}
