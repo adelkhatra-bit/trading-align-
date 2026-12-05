@@ -10723,8 +10723,12 @@ def evenements_pine(etat, m, r, cle, now):
         sniper_scalp_ok = local_sniper_valid and str(plan_tv.get("strategy") or "").upper() == "SCALPING"
         pine_trigger_valid = plan_core_valid and (plan_tv.get("triggered") is True or sniper_scalp_ok)
         if pine_trigger_valid:
-            cle_sn = f"{plan_tv.get('entry_bar_time')}:{plan_tv.get('entry_timeframe')}:{pine_direction}"
-            if mem.get("sn_cle") != cle_sn and now - mem.get("sn_t", 0) >= 300:
+            # Clé = plan (sens, niveaux, UT), pas la barre : un même plan ne ré-alerte qu'après 30 min,
+            # un nouveau retracement (plan différent) peut sortir après 5 min.
+            cle_sn = f"{pine_direction}:{pine_entry:.4f}:{pine_zone_low:.4f}:{pine_zone_high:.4f}:{plan_tv.get('entry_timeframe')}"
+            meme_plan = mem.get("sn_cle") == cle_sn
+            delai_ok = now - mem.get("sn_t", 0) >= (1800 if meme_plan else 300)
+            if delai_ok:
                 mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 rr_tp1 = abs(pine_tp1 - pine_entry) / risk
                 rr_tp2 = abs(pine_tp2 - pine_entry) / risk if pine_tp2 is not None else None
