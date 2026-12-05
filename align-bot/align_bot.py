@@ -10737,8 +10737,22 @@ def evenements_pine(etat, m, r, cle, now):
                 local_rejets = (sn.get("rejets_detail") or sn.get("rejets") or []) if local_sniper_valid else []
                 local_rejets_en = (sn.get("rejets_detail_en") or sn.get("rejets_detail") or sn.get("rejets") or []) if local_sniper_valid else []
                 kind = "sniper" if local_sniper_valid else "pine_entry"
+                _labels_ut = {"1": "M1", "3": "M3", "5": "M5", "10": "M10", "15": "M15",
+                              "30": "M30", "45": "M45", "1h": "H1", "2h": "H2", "4h": "H4", "D": "D1"}
+                _dirs_ut = r.get("dirs") or []
+                _alignes = [f"{_labels_ut.get(UT[i], UT[i])} {'↑' if pine_direction == 1 else '↓'}"
+                            for i in range(min(len(UT), len(_dirs_ut))) if _dirs_ut[i] == pine_direction]
+                _strat_ev = str(plan_tv.get("strategy") or "").upper()
+                _duree_fr = {"SCALPING": "durée visée : de quelques minutes à 1 h (position courte)",
+                             "DAY": "durée visée : quelques heures (intraday)",
+                             "SWING": "durée visée : plusieurs jours (swing)"}.get(_strat_ev, "durée visée : non définie")
+                _duree_en = {"SCALPING": "target duration: a few minutes to 1 h (short position)",
+                             "DAY": "target duration: a few hours (intraday)",
+                             "SWING": "target duration: several days (swing)"}.get(_strat_ev, "target duration: undefined")
                 ev.append(dict(
                     kind=kind, **{**base, "d": pine_direction},
+                    aligne=" • ".join(_alignes) if _alignes else "aucune unité alignée",
+                    n_aligne=len(_alignes), duree_fr=_duree_fr, duree_en=_duree_en,
                     ordre="vente" if pine_direction == -1 else "achat",
                     profil={"SWING": "SWING", "DAY": "INTRADAY", "SCALPING": "SCALP"}.get(
                         str(plan_tv.get("strategy") or "").upper(), str(plan_tv.get("strategy") or "NON DÉFINI").upper()
@@ -10802,6 +10816,11 @@ def texte_pine(etat, ev, anglais=False):
                              if pine_confirme else "Alignement local uniquement : ce n'est pas une direction TradingView/Pine ni un signal d'entrée.")
         ev["sens_baisse"] = "Le scénario LONG perd du soutien ; ce message ne signale pas un SHORT." if direction == 1 else "Le scénario SHORT perd du soutien ; ce message ne signale pas un LONG." if direction == -1 else "Aucun retournement ni sens inverse n'est confirmé par ce message."
     out = [l.format(**{k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}) for l in lignes]
+    if ev.get("kind") in ("sniper", "pine_entry") and ev.get("aligne"):
+        if anglais:
+            out.append(f"🧭 Alignment {ev.get('n_aligne', 0)}/11: {ev['aligne']} • {ev.get('duree_en', '')}")
+        else:
+            out.append(f"🧭 Alignement {ev.get('n_aligne', 0)}/11 : {ev['aligne']} • {ev.get('duree_fr', '')}")
     # Tous les événements Pine ont le même en-tête court : marché seul sur sa ligne.
     header = f"{ev.get('ic', '')} {ev.get('m', '')}".strip()
     if out and header:
