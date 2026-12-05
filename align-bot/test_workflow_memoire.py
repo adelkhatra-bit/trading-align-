@@ -16,7 +16,7 @@ class MemoireDuBot(unittest.TestCase):
         self.assertNotIn("key: align-etat-${{ github.run_id }}\n", save)                 # clé fixe refusée à l'arrêt (cache immuable)
         self.assertIn("steps.cle_sauvegarde.outputs.a", save)
         self.assertIn("steps.cle_sauvegarde.outputs.b", save)                           # deuxième exemplaire
-        self.assertEqual(save.count("actions/cache/save@v4"), 2)
+        self.assertEqual(save.count("actions/cache/save@v5"), 2)
         self.assertEqual(save.count("if: always()"), 3)                                 # clé + 2 sauvegardes, même sur annulation
 
     def test_relay_log_is_not_uploaded_as_a_post_job_artifact(self):
@@ -42,11 +42,20 @@ class MemoireDuBot(unittest.TestCase):
         self.assertIn("délai de 900 s atteint", bloc)                                # expiration = arrêt
 
     def test_worker_checkout_exactement_le_commit_valide(self):
-        checkout = self.t[self.t.index("uses: actions/checkout@v4"):self.t.index("name: Attendre la fin de l'ancien worker")]
+        checkout = self.t[self.t.index("uses: actions/checkout@v7"):self.t.index("name: Attendre la fin de l'ancien worker")]
         self.assertIn("ref: ${{ github.sha }}", checkout)
         self.assertNotIn("github.event.workflow_run", checkout)
         self.assertIn("WORKER_CHECKOUT_SHA=$ACTUAL_SHA", checkout)
         self.assertIn("EXPECTED_SHA", checkout)
+
+    def test_signaux_utilise_des_actions_node_24(self):
+        # Node 20 : GitHub affiche un warning de dépréciation à chaque run du worker. Aucune épingle v4 ne doit revenir.
+        for ancienne in ("actions/checkout@v4", "actions/cache/restore@v4", "actions/cache/save@v4", "actions/upload-artifact@v4"):
+            self.assertNotIn(ancienne, self.t)
+        self.assertIn("uses: actions/checkout@v7", self.t)
+        self.assertIn("uses: actions/cache/restore@v5", self.t)
+        self.assertIn("uses: actions/cache/save@v5", self.t)
+        self.assertIn("uses: actions/upload-artifact@v6", self.t)
 
     def test_worker_actif_jamais_annule_avant_sauvegarde(self):
         bloc = self.t[self.t.index("concurrency:"):self.t.index("jobs:")]
