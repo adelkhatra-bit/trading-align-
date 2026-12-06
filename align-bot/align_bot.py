@@ -8715,10 +8715,10 @@ def changer_langue(etat, cid, anglais, membre_ok):
         print("regles langue", ex)
 
 COMMANDES = {"/faire_analyse": "📊 Faire une analyse", "/analyse_btc": "🟠 Analyse BTC", "/analyse_gold": "🥇 Analyse Gold", "/mon_bot": "🤖 Mon bot",
-             "/resultats": "📈 Mes résultats", "/gain": "📸 Partager mon gain", "/vip": "💎 Devenir VIP", "/vip": "💎 Devenir VIP",
+             "/resultats": "📈 Mes résultats", "/gain": "📸 Partager mon gain", "/vip": "💎 Devenir VIP",
              "/english": "🌐 English", "/francais": "🌐 Français", "/rentre": "✅ Je suis rentré", "/sorti": "🚪 Je suis sorti",
              **({"/indicateur": "🧩 Indicateur TradingView"} if INDICATEUR_EN_VENTE else {}), "/focus": "🎯 Où me concentrer ?",
-             "/live": "🔴 Live", "/gagnantes": "🏆 Positions gagnantes", "/perdantes": "❌ Positions perdantes", "/perdantes": "❌ Positions perdantes"}
+             "/live": "🔴 Live", "/gagnantes": "🏆 Positions gagnantes", "/perdantes": "❌ Positions perdantes"}
 
 def installer_menu(etat):
     """Bouton « Menu » à gauche du champ + description du bot (une seule fois par version)."""
