@@ -32,9 +32,9 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("Bridge TradingView obligatoire — échec signalé", WORKFLOW_SOURCE)
         self.assertIn("exit 1", WORKFLOW_SOURCE)
 
-    def test_run_manuel_long_est_optionnel_et_court_par_defaut(self):
-        # Un lancement manuel reste court par défaut ; la case « duree_longue » garde le bot (boutons) actif 5 h 50.
-        self.assertRegex(WORKFLOW_SOURCE, r"(?m)^      duree_longue:\n(?:        .*\n)*?        default: false")
+    def test_run_manuel_long_est_active_par_defaut(self):
+        # Le lancement manuel garde le poller et les boutons Telegram actifs jusqu'au prochain run planifié.
+        self.assertRegex(WORKFLOW_SOURCE, r"(?m)^      duree_longue:\n(?:        .*\n)*?        default: true")
         duration_line = next(line for line in WORKFLOW_SOURCE.splitlines() if line.lstrip().startswith("DUREE_SEC:"))
         self.assertIn("inputs.duree_longue && '21000'", duration_line)
 
