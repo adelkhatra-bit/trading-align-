@@ -168,6 +168,11 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
         self.assertNotIn("wss://stream.bybit.com/v5/public/spot", source)
 
+    def test_optional_websocket_dependency_is_declared(self):
+        from pathlib import Path
+        requirements = Path(__file__).with_name("requirements-fast-detector.txt").read_text(encoding="utf-8")
+        self.assertIn("websockets>=", requirements)
+
     def test_non_finite_numbers_are_rejected(self):
         self.assertIsNone(detector._float(float("nan")))
         self.assertIsNone(detector._float(float("inf")))
