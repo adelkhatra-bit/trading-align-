@@ -900,6 +900,24 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(pulse["currentPrice"], 4000.0)
         self.assertFalse(pulse["m1"]["ready"])
 
+    def test_provider_change_invalidates_the_previous_canonical_m15_plan(self):
+        m15 = valid_payload(now_ms=BASE_MS, timeframe="M15")
+        m15["tickerid"] = "BINANCE:BTCUSDT"
+        status, _ = self.store.ingest(m15, INGEST, BASE_MS)
+        self.assertEqual(status, 200)
+        _, before = self.store.read("BTCUSD", BASE_MS)
+        self.assertTrue(before["canonicalPlanFresh"])
+
+        m1 = valid_payload(now_ms=BASE_MS + 20_000, timeframe="M1")
+        m1["tickerid"] = "CRYPTO:BTCUSD"
+        status, _ = self.store.ingest(m1, INGEST, BASE_MS + 20_000)
+        self.assertEqual(status, 200)
+        _, after = self.store.read("BTCUSD", BASE_MS + 20_000)
+
+        self.assertFalse(after["canonicalPlanFresh"])
+        self.assertEqual(after["pricePulse"]["sourceTickerId"], "CRYPTO:BTCUSD")
+        self.assertEqual(after["pricePulse"]["sampleCount"], 1)
+
     def test_price_pulse_becomes_stale_without_fresh_tradingview_samples(self):
         self._ingest_price_sample(BASE_MS, 100.0)
 
