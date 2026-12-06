@@ -28,10 +28,12 @@ class ExternalPlatformsPaused(unittest.TestCase):
             ab.menu_bot({}, 8)
         self.assertEqual(len(sent), 3)  # panneau pause + menu propriétaire + menu membre
         self.assertIn("PLATEFORMES EXTERNES : EN PAUSE", sent[0]["text"])
-        owner_buttons = [b.get("text", "") for row in json.loads(sent[1]["reply_markup"])["inline_keyboard"] for b in row]
-        member_buttons = [b.get("text", "") for row in json.loads(sent[2]["reply_markup"])["inline_keyboard"] for b in row]
-        self.assertIn("🏦 PLATEFORMES EXTERNES : EN PAUSE", owner_buttons)
-        self.assertFalse(any("PLATEFORMES EXTERNES" in label for label in member_buttons))
+        owner_callbacks = [b.get("callback_data") for row in json.loads(sent[1]["reply_markup"])["inline_keyboard"] for b in row]
+        member_callbacks = [b.get("callback_data") for row in json.loads(sent[2]["reply_markup"])["inline_keyboard"] for b in row]
+        self.assertIn("autoadm:menu", owner_callbacks)
+        self.assertNotIn("autoadm:menu", member_callbacks)
+        self.assertIn("🏦 Plateformes externes : EN PAUSE",
+                      [b.get("text", "") for row in json.loads(sent[2]["reply_markup"])["inline_keyboard"] for b in row])
 
     def test_platform_menu_is_read_only_and_does_not_offer_broker_choices(self):
         sent = []
