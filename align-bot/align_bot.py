@@ -7943,7 +7943,10 @@ def renvoyer_claviers(etat, chats, uniquement_chats=False):
         if isinstance(res, dict) and res.get("ok") is True:
             vus[cid] = CLAVIER_VERSION
         else:
-            print("TELEGRAM_KEYBOARD_MIGRATION_FAILED", cid, flush=True)
+            reason = (res.get("description") if isinstance(res, dict) else None) or (
+                "request_failed" if res is None else type(res).__name__)
+            reason = re.sub(r"\\s+", " ", str(reason))[:160]
+            print(f"TELEGRAM_KEYBOARD_MIGRATION_FAILED reason={reason}", flush=True)
 
 def renvoyer_clavier_sur_interaction(etat, update):
     """Migre le clavier d'un chat privé en réponse à son message entrant."""
@@ -8731,7 +8734,7 @@ def installer_menu(etat):
         res_fr = _telegram_configuration_bot("setMyCommands", commands=json.dumps([{"command": c, "description": d} for c, d in fr]))
         if not isinstance(res_fr, dict) or res_fr.get("ok") is not True:
             raise RuntimeError("setMyCommands FR non confirmé par Telegram")
-        res_en = telegram("setMyCommands", commands=json.dumps([{"command": c, "description": d} for c, d in en]), language_code="en")
+        res_en = _telegram_configuration_bot("setMyCommands", commands=json.dumps([{"command": c, "description": d} for c, d in en]), language_code="en")
         if not isinstance(res_en, dict) or res_en.get("ok") is not True:
             raise RuntimeError("setMyCommands EN non confirmé par Telegram")
         res_menu = _telegram_configuration_bot("setChatMenuButton", menu_button=json.dumps({"type": "commands"}))
