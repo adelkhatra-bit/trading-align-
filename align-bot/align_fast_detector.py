@@ -332,6 +332,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     plan_status = "✅ plan frais" if plan.fresh else f"⚠️ plan périmé ({plan.age_s:.0f}s)"
     rr = plan.risk_reward
     feed = state.feed_source
+    tp2_label = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
 
     if alert_state == "ENTRY_READY":
         msg = (
@@ -339,7 +340,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"💵 Prix {feed} : {price:,.2f}\n"
             f"📍 Sens : {direction} | R/R TP1 : {rr:.2f}\n"
             f"🎯 Entry : {plan.entry:,.2f}\n"
-            f"🛡 SL : {plan.sl:,.2f}  |  TP1 : {plan.tp1:,.2f}  |  TP2 : {plan.tp2:,.2f}\n"
+            f"🛡 SL : {plan.sl:,.2f}  |  TP1 : {plan.tp1:,.2f}  |  TP2 : {tp2_label}\n"
             f"📡 {plan_status}"
         )
     elif alert_state == "SETUP_PLAN_STALE":
