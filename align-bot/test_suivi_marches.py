@@ -139,7 +139,7 @@ class SuiviMarchesTest(unittest.TestCase):
         ab.traiter(self.e, {"42"}, [update])
         answers = [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"]
         edits = [kw for method, kw in self.envois if method == "editMessageText"]
-        self.assertTrue(any("NASDAQ retiré" in value for value in answers))
+        self.assertIn("Choisis BTC ou GOLD", answers)
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0]["message_id"], 99)
         labels = [row[0]["text"] for row in json.loads(edits[0]["reply_markup"])["inline_keyboard"]]
@@ -161,6 +161,7 @@ class SuiviMarchesTest(unittest.TestCase):
         edits = [(m, kw) for m, kw in self.envois if m == "editMessageReplyMarkup"]
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0][1]["message_id"], 100)
+        self.assertIn("Choisis BTC ou GOLD", [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"])
         self.assertEqual(json.loads(edits[0][1]["reply_markup"]), {"inline_keyboard": []})
         menus = [kw for method, kw in self.envois if method == "sendMessage"
                  and kw.get("reply_markup") and "inline_keyboard" in json.loads(kw["reply_markup"])]
@@ -182,6 +183,7 @@ class SuiviMarchesTest(unittest.TestCase):
         edits = [(m, kw) for m, kw in self.envois if m == "editMessageReplyMarkup"]
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0][1]["message_id"], 101)
+        self.assertIn("Choisis BTC ou GOLD", [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"])
         self.assertEqual(json.loads(edits[0][1]["reply_markup"]), {"inline_keyboard": []})
         menus = [kw for method, kw in self.envois if method == "sendMessage"
                  and kw.get("reply_markup") and "inline_keyboard" in json.loads(kw["reply_markup"])]
@@ -201,7 +203,8 @@ class SuiviMarchesTest(unittest.TestCase):
         ab.traiter(self.e, {"42"}, [update])
         sends = [kw for method, kw in self.envois if method == "sendMessage"]
         self.assertTrue(sends)
-        self.assertIn("NASDAQ a été retiré", sends[0]["text"])
+        self.assertIn("Choisis BTC ou GOLD", sends[0]["text"])
+        self.assertNotIn("NASDAQ", sends[0]["text"])
         keyboard = json.loads(sends[0]["reply_markup"])["keyboard"]
         labels = [button["text"] for row in keyboard for button in row]
         self.assertFalse(any("NASDAQ" in label for label in labels))
