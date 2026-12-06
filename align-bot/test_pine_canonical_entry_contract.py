@@ -33,7 +33,8 @@ class PineCanonicalEntryContract(unittest.TestCase):
         start = self.bot.index("def agent(m, r, cle, ferme):")
         end = self.bot.index("\n\ndef ", start + 1)
         agent = self.bot[start:end]
-        self.assertIn("if risk <= 0 or rr < RR_MIN_ENTREE:", agent)
+        self.assertIn("if risk <= 0:", agent)
+        self.assertIn("if rr < RR_MIN_ENTREE:", agent)
         self.assertNotIn("risk > RISQUE_MAX * atr15", agent)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", self.pine)
 
