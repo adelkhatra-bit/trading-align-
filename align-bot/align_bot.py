@@ -4205,6 +4205,12 @@ def _telegram_sortant_autorise(methode, params):
             and join_chat and str(params.get("chat_id") or "") == join_chat
             and join_user and str(params.get("user_id") or "") == join_user):
         return True
+    # Réintégration (demande du propriétaire, 4 déc.) : ouvertures de marché et évènements de session
+    # sont poussés UNIQUEMENT vers le ou les chats propriétaires. Abonnés, chaîne et teasers restent coupés.
+    if method == "sendMessage" and getattr(TELEGRAM_PULL_CONTEXT, "alertes_session_proprio", False) is True:
+        proprios_ = {str(x) for x in ((DERNIER_ETAT or {}).get("proprio") or [])}
+        if str(params.get("chat_id") or "") in proprios_:
+            return True
     cid = str(params.get("chat_id") or "")
     contexte = str(getattr(TELEGRAM_PULL_CONTEXT, "chat_id", "") or "")
     prive = bool(getattr(TELEGRAM_PULL_CONTEXT, "private", False))
@@ -17596,7 +17602,11 @@ def un_tour(etat, chats):
         print("différé", type(ex).__name__, ex)
     try:
         if TOKEN:
-            alertes_courtes(etat, chats, derniers)
+            TELEGRAM_PULL_CONTEXT.alertes_session_proprio = True    # réintégré : propriétaire seul (voir _telegram_sortant_autorise)
+            try:
+                alertes_courtes(etat, chats, derniers)
+            finally:
+                TELEGRAM_PULL_CONTEXT.alertes_session_proprio = False
     except Exception as ex:
         print("alertes courtes", type(ex).__name__, ex)
     try:
