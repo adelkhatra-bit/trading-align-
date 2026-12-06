@@ -9598,7 +9598,7 @@ def traiter(etat, chats, updates):
                 continue
             if choix == "plateforme":
                 try:
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="✅ Enregistré")
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=("⏸ Plateformes externes en pause" if not PLATEFORMES_EXTERNES_ACTIVES else "✅ Enregistré"))
                 except Exception:
                     pass
                 regler_plateforme(etat, qui, mk)
