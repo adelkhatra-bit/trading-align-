@@ -5618,6 +5618,7 @@ def bouton_rappel(m):
     """Rappelle la bonne analyse de marché, même si un autre marché a envoyé des messages depuis."""
     return json.dumps({"inline_keyboard": [
         [{"text": f"📌 Revoir l'analyse {m}", "callback_data": f"previous:{m}"}],
+        [{"text": f"🎯 Trouve-moi une position {m}", "callback_data": f"searchpos:{m}"}],
         [{"text": "🧑‍🏫 Coach : préviens-moi", "callback_data": f"auto:{m}"}],
         [{"text": "🎙 Coach commentateur (en direct)", "callback_data": f"coachlive:{m}"}]
     ]})
@@ -9197,12 +9198,19 @@ def texte_journal(etat, gagnantes=True, n=10):
 
 def boutons_menu_rapide(etat):
     """Boutons sous les messages (chaînes + bot) : positions gagnantes / perdantes, live, coach. Liens vers le bot (marchent depuis une chaîne)."""
+    # "Je suis rentré" / "Pas rentré" : uniquement quand le coach a proposé un trade actif non clôturé
+    coach_a_position = any(
+        isinstance((etat.get(m) or {}).get("trade"), dict) and not (etat.get(m) or {}).get("trade", {}).get("fini")
+        for m in MARCHES
+    )
     return json.dumps({"inline_keyboard": [
         [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}],
         [{"text": "🧑‍🏫 Mon coach (gratuit)", "url": BOT_LIEN}]]
         # v8.9 (demande d'Adel) : boutons rapides → l'écran du live le dit tout de suite (anti-spam : 1 fois / 10 min / personne)
+        # v9.0 (fix Adel) : "Je suis rentré" uniquement si le coach a un trade actif ouvert (coach_a_position) ET que le live est actif
         + ([[{"text": "✅ Je suis rentré", "url": BOT_LIEN + "?start=rentre"}, {"text": "🙅 Pas rentré", "url": BOT_LIEN + "?start=pasrentre"}],
-            [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
+            [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if coach_a_position and live_actif(etat) else
+           [[{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
         + [[{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]   # v8.9 : parrainage Topstep
         + [[{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # VIP / Live toujours en bas : le Live ouvre le choix BTC / Gold du bot
 
