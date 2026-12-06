@@ -254,14 +254,18 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ALIGN_TV_API_URL_SECRET: ${{ secrets.ALIGN_TV_API_URL }}
+          ALIGN_TV_READ_TOKEN_SECRET: ${{ secrets.ALIGN_TV_READ_TOKEN }}
         run: |
           if [ -n "$ALIGN_TV_API_URL_SECRET" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            if [ -n "$ALIGN_TV_API_URL_SECRET" ]; then
+              { echo "ALIGN_TV_API_URL=$ALIGN_TV_API_URL_SECRET"; echo "ALIGN_TV_READ_TOKEN=$ALIGN_TV_READ_TOKEN_SECRET"; } >> "$GITHUB_ENV"
+            fi
             echo "Relais boîte aux lettres non démarré (bridge externe fourni ou secret Cloudflare absent)."; exit 0
           fi
           ING=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
           LEC=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
           echo "::add-mask::$ING"; echo "::add-mask::$LEC"
-          { echo "ALIGN_TV_INGEST_TOKEN=$ING"; echo "ALIGN_TV_READ_TOKEN_LOCAL=$LEC"; echo "ALIGN_TV_API_URL_LOCAL=http://127.0.0.1:4100"; } >> "$GITHUB_ENV"
+          { echo "ALIGN_TV_INGEST_TOKEN=$ING"; echo "ALIGN_TV_READ_TOKEN_LOCAL=$LEC"; echo "ALIGN_TV_API_URL_LOCAL=http://127.0.0.1:4100"; echo "ALIGN_TV_API_URL=http://127.0.0.1:4100"; echo "ALIGN_TV_READ_TOKEN=$LEC"; } >> "$GITHUB_ENV"
           ALIGN_TV_INGEST_TOKEN="$ING" ALIGN_TV_READ_TOKEN="$LEC" nohup python3 align_tv_bridge.py > "$RUNNER_TEMP/align_bridge.log" 2>&1 &
           for _ in $(seq 1 20); do grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" && break; sleep 0.5; done
           grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" || { echo "ÉCHEC: bridge local non démarré"; cat "$RUNNER_TEMP/align_bridge.log"; exit 0; }
@@ -276,9 +280,6 @@ jobs:
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
-        env:
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
         run: |
           if python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
@@ -418,8 +419,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
           ANTHROPIC_MAX_JOUR: ${{ vars.ANTHROPIC_MAX_JOUR }}
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
           ALIGN_LIVE_SUJET: ${{ secrets.ALIGN_LIVE_SUJET }}
           # Trading automatique (mode TEST tant que AUTO_TRADE / TOPSTEP_REEL ne valent pas 1)
           METAAPI_TOKEN: ${{ secrets.METAAPI_TOKEN }}
@@ -540,9 +539,6 @@ jobs:
         # Le préflight du démarrage ne garantit pas que les snapshots restent frais pendant tout le worker.
         # Recontrôle la source live après l'analyse, avant de déclarer le run vert.
         if: ${{ always() }}
-        env:
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
