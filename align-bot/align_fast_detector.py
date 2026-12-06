@@ -41,6 +41,7 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+import math
 from typing import Optional
 
 import websockets  # pip install websockets
@@ -67,6 +68,7 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
+ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "1.5"))
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -90,32 +92,51 @@ class Plan:
     sl: Optional[float] = None
     tp1: Optional[float] = None
     tp2: Optional[float] = None
-    direction: Optional[str] = None  # "LONG" | "SHORT"
+    entry_low: Optional[float] = None
+    entry_high: Optional[float] = None
+    direction: Optional[str] = None  # LONG/SHORT issus de robotV12.signal
+    entry_triggered: bool = False
     fetched_at: float = field(default_factory=time.time)
 
     @property
     def age_s(self) -> float:
-        return time.time() - self.fetched_at
+        # fetched_at est reconstruit depuis robotAgeMs, pas depuis le dernier poll HTTP.
+        return max(0.0, time.time() - self.fetched_at) if self.fetched_at > 0 else float("inf")
 
     @property
     def has_levels(self) -> bool:
-        return self.entry is not None and self.sl is not None
+        if None in (self.entry, self.entry_low, self.entry_high) or self.direction not in {"LONG", "SHORT"}:
+            return False
+        if not (0 < self.entry_low < self.entry_high and self.entry_low <= self.entry <= self.entry_high):
+            return False
+        if self.direction == "LONG":
+            return self.sl is not None and self.sl < self.entry
+        return self.sl is not None and self.sl > self.entry
+
+    @property
+    def risk_reward(self) -> Optional[float]:
+        if None in (self.entry, self.sl, self.tp1) or self.entry == self.sl:
+            return None
+        risk = abs(self.entry - self.sl)
+        reward = abs(self.tp1 - self.entry)
+        if risk <= 0 or reward <= 0:
+            return None
+        if self.direction == "LONG" and not (self.sl < self.entry < self.tp1):
+            return None
+        if self.direction == "SHORT" and not (self.tp1 < self.entry < self.sl):
+            return None
+        return reward / risk
+
+    @property
+    def rr_valid(self) -> bool:
+        rr = self.risk_reward
+        return rr is not None and rr >= ENTRY_READY_MIN_RR
 
     def zone_low(self) -> Optional[float]:
-        """Borne basse de la zone d'entrée."""
-        if self.entry is None or self.sl is None:
-            return None
-        if self.direction == "LONG":
-            return self.sl
-        return self.entry
+        return self.entry_low
 
     def zone_high(self) -> Optional[float]:
-        """Borne haute de la zone d'entrée."""
-        if self.entry is None or self.sl is None:
-            return None
-        if self.direction == "LONG":
-            return self.entry
-        return self.sl
+        return self.entry_high
 
     def distance_pct(self, price: float) -> Optional[float]:
         """Distance en % entre le prix actuel et la zone d'entrée (0 = dans la zone)."""
@@ -143,6 +164,7 @@ class MarketState:
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
     current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | SETUP_PLAN_STALE | ENTRY_READY
+    feed_source: str = "flux externe"
 
     def alert_allowed(self, state: str) -> bool:
         last = self.last_alert_at.get(state, 0.0)
@@ -174,17 +196,38 @@ def _fetch_plan(symbol: str) -> Plan:
         log.warning("bridge inaccessible [%s]: %s", symbol, exc)
         return Plan(symbol=symbol, fresh=False)
 
-    canon_fresh: bool = payload.get("canonicalPlanFresh") is True
-    snaps = payload.get("snapshots", {})
+    if not isinstance(payload, dict) or not isinstance(payload.get("snapshots"), dict):
+        return Plan(symbol=symbol, fresh=False)
+    snaps = payload["snapshots"]
     m15 = snaps.get("M15") or {}
-
-    # Extraction des niveaux Pine v25 depuis le snapshot M15
+    if not isinstance(m15, dict):
+        return Plan(symbol=symbol, fresh=False)
     robot = m15.get("robotV12") or {}
-    entry = _float(robot.get("entry") or m15.get("entry"))
-    sl = _float(robot.get("sl") or m15.get("sl"))
-    tp1 = _float(robot.get("tp1") or m15.get("tp1"))
-    tp2 = _float(robot.get("tp2") or m15.get("tp2"))
-    direction = str(robot.get("direction") or m15.get("direction") or "").upper() or None
+    if not isinstance(robot, dict):
+        return Plan(symbol=symbol, fresh=False)
+
+    # Le bridge doit être globalement sain ET le plan M15 canonique doit être frais.
+    canon_fresh = (
+        payload.get("ok") is True
+        and payload.get("canonicalPlanFresh") is True
+        and m15.get("fresh") is True
+        and m15.get("robotFresh") is True
+    )
+    entry = _float(robot.get("entry"))
+    sl = _float(robot.get("sl"))
+    tp1 = _float(robot.get("tp1"))
+    tp2 = _float(robot.get("tp2"))
+    entry_low = _float(robot.get("entryZoneLow"))
+    entry_high = _float(robot.get("entryZoneHigh"))
+    direction = str(robot.get("signal") or "").upper() or None
+    if direction not in {"LONG", "SHORT"}:
+        direction = None
+
+    robot_age_ms = _float(m15.get("robotAgeMs"))
+    if robot_age_ms is None:
+        updated_at = _float(m15.get("robotUpdatedAt"))
+        robot_age_ms = max(0.0, time.time() * 1000 - updated_at) if updated_at else None
+    fetched_at = time.time() - robot_age_ms / 1000 if robot_age_ms is not None else 0.0
 
     return Plan(
         symbol=symbol,
@@ -193,14 +236,19 @@ def _fetch_plan(symbol: str) -> Plan:
         sl=sl,
         tp1=tp1,
         tp2=tp2,
+        entry_low=entry_low,
+        entry_high=entry_high,
         direction=direction,
+        entry_triggered=robot.get("entryTriggered") is True,
+        fetched_at=fetched_at,
     )
 
 
 def _float(v) -> Optional[float]:
     try:
-        return float(v) if v is not None else None
-    except (TypeError, ValueError):
+        number = float(v) if v is not None else None
+        return number if number is not None and math.isfinite(number) else None
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -209,8 +257,7 @@ def _float(v) -> Optional[float]:
 # ---------------------------------------------------------------------------
 def _send_telegram(text: str) -> None:
     """Envoie un message Telegram uniquement si FAST_LAYER_TELEGRAM_ENABLED=1."""
-    if not FAST_LAYER_TELEGRAM_ENABLED:
-        log.info("[TELEGRAM SIMULÉ] %s", text[:120])
+    if not FAST_LAYER_ENABLED or not FAST_LAYER_TELEGRAM_ENABLED:
         return
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         log.warning("Telegram non configuré")
@@ -248,7 +295,7 @@ def _evaluate(state: MarketState, price: float) -> None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        if plan.fresh and time_in_zone >= CONFIRM_DELAY_S:
+        if plan.fresh and plan.entry_triggered and plan.rr_valid and time_in_zone >= CONFIRM_DELAY_S:
             new_state = "ENTRY_READY"
         elif not plan.fresh:
             new_state = "SETUP_PLAN_STALE"
@@ -264,7 +311,7 @@ def _evaluate(state: MarketState, price: float) -> None:
             new_state = "IDLE"
 
     # Émission de l'alerte si changement ou cooldown expiré
-    if new_state != "IDLE" and (new_state != state.current_state or state.alert_allowed(new_state)):
+    if new_state != "IDLE" and state.alert_allowed(new_state):
         _emit(state, new_state, price, dist, plan)
         state.record_alert(new_state)
 
@@ -283,12 +330,14 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     label = state.label
     direction = plan.direction or "?"
     plan_status = "✅ plan frais" if plan.fresh else f"⚠️ plan périmé ({plan.age_s:.0f}s)"
+    rr = plan.risk_reward
+    feed = state.feed_source
 
     if alert_state == "ENTRY_READY":
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} {alert_state}</b>\n"
-            f"💵 Prix : {price:,.2f}\n"
-            f"📍 Sens : {direction}\n"
+            f"💵 Prix {feed} : {price:,.2f}\n"
+            f"📍 Sens : {direction} | R/R TP1 : {rr:.2f}\n"
             f"🎯 Entry : {plan.entry:,.2f}\n"
             f"🛡 SL : {plan.sl:,.2f}  |  TP1 : {plan.tp1:,.2f}  |  TP2 : {plan.tp2:,.2f}\n"
             f"📡 {plan_status}"
@@ -296,7 +345,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     elif alert_state == "SETUP_PLAN_STALE":
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} DANS LA ZONE (plan périmé)</b>\n"
-            f"💵 Prix : {price:,.2f}\n"
+            f"💵 Prix {feed} : {price:,.2f}\n"
             f"📍 Sens attendu : {direction}\n"
             f"⏳ Attente prochaine clôture M15 pour plan frais\n"
             f"🎯 Derniers niveaux : Entry {plan.entry:,.2f} | SL {plan.sl:,.2f}"
@@ -304,7 +353,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     else:
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} {alert_state}</b>\n"
-            f"💵 Prix : {price:,.2f}  (à {dist_pct:.2f}% de la zone)\n"
+            f"💵 Prix {feed} : {price:,.2f}  (à {dist_pct:.2f}% de la zone)\n"
             f"📍 Sens : {direction}  |  Entry cible : {plan.entry:,.2f}\n"
             f"📡 {plan_status}"
         )
@@ -333,7 +382,10 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                         plan.sl or 0,
                     )
             except Exception as exc:
-                log.warning("poll_bridge [%s]: %s", symbol, exc)
+                # Une erreur de lecture invalide immédiatement le cache.
+                state.plan = Plan(symbol=symbol, fresh=False)
+                state.in_zone_since = None
+                log.warning("poll_bridge [%s]: %s", symbol, type(exc).__name__)
         await asyncio.sleep(BRIDGE_POLL_INTERVAL_S)
 
 
@@ -343,6 +395,7 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
 async def _binance_btc(states: dict[str, MarketState]) -> None:
     """Écoute les trades BTC/USDT en temps réel depuis Binance WebSocket public."""
     state = states["BTCUSD"]
+    state.feed_source = "Binance BTCUSDT"
     uri = "wss://stream.binance.com:9443/ws/btcusdt@aggTrade"
 
     while True:
@@ -354,6 +407,8 @@ async def _binance_btc(states: dict[str, MarketState]) -> None:
                     try:
                         msg = json.loads(raw)
                         price = float(msg["p"])
+                        if not math.isfinite(price) or price <= 0:
+                            continue
                         if not math.isfinite(price) or price <= 0:
                             continue
                         state.last_price = price
@@ -372,6 +427,7 @@ async def _binance_btc(states: dict[str, MarketState]) -> None:
 async def _bybit_gold(states: dict[str, MarketState]) -> None:
     """Écoute les trades XAUUSDT en temps réel depuis Bybit WebSocket public."""
     state = states["XAUUSD"]
+    state.feed_source = "Bybit XAUUSDT"
     uri = "wss://stream.bybit.com/v5/public/spot"
     subscribe_msg = json.dumps({
         "op": "subscribe",
@@ -394,6 +450,8 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
                         price = float(trades[-1]["p"])
                         if not math.isfinite(price) or price <= 0:
                             continue
+                        if not math.isfinite(price) or price <= 0:
+                            continue
                         state.last_price = price
                         state.last_tick_at = time.time()
                         _evaluate(state, price)
@@ -409,10 +467,8 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
 # ---------------------------------------------------------------------------
 async def _main() -> None:
     if not FAST_LAYER_ENABLED:
-        log.warning(
-            "FAST_LAYER_ENABLED=0 — détecteur en mode simulation (aucun Telegram envoyé). "
-            "Passer FAST_LAYER_ENABLED=1 pour activer."
-        )
+        log.info("FAST_LAYER_ENABLED=0 — arrêt immédiat, détecteur inactif.")
+        return
 
     log.info("=== ALIGN Fast Detector démarrage ===")
     log.info("Bridge URL : %s", ALIGN_TV_API_URL)
