@@ -2421,6 +2421,23 @@ class AlignAiChainTest(unittest.TestCase):
         self.assertIn("aucun biais net", lines[3])
         self.assertIn("4 haussières / 4 baissières / 3 neutres", lines[3])
 
+    def test_surcharge_telegram_titre_variante_est_rempli_jamais_de_gabarit_brut(self):
+        # Régression 06/12 : le titre « — {ic} {m} : … » fuyait dans Telegram (titre lu avant le remplissage du gabarit).
+        event = {
+            "kind": "surcharge", "m": "BTC", "ic": "🟠", "d": 0, "c": 4,
+            "compression_uts": ["1", "3", "5", "45"],
+            "bull_count": 1, "bear_count": 5, "neutral_count": 5,
+        }
+        for anglais in (False, True):
+            etat = {}
+            for _ in range(4):  # la rotation couvre les deux variantes du gabarit
+                lines = align_bot.texte_pine(etat, event, anglais=anglais)
+                texte = "\n".join(lines)
+                for marqueur in ("{ic}", "{m}", "{c}", "{seuil}", "{n}"):
+                    self.assertNotIn(marqueur, texte)
+                self.assertEqual(lines[0], "🟠 BTC")
+                self.assertNotIn("BTC :", "\n".join(lines))
+
     def test_surcharge_telegram_anglais_garde_le_meme_format_compact(self):
         event = {
             "kind": "surcharge", "m": "BTC", "ic": "🟠", "d": -1, "c": 4,

@@ -10848,7 +10848,17 @@ def texte_pine(etat, ev, anglais=False):
             bias = "dominante baissière" if not anglais else "bearish bias"
         else:
             bias = "aucun biais net" if not anglais else "no clear bias"
-        variant_title = lignes[0].strip(" :—-⚡🔋💤") if lignes else ""
+        # Le titre doit être rempli comme le reste du message : sans format, {ic} {m} {c} fuient dans Telegram.
+        # Le marché reste seul sur sa ligne d'en-tête : on retire « {ic} {m} : » du titre rempli.
+        _champs_titre = {k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}
+        _prefixe_marche = f"{ev.get('ic', '')} {ev.get('m', '')}".strip()
+        try:
+            _titre_rempli = lignes[0].format(**_champs_titre) if lignes else ""
+        except (KeyError, IndexError, ValueError):
+            _titre_rempli = ""
+        if _prefixe_marche and _prefixe_marche in _titre_rempli:
+            _titre_rempli = _titre_rempli.split(_prefixe_marche, 1)[1]
+        variant_title = _titre_rempli.strip(" :—-⚡🔋💤")
         if anglais:
             out = [
                 header, f"⚡ SQUEEZE / OVERLOAD — {variant_title}",
