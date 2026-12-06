@@ -931,14 +931,14 @@
     .replace(/[↑↓⬆⬇▲▼△▽↗↘↖↙⤴⤵🔼🔽📈📉]\uFE0F?/gu, '').replace(/\b(va|vont|devrait|devraient)\s+(monter|baisser|descendre|chuter|grimper|remonter|rebondir)\b/gi, '$1 se décider').replace(/\b(will|should)\s+(go up|go down|rise|fall|drop|bounce)\b/gi, '$1 decide')
     .replace(/ENTRE EN POSITION/gi, 'PASSE À L\'ACTION').replace(/SL (à|a) l['’]entrée/gi, 'risque zéro').replace(/l['’]entrée/gi, 'la zone').replace(/\bTP\s?\d?\b/g, 'objectif').replace(/\bSL\b|\bstop\b/gi, 'protection')
     .replace(/\bENTRÉE\b|\bentrée\b/g, 'zone').replace(/\(ligne (bleue|rouge|jaune)\)/gi, '').replace(/\d{1,3}(?:[\s\u202f\u00a0]\d{3})+(?:[.,]\d+)?|\d{3,}(?:[.,]\d+)?/g, '').replace(/\(\s*\)|:\s*(?=•)/g, '').replace(/\btelegram\b/gi, ' ').replace(/\s{2,}/g, ' ').trim(); }
-  function montrer(texte, bulle, fois, couleur, devant, source) {
+  function montrer(texte, bulle, fois, couleur, devant, source, texteEN, texteVerifie) {
     const g = couleur || genre(texte);
-    texte = sansPrix(texte);
+    texte = texteVerifie ? texte : sansPrix(texte);   // texteVerifie : cases du tableau contrôlées par l'appelant (nombres 0 à 100, jamais de prix)
     const urgent = g && g !== 'proche' ? 1 : 0;
     // v6.4 : chaque info passe en français PUIS en anglais (au moins 2 passages)
     // v12.2.8 : plus de « risque de perte » ajouté à chaque info : la mention légale reste seulement dans le pied de bande
     // v7.3 (règle d'Adel, 15/11) : chaque info passe 2 fois en français PUIS 2 fois en anglais
-    const traductionEN = enAnglais(texte), anglaisTraduit = traductionEN !== texte;
+    const traductionEN = texteEN ? (texteVerifie ? texteEN : sansPrix(texteEN)) : enAnglais(texte), anglaisTraduit = traductionEN !== texte;   // v12.2.45 : texte EN fourni (cases du tableau) ou traduction par paires
     const nPass = Math.max(4, 2 * (fois || 1)), items = [];
     for (let i = 0; i < nPass; i++) items.push({ texte: (i >= nPass / 2 ? '🇬🇧 ' : '🇫🇷 ') + plateforme(i >= nPass / 2 ? traductionEN : texte), bulle, g, en: i >= nPass / 2, anglaisTraduit, source: source || 'live', market: (source === 'ia' || source === 'marche') ? codeMarche() : '', voiceOnce: source === 'marche' && (bulle || g === 'danger') && i === 0 });
     if (source === 'marche' && (bulle || g === 'danger') && anglaisTraduit) items[0].replayEN = items[nPass / 2];
@@ -2561,6 +2561,125 @@
   // ───── infobulles : baissier → en haut, haussier → en bas, collées à gauche ─────
   // v6.2 (demande d'Adel) : plus de petite fenêtre au survol : l'explication de la ligne (ENTRÉE, SL, TP, ZONE…)
   // passe dans la BANDE qui défile, 2 fois, avec la couleur de la ligne (TP vert/or, SL rouge, entrée orange)
+  // TABLEAU_SURVOL_BEGIN
+  // Survol d'une case du tableau du bas (unité de temps ou case statut) : la bande explique chaque information sur sa propre ligne,
+  // en français puis en anglais. Aucun prix, aucun mot ENTRÉE / SL / TP (sansPrix les réécrirait), aucun nombre à 3 chiffres.
+  // Chaque ligne porte sa traduction anglaise écrite ici (ligne = [français, anglais]) : aucune paire EN globale,
+  // donc aucun autre message de la bande n'est modifié.
+  const TS_T = {
+    pct: ["🧮 Ces % = score indicatif (directions, RSI, momentum M15), pas une probabilité", "🧮 These % = indicative score (directions, RSI, M15 momentum), not a probability"],
+    pressBas: ["🔴 C'est une pression baissière visible sur toutes les unités.", "🔴 It is downward pressure visible across all units."],
+    pressHaut: ["🟢 C'est une pression haussière visible sur toutes les unités.", "🟢 It is upward pressure visible across all units."],
+    cloture: ["⏳ Seule la clôture de la bougie compte : tant qu'elle n'est pas clôturée, le sens peut encore changer.", "⏳ Only the candle close counts: until it is closed, the direction can still change."],
+    sqOui: ["🌀 Compression : oui, case orange, information provisoire", "🌀 Squeeze: yes, orange cell, provisional information"],
+    sqNon: ["🌀 Compression : non", "🌀 Squeeze: no"],
+    semaine: ["🧭 1W : contexte seulement, hors du score des 11 unités", "🧭 1W: context only, outside the score of the 11 units"],
+    legendeUT: ["🎨 Case : 🟥 rouge = baisse clôturée • 🟩 vert = hausse clôturée • 🟧 orange = compression (prioritaire) • gris = neutre", "🎨 Cell: 🟥 red = closed down • 🟩 green = closed up • 🟧 orange = squeeze (priority) • grey = neutral"],
+    legendeST: ["🎨 Couleur de la case statut (le % ne la colore pas) : 🟨 jaune = prix sur un support ou une résistance (prioritaire) • 🟥 rouge = plan SHORT confirmé • 🟩 vert = plan LONG confirmé • gris = aucun plan confirmé", "🎨 Status cell colour (the % does not colour it): 🟨 yellow = price on a support or resistance (priority) • 🟥 red = confirmed SHORT plan • 🟩 green = confirmed LONG plan • grey = no confirmed plan"],
+    illisible: ["🔎 Lecture de cette case incomplète : on attend la prochaine mise à jour.", "🔎 This cell's reading is incomplete: we wait for the next update."],
+    ansObj: ["👉 Réponse : premier objectif déjà atteint : ne pas agir sur ce plan", "👉 Answer: first target already reached: do not act on this plan"],
+    ansNul: ["👉 Réponse : ni SHORT ni LONG, score indécis : on attend", "👉 Answer: neither SHORT nor LONG, undecided score: we wait"],
+    ansOpp: ["👉 Réponse : lecture et plan opposés : on attend", "👉 Answer: reading and plan are opposite: we wait"],
+    ansShortOk: ["👉 Réponse : SHORT, plan confirmé : attendre la clôture de validation", "👉 Answer: SHORT, plan confirmed: wait for the validation close"],
+    ansLongOk: ["👉 Réponse : LONG, plan confirmé : attendre la clôture de validation", "👉 Answer: LONG, plan confirmed: wait for the validation close"],
+    ansShort: ["👉 Réponse : SHORT en lecture, pas encore le moment d'agir", "👉 Answer: SHORT as a reading, not the time to act yet"],
+    ansLong: ["👉 Réponse : LONG en lecture, pas encore le moment d'agir", "👉 Answer: LONG as a reading, not the time to act yet"]
+  };
+  const TS_NOM_EN = { '1 heure': '1 hour', '2 heures': '2 hours', '4 heures': '4 hours' };
+  const TS_SENS_EN = { 'HAUSSE': 'UP', 'BAISSE': 'DOWN', 'NEUTRE': 'NEUTRAL', 'INDÉCIS': 'UNDECIDED' };
+  // Seuls les noms d'unités du Pine (nomsL) et 1W sont expliqués : un autre nom n'est jamais affiché (lecture incomplète).
+  const NOM_OK = /^(?:\d{1,2} (?:min|heures?)|Daily|1W)$/;
+  // Lit une infobulle du tableau. null = ce n'est pas le tableau. { type: 'illisible' } = c'est le tableau mais la lecture
+  // est incohérente : on n'affiche alors aucune explication (jamais le teaser ENTRÉE / SL / TP à la place).
+  function explicationTableau(txt) {
+    const s = String(txt || '');
+    if (!/— clôture\s*:|NON PROBABILISTE/.test(s)) return null;
+    const st = s.match(/NON PROBABILISTE\)\s*:\s*(HAUSSE|BAISSE|INDÉCIS)\s+(\d{1,3})\s*\/\s*100\s+hausse\s*•\s*(\d{1,3})\s*\/\s*100\s+baisse/);
+    if (st) {
+      const sens = st[1], nHaut = Number(st[2]), nBas = Number(st[3]);
+      const cpt = s.match(/(\d{1,2})\s+UT en hausse\s*•\s*(\d{1,2})\s+en baisse\s*•\s*(\d{1,2})\s+comprimées/);
+      const coherent = nHaut + nBas === 100 && !(sens === 'BAISSE' && nBas <= nHaut) && !(sens === 'HAUSSE' && nHaut <= nBas);
+      if (!cpt || !coherent) return { type: 'illisible' };
+      return {
+        type: 'statut', sens, nHaut, nBas,
+        uHaut: Number(cpt[1]), uBas: Number(cpt[2]), comp: Number(cpt[3]),
+        plan: /PLAN CONFIRMÉ VENTE/.test(s) ? 'SHORT' : /PLAN CONFIRMÉ ACHAT/.test(s) ? 'LONG' : '',
+        objectif: /TP1 ATTEINT/.test(s)
+      };
+    }
+    const un = s.match(/^\s*([^\n—]{1,20}?)\s+—\s+clôture\s*:\s*(HAUSSE|BAISSE|NEUTRE)/m);
+    if (!un || !NOM_OK.test(un[1].trim())) return { type: 'illisible' };
+    const pl = s.match(/^\s*(?:✅ va dans le sens du plan (LONG|SHORT)|⛔ contre le plan (LONG|SHORT)|(⏳ neutre)|(pas de plan en cours))/m);
+    let planRel = 'absent', planCote = '';
+    if (pl) planRel = pl[1] ? 'meme' : pl[2] ? 'contre' : pl[3] ? 'neutre' : 'aucun';
+    if (pl && (pl[1] || pl[2])) planCote = pl[1] || pl[2];
+    const compte = (s.match(/Clôture dans\s*:\s*(\d{1,2}:\d{2}(?::\d{2})?)/) || [])[1] || '';
+    const nom = un[1].trim();
+    return { type: 'unite', nom, sensClot: un[2], sq: /Compression en formation\s*:\s*OUI/.test(s), planRel, planCote, compte, semaine: nom === '1W' };
+  }
+  // Réponse en clair : SHORT ou LONG, et si c'est le moment d'agir ou non (jamais un ordre).
+  function tsReponse(info) {
+    if (info.objectif) return TS_T.ansObj;
+    if ((info.plan === 'SHORT' && info.sens === 'HAUSSE') || (info.plan === 'LONG' && info.sens === 'BAISSE')) return TS_T.ansOpp;
+    if (info.sens === 'INDÉCIS') return TS_T.ansNul;
+    if (info.sens === 'BAISSE') return info.plan === 'SHORT' ? TS_T.ansShortOk : TS_T.ansShort;
+    return info.plan === 'LONG' ? TS_T.ansLongOk : TS_T.ansLong;
+  }
+  function tsPlanLigne(info) {
+    if (info.planRel === 'meme') return ['🎯 Plan ' + info.planCote + ' : cette unité va dans le même sens', '🎯 ' + info.planCote + ' plan: this unit goes the same way'];
+    if (info.planRel === 'contre') return ['🎯 Plan ' + info.planCote + " : cette unité va contre le plan, attendre qu'elle se retourne", '🎯 ' + info.planCote + ' plan: this unit goes against the plan, wait for it to turn'];
+    if (info.planRel === 'neutre') return ['🎯 Plan : pas encore de confirmation', '🎯 Plan: no confirmation yet'];
+    if (info.planRel === 'aucun') return ['🎯 Plan : aucun plan en cours', '🎯 Plan: no plan in progress'];
+    return null;
+  }
+  // Une information par ligne de la bande : chaque ligne est [français, anglais].
+  function tsLignesSurvol(info) {
+    if (info.type === 'statut') {
+      const lignes = [
+        ['🔴 SHORT (baisse) : ' + info.nBas + ' %', '🔴 SHORT (down): ' + info.nBas + ' %'],
+        ['🟢 LONG (hausse) : ' + info.nHaut + ' %', '🟢 LONG (up): ' + info.nHaut + ' %'],
+        TS_T.pct
+      ];
+      if (info.uBas === 11) lignes.push(TS_T.pressBas);
+      else if (info.uHaut === 11) lignes.push(TS_T.pressHaut);
+      else lignes.push(['⚖️ Pression mixte : ' + info.uBas + ' en baisse, ' + info.uHaut + ' en hausse, ' + info.comp + ' en compression', '⚖️ Mixed pressure: ' + info.uBas + ' down, ' + info.uHaut + ' up, ' + info.comp + ' in squeeze']);
+      if (info.comp && (info.uBas === 11 || info.uHaut === 11)) lignes.push(['🟧 Compression (orange) sur ' + info.comp + ' unité(s) : information provisoire', '🟧 Squeeze (orange) on ' + info.comp + ' unit(s): provisional information']);
+      lignes.push(tsReponse(info), TS_T.legendeST);
+      return lignes;
+    }
+    if (info.type === 'unite') {
+      const lignes = [['🕯 ' + info.nom + ' : bougie clôturée ' + info.sensClot, '🕯 ' + (TS_NOM_EN[info.nom] || info.nom) + ': candle closed ' + TS_SENS_EN[info.sensClot]], TS_T.cloture];
+      if (info.compte) lignes.push(['⏱ Clôture dans : ' + info.compte, '⏱ Closes in: ' + info.compte]);
+      if (info.semaine) lignes.push(TS_T.semaine);
+      else {
+        lignes.push(info.sq ? TS_T.sqOui : TS_T.sqNon);
+        const plan = tsPlanLigne(info);
+        if (plan) lignes.push(plan);
+      }
+      lignes.push(TS_T.legendeUT);
+      return lignes;
+    }
+    return [TS_T.illisible];
+  }
+  // Clé de déduplication stable : sans compte à rebours ni état « bougie en cours » (qui change chaque seconde).
+  function tsCle(info) {
+    if (info.type === 'statut') return ['s', info.sens, info.nHaut, info.nBas, info.uHaut, info.uBas, info.comp, info.plan, info.objectif ? 1 : 0].join('|');
+    if (info.type === 'unite') return ['u', info.nom, info.sensClot, info.sq ? 1 : 0, info.planRel, info.planCote].join('|');
+    return 'i';
+  }
+  // Retire de la file les explications de survol encore en attente : seule la plus récente reste à lire.
+  function tsRetirerSurvolEnAttente(liste) {
+    for (let i = liste.length - 1; i >= 0; i--) if (liste[i].source === 'survol') liste.splice(i, 1);
+  }
+  const vuTableau = {};
+  function tsExpliquer(info) {
+    const cle = tsCle(info), now = Date.now();
+    if (now - (vuTableau[cle] || 0) <= 45000 || now - (window.__alignExpl || 0) <= 5000) return;
+    vuTableau[cle] = now;
+    tsRetirerSurvolEnAttente(file);
+    tsLignesSurvol(info).forEach(l => montrer(l[0], false, 1, 'proche', false, 'survol', l[1], true));   // true : les cases ne contiennent que des nombres 0 à 100 (sansPrix garderait « 100 % » tronqué en « % »)
+  }
+  // TABLEAU_SURVOL_END
   const vuTT = {};
   // v12.2.35 : explication de la ligne au survol (rôle, zone, condition) — AUCUN prix ni chiffre sur la bande
   function teaserLigne(t) {
@@ -2575,17 +2694,19 @@
   function texteLigne(t) { return String(t || '').replace(/[━─]+/g, ' ').replace(/\s*\n+\s*/g, ' • ').replace(/(\s•\s)+/g, ' • ').replace(/^\s*•\s*|\s*•\s*$/g, '').trim(); }
   function masquerNiveaux(t) {
     const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
-    const prix = /(?<![\p{L}\d])\d{1,3}(?:[ \u00a0.,]\d{3})+(?!\d)(?:[.,]\d+)?|(?<![\p{L}\d])\d+[.,]\d+|(?<![\p{L}\d])\d{3,}(?!\d)/gu;   // prix seulement : jamais TP1, 1 min, 50 %
+    const prix = /(?<![\p{L}\d])\d{1,3}(?:[ \u00a0.,]\d{3})+(?!\d)(?:[.,]\d+)?|(?<![\p{L}\d])\d+[.,]\d+|(?<![\p{L}\d])(?<!\/\s?)\d{3,}(?!\d)(?!\s?\/\s?100(?!\d))/gu;   // prix seulement : jamais TP1, 1 min, 50 %, ni un score 67/100 ou 100/100
     let n;
     while ((n = w.nextNode())) { const v = n.nodeValue; const r = v.replace(prix, '❓'); if (r !== v) n.nodeValue = r; }
   }
   const obs = new MutationObserver(() => {
     document.querySelectorAll('[class*="common-tooltip-"][class*="common-tooltip--"]').forEach(t => {
       const txt = t.innerText || '';
-      if (!/[━]|ENTRÉE|SL|TP|ZONE|RETOURNEMENT|CONFIRMATION/.test(txt)) return;
+      const tableau = explicationTableau(txt);   // v12.2.45 : cases unités et statut expliquées ligne par ligne
+      if (!tableau && !/[━]|ENTRÉE|SL|TP|ZONE|RETOURNEMENT|CONFIRMATION/.test(txt)) return;
       // Infobulle TradingView conservée : l'explication reste visible au survol, mais les prix sont masqués (❓)
       // pour que la capture TikTok ne montre jamais un niveau privé. La bande garde son teaser sans niveau.
       masquerNiveaux(t);
+      if (tableau) { tsExpliquer(tableau); return; }   // le tableau n'utilise jamais le teaser ENTRÉE / SL / TP (faux messages sur les cases)
       const ligne = texteLigne(txt), now = Date.now();
       if (ligne && now - (vuTT[ligne] || 0) > 45000 && now - (window.__alignExpl || 0) > 5000) { vuTT[ligne] = now; montrer(teaserLigne(ligne), false, 2, couleurLigne(ligne)); }
     });
