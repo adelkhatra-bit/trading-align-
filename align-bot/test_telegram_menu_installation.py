@@ -3,6 +3,8 @@ import ast
 import io
 import inspect
 import json
+import pathlib
+import re
 import unittest
 import urllib.parse
 from contextlib import redirect_stdout
@@ -85,6 +87,18 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         handled = prefixes(ab.traiter) | prefixes(ab.live_callback)
         missing = set(ab.TELEGRAM_CALLBACK_HANDLER_PREFIXES) - handled
         self.assertEqual(missing, set(), f"callbacks déclarés sans branche : {sorted(missing)}")
+
+    def test_every_generated_inline_button_prefix_is_registered(self):
+        source_path = pathlib.Path(inspect.getsourcefile(ab))
+        source = source_path.read_text(encoding="utf-8")
+        generated = set(re.findall(
+            r"""callback_data["']?\s*:\s*f?["']([A-Za-z0-9_]+):""",
+            source,
+        ))
+        registered = set(ab.TELEGRAM_CALLBACK_HANDLER_PREFIXES)
+        self.assertTrue(generated)
+        self.assertEqual(generated - registered, set(),
+                         f"boutons sans préfixe enregistré : {sorted(generated - registered)}")
 
     def test_vip_menu_command_reaches_vip_handler(self):
         etat = {"proprio": ["101"]}
