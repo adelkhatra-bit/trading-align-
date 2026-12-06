@@ -75,7 +75,7 @@ const AVEC_SENS = /(^|[^a-zà-ÿ])(long|short)(?![a-zà-ÿ])/i;
 // La bande doit s'y accorder quand elle définit NARR_ATTENTE (contrôle d'équivalence). Jamais utilisée comme oracle circulaire.
 const ATTENTE_REF = new RegExp([
   /attend\w*\s+(?:[^\s.:;,!?]+\s+){0,6}cl[ôo]ture/,
-  /cl[ôo]ture\s+(?:[^\s.:;,!?]+\s+){0,6}(?:suivante|prochaine|tranch|montrera|dira|diront|r[ée]pondra|confirme|confirmer|prouve|suivent|pourrait|pourra|suffit|d[ée]cidera|contredit|bascule|revient|parle)/,
+  /cl[ôo]ture\s+(?:[^\s.:;,!?]+\s+){0,9}(?:suivante|prochaine|tranch|montrera|dira|diront|r[ée]pondra|confirme|confirmer|prouve|suivent|pourrait|pourra|suffit|d[ée]cidera|contredit|bascule|revient|parle)/,
   /(?:prochaine|suivante|nouvelle)\s+cl[ôo]ture/,
   /tant\s+qu[e’'][^.:;!?]{0,50}?(?:cl[ôo]tures?|se\s+referme)/,
   /avant\s+(?:la\s+|une\s+|toute\s+)?cl[ôo]ture/,
@@ -84,7 +84,7 @@ const ATTENTE_REF = new RegExp([
   /(?:lit|pr[ée]f[èe]re|voir|regarde|regardons|lisons)\s+(?:ce\s+(?:que|qui)\s+)?(?:la\s+)?cl[ôo]ture/,
   /plus\s+vite\s+que\s+(?:la\s+)?cl[ôo]ture/,
   /viendra\s+(?:de\s+)?(?:la\s+)?cl[ôo]ture/,
-  /laisse\s+la\s+bougie\s+finir/,
+  /laisse\s+la\s+bougie\s+(?:[^\s.:;,!?]+\s+){0,2}finir/,
   /se\s+cl[ôo]ture/,
   /\bwait\w*\s+(?:for\s+)?(?:[^\s.:;,!?]+\s+){0,4}(?:close|candle)\b/,
   /\b(?:next|following|one\s+more|one)\s+close\b/,
@@ -93,13 +93,13 @@ const ATTENTE_REF = new RegExp([
   /\bwhile\s+(?:the\s+)?closes?\b/,
   /\b(?:every|each)\s+close\b/,
   /\bas\s+long\s+as\s+(?:the\s+)?(?:next\s+)?close\b/,
-  /\bclose\s+back\s+(?:above|below)\b/,
-  /\bclose\s+(?:that\s+)?(?:decides?|will|shows?|tells?|settles?|answers?|confirms?|says?)\b/,
+  /\bclose\s+(?:[^\s.:;,!?]+\s+){0,6}back\s+(?:above|below)\b/,
+  /\bclose\s+(?:[^\s.:;,!?]+\s+){0,6}?(?:decides?|will|shows?|tells?|settles?|answers?|confirms?|says?)\b/,
   /\bfrom\s+the\s+close\b/,
-  /\blet\s+the\s+candle\s+finish\b/,
+  /\blet\s+the\s+(?:[^\s.:;,!?]+\s+){0,2}candle\s+finish\b/,
   /\b(?:closes|comes)\s+in\b/,
   /\bsee\s+the\s+close\b|\bread\s+the\s+close\b|\bprefer\s+the\s+close\b|\bfaster\s+than\s+the\s+close\b/,
-  /\b(?:a|another)\s+close\s+(?:under|above|below|back)\b/,
+  /\b(?:a|another)\s+close\s+(?:[^\s.:;,!?]+\s+){0,6}(?:under|above|below|back)\b/,
   // Correction de référence (baseline v12.2.45) : « il faut la clôture pour le valider » et « we need the close to validate it »
   // sont des attentes de clôture (une clôture future doit trancher), absentes des premiers motifs.
   /\bil\s+faut\s+(?:encore\s+)?(?:la\s+|une\s+)?cl[ôo]ture\b/,
@@ -480,7 +480,7 @@ for (const p of parle) {
   if (p.ligne === undefined) continue;
   const l = lignesMap.get(p.ligne);
   if (l) { l.texte += ' ' + p.texte; l.morceaux++; }
-  else lignesMap.set(p.ligne, { t: p.t, en: p.en, id: p.id, speaker: p.speaker, texte: p.texte, morceaux: 1 });
+  else lignesMap.set(p.ligne, { t: p.t, ts: p.ts, en: p.en, id: p.id, speaker: p.speaker, texte: p.texte, morceaux: 1 });
 }
 const lignesLues = [...lignesMap.values()];
 
@@ -545,10 +545,13 @@ const attentesSansResultat = [];
 let attentesEvaluees = 0;
 for (const l of lignesLues) {
   if (l.en || !ATTENTE_REF.test(l.texte)) continue;
-  const cloture = Math.floor(l.t / MINUTE) * MINUTE + MINUTE;
+  // La clôture visée est celle de la bougie où l'attente a été écrite (ts), pas celle de sa lecture : une lecture en file
+  // peut arriver après cette clôture, et le verdict sort alors à l'heure de la lecture (v12.2.45).
+  const cloture = Math.floor((l.ts ?? l.t) / MINUTE) * MINUTE + MINUTE;
   if (cloture + FENETRE_RESULTAT_MS > FIN) continue;
   attentesEvaluees++;
-  if (!intentions.some(i => i.type === 'resultat' && i.t >= cloture && i.t <= cloture + FENETRE_RESULTAT_MS)) {
+  const fin = Math.max(cloture, l.t) + FENETRE_RESULTAT_MS;
+  if (!intentions.some(i => i.type === 'resultat' && i.t >= cloture && i.t <= fin)) {
     attentesSansResultat.push({ lue: mmss(l.t), cloture: mmss(cloture), texte: l.texte });
   }
 }
