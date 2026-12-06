@@ -9714,7 +9714,7 @@ def traiter(etat, chats, updates):
                 continue
             if choix == "followmarket" and marche_retiree_demande(mk):
                 try:
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="NASDAQ retiré — BTC / GOLD uniquement")
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=("Choose BTC or GOLD" if qui in LANG_EN else "Choisis BTC ou GOLD"))
                 except Exception:
                     pass
                 retirer_clavier_inline_marche_retire(qui, cb)
