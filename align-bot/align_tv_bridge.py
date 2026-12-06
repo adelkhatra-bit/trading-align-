@@ -239,6 +239,126 @@ def _safe_robot(payload, price, received_at_ms):
     return robot
 
 
+PULSE_HISTORY_MS = 360_000
+PULSE_MAX_SAMPLES = 32
+PULSE_FINE_MAX_GAP_MS = 30_000
+
+
+def _pulse_window(samples, window_ms):
+    result = {"ready": False, "windowMs": window_ms}
+    if len(samples) < 2:
+        return result
+    end = samples[-1]
+    target = int(end["timestamp"]) - window_ms
+    start = None
+    for sample in samples[:-1]:
+        if int(sample["timestamp"]) <= target:
+            start = sample
+        else:
+            break
+    if start is None:
+        return result
+    elapsed_ms = int(end["timestamp"]) - int(start["timestamp"])
+    if elapsed_ms < window_ms or elapsed_ms > window_ms + 120_000:
+        return result
+    start_price = float(start["price"])
+    end_price = float(end["price"])
+    if not all(math.isfinite(value) and value > 0 for value in (start_price, end_price)):
+        return result
+    delta = end_price - start_price
+    delta_pct = delta / start_price * 100.0
+    return {
+        "ready": True,
+        "windowMs": window_ms,
+        "elapsedMs": elapsed_ms,
+        "startTimestamp": int(start["timestamp"]),
+        "endTimestamp": int(end["timestamp"]),
+        "startPrice": start_price,
+        "endPrice": end_price,
+        "delta": delta,
+        "deltaPct": delta_pct,
+        "velocityPctPerMin": delta_pct / (elapsed_ms / 60_000.0),
+        "direction": "UP" if delta_pct > 0 else "DOWN" if delta_pct < 0 else "FLAT",
+    }
+
+
+def _build_price_pulse(samples, now_ms):
+    """Mesure les variations TradingView réelles ; aucun seuil de signal ni prédiction."""
+    clean = [
+        {"timestamp": int(item["timestamp"]), "price": float(item["price"])}
+        for item in samples
+        if isinstance(item, dict)
+        and isinstance(item.get("timestamp"), (int, float))
+        and isinstance(item.get("price"), (int, float))
+        and math.isfinite(float(item["price"]))
+        and float(item["price"]) > 0
+    ]
+    if not clean:
+        return {
+            "source": "TradingView",
+            "fresh": False,
+            "sampleCount": 0,
+            "ageMs": None,
+            "medianSampleIntervalMs": None,
+            "maxSampleGapMs": None,
+            "finePulseReady": False,
+            "m1": {"ready": False, "windowMs": 60_000},
+            "m3": {"ready": False, "windowMs": 180_000},
+        }
+
+    end = clean[-1]
+    age_ms = int(now_ms) - end["timestamp"]
+    intervals = [
+        clean[index]["timestamp"] - clean[index - 1]["timestamp"]
+        for index in range(1, len(clean))
+        if clean[index]["timestamp"] > clean[index - 1]["timestamp"]
+    ]
+    sorted_intervals = sorted(intervals)
+    if sorted_intervals:
+        middle = len(sorted_intervals) // 2
+        median_interval = (
+            sorted_intervals[middle]
+            if len(sorted_intervals) % 2
+            else (sorted_intervals[middle - 1] + sorted_intervals[middle]) / 2
+        )
+        max_gap = max(sorted_intervals)
+    else:
+        median_interval = max_gap = None
+
+    recent = [item for item in clean if end["timestamp"] - item["timestamp"] <= 60_000]
+    recent_gaps = [
+        recent[index]["timestamp"] - recent[index - 1]["timestamp"]
+        for index in range(1, len(recent))
+    ]
+    fine_pulse_ready = bool(
+        age_ms >= 0
+        and age_ms <= 30_000
+        and len(recent) >= 3
+        and recent_gaps
+        and max(recent_gaps) <= PULSE_FINE_MAX_GAP_MS
+    )
+    m1 = _pulse_window(clean, 60_000)
+    m3 = _pulse_window(clean, 180_000)
+    spread = None
+    if m1["ready"] and m3["ready"]:
+        spread = m1["velocityPctPerMin"] - m3["velocityPctPerMin"]
+
+    return {
+        "source": "TradingView",
+        "fresh": 0 <= age_ms <= ACTIVE_MAX_AGE_MS,
+        "currentPrice": end["price"],
+        "sourceTimestamp": end["timestamp"],
+        "ageMs": max(0, age_ms),
+        "sampleCount": len(clean),
+        "medianSampleIntervalMs": median_interval,
+        "maxSampleGapMs": max_gap,
+        "finePulseReady": fine_pulse_ready,
+        "m1": m1,
+        "m3": m3,
+        "m1VsM3VelocityPctPerMin": spread,
+    }
+
+
 class BridgeStore:
     """Thread-safe in-memory snapshots; restarts intentionally clear stale state."""
 
@@ -495,6 +615,14 @@ class BridgeStore:
                 })
 
             previous_source_timestamp = int(previous_state.get("sourceTimestamp") or 0)
+            price_samples = [dict(item) for item in (previous_state.get("priceSamples") or [])]
+            if source_timestamp > previous_source_timestamp:
+                price_samples.append({"timestamp": source_timestamp, "price": price})
+                cutoff = source_timestamp - PULSE_HISTORY_MS
+                price_samples = [
+                    item for item in price_samples
+                    if int(item["timestamp"]) >= cutoff
+                ][-PULSE_MAX_SAMPLES:]
             if source_timestamp >= previous_source_timestamp:
                 active_timeframe = timeframe
                 active_source_timestamp = source_timestamp
@@ -507,6 +635,7 @@ class BridgeStore:
                 "receivedAtMs": max(now_ms, int(previous_state.get("receivedAtMs") or 0)),
                 "sourceTimestamp": active_source_timestamp,
                 "snapshots": snapshots,
+                "priceSamples": price_samples,
             }
             self._symbols[symbol] = state
         result = {
@@ -541,8 +670,10 @@ class BridgeStore:
                     "activeTimeframeAgeMs": None,
                     "receivedTimeframes": [],
                     "snapshots": {},
+                    "pricePulse": _build_price_pulse([], now_ms),
                 }
             snapshots = {key: dict(value) for key, value in state["snapshots"].items()}
+            price_samples = [dict(item) for item in (state.get("priceSamples") or [])]
             active_tf = state["activeTimeframe"]
 
         active_age = now_ms - int(state["sourceTimestamp"])
@@ -573,6 +704,7 @@ class BridgeStore:
             "activeTimeframeAgeMs": max(0, active_age),
             "receivedTimeframes": list(snapshots.keys()),
             "snapshots": snapshots,
+            "pricePulse": _build_price_pulse(price_samples, now_ms),
         }
 
     def health(self, now_ms=None):
