@@ -28,6 +28,7 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.
         "entryTriggered": triggered,
     }
     return {
+        "symbol": "BTCUSD",
         "ok": ok,
         "canonicalPlanFresh": fresh,
         "snapshots": {
