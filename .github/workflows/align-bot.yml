@@ -11,7 +11,7 @@ on:
       duree_longue:
         description: "Run long (5 h 50) : garde le bot et ses boutons Telegram actifs jusqu'au run planifié"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write   # uniquement pour publier l'état PUBLIC sur la branche live-data (page ALIGN LIVE)

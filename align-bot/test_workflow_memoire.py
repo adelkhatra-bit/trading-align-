@@ -57,6 +57,14 @@ class MemoireDuBot(unittest.TestCase):
         self.assertIn("uses: actions/cache/save@v5", self.t)
         self.assertIn("uses: actions/upload-artifact@v6", self.t)
 
+    def test_lancement_manuel_garde_telegram_actif_par_defaut(self):
+        # Un lancement manuel doit garder le poller actif jusqu’au prochain run planifié.
+        bloc = self.t[self.t.index("workflow_dispatch:"):self.t.index("permissions:")]
+        self.assertIn("duree_longue:", bloc)
+        self.assertIn("default: true", bloc)
+        self.assertIn("github.event_name == 'workflow_dispatch' && '300'", self.t)
+        self.assertIn("inputs.duree_longue && '21000'", self.t)
+
     def test_worker_actif_jamais_annule_avant_sauvegarde(self):
         bloc = self.t[self.t.index("concurrency:"):self.t.index("jobs:")]
         self.assertIn("group: align-bot", bloc)
