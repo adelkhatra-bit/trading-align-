@@ -577,7 +577,12 @@ class BridgeStore:
         # the canonical M15 plan while all timeframe readings remain observable.
         with self._lock:
             previous_state = self._symbols.get(symbol) or {}
-            previous_snapshots = previous_state.get("snapshots") or {}
+            previous_source_ticker = str(previous_state.get("sourceTickerId") or "")
+            previous_source_timestamp = int(previous_state.get("sourceTimestamp") or 0)
+            provider_changed = bool(previous_source_ticker and previous_source_ticker != tickerid)
+            if provider_changed and source_timestamp <= previous_source_timestamp:
+                return 202, {"ok": True, "ignored": True, "reason": "out_of_order_price_source"}
+            previous_snapshots = {} if provider_changed else (previous_state.get("snapshots") or {})
             snapshots = {}
             for tf in REQUIRED_TIMEFRAMES:
                 item = normalized_mtf[tf]
@@ -617,17 +622,11 @@ class BridgeStore:
                     "robotTimestamp": source_iso,
                 })
 
-            previous_source_timestamp = int(previous_state.get("sourceTimestamp") or 0)
-            previous_price_source = str(previous_state.get("priceSourceTickerId") or "")
-            price_samples = [dict(item) for item in (previous_state.get("priceSamples") or [])]
-            price_source_ticker_id = previous_price_source
+            price_samples = [] if provider_changed else [
+                dict(item) for item in (previous_state.get("priceSamples") or [])
+            ]
             if source_timestamp > previous_source_timestamp:
-                # A ticker/provider switch must start a fresh pulse window; never
-                # calculate momentum across two different TradingView price feeds.
-                if previous_price_source and previous_price_source != tickerid:
-                    price_samples = []
                 price_samples.append({"timestamp": source_timestamp, "price": price})
-                price_source_ticker_id = tickerid
                 cutoff = source_timestamp - PULSE_HISTORY_MS
                 price_samples = [
                     item for item in price_samples
@@ -646,7 +645,7 @@ class BridgeStore:
                 "sourceTimestamp": active_source_timestamp,
                 "snapshots": snapshots,
                 "priceSamples": price_samples,
-                "priceSourceTickerId": price_source_ticker_id,
+                "sourceTickerId": tickerid,
             }
             self._symbols[symbol] = state
         result = {
@@ -685,7 +684,7 @@ class BridgeStore:
                 }
             snapshots = {key: dict(value) for key, value in state["snapshots"].items()}
             price_samples = [dict(item) for item in (state.get("priceSamples") or [])]
-            price_source_ticker_id = state.get("priceSourceTickerId")
+            source_ticker_id = state.get("sourceTickerId")
             active_tf = state["activeTimeframe"]
 
         active_age = now_ms - int(state["sourceTimestamp"])
@@ -716,7 +715,7 @@ class BridgeStore:
             "activeTimeframeAgeMs": max(0, active_age),
             "receivedTimeframes": list(snapshots.keys()),
             "snapshots": snapshots,
-            "pricePulse": _build_price_pulse(price_samples, now_ms, price_source_ticker_id),
+            "pricePulse": _build_price_pulse(price_samples, now_ms, source_ticker_id),
         }
 
     def health(self, now_ms=None):
