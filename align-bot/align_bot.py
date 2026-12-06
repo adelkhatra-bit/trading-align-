@@ -3942,12 +3942,16 @@ def _telegram_file_ajouter(params):
     }) if prealerte_chat == cid else []
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
     news_urgente = bool(news_chat == cid and str(params.get("text") or "").startswith("🚨 NEWS DE DERNIÈRE MINUTE"))
+    annonce_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", "") or "")
+    annonce_texte = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", "") or "")
+    annonce_programmee = bool(annonce_chat == cid and annonce_texte and annonce_texte == str(params.get("text") or ""))
     file.append({
         "key": cle, "chat_id": cid, "method": "sendMessage", "params": dict(params),
         "tries": 0, "next_t": float(TELEGRAM_RETRY_UNTIL.get(cid, 0)),
         "prive": prive,
         "coach_prealert_markets": prealerte_marches,
         "news_urgente": news_urgente,
+        "annonce_programmee": annonce_programmee,
     })
     print(f"TELEGRAM_OUTBOX_QUEUED chat={cid} pending={len(file)}", flush=True)
     return True
@@ -3975,6 +3979,8 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                 getattr(TELEGRAM_PULL_CONTEXT, "coach_prealert_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "coach_prealert_markets", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", None),
             )
             if item.get("prive"):
                 TELEGRAM_PULL_CONTEXT.chat_id, TELEGRAM_PULL_CONTEXT.private = cid, True
@@ -3986,6 +3992,11 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                 )
             if item.get("news_urgente"):
                 TELEGRAM_PULL_CONTEXT.news_chat_id = cid
+            if item.get("annonce_programmee"):
+                TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = cid
+                TELEGRAM_PULL_CONTEXT.annonce_programmee_texte = str(
+                    (item.get("params") or {}).get("text") or ""
+                )
             try:
                 res_ = telegram(item.get("method") or "sendMessage", **(item.get("params") or {}))
             finally:
@@ -3995,6 +4006,8 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                     TELEGRAM_PULL_CONTEXT.coach_prealert_chat_id,
                     TELEGRAM_PULL_CONTEXT.coach_prealert_markets,
                     TELEGRAM_PULL_CONTEXT.news_chat_id,
+                    TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id,
+                    TELEGRAM_PULL_CONTEXT.annonce_programmee_texte,
                 ) = prec
             if isinstance(res_, dict) and res_.get("blocked_by_pull_mode"):
                 file.remove(item)
@@ -4155,6 +4168,19 @@ def _telegram_envoyer_commentaire_canal(etat, m, canal, texte, **kwargs):
         TELEGRAM_PULL_CONTEXT.market_commentary_market = ancien_marche
 
 
+def _telegram_envoyer_annonce_programmee(cid, texte, **kwargs):
+    """Autorise l'envoi d'une annonce marquée vers le seul propriétaire ou la chaîne VIP."""
+    ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", None)
+    ancien_texte = getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", None)
+    TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = str(cid or "")
+    TELEGRAM_PULL_CONTEXT.annonce_programmee_texte = str(texte or "")
+    try:
+        return telegram("sendMessage", chat_id=cid, text=texte, **kwargs)
+    finally:
+        TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = ancien_chat
+        TELEGRAM_PULL_CONTEXT.annonce_programmee_texte = ancien_texte
+
+
 def _telegram_sortant_autorise(methode, params):
     """Aucun push spontané : réponse privée à une action explicite, ou entrée attendue après demande."""
     if not TELEGRAM_PULL_MODE:
@@ -4237,6 +4263,15 @@ def _telegram_sortant_autorise(methode, params):
             return True
     actifs = {str(x) for x in etat.get("recherche_positions_active", [])}
     texte = str(params.get("text") or params.get("caption") or "")
+    annonce_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", "") or "")
+    annonce_texte = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", "") or "")
+    if (method == "sendMessage" and cid and cid == annonce_chat
+            and annonce_texte and texte == annonce_texte):
+        etat_annonce = _ETAT_COURANT.get("etat") or etat
+        proprietaires = {str(x) for x in (etat_annonce.get("proprio") or [])}
+        canal_vip = str(etat_annonce.get("canal") or "")
+        if cid in proprietaires or (canal_vip and cid == canal_vip):
+            return True
     # Maintenance bornée : seules les règles exactes BTC/GOLD peuvent être publiées
     # automatiquement dans les destinations publiques explicitement enregistrées :
     # canal VIP et chaînes BTC/GOLD. Aucun chat arbitraire n'est autorisé.
@@ -12786,6 +12821,10 @@ class Msg(str):
     """Texte de message tagué avec le(s) marché(s) CONNUS à la création : le routage ne devine plus le marché en lisant le texte."""
     marches = frozenset()
 
+
+class AnnonceProgrammee(str):
+    """Annonce calendrier/session routée uniquement vers le propriétaire et la chaîne VIP configurée."""
+
 SUIVI_POSITION = ("METS-TOI À BE", "MOVE TO BE", "SL À BE", "SL TO BE", "DIRECTION TP", "ON RESTE EN POSITION", "WE STAY IN",
                   "VÉRIFIE QUE TON SL", "CHECK YOUR SL", "TP FRÔLÉ", "RETOUR VERS L'ENTRÉE", "ON GARDE LE CAP", "ON LAISSE COURIR",
                   "PRENDS UNE PARTIE DES GAINS", "GARDE LE RESTE")
@@ -13200,7 +13239,9 @@ def annonces_et_sessions(etat, maintenant, derniers):
                            + ("💥 Week-end : le prix peut s'ouvrir loin (écart), sécurise tes gains" if week else "💥 À la réouverture le prix peut sauter (écart)"))
     # Ouvertures / fermetures de marché : voir alertes_courtes() (préavis 15 et 5 min, FR/EN, regroupées)
     del vus[:-200]
-    return out
+    # Marker subclass lets the shared Telegram sender route these notices safely,
+    # without opening unsolicited messages to subscribers or arbitrary channels.
+    return [AnnonceProgrammee(message) for message in out]
 
 JOURS_FR = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
 
@@ -17301,10 +17342,16 @@ def _envoyer_envois_telegram(etat, chats, envois):
     if TOKEN:
         for t in envois:
             texte, clavier = (t if isinstance(t, tuple) else (t, None))
+            annonce_programmee = isinstance(texte, AnnonceProgrammee)
             if doublon_message(etat, texte):
                 print("anti-répétition : message identique ignoré —", texte.splitlines()[0][:80])
                 continue
-            for cid in destinataires_message(etat, chats, texte):
+            destinations = (
+                sorted({str(x) for x in proprio(etat)} |
+                       ({str(etat.get("canal"))} if etat.get("canal") else set()))
+                if annonce_programmee else destinataires_message(etat, chats, texte)
+            )
+            for cid in destinations:
                 try:
                     if doublon_chaine(etat, cid, texte):
                         continue                                        # déjà dans la chaîne du marché
@@ -17312,7 +17359,9 @@ def _envoyer_envois_telegram(etat, chats, envois):
                     pass
                 if deja_sorti(etat, cid, texte):
                     continue                                            # sorti de cette position : plus de suivi BE / TP
-                if cid != str(etat.get("canal") or "") and etat.get("marches_par_chat", {}).get(str(cid)) is not None:
+                if (not annonce_programmee
+                        and cid != str(etat.get("canal") or "")
+                        and etat.get("marches_par_chat", {}).get(str(cid)) is not None):
                     texte_cid = filtrer_texte_par_marches(texte, marches_choisis(etat, cid))
                     if not texte_cid:
                         continue                                        # ne concerne aucun de ses marchés
@@ -17320,7 +17369,9 @@ def _envoyer_envois_telegram(etat, chats, envois):
                     texte_cid = texte
                 try:
                     texte_cid = avec_risque(texte_cid)
-                    if cid == etat.get("canal"):
+                    if annonce_programmee:
+                        _telegram_envoyer_annonce_programmee(cid, texte_cid)
+                    elif cid == etat.get("canal"):
                         # Chaîne VIP : pas de clavier possible dans une chaîne → boutons sous le message (ils ouvrent le bot)
                         txt = avec_risque(texte).replace("\n\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.", "")
                         telegram("sendMessage", chat_id=cid, text=txt, reply_markup=boutons_canal(etat, texte))
