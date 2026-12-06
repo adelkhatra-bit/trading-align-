@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+    inputs:
+      duree_longue:
+        description: "Run long (5 h 50) : garde le bot et ses boutons Telegram actifs jusqu'au run planifié"
+        type: boolean
+        default: true
 
 permissions:
   contents: write   # uniquement pour publier l'état PUBLIC sur la branche live-data (page ALIGN LIVE)
@@ -433,8 +438,7 @@ jobs:
           # Bridge absent/invalide : garder Telegram et ses commandes pendant le cycle du worker.
           # Les signaux restent bloqués par ALIGN_REQUIRE_TV_BRIDGE=1 et ALIGN_TV_BRIDGE_PRET=0.
           # Le gate final conserve un échec visible tant que le bridge n’est pas valide.
-          # Toujours maintenir le poller Telegram sur le cycle long ; aucun lancement manuel court.
-          DUREE_SEC: "21000"
+          DUREE_SEC: "${{ inputs.duree_longue && '21000' || github.event_name == 'workflow_dispatch' && '300' || '21000' }}"
           # Les commandes Telegram et les chronos restent réactifs via leurs boucles dédiées.
           # L’analyse complète des marchés est espacée à 15 s (bridge snapshots rafraîchis toutes les 20 s).
           PAUSE_SEC: "15"
