@@ -887,6 +887,19 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(btc["pricePulse"]["currentPrice"], 100.0)
         self.assertEqual(gold["pricePulse"]["currentPrice"], 4000.0)
 
+    def test_price_pulse_resets_when_tradingview_provider_changes(self):
+        for index in range(3):
+            self._ingest_price_sample(BASE_MS + index * 20_000, 100.0 + index * 0.1)
+        self._ingest_price_sample(BASE_MS + 60_000, 4000.0, "BTCUSD", "CRYPTO:BTCUSD")
+
+        _, data = self.store.read("BTCUSD", BASE_MS + 60_000)
+        pulse = data["pricePulse"]
+
+        self.assertEqual(pulse["sourceTickerId"], "CRYPTO:BTCUSD")
+        self.assertEqual(pulse["sampleCount"], 1)
+        self.assertEqual(pulse["currentPrice"], 4000.0)
+        self.assertFalse(pulse["m1"]["ready"])
+
     def test_price_pulse_becomes_stale_without_fresh_tradingview_samples(self):
         self._ingest_price_sample(BASE_MS, 100.0)
 
