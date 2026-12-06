@@ -69,6 +69,7 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "1.5"))
+PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -102,6 +103,10 @@ class Plan:
     def age_s(self) -> float:
         # fetched_at est reconstruit depuis robotAgeMs, pas depuis le dernier poll HTTP.
         return max(0.0, time.time() - self.fetched_at) if self.fetched_at > 0 else float("inf")
+
+    @property
+    def fresh_now(self) -> bool:
+        return self.fresh and self.age_s <= PLAN_FRESH_MAX_AGE_S
 
     @property
     def has_levels(self) -> bool:
@@ -196,7 +201,7 @@ def _fetch_plan(symbol: str) -> Plan:
         log.warning("bridge inaccessible [%s]: %s", symbol, exc)
         return Plan(symbol=symbol, fresh=False)
 
-    if not isinstance(payload, dict) or not isinstance(payload.get("snapshots"), dict):
+    if not isinstance(payload, dict) or payload.get("symbol") != symbol or not isinstance(payload.get("snapshots"), dict):
         return Plan(symbol=symbol, fresh=False)
     snaps = payload["snapshots"]
     m15 = snaps.get("M15") or {}
@@ -295,9 +300,9 @@ def _evaluate(state: MarketState, price: float) -> None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        if plan.fresh and plan.entry_triggered and plan.rr_valid and time_in_zone >= CONFIRM_DELAY_S:
+        if plan.fresh_now and plan.entry_triggered and plan.rr_valid and time_in_zone >= CONFIRM_DELAY_S:
             new_state = "ENTRY_READY"
-        elif not plan.fresh:
+        elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
         else:
             new_state = "SETUP"  # dans la zone mais délai de confirmation pas encore atteint
@@ -329,7 +334,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
 
     label = state.label
     direction = plan.direction or "?"
-    plan_status = "✅ plan frais" if plan.fresh else f"⚠️ plan périmé ({plan.age_s:.0f}s)"
+    plan_status = "✅ plan frais" if plan.fresh_now else f"⚠️ plan périmé ({plan.age_s:.0f}s)"
     rr = plan.risk_reward
     feed = state.feed_source
     tp2_label = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
