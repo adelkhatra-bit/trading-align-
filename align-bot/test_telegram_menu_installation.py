@@ -1,5 +1,7 @@
 """Tests de configuration du menu Telegram et de migration du clavier."""
+import ast
 import io
+import inspect
 import json
 import unittest
 import urllib.parse
@@ -61,6 +63,28 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         self.assertNotEqual(etat.get("menu"), 12)
         self.assertIn("TELEGRAM_MENU_INSTALL_FAILED", output.getvalue())
         self.assertEqual(len([1 for method, params in calls if method == "setMyCommands"]), 2)
+
+    def test_every_registered_callback_prefix_has_a_real_dispatch_branch(self):
+        def prefixes(function):
+            tree = ast.parse(inspect.getsource(function))
+            found = set()
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Compare):
+                    continue
+                if not isinstance(node.left, ast.Name) or node.left.id != "choix":
+                    continue
+                for operator, comparator in zip(node.ops, node.comparators):
+                    if not isinstance(operator, (ast.Eq, ast.In, ast.NotIn)):
+                        continue
+                    values = comparator.elts if isinstance(comparator, (ast.Tuple, ast.List, ast.Set)) else [comparator]
+                    for value in values:
+                        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                            found.add(value.value)
+            return found
+
+        handled = prefixes(ab.traiter) | prefixes(ab.live_callback)
+        missing = set(ab.TELEGRAM_CALLBACK_HANDLER_PREFIXES) - handled
+        self.assertEqual(missing, set(), f"callbacks déclarés sans branche : {sorted(missing)}")
 
     def test_vip_menu_command_reaches_vip_handler(self):
         etat = {"proprio": ["101"]}
