@@ -66,6 +66,26 @@ class TestEnvoi(unittest.TestCase):
         self.assertIn("désactivées", seen[0]["text"])
         self.assertNotIn("reply_markup", seen[0])
 
+    def test_platform_callback_acknowledges_pause_without_saying_saved(self):
+        etat = {}
+        update = {
+            "update_id": 1,
+            "callback_query": {
+                "id": "callback-1",
+                "data": "plateforme:topstep",
+                "from": {"id": 7, "first_name": "Test"},
+                "message": {"message_id": 10, "chat": {"id": 7, "type": "private"}},
+            },
+        }
+        replies, sent = [], []
+        with unittest.mock.patch.object(ab, "PLATEFORMES_EXTERNES_ACTIVES", False), \
+             unittest.mock.patch.object(ab, "telegram", side_effect=lambda method, **kw: replies.append((method, kw)) or {"ok": True}), \
+             unittest.mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: sent.append((cid, kw))):
+            ab.traiter(etat, set(), [update])
+        acknowledgements = [kw for method, kw in replies if method == "answerCallbackQuery"]
+        self.assertEqual(acknowledgements[0]["text"], "⏸ Plateformes externes en pause")
+        self.assertIn("désactivées", sent[0][1]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
