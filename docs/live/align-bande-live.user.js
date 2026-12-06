@@ -1183,8 +1183,6 @@
   const NARR_TF_EN = { '1': 'one-minute', '3': 'three-minute', '5': 'five-minute', '10': 'ten-minute', '15': 'fifteen-minute', '30': 'thirty-minute', '60': 'one-hour', '240': 'four-hour', 'D': 'daily', 'W': 'weekly' };
   // Nom de la bougie fermée dans une attente (« la clôture de quinze minutes », « the close of the fifteen-minute candle ») : chaque unité a son nom, FR et EN.
   const NARR_TFC = { '1': ['d’une minute', 'of the one-minute candle'], '3': ['de trois minutes', 'of the three-minute candle'], '5': ['de cinq minutes', 'of the five-minute candle'], '10': ['de dix minutes', 'of the ten-minute candle'], '15': ['de quinze minutes', 'of the fifteen-minute candle'], '30': ['de trente minutes', 'of the thirty-minute candle'], '60': ['d’une heure', 'of the one-hour candle'], '240': ['de quatre heures', 'of the four-hour candle'], 'D': ['journalière', 'of the daily candle'], 'W': ['hebdomadaire', 'of the weekly candle'] };
-  // Poids de l'unité : une clôture de 1 min pèse peu, celle de 15 min ou de 4 h pèse beaucoup (demande d'Adel, 06/12).
-  const NARR_POIDS = { '1': ['petite', 'small'], '3': ['petite', 'small'], '5': ['petite', 'small'], '10': ['moyenne', 'medium'], '15': ['très importante', 'very important'], '30': ['importante', 'important'], '60': ['importante', 'important'], '240': ['très importante', 'very important'], 'D': ['majeure', 'major'], 'W': ['majeure', 'major'] };
   const NARR_COTE = {
     haut: { fr: 'au-dessus du niveau de départ', en: 'above the starting level' },
     bas: { fr: 'sous le niveau de départ', en: 'below the starting level' },
@@ -1234,8 +1232,7 @@
     const minutes = /^\d+$/.test(res) ? Number(res) : res === 'D' ? 1440 : res === 'W' ? 10080 : 1;
     const cle = NARR_TF[res] ? res : String(minutes);
     const tfc = NARR_TFC[cle] || ['de la bougie en cours', 'of the current candle'];
-    const poids = NARR_POIDS[cle] || ['moyenne', 'medium'];
-    return { secondes: minutes * 60, mots: NARR_TF[res] || NARR_TF[String(minutes)] || 'en cours', mots_en: NARR_TF_EN[res] || NARR_TF_EN[String(minutes)] || 'current', tfc: tfc[0], tfc_en: tfc[1], poids: poids[0], poids_en: poids[1] };
+    return { secondes: minutes * 60, mots: NARR_TF[res] || NARR_TF[String(minutes)] || 'en cours', mots_en: NARR_TF_EN[res] || NARR_TF_EN[String(minutes)] || 'current', tfc: tfc[0], tfc_en: tfc[1] };
   }
   // Temps restant avant la clôture de la bougie en cours, en mots (jamais de chiffre à l'oral).
   function narrTemps(tEn, secondes) {
@@ -1534,7 +1531,12 @@
       annonces.forEach(a => constats.forEach(c => v.push({ fr: [['t', a.fr + ' ' + c.fr]], en: [['t', a.en + ' ' + c.en]] })));
       directes.forEach(d => v.push({ fr: [['t', d.fr]], en: [['t', d.en]] }));
       return v;
-    })()
+    })(),
+    // Explosion sur la bougie fermée : nommée à voix haute, haussière ou baissière.
+    res_explosion: [
+      { fr: [['t', 'Explosion {explosion} sur la bougie {tf} : le prix a bougé fort, d’un coup.']], en: [['t', 'A {explosion_en} explosion on the {tf_en} candle: the price moved hard, all at once.']] },
+      { fr: [['t', 'Une {explosion} : la bougie {tf} a bougé fort. On ne court pas après, on lit la clôture {tfc}.']], en: [['t', 'A {explosion_en} move: the {tf_en} candle moved hard. We don’t chase; we read the close {tfc_en}.']] }
+    ]
   };
   // Lecture du verdict par sorte de fil et par côté de clôture : [lecture FR, suite FR, lecture EN, suite EN].
   // haut = clôture au-dessus du niveau de départ ; bas = dessous ; sur = pile dessus. Chaque sens haussier ou baissier est dit en toutes lettres.
@@ -1743,7 +1745,7 @@
     const s = narrSens(verte);
     const ctx = {
       tf: tf.mots, tf_en: tf.mots_en,
-      tfc: tf.tfc, tfc_en: tf.tfc_en, poids: tf.poids, poids_en: tf.poids_en,
+      tfc: tf.tfc, tfc_en: tf.tfc_en,
       couleur: verte ? 'verte' : 'rouge', couleur_en: verte ? 'green' : 'red',
       couleur_pl: verte ? 'vertes' : 'rouges', couleur_pl_en: verte ? 'green' : 'red',
       sens: s.sens, sens_en: s.sens_en, vers: s.vers, vers_en: s.vers_en
@@ -1756,6 +1758,7 @@
       ctx.vers_gros = g.vers; ctx.vers_gros_en = g.vers_en;
       ctx.sens_petit = p.sens; ctx.sens_petit_en = p.sens_en; ctx.sens_gros = g.sens; ctx.sens_gros_en = g.sens_en;
     }
+    if (d.explosion) { ctx.explosion = d.explosion === 'haut' ? 'haussière' : 'baissière'; ctx.explosion_en = d.explosion === 'haut' ? 'bullish' : 'bearish'; }
     if (d.meche) { ctx.cote_meche = d.meche === 'haut' ? 'haut' : 'bas'; ctx.cote_meche_en = d.meche === 'haut' ? 'top' : 'bottom'; }
     if (d.cote) {
       const c = (NARR_REPERE_MECHE[d.repere] || NARR_COTE)[d.cote], lecture = NARR_RES[d.kind] && NARR_RES[d.kind][d.cote];
@@ -1792,7 +1795,11 @@
   function narrResultat(d, ctx) {
     const l = narrVerdictLeila(d);
     const t = l ? narrChoisir('res_t', ctx, true) : null;
-    return t && l ? { fr: t.fr.concat(l.fr), en: t.en.concat(l.en) } : null;
+    if (!t || !l) return null;
+    const ex = d.explosion ? narrChoisir('res_explosion', ctx, false) : null;
+    const fr = t.fr.concat(ex ? ex.fr : [], l.fr);
+    const en = t.en.concat(ex ? ex.en : [], l.en);
+    return { fr, en };
   }
   // Dialogue d'une intention : { fr, en } listes de [locuteur, texte]. null = rien de valable à dire.
   function narrDialogue(it) {
@@ -1867,7 +1874,9 @@
     if (narrVerdictsBougie.has(cle)) return;   // une bougie n'a qu'un verdict, même si un fil arrive après sa clôture (v12.2.45)
     narrVerdictsBougie.add(cle);
     const cote = dernier.c > f.niveau ? 'haut' : dernier.c < f.niveau ? 'bas' : 'sur';
-    narrPousser('resultat', { m, kind: f.kind, cote, verte: dernier.verte, repere: f.repere });
+    const r = narrMarche();
+    const explosion = r && Number.isFinite(dernier.etendue) && dernier.etendue >= 2.2 * r.moy ? (dernier.verte ? 'haut' : 'bas') : null;
+    narrPousser('resultat', { m, kind: f.kind, cote, verte: dernier.verte, repere: f.repere, explosion });
   }
   // Débat sur la bougie fermée : le sujet vient de ce qui s'est passé (couleur, mèche, grande bougie, série, calme).
   function narrDebatCandle(m, r, dernier, flip) {
