@@ -63,7 +63,7 @@ class TestEnvoi(unittest.TestCase):
         with unittest.mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: seen.append(kw)):
             ab.regler_plateforme({}, 1, "menu")
         self.assertEqual(len(seen), 1)
-        self.assertIn("EN PAUSE", seen[0]["text"])
+        self.assertIn("désactivées", seen[0]["text"])
         self.assertNotIn("reply_markup", seen[0])
 
 
