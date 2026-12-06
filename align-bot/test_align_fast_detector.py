@@ -63,6 +63,18 @@ class FastDetectorSafetyTests(unittest.TestCase):
         plan = self.fetch(payload)
         self.assertFalse(plan.fresh)
 
+    def test_bridge_symbol_mismatch_is_rejected(self):
+        payload = bridge_payload()
+        payload["symbol"] = "XAUUSD"
+        plan = self.fetch(payload)
+        self.assertFalse(plan.fresh)
+        self.assertFalse(plan.has_levels)
+
+    def test_plan_becomes_stale_after_robot_freshness_window(self):
+        plan = self.fetch(bridge_payload(robot_age_ms=151_000))
+        self.assertTrue(plan.fresh)  # bridge snapshot flag from the poll moment
+        self.assertFalse(plan.fresh_now)  # local clock gate prevents stale cached ENTRY READY
+
     def test_entry_trigger_must_be_confirmed_by_bridge(self):
         plan = self.fetch(bridge_payload(triggered=False))
         self.assertTrue(plan.fresh)
