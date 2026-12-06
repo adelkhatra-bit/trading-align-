@@ -259,7 +259,7 @@ def _pulse_window(samples, window_ms):
     if start is None:
         return result
     elapsed_ms = int(end["timestamp"]) - int(start["timestamp"])
-    if elapsed_ms < window_ms or elapsed_ms > window_ms + 120_000:
+    if elapsed_ms < window_ms or elapsed_ms > window_ms + 60_000:
         return result
     start_price = float(start["price"])
     end_price = float(end["price"])
@@ -282,7 +282,7 @@ def _pulse_window(samples, window_ms):
     }
 
 
-def _build_price_pulse(samples, now_ms):
+def _build_price_pulse(samples, now_ms, source_ticker_id=None):
     """Mesure les variations TradingView réelles ; aucun seuil de signal ni prédiction."""
     clean = [
         {"timestamp": int(item["timestamp"]), "price": float(item["price"])}
@@ -296,6 +296,7 @@ def _build_price_pulse(samples, now_ms):
     if not clean:
         return {
             "source": "TradingView",
+            "sourceTickerId": source_ticker_id,
             "fresh": False,
             "sampleCount": 0,
             "ageMs": None,
@@ -345,6 +346,7 @@ def _build_price_pulse(samples, now_ms):
 
     return {
         "source": "TradingView",
+        "sourceTickerId": source_ticker_id,
         "fresh": 0 <= age_ms <= ACTIVE_MAX_AGE_MS,
         "currentPrice": end["price"],
         "sourceTimestamp": end["timestamp"],
@@ -400,7 +402,8 @@ class BridgeStore:
             return 400, {"ok": False, "error": "unsupported_symbol"}
         if timeframe not in ACTIVE_TIMEFRAMES:
             return 400, {"ok": False, "error": "unsupported_active_timeframe"}
-        if not tickerid_matches_symbol(symbol, payload.get("tickerid")):
+        tickerid = _text(payload.get("tickerid"), 64).upper()
+        if not tickerid_matches_symbol(symbol, tickerid):
             return 400, {"ok": False, "error": "symbol_tickerid_mismatch", "symbol": symbol}
 
         price = _finite_number(payload.get("price"))
@@ -615,9 +618,16 @@ class BridgeStore:
                 })
 
             previous_source_timestamp = int(previous_state.get("sourceTimestamp") or 0)
+            previous_price_source = str(previous_state.get("priceSourceTickerId") or "")
             price_samples = [dict(item) for item in (previous_state.get("priceSamples") or [])]
+            price_source_ticker_id = previous_price_source
             if source_timestamp > previous_source_timestamp:
+                # A ticker/provider switch must start a fresh pulse window; never
+                # calculate momentum across two different TradingView price feeds.
+                if previous_price_source and previous_price_source != tickerid:
+                    price_samples = []
                 price_samples.append({"timestamp": source_timestamp, "price": price})
+                price_source_ticker_id = tickerid
                 cutoff = source_timestamp - PULSE_HISTORY_MS
                 price_samples = [
                     item for item in price_samples
@@ -636,6 +646,7 @@ class BridgeStore:
                 "sourceTimestamp": active_source_timestamp,
                 "snapshots": snapshots,
                 "priceSamples": price_samples,
+                "priceSourceTickerId": price_source_ticker_id,
             }
             self._symbols[symbol] = state
         result = {
@@ -674,6 +685,7 @@ class BridgeStore:
                 }
             snapshots = {key: dict(value) for key, value in state["snapshots"].items()}
             price_samples = [dict(item) for item in (state.get("priceSamples") or [])]
+            price_source_ticker_id = state.get("priceSourceTickerId")
             active_tf = state["activeTimeframe"]
 
         active_age = now_ms - int(state["sourceTimestamp"])
@@ -704,7 +716,7 @@ class BridgeStore:
             "activeTimeframeAgeMs": max(0, active_age),
             "receivedTimeframes": list(snapshots.keys()),
             "snapshots": snapshots,
-            "pricePulse": _build_price_pulse(price_samples, now_ms),
+            "pricePulse": _build_price_pulse(price_samples, now_ms, price_source_ticker_id),
         }
 
     def health(self, now_ms=None):
