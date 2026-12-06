@@ -59,15 +59,17 @@ class TelegramMenuInstallationTests(unittest.TestCase):
     def test_keyboard_migration_logs_api_reason_and_retries_until_success(self):
         etat = {"clavier_v": {}}
         output = io.StringIO()
-        with patch.object(ab, "_envoi_sur", return_value={
-            "ok": False, "description": "Forbidden: bot was blocked by the user"
-        }), redirect_stdout(output):
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "_envoi_sur", return_value={
+                 "ok": False, "description": "Forbidden: bot was blocked by the user"
+             }), redirect_stdout(output):
             ab.renvoyer_claviers(etat, {"chat-test"}, uniquement_chats=True)
 
         self.assertNotIn("chat-test", etat["clavier_v"])
         self.assertIn("reason=Forbidden: bot was blocked by the user", output.getvalue())
 
-        with patch.object(ab, "_envoi_sur", return_value={"ok": True, "result": {"message_id": 1}}):
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "_envoi_sur", return_value={"ok": True, "result": {"message_id": 1}}):
             ab.renvoyer_claviers(etat, {"chat-test"}, uniquement_chats=True)
         self.assertEqual(etat["clavier_v"]["chat-test"], ab.CLAVIER_VERSION)
 
