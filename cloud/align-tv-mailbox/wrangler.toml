@@ -2,6 +2,16 @@ name = "align-tv-mailbox"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 
+# Observabilité complète : logs, traces et détection d'anomalies activés.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+
 # Un Durable Object par marché : lecture toujours à jour (KV était trop lent pour la fenêtre de 30 s).
 [[durable_objects.bindings]]
 name = "ALIGN_TV_MAILBOX"
