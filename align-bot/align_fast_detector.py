@@ -198,7 +198,7 @@ def _fetch_plan(symbol: str) -> Plan:
         with urllib.request.urlopen(req, timeout=8) as resp:
             payload = json.loads(resp.read().decode())
     except Exception as exc:
-        log.warning("bridge inaccessible [%s]: %s", symbol, exc)
+        log.warning("bridge inaccessible [%s] (%s)", symbol, type(exc).__name__)
         return Plan(symbol=symbol, fresh=False)
 
     if not isinstance(payload, dict) or payload.get("symbol") != symbol or not isinstance(payload.get("snapshots"), dict):
@@ -459,8 +459,6 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
                         price = float(trades[-1]["p"])
                         if not math.isfinite(price) or price <= 0:
                             continue
-                        if not math.isfinite(price) or price <= 0:
-                            continue
                         state.last_price = price
                         state.last_tick_at = time.time()
                         _evaluate(state, price)
@@ -480,7 +478,7 @@ async def _main() -> None:
         return
 
     log.info("=== ALIGN Fast Detector démarrage ===")
-    log.info("Bridge URL : %s", ALIGN_TV_API_URL)
+    log.info("Bridge : %s", "configuré" if ALIGN_TV_API_URL and ALIGN_TV_READ_TOKEN else "non configuré")
     log.info("Telegram   : %s", "ACTIVÉ" if FAST_LAYER_TELEGRAM_ENABLED else "DÉSACTIVÉ")
     log.info("Seuils     : PRÉALERTE %.1f%% / SETUP %.1f%%", PREALERTE_PCT, SETUP_PCT)
     log.info("Confirm    : %.0fs dans la zone avant ENTRY READY", CONFIRM_DELAY_S)
