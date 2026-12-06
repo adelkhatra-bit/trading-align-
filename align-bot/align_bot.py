@@ -4839,16 +4839,16 @@ DUREE_SEC = int(os.environ.get("DUREE_SEC", str(ECOUTE_SEC)))   # durée maximal
 PAUSE_SEC = int(os.environ.get("PAUSE_SEC", "15"))   # analyse complète toutes les 15 s ; Telegram et chronos restent traités indépendamment entre deux tours
 
 def marche_retiree_demande(txt):
-    """Détecte une demande NASDAQ pour la refuser explicitement, sans la convertir en BTC ou GOLD."""
+    """Détecte une demande hors périmètre et la refuse sans la convertir en BTC ou GOLD."""
     return bool(re.search(r"\b(?:NASDAQ|NAS100|NQ)\b", str(txt or ""), re.IGNORECASE))
 
 
 def refuser_marche_retire(cid, etat=None):
-    """Refuse NASDAQ et réapplique le clavier courant pour remplacer les anciens boutons persistants."""
+    """Refuse un marché hors périmètre et réapplique le clavier courant."""
     anglais = str(cid) in LANG_EN
-    texte = ("⛔ NASDAQ a été retiré d'ALIGN. Les seuls marchés actifs sont BTC et GOLD. Demande une analyse BTC ou GOLD."
+    texte = ("⛔ Ce marché n'est pas disponible. Choisis BTC ou GOLD."
              if not anglais else
-             "⛔ NASDAQ has been retired from ALIGN. Only BTC and GOLD are active. Request a BTC or GOLD analysis.")
+             "⛔ This market is unavailable. Choose BTC or GOLD.")
     options = {}
     if etat is not None:
         try:
@@ -4860,7 +4860,7 @@ def refuser_marche_retire(cid, etat=None):
 
 
 def retirer_clavier_inline_marche_retire(cid, callback):
-    """Supprime les boutons NASDAQ d'un ancien message inline lorsqu'il est encore cliquable."""
+    """Retire le clavier obsolète d'un ancien message inline lorsqu'il est encore cliquable."""
     message_id = (callback.get("message") or {}).get("message_id")
     if not message_id:
         return
@@ -4868,7 +4868,7 @@ def retirer_clavier_inline_marche_retire(cid, callback):
         telegram("editMessageReplyMarkup", chat_id=cid, message_id=message_id,
                  reply_markup=json.dumps({"inline_keyboard": []}))
     except Exception as ex:
-        print("nettoyage ancien clavier NASDAQ", type(ex).__name__)
+        print("nettoyage ancien clavier hors périmètre", type(ex).__name__)
 
 
 def marche_demande(txt):
@@ -9609,7 +9609,7 @@ def traiter(etat, chats, updates):
                 continue
             if choix == "analysechoice" and marche_retiree_demande(mk):
                 try:
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="NASDAQ retiré — BTC / GOLD uniquement")
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text=("Choose BTC or GOLD" if qui in LANG_EN else "Choisis BTC ou GOLD"))
                 except Exception:
                     pass
                 retirer_clavier_inline_marche_retire(qui, cb)
@@ -9686,10 +9686,10 @@ def traiter(etat, chats, updates):
             if choix == "markets" and marche_retiree_demande(mk):
                 try:
                     telegram("answerCallbackQuery", callback_query_id=cb["id"],
-                             text="NASDAQ retiré — seuls BTC et GOLD sont disponibles")
+                             text=("Choose BTC or GOLD" if qui in LANG_EN else "Choisis BTC ou GOLD"))
                 except Exception:
                     pass
-                # Ancien clavier NASDAQ : le remplacer sur place par le menu actuel BTC/GOLD.
+                # Ancien choix de marché : le remplacer sur place par le menu actuel BTC/GOLD.
                 menu_marches(etat, qui, (cb.get("message") or {}).get("message_id"))
                 continue
             if choix == "markets" and mk == "OK":
@@ -10163,7 +10163,7 @@ def traiter(etat, chats, updates):
         if tx in INVERSE:
             msg["text"] = tx = INVERSE[tx]
         if marche_retiree_demande(tx):
-            # Un ancien clavier de réponse peut encore afficher NASDAQ : le clic remet
+            # Un ancien clavier de réponse peut encore contenir un marché retiré : le clic remet
             # immédiatement le clavier courant BTC/GOLD (VIP ou visiteur).
             refuser_marche_retire(cid, etat)
             continue
@@ -12425,7 +12425,7 @@ def connecter_canal(etat, mcm):
     mk_ = next((k for k, mots in (("NASDAQ", ("nasdaq", "nas100")), ("GOLD", ("gold", "xau", " or ")), ("BTC", ("btc", "bitcoin")))
                 if any(w in f" {titre.lower()} " for w in mots)), None)
     if mk_ == "NASDAQ":
-        # Marché retiré : ne plus enregistrer de nouvelle chaîne NASDAQ. Les anciens canaux déjà en state.json restent conservés pour les suivis historiques.
+        # Toute chaîne hors périmètre est ignorée : seule une chaîne BTC ou GOLD peut être enregistrée.
         return
     if mk_ and "vip" not in titre.lower():
         # Chaîne d'un seul marché actif (ALIGN BTC / ALIGN Gold) : commentateur en direct, sans niveaux VIP.
@@ -17741,14 +17741,14 @@ def un_tour(etat, chats):
 STATE_SCHEMA_VERSION = 4
 
 def migrer_scope_marches_btc_gold_only(etat):
-    """Purge durablement NASDAQ de la mémoire persistée ; BTC et GOLD sont les seuls marchés conservés."""
+    """Purge durablement les marchés hors périmètre ; BTC et GOLD sont les seuls marchés conservés."""
     if not isinstance(etat, dict):
         raise RuntimeError("ÉTAT ALIGN INVALIDE — migration des marchés impossible")
     archives = etat.get("archives_marches_retirees")
     if archives is not None and not isinstance(archives, dict):
         raise RuntimeError("ÉTAT ALIGN INVALIDE — archive des marchés retirés illisible")
 
-    # L'ancien état NASDAQ et son éventuelle archive sont supprimés, jamais rejoués ni recopiés.
+    # Toute clé de marché hors périmètre et son éventuelle archive sont supprimées, jamais rejouées ni recopiées.
     legacy = etat.pop("NASDAQ", None)
     archive_nasdaq = isinstance(archives, dict) and "NASDAQ" in archives
     if archive_nasdaq:
@@ -17759,7 +17759,7 @@ def migrer_scope_marches_btc_gold_only(etat):
         else:
             etat.pop("archives_marches_retirees", None)
 
-    # Tables indexées par marché : aucune souscription ou configuration NASDAQ ne reste active.
+    # Tables indexées par marché : aucune souscription ou configuration hors périmètre ne reste active.
     for key in ("auto", "auto_marches", "coach_live", "canaux_marche", "canal_live", "liens_marche", "veille_cloture", "pause_auto"):
         table = etat.get(key)
         if isinstance(table, dict):
@@ -17827,7 +17827,7 @@ def charger_etat():
         print("TELEGRAM_PULL_MIGRATION=enabled; legacy push subscriptions and queued messages cleared", flush=True)
     archive_nasdaq = migrer_scope_marches_btc_gold_only(etat)
     if archive_nasdaq:
-        print("MARKET_SCOPE_MIGRATION=BTC,GOLD_ONLY; NASDAQ purged from persisted state and archives", flush=True)
+        print("MARKET_SCOPE_MIGRATION=BTC,GOLD_ONLY; retired-market data purged from persisted state and archives", flush=True)
     etat["schema_version"] = STATE_SCHEMA_VERSION
     if version < STATE_SCHEMA_VERSION:
         print(f"STATE_MIGRATION={version}->{STATE_SCHEMA_VERSION} (conservation des données)", flush=True)
