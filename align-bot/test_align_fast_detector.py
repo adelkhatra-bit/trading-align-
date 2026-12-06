@@ -201,6 +201,17 @@ class FastDetectorSafetyTests(unittest.TestCase):
         requirements = Path(__file__).with_name("requirements-fast-detector.txt").read_text(encoding="utf-8")
         self.assertIn("websockets>=", requirements)
 
+    def test_live_smoke_workflow_is_main_only_and_telegram_disabled(self):
+        from pathlib import Path
+        workflow = (Path(__file__).parents[1] / ".github" / "workflows" / "align-fast-detector-smoke.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
+        self.assertIn('FAST_LAYER_ENABLED: "1"', workflow)
+        self.assertIn('FAST_LAYER_TELEGRAM_ENABLED: "0"', workflow)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", workflow)
+        self.assertNotIn("sendMessage", workflow)
+        self.assertIn("timeout --signal=INT", workflow)
+
     def test_non_finite_numbers_are_rejected(self):
         self.assertIsNone(detector._float(float("nan")))
         self.assertIsNone(detector._float(float("inf")))
