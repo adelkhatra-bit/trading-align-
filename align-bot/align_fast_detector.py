@@ -429,7 +429,7 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
     """Écoute les trades XAUUSDT en temps réel depuis Bybit WebSocket public."""
     state = states["XAUUSD"]
     state.feed_source = "Bybit XAUUSDT"
-    uri = "wss://stream.bybit.com/v5/public/spot"
+    uri = "wss://stream.bybit.com/v5/public/linear"
     subscribe_msg = json.dumps({
         "op": "subscribe",
         "args": ["publicTrade.XAUUSDT"],
