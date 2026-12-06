@@ -29,6 +29,11 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         self.assertEqual(len(command_calls), 2)
         self.assertNotIn("language_code", command_calls[0][1])
         self.assertEqual(command_calls[1][1].get("language_code"), ["en"])
+        for _, params in command_calls:
+            for item in json.loads(params["commands"][0]):
+                command = item["command"]
+                self.assertTrue(command == "boutons" or "/" + command in ab.COMMANDES,
+                                f"commande Telegram sans gestionnaire : /{command}")
         self.assertTrue(all(method in {
             "setMyCommands", "setChatMenuButton", "setMyShortDescription", "setMyDescription"
         } for method, _ in calls))
@@ -55,6 +60,35 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         self.assertNotEqual(etat.get("menu"), 12)
         self.assertIn("TELEGRAM_MENU_INSTALL_FAILED", output.getvalue())
         self.assertEqual(len([1 for method, params in calls if method == "setMyCommands"]), 2)
+
+    def test_vip_menu_command_reaches_vip_handler(self):
+        etat = {"proprio": ["101"]}
+        update = {"update_id": 1, "message": {
+            "chat": {"id": "101", "type": "private"},
+            "from": {"id": 101, "first_name": "Owner"},
+            "text": "/vip",
+        }}
+        with patch.object(ab, "autorise", return_value=True), \
+             patch.object(ab, "_envoi_sur") as send:
+            ab.traiter(etat, {"101"}, [update])
+
+        send.assert_called_once()
+        self.assertIn("DÉJÀ VIP", send.call_args.kwargs["text"])
+
+    def test_losing_trades_menu_command_reaches_history_handler(self):
+        etat = {"proprio": ["101"]}
+        update = {"update_id": 2, "message": {
+            "chat": {"id": "101", "type": "private"},
+            "from": {"id": 101, "first_name": "Owner"},
+            "text": "/perdantes",
+        }}
+        with patch.object(ab, "autorise", return_value=True), \
+             patch.object(ab, "texte_journal", return_value="journal pertes"), \
+             patch.object(ab, "boutons_menu_rapide", return_value="keyboard"), \
+             patch.object(ab, "_envoi_sur") as send:
+            ab.traiter(etat, {"101"}, [update])
+
+        send.assert_called_once_with("101", text="journal pertes", reply_markup="keyboard")
 
     def test_keyboard_migration_logs_api_reason_and_retries_until_success(self):
         etat = {"clavier_v": {}}
