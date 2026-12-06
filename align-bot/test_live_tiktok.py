@@ -628,7 +628,7 @@ class LiveOutbox(unittest.TestCase):
         self.assertEqual(state["recherche_positions_active"], [cid])
 
     def test_repeated_start_does_not_duplicate_welcome_but_returns_menu(self):
-        state = {"bienvenue_pull_v1": ["42"]}
+        state = {"accueil_gratuit_v1": ["42"]}
         sent = []
         update = {"update_id": 1, "message": {
             "chat": {"id": 42, "type": "private"},
@@ -640,7 +640,7 @@ class LiveOutbox(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertIn("/boutons", sent[0][1]["text"])
         self.assertNotIn("Bonjour", sent[0][1]["text"])
-        self.assertEqual(state["bienvenue_pull_v1"], ["42"])
+        self.assertEqual(state["accueil_gratuit_v1"], ["42"])
 
     def test_telegram_pull_mode_blocks_background_notifications(self):
         with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True):
