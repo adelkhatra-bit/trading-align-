@@ -31,44 +31,40 @@ class TestNiveaux(unittest.TestCase):
 
 
 class TestEnvoi(unittest.TestCase):
-    def test_seuls_ceux_qui_ont_choisi_topstep(self):
+    def test_topstep_prices_are_not_fetched_or_sent_while_platforms_are_paused(self):
         etat = {"plateforme": {"111": "topstep", "222": "tv"}, "auto": {"GOLD": ["111"]}}
-        envoyes = []
-        with unittest.mock.patch.object(ab, "_envoi_sur", lambda cid, **k: envoyes.append((cid, k["text"]))), \
-             unittest.mock.patch.object(ab, "marche_autorise", lambda e, c, m: True), \
-             unittest.mock.patch.object(ts, "prix_futures", lambda m: 4120.0):
-            self.assertEqual(ab.prix_topstep_inscrits(etat, "GOLD", {"d": 1, "e": 4000.0, "sl": 3995.0, "tp1": 4100.0, "tp2": 4200.0}, 4000.0), 1)
-        self.assertEqual([c for c, _ in envoyes], ["111"])
-
-    def test_topstep_absent_aucun_envoi(self):
-        etat = {"plateforme": {"111": "topstep"}}
-        with unittest.mock.patch.object(ab, "_envoi_sur", lambda *a, **k: self.fail("envoi")), \
-             unittest.mock.patch.object(ab, "marche_autorise", lambda e, c, m: True), \
-             unittest.mock.patch.object(ts, "prix_futures", lambda m: None):
+        with unittest.mock.patch.object(ab, "_envoi_sur") as send, \
+             unittest.mock.patch.object(ts, "prix_futures") as futures:
             self.assertEqual(ab.prix_topstep_inscrits(etat, "GOLD", {"d": 1, "e": 4000.0, "sl": 3995.0, "tp1": 4100.0, "tp2": 4200.0}, 4000.0), 0)
+        send.assert_not_called()
+        futures.assert_not_called()
 
-    def test_choix_enregistre(self):
-        etat = {}
-        with unittest.mock.patch.object(ab, "_envoi_sur", lambda *a, **k: None):
-            ab.regler_plateforme(etat, 111, "topstep")
-        self.assertEqual(ab.plateforme(etat, "111"), "topstep")
+    def test_historical_platform_choice_is_preserved_but_ignored(self):
+        etat = {"plateforme": {"111": "topstep"}}
+        with unittest.mock.patch.object(ab, "_envoi_sur") as send:
+            ab.regler_plateforme(etat, 111, "tv")
+        self.assertEqual(etat["plateforme"]["111"], "topstep")
+        self.assertEqual(ab.plateforme(etat, "111"), "tv")
         self.assertEqual(ab.bouton_plateforme(etat, 111)["callback_data"], "plateforme:menu")
-        self.assertEqual(ab.plateforme({}, 5), "tv")
+        self.assertIn("EN PAUSE", ab.bouton_plateforme(etat, 111)["text"])
+        send.assert_called_once()
+        self.assertIn("désactivées", send.call_args.kwargs["text"])
 
-    def test_les_deux_recoivent_aussi_topstep(self):
+    def test_all_platform_choices_receive_no_topstep_prices(self):
         etat = {"plateforme": {"111": "deux", "222": "tv", "333": "topstep"}, "auto": {"GOLD": ["111", "333"]}}
-        envoyes = []
-        with unittest.mock.patch.object(ab, "_envoi_sur", lambda cid, **k: envoyes.append(cid)), \
-             unittest.mock.patch.object(ab, "marche_autorise", lambda e, c, m: True), \
-             unittest.mock.patch.object(ts, "prix_futures", lambda m: 20120.0):
-            ab.prix_topstep_inscrits(etat, "GOLD", {"d": 1, "e": 4000.0, "sl": 3995.0, "tp1": 4100.0, "tp2": 4200.0}, 4000.0)
-        self.assertEqual(sorted(envoyes), ["111", "333"])
+        with unittest.mock.patch.object(ab, "_envoi_sur") as send, \
+             unittest.mock.patch.object(ts, "prix_futures") as futures:
+            self.assertEqual(ab.prix_topstep_inscrits(etat, "GOLD", {"d": 1, "e": 4000.0, "sl": 3995.0, "tp1": 4100.0, "tp2": 4200.0}, 4000.0), 0)
+        send.assert_not_called()
+        futures.assert_not_called()
 
-    def test_menu_trois_choix(self):
-        vus = []
-        with unittest.mock.patch.object(ab, "_envoi_sur", lambda cid, **k: vus.append(k)):
+    def test_platform_menu_is_paused_without_selectable_broker_buttons(self):
+        seen = []
+        with unittest.mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: seen.append(kw)):
             ab.regler_plateforme({}, 1, "menu")
-        self.assertEqual(len(__import__("json").loads(vus[0]["reply_markup"])["inline_keyboard"]), 3)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("EN PAUSE", seen[0]["text"])
+        self.assertNotIn("reply_markup", seen[0])
 
 
 if __name__ == "__main__":
