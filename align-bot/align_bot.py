@@ -14870,12 +14870,21 @@ def agent(m, r, cle, ferme):
         risk = abs(entry - stop)
         atr15 = float(r.get("atr") or 0)
         rr = abs(tp1 - entry) / max(risk, 1e-9)
-        # Pine v25 / bridge a déjà validé RR >= 2 et le risque <= 1,5 ATR M15.
+        # Pine v25 valide son gainMin configurable (1,5 par défaut) et le risque <= 1,5 ATR M15.
+        # Le bot Telegram applique volontairement le seuil trader plus strict 1:2 ; ne pas le réduire sans rejeu historique.
         # Ne pas re-filtrer avec l'ATR Kraken/local : cela peut rejeter un plan TV valide.
-        if risk <= 0 or rr < RR_MIN_ENTREE:
+        if risk <= 0:
             cle["prep"] = False
             cle.pop("ordre", None)
-            out.append(f"⛔ {ICONE.get(m, '')} {m} : plan Pine M15 refusé par le filtre risque / rendement ALIGN.")
+            out.append(f"⛔ {ICONE.get(m, '')} {m} : SL Pine invalide, aucune position.")
+            return out
+        if rr < RR_MIN_ENTREE:
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            out.append(
+                f"⛔ {ICONE.get(m, '')} {m} : plan Pine confirmé, mais filtre Telegram ALIGN en ATTENTE — "
+                f"gain/risque 1:{rr:.2f} sous le seuil 1:{RR_MIN_ENTREE:g}. Aucune position."
+            )
             return out
 
         order_id = f"{plan_tv['entry_bar_time']}|{plan_tv['entry_timeframe']}|{d}"
