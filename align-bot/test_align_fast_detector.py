@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import types
+import unittest
+from unittest import mock
+
+# The production worker installs websockets; the unit tests only exercise pure
+# detector logic and must not require a live network dependency.
+sys.modules.setdefault("websockets", types.SimpleNamespace(connect=None))
+
+import align_fast_detector as detector
+
+
+def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.0),
+                   direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000):
+    sl, tp1 = rr_levels
+    robot = {
+        "signal": direction,
+        "entry": 100.0,
+        "sl": sl,
+        "tp1": tp1,
+        "tp2": tp1 + 5.0 if direction == "LONG" else tp1 - 5.0,
+        "entryZoneLow": zone[0],
+        "entryZoneHigh": zone[1],
+        "entryTriggered": triggered,
+    }
+    return {
+        "symbol": "BTCUSD",
+        "ok": ok,
+        "canonicalPlanFresh": fresh,
+        "snapshots": {
+            "M15": {
+                "fresh": fresh,
+                "robotFresh": fresh,
+                "robotAgeMs": robot_age_ms,
+                "robotV12": robot,
+                "direction": 1 if direction == "LONG" else -1,
+            }
+        },
+    }
+
+
+class FastDetectorSafetyTests(unittest.TestCase):
+    def fetch(self, payload):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+        with mock.patch.object(detector, "ALIGN_TV_API_URL", "https://bridge.invalid"), \
+             mock.patch.object(detector, "ALIGN_TV_READ_TOKEN", "test-token"), \
+             mock.patch.object(detector.urllib.request, "urlopen", return_value=response):
+            return detector._fetch_plan("BTCUSD")
+
+    def test_reads_canonical_zone_and_signal_not_numeric_m15_direction(self):
+        plan = self.fetch(bridge_payload(direction="LONG", zone=(98.5, 100.5)))
+        self.assertEqual(plan.direction, "LONG")
+        self.assertEqual(plan.zone_low(), 98.5)
+        self.assertEqual(plan.zone_high(), 100.5)
+        self.assertTrue(plan.has_levels)
+
+    def test_unhealthy_bridge_blocks_fresh_plan_even_when_canonical_flag_is_true(self):
+        payload = bridge_payload(ok=False, fresh=True)
+        plan = self.fetch(payload)
+        self.assertFalse(plan.fresh)
+
+    def test_bridge_symbol_mismatch_is_rejected(self):
+        payload = bridge_payload()
+        payload["symbol"] = "XAUUSD"
+        plan = self.fetch(payload)
+        self.assertFalse(plan.fresh)
+        self.assertFalse(plan.has_levels)
+
+    def test_plan_becomes_stale_after_robot_freshness_window(self):
+        plan = self.fetch(bridge_payload(robot_age_ms=151_000))
+        self.assertTrue(plan.fresh)  # bridge snapshot flag from the poll moment
+        self.assertFalse(plan.fresh_now)  # local clock gate prevents stale cached ENTRY READY
+
+    def test_entry_trigger_must_be_confirmed_by_bridge(self):
+        plan = self.fetch(bridge_payload(triggered=False))
+        self.assertTrue(plan.fresh)
+        self.assertFalse(plan.entry_triggered)
+
+    def test_plan_age_uses_source_robot_age_not_http_poll_time(self):
+        plan = self.fetch(bridge_payload(robot_age_ms=120_000))
+        self.assertGreaterEqual(plan.age_s, 119.0)
+
+    def test_short_zone_uses_explicit_pine_bounds_not_stop(self):
+        payload = bridge_payload(direction="SHORT", rr_levels=(105.0, 90.0), zone=(99.5, 100.5))
+        plan = self.fetch(payload)
+        self.assertEqual(plan.direction, "SHORT")
+        self.assertEqual(plan.zone_low(), 99.5)
+        self.assertEqual(plan.zone_high(), 100.5)
+
+    def test_entry_ready_requires_trigger_and_minimum_rr(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            entry_triggered=False,
+        )
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
+        state.plan.entry_triggered = True
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        self.assertIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
+    def test_entry_ready_rejects_rr_below_minimum(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
+            tp2=108, entry_low=99, entry_high=101, direction="LONG",
+            entry_triggered=True,
+        )
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
+    def test_state_transition_does_not_bypass_per_state_cooldown(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", current_state="PREALERTE")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            entry_triggered=False,
+        )
+        state.last_alert_at["SETUP"] = detector.time.time()
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 101.2)
+        emit.assert_not_called()
+
+    def test_fresh_plan_transition_restarts_three_second_confirmation(self):
+        async def run():
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state.plan = detector.Plan(symbol="BTCUSD", fresh=False)
+            state.in_zone_since = detector.time.time() - 10
+            fresh_plan = detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                entry_triggered=True, fetched_at=detector.time.time(),
+            )
+            with mock.patch.object(detector, "_fetch_plan", return_value=fresh_plan), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+            self.assertIsNone(state.in_zone_since)
+        asyncio.run(run())
+
+    def test_bridge_poll_exception_discards_cached_plan(self):
+        async def run():
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state.plan = detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                entry_triggered=True,
+            )
+            with mock.patch.object(detector, "_fetch_plan", side_effect=ValueError("bad payload")), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+            self.assertIsNotNone(state.plan)
+            self.assertFalse(state.plan.fresh)
+            self.assertFalse(state.plan.has_levels)
+        asyncio.run(run())
+
+    def test_master_flag_stops_detector_and_blocks_telegram(self):
+        async def run():
+            with mock.patch.object(detector, "FAST_LAYER_ENABLED", False):
+                await detector._main()
+        asyncio.run(run())
+        with mock.patch.object(detector, "FAST_LAYER_ENABLED", False), \
+             mock.patch.object(detector, "FAST_LAYER_TELEGRAM_ENABLED", True), \
+             mock.patch.object(detector.urllib.request, "urlopen") as urlopen:
+            detector._send_telegram("test")
+        urlopen.assert_not_called()
+
+    def test_gold_uses_bybit_linear_market_not_spot(self):
+        import inspect
+        source = inspect.getsource(detector._bybit_gold)
+        self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
+        self.assertNotIn("wss://stream.bybit.com/v5/public/spot", source)
+
+    def test_telegram_exception_logs_never_include_token(self):
+        token = "SECRET_TEST_TOKEN_DO_NOT_LOG"
+        with mock.patch.object(detector, "FAST_LAYER_ENABLED", True), \
+             mock.patch.object(detector, "FAST_LAYER_TELEGRAM_ENABLED", True), \
+             mock.patch.object(detector, "TELEGRAM_BOT_TOKEN", token), \
+             mock.patch.object(detector, "TELEGRAM_CHAT_ID", "123"), \
+             mock.patch.object(detector.urllib.request, "urlopen", side_effect=RuntimeError("failed " + token)), \
+             mock.patch.object(detector.log, "warning") as warning:
+            detector._send_telegram("test")
+        self.assertNotIn(token, str(warning.call_args))
+
+    def test_optional_websocket_dependency_is_declared(self):
+        from pathlib import Path
+        requirements = Path(__file__).with_name("requirements-fast-detector.txt").read_text(encoding="utf-8")
+        self.assertIn("websockets>=", requirements)
+
+    def test_non_finite_numbers_are_rejected(self):
+        self.assertIsNone(detector._float(float("nan")))
+        self.assertIsNone(detector._float(float("inf")))
+
+
+if __name__ == "__main__":
+    unittest.main()
