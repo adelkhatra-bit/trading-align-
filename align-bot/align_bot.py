@@ -7945,7 +7945,7 @@ def renvoyer_claviers(etat, chats, uniquement_chats=False):
         else:
             reason = (res.get("description") if isinstance(res, dict) else None) or (
                 "request_failed" if res is None else type(res).__name__)
-            reason = re.sub(r"\\s+", " ", str(reason))[:160]
+            reason = re.sub(r"\s+", " ", str(reason))[:160]
             print(f"TELEGRAM_KEYBOARD_MIGRATION_FAILED reason={reason}", flush=True)
 
 def renvoyer_clavier_sur_interaction(etat, update):
