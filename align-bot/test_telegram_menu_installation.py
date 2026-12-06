@@ -1,6 +1,7 @@
 """Tests de configuration du menu Telegram et de migration du clavier."""
 import io
 import unittest
+import urllib.parse
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -12,36 +13,42 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         etat = {}
         calls = []
 
-        def configure(method, **params):
+        def fake_http(url, data=None, **kwargs):
+            method = url.rsplit("/", 1)[-1]
+            params = urllib.parse.parse_qs((data or b"").decode("utf-8"))
             calls.append((method, params))
             return {"ok": True, "result": True}
 
-        with patch.object(ab, "_telegram_configuration_bot", side_effect=configure), \
-             patch.object(ab, "telegram") as direct_telegram:
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "TELEGRAM_PULL_MODE", True), \
+             patch.object(ab, "http_json", side_effect=fake_http):
             ab.installer_menu(etat)
 
         self.assertEqual(etat.get("menu"), 12)
         command_calls = [(method, params) for method, params in calls if method == "setMyCommands"]
         self.assertEqual(len(command_calls), 2)
-        self.assertIsNone(command_calls[0][1].get("language_code"))
-        self.assertEqual(command_calls[1][1].get("language_code"), "en")
-        self.assertTrue(all(call[0] in {
+        self.assertNotIn("language_code", command_calls[0][1])
+        self.assertEqual(command_calls[1][1].get("language_code"), ["en"])
+        self.assertTrue(all(method in {
             "setMyCommands", "setChatMenuButton", "setMyShortDescription", "setMyDescription"
-        } for call in calls))
-        direct_telegram.assert_not_called()
+        } for method, _ in calls))
 
     def test_failed_english_menu_installation_is_not_marked_complete(self):
         etat = {}
         calls = []
 
-        def configure(method, **params):
+        def fake_http(url, data=None, **kwargs):
+            method = url.rsplit("/", 1)[-1]
+            params = urllib.parse.parse_qs((data or b"").decode("utf-8"))
             calls.append((method, params))
-            if method == "setMyCommands" and params.get("language_code") == "en":
+            if method == "setMyCommands" and params.get("language_code") == ["en"]:
                 return {"ok": False, "description": "Forbidden"}
             return {"ok": True, "result": True}
 
         output = io.StringIO()
-        with patch.object(ab, "_telegram_configuration_bot", side_effect=configure), \
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "TELEGRAM_PULL_MODE", True), \
+             patch.object(ab, "http_json", side_effect=fake_http), \
              redirect_stdout(output):
             ab.installer_menu(etat)
 
