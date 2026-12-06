@@ -99,6 +99,7 @@ def _telegram_audit(event, action=None, detail=None):
 
 
 MARCHES = {"BTC": "XBTUSD", "GOLD": "XAUUSD"}  # Périmètre opérationnel ALIGN : BTC + GOLD uniquement
+PLATEFORMES_EXTERNES_ACTIVES = False  # Verrou temporaire : aucune connexion broker depuis le bot Telegram.
 MARCHES_HISTORIQUES = tuple(MARCHES)  # Seuls BTC et GOLD restent actifs, y compris dans le suivi des positions
 MIN_ALIGN, MIN_SQZ, MARGE_ATR, GAIN_MIN = 8, 4, 0.5, 1.5   # = réglages par défaut de l'indicateur ALIGN MTF PRO v24
 # Décision trader : gain/risque minimum 1:2 pour AUTORISER une entrée (sinon ATTENTE). GAIN_MIN reste celui de l'indicateur (parité Pine).
@@ -7153,7 +7154,7 @@ def menu_bot(etat, cid):
                                                            [{"text": "📡 Choisir mes marchés", "callback_data": "marketsmenu:x"}],
                                                            [{"text": "🔔 Son pièce", "callback_data": "son:piece"}],
                                                            [bouton_plateforme(etat, cid)]]
-                                       + ([[{"text": "🛠 ADMIN : trading auto (démarrer / arrêter)", "callback_data": "autoadm:menu"}],
+                                       + ([[{"text": "🏦 PLATEFORMES EXTERNES : EN PAUSE", "callback_data": "autoadm:menu"}],
                                            [{"text": "👁 Tester la version gratuite", "callback_data": "vuegratuit:on"}]] if str(cid) in {str(x) for x in proprio(etat)} else [])}))
 
 def regler_bot(etat, cid, on):
@@ -7214,6 +7215,8 @@ def message_longue_duree(etat, m, tr, r):
     """Demande d'Adel (15/11) : position estimée à plusieurs jours → message À PART dans la chaîne du marché :
     comptes CFD (FundedNext / FTMO) = on garde, ça va durer ; Topstep = fermeture obligatoire avant la limite.
     + rappel tapote / partage / petits cadeaux. Une seule fois par position."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        return False
     if tr.get("longue_dit") or duree_minutes(r, tr) < 1800:
         return False
     tr["longue_dit"] = True
@@ -7234,19 +7237,29 @@ def message_longue_duree(etat, m, tr, r):
     return True
 
 def bouton_plateforme(etat, cid):
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        return {"text": "🏦 Plateformes externes : EN PAUSE", "callback_data": "plateforme:menu"}
     return {"text": "💱 Mes prix : " + PLATEFORMES[plateforme(etat, cid)].split(" (")[0] + " → changer", "callback_data": "plateforme:menu"}
 
 def plateforme(etat, cid):
-    """Où l'utilisateur trade : 'tv' (FTMO / FundedNext / CFD, prix du graphique, par défaut), 'topstep' (futures MGC / MBT) ou 'deux'."""
+    """Choix de prix externe ; revient au graphique TradingView tant que les plateformes sont en pause."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        return "tv"
     v = (etat.get("plateforme") or {}).get(str(cid), "tv")
     return v if v in PLATEFORMES else "tv"
 
 def menu_plateforme(etat, cid):
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        _envoi_sur(cid, text="🏦 PLATEFORMES EXTERNES TEMPORAIREMENT EN PAUSE\nFTMO / FundedNext / TopStep : aucune connexion ni préparation d'ordre.\nLe bot Telegram ALIGN continue ses signaux BTC / GOLD et le suivi des positions sur les prix TradingView.")
+        return
     _envoi_sur(cid, text="💱 OÙ TU TRADES ?\n📺 FTMO / FundedNext = prix du graphique TradingView\n🏦 Topstep = prix des futures (MGC / MBT)\n🔀 Les deux = tu reçois les deux",
                reply_markup=json.dumps({"inline_keyboard": [[{"text": ("✅ " if plateforme(etat, cid) == k else "") + v, "callback_data": "plateforme:" + k}]
                                                             for k, v in PLATEFORMES.items()]}))
 
 def regler_plateforme(etat, cid, choix):
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        _envoi_sur(cid, text="⏸️ Les plateformes externes sont temporairement désactivées. Les réglages broker ne peuvent pas être modifiés depuis Telegram.")
+        return
     if choix not in PLATEFORMES:
         return menu_plateforme(etat, cid)
     etat.setdefault("plateforme", {})[str(cid)] = choix
@@ -7275,7 +7288,9 @@ def texte_prix_topstep(m, tr, prix_graphique, prix_fut):
     return "\n".join(l)
 
 def prix_topstep_inscrits(etat, m, tr, prix_graphique):
-    """Envoie les niveaux Topstep uniquement aux utilisateurs ayant activé le coach sur ce marché."""
+    """Envoie les niveaux Topstep uniquement lorsque les plateformes externes sont réactivées."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        return 0
     qui = [str(c) for c, v in (etat.get("plateforme") or {}).items()
            if v in ("topstep", "deux") and marche_autorise(etat, c, m)
            and (coach_actif(etat, c, m) or m in en_position(etat, c))]
@@ -10231,9 +10246,16 @@ AUTO_MARCHES = ("BTC", "GOLD")
 
 
 def commande_auto(etat, cid, txt):
-    """Admin (propriétaire) : /auto = état + boutons BTC/GOLD, tout arrêter ou tout relancer."""
-    if txt.strip().lower() in {"/auto_nasdaq", "/auto_nas100", "/auto_nq"}:
-        refuser_marche_retire(cid, etat)
+    """Panneau propriétaire : les plateformes broker sont volontairement en pause."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        am = etat.setdefault("auto_marches", {})
+        for m in AUTO_MARCHES:
+            am[m] = False
+        _envoi_sur(cid, text=("🏦 PLATEFORMES EXTERNES : EN PAUSE\n"
+                              "FTMO / FundedNext / TopStep sont désactivés temporairement.\n"
+                              "Aucune connexion broker, aucun ordre, aucune gestion de compte externe.\n"
+                              "Le bot Telegram ALIGN reste indépendant : signaux BTC / GOLD, Entry, SL, TP et suivi Telegram.\n"
+                              "La réactivation se fera ultérieurement par une modification contrôlée, pas depuis ce menu."))
         return
     am = etat.setdefault("auto_marches", {})
     for m in AUTO_MARCHES:
@@ -10250,7 +10272,6 @@ def commande_auto(etat, cid, txt):
     reel = (auto_trade and auto_trade.REEL) or (topstep_trade and topstep_trade.REEL)
     l.append("💰 Mode : RÉEL (vrais ordres)" if reel else "🧪 Mode : TEST (aucun vrai ordre)")
     l.append("🛡 Arrêt automatique : -350 $/jour, -750 $ au total, 100 $ max par plan")
-    # « autoadm: » (pas « auto: ») : le bouton coach des abonnés « auto:BTC » ne doit JAMAIS allumer / éteindre le vrai trading (bug 16/11)
     boutons = [[{"text": f"{'⏸ Éteindre' if am.get(m) else '▶️ Allumer'} {m}", "callback_data": f"autoadm:{m}"}] for m in AUTO_MARCHES]
     boutons += [[{"text": "🛑 TOUT ARRÊTER", "callback_data": "autoadm:stop"}, {"text": "▶️ TOUT RELANCER", "callback_data": "autoadm:go"}]]
     boutons += [[{"text": "🔄 Actualiser", "callback_data": "autoadm:menu"}]]
@@ -10260,9 +10281,10 @@ def commande_auto(etat, cid, txt):
 
 
 def auto_entree(etat, m, trx, contre=False):
-    """Le bot vient d'entrer : il prend la même position sur les comptes (FundedNext puis Topstep) et prévient le propriétaire.
-    contre=True : ↩ scalp contre-tendance vers l'entrée du plan principal (risque plafonné à 60 $).
-    Pause de réflexion après 2 SL de suite sur ce marché : aucune nouvelle position automatique pendant 2 h."""
+    """Ancien adaptateur broker : inactif tant que les plateformes externes sont en pause."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        print("EXTERNAL_PLATFORMS_PAUSED", m, "signal Telegram conservé, aucun appel broker")
+        return
     if en_pause(etat, m):
         print("AUTO_TRADE", m, "pause de réflexion après SL")
         return
@@ -10286,7 +10308,9 @@ def auto_entree(etat, m, trx, contre=False):
 
 
 def topstep_horaires(etat):
-    """Annonces fermeture / réouverture des comptes futures (Topstep) + mise à plat 1 h avant la limite."""
+    """Adaptateur horaires TopStep désactivé avec l'ensemble des plateformes externes."""
+    if not PLATEFORMES_EXTERNES_ACTIVES:
+        return
     if not topstep_trade:
         return
     try:
