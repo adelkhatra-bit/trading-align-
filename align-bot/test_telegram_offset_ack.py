@@ -1,0 +1,117 @@
+"""Régressions : getUpdates ne doit confirmer aucun lot avant dispatch et sauvegarde."""
+import queue
+import threading
+import unittest
+from unittest.mock import patch
+
+import align_bot as ab
+
+
+class TelegramOffsetAcknowledgementTests(unittest.TestCase):
+    def setUp(self):
+        ab.TELEGRAM_POLL_STOP.clear()
+        ab.TELEGRAM_BATCH_PENDING.clear()
+        ab.TELEGRAM_BATCH_PROCESSED.clear()
+        ab.TELEGRAM_PULL_CONTEXT.chat_id = None
+        ab.TELEGRAM_PULL_CONTEXT.private = False
+        while True:
+            try:
+                ab.TELEGRAM_UPDATES.get_nowait()
+            except queue.Empty:
+                break
+
+    def tearDown(self):
+        ab.TELEGRAM_POLL_STOP.clear()
+        ab.TELEGRAM_BATCH_PENDING.clear()
+        ab.TELEGRAM_BATCH_PROCESSED.clear()
+        while True:
+            try:
+                ab.TELEGRAM_UPDATES.get_nowait()
+            except queue.Empty:
+                break
+
+    @staticmethod
+    def update(update_id=77):
+        return {
+            "update_id": update_id,
+            "message": {
+                "chat": {"id": 7, "type": "private"},
+                "from": {"id": 7},
+                "text": "test message",
+            },
+        }
+
+    def test_next_getupdates_waits_until_dispatch_and_state_save(self):
+        state = {"offset": 77}
+        first_poll = threading.Event()
+        second_poll = threading.Event()
+        calls = []
+
+        def fake_telegram(method, **params):
+            if method != "getUpdates":
+                return {"ok": True}
+            calls.append(params.get("offset"))
+            if len(calls) == 1:
+                first_poll.set()
+                return {"result": [self.update()]}
+            second_poll.set()
+            ab.TELEGRAM_POLL_STOP.set()
+            return {"result": []}
+
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "telegram", side_effect=fake_telegram), \
+             patch.object(ab, "renvoyer_clavier_sur_interaction"), \
+             patch.object(ab, "_traiter_lecture_rapide", return_value=False):
+            poller = threading.Thread(target=ab.boucle_polling_telegram, args=(state, set()))
+            poller.start()
+            self.assertTrue(first_poll.wait(2))
+            self.assertTrue(ab.TELEGRAM_BATCH_PENDING.wait(2))
+            queued = ab.TELEGRAM_UPDATES.get(timeout=2)
+            self.assertEqual(queued["update_id"], 77)
+
+            # Tant que le dispatcher n'a pas persisté l'offset, aucun second getUpdates.
+            self.assertEqual(calls, [77])
+            self.assertFalse(second_poll.is_set())
+
+            state["offset"] = 78  # offset avancé par traiter(), puis sauvegardé par sauver_etat()
+            ab.confirmer_batch_telegram_persiste()
+            self.assertTrue(second_poll.wait(2))
+            poller.join(2)
+            self.assertFalse(poller.is_alive())
+
+        self.assertEqual(calls, [77, 78])
+        self.assertFalse(ab.TELEGRAM_BATCH_PENDING.is_set())
+        self.assertTrue(ab.TELEGRAM_BATCH_PROCESSED.is_set())
+
+    def test_shutdown_before_dispatch_does_not_confirm_pending_update(self):
+        state = {"offset": 77}
+        calls = []
+        update = self.update()
+
+        def fake_telegram(method, **params):
+            if method == "getUpdates":
+                calls.append(params.get("offset"))
+                ab.TELEGRAM_POLL_STOP.set()
+                return {"result": [update]}
+            return {"ok": True}
+
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "telegram", side_effect=fake_telegram), \
+             patch.object(ab, "renvoyer_clavier_sur_interaction"), \
+             patch.object(ab, "_traiter_lecture_rapide", return_value=False):
+            ab.boucle_polling_telegram(state, set())
+
+        self.assertEqual(calls, [77])
+        self.assertTrue(ab.TELEGRAM_BATCH_PENDING.is_set())
+        self.assertFalse(ab.TELEGRAM_BATCH_PROCESSED.is_set())
+        self.assertEqual(ab.TELEGRAM_UPDATES.get_nowait()["update_id"], 77)
+        self.assertEqual(state["offset"], 77)
+
+    def test_confirmation_without_pending_batch_is_a_noop(self):
+        ab.confirmer_batch_telegram_persiste()
+        self.assertFalse(ab.TELEGRAM_BATCH_PENDING.is_set())
+        self.assertFalse(ab.TELEGRAM_BATCH_PROCESSED.is_set())
+
+
+if __name__ == "__main__":
+    unittest.main()
