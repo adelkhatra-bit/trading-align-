@@ -111,7 +111,7 @@ class SuiviMarchesTest(unittest.TestCase):
         self.assertEqual(state["clavier_v"]["42"], 2)
         with mock.patch.object(ab, "TOKEN", "test"), mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}):
             ab.renvoyer_claviers(state, {"42"})
-        self.assertEqual(state["clavier_v"]["42"], 5)
+        self.assertEqual(state["clavier_v"]["42"], ab.CLAVIER_VERSION)
 
     def test_visible_mon_bot_shortcuts_removed_from_reply_and_inline_menus(self):
         for raw in (ab.CLAVIER, ab.CLAVIER_VISITEUR):
