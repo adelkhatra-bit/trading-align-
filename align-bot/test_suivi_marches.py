@@ -56,7 +56,7 @@ class SuiviMarchesTest(unittest.TestCase):
             self.assertTrue(any("BTC" in label.upper() for label in labels))
             self.assertTrue(any("GOLD" in label.upper() for label in labels))
             self.assertFalse(any("MON BOT" in label.upper() for label in labels))
-            self.assertEqual(state["clavier_v"]["42"], 5)
+            self.assertEqual(state["clavier_v"]["42"], ab.CLAVIER_VERSION)
             ab.renvoyer_claviers(state, {"42"})
             self.assertEqual(len([kw for method, kw in self.envois if method == "sendMessage"]), 1)
 
@@ -71,7 +71,7 @@ class SuiviMarchesTest(unittest.TestCase):
         with mock.patch.object(ab, "TOKEN", "test"), mock.patch.object(ab, "_envoi_sur", faux_envoi):
             ab.renvoyer_clavier_sur_interaction(state, {"message": {"chat": {"id": 42, "type": "private"}}})
         self.assertEqual(delivered, ["42"])
-        self.assertEqual(state["clavier_v"], {"42": 5})
+        self.assertEqual(state["clavier_v"], {"42": ab.CLAVIER_VERSION})
 
     def test_keyboard_migration_is_blocked_without_private_user_interaction(self):
         state = {"clavier_v": {"42": 2}, "prospects": []}
@@ -111,7 +111,7 @@ class SuiviMarchesTest(unittest.TestCase):
         self.assertEqual(state["clavier_v"]["42"], 2)
         with mock.patch.object(ab, "TOKEN", "test"), mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}):
             ab.renvoyer_claviers(state, {"42"})
-        self.assertEqual(state["clavier_v"]["42"], 5)
+        self.assertEqual(state["clavier_v"]["42"], ab.CLAVIER_VERSION)
 
     def test_visible_mon_bot_shortcuts_removed_from_reply_and_inline_menus(self):
         for raw in (ab.CLAVIER, ab.CLAVIER_VISITEUR):

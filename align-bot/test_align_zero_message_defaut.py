@@ -41,7 +41,7 @@ class ZeroMessageParDefaut(unittest.TestCase):
         self.assertIn("def renvoyer_clavier_sur_interaction(etat, update):", SOURCE)
         self.assertIn("renvoyer_clavier_sur_interaction(etat, update)", SOURCE)
         self.assertIn('chat.get("type") != "private"', SOURCE)
-        self.assertIn("CLAVIER_VERSION = 5", SOURCE)
+        self.assertIn("CLAVIER_VERSION = 6", SOURCE)
         self.assertIn("if vus.get(cid) == CLAVIER_VERSION:", SOURCE)
 
     def test_regles_epinglees_sur_les_chaines_publiques_et_prive_seulement_si_rallume(self):

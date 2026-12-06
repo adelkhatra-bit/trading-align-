@@ -49,7 +49,7 @@ class LiveTikTok(unittest.TestCase):
     def test_installer_menu_actualise_la_commande_live(self):
         etat = {"menu": 10}
         ab.installer_menu(etat)
-        self.assertEqual(etat.get("menu"), 12)
+        self.assertEqual(etat.get("menu"), ab.MENU_COMMANDS_VERSION)
         commandes = [kw for methode, kw in self.tg if methode == "setMyCommands"]
         self.assertEqual(len(commandes), 2)
         fr = json.loads(commandes[0]["commands"])
@@ -61,7 +61,7 @@ class LiveTikTok(unittest.TestCase):
         etat = {"menu": 11}
         with mock.patch.object(ab, "telegram", return_value={"ok": True}) as tg:
             ab.installer_menu(etat)
-        self.assertEqual(etat.get("menu"), 12)
+        self.assertEqual(etat.get("menu"), ab.MENU_COMMANDS_VERSION)
         self.assertEqual(len([c for c in tg.call_args_list if c.args[0] == "setMyCommands"]), 2)
 
     def test_installer_menu_ne_marque_pas_installe_si_telegram_refuse_en(self):

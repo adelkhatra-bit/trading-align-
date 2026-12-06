@@ -15,7 +15,7 @@ import align_bot as ab
 
 class TelegramMenuInstallationTests(unittest.TestCase):
     def test_both_language_command_menus_use_the_authorized_setup_route(self):
-        etat = {}
+        etat = {"menu": 12}  # ancien menu : doit etre re-installe apres le correctif FR/EN
         calls = []
 
         def fake_http(url, data=None, **kwargs):
@@ -29,7 +29,7 @@ class TelegramMenuInstallationTests(unittest.TestCase):
              patch.object(ab, "http_json", side_effect=fake_http):
             ab.installer_menu(etat)
 
-        self.assertEqual(etat.get("menu"), 12)
+        self.assertEqual(etat.get("menu"), ab.MENU_COMMANDS_VERSION)
         command_calls = [(method, params) for method, params in calls if method == "setMyCommands"]
         self.assertEqual(len(command_calls), 2)
         self.assertNotIn("language_code", command_calls[0][1])
@@ -44,7 +44,7 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         } for method, _ in calls))
 
     def test_failed_english_menu_installation_is_not_marked_complete(self):
-        etat = {}
+        etat = {"menu": 12}
         calls = []
 
         def fake_http(url, data=None, **kwargs):
@@ -62,9 +62,15 @@ class TelegramMenuInstallationTests(unittest.TestCase):
              redirect_stdout(output):
             ab.installer_menu(etat)
 
-        self.assertNotEqual(etat.get("menu"), 12)
+        self.assertEqual(etat.get("menu"), 12)
         self.assertIn("TELEGRAM_MENU_INSTALL_FAILED", output.getvalue())
         self.assertEqual(len([1 for method, params in calls if method == "setMyCommands"]), 2)
+
+    def test_current_command_menu_version_is_not_reinstalled(self):
+        etat = {"menu": ab.MENU_COMMANDS_VERSION}
+        with patch.object(ab, "_telegram_configuration_bot") as setup:
+            ab.installer_menu(etat)
+        setup.assert_not_called()
 
     def test_every_registered_callback_prefix_has_a_real_dispatch_branch(self):
         def prefixes(function):
@@ -145,6 +151,19 @@ class TelegramMenuInstallationTests(unittest.TestCase):
              patch.object(ab, "_envoi_sur", return_value={"ok": True, "result": {"message_id": 1}}):
             ab.renvoyer_claviers(etat, {"chat-test"}, uniquement_chats=True)
         self.assertEqual(etat["clavier_v"]["chat-test"], ab.CLAVIER_VERSION)
+
+    def test_existing_version_5_users_receive_the_current_keyboard(self):
+        # Version 5 predates removal of legacy Mon bot / NASDAQ buttons.
+        etat = {"clavier_v": {"chat-test": 5}}
+        with patch.object(ab, "TOKEN", "test-token"), patch.object(ab, "_envoi_sur", return_value={"ok": True, "result": {"message_id": 2}}) as send:
+            ab.renvoyer_claviers(etat, {"chat-test"}, uniquement_chats=True)
+
+        send.assert_called_once()
+        self.assertGreater(ab.CLAVIER_VERSION, 5)
+        self.assertEqual(etat["clavier_v"]["chat-test"], ab.CLAVIER_VERSION)
+        keyboard = send.call_args.kwargs["reply_markup"]
+        self.assertNotIn("Analyse Nasdaq", keyboard)
+
 
 
 if __name__ == "__main__":

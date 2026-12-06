@@ -3109,7 +3109,7 @@ class TestTradingViewReportRegression(unittest.TestCase):
         state = {"menu": 4}
         with patch.object(align_bot, "telegram", return_value={"ok": True}) as api:
             align_bot.installer_menu(state)
-        self.assertEqual(state["menu"], 12)
+        self.assertEqual(state["menu"], align_bot.MENU_COMMANDS_VERSION)
         self.assertTrue(any(call.args[0] == "setMyCommands" for call in api.call_args_list))
 
 class TestOneTapMarketAnalysis(unittest.TestCase):
