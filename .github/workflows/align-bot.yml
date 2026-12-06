@@ -280,7 +280,6 @@ jobs:
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
-        env:
         run: |
           if python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
@@ -540,7 +539,6 @@ jobs:
         # Le préflight du démarrage ne garantit pas que les snapshots restent frais pendant tout le worker.
         # Recontrôle la source live après l'analyse, avant de déclarer le run vert.
         if: ${{ always() }}
-        env:
         run: |
           python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
