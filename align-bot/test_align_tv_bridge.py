@@ -827,5 +827,74 @@ class BridgeStoreTests(unittest.TestCase):
             thread.join(timeout=2)
 
 
+    def _ingest_price_sample(self, timestamp, price, symbol="BTCUSD", tickerid="BINANCE:BTCUSDT"):
+        payload = valid_payload(now_ms=timestamp, symbol=symbol)
+        payload["tickerid"] = tickerid
+        payload["price"] = price
+        status, result = self.store.ingest(payload, INGEST, timestamp)
+        self.assertEqual(status, 200, result)
+
+    def test_price_pulse_builds_rolling_m1_and_m3_windows_from_tradingview_samples(self):
+        for index in range(10):
+            self._ingest_price_sample(BASE_MS + index * 20_000, 100.0 + index * 0.1)
+
+        _, data = self.store.read("BTCUSD", BASE_MS + 180_000)
+        pulse = data["pricePulse"]
+
+        self.assertEqual(pulse["source"], "TradingView")
+        self.assertEqual(pulse["sampleCount"], 10)
+        self.assertEqual(pulse["medianSampleIntervalMs"], 20_000)
+        self.assertTrue(pulse["finePulseReady"])
+        self.assertTrue(pulse["m1"]["ready"])
+        self.assertTrue(pulse["m3"]["ready"])
+        self.assertEqual(pulse["m1"]["direction"], "UP")
+        self.assertEqual(pulse["m3"]["direction"], "UP")
+        self.assertGreater(pulse["m1"]["deltaPct"], 0)
+        self.assertGreater(pulse["m3"]["deltaPct"], 0)
+
+    def test_price_pulse_reports_real_slow_sampling_instead_of_claiming_fine_m1(self):
+        for index in range(4):
+            self._ingest_price_sample(BASE_MS + index * 60_000, 100.0 + index)
+
+        _, data = self.store.read("BTCUSD", BASE_MS + 180_000)
+        pulse = data["pricePulse"]
+
+        self.assertTrue(pulse["m1"]["ready"])
+        self.assertTrue(pulse["m3"]["ready"])
+        self.assertEqual(pulse["medianSampleIntervalMs"], 60_000)
+        self.assertFalse(pulse["finePulseReady"])
+
+    def test_price_pulse_ignores_out_of_order_snapshots(self):
+        for index in range(3):
+            self._ingest_price_sample(BASE_MS + index * 20_000, 100.0 + index * 0.1)
+        self._ingest_price_sample(BASE_MS + 30_000, 999.0)
+
+        _, data = self.store.read("BTCUSD", BASE_MS + 40_000)
+        pulse = data["pricePulse"]
+
+        self.assertEqual(pulse["sampleCount"], 3)
+        self.assertAlmostEqual(pulse["currentPrice"], 100.2)
+
+    def test_price_pulse_history_is_isolated_between_btc_and_gold(self):
+        self._ingest_price_sample(BASE_MS, 100.0, "BTCUSD", "BINANCE:BTCUSDT")
+        self._ingest_price_sample(BASE_MS, 4000.0, "XAUUSD", "OANDA:XAUUSD")
+
+        _, btc = self.store.read("BTCUSD", BASE_MS)
+        _, gold = self.store.read("XAUUSD", BASE_MS)
+
+        self.assertEqual(btc["pricePulse"]["sampleCount"], 1)
+        self.assertEqual(gold["pricePulse"]["sampleCount"], 1)
+        self.assertEqual(btc["pricePulse"]["currentPrice"], 100.0)
+        self.assertEqual(gold["pricePulse"]["currentPrice"], 4000.0)
+
+    def test_price_pulse_becomes_stale_without_fresh_tradingview_samples(self):
+        self._ingest_price_sample(BASE_MS, 100.0)
+
+        _, data = self.store.read("BTCUSD", BASE_MS + ACTIVE_MAX_AGE_MS + 1)
+
+        self.assertFalse(data["pricePulse"]["fresh"])
+        self.assertFalse(data["pricePulse"]["finePulseReady"])
+
+
 if __name__ == "__main__":
     unittest.main()
