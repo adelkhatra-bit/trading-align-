@@ -149,6 +149,12 @@ class FastDetectorSafetyTests(unittest.TestCase):
             detector._send_telegram("test")
         urlopen.assert_not_called()
 
+    def test_gold_uses_bybit_linear_market_not_spot(self):
+        import inspect
+        source = inspect.getsource(detector._bybit_gold)
+        self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
+        self.assertNotIn("wss://stream.bybit.com/v5/public/spot", source)
+
     def test_non_finite_numbers_are_rejected(self):
         self.assertIsNone(detector._float(float("nan")))
         self.assertIsNone(detector._float(float("inf")))
