@@ -1,40 +1,35 @@
 """
 align_fast_detector.py — Couche rapide ALIGN (étude / branche isolée)
 ======================================================================
-Détecteur pré-entrée indépendant qui :
-  • lit les ticks BTC via Binance WebSocket public (gratuit, sans compte)
-  • lit les ticks GOLD via Bybit WebSocket public (gratuit, sans compte)
-  • consulte le bridge local pour récupérer Entry/SL/TP1/TP2 du plan Pine v25
-  • émet 3 états : PRÉALERTE → SETUP → ENTRY READY
+Détecteur pré-entrée indépendant :
+  • ticks BTCUSDT via Binance WebSocket public
+  • ticks XAUUSDT via Bybit WebSocket public
+  • niveaux et zone d'entrée exclusivement issus du plan Pine v25 transmis par le bridge
+  • états PRÉALERTE → SETUP → ENTRY READY
 
-CONTRAINTES ABSOLUES :
-  - Pine v25 NON MODIFIÉ
-  - Robot V12 NON MODIFIÉ
-  - Aucun ordre réel chez un broker
-  - Aucun secret dans les logs
-  - Aucune alerte TradingView supplémentaire
-  - Telegram uniquement sur OK écrit d'Adel (FAST_LAYER_TELEGRAM_ENABLED=1)
-  - Ce module NE remplace PAS canonicalPlanFresh : si le plan M15 est périmé,
-    ENTRY READY n'est JAMAIS émis (sécurité fail-closed conservée)
+GARDE-FOUS :
+  - Pine v25 et ROBOT V12 restent inchangés.
+  - Aucun ordre broker réel.
+  - Aucune alerte TradingView supplémentaire.
+  - Telegram reste désactivé tant que FAST_LAYER_TELEGRAM_ENABLED=0.
+  - FAST_LAYER_ENABLED=0 arrête le détecteur immédiatement.
+  - ENTRY READY exige bridge globalement sain, canonicalPlanFresh, entryTriggered,
+    zone Pine valide, sens LONG/SHORT cohérent, R/R minimum et confirmation 3 s.
+  - Un plan M15 périmé peut uniquement produire une pré-information SETUP_PLAN_STALE.
+  - Une erreur de lecture invalide le plan en cache ; aucun ancien niveau ne reste frais.
 
-RÉSOLUTION DU PROBLÈME M15 (robotFresh expire en 150 s, alerte toutes les 15 min) :
-  - Ce détecteur NE contourne PAS robotFresh pour ENTRY READY
-  - Il signale PRÉALERTE / SETUP même sans plan frais (pré-info uniquement)
-  - ENTRY READY est émis UNIQUEMENT quand canonicalPlanFresh=True vient du bridge
-  - Les 12-13 min de fenêtre aveugle sont signalées comme SETUP_PLAN_STALE (attente)
+SOURCES :
+  - BTC : Binance BTCUSDT ; symbole interne bridge BTCUSD.
+  - GOLD : Bybit XAUUSDT ; symbole interne bridge XAUUSD.
+  - Le prix externe est explicitement identifié comme tel dans chaque alerte.
+  - Entry, SL, TP1, TP2, entryZoneLow et entryZoneHigh viennent du bridge Pine v25.
 
-SOURCES DE DONNÉES :
-  - BTC  : wss://stream.binance.com:9443/ws/btcusdt@trade  (tick par tick, latence < 200 ms)
-  - GOLD : wss://stream.bybit.com/v5/public/spot  (XAUUSDT tick par tick, latence < 300 ms)
-  - Bridge local : ALIGN_TV_API_URL + /bridge/robot-v12/mtf?symbol=BTCUSD | XAUUSD
-
-ÉTATS ÉMIS :
-  PRÉALERTE     : prix à PREALERTE_PCT% de la zone d'entrée Pine (ex. 0.8%)
-  SETUP         : prix à SETUP_PCT% de la zone (ex. 0.3%) — plan peut être périmé
-  ENTRY READY   : prix dans la zone + canonicalPlanFresh=True + filtre volume (si disponible)
-  SETUP_PLAN_STALE : prix dans la zone mais plan périmé — attente alerte M15
+LIMITES :
+  - Aucun filtre volume/accélération dans cette version.
+  - Ce module reste isolé et n'est pas activé dans le workflow de production.
+  - Telegram ne peut être activé qu'après autorisation écrite du propriétaire.
 """
-
+ 
 from __future__ import annotations
 
 import asyncio
@@ -359,6 +354,8 @@ async def _binance_btc(states: dict[str, MarketState]) -> None:
                     try:
                         msg = json.loads(raw)
                         price = float(msg["p"])
+                        if not math.isfinite(price) or price <= 0:
+                            continue
                         state.last_price = price
                         state.last_tick_at = time.time()
                         _evaluate(state, price)
@@ -395,6 +392,8 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
                         if not trades:
                             continue
                         price = float(trades[-1]["p"])
+                        if not math.isfinite(price) or price <= 0:
+                            continue
                         state.last_price = price
                         state.last_tick_at = time.time()
                         _evaluate(state, price)
