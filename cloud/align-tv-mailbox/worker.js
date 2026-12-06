@@ -250,6 +250,55 @@ export default {
       return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE });
     }
 
+    // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
+    // Authentification : même jeton que /mailbox.
+    if (request.method === "GET" && url.pathname === "/stats") {
+      const auth = request.headers.get("authorization") || "";
+      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
+        return json(401, { ok: false, error: "unauthorized" });
+      }
+      const maintenant = Date.now();
+      const stats = {};
+      for (const symbol of SYMBOLS) {
+        const res = await box(env, symbol).fetch("https://box/all");
+        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
+        stats[symbol] = {
+          count: emplacements.length,
+          timeframes: emplacements.map((e) => ({
+            tf: e?.payload?.timeframe || "?",
+            age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
+            fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
+          })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity)),
+        };
+      }
+      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, stats });
+    }
+
+    // /debug : dump complet de tous les payloads stockés (timeframe + age + contenu).
+    // Authentification : même jeton que /mailbox.
+    if (request.method === "GET" && url.pathname === "/debug") {
+      const auth = request.headers.get("authorization") || "";
+      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
+        return json(401, { ok: false, error: "unauthorized" });
+      }
+      const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
+      const symbols = symbol && SYMBOLS.has(symbol) ? [symbol] : [...SYMBOLS];
+      const maintenant = Date.now();
+      const dump = {};
+      for (const sym of symbols) {
+        const res = await box(env, sym).fetch("https://box/all");
+        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
+        dump[sym] = emplacements.map((e) => ({
+          tf: e?.payload?.timeframe || "?",
+          receivedAt: e?.receivedAt,
+          age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
+          fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
+          payload: e?.payload ?? null,
+        })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity));
+      }
+      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, dump });
+    }
+
     if (request.method === "POST" && url.pathname.startsWith("/ingest/")) {
       const viaTradingView = url.pathname === "/ingest/tradingview" && depuisTradingView(request);
       if (!viaTradingView && !sameSecret(url.pathname.slice("/ingest/".length), env.ALIGN_TV_INGEST_TOKEN)) {
