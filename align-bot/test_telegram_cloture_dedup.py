@@ -58,7 +58,7 @@ class TelegramCandleCloseDedupTests(unittest.TestCase):
         send = self._run(state, r, [WAIT_CARD, WAIT_CARD, READY_CARD])
 
         self.assertEqual(send.call_count, 2)
-        self.assertEqual(send.call_args.kwargs["text"], READY_CARD)
+        self.assertEqual(send.call_args.args[3], READY_CARD)
         self.assertNotIn("42", state["veille_cloture"]["BTC"])
 
 
