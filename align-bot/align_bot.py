@@ -7923,7 +7923,8 @@ def menu_chaine(etat, m):
 
 
 MENU_CHAINE_VERSION = 2
-CLAVIER_VERSION = 5  # Migration Telegram : supprimer le clavier NASDAQ conservé chez les anciens chats
+MENU_COMMANDS_VERSION = 13  # Reinstall FR/EN Telegram commands for users on legacy menu version 12
+CLAVIER_VERSION = 6  # Telegram keyboard migration after removing legacy Mon bot / NASDAQ buttons
 
 def renvoyer_claviers(etat, chats, uniquement_chats=False):
     """Envoie le clavier courant aux chats dont la version est obsolète; valide la migration après succès Telegram."""
@@ -8722,7 +8723,7 @@ COMMANDES = {"/faire_analyse": "📊 Faire une analyse", "/analyse_btc": "🟠 A
 
 def installer_menu(etat):
     """Bouton « Menu » à gauche du champ + description du bot (une seule fois par version)."""
-    if etat.get("menu") == 12:
+    if etat.get("menu") == MENU_COMMANDS_VERSION:
         return
     fr = [("faire_analyse", "📊 Faire une analyse"), ("mon_bot", "🤖 Mon bot ON / OFF"),
           ("resultats", "📈 Mes résultats"), ("gain", "📸 Partager mon gain"), ("vip", "💎 Devenir VIP"),
@@ -8755,7 +8756,7 @@ def installer_menu(etat):
                                                   "🤖 Les abonnés au suivi sont enregistrés automatiquement à l'ouverture du signal.\n"
                                                   "📍 Suivi personnel : SL, BE, TP et sortie manuelle depuis Telegram.\n\n"
                                                   "ℹ️ Mes positions perso, pas un conseil. Le trading comporte un risque de perte."))
-        etat["menu"] = 12
+        etat["menu"] = MENU_COMMANDS_VERSION
     except Exception as ex:
         # Ne pas marquer la version comme installée si Telegram a refusé les commandes.
         # Le prochain démarrage réessaiera automatiquement.
