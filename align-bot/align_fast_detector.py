@@ -378,9 +378,11 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
         for symbol, state in states.items():
             try:
                 plan = await asyncio.to_thread(_fetch_plan, symbol)
-                old_fresh = state.plan.fresh if state.plan else None
+                old_fresh = state.plan.fresh_now if state.plan else False
                 state.plan = plan
-                if plan.fresh != old_fresh:
+                if plan.fresh_now != old_fresh:
+                    # La confirmation de 3 s doit commencer avec le plan canonique frais.
+                    state.in_zone_since = None
                     log.info(
                         "[%s] plan M15 %s entry=%.2f sl=%.2f",
                         state.label,
