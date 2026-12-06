@@ -3917,14 +3917,14 @@ class TestEveryMainButtonAnswers(unittest.TestCase):
         self.assertTrue(envoi and "Indicateur" not in envoi[0]["reply_markup"])
         self.assertEqual(etat["menu_vip_v3"], 8)
 
-    def test_admin_auto_allume_et_eteint_un_marche(self):
-        sent, etat = [], {"proprio": ["1"]}
+    def test_admin_auto_ne_peut_pas_reactiver_les_plateformes_externes(self):
+        sent, etat = [], {"proprio": ["1"], "auto_marches": {"BTC": True, "GOLD": True}}
         with unittest.mock.patch.object(align_bot, "_envoi_sur", side_effect=lambda c, **k: sent.append(k["text"])):
             align_bot.commande_auto(etat, "1", "/auto_gold")
-            self.assertTrue(etat["auto_marches"]["GOLD"])
-            align_bot.commande_auto(etat, "1", "/auto_gold")
-        self.assertFalse(etat["auto_marches"]["GOLD"])
-        self.assertIn("TEST", sent[-1])
+            align_bot.commande_auto(etat, "1", "/auto_go")
+        self.assertEqual(etat["auto_marches"], {"BTC": False, "GOLD": False})
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(all("PLATEFORMES EXTERNES : EN PAUSE" in text for text in sent))
 
     def test_entree_du_bot_declenche_les_robots_sans_planter(self):
         etat = {"proprio": ["1"], "auto_marches": {"BTC": True}}
