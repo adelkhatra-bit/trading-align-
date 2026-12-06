@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.44
+// @version      12.2.45
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (window.__ALIGN_BANDE__) { try { window.__ALIGN_BANDE__.stop(); } catch (e) {} }
-  const VERSION = '12.2.44';  // v12.2.44 : Thomas et Leïla remontent AU-DESSUS du tableau des unités (dans le tableau de bord), jamais en dessous ; sans place au-dessus, ils sont masqués ; vrais portraits SVG (deux présentateurs qui discutent) à la place des émoticônes. v12.2.43 : Thomas et Leïla descendent SOUS le tableau des unités (bas du graphique), plus au-dessus ; sans place dessous, ils se posent au bas de la fenêtre. v12.2.42 : voix SANS porte (file de lecture, plus de délai de 12 s, plus de verrou, plus de coupure à 220 caractères : morceaux de 150) ; un échec du Worker ne coupe plus jamais la voix et n'écrit plus « 0 » ; repli de voix à 4 niveaux (« voix de secours » affiché) ; Thomas et Leïla posés AU-DESSUS du tableau des unités (1 min et 1 jour), plus sur la bande ; dialogue continu FR puis EN qui lit les flèches et couleurs réelles du tableau (aucun prix, aucun sens d'entrée) ; événements de la bande et état du bot comme sujets ; etatVoix() pour le diagnostic. v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
+  const VERSION = '12.2.45';  // v12.2.45 : narration en débat bougie par bougie (Thomas et Leïla décrivent, objectent ou nuancent à chaque bougie, puis annoncent le verdict après chaque clôture, avec LONG ou SHORT dits en toutes lettres) ; news dites une seule fois par les coachs ; narration de marché affichée sans voix ; chaque commentaire IA est montré et lu une seule fois ; une réplique déjà lue n'est pas relue (scène et voix) ; tableau : pause lue avec le sens de chaque groupe d'unités ; attente de clôture lue = fil ouvert sur la bougie qui la prononce (verdict immédiat si elle est déjà close), jamais un verdict d'attente, un verdict par bougie, repère de mèche repris au verdict, urgence placée après la phrase en cours (rien n'est retiré), morceaux de 110 caractères. v12.2.44 : Thomas et Leïla remontent AU-DESSUS du tableau des unités (dans le tableau de bord), jamais en dessous ; sans place au-dessus, ils sont masqués ; vrais portraits SVG (deux présentateurs qui discutent) à la place des émoticônes. v12.2.43 : Thomas et Leïla descendent SOUS le tableau des unités (bas du graphique), plus au-dessus ; sans place dessous, ils se posent au bas de la fenêtre. v12.2.42 : voix SANS porte (file de lecture, plus de délai de 12 s, plus de verrou, plus de coupure à 220 caractères : morceaux de 150) ; un échec du Worker ne coupe plus jamais la voix et n'écrit plus « 0 » ; repli de voix à 4 niveaux (« voix de secours » affiché) ; Thomas et Leïla posés AU-DESSUS du tableau des unités (1 min et 1 jour), plus sur la bande ; dialogue continu FR puis EN qui lit les flèches et couleurs réelles du tableau (aucun prix, aucun sens d'entrée) ; événements de la bande et état du bot comme sujets ; etatVoix() pour le diagnostic. v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
   // v7.2 : bandes du haut un peu plus grosses (86 px, texte 40 px)
   const SUJET = 'align-live-2a4bccafd9548d93';
   const WORKER_SHOW_URL = 'https://align-tv-mailbox.adel-khatra.workers.dev';
@@ -437,9 +437,11 @@
   const voixUtterances = new Set();   // garde une référence vivante à chaque phrase (Chrome coupe sinon)
   const VOIX_FILE = [];               // phrases en attente : { texte, en, speaker, prio, marche, ts, source, apres, fin }
   let voixEnCours = false, voixGeneration = 0, dialogueWorkerFini = 0;
+  let voixSegCourant = null;   // réplique lue en ce moment (v12.2.45) : une urgence se place après la fin de sa phrase
   const voixVus = new Map();          // anti-répétition : phrase -> date de la dernière lecture (commentaires et bulles)
   const VOIX_TTL = 90000;             // une phrase plus vieille que 90 s n'est plus lue (le live a déjà avancé)
-  const VOIX_DEDOUBLE = 180000;       // la même phrase n'est pas relue dans les 3 minutes
+  const VOIX_DEDOUBLE = 6 * 3600000;  // la même phrase n'est pas relue dans les 6 heures (v12.2.45 : plus de répétition)
+  const NARR_TTL_MS = 180000;         // un verdict ou un débat de Thomas / Leïla plus vieux que 3 min n'est plus lu
   let keepAliveVoixTimer = null;
   let resyncTimers = [];
   // Phrases qui ne se disent jamais à l'oral : disclaimers, appels au public, sens, prix, ordres, protection.
@@ -546,6 +548,7 @@
   }
   function voixVider() {
     voixGeneration++;               // invalide les rappels des phrases en cours
+    voixSegCourant = null;
     VOIX_FILE.length = 0;
     voixEnCours = false;
     voixUtterances.clear(); voixUtterance = null;
@@ -560,13 +563,16 @@
     let k = 0;
     for (let i = 1; i < VOIX_FILE.length; i++) { if (VOIX_FILE[i].prio < VOIX_FILE[k].prio) k = i; }
     const seg = VOIX_FILE.splice(k, 1)[0];
-    if (Date.now() - seg.ts > VOIX_TTL) { voixAvancer(); return; }
+    if (Date.now() - seg.ts > (seg.narratif ? NARR_TTL_MS : VOIX_TTL)) { voixAvancer(); return; }
     if (seg.marche && seg.marche !== codeMarche()) { voixAvancer(); return; }
+    narrMarquerEntendue(seg);
     voixLire(seg, 0);
   }
   // Une phrase : démarrage, fin, relance unique si rien ne démarre, et arrêt forcé si Chrome ne renvoie jamais la fin.
   function voixLire(seg, essai) {
     const generation = voixGeneration;
+    voixSegCourant = seg;
+    try { narrAttenteLue(seg); } catch (e) {}   // une attente lue ouvre son fil de verdict (v12.2.45)
     const langue = seg.en ? 'en' : 'fr';
     const choix = voixPourLocuteur(langue, seg.speaker);
     const duree = Math.max(3000, Math.ceil(seg.texte.length * 75 + 500));
@@ -574,6 +580,7 @@
     const armer = ms => { clearTimeout(chien); chien = setTimeout(surChien, ms); };
     const cloturer = () => {
       fini = true; clearTimeout(chien);
+      voixSegCourant = null;
       if (u) { voixUtterances.delete(u); if (voixUtterance === u) voixUtterance = null; }
       animerLocuteur(seg.speaker, false);
       voixDerniereActivite = Date.now();
@@ -775,11 +782,19 @@
     ];
     if (repliques.some(r => typeof r.texte !== 'string' || r.texte.trim().length < 12 || !['t', 'l'].includes(r.speaker))) return;
     const maintenant = Date.now();
-    repliques.forEach((r, i) => {
+    // v12.2.45 : une réplique déjà lue n'est pas relue (la scène renvoie la même ligne à chaque changement d'état).
+    const nouvelles = repliques.filter(r => {
+      const cle = (r.en ? 'en|' : 'fr|') + r.texte.trim().toLowerCase();
+      const vue = voixVus.get(cle);
+      if (vue && maintenant - vue < VOIX_DEDOUBLE) return false;
+      voixVus.set(cle, maintenant);
+      return true;
+    });
+    nouvelles.forEach((r, i) => {
       const segments = voixSegments(r.texte);
       segments.forEach((texte, j) => VOIX_FILE.push({
         texte, en: r.en, speaker: r.speaker, prio: 0, marche, ts: maintenant, source: 'coach', apres: null,
-        fin: i === repliques.length - 1 && j === segments.length - 1
+        fin: i === nouvelles.length - 1 && j === segments.length - 1
       }));
     });
     voixAvancer();
@@ -1059,12 +1074,15 @@
     coachN++; derniereCoach = Date.now();
   }, 15000);
   let iaPool = [], iaPools = {}, iaN = 0;
+  const iaVues = new Set();   // v12.2.45 : chaque commentaire IA est montré et lu une seule fois (plus de répétition toutes les 10 min)
   EN.push(['⚡ UNE POSITION SE PRÉPARE • attends la confirmation, ne cours pas après le prix • lien en bio', '⚡ A TRADE IS GETTING READY • wait for confirmation, never chase price • link in bio']);
   // Une analyse IA doit être visible ET animée sur le graphique, sans recouvrir une annonce prioritaire.
   // La bulle, le ping sur le prix et la lueur neutre signalent un commentaire du coach, pas un signal d'entrée.
   function afficherIA(texte) {
     const phrase = String(texte || '').trim();
     if (!phrase) return false; // Le vocal et la petite bulle IA sont indépendants de la file de la bande.
+    if (iaVues.has(phrase)) return false; // v12.2.45 : déjà montré et lu
+    iaVues.add(phrase);
     const anglais = enAnglais(phrase), marche = codeMarche();
     const fr = { texte: '🇫🇷 ' + plateforme(phrase), source: 'ia', en: false, market: marche };
     const en = { texte: '🇬🇧 ' + plateforme(anglais), source: 'ia', en: true, anglaisTraduit: anglais !== phrase, market: marche };
@@ -1095,55 +1113,903 @@
       // Affichage immédiat du premier commentaire pour le marché ouvert ; la suite reste espacée.
       const marche = codeMarche();
       const pool = Object.keys(iaPools).length ? (iaPools[marche] || []) : iaPool;
-      if (pool.length && afficherIA(pool[0])) iaN = 1;
+      const suivant = pool.find(p => !iaVues.has(String(p || '').trim()));
+      if (suivant && afficherIA(suivant)) iaN = 1;
     } catch (e) {}
   }
   const iaT = setInterval(() => {
     if (occupe || file.length) return;   // jamais par-dessus une vraie info
     const m = codeMarche();
     const pool = Object.keys(iaPools).length ? (iaPools[m] || []) : iaPool;  // commentaires du marché affiché uniquement
-    if (!pool.length) return;
-    afficherIA(pool[iaN++ % pool.length]);
+    const suivant = pool.find(p => !iaVues.has(String(p || '').trim()));   // le premier commentaire jamais montré du marché affiché
+    if (suivant) afficherIA(suivant);
   }, 75 * 1000);
-  // ───── dialogue continu Thomas / Leïla (v12.2.42) ─────
-  // Ils se répondent : question FR → réponse FR → question EN → réponse EN, en alternant qui pose la question.
-  // Le sujet vient de l'état RÉEL du tableau des unités (flèches et couleurs), d'un événement récent de la bande, ou de
-  // l'état officiel du bot. Jamais de prix, de LONG / SHORT, d'entrée, de SL, de chiffre ni de « risque ».
-  // Sans lecture fiable du tableau, ils ne disent rien (plutôt qu'une affirmation inventée).
-  let evenementRecent = 0, evenementTexte = '';
-  let convT = null, convDernier = 0, convLocuteur = 'l', convSujetDernier = '';
-  const convVariante = {};
-  // Une version FR et EN par réplique, sans aucun chiffre.
-  const CONV = {
-    vert: [
-      { q: 'Pourquoi tout est en vert ?', a: 'Les petites unités comme les grosses pointent vers le haut : les acheteurs tiennent le marché.', qe: 'Why is everything green?', ae: 'Small and large timeframes all point up: buyers are in control.' },
-      { q: 'Le vert, ça veut dire quoi ?', a: 'Toutes les unités sont orientées à la hausse. On garde le cap, mais on ne court jamais après le prix.', qe: 'What does the green mean?', ae: 'Every timeframe points up. We hold the course, but we never chase the price.' }
+  // ───── narration v12.2.45 : Thomas et Leïla débattent des bougies en temps réel ─────
+  // Thomas décrit ce qui vient de se passer sur le graphique ; Leïla nuance, objecte ou pose une question ; Thomas répond.
+  // Le format s'inspire des émissions crypto à deux voix (décrire, objecter, attendre la clôture, annoncer le verdict),
+  // réécrit en phrases neuves : aucune transcription n'est reprise.
+  // Chaque réplique vient d'un fait réel : bougie fermée, mèche, série de couleurs, tableau des unités, état officiel du bot.
+  // Dès qu'une réplique parle de retournement, de pause ou de tendance, elle dit le sens : LONG (haussier) ou SHORT (baissier).
+  // Aucun prix, aucun chiffre, aucun ordre, aucun stop ni objectif, aucun « lien en bio » n'est prononcé.
+  let convT = null;
+  let narrIntentions = [], narrFils = [];
+  const narrVues = new Map(), narrCles = new Map(), narrInit = {};
+  const narrLot = new Set();   // phrases choisies pendant le lot de parole en cours, pas encore en file (v12.2.45)
+  const narrVerdictsBougie = new Set();   // « m|t » des bougies déjà tranchées : un seul verdict par bougie (v12.2.45)
+  const narrEtatVu = {}, narrTFerme = {}, narrVerteVue = {}, narrRegime = {}, narrPauseVue = {}, narrCompVue = {};
+  let narrDernierRegime = 0, narrDerniereIntention = 0, narrTableau = 0;
+  const NARR_REPOS_MS = 30 * 60 * 1000;          // une même phrase n'est pas redite avant 30 min
+  const NARR_FIL_MIN_MS = 20 * 60 * 1000;        // un fil sans clôture est clos au plus tôt après 20 min
+  const NARR_REGIME_MIN_MS = 4 * 60 * 1000;      // au plus un constat de régime toutes les 4 min
+  const NARR_INTERVALLE_MS = 25 * 1000;          // deux prises de parole espacées d'au moins 25 s
+  const NARR_INTENTION_MAX_MS = 5 * 60 * 1000;   // une réaction vieille de plus de 5 min n'est plus dite
+  const NARR_FOND_MAX = 6;                       // au plus 6 réactions de fond en attente
+  // Garde finale : ni chiffre, ni prix, ni ordre, ni entrée, ni stop, ni cible, ni risque, ni appel au lien.
+  // LONG et SHORT sont permis : ils disent le sens d'un retournement, d'une pause ou d'une tendance (demande d'Adel, 05/12).
+  const NARR_GARDE = /(^|[^a-zà-ÿ])(achats?|ventes?|entrée|entree|risques?|risk|sl|tp|tp1|tp2|lien|bio|link)(?![a-zà-ÿ])|\d|[$€%]/i;
+  // Attente de clôture (v12.2.45) : une phrase qui parle d'une clôture à venir (« on attend la clôture », « il faut la clôture », « the next close »).
+  // Même liste que la référence du harnais (ATTENTE_REF). Une attente lue ouvre son fil ; un verdict n'en contient jamais.
+  const NARR_ATTENTE = new RegExp([
+    /attend\w*\s+(?:[^\s.:;,!?]+\s+){0,6}cl[ôo]ture/,
+    /cl[ôo]ture\s+(?:[^\s.:;,!?]+\s+){0,6}(?:suivante|prochaine|tranch|montrera|dira|diront|r[ée]pondra|confirme|confirmer|prouve|suivent|pourrait|pourra|suffit|d[ée]cidera|contredit|bascule|revient|parle)/,
+    /(?:prochaine|suivante|nouvelle)\s+cl[ôo]ture/,
+    /tant\s+qu[e’'][^.:;!?]{0,50}?(?:cl[ôo]tures?|se\s+referme)/,
+    /avant\s+(?:la\s+|une\s+|toute\s+)?cl[ôo]ture/,
+    /jusqu[’'][àa]\s+(?:la\s+)?cl[ôo]ture/,
+    /chaque\s+cl[ôo]ture/,
+    /(?:lit|pr[ée]f[èe]re|voir|regarde|regardons|lisons)\s+(?:ce\s+(?:que|qui)\s+)?(?:la\s+)?cl[ôo]ture/,
+    /plus\s+vite\s+que\s+(?:la\s+)?cl[ôo]ture/,
+    /viendra\s+(?:de\s+)?(?:la\s+)?cl[ôo]ture/,
+    /laisse\s+la\s+bougie\s+finir/,
+    /se\s+cl[ôo]ture/,
+    /\bwait\w*\s+(?:for\s+)?(?:[^\s.:;,!?]+\s+){0,4}(?:close|candle)\b/,
+    /\b(?:next|following|one\s+more|one)\s+close\b/,
+    /\buntil\s+[^.:;,!?]{0,40}?\bcloses?\b/,
+    /\bbefore\s+(?:any\s+|the\s+)?(?:next\s+)?(?:close|comment)\b/,
+    /\bwhile\s+(?:the\s+)?closes?\b/,
+    /\b(?:every|each)\s+close\b/,
+    /\bas\s+long\s+as\s+(?:the\s+)?(?:next\s+)?close\b/,
+    /\bclose\s+back\s+(?:above|below)\b/,
+    /\bclose\s+(?:that\s+)?(?:decides?|will|shows?|tells?|settles?|answers?|confirms?|says?)\b/,
+    /\bfrom\s+the\s+close\b/,
+    /\blet\s+the\s+candle\s+finish\b/,
+    /\b(?:closes|comes)\s+in\b/,
+    /\bsee\s+the\s+close\b|\bread\s+the\s+close\b|\bprefer\s+the\s+close\b|\bfaster\s+than\s+the\s+close\b/,
+    /\b(?:a|another)\s+close\s+(?:under|above|below|back)\b/,
+    /\bil\s+faut\s+(?:encore\s+)?(?:la\s+|une\s+)?cl[ôo]ture\b/,
+    /\bwe\s+(?:still\s+)?need\s+(?:the\s+|a\s+|another\s+|one\s+more\s+)?close\b/,
+  ].map(r => r.source).join('|'), 'i');
+  const NARR_TF = { '1': 'd’une minute', '3': 'de trois minutes', '5': 'de cinq minutes', '10': 'de dix minutes', '15': 'de quinze minutes', '30': 'de trente minutes', '60': 'd’une heure', '240': 'de quatre heures', 'D': 'journalière', 'W': 'hebdomadaire' };
+  const NARR_TF_EN = { '1': 'one-minute', '3': 'three-minute', '5': 'five-minute', '10': 'ten-minute', '15': 'fifteen-minute', '30': 'thirty-minute', '60': 'one-hour', '240': 'four-hour', 'D': 'daily', 'W': 'weekly' };
+  const NARR_COTE = {
+    haut: { fr: 'au-dessus du niveau de départ', en: 'above the starting level' },
+    bas: { fr: 'sous le niveau de départ', en: 'below the starting level' },
+    sur: { fr: 'pile sur le niveau de départ', en: 'right on the starting level' }
+  };
+  // Repère d'un verdict de mèche : la clôture suivante est comparée au haut ou au bas de la mèche, pas au niveau de départ.
+  const NARR_REPERE_MECHE = {
+    meche_haut: {
+      haut: { fr: 'au-dessus du haut de la mèche', en: 'above the top of the wick' },
+      bas: { fr: 'sous le haut de la mèche', en: 'below the top of the wick' },
+      sur: { fr: 'pile sur le haut de la mèche', en: 'right on the top of the wick' }
+    },
+    meche_bas: {
+      haut: { fr: 'au-dessus du bas de la mèche', en: 'above the bottom of the wick' },
+      bas: { fr: 'sous le bas de la mèche', en: 'below the bottom of the wick' },
+      sur: { fr: 'pile sur le bas de la mèche', en: 'right on the bottom of the wick' }
+    }
+  };
+  const narrCap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+  // Sens : une hausse est le LONG (haussier), une baisse le SHORT (baissier). Les mots sont les mêmes en FR et en EN.
+  function narrSens(haut) {
+    return haut
+      ? { sens: 'long', sens_en: 'long', vers: 'vers le long', vers_en: 'towards the long side' }
+      : { sens: 'short', sens_en: 'short', vers: 'vers le short', vers_en: 'towards the short side' };
+  }
+  // Bougies : [temps, ouverture, haut, bas, clôture, volume] → grandeurs utiles.
+  function narrBougie(v) {
+    const o = Number(v[1]), h = Number(v[2]), l = Number(v[3]), c = Number(v[4]);
+    const corps = Math.abs(c - o), etendue = Math.max(h - l, 0);
+    return { t: v[0], o, h, l, c, corps, etendue, haut: h - Math.max(o, c), bas: Math.min(o, c) - l, verte: c >= o };
+  }
+  // Bougies fermées (toutes sauf la dernière, en cours) et amplitude moyenne des 15 dernières bougies fermées.
+  function narrMarche() {
+    const b = barres(60);
+    if (!b || b.length < 8) return null;
+    const ferme = b.slice(0, -1).map(narrBougie);
+    const en = narrBougie(b[b.length - 1]);
+    const ref = ferme.slice(-15);
+    const moy = ref.reduce((s, x) => s + x.etendue, 0) / Math.max(1, ref.length);
+    return { ferme, en, moy };
+  }
+  function narrTf() {
+    let res = '1';
+    try { res = String(chart().resolution() || '1').toUpperCase(); } catch (e) {}
+    if (res === '1D') res = 'D';
+    if (res === '1W') res = 'W';
+    const minutes = /^\d+$/.test(res) ? Number(res) : res === 'D' ? 1440 : res === 'W' ? 10080 : 1;
+    return { secondes: minutes * 60, mots: NARR_TF[res] || NARR_TF[String(minutes)] || 'en cours', mots_en: NARR_TF_EN[res] || NARR_TF_EN[String(minutes)] || 'current' };
+  }
+  // Temps restant avant la clôture de la bougie en cours, en mots (jamais de chiffre à l'oral).
+  function narrTemps(tEn, secondes) {
+    const debut = !tEn ? 0 : tEn > 1e12 ? tEn : tEn * 1000;
+    const reste = debut ? (debut + secondes * 1000 - Date.now()) / 1000 : 0;
+    if (!(reste > 0)) return ['dans un instant', 'in a moment'];
+    if (reste < 60) return ['dans moins d’une minute', 'in less than a minute'];
+    if (reste < 150) return ['dans environ une minute', 'in about a minute'];
+    if (reste < 600) return ['dans quelques minutes', 'in a few minutes'];
+    if (reste < 3600) return ['dans plusieurs minutes', 'in several minutes'];
+    return ['dans plus d’une heure', 'in more than an hour'];
+  }
+  // Une même raison ne déclenche pas deux fois la même réplique (clé gardée 2 h).
+  function narrCle(cle) {
+    const maintenant = Date.now();
+    if (narrCles.has(cle) && maintenant - narrCles.get(cle) < 2 * 3600000) return false;
+    narrCles.set(cle, maintenant);
+    return true;
+  }
+  // Un résultat de clôture et une news passent avant les réactions de fond.
+  function narrUrgent(it) { return it.type === 'resultat' || it.type === 'news'; }
+  function narrPousser(type, donnees) {
+    narrIntentions.push({ type, donnees, ts: Date.now() });
+    const fond = narrIntentions.filter(i => !narrUrgent(i));
+    while (fond.length > NARR_FOND_MAX) narrIntentions.splice(narrIntentions.indexOf(fond.shift()), 1);
+  }
+  // Ouvre un fil : la clôture de la bougie en cours (tEn) dira si le niveau (et son repère) est tenu.
+  function narrOuvrir(kind, m, r, niveau, repere) {
+    const tf = narrTf();
+    narrFils.push({ kind, m, tEn: r.en.t, niveau, repere: repere || 'depart', cree: Date.now(), tf, max: Math.max(NARR_FIL_MIN_MS, 2 * tf.secondes * 1000 + 60000) });
+  }
+  // News de dernière minute : dites tout de suite par les deux coachs ; la clôture qui suit dit comment le marché l'encaisse.
+  function narrNouvelleNews(fr, en) {
+    const m = codeMarche();
+    if (!m) return;
+    const nettoyer = s => String(s || '')
+      .replace(/^\s*(actualité|news|breaking news)\s*:\s*/i, '')
+      .replace(/lien (en|dans la) bio|link in (the )?bio/gi, '')
+      .replace(/(^|[^a-zà-ÿ])(achats?|ventes?|sl|tp\d?|entrée|entree|risques?|bio|link)(?![a-zà-ÿ])/gi, '$1')
+      .replace(/\d+|[$€%]/g, '')
+      .replace(/\s+/g, ' ').trim();
+    const court = s => {
+      const t = nettoyer(s);
+      if (t.length <= 110) return t;
+      const coupe = t.slice(0, 110), espace = coupe.lastIndexOf(' ');
+      return (espace > 40 ? coupe.slice(0, espace) : coupe).trim();
+    };
+    const titre = court(fr), titreEn = court(en) || titre;
+    if (!titre || !narrCle('news|' + titre.toLowerCase().slice(0, 60))) return;
+    const r = narrMarche();
+    if (r) narrOuvrir('news', m, r, r.en.c);
+    narrPousser('news', { m, titre, titre_en: titreEn });
+  }
+  // Une réplique longue est coupée en morceaux de 110 caractères au plus : la synthèse vocale coupe les phrases trop longues (v12.2.45).
+  const NARR_MORCEAU_MAX = 110;
+  // Une phrase finie se termine par un point, un point d’interrogation ou d’exclamation (guillemet ou parenthèse de fermeture admis).
+  function narrFinPhrase(texte) { return /[.!?]["»”)]*\s*$/.test(String(texte || '').trim()); }
+  // L’attente de clôture qui chevauche la coupure (début avant, fin après) : elle n’est jamais coupée en deux.
+  function narrAttenteQui(texte, coupe) {
+    const re = new RegExp(NARR_ATTENTE.source, 'gi');
+    let m;
+    while ((m = re.exec(texte)) !== null && m.index < coupe) {
+      if (!m[0].length) { re.lastIndex++; continue; }
+      if (m.index + m[0].length > coupe) return { debut: m.index, fin: m.index + m[0].length };
+    }
+    return null;
+  }
+  function narrDecouper(texte) {
+    let reste = String(texte || '').replace(/\s+/g, ' ').trim();
+    const morceaux = [];
+    while (reste.length > NARR_MORCEAU_MAX) {
+      const fenetre = reste.slice(0, NARR_MORCEAU_MAX + 1);
+      const ponctuation = /[.;,!?](?=\s)/g;
+      let coupe = -1, m;
+      while ((m = ponctuation.exec(fenetre)) !== null) coupe = m.index + 1;
+      if (coupe < 40) coupe = fenetre.lastIndexOf(' ');
+      if (coupe < 40) coupe = NARR_MORCEAU_MAX;
+      const attente = narrAttenteQui(reste, coupe);
+      if (attente) {
+        if (attente.debut >= 40) coupe = attente.debut;
+        else if (attente.fin <= NARR_MORCEAU_MAX) coupe = attente.fin;
+      }
+      morceaux.push(reste.slice(0, coupe).trim());
+      reste = reste.slice(coupe).trim();
+    }
+    if (reste) morceaux.push(reste);
+    return morceaux.filter(Boolean);
+  }
+  // Répliques d'événements, FR puis EN. Chaque variante : fr / en = liste de [locuteur, texte]. {clé} est rempli depuis le contexte réel.
+  const NARR_BANQUE = {
+    manip_haut: [
+      { id: 'mh1', fr: [['t', 'Belle mèche du haut sur la bougie {tf} : le prix a touché le haut, puis il est redescendu dans le corps.'], ['l', 'Donc le piège est possible : une mèche comme ça peut pencher vers le short. On attend la clôture avant de croire à la cassure.']], en: [['t', 'Nice upper wick on the {tf_en} candle: price touched the top, then fell back into the body.'], ['l', 'So the trap is possible: a wick like this can lean towards the short side. We wait for the close before believing in a breakout.']] },
+      { id: 'mh2', fr: [['t', 'Mèche haute marquée, petit corps : les vendeurs repoussent le prix.'], ['l', 'Oui, le sens penche vers le short tant que la clôture ne prouve pas le contraire. On ne suit pas la mèche, on suit la clôture.']], en: [['t', 'Big upper wick, small body: sellers push the price back.'], ['l', 'Yes, the short side leans that way until the close proves otherwise. We don’t follow the wick, we follow the close.']] },
+      { id: 'mh3', fr: [['t', 'Le haut a été testé puis rejeté sur la bougie {tf}.'], ['l', 'Alors la vraie question : le sens penche vers le short tant que la prochaine clôture reste sous le haut. Si elle revient au-dessus, le long reprend la main.']], en: [['t', 'The top was tested, then rejected on the {tf_en} candle.'], ['l', 'So the real question: the short side leans as long as the next close stays below the top. If it comes back above, the long side takes over.']] }
     ],
-    rouge: [
-      { q: 'Pourquoi tout est en rouge ?', a: 'Les unités pointent vers le bas : les vendeurs tiennent la main. On attend la clôture pour le confirmer.', qe: 'Why is everything red?', ae: 'The timeframes point down: sellers are in control. We wait for the close to confirm it.' },
-      { q: 'Le rouge, c\'est un danger ?', a: 'C\'est une pression baissière visible sur toutes les unités. On observe, on confirme, on ne devine pas.', qe: 'Is the red a danger?', ae: 'It is visible downward pressure across every timeframe. We observe, we confirm, we don\'t guess.' }
+    manip_bas: [
+      { id: 'mb1', fr: [['t', 'Belle mèche du bas sur la bougie {tf} : le prix a touché le bas, puis il est revenu dans le corps.'], ['l', 'Donc ça peut être un balayage, et le sens peut se retourner vers le long. On attend la clôture avant de le croire.']], en: [['t', 'Nice lower wick on the {tf_en} candle: price touched the low, then came back into the body.'], ['l', 'So it could be a sweep, and the direction could turn towards the long side. We wait for the close before believing it.']] },
+      { id: 'mb2', fr: [['t', 'Mèche basse marquée, petit corps : les acheteurs défendent le bas.'], ['l', 'Le sens penche vers le long, mais rien n’est confirmé. On ne va pas plus vite que la clôture.']], en: [['t', 'Big lower wick, small body: buyers defend the low.'], ['l', 'The long side leans that way, but nothing is confirmed. We won’t go faster than the close.']] },
+      { id: 'mb3', fr: [['t', 'Le bas a été testé puis défendu sur la bougie {tf}.'], ['l', 'Alors la vraie question : le sens penche vers le long tant que la prochaine clôture reste au-dessus du bas. Si elle repasse dessous, le short revient.']], en: [['t', 'The low was tested, then defended on the {tf_en} candle.'], ['l', 'So the real question: the long side leans as long as the next close stays above the low. If it drops back below, the short side comes back.']] }
     ],
-    retournement: [
-      { q: 'Est-ce que le marché va se retourner ?', a: 'Les petites unités et les grosses ne sont plus d\'accord. C\'est le signe d\'une pause : on attend la clôture avant de conclure.', qe: 'Is the market going to reverse?', ae: 'Small and large timeframes disagree. That is the sign of a pause: we wait for the close before concluding.' },
-      { q: 'C\'est un retournement ou une simple pause ?', a: 'Pour l\'instant c\'est une pause. Un vrai retournement se voit quand les grosses unités basculent à leur tour.', qe: 'Is it a reversal or just a pause?', ae: 'For now it is a pause. A real reversal shows when the larger timeframes flip too.' }
+    pulsion_haut: [
+      { id: 'ph1', fr: [['t', 'Grosse pulsion vers le haut, d’un coup : le sens est long pour cette bougie.'], ['l', 'Ce genre de mouvement attire tout le monde. Tu me suis, on ne court pas après le prix ? On attend la clôture.']], en: [['t', 'Big push upwards, all at once: the long side for this candle.'], ['l', 'This kind of move pulls everyone in. You with me, we don’t chase the price? We wait for the close.']] },
+      { id: 'ph2', fr: [['t', 'La bougie {tf} s’envole vers le haut.'], ['l', 'On laisse la bougie finir avant tout commentaire. La clôture dira si l’envolée tient, ou si le long s’essouffle.']], en: [['t', 'The {tf_en} candle is shooting up.'], ['l', 'We let the candle finish before any comment. The close will tell whether the rise holds, or whether the long side runs out of steam.']] },
+      { id: 'ph3', fr: [['t', 'Un coup d’accélération vers le haut sur la bougie {tf}.'], ['l', 'Une accélération ne dit pas la suite : pour l’instant le sens est long, mais on attend la clôture avant de conclure.']], en: [['t', 'An acceleration upwards on the {tf_en} candle.'], ['l', 'An acceleration does not tell us what comes next: for now the long side is the direction, but we wait for the close before concluding.']] }
     ],
-    explosion: [
-      { q: 'Est-ce que ça va exploser ?', a: 'Les unités se resserrent. Une compression annonce souvent un mouvement fort, mais pas sa direction : on attend la confirmation.', qe: 'Is it going to explode?', ae: 'The timeframes are tightening. A squeeze often announces a strong move, but not its direction: we wait for confirmation.' },
-      { q: 'Le marché se prépare à partir ?', a: 'Oui, ça se resserre. Le sens viendra de la clôture, pas de notre impatience.', qe: 'Is the market getting ready to move?', ae: 'Yes, it is tightening. The direction will come from the close, not from our impatience.' }
+    pulsion_bas: [
+      { id: 'pb1', fr: [['t', 'Grosse pulsion vers le bas, la bougie pique : le sens est short pour cette bougie.'], ['l', 'Les vendeurs frappent fort. On laisse la bougie finir avant tout commentaire.']], en: [['t', 'Big push downwards, the candle is stinging: the short side for this candle.'], ['l', 'Sellers are hitting hard. We let the candle finish before any comment.']] },
+      { id: 'pb2', fr: [['t', 'La bougie {tf} plonge d’un coup.'], ['l', 'Ni panique ni précipitation : la clôture dira si la chute tient, ou si le short s’essouffle.']], en: [['t', 'The {tf_en} candle dives all at once.'], ['l', 'No panic and no rush: the close will tell whether the drop holds, or whether the short side runs out of steam.']] },
+      { id: 'pb3', fr: [['t', 'Un coup d’accélération vers le bas sur la bougie {tf}.'], ['l', 'Une accélération ne dit pas la suite : pour l’instant le sens est short, mais on attend la clôture avant de conclure.']], en: [['t', 'An acceleration downwards on the {tf_en} candle.'], ['l', 'An acceleration does not tell us what comes next: for now the short side is the direction, but we wait for the close before concluding.']] }
     ],
-    indecis: [
-      { q: 'Pourquoi ça hésite ?', a: 'Aucune majorité nette : chaque unité hésite. Le marché se décide souvent à l\'ouverture, on reste patient.', qe: 'Why is it hesitating?', ae: 'No clear majority: every timeframe hesitates. The market often decides at the open, so we stay patient.' },
-      { q: 'On attend quoi là ?', a: 'Une clôture qui tranche. Tant qu\'elle ne tranche pas, le marché reste indécis.', qe: 'What are we waiting for?', ae: 'A close that settles it. Until then, the market stays undecided.' }
+    prep: [
+      { id: 'pr1', fr: [['t', 'Le bot a préparé un plan sur ce marché : il n’est pas encore déclenché.'], ['l', 'Donc on ne bouge pas tant que la bougie en cours ne se referme pas : elle se clôture {temps}.']], en: [['t', 'The bot has prepared a plan on this market: it is not triggered yet.'], ['l', 'So we don’t move until the current candle closes: it closes {temps_en}.']] },
+      { id: 'pr2', fr: [['t', 'Le marché se rapproche de la zone surveillée.'], ['l', 'On attend la clôture qui tranche : elle arrive {temps}.']], en: [['t', 'The market is getting closer to the zone we are watching.'], ['l', 'We wait for the close that decides: it comes {temps_en}.']] },
+      { id: 'pr3', fr: [['t', 'Le plan est prêt côté bot, mais rien n’est encore confirmé.'], ['l', 'Il faut que le prix confirme dans la zone. Tu en penses quoi ? La bougie se clôture {temps}.']], en: [['t', 'The plan is ready on the bot side, but nothing is confirmed yet.'], ['l', 'The price has to confirm inside the zone. What do you think? The candle closes {temps_en}.']] }
     ],
-    tp2: [
-      { q: 'On vise le TP2 ?', a: 'Si la position est ouverte, la cible reste le TP2. On ne court jamais après le prix, on suit la protection.', qe: 'Are we aiming for TP2?', ae: 'If the trade is open, the target stays TP2. We never chase the price, we follow the protection.' },
-      { q: 'Le TP2, c\'est loin ?', a: 'La cible est fixée par le plan. Notre job : suivre la position, pas deviner la suite.', qe: 'Is TP2 far away?', ae: 'The target is set by the plan. Our job: follow the trade, not guess what comes next.' }
+    entree: [
+      { id: 'en1', fr: [['t', 'Le bot vient de déclencher son plan sur ce marché.'], ['l', 'Rappel : on ne court jamais après le prix. On lit le plan en entier avant toute réaction.']], en: [['t', 'The bot has just triggered its plan on this market.'], ['l', 'Reminder: we never chase the price. We read the whole plan before any reaction.']] },
+      { id: 'en2', fr: [['t', 'Le bot confirme son déclenchement sur ce marché.'], ['l', 'Tu le notes ? Aucune décision sans avoir lu le plan complet. On reste discipliné.']], en: [['t', 'The bot confirms its trigger on this market.'], ['l', 'Are you noting that? No decision without reading the full plan. We stay disciplined.']] }
     ],
-    evenement: [
-      { q: 'Il se passe quoi là ?', a: 'Un mouvement vient d\'arriver sur le graphique. On le regarde se confirmer, sans se précipiter.', qe: 'What is happening there?', ae: 'A move just appeared on the chart. We watch it confirm, without rushing.' },
-      { q: 'Ce mouvement, on le garde en tête ?', a: 'Oui. Il compte, mais on attend la clôture avant toute conclusion.', qe: 'Do we keep this move in mind?', ae: 'Yes. It matters, but we wait for the close before any conclusion.' }
+    fin_entree: [
+      { id: 'fe1', fr: [['t', 'Le bot ne suit plus de plan déclenché sur ce marché.'], ['l', 'On range le plan et on reste attentif au prochain mouvement.']], en: [['t', 'The bot is no longer tracking a triggered plan on this market.'], ['l', 'We put the plan away and stay alert for the next move.']] },
+      { id: 'fe2', fr: [['t', 'Fin du suivi côté bot : le plan n’est plus actif.'], ['l', 'Rien n’est acquis. On revient au graphique et on reste neutre.']], en: [['t', 'End of tracking on the bot side: the plan is no longer active.'], ['l', 'Nothing is settled. We go back to the chart and stay neutral.']] }
+    ],
+    prep_annulee: [
+      { id: 'pa1', fr: [['t', 'Le plan préparé n’a pas été déclenché.'], ['l', 'On passe à autre chose : rien n’est acquis tant que la clôture ne tranche pas.']], en: [['t', 'The prepared plan was not triggered.'], ['l', 'We move on: nothing is settled until a close decides it.']] },
+      { id: 'pa2', fr: [['t', 'Le bot a abandonné la préparation : le scénario n’est plus d’actualité.'], ['l', 'On reste neutre et on attend un nouveau mouvement franc.']], en: [['t', 'The bot cancelled the preparation: the scenario is no longer current.'], ['l', 'We stay neutral and wait for a new clear move.']] }
+    ],
+    news: [
+      { id: 'nw1', fr: [['t', 'News de dernière minute : {titre}. Le marché peut bouger fort.'], ['l', 'On n’agit pas sur le premier mouvement : on attend la clôture. Tu l’as vue ?']], en: [['t', 'Breaking news: {titre_en}. The market can move hard.'], ['l', 'We don’t act on the first move: we wait for the close. Did you see it?']] },
+      { id: 'nw2', fr: [['t', 'Attention, news de dernière minute : {titre}.'], ['l', 'Le marché peut partir vite, puis revenir : ni long ni short avant la clôture.']], en: [['t', 'Careful, breaking news: {titre_en}.'], ['l', 'The market can run fast, then come back: neither long nor short before the close.']] },
+      { id: 'nw3', fr: [['t', 'Une news vient de tomber : {titre}.'], ['l', 'Premier réflexe : ne pas courir. La clôture montrera comment le marché l’encaisse.']], en: [['t', 'A news item just came out: {titre_en}.'], ['l', 'First reflex: don’t rush. The close will show how the market takes it.']] }
+    ],
+    pause: [
+      { id: 'ps1', fr: [['t', 'Les petites unités pointent {vers_petit}, les grosses {vers_gros} : c’est une pause.'], ['l', 'Donc on attend la clôture qui tranche avant de conclure.']], en: [['t', 'The small timeframes point {vers_petit_en}, the large ones {vers_gros_en}: it is a pause.'], ['l', 'So we wait for the close that settles it before concluding.']] },
+      { id: 'ps2', fr: [['t', 'Pause visible dans le tableau : les petites unités pointent {vers_petit}, les grosses {vers_gros}.'], ['l', 'Le long ou le short se décidera à la prochaine clôture, pas dans notre hâte.']], en: [['t', 'Visible pause in the table: the small timeframes point {vers_petit_en}, the large ones {vers_gros_en}.'], ['l', 'The long or the short will be decided by the next close, not in our rush.']] },
+      { id: 'ps3', fr: [['t', 'Le tableau hésite entre les petites et les grosses unités.'], ['l', 'Une pause n’est pas un retournement : côté petites unités le sens est {sens_petit}, côté grosses il est {sens_gros}. On attend la clôture.']], en: [['t', 'The table is torn between the small and the large timeframes.'], ['l', 'A pause is not a reversal: on the small timeframes the direction is {sens_petit_en}, on the large ones it is {sens_gros_en}. We wait for the close.']] }
+    ],
+    compression: [
+      { id: 'cp1', fr: [['t', 'Les unités se resserrent : une compression annonce souvent un mouvement fort.'], ['l', 'Oui, mais le sens viendra de la clôture : ni long ni short pour l’instant. On ne force rien.']], en: [['t', 'The timeframes are tightening: a squeeze often announces a strong move.'], ['l', 'Yes, but the direction will come from the close: neither long nor short for now. We force nothing.']] },
+      { id: 'cp2', fr: [['t', 'Compression dans le tableau : le marché se resserre.'], ['l', 'On ne devine pas entre le long et le short. On attend la clôture.']], en: [['t', 'Compression in the table: the market is tightening.'], ['l', 'We don’t guess between the long and the short. We wait for the close.']] },
+      { id: 'cp3', fr: [['t', 'Le marché se resserre sur ses unités : un mouvement se prépare.'], ['l', 'Un resserrement n’indique pas le sens : ni long ni short tant que la clôture ne tranche pas.']], en: [['t', 'The market is tightening across its timeframes: a move is being prepared.'], ['l', 'A squeeze does not show the direction: neither long nor short until the close decides.']] }
+    ],
+    regime_monte: [
+      { id: 'rm1', fr: [['t', 'Les dernières bougies montent doucement : le sens penche vers le long.'], ['l', 'Une hausse calme vers le long vaut mieux qu’une hausse en force.']], en: [['t', 'The last candles are rising gently: the long side leans.'], ['l', 'A calm rise towards the long side is better than a forced one.']] },
+      { id: 'rm2', fr: [['t', 'Le marché grimpe par petites touches depuis un moment, vers le long.'], ['l', 'Tant que les clôtures suivent, le long reste le sens à surveiller, sans courir après le prix.']], en: [['t', 'The market has been climbing in small steps for a while, towards the long side.'], ['l', 'While the closes keep following, the long side stays the one to watch, without chasing the price.']] },
+      { id: 'rm3', fr: [['t', 'Une série de clôtures plus hautes se dessine vers le long.'], ['l', 'On ne s’emballe pas : on vérifie chaque clôture. Le sens long doit tenir.']], en: [['t', 'A run of higher closes is taking shape towards the long side.'], ['l', 'We don’t get carried away: we check every close. The long side has to hold.']] }
+    ],
+    regime_descend: [
+      { id: 'rd1', fr: [['t', 'Les dernières bougies descendent doucement : le sens penche vers le short.'], ['l', 'Une baisse calme vers le short demande autant de prudence qu’une baisse en force.']], en: [['t', 'The last candles are sinking gently: the short side leans.'], ['l', 'A calm drop towards the short side deserves as much care as a forced one.']] },
+      { id: 'rd2', fr: [['t', 'Le marché glisse par petites touches depuis un moment, vers le short.'], ['l', 'Tant que les clôtures suivent, le short reste le sens à surveiller. On ne devine pas le fond.']], en: [['t', 'The market has been sliding in small steps for a while, towards the short side.'], ['l', 'While the closes keep following, the short side stays the one to watch. We don’t guess the bottom.']] },
+      { id: 'rd3', fr: [['t', 'Une série de clôtures plus basses se dessine vers le short.'], ['l', 'Le sens short doit tenir. On ne s’emballe pas : on vérifie chaque clôture.']], en: [['t', 'A run of lower closes is taking shape towards the short side.'], ['l', 'The short side has to hold. We don’t get carried away: we check every close.']] }
+    ],
+    regime_plat: [
+      { id: 'rp1', fr: [['t', 'Le marché tourne en rond : ni long ni short net pour l’instant.'], ['l', 'Un marché plat prépare souvent un mouvement : ni long ni short pour l’instant. On reste patient.']], en: [['t', 'The market is going round in circles: neither a clear long nor a clear short.'], ['l', 'A flat market often prepares a move: neither long nor short for now. We stay patient.']] },
+      { id: 'rp2', fr: [['t', 'Petites bougies, pas de long ni de short franc depuis un moment.'], ['l', 'On ne force rien : on laisse le marché choisir entre le long et le short.']], en: [['t', 'Small candles, no clear long or short for a while.'], ['l', 'We force nothing: we let the market choose between the long and the short.']] }
+    ],
+    expire: [
+      { id: 'ex1', fr: [['t', 'Pas de clôture nette depuis un moment : on arrête d’attendre celle-là.'], ['l', 'On repartira du graphique au prochain mouvement franc.']], en: [['t', 'No clean close for a while: we stop waiting for that one.'], ['l', 'We restart from the chart on the next clear move.']] },
+      { id: 'ex2', fr: [['t', 'Le marché ne tranche plus : on lâche cette attente.'], ['l', 'Rien n’est acquis. On reste neutre jusqu’au prochain mouvement franc.']], en: [['t', 'The market is no longer deciding: we let go of this wait.'], ['l', 'Nothing is settled. We stay neutral until the next clear move.']] }
     ]
   };
+  // Débat bougie par bougie (FR puis EN). Chaque variante : [locuteur, texte] ; t = Thomas, l = Leïla.
+  // Règle : toute réplique qui parle de retournement, de pause, de tendance ou d'hésitation dit LONG ou SHORT.
+  const NARR_DEBAT = {
+    desc_flip: [
+      { id: 'df1', fr: [['t', 'La bougie {tf} vient de devenir {couleur} : le sens penche {vers} pour cette bougie.']], en: [['t', 'The {tf_en} candle has just turned {couleur_en}: the bias leans {vers_en} for this candle.']] },
+      { id: 'df2', fr: [['t', 'Changement de couleur sur la bougie {tf}, qui devient {couleur}. Le sens bascule {vers}.']], en: [['t', 'Colour change on the {tf_en} candle, which turns {couleur_en}. The direction flips {vers_en}.']] },
+      { id: 'df3', fr: [['t', 'Retournement de couleur : la bougie {tf} finit {couleur}, donc le sens se déplace {vers}.']], en: [['t', 'Colour reversal: the {tf_en} candle finishes {couleur_en}, so the direction moves {vers_en}.']] },
+      { id: 'df4', fr: [['t', 'La bougie {tf} change de camp et devient {couleur}. Pour cette bougie, le sens est {sens}.']], en: [['t', 'The {tf_en} candle switches sides and turns {couleur_en}. For this candle, the direction is {sens_en}.']] }
+    ],
+    nuance_flip: [
+      { id: 'nf1', fr: [['l', 'Une seule bougie qui change de couleur ne suffit pas à valider le long ou le short. Je veux voir la clôture.'], ['t', 'D’accord : on attend la clôture suivante. Si elle reste du même côté, le sens {sens} gagne du terrain.']], en: [['l', 'One candle changing colour is not enough to validate the long or the short. I want to see the close.'], ['t', 'Agreed: we wait for the next close. If it stays on the same side, the direction {vers_en} gains ground.']] },
+      { id: 'nf2', fr: [['l', 'Est-ce que la clôture confirme, ou c’est une simple mèche ?'], ['t', 'La clôture tranche. Tant qu’elle n’est pas là, je ne dis pas que le sens {sens} est acquis.']], en: [['l', 'Does the close confirm it, or is it just a wick?'], ['t', 'The close decides. Until it is there, I do not say the direction {vers_en} is settled.']] },
+      { id: 'nf3', fr: [['l', 'Attention à ne pas courir après le prix sur un seul mouvement.'], ['t', 'Tout à fait. On lit la clôture, puis on dit si le sens {sens} tient ou non.']], en: [['l', 'Careful not to chase the price on a single move.'], ['t', 'Exactly. We read the close, then we say whether the direction {vers_en} holds or not.']] },
+      { id: 'nf4', fr: [['l', 'Ce changement de couleur, on le garde en tête, mais on ne le joue pas tout de suite.'], ['t', 'Donc on note le sens {sens} et on revient à la prochaine clôture.']], en: [['l', 'We keep this colour change in mind, but we do not act on it right away.'], ['t', 'So we note the direction {vers_en} and we come back at the next close.']] }
+    ],
+    desc_serie: [
+      { id: 'ds1', fr: [['t', 'Plusieurs bougies {couleur_pl} de suite : le sens penche {vers} depuis un moment.']], en: [['t', 'Several {couleur_pl_en} candles in a row: the bias has leaned {vers_en} for a while.']] },
+      { id: 'ds2', fr: [['t', 'Série de bougies {couleur_pl} : le sens {sens} s’installe, mais il faut le confirmer.']], en: [['t', 'A run of {couleur_pl_en} candles: the {sens_en} side settles in, but it has to be confirmed.']] },
+      { id: 'ds3', fr: [['t', 'Les bougies {couleur_pl} s’enchaînent, le sens penche {vers} sur ce mouvement.']], en: [['t', 'The {couleur_pl_en} candles keep coming, the bias leans {vers_en} on this move.']] }
+    ],
+    nuance_serie: [
+      { id: 'ns1', fr: [['l', 'Une série penche vers le {sens}, mais elle peut s’essouffler sur une seule mèche.'], ['t', 'Oui. Donc on attend la prochaine clôture avant de dire que la série continue vers le {sens}.']], en: [['l', 'A run leans towards the {sens_en} side, but it can run out of steam on a single wick.'], ['t', 'Yes. So we wait for the next close before saying the run continues towards the {sens_en} side.']] },
+      { id: 'ns2', fr: [['l', 'Plusieurs bougies du même côté, c’est bien. Reste à savoir si le sens {sens} tient.'], ['t', 'La clôture suivante le dira. Je ne vais pas plus vite qu’elle.']], en: [['l', 'Several candles on the same side is good. The question is whether the direction {vers_en} holds.'], ['t', 'The next close will show it. I am not going faster than that.']] },
+      { id: 'ns3', fr: [['l', 'On ne compte pas les bougies, on regarde ce que la clôture confirme.'], ['t', 'Exact. Si elle confirme, le sens {sens} est là. Sinon, on reste neutre.']], en: [['l', 'We do not count candles, we look at what the close confirms.'], ['t', 'Exactly. If it confirms, the {sens_en} side is there. Otherwise, we stay neutral.']] }
+    ],
+    desc_calme: [
+      { id: 'dc1', fr: [['t', 'Bougie {tf} {couleur}, sans mèche marquée : le sens est {sens} pour cette bougie, sans accélération.']], en: [['t', 'The {tf_en} candle closed {couleur_en}, with no big wick: the {sens_en} side for this candle, no acceleration.']] },
+      { id: 'dc2', fr: [['t', 'Rien de spectaculaire sur la bougie {tf}, qui finit {couleur}. Le sens {sens} reste léger.']], en: [['t', 'Nothing spectacular on the {tf_en} candle, which finishes {couleur_en}. The {sens_en} side stays light.']] },
+      { id: 'dc3', fr: [['t', 'Bougie {tf} tranquille, {couleur}. On lit le sens {sens}, mais sans conviction forte.']], en: [['t', 'Quiet {tf_en} candle, {couleur_en}. We read the {sens_en} side, but without strong conviction.']] }
+    ],
+    nuance_calme: [
+      { id: 'nc1', fr: [['l', 'Une bougie calme ne tranche ni le long ni le short. On attend la clôture suivante.'], ['t', 'Exactement. On n’invente pas un mouvement qui n’est pas là.']], en: [['l', 'A quiet candle settles neither the long nor the short. We wait for the next close.'], ['t', 'Exactly. We do not invent a move that is not there.']] },
+      { id: 'nc2', fr: [['l', 'Tu lis quoi dans cette bougie, à part la couleur ?'], ['t', 'Rien d’autre : pas de cassure, pas de mèche. Donc on garde le sens {sens} en tête, sans plus.']], en: [['l', 'What do you read in this candle, apart from the colour?'], ['t', 'Nothing else: no breakout, no wick. So we keep the {sens_en} side in mind, nothing more.']] },
+      { id: 'nc3', fr: [['l', 'Pas de grand mouvement, mais c’est déjà une information.'], ['t', 'Oui, on la note. Le marché n’a pas encore dit où il veut aller.']], en: [['l', 'No big move, but that is already information.'], ['t', 'Yes, we note it. The market has not yet said where it wants to go.']] }
+    ]
+  };
+  // Débat bougie par bougie, suite : grandes bougies, mèches, désaccords (FR puis EN). Même règle que debat_a.
+  // Une mèche se dit par son côté (haut ou bas) et sa couleur ; le sens est dit en toutes lettres (LONG ou SHORT).
+  const NARR_DEBAT2 = {
+    desc_grande: [
+      { id: 'dg1', fr: [['t', 'Grosse bougie {tf}, {couleur} : le sens {sens} domine pour cette bougie.']], en: [['t', 'Big {tf_en} candle, {couleur_en}: the {sens_en} side dominates this candle.']] },
+      { id: 'dg2', fr: [['t', 'La bougie {tf} prend beaucoup de place, et elle finit {couleur}. Le sens {sens} s’impose sur elle.']], en: [['t', 'The {tf_en} candle takes a lot of room, and it finishes {couleur_en}. The {sens_en} side wins this one.']] },
+      { id: 'dg3', fr: [['t', 'Gros mouvement sur la bougie {tf} : elle est {couleur}, donc le sens est {sens}.']], en: [['t', 'Big move on the {tf_en} candle: it is {couleur_en}, so the side is {sens_en}.']] },
+      { id: 'dg4', fr: [['t', 'Une bougie {tf} large, {couleur}. Le sens {sens} tient la bougie, mais il reste à confirmer.']], en: [['t', 'A wide {tf_en} candle, {couleur_en}. The {sens_en} side holds the candle, but it still has to be confirmed.']] }
+    ],
+    nuance_grande: [
+      { id: 'ng1', fr: [['l', 'Grosse bougie, oui, mais une seule ne suffit pas à installer le sens {sens}.'], ['t', 'Exact. On attend la clôture suivante pour voir si le sens {sens} se maintient.']], en: [['l', 'Big candle, yes, but one candle is not enough to set the {sens_en} side in place.'], ['t', 'Exactly. We wait for the next close to see whether the {sens_en} side holds.']] },
+      { id: 'ng2', fr: [['l', 'Pas de précipitation : une grosse bougie peut aussi être une fausse sortie.'], ['t', 'Oui. Donc on ne suit pas l’élan : on lit la clôture avant de dire que le sens {sens} est acquis.']], en: [['l', 'No rush: a big candle can also be a false move.'], ['t', 'Yes. So we don’t follow the momentum: we read the close before saying the {sens_en} side is settled.']] },
+      { id: 'ng3', fr: [['l', 'Tu regardes où, dans cette grosse bougie : le corps ou les mèches ?'], ['t', 'Le corps montre le sens {sens}. Les mèches diront si ça tient. On attend la clôture.']], en: [['l', 'Where are you looking in this big candle: the body or the wicks?'], ['t', 'The body shows the {sens_en} side. The wicks will say whether it holds. We wait for the close.']] },
+      { id: 'ng4', fr: [['l', 'Une grosse bougie attire l’œil, mais le sens {sens} doit être confirmé ensuite.'], ['t', 'D’accord : on note le sens {sens} et on revient à la prochaine clôture.']], en: [['l', 'A big candle catches the eye, but the {sens_en} side has to be confirmed afterwards.'], ['t', 'Agreed: we note the {sens_en} side and come back at the next close.']] }
+    ],
+    desaccord: [
+      { id: 'da1', fr: [['t', 'Cette grosse bougie montre que le sens {sens} est fort.'], ['l', 'Je ne suis pas d’accord : fort, ça ne veut pas dire acquis. On attend la clôture.'], ['t', 'Peut-être. On garde le sens {sens} à l’œil, et la clôture tranchera.']], en: [['t', 'This big candle shows the {sens_en} side is strong.'], ['l', 'I don’t agree: strong does not mean settled. We wait for the close.'], ['t', 'Maybe. We keep the {sens_en} side in view, and the close will decide.']] },
+      { id: 'da2', fr: [['t', 'La bougie {tf} est grosse, et le sens {sens} la domine.'], ['l', 'Non, je ne suis pas sûre : une grosse bougie peut s’inverser vite, long ou short. Je préfère la clôture.'], ['t', 'Ça se défend. On reste sur le sens {sens} tant que la clôture ne le contredit pas.']], en: [['t', 'The {tf_en} candle is big, and the {sens_en} side dominates it.'], ['l', 'No, I am not sure: a big candle can reverse fast, long or short. I prefer the close.'], ['t', 'Fair enough. We stay on the {sens_en} side as long as the close does not contradict it.']] },
+      { id: 'da3', fr: [['t', 'Une grosse bougie {tf}, {couleur}, et le sens {sens} la porte.'], ['l', 'Ce n’est pas la bougie qui décide, c’est ce qui suit. Donc pas de conclusion maintenant.'], ['t', 'Exact. Le sens {sens} reste la référence jusqu’à la clôture.']], en: [['t', 'A big {tf_en} candle, {couleur_en}, and the {sens_en} side carries it.'], ['l', 'It is not the candle that decides, it is what follows. So no conclusion now.'], ['t', 'Exactly. The {sens_en} side stays the reference until the close.']] }
+    ],
+    desc_meche: [
+      { id: 'dm1', fr: [['t', 'Mèche du {cote_meche} marquée sur la bougie {tf} : le prix a été testé puis repoussé, le corps reste petit.']], en: [['t', 'Wick at the {cote_meche_en} of the {tf_en} candle: price was tested, then pushed back, and the body stays small.']] },
+      { id: 'dm2', fr: [['t', 'Belle mèche du {cote_meche} sur la bougie {tf}, avec un petit corps.']], en: [['t', 'Nice wick at the {cote_meche_en} of the {tf_en} candle, with a small body.']] },
+      { id: 'dm3', fr: [['t', 'Mèche du {cote_meche} sur la bougie {tf} : le marché a hésité avant de finir {couleur}.']], en: [['t', 'Wick at the {cote_meche_en} of the {tf_en} candle: the market hesitated before finishing {couleur_en}.']] },
+      { id: 'dm4', fr: [['t', 'Le {cote_meche} de la bougie {tf} a été testé, avec une mèche bien visible.']], en: [['t', 'The {cote_meche_en} of the {tf_en} candle was tested, with a clearly visible wick.']] }
+    ],
+    nuance_meche_haute_verte: [
+      { id: 'mhv1', fr: [['l', 'Mèche du haut sur une bougie verte : les vendeurs ont repoussé le prix, le sens penche vers le short.'], ['t', 'Oui, mais la bougie finit verte : le long n’est pas mort. On attend la clôture pour trancher.']], en: [['l', 'Wick at the top of a green candle: sellers pushed the price back, the short side leans.'], ['t', 'Yes, but the candle finishes green: the long side is not dead. We wait for the close to decide.']] },
+      { id: 'mhv2', fr: [['l', 'Une mèche du haut sur une bougie verte, ça freine le long sans le casser.'], ['t', 'Donc le sens short gagne un peu de terrain, mais il faut une clôture sous le haut pour le confirmer.']], en: [['l', 'A wick at the top on a green candle slows the long without breaking it.'], ['t', 'So the short side gains a little ground, but it takes a close under the top to confirm it.']] },
+      { id: 'mhv3', fr: [['l', 'Mèche haute, bougie verte : le long est freiné, mais il n’est pas cassé.'], ['t', 'Pas tout à fait. Le sens penche vers le short pour l’instant, et la clôture suivante dira si le haut tient.']], en: [['l', 'Wick at the top, green candle: the long is slowed, but not broken.'], ['t', 'Not quite. The short side leans for now, and the next close will say whether the top holds.']] }
+    ],
+    nuance_meche_haute_rouge: [
+      { id: 'mhr1', fr: [['l', 'Mèche du haut sur une bougie rouge : le short a repoussé la hausse, le sens reste short.'], ['t', 'Oui, et la bougie finit rouge. Mais une seule clôture ne suffit pas pour valider le short.']], en: [['l', 'Wick at the top of a red candle: the short pushed the rise back, the short side stays.'], ['t', 'Yes, and the candle finishes red. But one close is not enough to validate the short.']] },
+      { id: 'mhr2', fr: [['l', 'Une mèche du haut et une bougie rouge, ça pèse sur le long.'], ['t', 'Le sens reste short tant que la prochaine clôture ne revient pas au-dessus du haut.']], en: [['l', 'A wick at the top and a red candle weigh on the long.'], ['t', 'The short side stays while the next close does not come back above the top.']] },
+      { id: 'mhr3', fr: [['l', 'Rouge avec une mèche haute : on n’a pas de cassure, donc pas de retournement vers le long.'], ['t', 'Exact. Le sens short reste celui à surveiller, sans conclure avant la clôture.']], en: [['l', 'Red with a wick at the top: no breakout, so no reversal towards the long side.'], ['t', 'Exactly. The short side stays the one to watch, with no conclusion before the close.']] }
+    ],
+    nuance_meche_basse_verte: [
+      { id: 'mbv1', fr: [['l', 'Mèche du bas sur une bougie verte : les acheteurs ont défendu le bas, le sens penche vers le long.'], ['t', 'Oui, c’est un balayage possible. Mais rien n’est confirmé tant que la clôture ne tranche pas.']], en: [['l', 'Wick at the bottom of a green candle: buyers defended the low, the long side leans.'], ['t', 'Yes, it could be a sweep. But nothing is confirmed until the close decides.']] },
+      { id: 'mbv2', fr: [['l', 'Une mèche du bas sur une bougie verte, c’est le long qui tient le bas.'], ['t', 'Donc le sens long gagne du terrain, sans être acquis. On attend la clôture.']], en: [['l', 'A wick at the bottom on a green candle: the long side is holding the low.'], ['t', 'So the long side gains ground, without being settled. We wait for the close.']] },
+      { id: 'mbv3', fr: [['l', 'Mèche basse, bougie verte : le short a été repoussé, mais on ne court pas après le prix.'], ['t', 'Exact. Le sens penche vers le long, et la prochaine clôture confirmera ou non le bas.']], en: [['l', 'Wick at the bottom, green candle: the short was pushed back, but we don’t chase the price.'], ['t', 'Exactly. The long side leans, and the next close will confirm or not the low.']] }
+    ],
+    nuance_meche_basse_rouge: [
+      { id: 'mbr1', fr: [['l', 'Mèche du bas sur une bougie rouge : le bas a été défendu, mais la bougie finit sous l’ouverture.'], ['t', 'Donc le sens reste short, avec un bas testé. Une clôture au-dessus du bas pourrait faire basculer le sens vers le long.']], en: [['l', 'Wick at the bottom of a red candle: the low was defended, but the candle finishes below the open.'], ['t', 'So the short side stays, with the low tested. A close back above the low could flip the direction towards the long side.']] },
+      { id: 'mbr2', fr: [['l', 'Une mèche basse sur une bougie rouge : le short est toujours là, mais le bas tient.'], ['t', 'Oui. Le sens short reste à surveiller, et la clôture suivante dira si le bas cède vraiment.']], en: [['l', 'A wick at the bottom on a red candle: the short is still there, but the low holds.'], ['t', 'Yes. The short side stays to watch, and the next close will say whether the low really gives way.']] },
+      { id: 'mbr3', fr: [['l', 'Rouge, avec une mèche du bas : on ne voit pas encore de retournement vers le long.'], ['t', 'Exact. Le sens short domine, et on attend la clôture pour le confirmer.']], en: [['l', 'Red, with a wick at the bottom: no reversal towards the long side is visible yet.'], ['t', 'Exactly. The short side dominates, and we wait for the close to confirm it.']] }
+    ]
+  };
+  // Variantes supplémentaires des groupes de débat (fusionnées par nom de groupe, sans écraser debat_a).
+  const NARR_DEBAT_PLUS = {
+    desc_flip: [
+      { id: 'df5', fr: [['t', 'Bougie {tf} qui vire {couleur} : le sens bascule {vers}.']], en: [['t', 'The {tf_en} candle turns {couleur_en}: the direction switches {vers_en}.']] }
+    ],
+    nuance_flip: [
+      { id: 'nf5', fr: [['l', 'Je ne sais pas encore si c’est un vrai changement {vers}.'], ['t', 'Moi non plus. La clôture suivante répondra : elle confirme le sens {sens} ou elle le casse.']], en: [['l', 'I don’t know yet whether this is a real change {vers_en}.'], ['t', 'Me neither. The next close will answer: it confirms the direction {vers_en} or it breaks it.']] }
+    ],
+    desc_serie: [
+      { id: 'ds4', fr: [['t', 'Bougies {couleur_pl} qui se suivent : le sens {sens} gagne du terrain.']], en: [['t', 'Several {couleur_pl_en} candles in a row, and the {sens_en} side gains ground.']] },
+      { id: 'ds5', fr: [['t', 'Encore une bougie {couleur} dans la série : le sens {sens} reste en place.']], en: [['t', 'One more {couleur_en} candle in the run: the direction {vers_en} stays in place.']] }
+    ],
+    nuance_serie: [
+      { id: 'ns4', fr: [['l', 'Une série vers le {sens}, c’est bien, mais elle peut se casser vite sur une mèche.'], ['t', 'D’accord : on regarde la prochaine clôture avant de dire que la série tient vers le {sens}.']], en: [['l', 'A run towards the {sens_en} side is good, but it can break fast on a single wick.'], ['t', 'Agreed: we check the next close before saying the run holds towards the {sens_en} side.']] },
+      { id: 'ns5', fr: [['l', 'Plusieurs bougies vers le {sens} ne garantissent rien pour la suivante.'], ['t', 'Non. Le sens {sens} est là, mais il faut la clôture pour le valider.']], en: [['l', 'Several candles towards the {sens_en} side guarantee nothing for the next one.'], ['t', 'No. The {sens_en} side is there, but we need the close to validate it.']] }
+    ],
+    desc_calme: [
+      { id: 'dc4', fr: [['t', 'Bougie {tf} sans histoire, {couleur}, petite amplitude.']], en: [['t', 'Uneventful {tf_en} candle, {couleur_en}, small range.']] },
+      { id: 'dc5', fr: [['t', 'Le marché respire sur la bougie {tf}, {couleur}, sans élan.']], en: [['t', 'The market is breathing on the {tf_en} candle, {couleur_en}, with no momentum.']] }
+    ],
+    nuance_calme: [
+      { id: 'nc4', fr: [['l', 'Petite bougie : peut-on en tirer un côté, long ou short ?'], ['t', 'Un petit sens {sens}, oui, mais pas de quoi agir. On attend la clôture suivante.']], en: [['l', 'Small candle: can we draw a long or short lean from it?'], ['t', 'A small {sens_en} lean, yes, but nothing to act on. We wait for the next close.']] },
+      { id: 'nc5', fr: [['l', 'On ne va pas inventer un mouvement sur une bougie aussi calme.'], ['t', 'Non. Le sens {sens} reste léger, on attend.']], en: [['l', 'We are not going to invent a move from a candle this quiet.'], ['t', 'No. The {sens_en} lean stays light, we wait.']] }
+    ]
+  };
+  // Verdict de Thomas : une annonce de la bougie fermée, puis un constat. 7 annonces × 4 constats + 4 annonces directes = 32 phrases, FR et EN alignés.
+  // Une même phrase n’est pas redite avant 30 min (narrChoisirParmi). Le niveau, la couleur et la durée viennent du contexte réel.
+  const NARR_RESULTAT = {
+    res_t: (() => {
+      const annonces = [
+        { fr: 'Clôture de la bougie {tf} :', en: 'Close of the {tf_en} candle:' },
+        { fr: 'Bougie {tf} fermée :', en: 'Closed {tf_en} candle:' },
+        { fr: 'Verdict de la bougie {tf} :', en: 'Verdict on the {tf_en} candle:' },
+        { fr: 'Résultat de la bougie {tf} :', en: 'Result of the {tf_en} candle:' },
+        { fr: 'Fin de la bougie {tf} :', en: 'End of the {tf_en} candle:' },
+        { fr: 'Bougie {tf} close :', en: 'The {tf_en} candle is shut:' },
+        { fr: 'La bougie {tf} est fermée :', en: 'The {tf_en} candle is closed:' }
+      ];
+      const constats = [
+        { fr: 'elle est {cote}.', en: 'it is {cote_en}.' },
+        { fr: 'elle clôture {cote}.', en: 'it closes {cote_en}.' },
+        { fr: 'elle finit {couleur}, {cote}.', en: 'it finishes {couleur_en}, {cote_en}.' },
+        { fr: 'elle se ferme {cote}, et elle est {couleur}.', en: 'it shuts {cote_en}, and it is {couleur_en}.' }
+      ];
+      const directes = [
+        { fr: 'La bougie {tf} vient de clôturer {cote}.', en: 'The {tf_en} candle has just closed {cote_en}.' },
+        { fr: 'La bougie {tf} se referme {cote}.', en: 'The {tf_en} candle closes {cote_en}.' },
+        { fr: 'La bougie {tf} vient de se fermer {cote}.', en: 'The {tf_en} candle has just shut {cote_en}.' },
+        { fr: 'La bougie {tf} se referme {cote}, et elle est {couleur}.', en: 'The {tf_en} candle closes {cote_en}, and it is {couleur_en}.' }
+      ];
+      const v = [];
+      annonces.forEach(a => constats.forEach(c => v.push({ fr: [['t', a.fr + ' ' + c.fr]], en: [['t', a.en + ' ' + c.en]] })));
+      directes.forEach(d => v.push({ fr: [['t', d.fr]], en: [['t', d.en]] }));
+      return v;
+    })()
+  };
+  // Lecture du verdict par sorte de fil et par côté de clôture : [lecture FR, suite FR, lecture EN, suite EN].
+  // haut = clôture au-dessus du niveau de départ ; bas = dessous ; sur = pile dessus. Chaque sens haussier ou baissier est dit en toutes lettres.
+  const NARR_RES = {
+    flip_vert: {
+      haut: ['le sens long tient : la clôture reste au-dessus du niveau de départ.', 'On garde le long à surveiller, sans courir après le prix.', 'the long side holds: the close stays above the starting level.', 'We keep the long to watch, without chasing the price.'],
+      bas: ['le sens long ne tient pas : la clôture repasse sous le niveau de départ.', 'Le short reprend la main pour l’instant : on attend la clôture suivante.', 'the long side does not hold: the close drops back below the starting level.', 'The short side takes over for now: we wait for the next close.'],
+      sur: ['rien ne tranche : la clôture est pile sur le niveau de départ.', 'Ni long ni short tant que la clôture suivante ne parle pas.', 'nothing is decided: the close sits right on the starting level.', 'Neither long nor short until the next close speaks.']
+    },
+    flip_rouge: {
+      haut: ['le sens short ne tient pas : la clôture repasse au-dessus du niveau de départ.', 'Le long reprend la main pour l’instant : on attend la clôture suivante.', 'the short side does not hold: the close climbs back above the starting level.', 'The long side takes over for now: we wait for the next close.'],
+      bas: ['le sens short tient : la clôture reste sous le niveau de départ.', 'On garde le short à surveiller, sans courir après le prix.', 'the short side holds: the close stays below the starting level.', 'We keep the short to watch, without chasing the price.'],
+      sur: ['rien ne tranche : la clôture est pile sur le niveau de départ.', 'Ni long ni short tant que la clôture suivante ne parle pas.', 'nothing is decided: the close sits right on the starting level.', 'Neither long nor short until the next close speaks.']
+    },
+    pulsion_haut: {
+      haut: ['la pulsion tient : la clôture reste au-dessus de l’ouverture, le sens penche vers le long.', 'On garde le long à surveiller, sans le confirmer avant la clôture suivante.', 'the push holds: the close stays above the open, the bias leans towards the long side.', 'We keep the long to watch, without confirming it before the next close.'],
+      bas: ['la pulsion est rendue : la clôture repasse sous l’ouverture, le sens penche vers le short.', 'On ne suit pas l’envolée : le short devient le sens à surveiller.', 'the push is given back: the close drops below the open, the bias leans towards the short side.', 'We do not follow the surge: the short becomes the side to watch.'],
+      sur: ['la pulsion s’arrête pile sur l’ouverture.', 'Ni long ni short pour l’instant.', 'the push stops right on the open.', 'Neither long nor short for now.']
+    },
+    pulsion_bas: {
+      haut: ['la chute est rendue : la clôture repasse au-dessus de l’ouverture, le sens penche vers le long.', 'On ne suit pas la chute : le long devient le sens à surveiller.', 'the drop is given back: the close climbs above the open, the bias leans towards the long side.', 'We do not follow the drop: the long becomes the side to watch.'],
+      bas: ['la chute tient : la clôture reste sous l’ouverture, le sens penche vers le short.', 'On garde le short à surveiller, sans le confirmer avant la clôture suivante.', 'the drop holds: the close stays below the open, the bias leans towards the short side.', 'We keep the short to watch, without confirming it before the next close.'],
+      sur: ['la chute s’arrête pile sur l’ouverture.', 'Ni long ni short pour l’instant.', 'the drop stops right on the open.', 'Neither long nor short for now.']
+    },
+    manip_haut: {
+      haut: ['la cassure tient : la clôture passe au-dessus du haut de la mèche, le sens penche vers le long.', 'On attend encore une clôture au-dessus pour y croire.', 'the breakout holds: the close moves above the top of the wick, the bias leans towards the long side.', 'We still wait for one more close above before believing it.'],
+      bas: ['le rejet tient : la clôture reste sous le haut de la mèche, le sens penche vers le short.', 'Le piège a joué : on garde le short à surveiller.', 'the rejection holds: the close stays below the top of the wick, the bias leans towards the short side.', 'The trap worked: we keep the short to watch.'],
+      sur: ['la clôture est pile sur le haut de la mèche.', 'Ni long ni short tant que la prochaine clôture ne tranche pas.', 'the close sits right on the top of the wick.', 'Neither long nor short until the next close decides.']
+    },
+    manip_bas: {
+      haut: ['le bas tient : la clôture reste au-dessus du bas de la mèche, le sens penche vers le long.', 'Le balayage a joué : on garde le long à surveiller.', 'the low holds: the close stays above the bottom of the wick, the bias leans towards the long side.', 'The sweep worked: we keep the long to watch.'],
+      bas: ['le bas cède : la clôture passe sous le bas de la mèche, le sens penche vers le short.', 'On attend encore une clôture sous le bas pour le confirmer.', 'the low gives way: the close drops below the bottom of the wick, the bias leans towards the short side.', 'We still wait for one more close below the low to confirm it.'],
+      sur: ['la clôture est pile sur le bas de la mèche.', 'Ni long ni short tant que la prochaine clôture ne tranche pas.', 'the close sits right on the bottom of the wick.', 'Neither long nor short until the next close decides.']
+    },
+    prep: {
+      haut: ['le prix clôture au-dessus du niveau surveillé, le sens penche vers le long.', 'Le plan n’est pas encore déclenché : on surveille la prochaine clôture.', 'price closes above the watched level, the bias leans towards the long side.', 'The plan is not triggered yet: we watch the next close.'],
+      bas: ['le prix clôture sous le niveau surveillé, le sens penche vers le short.', 'Le plan n’est pas encore déclenché : on surveille la prochaine clôture.', 'price closes below the watched level, the bias leans towards the short side.', 'The plan is not triggered yet: we watch the next close.'],
+      sur: ['le prix reste pile sur le niveau surveillé.', 'Ni long ni short pour l’instant : le plan attend.', 'price stays right on the watched level.', 'Neither long nor short for now: the plan waits.']
+    },
+    entree: {
+      haut: ['la bougie clôture au-dessus du niveau du déclenchement, le sens penche vers le long.', 'On lit toujours le plan complet avant toute réaction.', 'the candle closes above the trigger level, the bias leans towards the long side.', 'We still read the full plan before any reaction.'],
+      bas: ['la bougie clôture sous le niveau du déclenchement, le sens penche vers le short.', 'On lit toujours le plan complet avant toute réaction.', 'the candle closes below the trigger level, the bias leans towards the short side.', 'We still read the full plan before any reaction.'],
+      sur: ['la bougie clôture pile sur le niveau du déclenchement.', 'Ni long ni short tant que la clôture suivante ne parle pas.', 'the candle closes right on the trigger level.', 'Neither long nor short until the next close speaks.']
+    },
+    news: {
+      haut: ['le marché encaisse la news : la clôture reste au-dessus du niveau de départ, le sens penche vers le long.', 'On garde le long à surveiller, sans courir après le prix.', 'the market takes the news well: the close stays above the starting level, the bias leans towards the long side.', 'We keep the long to watch, without chasing the price.'],
+      bas: ['le marché ne tient pas la news : la clôture passe sous le niveau de départ, le sens penche vers le short.', 'On garde le short à surveiller, sans courir après le prix.', 'the market does not hold the news: the close drops below the starting level, the bias leans towards the short side.', 'We keep the short to watch, without chasing the price.'],
+      sur: ['la news ne se voit pas encore : la clôture est pile sur le niveau de départ.', 'Ni long ni short pour l’instant.', 'the news does not show yet: the close sits right on the starting level.', 'Neither long nor short for now.']
+    },
+    pause: {
+      haut: ['la pause se résout vers le long : la clôture reste au-dessus du niveau de départ.', 'On garde le long à surveiller tant que les grosses unités ne basculent pas.', 'the pause resolves towards the long side: the close stays above the starting level.', 'We keep the long to watch while the large timeframes do not flip.'],
+      bas: ['la pause se résout vers le short : la clôture passe sous le niveau de départ.', 'On garde le short à surveiller tant que les grosses unités ne basculent pas.', 'the pause resolves towards the short side: the close drops below the starting level.', 'We keep the short to watch while the large timeframes do not flip.'],
+      sur: ['la pause n’est pas résolue : ni long ni short, la clôture est pile sur le niveau de départ.', 'Ni long ni short tant que la clôture suivante ne parle pas.', 'the pause is not resolved: neither long nor short, the close sits right on the starting level.', 'Neither long nor short until the next close speaks.']
+    },
+    compression: {
+      haut: ['la compression se résout vers le long : la clôture reste au-dessus du niveau de départ.', 'On garde le long à surveiller, sans courir après le prix.', 'the squeeze resolves towards the long side: the close stays above the starting level.', 'We keep the long to watch, without chasing the price.'],
+      bas: ['la compression se résout vers le short : la clôture passe sous le niveau de départ.', 'On garde le short à surveiller, sans courir après le prix.', 'the squeeze resolves towards the short side: the close drops below the starting level.', 'We keep the short to watch, without chasing the price.'],
+      sur: ['la compression ne tranche pas : la clôture est pile sur le niveau de départ.', 'Ni long ni short tant que la clôture suivante ne parle pas.', 'the squeeze does not decide: the close sits right on the starting level.', 'Neither long nor short until the next close speaks.']
+    }
+  };
+  // ───── choix, rendu et débat (v12.2.45) ─────
+  // ───── verdict de Leïla (v12.2.45) ─────
+  // Leïla dit le sens : une direction (LONG, SHORT, ou ni l’un ni l’autre) suivie d’une raison.
+  // La raison ne redit jamais le niveau que Thomas vient d’annoncer. Une consigne (veille) ou la suite du fil (NARR_RES) peut s’ajouter.
+  const NARR_VERDICT_OUV = {
+    haut: {
+      fr: ['Le sens penche vers le long', 'Le sens se place vers le long', 'Le sens est vers le long', 'Le long prend la main', 'Le sens reste vers le long', 'Le sens bascule vers le long', 'Le long reprend le dessus', 'Le sens se range du côté du long'],
+      en: ['The bias leans towards the long side', 'The direction sits towards the long side', 'The direction is towards the long side', 'The long side takes the lead', 'The direction stays towards the long side', 'The direction turns towards the long side', 'The long side takes the top spot', 'The direction sides with the long']
+    },
+    bas: {
+      fr: ['Le sens penche vers le short', 'Le sens se place vers le short', 'Le sens est vers le short', 'Le short prend la main', 'Le sens reste vers le short', 'Le sens bascule vers le short', 'Le short reprend le dessus', 'Le sens se range du côté du short'],
+      en: ['The bias leans towards the short side', 'The direction sits towards the short side', 'The direction is towards the short side', 'The short side takes the lead', 'The direction stays towards the short side', 'The direction turns towards the short side', 'The short side takes the top spot', 'The direction sides with the short']
+    },
+    sur: {
+      fr: ['Ni long ni short', 'Ni le long ni le short', 'Pas de long ni de short net'],
+      en: ['Neither long nor short', 'Neither the long nor the short', 'No clear long or short']
+    }
+  };
+  // Raison de la direction : ce qui se passe sur la bougie, sans redire le niveau de départ.
+  const NARR_VERDICT_RAISON = {
+    haut: {
+      fr: ['les acheteurs gardent la main', 'le prix ne rend pas le terrain', 'la hausse tient sur la bougie', 'le haut de la bougie est tenu', 'le prix garde le dessus'],
+      en: ['buyers keep the upper hand', 'price does not give back the ground', 'the rise holds on the candle', 'the top of the candle is held', 'price keeps the upper hand']
+    },
+    bas: {
+      fr: ['les vendeurs gardent la main', 'le prix ne remonte pas du terrain', 'la baisse tient sur la bougie', 'le bas de la bougie n’est pas repris', 'le prix reste sous la pression'],
+      en: ['sellers keep the upper hand', 'price does not win back the ground', 'the drop holds on the candle', 'the bottom of the candle is not reclaimed', 'price stays under pressure']
+    },
+    sur: {
+      fr: ['rien ne tranche entre les deux camps', 'le prix n’a pas tranché', 'aucun camp ne prend la main'],
+      en: ['nothing separates the two sides', 'price has not decided', 'neither side takes the lead']
+    }
+  };
+  // Consigne facultative de Leïla, par côté : elle n’est ajoutée que si elle n’a pas été dite depuis 30 min.
+  const NARR_VEILLE = {
+    haut: {
+      fr: ['On garde le long à surveiller, sans courir après le prix.', 'On attend la clôture suivante pour confirmer le long.', 'Le long reste à surveiller tant que la clôture ne bascule pas.', 'On ne court pas après le prix : la prochaine clôture tranche.', 'Le long doit tenir à la prochaine clôture pour être confirmé.', 'On reste attentifs au long, sans le suivre à l’aveugle.'],
+      en: ['We keep the long to watch, without chasing the price.', 'We wait for the next close to confirm the long.', 'The long stays on watch as long as the close does not flip.', 'We do not chase the price: the next close decides.', 'The long has to hold at the next close to be confirmed.', 'We stay alert on the long, without following it blindly.']
+    },
+    bas: {
+      fr: ['On garde le short à surveiller, sans courir après le prix.', 'On attend la clôture suivante pour confirmer le short.', 'Le short reste à surveiller tant que la clôture ne bascule pas.', 'On ne court pas après le prix : la prochaine clôture tranche.', 'Le short doit tenir à la prochaine clôture pour être confirmé.', 'On reste attentifs au short, sans le suivre à l’aveugle.'],
+      en: ['We keep the short to watch, without chasing the price.', 'We wait for the next close to confirm the short.', 'The short stays on watch as long as the close does not flip.', 'We do not chase the price: the next close decides.', 'The short has to hold at the next close to be confirmed.', 'We stay alert on the short, without following it blindly.']
+    },
+    sur: {
+      fr: ['Ni long ni short tant que la clôture suivante ne parle pas.', 'On attend la prochaine clôture avant de choisir entre le long et le short.', 'On ne choisit ni le long ni le short pour l’instant.', 'Le long et le short restent ouverts tant que la clôture ne tranche pas.'],
+      en: ['Neither long nor short until the next close speaks.', 'We wait for the next close before choosing between the long and the short.', 'We pick neither the long nor the short for now.', 'The long and the short stay open until the close decides.']
+    }
+  };
+  // Toutes les réponses possibles de Leïla pour un côté et un fil : une direction, seule ou suivie d’une consigne (veille ou suite du fil).
+  // Les gardes (chiffre, prix, ordre, lien) sont vérifiées ici. Chaque direction contient LONG ou SHORT.
+  function narrLeila(kind, cote) {
+    const ouv = NARR_VERDICT_OUV[cote], rai = NARR_VERDICT_RAISON[cote], vei = NARR_VEILLE[cote];
+    if (!ouv || !rai || !vei) return [];
+    const suite = NARR_RES[kind] && NARR_RES[kind][cote];
+    const dirs = [];
+    ouv.fr.forEach((o, a) => rai.fr.forEach((r, b) => dirs.push({ fr: o + ' : ' + r + '.', en: ouv.en[a] + ': ' + rai.en[b] + '.' })));
+    const consignes = vei.fr.map((f, i) => ({ fr: f, en: vei.en[i] }));
+    if (suite) consignes.push({ fr: suite[1], en: suite[3] });
+    const candidats = [];
+    dirs.forEach(d => {
+      candidats.push({ fr: [['l', d.fr]], en: [['l', d.en]] });
+      consignes.forEach(c => candidats.push({ fr: [['l', d.fr + ' ' + c.fr]], en: [['l', d.en + ' ' + c.en]] }));
+    });
+    // Un verdict ne contient jamais une attente de clôture : la clôture a déjà parlé (v12.2.45).
+    return candidats.filter(c => [c.fr[0][1], c.en[0][1]].every(t => !NARR_GARDE.test(t) && !NON_MARCHE.test(t) && !NARR_ATTENTE.test(t)));
+  }
+  // Verdict de Leïla : jamais de silence (obligatoire).
+  function narrVerdictLeila(d) { return narrChoisirParmi(narrLeila(d.kind, d.cote), true); }
+
+  // Aucune phrase brute : chaque réplique vient d'une variante de la banque, remplie avec le contexte réel.
+  // Une même phrase n'est pas redite avant 30 min. Un verdict ne se tait jamais : à défaut de variante neuve, on prend la moins récente.
+  const NARR_GROUPES = {};
+  [NARR_BANQUE, NARR_DEBAT, NARR_DEBAT2, NARR_DEBAT_PLUS, NARR_RESULTAT].forEach(source => {
+    Object.keys(source).forEach(cle => { NARR_GROUPES[cle] = (NARR_GROUPES[cle] || []).concat(source[cle]); });
+  });
+  // Remplace chaque {clé} par sa valeur réelle. Une clé absente annule la réplique : on se tait plutôt que de dire un trou.
+  function narrRemplir(texte, ctx) {
+    let manque = false;
+    const sortie = String(texte || '').replace(/\{([A-Za-z_]+)\}/g, (tout, cle) => {
+      const valeur = ctx[cle];
+      if (valeur === undefined || valeur === null || valeur === '') { manque = true; return tout; }
+      return String(valeur);
+    });
+    return manque ? null : sortie;
+  }
+  // Rend une variante en FR et en EN. Une garde (chiffre, prix, ordre, risque, lien) ou une clé absente annule la variante.
+  function narrRendre(v, ctx) {
+    const rendre = lignes => {
+      const sortie = [];
+      for (const [sp, texte] of lignes) {
+        const r = narrRemplir(texte, ctx);
+        if (!r || NARR_GARDE.test(r) || NON_MARCHE.test(r)) return null;
+        sortie.push([sp, r]);
+      }
+      return sortie;
+    };
+    const fr = rendre(v.fr), en = rendre(v.en);
+    return fr && en && fr.length && en.length ? { fr, en } : null;
+  }
+  // Une phrase se découpe au point, au point d’interrogation ou d’exclamation : c’est l’unité de déduplication (FR et EN).
+  function narrPhrases(texte) {
+    return (String(texte || '').match(/[^.!?]+[.!?]*/g) || []).map(s => s.trim().toLowerCase()).filter(Boolean);
+  }
+  // Toutes les phrases d’une variante, en FR et en EN.
+  function narrClesVariante(v) {
+    const cles = [];
+    v.fr.forEach(l => narrPhrases(l[1]).forEach(p => cles.push(p)));
+    v.en.forEach(l => narrPhrases(l[1]).forEach(p => cles.push(p)));
+    return cles;
+  }
+  // Phrases en file ou en cours de lecture : leur heure de lecture n’est pas encore connue, donc elles ne reviennent pas.
+  function narrPhrasesEnAttente() {
+    const enAttente = new Set();
+    VOIX_FILE.forEach(it => (it.cles || []).forEach(k => enAttente.add(k)));
+    if (voixSegCourant) (voixSegCourant.cles || []).forEach(k => enAttente.add(k));
+    return enAttente;
+  }
+  // Une phrase est marquée « entendue » à l’heure où elle commence à être lue, et non à l’heure où elle est choisie (v12.2.45).
+  function narrMarquerEntendue(seg) { (seg.cles || []).forEach(k => narrVues.set(k, Date.now())); }
+  // Choisit une variante parmi les rendues. Une variante n’est neuve que si aucune de ses phrases n’est en file, ni dans le lot en cours,
+  // ni entendue depuis moins de 30 min (heure de lecture).
+  // obligatoire = verdict, news, entrée, préparation : si rien n’est neuf, on prend la variante la moins récemment entendue (jamais de silence).
+  function narrChoisirParmi(rendues, obligatoire) {
+    const maintenant = Date.now();
+    if (!rendues.length) return null;
+    const enAttente = narrPhrasesEnAttente();
+    const occupee = k => enAttente.has(k) || narrLot.has(k);
+    const derniere = r => Math.max(0, ...narrClesVariante(r).map(k => (occupee(k) ? Infinity : narrVues.get(k) || 0)));
+    const neuves = rendues.filter(r => narrClesVariante(r).every(k => !occupee(k) && (!narrVues.has(k) || maintenant - narrVues.get(k) >= NARR_REPOS_MS)));
+    let choix = null;
+    if (neuves.length) choix = neuves[Math.floor(Math.random() * neuves.length)];
+    else if (obligatoire) choix = rendues.reduce((a, b) => (derniere(b) < derniere(a) ? b : a));
+    if (!choix) return null;
+    choix.cles = narrClesVariante(choix);
+    choix.cles.forEach(k => narrLot.add(k));
+    return choix;
+  }
+  // Choisit une variante de la banque, rendue avec le contexte réel.
+  function narrChoisir(groupe, ctx, obligatoire) {
+    return narrChoisirParmi((NARR_GROUPES[groupe] || []).map(v => narrRendre(v, ctx)).filter(Boolean), obligatoire);
+  }
+  // Contexte réel d'une intention : bougie, couleur, sens, tableau, plan du bot, news, délai avant la clôture.
+  function narrContexte(d) {
+    const tf = narrTf();
+    const verte = d.dernier ? d.dernier.verte : (d.verte !== undefined ? d.verte : true);
+    const s = narrSens(verte);
+    const ctx = {
+      tf: tf.mots, tf_en: tf.mots_en,
+      couleur: verte ? 'verte' : 'rouge', couleur_en: verte ? 'green' : 'red',
+      couleur_pl: verte ? 'vertes' : 'rouges', couleur_pl_en: verte ? 'green' : 'red',
+      sens: s.sens, sens_en: s.sens_en, vers: s.vers, vers_en: s.vers_en
+    };
+    if (d.tEn) { const t = narrTemps(d.tEn, tf.secondes); ctx.temps = t[0]; ctx.temps_en = t[1]; }
+    if (d.titre) { ctx.titre = d.titre; ctx.titre_en = d.titre_en || d.titre; }
+    if (d.petit && d.gros) {
+      const p = narrSens(d.petit === 'haut'), g = narrSens(d.gros === 'haut');
+      ctx.vers_petit = p.vers; ctx.vers_petit_en = p.vers_en;
+      ctx.vers_gros = g.vers; ctx.vers_gros_en = g.vers_en;
+      ctx.sens_petit = p.sens; ctx.sens_petit_en = p.sens_en; ctx.sens_gros = g.sens; ctx.sens_gros_en = g.sens_en;
+    }
+    if (d.meche) { ctx.cote_meche = d.meche === 'haut' ? 'haut' : 'bas'; ctx.cote_meche_en = d.meche === 'haut' ? 'top' : 'bottom'; }
+    if (d.cote) {
+      const c = (NARR_REPERE_MECHE[d.repere] || NARR_COTE)[d.cote], lecture = NARR_RES[d.kind] && NARR_RES[d.kind][d.cote];
+      ctx.cote = c.fr; ctx.cote_en = c.en;
+      if (lecture) {
+        ctx.lecture = lecture[0]; ctx.suite = lecture[1]; ctx.lecture_en = lecture[2]; ctx.suite_en = lecture[3];
+        ctx.Lecture = narrCap(lecture[0]); ctx.Lecture_en = narrCap(lecture[2]);
+      }
+    }
+    return ctx;
+  }
+  // Groupes d'un débat selon ce qui s'est passé sur la bougie fermée.
+  function narrGroupesDebat(d) {
+    if (d.sujet === 'flip') return ['desc_flip', 'nuance_flip'];
+    if (d.sujet === 'meche') return ['desc_meche', 'nuance_meche_' + (d.meche === 'haut' ? 'haute' : 'basse') + '_' + (d.verte ? 'verte' : 'rouge')];
+    if (d.sujet === 'grande') return ['desc_grande', d.tresGrande ? 'desaccord' : 'nuance_grande'];
+    if (d.sujet === 'serie') return ['desc_serie', 'nuance_serie'];
+    return ['desc_calme', 'nuance_calme'];
+  }
+  // Un débat se sert en deux blocs : la description d'abord, puis la nuance une fois la description lue (fabriquée à son heure, latence de file).
+  // Si la description n'a plus de variante neuve, on se tait (jamais de répétition).
+  function narrDebat(d, ctx, phase) {
+    const fr = [], en = [];
+    const groupes = narrGroupesDebat(d);
+    const rangs = phase === 'nuance' ? [1] : [0];
+    for (const i of rangs) {
+      const v = narrChoisir(groupes[i], ctx, false);
+      if (!v) { if (i === 0) return null; continue; }
+      fr.push(...v.fr); en.push(...v.en);
+    }
+    return fr.length ? { fr, en } : null;
+  }
+  // Verdict : Thomas annonce la clôture, Leïla dit le sens (LONG, SHORT, ou ni l'un ni l'autre). Ne se tait jamais.
+  function narrResultat(d, ctx) {
+    const l = narrVerdictLeila(d);
+    const t = l ? narrChoisir('res_t', ctx, true) : null;
+    return t && l ? { fr: t.fr.concat(l.fr), en: t.en.concat(l.en) } : null;
+  }
+  // Dialogue d'une intention : { fr, en } listes de [locuteur, texte]. null = rien de valable à dire.
+  function narrDialogue(it) {
+    const d = it.donnees;
+    const ctx = narrContexte(d);
+    if (it.type === 'debat') return narrDebat(d, ctx, it.phase);
+    if (it.type === 'resultat') return narrResultat(d, ctx);
+    const obligatoire = it.type === 'news' || it.type === 'entree' || it.type === 'prep';
+    const v = narrChoisir(it.type, ctx, obligatoire);
+    return v ? { fr: v.fr, en: v.en } : null;
+  }
+  // ───── détection des événements (v12.2.45) ─────
+  const NARR_DEBAT_MS = 3 * 60 * 1000;          // au plus un débat par famille de bougies toutes les 3 min
+  const NARR_DEBAT_CALME_MS = 10 * 60 * 1000;   // une bougie calme n'est commentée qu'au plus toutes les 10 min
+  const NARR_PRIO_FIL = ['news', 'manip_haut', 'manip_bas', 'flip_vert', 'flip_rouge', 'pulsion_haut', 'pulsion_bas', 'entree', 'prep', 'pause', 'compression', 'debat'];
+  const narrDebatTs = {};
+  // Un seul fil de même sorte par marché et par bougie : une nouvelle bougie ouvre le sien (v12.2.45).
+  function narrOuvrirUnique(kind, m, r, niveau, repere) {
+    if (narrFils.some(f => f.m === m && f.kind === kind && f.tEn === r.en.t)) return;
+    narrOuvrir(kind, m, r, niveau, repere);
+  }
+  // Une attente de clôture lue à voix haute (FR) ouvre son fil sur la bougie où elle a été écrite (tEn), pas sur celle de la lecture (v12.2.45).
+  // Si cette bougie a déjà clôturé au moment de la lecture, son verdict est dû tout de suite.
+  function narrAttenteLue(seg) {
+    if (!seg || !seg.narratif || seg.en || !NARR_ATTENTE.test(seg.texte || '')) return;
+    const m = codeMarche();
+    if (!m || seg.marche !== m) return;
+    const r = narrMarche();
+    if (!r) return;
+    const visee = seg.tEn === undefined ? r.en.t : seg.tEn;
+    if (visee === r.en.t) { narrOuvrirUnique('debat', m, r, r.en.o, 'depart'); return; }
+    const close = r.ferme.find(b => b.t === visee);
+    if (!close) return;
+    narrOuvrir('debat', m, { en: close }, close.o, 'depart');
+    narrResoudre(m, close);
+  }
+  // Nombre de bougies fermées d'affilée de la même couleur (la dernière).
+  function narrSerie(ferme) {
+    if (!ferme.length) return 0;
+    const verte = ferme[ferme.length - 1].verte;
+    let n = 0;
+    for (let i = ferme.length - 1; i >= 0 && ferme[i].verte === verte; i--) n++;
+    return n;
+  }
+  // Mèche de rejet : grande mèche face au corps et à l'amplitude habituelle.
+  function narrManip(c, moy) {
+    if (!(moy > 0)) return null;
+    if (c.haut >= 2 * c.corps && c.haut >= 0.5 * moy) return { kind: 'manip_haut', niveau: c.h, repere: 'meche_haut' };
+    if (c.bas >= 2 * c.corps && c.bas >= 0.5 * moy) return { kind: 'manip_bas', niveau: c.l, repere: 'meche_bas' };
+    return null;
+  }
+  // Régime sur les 5 dernières bougies fermées : 'monte', 'descend', 'plat' ou null.
+  function narrRegimeDe(ferme, moy) {
+    const d = ferme.slice(-5);
+    if (d.length < 5 || !(moy > 0)) return null;
+    const hausses = d.filter(x => x.verte).length;
+    const net = d[4].c - d[0].o;
+    if (hausses >= 4 && net > 0.8 * moy) return 'monte';
+    if (d.length - hausses >= 4 && net < -0.8 * moy) return 'descend';
+    if (Math.abs(net) < 0.3 * moy) return 'plat';
+    return null;
+  }
+  // Résout les fils qui attendaient cette clôture : un seul verdict par bougie (le plus prioritaire).
+  function narrResoudre(m, dernier) {
+    const pour = narrFils.filter(f => f.m === m && f.tEn === dernier.t);
+    if (!pour.length) return;
+    narrFils = narrFils.filter(f => !pour.includes(f));
+    pour.sort((a, b) => NARR_PRIO_FIL.indexOf(a.kind) - NARR_PRIO_FIL.indexOf(b.kind));
+    const f = pour[0];
+    if (!Number.isFinite(f.niveau) || !Number.isFinite(dernier.c)) return;
+    const cle = m + '|' + dernier.t;
+    if (narrVerdictsBougie.has(cle)) return;   // une bougie n'a qu'un verdict, même si un fil arrive après sa clôture (v12.2.45)
+    narrVerdictsBougie.add(cle);
+    const cote = dernier.c > f.niveau ? 'haut' : dernier.c < f.niveau ? 'bas' : 'sur';
+    narrPousser('resultat', { m, kind: f.kind, cote, verte: dernier.verte, repere: f.repere });
+  }
+  // Débat sur la bougie fermée : le sujet vient de ce qui s'est passé (couleur, mèche, grande bougie, série, calme).
+  function narrDebatCandle(m, r, dernier, flip) {
+    const serie = narrSerie(r.ferme);
+    const k = Math.max(dernier.haut, dernier.bas);
+    const meche = k >= 0.3 * r.moy && k >= 1.5 * dernier.corps ? (dernier.haut >= dernier.bas ? 'haut' : 'bas') : null;
+    const grande = dernier.etendue >= 1.6 * r.moy;
+    const sujet = flip ? 'flip' : meche ? 'meche' : grande ? 'grande' : serie >= 3 ? 'serie' : 'calme';
+    const cle = m + '|' + sujet;
+    const delai = sujet === 'calme' ? NARR_DEBAT_CALME_MS : NARR_DEBAT_MS;
+    const maintenant = Date.now();
+    if (narrDebatTs[cle] && maintenant - narrDebatTs[cle] < delai) return;
+    if (!narrCle('debat|' + m + '|' + dernier.t)) return;
+    narrDebatTs[cle] = maintenant;
+    narrIntentions = narrIntentions.filter(i => !(i.type === 'debat' && i.donnees.m === m));
+    narrPousser('debat', { m, sujet, dernier, verte: dernier.verte, meche, flip, tresGrande: dernier.etendue >= 2.2 * r.moy });
+  }
+  // Détecte ce qui vient de se passer (plan du bot, bougie fermée, mèche, pulsion, tableau, régime) et ouvre les fils de verdict.
+  function narrEvenements() {
+    const m = codeMarche();
+    if (!m) return;
+    const r = narrMarche();
+    if (!r) return;
+    const maintenant = Date.now();
+    const dernier = r.ferme[r.ferme.length - 1];
+    const enc = r.en;
+    // Premier passage : on mémorise l'existant sans rien annoncer (rien d'ancien n'est raconté au chargement).
+    if (!narrInit[m]) {
+      narrInit[m] = true;
+      narrTFerme[m] = dernier.t;
+      narrVerteVue[m] = dernier.verte;
+      narrRegime[m] = narrRegimeDe(r.ferme, r.moy);
+      if (botEtat[m]) narrEtatVu[m] = botEtat[m];
+      return;
+    }
+    // 1. Plan du bot : une absence d'état n'est jamais une annulation.
+    const etat = botEtat[m];
+    if (etat) {
+      const avant = narrEtatVu[m];
+      narrEtatVu[m] = etat;
+      if (avant !== etat) {
+        if (etat === 'entree' && narrCle('entree|' + m + '|' + enc.t)) { narrPousser('entree', { m, tEn: enc.t }); narrOuvrirUnique('entree', m, r, enc.c); }
+        if (etat === 'preparation' && narrCle('prep|' + m + '|' + enc.t)) { narrPousser('prep', { m, tEn: enc.t }); narrOuvrirUnique('prep', m, r, enc.c); }
+        if (avant === 'entree' && etat !== 'entree' && narrCle('fin|' + m + '|' + enc.t)) narrPousser('fin_entree', { m });
+        if (avant === 'preparation' && etat === 'calme' && narrCle('annul|' + m + '|' + enc.t)) narrPousser('prep_annulee', { m });
+      }
+    }
+    // 2. Bougie fermée : verdicts, mèche de rejet, débat, régime.
+    if (dernier.t !== narrTFerme[m]) {
+      narrTFerme[m] = dernier.t;
+      const flip = narrVerteVue[m] !== undefined && narrVerteVue[m] !== dernier.verte;
+      narrVerteVue[m] = dernier.verte;
+      narrResoudre(m, dernier);
+      const manip = narrManip(dernier, r.moy);
+      if (manip) {
+        narrOuvrirUnique(manip.kind, m, r, manip.niveau, manip.repere);
+        narrPousser(manip.kind, { m, verte: dernier.verte });
+      }
+      if (flip) narrOuvrirUnique(dernier.verte ? 'flip_vert' : 'flip_rouge', m, r, dernier.c);
+      if (!manip && r.moy > 0) narrDebatCandle(m, r, dernier, flip);
+      const regime = narrRegimeDe(r.ferme, r.moy);
+      if (regime !== narrRegime[m]) {
+        narrRegime[m] = regime;
+        if (regime && maintenant - narrDernierRegime >= NARR_REGIME_MIN_MS) {
+          narrDernierRegime = maintenant;
+          narrPousser('regime_' + regime, { m });
+        }
+      }
+    }
+    // 3. Pulsion sur la bougie en cours : un mouvement franc, une fois par bougie et par sens.
+    if (r.moy > 0) {
+      const poussee = enc.c - enc.o;
+      if (Math.abs(poussee) >= 0.8 * r.moy && enc.etendue >= 1.2 * r.moy) {
+        const kind = poussee > 0 ? 'pulsion_haut' : 'pulsion_bas';
+        if (narrCle(kind + '|' + m + '|' + enc.t)) { narrOuvrirUnique(kind, m, r, enc.o); narrPousser(kind, { m, verte: poussee > 0 }); }
+      }
+    }
+    // 4. Tableau des unités (une lecture par minute) : pause et compression.
+    if (maintenant - narrTableau >= 60000) {
+      narrTableau = maintenant;
+      const unites = lireTableau();
+      if (unites) {
+        const a = analyserTableau(unites);
+        if (a.pause && !narrPauseVue[m]) { narrOuvrirUnique('pause', m, r, enc.c); narrPousser('pause', { m, petit: a.sensPetit, gros: a.sensGros }); }
+        narrPauseVue[m] = !!a.pause;
+        const comp = a.comp >= 3;
+        if (comp && !narrCompVue[m]) { narrOuvrirUnique('compression', m, r, enc.c); narrPousser('compression', { m }); }
+        narrCompVue[m] = comp;
+      }
+    }
+    // 5. Fils sans clôture : abandonnés après leur délai.
+    narrFils = narrFils.filter(f => {
+      if (maintenant - f.cree <= f.max) return true;
+      narrPousser('expire', { m: f.m });
+      return false;
+    });
+  }
+  // ───── moteur de parole (v12.2.45) ─────
+  // Une réplique à la fois, FR puis EN, jamais coupée. Un verdict ou une news (urgence) passe après la phrase en cours, sans rien retirer : le reste du débat est lu ensuite (v12.2.45).
+  // Pendant une lecture, ou dans les 4 s qui suivent la fin d'un dialogue, rien de non urgent n'est lancé.
+  let narrLigneSeq = 0;   // numéro de chaque réplique mise en file : ses morceaux portent le même numéro
+  // Place une urgence après la fin de la phrase en cours, puis après les urgences déjà en file. Aucune réplique n'est retirée.
+  function narrPlacerUrgent(bloc) {
+    let pos = 0;
+    const cur = voixSegCourant;
+    if (cur && cur.narratif && cur.ligne !== undefined && !narrFinPhrase(cur.texte)) {
+      for (let i = 0; i < VOIX_FILE.length; i++) {
+        if (VOIX_FILE[i].ligne !== cur.ligne) continue;
+        pos = i + 1;
+        if (narrFinPhrase(VOIX_FILE[i].texte)) break;
+      }
+    }
+    while (pos < VOIX_FILE.length && VOIX_FILE[pos].urgence) pos++;
+    VOIX_FILE.splice(pos, 0, ...bloc);
+  }
+  function convTick() {
+    if (!vivant || !voixActive || !estProprietaireEcran() || document.visibilityState !== 'visible') return;
+    try { narrEvenements(); } catch (e) {}
+    const maintenant = Date.now();
+    // Sans marché affiché ou sans bougies, rien n'est retiré de la file : la réaction attend. Une réaction d'un autre marché, ou trop vieille, est écartée.
+    const marche = codeMarche();
+    const rBougie = marche ? narrMarche() : null;   // bougie en cours au moment où la réplique est écrite (v12.2.45)
+    if (!rBougie) return;
+    narrIntentions = narrIntentions.filter(i => maintenant - i.ts <= NARR_INTENTION_MAX_MS && i.donnees.m === marche);
+    const urgente = narrIntentions.find(narrUrgent) || null;
+    if (!urgente) {
+      if (!narrIntentions.length || VOIX_FILE.length || voixEnCours) return;
+      if (dialogueWorkerFini && maintenant - dialogueWorkerFini < 4000) return;
+      if (maintenant - narrDerniereIntention < NARR_INTERVALLE_MS) return;
+    }
+    const it = urgente || narrIntentions[0];
+    narrIntentions.splice(narrIntentions.indexOf(it), 1);
+    narrLot.clear();                       // un nouveau lot : ses phrases choisies ne sont pas encore en file (v12.2.45)
+    let dialogue = null;
+    try { dialogue = narrDialogue(it); } catch (e) { dialogue = null; }
+    if (!dialogue || !dialogue.fr.length) return;
+    const lignes = dialogue.fr.map(([sp, t]) => ({ sp, t, en: false })).concat(dialogue.en.map(([sp, t]) => ({ sp, t, en: true })));
+    const morceaux = [];
+    lignes.forEach(l => {
+      const ligne = ++narrLigneSeq;
+      const cles = narrPhrases(l.t);       // phrases de la réplique entière : une coupure en morceaux ne les casse pas (v12.2.45)
+      narrDecouper(l.t).forEach(texte => morceaux.push({ texte, en: l.en, speaker: l.sp, ligne, cles }));
+    });
+    const bloc = morceaux.map((p, i) => ({ texte: p.texte, en: p.en, speaker: p.speaker, prio: 0, marche, ts: maintenant, source: 'coach', narratif: true, apres: null, fin: i === morceaux.length - 1, ligne: p.ligne, urgence: !!urgente, cles: p.cles, tEn: rBougie.en.t }));
+    if (urgente) narrPlacerUrgent(bloc); else VOIX_FILE.push(...bloc);
+    // La nuance d'un débat est fabriquée quand la description est lue : elle a alors son heure réelle, donc une latence courte (v12.2.45).
+    if (!urgente && it.type === 'debat' && it.phase !== 'nuance') narrIntentions.unshift({ type: 'debat', donnees: it.donnees, phase: 'nuance', ts: maintenant });
+    narrDerniereIntention = maintenant;
+    voixAvancer();
+  }
   // Lit les unités du tableau TradingView (ligne 0 = libellés, ligne 1 = flèche et couleur) sans aucune coordonnée pixel.
   function normaliserUnite(texte) {
     const t = String(texte || '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -1206,52 +2072,7 @@
     const dominant = haut >= bas + 3 ? 'haut' : bas >= haut + 3 ? 'bas' : 'indecis';
     const sensPetit = majorite(unites.slice(0, 4)), sensGros = majorite(unites.slice(-4));
     const pause = sensPetit !== 'indecis' && sensGros !== 'indecis' && sensPetit !== sensGros;
-    return { haut, bas, comp, dominant, pause };
-  }
-  // Choix du sujet : événement récent > TP2 (position ouverte) > compression > retournement > couleur dominante > hésitation.
-  // Un sujet n'est jamais répété deux fois de suite.
-  function choisirSujet(etat, marche) {
-    const candidats = [];
-    if (evenementRecent && Date.now() - evenementRecent < 90000) candidats.push('evenement');
-    if (botEtat[marche] === 'entree') candidats.push('tp2');
-    if (etat && etat.comp >= 3) candidats.push('explosion');
-    if (etat && etat.pause) candidats.push('retournement');
-    if (etat && etat.dominant === 'haut') candidats.push('vert');
-    if (etat && etat.dominant === 'bas') candidats.push('rouge');
-    if (etat && etat.dominant === 'indecis') candidats.push('indecis');
-    if (!candidats.length) return '';
-    const choix = candidats.find(c => c !== convSujetDernier) || candidats[0];
-    convSujetDernier = choix;
-    return choix;
-  }
-  function choisirVariante(sujet) {
-    const liste = CONV[sujet] || [];
-    if (!liste.length) return null;
-    const i = ((convVariante[sujet] === undefined ? -1 : convVariante[sujet]) + 1) % liste.length;
-    convVariante[sujet] = i;
-    return liste[i];
-  }
-  function convTick() {
-    if (!vivant || !voixActive || !estProprietaireEcran() || document.visibilityState !== 'visible') return;
-    if (VOIX_FILE.length || voixEnCours) return;                       // jamais par-dessus une phrase en cours ou en attente
-    if (Date.now() - convDernier < 40000) return;                       // une discussion environ toutes les 40 s
-    if (dialogueWorkerFini && Date.now() - dialogueWorkerFini < 4000) return;   // laisse finir le dialogue de la scène
-    const marche = codeMarche();
-    if (!marche) return;
-    const unites = lireTableau();
-    const sujet = choisirSujet(unites ? analyserTableau(unites) : null, marche);
-    if (!sujet) return;
-    const v = choisirVariante(sujet);
-    if (!v) return;
-    convDernier = Date.now();
-    const question = convLocuteur, reponse = question === 'l' ? 't' : 'l';
-    convLocuteur = reponse;                                              // le prochain échange commence par l'autre
-    const maintenant = Date.now();
-    [
-      { texte: v.q, speaker: question, en: false }, { texte: v.a, speaker: reponse, en: false },
-      { texte: v.qe, speaker: question, en: true }, { texte: v.ae, speaker: reponse, en: true }
-    ].forEach(r => VOIX_FILE.push({ texte: r.texte, en: r.en, speaker: r.speaker, prio: 1, marche, ts: maintenant, source: 'coach', apres: null, fin: false }));
-    voixAvancer();
+    return { haut, bas, comp, dominant, pause, sensPetit, sensGros };
   }
   function demarrerDialogue() {
     if (convT) return;
@@ -1456,7 +2277,8 @@
     if (txt.startsWith('NEWS:')) {   // v10.6 (demande d'Adel) : news de dernière minute → la bande est COUPÉE et passe la news en priorité
       const [fr, en] = txt.slice(5).split('|'); const t = '🚨 NEWS DE DERNIÈRE MINUTE : ' + (fr || '').trim() + ' • le marché peut bouger fort • détails : lien en bio';
       EN.push([t, '🚨 BREAKING NEWS: ' + (en || fr || '').trim() + ' • the market can move hard • details: link in bio']);
-      montrer(t, false, 2, 'danger', true, 'marche'); coeurs(1, ['📢']); return;
+      try { narrNouvelleNews(fr, en); } catch (e) {}
+      montrer(t, false, 2, 'danger', true, 'live'); coeurs(1, ['📢']); return;
     }
     if (txt.startsWith('CMD:pnl:')) { fenetrePnl(txt.split(':')[2], txt.split(':')[3]); return; }   // v9.9 : gain réel en cours
     if (txt.startsWith('CMD:plateforme:')) {          // le bot peut basculer la bande : tiktok / youtube / les2
@@ -1815,7 +2637,6 @@
   }
   // v5.5 (demande d'Adel) : le spectacle passe DANS la bande, en défilant comme les autres infos (rouge = ça baisse, vert = ça monte)
   function pop(emo, texte, sens, suite) {
-    evenementRecent = Date.now(); evenementTexte = String(texte || '');   // v12.2.42 : le dialogue Thomas / Leïla réagit à cet événement
     montrer(emo + ' ' + texte + (suite ? ' • ' + suite : ''), false, 1, sens === -1 ? 'bas' : sens === 1 ? 'haut' : 'membre');
   }
   function lueur(sens) {
@@ -2307,8 +3128,7 @@
         const L = (tendN % 4 !== 3 && narration) ? [narration] : calme ? (pos < 0.25 ? COACH.rebond : pos > 0.75 ? COACH.cassure : [COACH.anim, COACH.anim, PHRASES.ennui, CAL][tendN % 4]) : tour === 3 ? PHRASES.commente : tour === 2 ? PHRASES.branche
           : tour === 1 ? (pos < 0.2 ? PHRASES.bas_zone : pos > 0.8 ? PHRASES.haut_zone : PHRASES.milieu)
           : larg < 3.2 ? PHRASES.range : pente > 1.2 ? PHRASES.hausse : pente < -1.2 ? PHRASES.baisse : PHRASES.range;
-        const parleNarration = L.length === 1 && L[0] === narration;   // v12.2.9 : la narration de marché est lue à voix haute
-        if (bandeShow(L[Math.floor(tendN / 3) % L.length].replace('{m}', m), parleNarration ? 'marche' : undefined)) {
+        if (bandeShow(L[Math.floor(tendN / 3) % L.length].replace('{m}', m), undefined)) {
           if (L === PHRASES.ennui) teteEnnui();
           if (L === PHRASES.bas_zone || L === PHRASES.haut_zone) versBot('zone', L === PHRASES.bas_zone ? -1 : 1);   // la vraie réponse part dans la chaîne du marché
           derniereTend = Date.now(); tendN++;

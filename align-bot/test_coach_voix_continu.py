@@ -38,9 +38,9 @@ class CoachVoixContinu(unittest.TestCase):
         self.assertNotIn("!voixWorkerConfirmee", self.source[start:fin])
 
     def test_version_12241(self):
-        """Version pin mise à jour en 12.2.44 (le test s'appelait _12241 ; le nom est gardé pour l'historique)."""
-        self.assertIn("@version      12.2.44", self.source)
-        self.assertIn("const VERSION = '12.2.44'", self.source)
+        """Version pin mise à jour en 12.2.45 (le test s'appelait _12241 ; le nom est gardé pour l'historique)."""
+        self.assertIn("@version      12.2.45", self.source)
+        self.assertIn("const VERSION = '12.2.45'", self.source)
 
 
 if __name__ == "__main__":
@@ -87,12 +87,13 @@ class TestVoixSansCoupure(unittest.TestCase):
         self.assertNotIn("cancel()", self._corps_relecture())
 
     def test_phrase_gold_fr_puis_en_exacte_et_gold_seulement(self):
-        """v12.2.42 : la phrase GOLD figée (PHRASE_GOLD) est remplacée par le dialogue continu (CONV) : question puis
-        réponse en français, puis la même chose en anglais. Le marché affiché filtre la lecture."""
+        """v12.2.42 : la phrase GOLD figée (PHRASE_GOLD) est remplacée par un dialogue continu : le français d'abord,
+        puis le même dialogue en anglais. v12.2.45 : ce dialogue est le débat Thomas / Leïla (dialogue.fr puis
+        dialogue.en). Le marché affiché filtre la lecture."""
         self.assertNotIn("PHRASE_GOLD", self.source)
         body = self._corps_relecture()
-        self.assertLess(body.index("texte: v.q,"), body.index("texte: v.qe,"))
-        self.assertLess(body.index("texte: v.a,"), body.index("texte: v.qe,"))
+        self.assertLess(body.index("dialogue.fr.map("), body.index("dialogue.en.map("))
+        self.assertIn("en: true", body)
         self.assertIn("marche", body)
         self.assertNotIn("montrer(", body)
         self.assertNotIn("afficherIA(", body)

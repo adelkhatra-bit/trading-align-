@@ -880,7 +880,9 @@ class LiveAgendaMarketTimezoneTests(unittest.TestCase):
     def test_breaking_news_uses_existing_vocal_coach_path(self):
         bande = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "live", "align-bande-live.user.js")).read_text(encoding="utf-8")
         handler = bande[bande.index("if (txt.startsWith('NEWS:'))"):bande.index("if (txt.startsWith('CMD:pnl:'))")]
-        self.assertIn("montrer(t, false, 2, 'danger', true, 'marche')", handler)
+        # v12.2.45 : la bulle de news n'est plus lue (source « live ») ; la news est lue une seule fois, par le débat Thomas / Leïla.
+        self.assertIn("montrer(t, false, 2, 'danger', true, 'live')", handler)
+        self.assertIn("narrNouvelleNews(fr, en)", handler)
         vocal = bande[bande.index("function parlerLive("):bande.index("function recuIA(")]
         self.assertIn("!['ia', 'marche', 'coach'].includes(item.source)", vocal)
         # Les breaking news restent visuellement une alerte, mais déclenchent aussi la narration FR puis EN.

@@ -207,7 +207,7 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertNotIn("speechSynthesis.speak(", parler_live)
         self.assertIn("VOIX_FILE.push({", parler_live)
         self.assertIn("window.speechSynthesis.speak(u);", self.js)
-        self.assertIn("if (VOIX_FILE.length || voixEnCours) return;", self.js)
+        self.assertIn("if (!narrIntentions.length || VOIX_FILE.length || voixEnCours) return;", self.js)   # v12.2.45 : garde du moteur de débat
     def test_voice_off_still_cancels_the_speech_queue(self):
         """v12.2.42 : couper le coach vide la file ET annule la synthèse (voixVider -> speechSynthesis.cancel)."""
         start = self.js.index("  voixBtn.addEventListener('click', () => {")
