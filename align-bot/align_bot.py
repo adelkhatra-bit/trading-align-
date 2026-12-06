@@ -12059,11 +12059,16 @@ def _api_github(chemin, methode="GET", corps=None):
 def publier_live(etat, derniers, now=None):
     """Publie le JSON public sur la branche live-data (commit léger, 1 fichier). Aucun jeton dans les journaux ni dans le fichier."""
     now = now or time.time()
-    if not os.environ.get("GITHUB_TOKEN") or now - etat.get("live_t", 0) < LIVE_INTERVALLE:
+    if not os.environ.get("GITHUB_TOKEN"):
+        print("live public diag: GITHUB_TOKEN absent")
+        return False
+    if now - etat.get("live_t", 0) < LIVE_INTERVALLE:
+        print("live public diag: attente live_t", int(now - etat.get("live_t", 0)), "s")
         return False
     etat["live_t"] = now                          # même en cas d'erreur : pas de rafale d'appels
     data = construire_live(etat, derniers, now)
     if not data["marches"]:
+        print("live public diag: aucun marche dans construire_live, derniers=", sorted(derniers.keys()) if isinstance(derniers, dict) else type(derniers).__name__)
         return False
     stable = json.dumps(data["marches"], sort_keys=True)
     derniere_publication = float(etat.get("live_pub", 0) or 0)
@@ -12072,6 +12077,7 @@ def publier_live(etat, derniers, now=None):
         # Caler le prochain essai sur l'échéance réelle : ne pas rajouter 120 s
         # après les 300 s de fraîcheur quand le dernier essai tombe juste avant.
         attente_restante = max(0, LIVE_RAFRAICHIR - ecoule_depuis_publication)
+        print("live public diag: contenu identique, derniere publication il y a", int(ecoule_depuis_publication), "s")
         etat["live_t"] = now - LIVE_INTERVALLE + min(LIVE_INTERVALLE, attente_restante)
         return False                              # rien n'a changé : prochain essai à l'échéance
     try:
