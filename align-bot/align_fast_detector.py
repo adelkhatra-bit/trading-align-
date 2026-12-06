@@ -364,7 +364,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"📡 {plan_status}"
         )
 
-    log.info("[%s] %s dist=%.3f%% plan_fresh=%s", label, alert_state, dist_pct, plan.fresh)
+    log.info("[%s] %s dist=%.3f%% plan_fresh=%s", label, alert_state, dist_pct, plan.fresh_now)
     _send_telegram(msg)
 
 
@@ -492,7 +492,7 @@ async def _main() -> None:
         state.plan = await asyncio.to_thread(_fetch_plan, symbol)
         log.info(
             "[%s] plan initial: fresh=%s entry=%s sl=%s",
-            state.label, state.plan.fresh, state.plan.entry, state.plan.sl,
+            state.label, state.plan.fresh_now, state.plan.entry, state.plan.sl,
         )
 
     await asyncio.gather(
