@@ -17,9 +17,10 @@ class LiveVoiceNarration(unittest.TestCase):
         self.assertIn("function bandeShow(txt, source)", self.source)
         self.assertIn("montrer(txt, false, 1, undefined, false, source)", self.source)
 
-    def test_narration_branch_is_tagged_as_spoken_market_source(self):
-        self.assertIn("const parleNarration = L.length === 1 && L[0] === narration;", self.source)
-        self.assertIn("parleNarration ? 'marche' : undefined", self.source)
+    def test_market_narration_is_shown_silently_while_the_debate_speaks(self):
+        # v12.2.45 : la narration de marché reste affichée sur la bande sans être lue ; le débat Thomas / Leïla porte la voix.
+        self.assertIn("bandeShow(L[Math.floor(tendN / 3) % L.length].replace('{m}', m), undefined)", self.source)
+        self.assertNotIn("parleNarration", self.source)
 
     def test_enabling_voice_never_replays_cached_old_commentary(self):
         # v12.2.42 : le nettoyage du cache se fait dans le gestionnaire du clic d'activation

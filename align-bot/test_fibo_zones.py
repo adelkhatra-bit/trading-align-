@@ -130,7 +130,9 @@ class FibonacciCommentateurLive(unittest.TestCase):
     def test_live_script_selects_commentary_for_the_current_market_without_visual_changes(self):
         self.assertIn("iaPools[codeMarche()]", self.js)
         self.assertIn("const pool = Object.keys(iaPools).length ? (iaPools[m] || []) : iaPool", self.js)
-        self.assertIn("afficherIA(pool[iaN++ % pool.length])", self.js)
+        # v12.2.45 : le commentaire IA est le premier jamais montré du marché affiché (plus de répétition).
+        self.assertIn("const suivant = pool.find(p => !iaVues.has(String(p || '').trim()));", self.js)
+        self.assertIn("if (suivant) afficherIA(suivant);", self.js)
         self.assertIn("voixBtn.addEventListener", self.js)
         self.assertIn("if (!vivant || !item || !voixActive", self.js)
         self.assertIn("speechSynthesis.speak(u)", self.js)   # v12.2.42 : voixLire joue la file

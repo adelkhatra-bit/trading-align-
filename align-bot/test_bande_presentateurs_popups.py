@@ -39,9 +39,9 @@ class PresentateursEtPopups(unittest.TestCase):
         cls.source = LIVE_JS.read_text(encoding="utf-8")
 
     def test_version_et_drapeau_presentateurs(self):
-        """Version pin mise à jour en 12.2.44."""
-        self.assertIn("@version      12.2.44", self.source)
-        self.assertIn("const VERSION = '12.2.44'", self.source)
+        """Version pin mise à jour en 12.2.45."""
+        self.assertIn("@version      12.2.45", self.source)
+        self.assertIn("const VERSION = '12.2.45'", self.source)
         self.assertIn("const SEULS_PRESENTATEURS = true;", self.source)
         self.assertIn("document.documentElement.classList.add('align-seuls-presentateurs');", self.source)
 
@@ -155,7 +155,8 @@ class PresentateursEtPopups(unittest.TestCase):
         self.assertNotIn("voixDerniereActivite = maintenant;", self.source)       # v12.2.42 : plus de mise à jour à la mise en file
         self.assertGreaterEqual(self.source.count("voixDerniereActivite = Date.now();"), 2)  # début et fin réels
         # v12.2.42 : la garde de relecture est la file réelle (VOIX_FILE / voixEnCours) dans convTick
-        self.assertIn("if (VOIX_FILE.length || voixEnCours) return;", self.source)
+        # v12.2.45 : le moteur de débat ne parle que s'il a une intention en attente (narrIntentions).
+        self.assertIn("if (!narrIntentions.length || VOIX_FILE.length || voixEnCours) return;", self.source)
         self.assertNotIn("< 25000) return;", self.source)
 
     def test_duo_pose_au_dessus_du_tableau_et_jamais_en_dessous(self):

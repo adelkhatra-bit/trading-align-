@@ -355,7 +355,9 @@ class LiveTikTok(unittest.TestCase):
         self.assertIn("const fr = { texte: '🇫🇷 ' + plateforme(phrase), source: 'ia'", source)
         self.assertIn("coeurs(1, ['🧠', '📡'], undefined, phrase, anglais)", source)
         self.assertIn("montrer(txt, bulle, 2, '', false, bulle ? 'marche' : 'live')", source)  # BULLE de marché envoyée au vocal
-        self.assertIn("const traductionEN = enAnglais(texte), anglaisTraduit = traductionEN !== texte", source)
+        # v12.2.45 : la traduction vient du texte EN fourni (cases du tableau) ou, sinon, de enAnglais : le drapeau anglaisTraduit
+        # reste « traduction différente du français » (une bulle restée en français n'a pas de voix anglaise).
+        self.assertIn("const traductionEN = texteEN ? (texteVerifie ? texteEN : sansPrix(texteEN)) : enAnglais(texte), anglaisTraduit = traductionEN !== texte", source)
         self.assertIn("item.source === 'marche' && !item.anglaisTraduit", source)  # évite la voix anglaise sur une bulle restée en français
         self.assertIn("!['ia', 'marche', 'coach'].includes(item.source)", source)
         self.assertIn("voiceschanged", source)  # voix navigateur parfois disponibles après document-idle
@@ -880,7 +882,9 @@ class LiveAgendaMarketTimezoneTests(unittest.TestCase):
     def test_breaking_news_uses_existing_vocal_coach_path(self):
         bande = Path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "live", "align-bande-live.user.js")).read_text(encoding="utf-8")
         handler = bande[bande.index("if (txt.startsWith('NEWS:'))"):bande.index("if (txt.startsWith('CMD:pnl:'))")]
-        self.assertIn("montrer(t, false, 2, 'danger', true, 'marche')", handler)
+        # v12.2.45 : la bulle de news n'est plus lue (source « live ») ; la news est lue une seule fois, par le débat Thomas / Leïla.
+        self.assertIn("montrer(t, false, 2, 'danger', true, 'live')", handler)
+        self.assertIn("narrNouvelleNews(fr, en)", handler)
         vocal = bande[bande.index("function parlerLive("):bande.index("function recuIA(")]
         self.assertIn("!['ia', 'marche', 'coach'].includes(item.source)", vocal)
         # Les breaking news restent visuellement une alerte, mais déclenchent aussi la narration FR puis EN.
