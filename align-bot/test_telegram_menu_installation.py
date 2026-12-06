@@ -1,5 +1,6 @@
 """Tests de configuration du menu Telegram et de migration du clavier."""
 import io
+import json
 import unittest
 import urllib.parse
 from contextlib import redirect_stdout
