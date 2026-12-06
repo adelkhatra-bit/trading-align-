@@ -9,14 +9,14 @@ def r_(taille):
 
 
 class Longue(unittest.TestCase):
-    def test_longue_une_fois(self):
+    def test_longue_duree_externe_est_suspendue_sans_message(self):
         etat, envoyes = {"canaux_marche": {"GOLD": -1}}, []
-        tr = {"e": 100.0, "tp1": 130.0}                       # 30 / 0,5 = 60 → 0,5 × 3600 = 1800 min
+        tr = {"e": 100.0, "tp1": 130.0}
         with unittest.mock.patch.object(ab, "TOKEN", "x"), unittest.mock.patch.object(ab, "_envoi_sur", lambda c, **k: envoyes.append(k["text"])), \
              unittest.mock.patch.object(ab, "live_bande", lambda *a, **k: None):
-            self.assertTrue(ab.message_longue_duree(etat, "GOLD", tr, r_(0.5)))
             self.assertFalse(ab.message_longue_duree(etat, "GOLD", tr, r_(0.5)))
-        self.assertIn("FundedNext / FTMO", envoyes[0]); self.assertIn("Topstep", envoyes[0]); self.assertIn("cadeau", envoyes[0])
+        self.assertEqual(envoyes, [])
+        self.assertNotIn("longue_dit", tr)
 
     def test_courte_rien(self):
         self.assertFalse(ab.message_longue_duree({}, "GOLD", {"e": 100.0, "tp1": 101.0}, r_(0.5)))
