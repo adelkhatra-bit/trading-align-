@@ -17010,7 +17010,6 @@ def boucle_polling_telegram(etat, chats):
         # définitivement des clics encore présents dans TELEGRAM_UPDATES si le
         # worker s'arrête entre le polling et le dispatch.
         TELEGRAM_BATCH_PROCESSED.clear()
-        TELEGRAM_BATCH_PENDING.set()
         for update in updates:
             _telegram_audit("updates_received")
             if update.get("callback_query"):
@@ -17046,6 +17045,10 @@ def boucle_polling_telegram(etat, chats):
                     TELEGRAM_PULL_CONTEXT.chat_id = None
                     TELEGRAM_PULL_CONTEXT.private = False
             TELEGRAM_UPDATES.put(update)
+
+        # Le lot est maintenant entièrement placé dans la file : le thread principal
+        # peut le dépiler sans risque de confirmer seulement une partie du batch.
+        TELEGRAM_BATCH_PENDING.set()
 
         # Un seul lot en vol. Si le worker s'arrête avant le traitement/sauvegarde,
         # aucun nouvel offset n'est envoyé à Telegram et les updates seront redélivrées.
