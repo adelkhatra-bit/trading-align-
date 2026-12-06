@@ -277,8 +277,8 @@ jobs:
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
         env:
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL || env.ALIGN_TV_API_URL_LOCAL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN || env.ALIGN_TV_READ_TOKEN_LOCAL }}
+          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
+          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
         run: |
           if python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
@@ -286,8 +286,8 @@ jobs:
           required_symbols = align_bot.symboles_bridge_obligatoires(time.time())
           if "XAUUSD" not in required_symbols:
               print("BRIDGE_SESSION_CLOSED symbol=XAUUSD; BTC remains required, GOLD entries remain fail-closed")
-          base = os.environ.get("ALIGN_TV_API_URL", "").strip().rstrip("/")
-          token = os.environ.get("ALIGN_TV_READ_TOKEN", "").strip()
+          base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
+          token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
           if not base or not token:
               raise SystemExit("ÉCHEC: secrets ALIGN_TV_API_URL / ALIGN_TV_READ_TOKEN absents; bridge TradingView obligatoire, analyse Telegram bloquée.")
           def verifier_symbol(symbol):
@@ -418,8 +418,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
           ANTHROPIC_MAX_JOUR: ${{ vars.ANTHROPIC_MAX_JOUR }}
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL || env.ALIGN_TV_API_URL_LOCAL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN || env.ALIGN_TV_READ_TOKEN_LOCAL }}
+          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
+          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
           ALIGN_LIVE_SUJET: ${{ secrets.ALIGN_LIVE_SUJET }}
           # Trading automatique (mode TEST tant que AUTO_TRADE / TOPSTEP_REEL ne valent pas 1)
           METAAPI_TOKEN: ${{ secrets.METAAPI_TOKEN }}
@@ -541,15 +541,15 @@ jobs:
         # Recontrôle la source live après l'analyse, avant de déclarer le run vert.
         if: ${{ always() }}
         env:
-          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL || env.ALIGN_TV_API_URL_LOCAL }}
-          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN || env.ALIGN_TV_READ_TOKEN_LOCAL }}
+          ALIGN_TV_API_URL: ${{ secrets.ALIGN_TV_API_URL }}
+          ALIGN_TV_READ_TOKEN: ${{ secrets.ALIGN_TV_READ_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
           import align_bot
 
-          base = os.environ.get("ALIGN_TV_API_URL", "").strip().rstrip("/")
-          token = os.environ.get("ALIGN_TV_READ_TOKEN", "").strip()
+          base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
+          token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
           if not base or not token:
               raise SystemExit("ÉCHEC FINAL: URL ou jeton du bridge TradingView absent.")
 
