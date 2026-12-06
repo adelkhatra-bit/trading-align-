@@ -134,6 +134,23 @@ class FastDetectorSafetyTests(unittest.TestCase):
             detector._evaluate(state, 101.2)
         emit.assert_not_called()
 
+    def test_fresh_plan_transition_restarts_three_second_confirmation(self):
+        async def run():
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state.plan = detector.Plan(symbol="BTCUSD", fresh=False)
+            state.in_zone_since = detector.time.time() - 10
+            fresh_plan = detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                entry_triggered=True, fetched_at=detector.time.time(),
+            )
+            with mock.patch.object(detector, "_fetch_plan", return_value=fresh_plan), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+            self.assertIsNone(state.in_zone_since)
+        asyncio.run(run())
+
     def test_bridge_poll_exception_discards_cached_plan(self):
         async def run():
             state = detector.MarketState(symbol="BTCUSD", label="BTC")
