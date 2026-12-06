@@ -275,7 +275,8 @@ def _send_telegram(text: str) -> None:
             if r.status != 200:
                 log.warning("Telegram erreur %s", r.status)
     except Exception as exc:
-        log.warning("Telegram inaccessible: %s", exc)
+        # L'URL Telegram contient le token : ne jamais journaliser le message d'exception.
+        log.warning("Telegram inaccessible (%s)", type(exc).__name__)
 
 
 # ---------------------------------------------------------------------------
