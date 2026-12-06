@@ -83,6 +83,61 @@ class TelegramOffsetAcknowledgementTests(unittest.TestCase):
         self.assertFalse(ab.TELEGRAM_BATCH_PENDING.is_set())
         self.assertTrue(ab.TELEGRAM_BATCH_PROCESSED.is_set())
 
+    def test_partial_enqueue_cannot_release_batch_before_all_updates_are_queued(self):
+        state = {"offset": 77}
+        first_put = threading.Event()
+        release_second_put = threading.Event()
+        second_poll = threading.Event()
+        calls = []
+
+        class GatedQueue(queue.Queue):
+            def put(self, item, block=True, timeout=None):
+                super().put(item, block, timeout)
+                if item.get("update_id") == 77:
+                    first_put.set()
+                    release_second_put.wait(2)
+
+        gated_queue = GatedQueue()
+
+        def fake_telegram(method, **params):
+            if method != "getUpdates":
+                return {"ok": True}
+            calls.append(params.get("offset"))
+            if len(calls) == 1:
+                return {"result": [self.update(77), self.update(78)]}
+            second_poll.set()
+            ab.TELEGRAM_POLL_STOP.set()
+            return {"result": []}
+
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "telegram", side_effect=fake_telegram), \
+             patch.object(ab, "TELEGRAM_UPDATES", gated_queue), \
+             patch.object(ab, "renvoyer_clavier_sur_interaction"), \
+             patch.object(ab, "_traiter_lecture_rapide", return_value=False):
+            poller = threading.Thread(target=ab.boucle_polling_telegram, args=(state, set()))
+            poller.start()
+            self.assertTrue(first_put.wait(2))
+
+            # Une sauvegarde prématurée après le premier item ne doit pas libérer le lot.
+            state["offset"] = 78
+            ab.confirmer_batch_telegram_persiste()
+            self.assertFalse(ab.TELEGRAM_BATCH_PENDING.is_set())
+            self.assertFalse(ab.TELEGRAM_BATCH_PROCESSED.is_set())
+            self.assertEqual(calls, [77])
+
+            release_second_put.set()
+            self.assertTrue(ab.TELEGRAM_BATCH_PENDING.wait(2))
+            self.assertEqual(gated_queue.qsize(), 2)
+
+            # Le dispatcher traite et sauvegarde les deux updates avant de confirmer.
+            state["offset"] = 79
+            ab.confirmer_batch_telegram_persiste()
+            self.assertTrue(second_poll.wait(2))
+            poller.join(2)
+            self.assertFalse(poller.is_alive())
+
+        self.assertEqual(calls, [77, 79])
+
     def test_shutdown_before_dispatch_does_not_confirm_pending_update(self):
         state = {"offset": 77}
         calls = []
