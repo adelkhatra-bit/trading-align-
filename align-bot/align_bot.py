@@ -8371,10 +8371,21 @@ def notifier_clotures(etat, m, r, cle):
         close = next((b for b in bars if int(b["t"]) > int(suivi.get("dernier_t", 0))), None)
         if not close:
             continue
-        resultat = _telegram_envoyer_veille_cloture(etat, cid, m, texte_cloture(m, tf, close, r, cle),
+        texte_cl = texte_cloture(m, tf, close, r, cle)
+        sig = signature_cloture(texte_cl)
+        if sig == suivi.get("sig_cl"):
+            # Même décision sur la bougie suivante : la clôture est consommée,
+            # mais on ne renvoie pas une deuxième carte identique.
+            suivi["dernier_t"] = int(close["t"])
+            suivi["restants"] = int(suivi.get("restants", 1)) - 1
+            if suivi["restants"] <= 0 or cle.get("trade"):
+                etat["veille_cloture"][m].pop(cid, None)
+            continue
+        resultat = _telegram_envoyer_veille_cloture(etat, cid, m, texte_cl,
                                reply_markup=markup_analyse(etat, m, r, cid))
         if resultat is None or (isinstance(resultat, dict) and resultat.get("ok") is False):
             continue
+        suivi["sig_cl"], suivi["sig_t"] = sig, time.time()
         suivi["dernier_t"] = int(close["t"])
         suivi["restants"] = int(suivi.get("restants", 1)) - 1
         if suivi["restants"] <= 0 or cle.get("trade"):
