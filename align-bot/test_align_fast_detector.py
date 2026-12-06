@@ -168,6 +168,17 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
         self.assertNotIn("wss://stream.bybit.com/v5/public/spot", source)
 
+    def test_telegram_exception_logs_never_include_token(self):
+        token = "SECRET_TEST_TOKEN_DO_NOT_LOG"
+        with mock.patch.object(detector, "FAST_LAYER_ENABLED", True), \
+             mock.patch.object(detector, "FAST_LAYER_TELEGRAM_ENABLED", True), \
+             mock.patch.object(detector, "TELEGRAM_BOT_TOKEN", token), \
+             mock.patch.object(detector, "TELEGRAM_CHAT_ID", "123"), \
+             mock.patch.object(detector.urllib.request, "urlopen", side_effect=RuntimeError("failed " + token)), \
+             mock.patch.object(detector.log, "warning") as warning:
+            detector._send_telegram("test")
+        self.assertNotIn(token, str(warning.call_args))
+
     def test_optional_websocket_dependency_is_declared(self):
         from pathlib import Path
         requirements = Path(__file__).with_name("requirements-fast-detector.txt").read_text(encoding="utf-8")
