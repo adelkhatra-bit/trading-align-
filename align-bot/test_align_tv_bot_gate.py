@@ -19,7 +19,7 @@ WORKFLOW_SOURCE = pathlib.Path(__file__).resolve().parents[1].joinpath(".github"
 class TradingViewBridgeGateTests(unittest.TestCase):
     def test_bridge_failure_keeps_telegram_worker_alive_but_signals_fail_closed(self):
         duration_line = next(line for line in WORKFLOW_SOURCE.splitlines() if line.lstrip().startswith("DUREE_SEC:"))
-        self.assertIn("github.event_name == 'workflow_dispatch' && '300'", duration_line)
+        self.assertEqual('DUREE_SEC: "21000"', duration_line.strip())
         self.assertNotIn("steps.bridge.outputs.ALIGN_TV_BRIDGE_PRET != '1' && '120'", duration_line)
         self.assertIn("|| '21000'", duration_line)
 
@@ -32,11 +32,11 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("Bridge TradingView obligatoire — échec signalé", WORKFLOW_SOURCE)
         self.assertIn("exit 1", WORKFLOW_SOURCE)
 
-    def test_run_manuel_long_est_optionnel_et_court_par_defaut(self):
-        # Un lancement manuel reste court par défaut ; la case « duree_longue » garde le bot (boutons) actif 5 h 50.
-        self.assertRegex(WORKFLOW_SOURCE, r"(?m)^      duree_longue:\n(?:        .*\n)*?        default: false")
+    def test_run_manuel_garde_le_poller_telegram_actif_sur_cycle_long(self):
+        # Aucun lancement manuel ne doit couper les boutons Telegram après cinq minutes.
+        self.assertNotIn("duree_longue:", WORKFLOW_SOURCE)
         duration_line = next(line for line in WORKFLOW_SOURCE.splitlines() if line.lstrip().startswith("DUREE_SEC:"))
-        self.assertIn("inputs.duree_longue && '21000'", duration_line)
+        self.assertEqual('DUREE_SEC: "21000"', duration_line.strip())
 
     def test_bridge_preflight_embedded_python_compiles(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
