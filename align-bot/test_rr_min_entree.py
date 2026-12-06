@@ -36,6 +36,13 @@ class RRAttenteExplicite(unittest.TestCase):
         src = Path(os.path.join(HERE, "align_bot.py")).read_text(encoding="utf-8")
         self.assertIn("🟡 ATTENTE — gain/risque 1:{rr:.1f} sous le minimum 1:{RR_MIN_ENTREE:g}", src)
 
+    def test_agent_explique_le_filtre_telegram_plus_strict_que_pine(self):
+        src = Path(os.path.join(HERE, "align_bot.py")).read_text(encoding="utf-8")
+        self.assertIn("Pine v25 valide son gainMin configurable (1,5 par défaut)", src)
+        self.assertIn("seuil trader plus strict 1:2", src)
+        self.assertIn("plan Pine confirmé, mais filtre Telegram ALIGN en ATTENTE", src)
+        self.assertIn("gain/risque 1:{rr:.2f} sous le seuil 1:{RR_MIN_ENTREE:g}", src)
+
 
 class MargeSLNeCasseJamaisLeRatio(unittest.TestCase):
     def _cle(self):
