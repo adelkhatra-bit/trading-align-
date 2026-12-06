@@ -21,6 +21,9 @@ PARIS = ZoneInfo("Europe/Paris")
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 ETAT_FICHIER = os.environ.get("STATE_FILE", "state.json")
 TELEGRAM_UPDATES = queue.Queue()
+# getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
+TELEGRAM_BATCH_PENDING = threading.Event()
+TELEGRAM_BATCH_PROCESSED = threading.Event()
 TELEGRAM_POLL_STOP = threading.Event()
 SHUTDOWN_REQUESTED = threading.Event()
 CALLBACKS_ACKNOWLEDGED = set()
@@ -16986,7 +16989,7 @@ def _log_telegram_batch(updates, empty_batches, last_empty_log, now=None):
 
 
 def boucle_polling_telegram(etat, chats):
-    """Poll Telegram indépendamment des analyses longues; les actions d'écriture restent dans le thread principal."""
+    """Poll Telegram; le prochain offset n'acquitte un lot qu'après traitement et sauvegarde."""
     offset = int(etat.get("offset", 0) or 0)
     empty_batches = 0
     last_empty_log = time.monotonic()
@@ -16999,6 +17002,15 @@ def boucle_polling_telegram(etat, chats):
                 print("poller Telegram", ex)
                 time.sleep(1)
             continue
+        if not updates:
+            continue
+
+        # Ne jamais envoyer un offset supérieur avant que le thread principal ait
+        # traité le lot et sauvegardé son nouvel offset. Sinon Telegram supprime
+        # définitivement des clics encore présents dans TELEGRAM_UPDATES si le
+        # worker s'arrête entre le polling et le dispatch.
+        TELEGRAM_BATCH_PROCESSED.clear()
+        TELEGRAM_BATCH_PENDING.set()
         for update in updates:
             _telegram_audit("updates_received")
             if update.get("callback_query"):
@@ -17006,7 +17018,6 @@ def boucle_polling_telegram(etat, chats):
                 update["_align_callback_received_at"] = time.time()
             elif update.get("message") or update.get("edited_message"):
                 _telegram_audit("messages_received")
-            offset = max(offset, int(update.get("update_id", offset - 1)) + 1)
             if update.get("pre_checkout_query"):
                 live_pre_checkout(etat, update["pre_checkout_query"])
             paiement = (update.get("message") or {}).get("successful_payment")
@@ -17036,6 +17047,14 @@ def boucle_polling_telegram(etat, chats):
                     TELEGRAM_PULL_CONTEXT.private = False
             TELEGRAM_UPDATES.put(update)
 
+        # Un seul lot en vol. Si le worker s'arrête avant le traitement/sauvegarde,
+        # aucun nouvel offset n'est envoyé à Telegram et les updates seront redélivrées.
+        while not TELEGRAM_POLL_STOP.is_set():
+            if TELEGRAM_BATCH_PROCESSED.wait(0.25):
+                offset = int(etat.get("offset", offset) or offset)
+                break
+        if not TELEGRAM_BATCH_PROCESSED.is_set():
+            break
 
 def boucle_polling_telegram_tracee(etat, chats):
     """Journalise le cycle de vie du thread de réception ; le comportement du polling reste celui de boucle_polling_telegram."""
@@ -17084,6 +17103,13 @@ def recevoir_updates_telegram(etat, chats, demandes):
                 TELEGRAM_PULL_CONTEXT.chat_id = None
                 TELEGRAM_PULL_CONTEXT.private = False
     return len(updates)
+
+
+def confirmer_batch_telegram_persiste():
+    """Libère le poller uniquement après sauvegarde de l'offset traité."""
+    if TELEGRAM_BATCH_PENDING.is_set():
+        TELEGRAM_BATCH_PENDING.clear()
+        TELEGRAM_BATCH_PROCESSED.set()
 
 
 ARRET_FORCE_SEC = int(os.environ.get("ARRET_FORCE_SEC", "25"))
@@ -17750,6 +17776,8 @@ def main():
     restaurer_cooldowns_telegram(etat)
     _ETAT_COURANT["etat"] = etat
     _ETAT_COURANT["chats"] = chats
+    TELEGRAM_BATCH_PENDING.clear()
+    TELEGRAM_BATCH_PROCESSED.clear()
 
     signal.signal(signal.SIGINT, _demander_arret)
     signal.signal(signal.SIGTERM, _demander_arret)
@@ -17785,6 +17813,7 @@ def main():
             for cid, mq in demandes:
                 envoyer_analyse(cid, etat, mq)
             sauver_etat(etat, chats)
+            confirmer_batch_telegram_persiste()
             time.sleep(0.5)
         if SHUTDOWN_REQUESTED.is_set() or time.time() >= debut + DUREE_SEC:
             break
