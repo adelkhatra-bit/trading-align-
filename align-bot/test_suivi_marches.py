@@ -162,6 +162,8 @@ class SuiviMarchesTest(unittest.TestCase):
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0][1]["message_id"], 100)
         self.assertIn("Choisis BTC ou GOLD", [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"])
+        answers = [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"]
+        self.assertFalse(any("NASDAQ" in value.upper() for value in answers))
         self.assertEqual(json.loads(edits[0][1]["reply_markup"]), {"inline_keyboard": []})
         menus = [kw for method, kw in self.envois if method == "sendMessage"
                  and kw.get("reply_markup") and "inline_keyboard" in json.loads(kw["reply_markup"])]
@@ -184,6 +186,8 @@ class SuiviMarchesTest(unittest.TestCase):
         self.assertEqual(len(edits), 1)
         self.assertEqual(edits[0][1]["message_id"], 101)
         self.assertIn("Choisis BTC ou GOLD", [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"])
+        answers = [kw.get("text", "") for method, kw in self.envois if method == "answerCallbackQuery"]
+        self.assertFalse(any("NASDAQ" in value.upper() for value in answers))
         self.assertEqual(json.loads(edits[0][1]["reply_markup"]), {"inline_keyboard": []})
         menus = [kw for method, kw in self.envois if method == "sendMessage"
                  and kw.get("reply_markup") and "inline_keyboard" in json.loads(kw["reply_markup"])]
