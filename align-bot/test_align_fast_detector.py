@@ -82,8 +82,8 @@ class FastDetectorSafetyTests(unittest.TestCase):
     def test_entry_ready_requires_trigger_and_minimum_rr(self):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
-            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=107,
-            tp2=112, entry_low=99, entry_high=101, direction="LONG",
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
             entry_triggered=False,
         )
         state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
