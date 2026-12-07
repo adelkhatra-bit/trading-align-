@@ -486,7 +486,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} CONFLUENCE M1/M3/M5</b>\n"
             f"💵 Prix {feed} : {price:,.2f}\\n"
-            f"📍 Zone Pine M15 touchée • M1/M3/M5 clôturées dans le même sens\n"
+            f"📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche\n"
             f"🧭 Sens surveillé : {direction}\\n"
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
         )
