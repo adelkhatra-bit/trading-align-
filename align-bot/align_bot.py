@@ -12033,6 +12033,7 @@ def diffuser_evenements(etat, chats, evts):
     evts = [tuple(e) + (None,) * (5 - len(e)) for e in evts]
     dest_evt = []
     marches_evt = []
+    fast_markets_by_cid = {}
     for marches, fr, en, _mk, fast_layer in evts:
         # Une session est globale dans le calendrier, mais son alerte privée reste
         # limitée aux marchés explicitement concernés par cette session.
@@ -12040,8 +12041,14 @@ def diffuser_evenements(etat, chats, evts):
         mk_names = set(re.findall(r"BTC|GOLD", str(libelle).upper()))
         cibles = (set(marches) - {"*"}) or mk_names
         t = Msg("\n".join(fr)); t.marches = frozenset(cibles); t.fast_layer = bool(fast_layer)
-        dest_evt.append(set(destinataires_message(etat, chats, t)))
+        destinations = set(destinataires_message(etat, chats, t))
+        dest_evt.append(destinations)
         marches_evt.append(set(cibles) & set(MARCHES))
+        if fast_layer:
+            for destination in destinations:
+                for market in cibles:
+                    if str((etat.get("canaux_marche") or {}).get(market) or "") == str(destination):
+                        fast_markets_by_cid.setdefault(str(destination), set()).add(market)
     canal = str(etat.get("canal") or "")
     marches_par_cid = {}
     for cibles, destinataires_evt in zip(marches_evt, dest_evt):
@@ -12053,6 +12060,7 @@ def diffuser_evenements(etat, chats, evts):
         choisis = marches_choisis(etat, cid) if (choix is not None and cid != canal) else None
         anglais = str(cid) in LANG_EN
         blocs = []
+        blocs_fast = []
         for (marches, fr, en, mk, fast_layer), dests in zip(evts, dest_evt):
             if cid not in dests:
                 continue
@@ -12062,21 +12070,17 @@ def diffuser_evenements(etat, chats, evts):
                 if mk:
                     lignes = adapter_marches_session(lignes, mk[1] if anglais else mk[0], choisis, anglais)
             if lignes:
-                blocs.append(lignes)
+                est_canal_fast = fast_layer and str(cid) in {
+                    str((etat.get("canaux_marche") or {}).get(m) or "") for m in (marches or set())
+                }
+                (blocs_fast if est_canal_fast else blocs).append(lignes)
+        if blocs_fast:
+            texte_fast = "\n".join(regrouper_alertes(blocs_fast))
+            _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())
-            fast_channel = any(
-                fast_layer and str(cid) in {
-                    str((etat.get("canaux_marche") or {}).get(m) or "")
-                    for m in (marches or set())
-                }
-                for marches, _fr, _en, _mk, fast_layer in evts
-            )
-            if fast_channel:
-                _telegram_envoyer_fast_channel(etat, cid, texte, marches_dest)
-            else:
-                _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
+            _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
 
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
