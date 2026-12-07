@@ -99,7 +99,7 @@ class TelegramAuditTests(unittest.TestCase):
 
     def test_signal_plan_count_increments_only_after_telegram_accepts_complete_levels(self):
         message = "📌 PLAN D'EXÉCUTION\nEntrée 100\nSL 95\nTP1 110\nTP2 115"
-        sniper_message = "🎯 SNIPER VALIDÉ — BTC achat 100\\nSL 95 • TP1 110 • TP2 115"
+        sniper_message = "🎯 SNIPER VALIDÉ — BTC achat 100\nSL 95 • TP1 110 • TP2 115"
         with patch.object(ab, "http_json", side_effect=[
             {"ok": True, "result": {"message_id": 76}},
             {"ok": False, "description": "temporary rejection"},
