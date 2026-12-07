@@ -12089,6 +12089,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 or not getattr(plan, "confirmed", False)
                 or not getattr(plan, "entry_triggered", False)
                 or not getattr(plan, "price_on_decision_side", False)
+                or not getattr(plan, "active_feed_fresh", False)
                 or not getattr(plan, "rr_valid", False)):
             print("ALIGN_FAST_ENTRY_REJECTED market=" + market + " reason=canonical_plan_guard", flush=True)
             return None
