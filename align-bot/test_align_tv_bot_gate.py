@@ -45,7 +45,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         source = textwrap.dedent(section[start:end])
         compile(source, "<align-tv-bridge-preflight>", "exec")
 
-    def test_postrun_bridge_gate_rechecks_all_twelve_snapshots_and_compiles(self):
+    def test_postrun_bridge_gate_requires_m15_and_active_feed_and_compiles(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
         marker = "python3 - <<'PY'\n"
         start = section.index(marker) + len(marker)
@@ -54,7 +54,10 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         compile(source, "<align-tv-bridge-postrun>", "exec")
 
         self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', section)
-        self.assertIn('payload.get("ok") is not True or stale', section)
+        self.assertIn('payload.get("ok") is not True or missing', section)
+        self.assertIn("canonicalPlanFresh", section)
+        self.assertIn("stale_secondary=", section)
+        self.assertNotIn("if stale:", section)
         self.assertIn("price_age_ms <= 150000", section)
         self.assertIn("BRIDGE_FINAL_CONFIRMED", section)
         self.assertLess(
