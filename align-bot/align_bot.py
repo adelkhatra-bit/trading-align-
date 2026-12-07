@@ -12019,6 +12019,12 @@ def texte_audit_telegram(etat, derniers, now=None):
     actions_seen = audit["actions_seen"]
     actions_text = ", ".join(f"{k}={v}" for k, v in sorted(actions_seen.items())) or "aucun clic observé depuis ce démarrage"
     blocks_text = ", ".join(f"{k}={v}" for k, v in sorted(audit["pull_blocks"].items())) or "aucun"
+    fast_active = FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive()
+    last_fast = audit.get("last_fast_event") if isinstance(audit.get("last_fast_event"), dict) else None
+    last_fast_text = (
+        f"{last_fast.get('market', '?')}/{last_fast.get('state', '?')} • il y a {age_txt(last_fast.get('at'))}"
+        if last_fast else "aucun événement reçu"
+    )
     lines = [
         "📊 AUDIT TECHNIQUE ALIGN — lecture seule",
         f"Worker : run {run_id} • SHA {sha} • actif depuis {uptime // 60} min",
@@ -12029,6 +12035,7 @@ def texte_audit_telegram(etat, derniers, now=None):
         f"Actions cliquées : {actions_text}",
         f"Réponses envoyées : {audit['messages_sent']} • messages édités : {audit['messages_edited']} • erreurs API : {audit['api_errors']}",
         f"Plans d'entrée Entry/SL/TP livrés : {audit.get('signal_plans_sent', 0)}",
+        f"Détecteur rapide : {'ACTIF' if fast_active else 'ARRÊTÉ'} • reçus {audit.get('fast_events_received', 0)} • routés {audit.get('fast_events_routed', 0)} • rejetés {audit.get('fast_events_rejected', 0)} • perdus {audit.get('fast_events_dropped', 0)} • file {FAST_LAYER_EVENTS.qsize()} • dernier {last_fast_text}",
         f"Envois bloqués par le filtre pull : {blocks_text}",
         f"Mémoire : {age_txt(etat.get('sauve_t'))} • outbox Telegram : {len(etat.get('telegram_outbox') or [])}",
     ]
