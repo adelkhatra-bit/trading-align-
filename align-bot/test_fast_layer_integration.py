@@ -84,6 +84,29 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertIn("plan M15", fr)
         self.assertIn("aucune exécution broker automatique", fr)
 
+    def test_fast_entry_shares_deduplication_key_with_normal_pine_engine(self):
+        plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
+            tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
+            entry_triggered=True, confirmed=True, price_on_decision_side=True,
+            strategy="SCALPING", entry_timeframe="M1",
+        )
+        event = {
+            "market": "BTC", "state": "ENTRY_READY", "price": 100.0,
+            "distance_pct": 0.0, "feed_source": "Binance BTCUSDT", "plan": plan,
+        }
+        etat = {}
+        first = []
+        ab.FAST_LAYER_EVENTS.put(event)
+        self.assertEqual(ab.ajouter_evenements_fast(etat, first), 1)
+        mem = etat["al_mem"]["pine"]["BTC"]
+        self.assertEqual(mem["sn_cle"], "1:100.0000:99.0000:101.0000:M1")
+
+        second = []
+        ab.FAST_LAYER_EVENTS.put(event)
+        self.assertEqual(ab.ajouter_evenements_fast(etat, second), 0)
+        self.assertEqual(second, [])
+
     def test_entry_ready_is_rejected_if_plan_is_stale_unconfirmed_or_rr_invalid(self):
         cases = [
             detector.Plan(
