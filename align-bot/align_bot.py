@@ -12146,12 +12146,12 @@ def _evenement_fast_vers_telegram(etat, event):
         horizon = {
             "SCALPING": "COURT TERME / SCALP • déclencheur M1",
             "DAY": "INTRADAY • déclencheur M5",
-            "SWING": "LONG TERME / SWING • déclencheur H1 • H4 = contexte supérieur",
+            "SWING": "LONG TERME / SWING • déclencheur H1 • structure H4/D1 à maintenir",
         }.get(strategy, f"profil {profile} • validation {entry_tf}")
         horizon_en = {
             "SCALPING": "SHORT-TERM / SCALP • M1 trigger",
             "DAY": "INTRADAY • M5 trigger",
-            "SWING": "LONGER-TERM / SWING • H1 trigger • H4 = higher-timeframe context",
+            "SWING": "LONGER-TERM / SWING • H1 trigger • H4/D1 structure must remain valid",
         }.get(strategy, f"profile {profile} • {entry_tf} validation")
         ev = {
             "kind": "pine_entry", "m": market, "ic": ICONE.get(market, ""),
