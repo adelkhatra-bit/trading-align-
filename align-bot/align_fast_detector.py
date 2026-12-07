@@ -306,10 +306,9 @@ def _fetch_plan(symbol: str) -> Plan:
     active_ok = (
         active_tf in {"M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1"}
         and isinstance(active_snap, dict) and active_snap.get("fresh") is True
-        and payload.get("activeTimeframeFresh") is True
         and tv_price is not None and tv_price > 0
     )
-    strategy_ok = robot.get("planTimeframe") == "M15" and expected_tf is not None and entry_tf == expected_tf
+    strategy_ok = str(robot.get("planTimeframe") or "").upper() == "M15" and expected_tf is not None and entry_tf == expected_tf
     canon_fresh = (
         payload.get("ok") is True and payload.get("canonicalPlanFresh") is True
         and m15.get("fresh") is True and m15.get("robotFresh") is True
@@ -451,7 +450,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"{emoji} <b>ALIGN FAST — {label} {alert_state}</b>\n"
             f"💵 Prix {feed} : {price:,.2f}  (à {dist_pct:.3f}% de la zone)\n"
             f"📍 Sens surveillé : {direction}\n"
-            f"📡 Plan M15 confirmé • {plan_status}"
+            f"📡 Plan M15 disponible • {plan_status}"
         )
 
     log.info("[%s] %s dist=%.3f%% plan_fresh=%s", label, alert_state, dist_pct, plan.fresh_now)
@@ -593,7 +592,7 @@ async def _main(on_event=None, enabled=None, stop_event=None) -> None:
     log.info("=== ALIGN Fast Detector démarrage ===")
     log.info("Bridge : %s", "configuré" if ALIGN_TV_API_URL and ALIGN_TV_READ_TOKEN else "non configuré")
     log.info("Telegram   : %s", "ACTIVÉ" if FAST_LAYER_TELEGRAM_ENABLED else "DÉSACTIVÉ")
-    log.info("Seuils     : PRÉALERTE %.1f%% / SETUP %.1f%%", PREALERTE_PCT, SETUP_PCT)
+    log.info("Seuils     : PRÉALERTE x%.2f zone / SETUP x%.2f zone", PREALERTE_ZONE_MULT, SETUP_ZONE_MULT)
     log.info("Confirm    : %.0fs dans la zone avant ENTRY READY", CONFIRM_DELAY_S)
 
     states: dict[str, MarketState] = {
