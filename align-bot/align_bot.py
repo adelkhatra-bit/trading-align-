@@ -43,7 +43,7 @@ TELEGRAM_AUDIT = {
     "callbacks_dispatched": 0, "callbacks_completed": 0,
     "callbacks_unknown": 0, "callbacks_rejected": 0,
     "callback_ack_ok": 0, "callback_ack_failed": 0,
-    "messages_sent": 0, "messages_edited": 0, "api_errors": 0,
+    "messages_sent": 0, "signal_plans_sent": 0, "messages_edited": 0, "api_errors": 0,
     "pull_blocks": {}, "actions_seen": {},
     "last_callback": None, "last_callback_latency_ms": None,
     "last_error": None, "last_block": None,
@@ -4554,6 +4554,16 @@ def telegram(methode, **params):
         _telegram_audit("api_error", methode, str(description).split(":", 1)[0][:100])
     if methode in ("sendMessage", "sendPhoto", "copyMessage") and resultat.get("ok"):
         TELEGRAM_LIVRES[0] += 1
+    # Compter uniquement un plan complet réellement accepté par l'API Telegram.
+    # Les pré-alertes, analyses et simples messages de statut ne sont pas des signaux d'entrée livrés.
+    if methode == "sendMessage" and resultat.get("ok") is True:
+        texte_plan = str(params.get("text") or "").casefold()
+        entree_presente = "entrée" in texte_plan or "entry" in texte_plan
+        sl_present = re.search(r"\bsl\b|stop loss", texte_plan) is not None
+        tp1_present = re.search(r"\btp1\b", texte_plan) is not None
+        tp2_present = re.search(r"\btp2\b", texte_plan) is not None
+        if entree_presente and sl_present and tp1_present and tp2_present:
+            _telegram_audit("signal_plan_sent")
     if methode in ("sendMessage", "editMessageText", "sendPhoto", "copyMessage") and resultat.get("ok"):
         payload = resultat.get("result") or {}
         texte = params.get("text") or params.get("caption")
@@ -11764,7 +11774,12 @@ def texte_diag(cid=None):
                 state = libelle("BRIDGE INVALIDE", "INVALID BRIDGE RESPONSE")
             else:
                 state = libelle("BRIDGE INDISPONIBLE", "BRIDGE UNAVAILABLE")
-            lignes.append(f"{label} : {state}")
+            detail = str(bridge.get("detail") or "").strip() if isinstance(bridge, dict) else ""
+            raison = str(reason or "bridge TradingView indisponible")
+            lignes.append(f"{label} : {state}" + (f" • {detail}" if detail else ""))
+            lignes.append(
+                f"{label} : SIGNAL EN ATTENTE — {detail or raison}"
+            )
             continue
 
         snapshots = bridge.get("snapshots")
@@ -11791,6 +11806,54 @@ def texte_diag(cid=None):
             + f" • M15 {'OK' if canonical_fresh else 'STALE'}"
             + age_text
         )
+
+        # Le diagnostic descend jusqu'au plan réellement exploitable : direction,
+        # Entry/SL/TP, géométrie, R/R et clôture du déclencheur Pine.
+        plan = plan_indicateur({"tv_indicator_mtf": bridge})
+        if plan.get("available") is not True:
+            lignes.append(
+                f"{label} : SIGNAL EN ATTENTE — "
+                + str(plan.get("reason") or "plan Pine M15 non exploitable")
+            )
+        else:
+            risk = abs(float(plan["entry"]) - float(plan["sl"]))
+            rr = abs(float(plan["tp1"]) - float(plan["entry"])) / risk
+            rr_text = f"{rr:.2f}".replace(".", ",")
+            direction = "LONG" if plan.get("direction") == 1 else "SHORT"
+            tp2_text = px(plan["tp2"]) if plan.get("tp2") is not None else "—"
+            if anglais:
+                lignes.append(
+                    f"{label} : M15 PLAN {direction} • Entry {px(plan['entry'])} • SL {px(plan['sl'])}"
+                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
+                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
+                )
+                if plan.get("confirmed") is not True:
+                    gate = "WAIT — Pine/ROBOT V12 confirmation missing"
+                elif plan.get("triggered") is not True:
+                    gate = "WAIT — closed Pine trigger not confirmed"
+                elif plan.get("price_on_decision_side") is not True:
+                    gate = "BLOCKED — TradingView price is on the wrong side of the decision line"
+                elif rr < RR_MIN_ENTREE:
+                    gate = f"BLOCKED — R/R below 1:{RR_MIN_ENTREE:g}"
+                else:
+                    gate = "PLAN GUARDS OK — final detector confirmation still required"
+            else:
+                lignes.append(
+                    f"{label} : PLAN M15 {direction} • Entrée {px(plan['entry'])} • SL {px(plan['sl'])}"
+                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
+                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
+                )
+                if plan.get("confirmed") is not True:
+                    gate = "ATTENTE — confirmation Pine/ROBOT V12 absente"
+                elif plan.get("triggered") is not True:
+                    gate = "ATTENTE — déclencheur Pine clôturé non confirmé"
+                elif plan.get("price_on_decision_side") is not True:
+                    gate = "BLOQUÉ — prix TradingView du mauvais côté de la ligne de décision"
+                elif rr < RR_MIN_ENTREE:
+                    gate = f"BLOQUÉ — R/R inférieur au seuil 1:{RR_MIN_ENTREE:g}"
+                else:
+                    gate = "GARDES DU PLAN OK — confirmation finale du détecteur encore requise"
+            lignes.append(f"{label} : {gate}")
 
     # Les compteurs STALE sont complémentaires : l'absence du fichier
     # ne signifie pas que le bridge est arrêté, seulement qu'aucun rejet
@@ -11860,6 +11923,33 @@ def texte_diag(cid=None):
                     + suffix
                 )
 
+    with TELEGRAM_AUDIT_LOCK:
+        audit = dict(TELEGRAM_AUDIT)
+        pull_blocks_total = sum(
+            value for value in TELEGRAM_AUDIT.get("pull_blocks", {}).values()
+            if isinstance(value, int)
+        )
+    poller = any(
+        thread.name == "ALIGN-Telegram-Poller" and thread.is_alive()
+        for thread in threading.enumerate()
+    )
+    telegram_state = libelle("ACTIF", "ACTIVE") if poller else libelle("ARRÊTÉ", "STOPPED")
+    outbox_count = len((DERNIER_ETAT or {}).get("telegram_outbox") or [])
+    if anglais:
+        lignes.append(
+            f"Telegram : {telegram_state} • API accepted {audit.get('messages_sent', 0)}"
+            + f" • entry plans delivered {audit.get('signal_plans_sent', 0)}"
+            + f" • API errors {audit.get('api_errors', 0)}"
+            + f" • pull blocks {pull_blocks_total} • outbox {outbox_count}"
+        )
+    else:
+        lignes.append(
+            f"Telegram : {telegram_state} • messages API acceptés {audit.get('messages_sent', 0)}"
+            + f" • plans Entry/SL/TP livrés {audit.get('signal_plans_sent', 0)}"
+            + f" • erreurs API {audit.get('api_errors', 0)}"
+            + f" • blocages pull {pull_blocks_total} • outbox {outbox_count}"
+        )
+
     lignes.append(libelle(
         "Les compteurs STALE sont remis à zéro à chaque redémarrage du bridge.",
         "STALE counters reset at each bridge restart."
@@ -11900,6 +11990,7 @@ def texte_audit_telegram(etat, derniers, now=None):
         f"Accusés Telegram : {audit['callback_ack_ok']} OK • {audit['callback_ack_failed']} échec(s)",
         f"Actions cliquées : {actions_text}",
         f"Réponses envoyées : {audit['messages_sent']} • messages édités : {audit['messages_edited']} • erreurs API : {audit['api_errors']}",
+        f"Plans d'entrée Entry/SL/TP livrés : {audit.get('signal_plans_sent', 0)}",
         f"Envois bloqués par le filtre pull : {blocks_text}",
         f"Mémoire : {age_txt(etat.get('sauve_t'))} • outbox Telegram : {len(etat.get('telegram_outbox') or [])}",
     ]
