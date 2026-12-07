@@ -465,12 +465,18 @@ class BridgeStoreTests(unittest.TestCase):
         _, expired = self.store.read("BTCUSD", BASE_MS + 11_000)
         self.assertFalse(expired["snapshots"]["M5"]["fresh"])
         self.assertFalse(expired["snapshots"]["M15"]["fresh"])
-        self.assertFalse(expired["ok"])
+        self.assertFalse(expired["canonicalPlanFresh"])
+        self.assertTrue(expired["ok"])  # transport remains live; consumers block the stale M15 plan
 
     def test_stale_secondary_mtf_bars_do_not_block_fresh_m15_plan_or_active_feed(self):
         for tf in ("M5", "H1", "D1", "W1"):
             with self.subTest(timeframe=tf):
-                payload = valid_payload()
+                # Establish an authoritative M15 plan first, then let an M1 alert
+                # refresh the active price while one unrelated timeframe is stale.
+                status, result = self.store.ingest(valid_payload(timeframe="M15"), INGEST, BASE_MS)
+                self.assertEqual(status, 200, result)
+                self.assertTrue(result["accepted"])
+                payload = valid_payload(timeframe="M1")
                 payload["mtf"][tf]["bar_time"] = (
                     BASE_MS - TIMEFRAME_MS[tf] - MTF_BAR_GRACE_MS - 1
                 )
