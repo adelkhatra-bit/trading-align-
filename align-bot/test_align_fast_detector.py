@@ -26,14 +26,28 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.
         "entryZoneLow": zone[0],
         "entryZoneHigh": zone[1],
         "entryTriggered": triggered,
+        "planTimeframe": "M15",
+        "strategy": "SCALPING",
+        "entryTimeframe": "M1",
+        "confirmed": True,
+        "entryDecision": 99.0 if direction == "LONG" else 101.0,
+        "entryBarTime": 1_700_000_000_000,
+        "entryBarOpen": 99.0 if direction == "LONG" else 101.0,
+        "entryBarHigh": 101.0 if direction == "LONG" else 102.0,
+        "entryBarLow": 98.0 if direction == "LONG" else 99.0,
+        "entryBarClose": 100.0,
     }
     return {
         "symbol": "BTCUSD",
         "ok": ok,
         "canonicalPlanFresh": fresh,
+        "activeTimeframe": "M1",
+        "activeTimeframeFresh": True,
         "snapshots": {
+            "M1": {"fresh": True, "price": 100.0},
             "M15": {
                 "fresh": fresh,
+                "confirmed": True,
                 "robotFresh": fresh,
                 "robotAgeMs": robot_age_ms,
                 "robotV12": robot,
@@ -96,7 +110,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
-            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
             entry_triggered=False,
         )
         state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
@@ -114,7 +128,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
-            tp2=108, entry_low=99, entry_high=101, direction="LONG",
+            tp2=108, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
             entry_triggered=True,
         )
         state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
@@ -221,8 +235,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
-            tp2=115, entry_low=99, entry_high=101, direction="LONG",
-            confirmed=True,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
         )
         with mock.patch.object(detector, "_emit") as emit:
             detector._evaluate(state, 102.2)
