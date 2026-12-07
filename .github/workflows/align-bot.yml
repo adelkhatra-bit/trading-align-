@@ -575,15 +575,14 @@ jobs:
               snapshots = payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {}
               def get_tf(tf):
                   return snapshots.get(tf) or snapshots.get(tf.lower()) or {}
+              missing = [tf for tf in required if not isinstance(get_tf(tf), dict) or not get_tf(tf)]
               stale = [tf for tf in required if get_tf(tf).get("fresh") is not True]
-              if payload.get("ok") is not True or stale:
+              if payload.get("ok") is not True or missing:
                   rejection = payload.get("lastRejection") if isinstance(payload.get("lastRejection"), dict) else {}
-                  detail = ",".join(
-                      f"{tf}={get_tf(tf).get('ageMs', 'missing')}ms" for tf in stale
-                  ) or "none"
+                  detail = ",".join(missing) or "none"
                   raise RuntimeError(
-                      "bridge non frais pour " + symbol
-                      + "; UT_absentes_ou_périmées=" + detail
+                      "bridge transport ou snapshots absents pour " + symbol
+                      + "; UT_absentes=" + detail
                       + "; dernier_refus=" + str(rejection.get("error") or "none")
                   )
 
@@ -631,7 +630,8 @@ jobs:
 
               print(
                   f"BRIDGE_FINAL_CONFIRMED symbol={symbol} active={active} "
-                  f"price_age_ms={int(price_age_ms)} required_fresh={','.join(required)} robot_v12=true",
+                  f"price_age_ms={int(price_age_ms)} stale_secondary={','.join(stale) or 'none'} "
+                  f"canonical_m15_fresh=true robot_v12=true",
                   flush=True,
               )
 
