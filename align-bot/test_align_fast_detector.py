@@ -14,7 +14,7 @@ sys.modules.setdefault("websockets", types.SimpleNamespace(connect=None))
 import align_fast_detector as detector
 
 
-def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, rr_levels=(95.0, 110.0),
+def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, active_feed_fresh=True, rr_levels=(95.0, 110.0),
                    direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000):
     sl, tp1 = rr_levels
     robot = {
@@ -72,10 +72,11 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(plan.zone_high(), 100.5)
         self.assertTrue(plan.has_levels)
 
-    def test_unhealthy_bridge_blocks_fresh_plan_even_when_canonical_flag_is_true(self):
+    def test_unrelated_mtf_staleness_does_not_block_canonical_m15_plan(self):
         payload = bridge_payload(ok=False, fresh=True)
         plan = self.fetch(payload)
-        self.assertFalse(plan.fresh)
+        self.assertTrue(plan.fresh)
+        self.assertTrue(plan.has_levels)
 
     def test_bridge_symbol_mismatch_is_rejected(self):
         payload = bridge_payload()
@@ -88,6 +89,12 @@ class FastDetectorSafetyTests(unittest.TestCase):
         plan = self.fetch(bridge_payload(robot_age_ms=151_000))
         self.assertTrue(plan.fresh)  # bridge snapshot flag from the poll moment
         self.assertFalse(plan.fresh_now)  # local clock gate prevents stale cached ENTRY READY
+
+    def test_stale_active_tick_blocks_entry_ready_but_not_early_setup(self):
+        plan = self.fetch(bridge_payload(active_feed_fresh=False, triggered=True))
+        self.assertTrue(plan.fresh_now)
+        self.assertFalse(plan.active_feed_fresh)
+        self.assertFalse(plan.entry_triggered)
 
     def test_entry_trigger_must_be_confirmed_by_bridge(self):
         plan = self.fetch(bridge_payload(triggered=False))
