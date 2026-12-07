@@ -12201,7 +12201,7 @@ def _evenement_fast_vers_telegram(etat, event):
         fr = [
             f"🟣 ALIGN FAST — {market} CONFLUENCE M1/M3/M5",
             f"💵 Prix {feed} : {price_text}",
-            "📍 Zone Pine M15 touchée • M1/M3/M5 clôturées dans le même sens",
+            "📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée.",
         ]

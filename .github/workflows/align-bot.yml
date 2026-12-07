@@ -307,6 +307,7 @@ jobs:
               required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")
               def get_tf(tf):
                   return snapshots.get(tf) or snapshots.get(tf.lower()) or {}
+              missing = [tf for tf in required if not isinstance(get_tf(tf), dict) or not get_tf(tf)]
               stale = [tf for tf in required if get_tf(tf).get("fresh") is not True]
               ages = [f"{tf}={get_tf(tf).get('ageMs', 'unknown')}ms" for tf in stale]
               rejection = payload.get("lastRejection") if isinstance(payload.get("lastRejection"), dict) else {}
@@ -361,10 +362,12 @@ jobs:
               directions = [robot.get(k) for k in ("lecture_1m", "lecture_5m", "lecture_15m", "lecture_60m")]
               if not any(v not in (None, "") for v in directions):
                   raise RuntimeError("ÉCHEC: aucune lecture MTF ROBOT V12 exploitable dans le plan M15 pour " + symbol)
-              # Les UT supérieures doivent être présentes et fraîches, sans assimiler une UT à une autre.
-              if stale:
-                  raise RuntimeError("ÉCHEC: snapshots TradingView absents/périmés pour " + symbol + " : " + ",".join(ages))
-              print(f"BRIDGE_CONFIRMED symbol={symbol} active={active} age_ms={payload.get('activeTimeframeAgeMs')} received={','.join(payload.get('receivedTimeframes', []))} required_fresh={','.join(required)} fresh_snapshot=true robot_v12=true")
+              # Les 12 UT doivent être présentes pour le diagnostic, mais une UT secondaire
+              # périmée ne bloque plus la surveillance d'un plan M15 canonique frais.
+              # La validation de l'UT de déclenchement reste obligatoire avant ENTRY_READY.
+              if missing:
+                  raise RuntimeError("ÉCHEC: snapshots TradingView absents pour " + symbol + " : " + ",".join(missing))
+              print(f"BRIDGE_CONFIRMED symbol={symbol} active={active} age_ms={payload.get('activeTimeframeAgeMs')} received={','.join(payload.get('receivedTimeframes', []))} stale_secondary={','.join(stale) or 'none'} canonical_m15_fresh=true robot_v12=true")
               
           # Liste requise recalculée à chaque tour, et fenêtre de 120 s propre à chaque symbole :
           # si la session CME s'ouvre pendant l'attente de BTC, GOLD devient obligatoire et est vérifié.
@@ -572,15 +575,14 @@ jobs:
               snapshots = payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {}
               def get_tf(tf):
                   return snapshots.get(tf) or snapshots.get(tf.lower()) or {}
+              missing = [tf for tf in required if not isinstance(get_tf(tf), dict) or not get_tf(tf)]
               stale = [tf for tf in required if get_tf(tf).get("fresh") is not True]
-              if payload.get("ok") is not True or stale:
+              if payload.get("ok") is not True or missing:
                   rejection = payload.get("lastRejection") if isinstance(payload.get("lastRejection"), dict) else {}
-                  detail = ",".join(
-                      f"{tf}={get_tf(tf).get('ageMs', 'missing')}ms" for tf in stale
-                  ) or "none"
+                  detail = ",".join(missing) or "none"
                   raise RuntimeError(
-                      "bridge non frais pour " + symbol
-                      + "; UT_absentes_ou_périmées=" + detail
+                      "bridge transport ou snapshots absents pour " + symbol
+                      + "; UT_absentes=" + detail
                       + "; dernier_refus=" + str(rejection.get("error") or "none")
                   )
 
@@ -628,7 +630,8 @@ jobs:
 
               print(
                   f"BRIDGE_FINAL_CONFIRMED symbol={symbol} active={active} "
-                  f"price_age_ms={int(price_age_ms)} required_fresh={','.join(required)} robot_v12=true",
+                  f"price_age_ms={int(price_age_ms)} stale_secondary={','.join(stale) or 'none'} "
+                  f"canonical_m15_fresh=true robot_v12=true",
                   flush=True,
               )
 

@@ -45,7 +45,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         source = textwrap.dedent(section[start:end])
         compile(source, "<align-tv-bridge-preflight>", "exec")
 
-    def test_postrun_bridge_gate_rechecks_all_twelve_snapshots_and_compiles(self):
+    def test_postrun_bridge_gate_requires_m15_and_active_feed_and_compiles(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
         marker = "python3 - <<'PY'\n"
         start = section.index(marker) + len(marker)
@@ -54,7 +54,10 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         compile(source, "<align-tv-bridge-postrun>", "exec")
 
         self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', section)
-        self.assertIn('payload.get("ok") is not True or stale', section)
+        self.assertIn('payload.get("ok") is not True or missing', section)
+        self.assertIn("canonicalPlanFresh", section)
+        self.assertIn("stale_secondary=", section)
+        self.assertNotIn("if stale:", section)
         self.assertIn("price_age_ms <= 150000", section)
         self.assertIn("BRIDGE_FINAL_CONFIRMED", section)
         self.assertLess(
@@ -62,14 +65,17 @@ class TradingViewBridgeGateTests(unittest.TestCase):
             WORKFLOW_SOURCE.index("name: Bridge TradingView obligatoire — échec signalé"),
         )
 
-    def test_preflight_waits_for_fresh_snapshots_without_relaxing_bridge_guards(self):
+    def test_preflight_allows_stale_secondary_frames_but_keeps_m15_and_active_guards(self):
         self.assertIn("deadline = time.monotonic() + 120", WORKFLOW_SOURCE)
         self.assertIn("while True:", WORKFLOW_SOURCE)
         self.assertIn("BRIDGE_WAIT symbol=", WORKFLOW_SOURCE)
         self.assertIn("time.sleep(min(10.0, remaining))", WORKFLOW_SOURCE)
         self.assertIn("last_rejection=", WORKFLOW_SOURCE)
         self.assertIn("price_age_ms > 150000", WORKFLOW_SOURCE)
-        self.assertIn("snapshots TradingView absents/périmés pour", WORKFLOW_SOURCE)
+        self.assertIn("snapshots TradingView absents pour", WORKFLOW_SOURCE)
+        self.assertIn("canonicalPlanFresh", WORKFLOW_SOURCE)
+        self.assertIn("stale_secondary=", WORKFLOW_SOURCE)
+        self.assertNotIn("if stale:", WORKFLOW_SOURCE)
         self.assertIn("ALIGN_TV_BRIDGE_PRET=0", WORKFLOW_SOURCE)
 
     def test_preflight_requires_btc_always_and_gold_only_during_cme_session(self):

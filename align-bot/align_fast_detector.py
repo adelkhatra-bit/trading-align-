@@ -260,12 +260,16 @@ def _fetch_plan(symbol: str) -> Plan:
     if direction not in {"LONG", "SHORT"}:
         direction = None
     direction_value = 1 if direction == "LONG" else -1 if direction == "SHORT" else None
-    entry_mtf_confluence = bool(direction_value is not None and all(
-        isinstance(snaps.get(tf), dict)
-        and snaps[tf].get("fresh") is True
-        and _float(snaps[tf].get("direction")) == direction_value
+    mtf_directions = [
+        _float((snaps.get(tf) or {}).get("direction"))
         for tf in ("M1", "M3", "M5")
-    ))
+        if isinstance(snaps.get(tf), dict) and snaps[tf].get("fresh") is True
+    ]
+    aligned_mtf_count = sum(value == direction_value for value in mtf_directions) if direction_value is not None else 0
+    opposed_mtf_count = sum(value == -direction_value for value in mtf_directions) if direction_value is not None else 0
+    # A non-actionable watch may use 2/3 closed aligned frames when the third
+    # is neutral or stale; a fresh opposing frame still cancels confluence.
+    entry_mtf_confluence = bool(direction_value is not None and aligned_mtf_count >= 2 and opposed_mtf_count == 0)
 
     entry = _float(robot.get("entry"))
     sl = _float(robot.get("sl"))
@@ -427,7 +431,7 @@ def _evaluate(state: MarketState, price: float) -> None:
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
         elif (plan.fresh_now and plan.confirmed and plan.entry_mtf_confluence
-              and plan.price_on_decision_side and plan.active_feed_fresh):
+              and plan.active_feed_fresh):
             new_state = "MTF_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
@@ -482,7 +486,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} CONFLUENCE M1/M3/M5</b>\n"
             f"💵 Prix {feed} : {price:,.2f}\\n"
-            f"📍 Zone Pine M15 touchée • M1/M3/M5 clôturées dans le même sens\n"
+            f"📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche\n"
             f"🧭 Sens surveillé : {direction}\\n"
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
         )

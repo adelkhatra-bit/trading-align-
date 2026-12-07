@@ -136,7 +136,35 @@ class FastDetectorSafetyTests(unittest.TestCase):
         stale_m5 = self.fetch(bridge_payload(
             direction="LONG", mtf_fresh={"M1": True, "M3": True, "M5": False}
         ))
-        self.assertFalse(stale_m5.entry_mtf_confluence)
+        self.assertTrue(stale_m5.entry_mtf_confluence)  # two fresh aligned frames are enough for a watch alert
+
+    def test_two_of_three_aligned_frames_allow_non_actionable_confluence_watch(self):
+        two_aligned = self.fetch(bridge_payload(
+            direction="LONG",
+            mtf_directions={"M1": 1, "M3": 1, "M5": 0},
+        ))
+        self.assertTrue(two_aligned.entry_mtf_confluence)
+
+        opposing_fresh = self.fetch(bridge_payload(
+            direction="LONG",
+            mtf_directions={"M1": 1, "M3": 1, "M5": -1},
+        ))
+        self.assertFalse(opposing_fresh.entry_mtf_confluence)
+
+    def test_touch_before_decision_line_emits_watch_but_never_entry_ready(self):
+        payload = bridge_payload(triggered=False, confirmed=True)
+        payload["snapshots"]["M1"]["price"] = 99.2
+        plan = self.fetch(payload)
+        self.assertFalse(plan.price_on_decision_side)
+        self.assertTrue(plan.entry_mtf_confluence)
+
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 99.2)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertIn("MTF_TOUCH", states)
+        self.assertNotIn("ENTRY_READY", states)
 
     def test_touch_with_m1_m3_m5_confluence_emits_watch_without_authorizing_entry(self):
         plan = self.fetch(bridge_payload(triggered=False, confirmed=True))

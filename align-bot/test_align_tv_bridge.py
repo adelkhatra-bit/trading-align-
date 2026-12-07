@@ -158,6 +158,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(data["activeTimeframe"], "M1")
         self.assertFalse(data["snapshots"]["M15"]["robotFresh"])
         self.assertFalse(data["canonicalPlanFresh"])
+        self.assertTrue(data["ok"])  # transport is live; consumers still reject the stale M15 plan
 
     def test_m15_plan_is_preserved_when_other_chart_timeframes_send_opposite_signals(self):
         # The bridge receives every chart's alert stream. A later M1 payload must
@@ -464,12 +465,18 @@ class BridgeStoreTests(unittest.TestCase):
         _, expired = self.store.read("BTCUSD", BASE_MS + 11_000)
         self.assertFalse(expired["snapshots"]["M5"]["fresh"])
         self.assertFalse(expired["snapshots"]["M15"]["fresh"])
-        self.assertFalse(expired["ok"])
+        self.assertFalse(expired["canonicalPlanFresh"])
+        self.assertTrue(expired["ok"])  # transport remains live; consumers block the stale M15 plan
 
-    def test_stale_mtf_bars_are_preserved_but_block_bridge_signals(self):
+    def test_stale_secondary_mtf_bars_do_not_block_fresh_m15_plan_or_active_feed(self):
         for tf in ("M5", "H1", "D1", "W1"):
             with self.subTest(timeframe=tf):
-                payload = valid_payload()
+                # Establish an authoritative M15 plan first, then let an M1 alert
+                # refresh the active price while one unrelated timeframe is stale.
+                status, result = self.store.ingest(valid_payload(timeframe="M15"), INGEST, BASE_MS)
+                self.assertEqual(status, 200, result)
+                self.assertTrue(result["accepted"])
+                payload = valid_payload(timeframe="M1")
                 payload["mtf"][tf]["bar_time"] = (
                     BASE_MS - TIMEFRAME_MS[tf] - MTF_BAR_GRACE_MS - 1
                 )
@@ -477,8 +484,11 @@ class BridgeStoreTests(unittest.TestCase):
                 self.assertEqual(status, 200, result)
                 self.assertTrue(result["accepted"])
                 _, data = self.store.read("BTCUSD", BASE_MS)
-                self.assertFalse(data["ok"])
+                self.assertTrue(data["ok"])
+                self.assertTrue(data["canonicalPlanFresh"])
+                self.assertTrue(data["activeTimeframeFresh"])
                 self.assertFalse(data["snapshots"][tf]["fresh"])
+                self.assertIn(tf, data["staleTimeframes"])
                 self.assertEqual(data["snapshots"][tf]["barTime"], payload["mtf"][tf]["bar_time"])
 
     def test_accepts_h1_bar_near_its_expected_close(self):
