@@ -184,6 +184,17 @@ class FastDetectorSafetyTests(unittest.TestCase):
                 self.assertEqual(touch.args[2], 100.0)
                 self.assertEqual(touch.args[4].active_timeframe, timeframe)
 
+    def test_line_touch_cooldown_is_separate_for_each_active_timeframe(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            entry_low=99, entry_high=101, direction="LONG",
+            active_timeframe="M1",
+        )
+        state.record_alert("LINE_TOUCH")
+        state.plan.active_timeframe = "M3"
+        self.assertTrue(state.alert_allowed("LINE_TOUCH"))
+
     def test_external_tick_cannot_fake_touch_when_tradingview_is_outside_zone(self):
         plan = self.fetch(bridge_payload(tv_price=102.0))
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
