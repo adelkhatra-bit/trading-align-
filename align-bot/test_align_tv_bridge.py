@@ -158,6 +158,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(data["activeTimeframe"], "M1")
         self.assertFalse(data["snapshots"]["M15"]["robotFresh"])
         self.assertFalse(data["canonicalPlanFresh"])
+        self.assertFalse(data["ok"])
 
     def test_m15_plan_is_preserved_when_other_chart_timeframes_send_opposite_signals(self):
         # The bridge receives every chart's alert stream. A later M1 payload must
@@ -466,7 +467,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertFalse(expired["snapshots"]["M15"]["fresh"])
         self.assertFalse(expired["ok"])
 
-    def test_stale_mtf_bars_are_preserved_but_block_bridge_signals(self):
+    def test_stale_secondary_mtf_bars_do_not_block_fresh_m15_plan_or_active_feed(self):
         for tf in ("M5", "H1", "D1", "W1"):
             with self.subTest(timeframe=tf):
                 payload = valid_payload()
@@ -477,8 +478,11 @@ class BridgeStoreTests(unittest.TestCase):
                 self.assertEqual(status, 200, result)
                 self.assertTrue(result["accepted"])
                 _, data = self.store.read("BTCUSD", BASE_MS)
-                self.assertFalse(data["ok"])
+                self.assertTrue(data["ok"])
+                self.assertTrue(data["canonicalPlanFresh"])
+                self.assertTrue(data["activeTimeframeFresh"])
                 self.assertFalse(data["snapshots"][tf]["fresh"])
+                self.assertIn(tf, data["staleTimeframes"])
                 self.assertEqual(data["snapshots"][tf]["barTime"], payload["mtf"][tf]["bar_time"])
 
     def test_accepts_h1_bar_near_its_expected_close(self):
