@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import textwrap
+from types import SimpleNamespace
 import unittest
 import urllib.error
 from unittest import mock
@@ -17,6 +18,26 @@ WORKFLOW_SOURCE = pathlib.Path(__file__).resolve().parents[1].joinpath(".github"
 
 
 class TradingViewBridgeGateTests(unittest.TestCase):
+    def test_swing_entry_message_explicitly_labels_long_term_h1_and_h4_context(self):
+        plan = SimpleNamespace(
+            fresh_now=True, confirmed=True, entry_triggered=True,
+            price_on_decision_side=True, active_feed_fresh=True, rr_valid=True,
+            direction="LONG", entry=100.0, sl=95.0, tp1=110.0, tp2=120.0,
+            strategy="SWING", entry_timeframe="H1", entry_low=99.0, entry_high=101.0,
+        )
+        routed = ab._evenement_fast_vers_telegram({}, {
+            "market": "BTC", "state": "ENTRY_READY", "plan": plan,
+        })
+        self.assertIsNotNone(routed)
+        french = routed[1]
+        english = routed[2]
+        self.assertIn("LONG TERME / SWING", french)
+        self.assertIn("déclencheur H1", french)
+        self.assertIn("H4 = contexte supérieur", french)
+        self.assertIn("LONGER-TERM / SWING", english)
+        self.assertIn("H1 trigger", english)
+        self.assertIn("H4 = higher-timeframe context", english)
+
     def test_bridge_failure_keeps_telegram_worker_alive_but_signals_fail_closed(self):
         duration_line = next(line for line in WORKFLOW_SOURCE.splitlines() if line.lstrip().startswith("DUREE_SEC:"))
         self.assertIn("github.event_name == 'workflow_dispatch' && '300'", duration_line)
