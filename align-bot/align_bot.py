@@ -12167,7 +12167,6 @@ def _evenement_fast_vers_telegram(etat, event):
         # Le profil et l'horizon sont ajoutés par le routeur, pas déduits du seul sens LONG/SHORT.
         ev["horizon"] = horizon
         message_fr = texte_pine(etat, ev)
-        message_en = texte_pine(etat, ev, True)
         ev["horizon"] = horizon_en
         message_en = texte_pine(etat, ev, True)
         return ({market}, message_fr, message_en, None, False)
