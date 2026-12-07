@@ -12191,6 +12191,15 @@ def ajouter_evenements_fast(etat, evts):
     return ajoutes
 
 
+def diffuser_evenements_fast_en_attente(etat, chats):
+    """Diffuse les événements ticks dans le thread principal, sans attendre le prochain cycle d'analyse."""
+    evts = []
+    ajoutes = ajouter_evenements_fast(etat, evts)
+    if ajoutes and TOKEN:
+        diffuser_evenements(etat, chats, evts)
+    return ajoutes
+
+
 def alertes_courtes(etat, chats, derniers, now=None):
     """Appelé à chaque tour : sessions + évènements Pine du moment. Gratuit : préavis 15 min des grandes ouvertures seulement."""
     now = now or time.time()
@@ -18081,6 +18090,7 @@ def main():
             recevoir_updates_telegram(etat, chats, demandes)
             traiter_file_telegram(etat, limite=10)
             traiter_file_live(etat, limite=10)
+            diffuser_evenements_fast_en_attente(etat, chats)
             for marche, derniere in list(DERNIERS.items()):
                 try:
                     maj_chronos(etat, marche, derniere)
