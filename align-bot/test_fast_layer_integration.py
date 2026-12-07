@@ -120,7 +120,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             self.assertEqual(ab.diffuser_evenements_fast_en_attente({}, {"42"}), 1)
         dispatch.assert_called_once()
         self.assertEqual(dispatch.call_args.args[2][0][0], {"BTC"})
-        self.assertFalse(ab.contient_niveaux("\\n".join(dispatch.call_args.args[2][0][1])))
+        self.assertFalse(ab.contient_niveaux("\n".join(dispatch.call_args.args[2][0][1])))
 
     def test_detector_is_enabled_by_default_but_can_be_disabled_explicitly(self):
         with mock.patch.dict(os.environ, {"ALIGN_FAST_LAYER_ENABLED": "0"}):
