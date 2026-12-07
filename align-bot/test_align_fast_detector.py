@@ -434,8 +434,8 @@ class FastDetectorSafetyTests(unittest.TestCase):
         direct_send.assert_not_called()
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["state"], "SETUP_PLAN_STALE")
-                self.assertNotIn("\\n", events[0]["message"])
-                self.assertNotIn("\\n", events[0]["message"])
+        self.assertNotIn("Entry :", events[0]["message"])
+        self.assertNotIn("SL :", events[0]["message"])
 
     def test_fast_event_callback_replaces_direct_telegram_delivery(self):
         events = []
