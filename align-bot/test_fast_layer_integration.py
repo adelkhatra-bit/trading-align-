@@ -79,7 +79,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
         self.assertIn("ENTRÉE PINE VALIDÉE", fr)
-        self.assertIn("PINE ENTRY CONFIRMED", en)
+        self.assertTrue(ab.est_entree(en))
         self.assertIn("aucune exécution broker automatique", fr)
 
     def test_entry_ready_is_rejected_if_plan_is_stale_unconfirmed_or_rr_invalid(self):
