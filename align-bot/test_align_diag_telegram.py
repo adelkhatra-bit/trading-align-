@@ -108,7 +108,7 @@ class AlignTelegramDiagTests(unittest.TestCase):
              patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("messages API acceptés 5", rendered)
-        self.assertIn("plans Entry/SL/TP livrés 2", rendered)
+        self.assertIn("plans Entry/SL/TP acceptés par Telegram 2", rendered)
         self.assertIn("erreurs API 1", rendered)
         self.assertIn("blocages pull 1", rendered)
         self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 4 • routés 2 • rejetés 1 • perdus 1", rendered)
