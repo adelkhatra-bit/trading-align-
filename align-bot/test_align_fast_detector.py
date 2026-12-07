@@ -302,6 +302,25 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(events[0]["market"], "BTC")
         self.assertEqual(events[0]["state"], "PREALERTE")
 
+
+    def test_entry_ready_is_not_repeated_for_the_same_plan(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            entry_triggered=True, confirmed=True, price_on_decision_side=True,
+        )
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        self.assertEqual([call.args[1] for call in emit.call_args_list], ["ENTRY_READY"])
+
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        emit.assert_not_called()
+
+
     def test_entry_ready_requires_bridge_confirmation_and_decision_side(self):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
