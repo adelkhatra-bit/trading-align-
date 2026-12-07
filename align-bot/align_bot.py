@@ -12122,7 +12122,7 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY"}:
         return None
 
     if state == "ENTRY_READY":
@@ -12196,6 +12196,23 @@ def _evenement_fast_vers_telegram(etat, event):
             "📍 Pine M15 zone near or reached",
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: no entry authorized.",
+        ]
+    elif state == "LINE_TOUCH":
+        plan = event.get("plan")
+        timeframe = str(getattr(plan, "active_timeframe", "") or "M1").upper()
+        fr = [
+            f"🔵 ALIGN FAST — {market} CONTACT {timeframe}",
+            f"💵 Prix {feed} : {price_text}",
+            f"📍 Contact TradingView confirmé sur {timeframe} dans la zone Pine M15",
+            f"🧭 Sens surveillé : {direction}",
+            "⏳ Pré-alerte uniquement : attendre le déclencheur Pine. Aucune entrée autorisée.",
+        ]
+        en = [
+            f"🔵 ALIGN FAST — {market} {timeframe} TOUCH",
+            f"💵 {feed} price: {price_text}",
+            f"📍 TradingView contact confirmed on {timeframe} inside the Pine M15 zone",
+            f"🧭 Direction watched: {direction}",
+            "⏳ Watch alert only: wait for the Pine trigger. No entry authorized.",
         ]
     elif state == "MTF_TOUCH":
         fr = [
