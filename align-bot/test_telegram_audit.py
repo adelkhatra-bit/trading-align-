@@ -94,7 +94,7 @@ class TelegramAuditTests(unittest.TestCase):
         self.assertEqual(ab.TELEGRAM_AUDIT["callback_ack_ok"], 1)
 
     def test_signal_plan_count_increments_only_after_telegram_accepts_complete_levels(self):
-        message = "📌 PLAN D'EXÉCUTION\\nEntrée 100\\nSL 95\\nTP1 110\\nTP2 115"
+        message = "📌 PLAN D'EXÉCUTION\nEntrée 100\nSL 95\nTP1 110\nTP2 115"
         with patch.object(ab, "http_json", side_effect=[
             {"ok": False, "description": "temporary rejection"},
             {"ok": True, "result": {"message_id": 77}},
