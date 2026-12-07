@@ -145,6 +145,48 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertEqual(dispatch.call_args.args[2][0][0], {"BTC"})
         self.assertFalse(ab.contient_niveaux("\n".join(dispatch.call_args.args[2][0][1])))
 
+    def test_fast_prealerts_route_to_the_matching_market_channel(self):
+        event = {
+            "market": "BTC",
+            "state": "PREALERTE",
+            "price": 100.0,
+            "distance_pct": 0.02,
+            "feed_source": "Binance BTCUSDT",
+            "plan": SimpleNamespace(direction="LONG"),
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        self.assertEqual(len(item), 5)
+        self.assertTrue(item[4])
+        message = ab.Msg("\\n".join(item[1]))
+        message.marches = frozenset(item[0])
+        message.fast_layer = item[4]
+        state = {"canaux_marche": {"BTC": "-100123"}}
+        self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
+
+    def test_fast_channel_pull_authorization_is_market_scoped_and_hides_trade_levels(self):
+        state = {"canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
+        context = ab.TELEGRAM_PULL_CONTEXT
+        old_chat = getattr(context, "fast_layer_channel_chat_id", None)
+        old_markets = getattr(context, "fast_layer_channel_markets", None)
+        context.fast_layer_channel_chat_id = "-100123"
+        context.fast_layer_channel_markets = frozenset({"BTC"})
+        message = "🟡 ALIGN FAST — BTC PRÉALERTE\\n📍 Approche de la zone Pine M15"
+        try:
+            with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \\
+                 mock.patch.object(ab, "DERNIER_ETAT", state):
+                self.assertTrue(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": message}
+                ))
+                self.assertFalse(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100456", "text": message}
+                ))
+                self.assertFalse(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": message + "\\nSL 95.00"}
+                ))
+        finally:
+            context.fast_layer_channel_chat_id = old_chat
+            context.fast_layer_channel_markets = old_markets
+
     def test_detector_is_enabled_by_default_but_can_be_disabled_explicitly(self):
         with mock.patch.dict(os.environ, {"ALIGN_FAST_LAYER_ENABLED": "0"}):
             self.assertFalse(ab._demarrer_detecteur_rapide())
