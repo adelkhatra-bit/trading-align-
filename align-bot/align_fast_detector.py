@@ -72,6 +72,7 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
+ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "1.5"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
 
@@ -195,12 +196,25 @@ class MarketState:
     feed_source: str = "flux externe"
     on_event: object = None
 
+    def _alert_key(self, state: str) -> str:
+        plan = self.plan
+        if plan is None:
+            return state
+        signature = (
+            plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
+            plan.entry_low, plan.entry_high, plan.entry_timeframe,
+        )
+        return state + ":" + ":".join(str(value) for value in signature)
+
     def alert_allowed(self, state: str) -> bool:
-        last = self.last_alert_at.get(state, 0.0)
-        return time.time() - last > ALERT_COOLDOWN_S
+        key = self._alert_key(state)
+        # Compatibilité avec les cooldowns créés avant l'introduction de la clé par plan.
+        last = self.last_alert_at.get(key, self.last_alert_at.get(state, 0.0))
+        cooldown = ENTRY_READY_COOLDOWN_S if state == "ENTRY_READY" else ALERT_COOLDOWN_S
+        return time.time() - last > cooldown
 
     def record_alert(self, state: str) -> None:
-        self.last_alert_at[state] = time.time()
+        self.last_alert_at[self._alert_key(state)] = time.time()
 
 
 # ---------------------------------------------------------------------------
