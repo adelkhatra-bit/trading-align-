@@ -12180,19 +12180,23 @@ def ajouter_evenements_fast(etat, evts):
         except queue.Empty:
             break
         try:
+            mem = cle_sn = now = None
+            if str(event.get("state")) == "ENTRY_READY":
+                plan = event.get("plan")
+                if plan is None:
+                    continue
+                direction = 1 if plan.direction == "LONG" else -1
+                cle_sn = (
+                    f"{direction}:{float(plan.entry):.4f}:{float(plan.entry_low):.4f}:"
+                    f"{float(plan.entry_high):.4f}:{str(plan.entry_timeframe or '')}"
+                )
+                mem = etat.setdefault("al_mem", {}).setdefault("pine", {}).setdefault(str(event["market"]), {})
+                now = time.time()
+                if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < 1800:
+                    continue
             item = _evenement_fast_vers_telegram(etat, event)
             if item:
-                if str(event.get("state")) == "ENTRY_READY":
-                    plan = event["plan"]
-                    direction = 1 if plan.direction == "LONG" else -1
-                    cle_sn = (
-                        f"{direction}:{float(plan.entry):.4f}:{float(plan.entry_low):.4f}:"
-                        f"{float(plan.entry_high):.4f}:{str(plan.entry_timeframe or '')}"
-                    )
-                    mem = etat.setdefault("al_mem", {}).setdefault("pine", {}).setdefault(str(event["market"]), {})
-                    now = time.time()
-                    if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < 1800:
-                        continue
+                if mem is not None:
                     # Même clé que evenements_pine : une seule entrée pour le plan, même si
                     # le détecteur rapide gagne la course au worker principal.
                     mem["sn_cle"], mem["sn_t"] = cle_sn, now
