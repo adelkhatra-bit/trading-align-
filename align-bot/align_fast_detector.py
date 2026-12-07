@@ -253,7 +253,9 @@ def _fetch_plan(symbol: str) -> Plan:
 
     confirmed = m15.get("confirmed") is True and robot.get("confirmed") is True
     price_on_decision_side = (
-        decision is not None and tv_price is not None and direction in {"LONG", "SHORT"}
+        decision is not None and tv_price is not None
+        and entry_low is not None and entry_high is not None
+        and entry_low <= tv_price <= entry_high and direction in {"LONG", "SHORT"}
         and (tv_price >= decision if direction == "LONG" else tv_price <= decision)
     )
     geometry_ok = False
