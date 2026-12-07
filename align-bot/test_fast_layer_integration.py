@@ -108,6 +108,20 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                     {}, {"market": "BTC", "state": "ENTRY_READY", "plan": plan}
                 ))
 
+    def test_fast_queue_is_dispatched_by_main_loop_through_existing_router(self):
+        event = {
+            "market": "BTC", "state": "PREALERTE", "price": 100.0,
+            "distance_pct": 0.02, "feed_source": "Binance BTCUSDT",
+            "plan": SimpleNamespace(direction="LONG"),
+        }
+        ab.FAST_LAYER_EVENTS.put(event)
+        with mock.patch.object(ab, "TOKEN", "test-token"), \
+             mock.patch.object(ab, "diffuser_evenements") as dispatch:
+            self.assertEqual(ab.diffuser_evenements_fast_en_attente({}, {"42"}), 1)
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.args[2][0][0], {"BTC"})
+        self.assertFalse(ab.contient_niveaux("\\n".join(dispatch.call_args.args[2][0][1])))
+
     def test_detector_is_enabled_by_default_but_can_be_disabled_explicitly(self):
         with mock.patch.dict(os.environ, {"ALIGN_FAST_LAYER_ENABLED": "0"}):
             self.assertFalse(ab._demarrer_detecteur_rapide())
