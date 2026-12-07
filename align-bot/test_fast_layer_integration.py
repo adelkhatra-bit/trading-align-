@@ -64,7 +64,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
             tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
             entry_triggered=True, confirmed=True, price_on_decision_side=True, active_feed_fresh=True,
-            strategy="SCALPING", entry_timeframe="M1", active_feed_fresh=True,
+            strategy="SCALPING", entry_timeframe="M1",
         )
         event = {
             "market": "BTC", "state": "ENTRY_READY", "price": 100.0,
@@ -88,7 +88,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
             tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
-            entry_triggered=True, confirmed=True, price_on_decision_side=True,
+            entry_triggered=True, confirmed=True, price_on_decision_side=True, active_feed_fresh=True,
             strategy="SCALPING", entry_timeframe="M1",
         )
         event = {
@@ -112,12 +112,12 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             detector.Plan(
                 symbol="BTCUSD", fresh=False, entry=100, sl=95, tp1=110,
                 entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
-                confirmed=True, price_on_decision_side=True,
+                confirmed=True, price_on_decision_side=True, active_feed_fresh=True,
             ),
             detector.Plan(
                 symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
                 entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
-                confirmed=False, price_on_decision_side=True,
+                confirmed=False, price_on_decision_side=True, active_feed_fresh=True,
             ),
             detector.Plan(
                 symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
