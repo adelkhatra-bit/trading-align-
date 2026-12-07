@@ -29,8 +29,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
             "market": "BTC", "state": "ENTRY_READY", "plan": plan,
         })
         self.assertIsNotNone(routed)
-        french = routed[1]
-        english = routed[2]
+        french = "\\n".join(routed[1])
+        english = "\\n".join(routed[2])
         self.assertIn("LONG TERME / SWING", french)
         self.assertIn("déclencheur H1", french)
         self.assertIn("structure H4/D1 à maintenir", french)
