@@ -298,7 +298,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
             confirmed=True,
         )
         with mock.patch.object(detector, "_send_telegram") as direct_send:
-            detector._evaluate(state, 102.2)
+            detector._evaluate(state, 103.0)
         direct_send.assert_not_called()
         self.assertEqual(events[0]["market"], "BTC")
         self.assertEqual(events[0]["state"], "PREALERTE")
