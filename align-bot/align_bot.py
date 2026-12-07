@@ -10926,6 +10926,28 @@ def texte_pine(etat, ev, anglais=False):
     if anglais and ev.get("rejets_en"):
         ev["rejets"] = ev["rejets_en"]
     ev.setdefault("tf_total", 11)
+    # Les événements Pine historiques ne portent pas toujours le champ horizon.
+    # Le compléter ici évite qu'un nouveau gabarit fasse tomber les alertes existantes.
+    if ev.get("kind") == "pine_entry":
+        profil_horizon = str(ev.get("profil") or "").upper()
+        ut_horizon = str(ev.get("ut_plan") or ev.get("ut") or "—").upper()
+        if anglais:
+            horizon_defaut = {
+                "SWING": "LONGER-TERM / SWING • H1 trigger • H4/D1 structure must remain valid",
+                "INTRADAY": "INTRADAY • M5 trigger",
+                "DAY": "INTRADAY • M5 trigger",
+                "SCALP": "SHORT-TERM / SCALP • M1 trigger",
+                "SCALPING": "SHORT-TERM / SCALP • M1 trigger",
+            }.get(profil_horizon, f"profile {profil_horizon or 'UNDEFINED'} • {ut_horizon} validation")
+        else:
+            horizon_defaut = {
+                "SWING": "LONG TERME / SWING • déclencheur H1 • structure H4/D1 à maintenir",
+                "INTRADAY": "INTRADAY • déclencheur M5",
+                "DAY": "INTRADAY • déclencheur M5",
+                "SCALP": "COURT TERME / SCALP • déclencheur M1",
+                "SCALPING": "COURT TERME / SCALP • déclencheur M1",
+            }.get(profil_horizon, f"profil {profil_horizon or 'NON DÉFINI'} • validation {ut_horizon}")
+        ev.setdefault("horizon", horizon_defaut)
     pine_confirme = ev.get("pine_confirmed") is True
     if anglais:
         ev["sens_label"] = (("LONG to watch (confirmed Pine M15 plan)" if direction == 1 else "SHORT to watch (confirmed Pine M15 plan)")
