@@ -14,7 +14,7 @@ sys.modules.setdefault("websockets", types.SimpleNamespace(connect=None))
 import align_fast_detector as detector
 
 
-def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.0),
+def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, rr_levels=(95.0, 110.0),
                    direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000):
     sl, tp1 = rr_levels
     robot = {
@@ -29,7 +29,7 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.
         "planTimeframe": "M15",
         "strategy": "SCALPING",
         "entryTimeframe": "M1",
-        "confirmed": True,
+        "confirmed": confirmed,
         "entryDecision": zone[0] + (zone[1] - zone[0]) * (0.25 if direction == "LONG" else 0.75),
         "entryBarTime": 1_700_000_000_000,
         "entryBarOpen": zone[0] + (zone[1] - zone[0]) * (0.25 if direction == "LONG" else 0.75),
@@ -47,7 +47,7 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.
             "M1": {"fresh": True, "price": 100.0},
             "M15": {
                 "fresh": fresh,
-                "confirmed": True,
+                "confirmed": confirmed,
                 "robotFresh": fresh,
                 "robotAgeMs": robot_age_ms,
                 "robotV12": robot,
@@ -231,6 +231,20 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIsNone(detector._float(float("inf")))
 
 
+    def test_fresh_confirmed_plan_is_not_required_for_prealert_or_setup(self):
+        plan = self.fetch(bridge_payload(confirmed=False, triggered=True))
+        self.assertTrue(plan.fresh_now)
+        self.assertTrue(plan.has_levels)
+        self.assertFalse(plan.confirmed)
+        self.assertFalse(plan.entry_triggered)
+
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        self.assertIn("SETUP", [call.args[1] for call in emit.call_args_list])
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
     def test_prealert_and_setup_thresholds_scale_to_the_actual_pine_zone(self):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
@@ -238,7 +252,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
             tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
         )
         with mock.patch.object(detector, "_emit") as emit:
-            detector._evaluate(state, 102.2)
+            detector._evaluate(state, 103.0)
         self.assertIn("PREALERTE", [call.args[1] for call in emit.call_args_list])
 
         state.current_state = "IDLE"
