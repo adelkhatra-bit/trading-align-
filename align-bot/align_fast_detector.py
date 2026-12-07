@@ -205,7 +205,7 @@ class MarketState:
             return state
         signature = (
             plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
-            plan.entry_low, plan.entry_high, plan.entry_timeframe,
+            plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
 
@@ -567,12 +567,12 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_fresh = old_plan.fresh_now if old_plan else False
                 old_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
-                    old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
+                    old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
-                    plan.entry_low, plan.entry_high, plan.entry_timeframe,
+                    plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
                 )
                 state.plan = plan
