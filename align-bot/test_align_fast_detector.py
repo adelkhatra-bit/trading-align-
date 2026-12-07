@@ -42,8 +42,7 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, rr_le
         "ok": ok,
         "canonicalPlanFresh": fresh,
         "activeTimeframe": "M1",
-        "activeTimeframeFresh": True,
-        "snapshots": {
+                "snapshots": {
             "M1": {"fresh": True, "price": 100.0},
             "M15": {
                 "fresh": fresh,
