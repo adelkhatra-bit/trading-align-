@@ -195,7 +195,7 @@ class MarketState:
     in_zone_since: Optional[float] = None
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
-    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
+    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | LINE_TOUCH | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
     feed_source: str = "flux externe"
     on_event: object = None
 
