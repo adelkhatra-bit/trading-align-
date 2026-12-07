@@ -95,6 +95,12 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertTrue(plan.fresh_now)
         self.assertFalse(plan.active_feed_fresh)
         self.assertFalse(plan.entry_triggered)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        self.assertIn("SETUP", [call.args[1] for call in emit.call_args_list])
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
 
     def test_entry_trigger_must_be_confirmed_by_bridge(self):
         plan = self.fetch(bridge_payload(triggered=False))
