@@ -217,5 +217,77 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIsNone(detector._float(float("inf")))
 
 
+    def test_prealert_and_setup_thresholds_scale_to_the_actual_pine_zone(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            confirmed=True,
+        )
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 102.2)
+        self.assertIn("PREALERTE", [call.args[1] for call in emit.call_args_list])
+
+        state.current_state = "IDLE"
+        state.last_alert_at.clear()
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 101.8)
+        self.assertIn("SETUP", [call.args[1] for call in emit.call_args_list])
+
+    def test_stale_plan_never_emits_approach_alert_outside_zone(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=False, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            confirmed=True,
+        )
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 101.5)
+        emit.assert_not_called()
+        self.assertEqual(state.current_state, "IDLE")
+
+    def test_stale_zone_notice_never_exposes_old_entry_or_stop(self):
+        events = []
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", on_event=events.append)
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=False, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            confirmed=True,
+        )
+        with mock.patch.object(detector, "_send_telegram") as direct_send:
+            detector._evaluate(state, 100)
+        direct_send.assert_not_called()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["state"], "SETUP_PLAN_STALE")
+        self.assertNotIn("Entry :", events[0]["message"])
+        self.assertNotIn("SL :", events[0]["message"])
+
+    def test_fast_event_callback_replaces_direct_telegram_delivery(self):
+        events = []
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", on_event=events.append)
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            confirmed=True,
+        )
+        with mock.patch.object(detector, "_send_telegram") as direct_send:
+            detector._evaluate(state, 102.2)
+        direct_send.assert_not_called()
+        self.assertEqual(events[0]["market"], "BTC")
+        self.assertEqual(events[0]["state"], "PREALERTE")
+
+    def test_entry_ready_requires_bridge_confirmation_and_decision_side(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            entry_triggered=True, confirmed=True, price_on_decision_side=False,
+        )
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100)
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
+
 if __name__ == "__main__":
     unittest.main()
