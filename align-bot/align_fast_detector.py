@@ -107,6 +107,7 @@ class Plan:
     strategy: str = ""
     entry_timeframe: str = ""
     tv_price: Optional[float] = None
+    active_feed_fresh: bool = False
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -310,9 +311,11 @@ def _fetch_plan(symbol: str) -> Plan:
         bar_ok and sl is not None and direction in {"LONG", "SHORT"}
         and (bar["close"] > sl if direction == "LONG" else bar["close"] < sl)
     )
+    active_feed_fresh = payload.get("activeTimeframeFresh") is True
     entry_triggered = bool(
         robot.get("entryTriggered") is True and confirmed and geometry_ok
-        and retested and candle_trigger and candle_before_stop and price_on_decision_side
+        and retested and candle_trigger and candle_before_stop
+        and price_on_decision_side and active_feed_fresh
     )
 
     robot_age_ms = _float(m15.get("robotAgeMs"))
@@ -329,8 +332,10 @@ def _fetch_plan(symbol: str) -> Plan:
         and tv_price is not None and tv_price > 0
     )
     strategy_ok = str(robot.get("planTimeframe") or "").upper() == "M15" and expected_tf is not None and entry_tf == expected_tf
+    # Ne pas exiger les 12 snapshots MTF frais pour un préavis basé sur le plan M15.
+    # L'entrée finale exige en plus un flux actif TradingView frais (active_feed_fresh).
     canon_fresh = (
-        payload.get("ok") is True and payload.get("canonicalPlanFresh") is True
+        payload.get("canonicalPlanFresh") is True
         and m15.get("fresh") is True and m15.get("robotFresh") is True
         and active_ok and strategy_ok and geometry_ok
     )
@@ -351,6 +356,7 @@ def _fetch_plan(symbol: str) -> Plan:
         strategy=strategy,
         entry_timeframe=entry_tf,
         tv_price=tv_price,
+        active_feed_fresh=active_feed_fresh,
         fetched_at=fetched_at,
     )
 
@@ -408,7 +414,8 @@ def _evaluate(state: MarketState, price: float) -> None:
         time_in_zone = now - state.in_zone_since
 
         if (plan.fresh_now and plan.entry_triggered and plan.rr_valid
-                and plan.price_on_decision_side and time_in_zone >= CONFIRM_DELAY_S):
+                and plan.price_on_decision_side and plan.active_feed_fresh
+                and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
