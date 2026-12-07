@@ -36,7 +36,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("H4 = contexte supérieur", french)
         self.assertIn("LONGER-TERM / SWING", english)
         self.assertIn("H1 trigger", english)
-        self.assertIn("H4 = higher-timeframe context", english)
+        self.assertIn("H4/D1 structure must remain valid", english)
+        self.assertIn("structure H4/D1 à maintenir", french)
 
     def test_bridge_failure_keeps_telegram_worker_alive_but_signals_fail_closed(self):
         duration_line = next(line for line in WORKFLOW_SOURCE.splitlines() if line.lstrip().startswith("DUREE_SEC:"))
