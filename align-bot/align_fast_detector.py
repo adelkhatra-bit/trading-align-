@@ -73,7 +73,7 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
 ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
-ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "1.5"))
+ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "2.0"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
 
 # ---------------------------------------------------------------------------
@@ -506,17 +506,17 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     elif alert_state == "MTF_TOUCH":
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} CONFLUENCE M1/M3/M5</b>\n"
-            f"💵 Prix {feed} : {price:,.2f}\\n"
+            f"💵 Prix {feed} : {price:,.2f}\n"
             f"📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche\n"
-            f"🧭 Sens surveillé : {direction}\\n"
+            f"🧭 Sens surveillé : {direction}\n"
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
         )
     elif alert_state == "LINE_TOUCH":
         msg = (
-            f"{emoji} <b>ALIGN FAST — {label} CONTACT {plan.active_timeframe}</b>\\n"
-            f"💵 Prix {feed} : {price:,.2f}\\n"
-            f"📍 Contact de la zone d’entrée Pine M15 confirmé sur {plan.active_timeframe}\\n"
-            f"🧭 Sens surveillé : {direction}\\n"
+            f"{emoji} <b>ALIGN FAST — {label} CONTACT {plan.active_timeframe}</b>\n"
+            f"💵 Prix {feed} : {price:,.2f}\n"
+            f"📍 Contact de la zone d’entrée Pine M15 confirmé sur {plan.active_timeframe}\n"
+            f"🧭 Sens surveillé : {direction}\n"
             "⏳ Pré-alerte uniquement : attendre le déclencheur Pine. Aucune entrée autorisée."
         )
     elif alert_state == "SETUP_PLAN_STALE":
