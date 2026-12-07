@@ -80,6 +80,7 @@ def _telegram_audit(event, action=None, detail=None):
             "fast_event_routed": "fast_events_routed",
             "fast_event_rejected": "fast_events_rejected",
             "fast_event_dropped": "fast_events_dropped",
+            "signal_plan_sent": "signal_plans_sent",
         }.get(event, event)
         if counter_key in TELEGRAM_AUDIT and isinstance(TELEGRAM_AUDIT[counter_key], int):
             TELEGRAM_AUDIT[counter_key] += 1
@@ -11962,7 +11963,7 @@ def texte_diag(cid=None):
     if anglais:
         lignes.append(
             f"Telegram : {telegram_state} • API accepted {audit.get('messages_sent', 0)}"
-            + f" • entry plans delivered {audit.get('signal_plans_sent', 0)}"
+            + f" • entry plans accepted by Telegram {audit.get('signal_plans_sent', 0)}"
             + f" • API errors {audit.get('api_errors', 0)}"
             + f" • pull blocks {pull_blocks_total} • outbox {outbox_count}"
         )
@@ -11976,7 +11977,7 @@ def texte_diag(cid=None):
     else:
         lignes.append(
             f"Telegram : {telegram_state} • messages API acceptés {audit.get('messages_sent', 0)}"
-            + f" • plans Entry/SL/TP livrés {audit.get('signal_plans_sent', 0)}"
+            + f" • plans Entry/SL/TP acceptés par Telegram {audit.get('signal_plans_sent', 0)}"
             + f" • erreurs API {audit.get('api_errors', 0)}"
             + f" • blocages pull {pull_blocks_total} • outbox {outbox_count}"
         )
@@ -12034,7 +12035,7 @@ def texte_audit_telegram(etat, derniers, now=None):
         f"Accusés Telegram : {audit['callback_ack_ok']} OK • {audit['callback_ack_failed']} échec(s)",
         f"Actions cliquées : {actions_text}",
         f"Réponses envoyées : {audit['messages_sent']} • messages édités : {audit['messages_edited']} • erreurs API : {audit['api_errors']}",
-        f"Plans d'entrée Entry/SL/TP livrés : {audit.get('signal_plans_sent', 0)}",
+        f"Plans d'entrée Entry/SL/TP acceptés par Telegram : {audit.get('signal_plans_sent', 0)}",
         f"Détecteur rapide : {'ACTIF' if fast_active else 'ARRÊTÉ'} • reçus {audit.get('fast_events_received', 0)} • routés {audit.get('fast_events_routed', 0)} • rejetés {audit.get('fast_events_rejected', 0)} • perdus {audit.get('fast_events_dropped', 0)} • file {FAST_LAYER_EVENTS.qsize()} • dernier {last_fast_text}",
         f"Envois bloqués par le filtre pull : {blocks_text}",
         f"Mémoire : {age_txt(etat.get('sauve_t'))} • outbox Telegram : {len(etat.get('telegram_outbox') or [])}",
