@@ -122,7 +122,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             detector.Plan(
                 symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
                 entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
-                confirmed=True, price_on_decision_side=True,
+                confirmed=True, price_on_decision_side=True, active_feed_fresh=True,
             ),
         ]
         for plan in cases:
