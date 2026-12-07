@@ -229,7 +229,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIn("MTF_TOUCH", states)
         self.assertNotIn("ENTRY_READY", states)
 
-    def test_zone_touch_without_m1_m3_m5_confluence_stays_setup(self):
+    def test_zone_touch_without_m1_m3_m5_confluence_emits_line_touch_only(self):
         plan = self.fetch(bridge_payload(
             triggered=False, confirmed=True,
             mtf_directions={"M1": 1, "M3": -1, "M5": 1}
@@ -239,7 +239,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         with mock.patch.object(detector, "_emit") as emit:
             detector._evaluate(state, 100.0)
         states = [call.args[1] for call in emit.call_args_list]
-        self.assertIn("SETUP", states)
+        self.assertIn("LINE_TOUCH", states)
         self.assertNotIn("MTF_TOUCH", states)
         self.assertNotIn("ENTRY_READY", states)
 
