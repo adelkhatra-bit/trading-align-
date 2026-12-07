@@ -24,10 +24,11 @@ SOURCES :
   - Le prix externe est explicitement identifié comme tel dans chaque alerte.
   - Entry, SL, TP1, TP2, entryZoneLow et entryZoneHigh viennent du bridge Pine v25.
 
-LIMITES :
-  - Aucun filtre volume/accélération dans cette version.
-  - Ce module reste isolé et n'est pas activé dans le workflow de production.
-  - Telegram ne peut être activé qu'après autorisation écrite du propriétaire.
+INTÉGRATION :
+  - Le worker principal démarre ce détecteur dans un thread dédié.
+  - Les événements sont remis au routeur Telegram principal via on_event.
+  - Aucun jeton Telegram ni envoi direct n'est utilisé par la production.
+  - ENTRY READY conserve les contrôles canoniques Pine M15 et le R/R minimal.
 """
  
 from __future__ import annotations
@@ -59,8 +60,11 @@ TELEGRAM_BOT_TOKEN: str = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID: str = os.environ.get("TELEGRAM_CHAT_ID", "")
 
 # Seuils de détection (configurables sans toucher au code)
-PREALERTE_PCT: float = float(os.environ.get("FAST_PREALERTE_PCT", "0.8"))   # 0.8% de la zone
-SETUP_PCT: float = float(os.environ.get("FAST_SETUP_PCT", "0.3"))            # 0.3% de la zone
+# Seuils adaptatifs à la largeur de la zone Pine ; planchers en % du prix pour les zones très étroites.
+PREALERTE_ZONE_MULT: float = float(os.environ.get("FAST_PREALERTE_ZONE_MULT", "2.5"))
+SETUP_ZONE_MULT: float = float(os.environ.get("FAST_SETUP_ZONE_MULT", "0.75"))
+PREALERTE_MIN_PCT: float = float(os.environ.get("FAST_PREALERTE_MIN_PCT", "0.025"))
+SETUP_MIN_PCT: float = float(os.environ.get("FAST_SETUP_MIN_PCT", "0.008"))
 CONFIRM_DELAY_S: float = float(os.environ.get("FAST_CONFIRM_DELAY_S", "3")) # secondes dans la zone avant ENTRY READY
 
 # Intervalle de rafraîchissement du plan bridge (toutes les N secondes)
@@ -97,6 +101,11 @@ class Plan:
     entry_high: Optional[float] = None
     direction: Optional[str] = None  # LONG/SHORT issus de robotV12.signal
     entry_triggered: bool = False
+    confirmed: bool = False
+    price_on_decision_side: bool = False
+    strategy: str = ""
+    entry_timeframe: str = ""
+    tv_price: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -110,13 +119,14 @@ class Plan:
 
     @property
     def has_levels(self) -> bool:
-        if None in (self.entry, self.entry_low, self.entry_high) or self.direction not in {"LONG", "SHORT"}:
+        if (not self.confirmed or None in (self.entry, self.sl, self.tp1, self.entry_low, self.entry_high)
+                or self.direction not in {"LONG", "SHORT"}):
             return False
         if not (0 < self.entry_low < self.entry_high and self.entry_low <= self.entry <= self.entry_high):
             return False
         if self.direction == "LONG":
-            return self.sl is not None and self.sl < self.entry
-        return self.sl is not None and self.sl > self.entry
+            return self.sl < self.entry < self.tp1 and (self.tp2 is None or self.tp2 > self.tp1)
+        return self.tp1 < self.entry < self.sl and (self.tp2 is None or self.tp2 < self.tp1)
 
     @property
     def risk_reward(self) -> Optional[float]:
@@ -143,17 +153,26 @@ class Plan:
     def zone_high(self) -> Optional[float]:
         return self.entry_high
 
-    def distance_pct(self, price: float) -> Optional[float]:
-        """Distance en % entre le prix actuel et la zone d'entrée (0 = dans la zone)."""
-        low = self.zone_low()
-        high = self.zone_high()
+    def distance_abs(self, price: float) -> Optional[float]:
+        """Distance absolue au bord le plus proche de la zone Pine."""
+        low, high = self.zone_low(), self.zone_high()
         if low is None or high is None:
             return None
-        if low <= price <= high:
-            return 0.0
-        if price < low:
-            return (low - price) / low * 100
-        return (price - high) / high * 100
+        return max(low - price, price - high, 0.0)
+
+    def proximity_thresholds(self, price: float) -> tuple[float, float]:
+        """Seuils SETUP/PRÉALERTE proportionnels à la zone, avec un plancher anti-zone minuscule."""
+        width = max((self.entry_high or 0) - (self.entry_low or 0), abs(self.entry or price) * 0.00005)
+        setup = max(width * SETUP_ZONE_MULT, abs(price) * SETUP_MIN_PCT / 100)
+        prealert = max(width * PREALERTE_ZONE_MULT, abs(price) * PREALERTE_MIN_PCT / 100)
+        return setup, max(setup, prealert)
+
+    def distance_pct(self, price: float) -> Optional[float]:
+        """Distance en % du prix au bord le plus proche de la zone d'entrée (0 = dans la zone)."""
+        distance = self.distance_abs(price)
+        if distance is None or price <= 0:
+            return None
+        return distance / price * 100
 
 
 @dataclass
@@ -170,6 +189,7 @@ class MarketState:
     last_alert_at: dict = field(default_factory=dict)
     current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | SETUP_PLAN_STALE | ENTRY_READY
     feed_source: str = "flux externe"
+    on_event: object = None
 
     def alert_allowed(self, state: str) -> bool:
         last = self.last_alert_at.get(state, 0.0)
@@ -183,15 +203,15 @@ class MarketState:
 # Lecture du plan depuis le bridge local
 # ---------------------------------------------------------------------------
 def _fetch_plan(symbol: str) -> Plan:
-    """Interroge le bridge local (align_tv_bridge.py) pour récupérer le plan M15."""
-    if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
+    """Lit le plan canonique M15 et valide le contrat bridge avant toute alerte."""
+    if symbol not in {"BTCUSD", "XAUUSD"} or not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
         return Plan(symbol=symbol, fresh=False)
     url = ALIGN_TV_API_URL + "/bridge/robot-v12/mtf?symbol=" + urllib.parse.quote(symbol)
     req = urllib.request.Request(
         url,
         headers={
             "Authorization": "Bearer " + ALIGN_TV_READ_TOKEN,
-            "User-Agent": "ALIGN-FastDetector/1.0",
+            "User-Agent": "ALIGN-FastDetector/1.1",
         },
     )
     try:
@@ -211,28 +231,86 @@ def _fetch_plan(symbol: str) -> Plan:
     if not isinstance(robot, dict):
         return Plan(symbol=symbol, fresh=False)
 
-    # Le bridge doit être globalement sain ET le plan M15 canonique doit être frais.
-    canon_fresh = (
-        payload.get("ok") is True
-        and payload.get("canonicalPlanFresh") is True
-        and m15.get("fresh") is True
-        and m15.get("robotFresh") is True
-    )
+    active_tf = str(payload.get("activeTimeframe") or "").upper()
+    active_snap = snaps.get(active_tf) if active_tf else None
+    strategy = str(robot.get("strategy") or "").upper()
+    entry_tf = str(robot.get("entryTimeframe") or "").upper()
+    expected_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy)
+    direction = str(robot.get("signal") or "").upper()
+    if direction not in {"LONG", "SHORT"}:
+        direction = None
+
     entry = _float(robot.get("entry"))
     sl = _float(robot.get("sl"))
-    tp1 = _float(robot.get("tp1"))
+    tp1 = _float(robot.get("tp1") if robot.get("tp1") not in (None, "") else robot.get("tp"))
     tp2 = _float(robot.get("tp2"))
     entry_low = _float(robot.get("entryZoneLow"))
     entry_high = _float(robot.get("entryZoneHigh"))
-    direction = str(robot.get("signal") or "").upper() or None
-    if direction not in {"LONG", "SHORT"}:
-        direction = None
+    decision = _float(robot.get("entryDecision"))
+    tv_price = _float(active_snap.get("price")) if isinstance(active_snap, dict) else None
+
+    confirmed = m15.get("confirmed") is True and robot.get("confirmed") is True
+    price_on_decision_side = (
+        decision is not None and tv_price is not None and direction in {"LONG", "SHORT"}
+        and (tv_price >= decision if direction == "LONG" else tv_price <= decision)
+    )
+    geometry_ok = False
+    if None not in (entry, sl, tp1, entry_low, entry_high, decision) and direction in {"LONG", "SHORT"}:
+        if direction == "LONG":
+            geometry_ok = sl < entry < tp1 and (tp2 is None or tp2 > tp1) and sl < decision
+        else:
+            geometry_ok = tp1 < entry < sl and (tp2 is None or tp2 < tp1) and sl > decision
+        geometry_ok = geometry_ok and 0 < entry_low < entry_high and entry_low <= entry <= entry_high
+        geometry_ok = geometry_ok and entry_low < decision < entry_high
+
+    bar = {
+        key: _float(robot.get(source))
+        for key, source in (
+            ("open", "entryBarOpen"), ("high", "entryBarHigh"),
+            ("low", "entryBarLow"), ("close", "entryBarClose"),
+        )
+    }
+    bar_time = _float(robot.get("entryBarTime"))
+    bar_ok = (
+        all(value is not None for value in bar.values()) and bar_time is not None
+        and bar["low"] <= min(bar["open"], bar["close"])
+        and max(bar["open"], bar["close"]) <= bar["high"]
+    )
+    retested = bool(
+        bar_ok and entry_low is not None and entry_high is not None
+        and bar["high"] >= entry_low and bar["low"] <= entry_high
+    )
+    candle_trigger = bool(
+        bar_ok and decision is not None and direction in {"LONG", "SHORT"}
+        and (bar["close"] > decision if direction == "LONG" else bar["close"] < decision)
+    )
+    candle_before_stop = bool(
+        bar_ok and sl is not None and direction in {"LONG", "SHORT"}
+        and (bar["close"] > sl if direction == "LONG" else bar["close"] < sl)
+    )
+    entry_triggered = bool(
+        robot.get("entryTriggered") is True and confirmed and geometry_ok
+        and retested and candle_trigger and candle_before_stop and price_on_decision_side
+    )
 
     robot_age_ms = _float(m15.get("robotAgeMs"))
     if robot_age_ms is None:
         updated_at = _float(m15.get("robotUpdatedAt"))
         robot_age_ms = max(0.0, time.time() * 1000 - updated_at) if updated_at else None
     fetched_at = time.time() - robot_age_ms / 1000 if robot_age_ms is not None else 0.0
+
+    active_ok = (
+        active_tf in {"M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1"}
+        and isinstance(active_snap, dict) and active_snap.get("fresh") is True
+        and payload.get("activeTimeframeFresh") is True
+        and tv_price is not None and tv_price > 0
+    )
+    strategy_ok = robot.get("planTimeframe") == "M15" and expected_tf is not None and entry_tf == expected_tf
+    canon_fresh = (
+        payload.get("ok") is True and payload.get("canonicalPlanFresh") is True
+        and m15.get("fresh") is True and m15.get("robotFresh") is True
+        and active_ok and strategy_ok and geometry_ok and confirmed
+    )
 
     return Plan(
         symbol=symbol,
@@ -244,7 +322,12 @@ def _fetch_plan(symbol: str) -> Plan:
         entry_low=entry_low,
         entry_high=entry_high,
         direction=direction,
-        entry_triggered=robot.get("entryTriggered") is True,
+        entry_triggered=entry_triggered,
+        confirmed=confirmed and geometry_ok,
+        price_on_decision_side=price_on_decision_side,
+        strategy=strategy,
+        entry_timeframe=entry_tf,
+        tv_price=tv_price,
         fetched_at=fetched_at,
     )
 
@@ -283,49 +366,53 @@ def _send_telegram(text: str) -> None:
 # Logique de détection
 # ---------------------------------------------------------------------------
 def _evaluate(state: MarketState, price: float) -> None:
-    """Évalue le prix et émet l'état approprié."""
+    """Évalue l'approche de zone et ne valide l'entrée que sur plan canonique frais."""
     plan = state.plan
-    if plan is None or not plan.has_levels:
+    if plan is None or not plan.has_levels or not math.isfinite(price) or price <= 0:
         return
 
-    dist = plan.distance_pct(price)
-    if dist is None:
+    dist_pct = plan.distance_pct(price)
+    dist_abs = plan.distance_abs(price)
+    if dist_pct is None or dist_abs is None:
         return
 
     now = time.time()
     new_state = state.current_state
 
-    if dist == 0.0:
-        # Prix dans la zone d'entrée
+    if dist_abs == 0.0:
         if state.in_zone_since is None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        if plan.fresh_now and plan.entry_triggered and plan.rr_valid and time_in_zone >= CONFIRM_DELAY_S:
+        if (plan.fresh_now and plan.entry_triggered and plan.rr_valid
+                and plan.price_on_decision_side and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
         else:
-            new_state = "SETUP"  # dans la zone mais délai de confirmation pas encore atteint
+            new_state = "SETUP"
+    elif not plan.fresh_now:
+        # Un ancien plan ne sert jamais à annoncer une approche hors de sa zone.
+        state.in_zone_since = None
+        new_state = "IDLE"
     else:
         state.in_zone_since = None
-        if dist <= SETUP_PCT:
+        setup_distance, prealert_distance = plan.proximity_thresholds(price)
+        if dist_abs <= setup_distance:
             new_state = "SETUP"
-        elif dist <= PREALERTE_PCT:
+        elif dist_abs <= prealert_distance:
             new_state = "PREALERTE"
         else:
             new_state = "IDLE"
 
-    # Émission de l'alerte si changement ou cooldown expiré
     if new_state != "IDLE" and state.alert_allowed(new_state):
-        _emit(state, new_state, price, dist, plan)
+        _emit(state, new_state, price, dist_pct, plan)
         state.record_alert(new_state)
 
     state.current_state = new_state
 
-
 def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, plan: Plan) -> None:
-    """Formate et émet l'alerte vers les logs (et Telegram si autorisé)."""
+    """Formate un événement ; la production le remet au routeur Telegram principal."""
     emoji = {
         "PREALERTE": "🟡",
         "SETUP": "🟠",
@@ -335,12 +422,11 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
 
     label = state.label
     direction = plan.direction or "?"
-    plan_status = "✅ plan frais" if plan.fresh_now else f"⚠️ plan périmé ({plan.age_s:.0f}s)"
+    plan_status = "✅ plan frais" if plan.fresh_now else "⚠️ plan M15 périmé"
     rr = plan.risk_reward
     feed = state.feed_source
-    tp2_label = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
-
     if alert_state == "ENTRY_READY":
+        tp2_label = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} {alert_state}</b>\n"
             f"💵 Prix {feed} : {price:,.2f}\n"
@@ -351,22 +437,37 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         )
     elif alert_state == "SETUP_PLAN_STALE":
         msg = (
-            f"{emoji} <b>ALIGN FAST — {label} DANS LA ZONE (plan périmé)</b>\n"
+            f"{emoji} <b>ALIGN FAST — {label} DANS LA ZONE</b>\n"
             f"💵 Prix {feed} : {price:,.2f}\n"
             f"📍 Sens attendu : {direction}\n"
-            f"⏳ Attente prochaine clôture M15 pour plan frais\n"
-            f"🎯 Derniers niveaux : Entry {plan.entry:,.2f} | SL {plan.sl:,.2f}"
+            "⏳ Plan M15 périmé : niveaux masqués, attente d'une nouvelle confirmation TradingView"
         )
     else:
         msg = (
             f"{emoji} <b>ALIGN FAST — {label} {alert_state}</b>\n"
-            f"💵 Prix {feed} : {price:,.2f}  (à {dist_pct:.2f}% de la zone)\n"
-            f"📍 Sens : {direction}  |  Entry cible : {plan.entry:,.2f}\n"
-            f"📡 {plan_status}"
+            f"💵 Prix {feed} : {price:,.2f}  (à {dist_pct:.3f}% de la zone)\n"
+            f"📍 Sens surveillé : {direction}\n"
+            f"📡 Plan M15 confirmé • {plan_status}"
         )
 
     log.info("[%s] %s dist=%.3f%% plan_fresh=%s", label, alert_state, dist_pct, plan.fresh_now)
-    _send_telegram(msg)
+    event = {
+        "market": label,
+        "symbol": state.symbol,
+        "state": alert_state,
+        "price": price,
+        "distance_pct": dist_pct,
+        "feed_source": feed,
+        "message": msg,
+        "plan": plan,
+    }
+    if callable(state.on_event):
+        try:
+            state.on_event(event)
+        except Exception as exc:
+            log.warning("event callback failed [%s] (%s)", label, type(exc).__name__)
+    else:
+        _send_telegram(msg)
 
 
 # ---------------------------------------------------------------------------
@@ -378,10 +479,19 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
         for symbol, state in states.items():
             try:
                 plan = await asyncio.to_thread(_fetch_plan, symbol)
-                old_fresh = state.plan.fresh_now if state.plan else False
+                old_plan = state.plan
+                old_fresh = old_plan.fresh_now if old_plan else False
+                old_signature = (
+                    old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
+                    old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
+                ) if old_plan else None
+                new_signature = (
+                    plan.direction, plan.entry, plan.sl, plan.tp1,
+                    plan.entry_low, plan.entry_high, plan.entry_timeframe,
+                )
                 state.plan = plan
-                if plan.fresh_now != old_fresh:
-                    # La confirmation de 3 s doit commencer avec le plan canonique frais.
+                if plan.fresh_now != old_fresh or new_signature != old_signature:
+                    # Une nouvelle version de plan ne peut pas hériter du délai de présence dans la zone.
                     state.in_zone_since = None
                     log.info(
                         "[%s] plan M15 %s entry=%.2f sl=%.2f",
@@ -416,8 +526,6 @@ async def _binance_btc(states: dict[str, MarketState]) -> None:
                     try:
                         msg = json.loads(raw)
                         price = float(msg["p"])
-                        if not math.isfinite(price) or price <= 0:
-                            continue
                         if not math.isfinite(price) or price <= 0:
                             continue
                         state.last_price = price
@@ -472,8 +580,9 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
 # ---------------------------------------------------------------------------
 # Point d'entrée principal
 # ---------------------------------------------------------------------------
-async def _main() -> None:
-    if not FAST_LAYER_ENABLED:
+async def _main(on_event=None, enabled=None, stop_event=None) -> None:
+    active = FAST_LAYER_ENABLED if enabled is None else bool(enabled)
+    if not active:
         log.info("FAST_LAYER_ENABLED=0 — arrêt immédiat, détecteur inactif.")
         return
 
@@ -484,8 +593,8 @@ async def _main() -> None:
     log.info("Confirm    : %.0fs dans la zone avant ENTRY READY", CONFIRM_DELAY_S)
 
     states: dict[str, MarketState] = {
-        "BTCUSD": MarketState(symbol="BTCUSD", label="BTC"),
-        "XAUUSD": MarketState(symbol="XAUUSD", label="GOLD"),
+        "BTCUSD": MarketState(symbol="BTCUSD", label="BTC", on_event=on_event),
+        "XAUUSD": MarketState(symbol="XAUUSD", label="GOLD", on_event=on_event),
     }
 
     # Chargement initial des plans
@@ -496,11 +605,21 @@ async def _main() -> None:
             state.label, state.plan.fresh_now, state.plan.entry, state.plan.sl,
         )
 
-    await asyncio.gather(
-        _poll_bridge_loop(states),
-        _binance_btc(states),
-        _bybit_gold(states),
-    )
+    tasks = [
+        asyncio.create_task(_poll_bridge_loop(states), name="align-fast-bridge"),
+        asyncio.create_task(_binance_btc(states), name="align-fast-btc"),
+        asyncio.create_task(_bybit_gold(states), name="align-fast-gold"),
+    ]
+    if stop_event is None:
+        await asyncio.gather(*tasks)
+        return
+    try:
+        while not stop_event.is_set():
+            await asyncio.sleep(0.25)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 if __name__ == "__main__":
