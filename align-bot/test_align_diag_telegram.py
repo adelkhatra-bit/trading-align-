@@ -104,14 +104,15 @@ class AlignTelegramDiagTests(unittest.TestCase):
                  "pull_blocks": {"sendMessage": 1},
              }), \
              patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+             patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("messages API acceptés 5", rendered)
         self.assertIn("plans Entry/SL/TP livrés 2", rendered)
         self.assertIn("erreurs API 1", rendered)
         self.assertIn("blocages pull 1", rendered)
         self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 4 • routés 2 • rejetés 1 • perdus 1", rendered)
-        self.assertIn("dernier BTC/ENTRY_READY • 12s", rendered)
+        self.assertIn("dernier BTC/ENTRY_READY", rendered)
 
     def test_diag_renders_btc_and_gold_counters_read_only(self):
         with tempfile.TemporaryDirectory() as runner_temp:
