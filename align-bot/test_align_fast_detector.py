@@ -30,11 +30,11 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, rr_levels=(95.0, 110.
         "strategy": "SCALPING",
         "entryTimeframe": "M1",
         "confirmed": True,
-        "entryDecision": 99.0 if direction == "LONG" else 101.0,
+        "entryDecision": zone[0] + (zone[1] - zone[0]) * (0.25 if direction == "LONG" else 0.75),
         "entryBarTime": 1_700_000_000_000,
-        "entryBarOpen": 99.0 if direction == "LONG" else 101.0,
-        "entryBarHigh": 101.0 if direction == "LONG" else 102.0,
-        "entryBarLow": 98.0 if direction == "LONG" else 99.0,
+        "entryBarOpen": zone[0] + (zone[1] - zone[0]) * (0.25 if direction == "LONG" else 0.75),
+        "entryBarHigh": max(101.0, zone[1] + 1.0),
+        "entryBarLow": min(98.0, zone[0] - 1.0),
         "entryBarClose": 100.0,
     }
     return {
@@ -140,7 +140,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state = detector.MarketState(symbol="BTCUSD", label="BTC", current_state="PREALERTE")
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
-            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
             entry_triggered=False,
         )
         state.last_alert_at["SETUP"] = detector.time.time()
@@ -155,7 +155,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
             state.in_zone_since = detector.time.time() - 10
             fresh_plan = detector.Plan(
                 symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
-                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
                 entry_triggered=True, fetched_at=detector.time.time(),
             )
             with mock.patch.object(detector, "_fetch_plan", return_value=fresh_plan), \
@@ -170,7 +170,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
             state = detector.MarketState(symbol="BTCUSD", label="BTC")
             state.plan = detector.Plan(
                 symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
-                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
                 entry_triggered=True,
             )
             with mock.patch.object(detector, "_fetch_plan", side_effect=ValueError("bad payload")), \
