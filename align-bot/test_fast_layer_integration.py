@@ -80,6 +80,8 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertTrue(ab.contient_niveaux(fr))
         self.assertIn("ENTRÉE PINE VALIDÉE", fr)
         self.assertTrue(ab.est_entree(en))
+        self.assertIn("clôture M1 confirmée", fr)
+        self.assertIn("plan M15", fr)
         self.assertIn("aucune exécution broker automatique", fr)
 
     def test_entry_ready_is_rejected_if_plan_is_stale_unconfirmed_or_rr_invalid(self):
