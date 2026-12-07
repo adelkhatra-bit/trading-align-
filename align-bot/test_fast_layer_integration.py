@@ -157,7 +157,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         item = ab._evenement_fast_vers_telegram({}, event)
         self.assertEqual(len(item), 5)
         self.assertTrue(item[4])
-        message = ab.Msg("\\n".join(item[1]))
+        message = ab.Msg("\n".join(item[1]))
         message.marches = frozenset(item[0])
         message.fast_layer = item[4]
         state = {"canaux_marche": {"BTC": "-100123"}}
@@ -170,9 +170,9 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         old_markets = getattr(context, "fast_layer_channel_markets", None)
         context.fast_layer_channel_chat_id = "-100123"
         context.fast_layer_channel_markets = frozenset({"BTC"})
-        message = "🟡 ALIGN FAST — BTC PRÉALERTE\\n📍 Approche de la zone Pine M15"
+        message = "🟡 ALIGN FAST — BTC PRÉALERTE\n📍 Approche de la zone Pine M15"
         try:
-            with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \\
+            with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \
                  mock.patch.object(ab, "DERNIER_ETAT", state):
                 self.assertTrue(ab._telegram_sortant_autorise(
                     "sendMessage", {"chat_id": "-100123", "text": message}
@@ -181,7 +181,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                     "sendMessage", {"chat_id": "-100456", "text": message}
                 ))
                 self.assertFalse(ab._telegram_sortant_autorise(
-                    "sendMessage", {"chat_id": "-100123", "text": message + "\\nSL 95.00"}
+                    "sendMessage", {"chat_id": "-100123", "text": message + "\nSL 95.00"}
                 ))
         finally:
             context.fast_layer_channel_chat_id = old_chat
