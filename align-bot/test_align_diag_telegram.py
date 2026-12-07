@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import tempfile
 import unittest
 import urllib.parse
@@ -41,6 +42,77 @@ class AlignTelegramDiagTests(unittest.TestCase):
 
     def diag_file(self, directory):
         return os.path.join(directory, "align_diag.json")
+
+    def test_diag_reports_real_entry_sl_tp_rr_and_trigger_gate(self):
+        bridge = self.bridge_ok("M15")
+        bridge["snapshots"]["M15"].update({
+            "price": 100.5,
+            "confirmed": True,
+            "robotFresh": True,
+            "robotV12": {
+                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
+                "signal": "LONG", "verdict": "LONG", "confirmed": True, "entryTriggered": True,
+                "entry": 100, "sl": 95, "tp1": 110, "tp2": 115,
+                "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
+                "entryBarTime": 1795430000000, "entryBarOpen": 100,
+                "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
+            },
+        })
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
+             patch.object(ab, "cme_ouvert", return_value=True):
+            rendered = ab.texte_diag(str(OWNER_ID))
+        self.assertIn("PLAN M15 LONG", rendered)
+        self.assertIn("Entrée 100", rendered)
+        self.assertIn("SL 95", rendered)
+        self.assertIn("TP1 110", rendered)
+        self.assertIn("TP2 115", rendered)
+        self.assertIn("R/R 1:2,00", rendered)
+        self.assertIn("GARDES DU PLAN OK", rendered)
+
+    def test_diag_rejects_bad_sl_geometry_instead_of_reporting_entry_ready(self):
+        bridge = self.bridge_ok("M15")
+        bridge["snapshots"]["M15"].update({
+            "price": 100.5, "confirmed": True, "robotFresh": True,
+            "robotV12": {
+                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
+                "signal": "LONG", "confirmed": True, "entryTriggered": True,
+                "entry": 100, "sl": 105, "tp1": 110, "tp2": 115,
+                "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
+                "entryBarTime": 1795430000000, "entryBarOpen": 100,
+                "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
+            },
+        })
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
+             patch.object(ab, "cme_ouvert", return_value=True):
+            rendered = ab.texte_diag(str(OWNER_ID))
+        self.assertIn("SIGNAL EN ATTENTE", rendered)
+        self.assertIn("géométrie zone / entrée / SL / TP incohérente", rendered)
+        self.assertNotIn("GARDES DU PLAN OK", rendered)
+
+    def test_diag_includes_telegram_delivery_counters(self):
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.dict(ab.TELEGRAM_AUDIT, {
+                 "messages_sent": 5, "signal_plans_sent": 2, "api_errors": 1,
+                 "fast_events_received": 4, "fast_events_routed": 2,
+                 "fast_events_rejected": 1, "fast_events_dropped": 1,
+                 "last_fast_event": {"market": "BTC", "state": "ENTRY_READY", "at": time.time() - 12},
+                 "pull_blocks": {"sendMessage": 1},
+             }), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), \
+             patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
+            rendered = ab.texte_diag(str(OWNER_ID))
+        self.assertIn("messages API acceptés 5", rendered)
+        self.assertIn("plans Entry/SL/TP acceptés par Telegram 2", rendered)
+        self.assertIn("erreurs API 1", rendered)
+        self.assertIn("blocages pull 1", rendered)
+        self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 4 • routés 2 • rejetés 1 • perdus 1", rendered)
+        self.assertIn("dernier BTC/ENTRY_READY", rendered)
 
     def test_diag_renders_btc_and_gold_counters_read_only(self):
         with tempfile.TemporaryDirectory() as runner_temp:

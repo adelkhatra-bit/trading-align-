@@ -43,7 +43,9 @@ TELEGRAM_AUDIT = {
     "callbacks_dispatched": 0, "callbacks_completed": 0,
     "callbacks_unknown": 0, "callbacks_rejected": 0,
     "callback_ack_ok": 0, "callback_ack_failed": 0,
-    "messages_sent": 0, "messages_edited": 0, "api_errors": 0,
+    "messages_sent": 0, "signal_plans_sent": 0, "messages_edited": 0, "api_errors": 0,
+    "fast_events_received": 0, "fast_events_routed": 0, "fast_events_rejected": 0, "fast_events_dropped": 0,
+    "last_fast_event": None,
     "pull_blocks": {}, "actions_seen": {},
     "last_callback": None, "last_callback_latency_ms": None,
     "last_error": None, "last_block": None,
@@ -74,6 +76,11 @@ def _telegram_audit(event, action=None, detail=None):
             "callback_completed": "callbacks_completed",
             "callback_unknown": "callbacks_unknown",
             "callback_rejected": "callbacks_rejected",
+            "fast_event_received": "fast_events_received",
+            "fast_event_routed": "fast_events_routed",
+            "fast_event_rejected": "fast_events_rejected",
+            "fast_event_dropped": "fast_events_dropped",
+            "signal_plan_sent": "signal_plans_sent",
         }.get(event, event)
         if counter_key in TELEGRAM_AUDIT and isinstance(TELEGRAM_AUDIT[counter_key], int):
             TELEGRAM_AUDIT[counter_key] += 1
@@ -84,6 +91,12 @@ def _telegram_audit(event, action=None, detail=None):
             if event == "callback_dispatched":
                 actions = TELEGRAM_AUDIT["actions_seen"]
                 actions[prefix] = actions.get(prefix, 0) + 1
+        elif event == "fast_event_received":
+            TELEGRAM_AUDIT["last_fast_event"] = {
+                "market": str(action or "unknown")[:8],
+                "state": str(detail or "unknown")[:32],
+                "at": now,
+            }
         elif event == "callback_latency":
             try:
                 TELEGRAM_AUDIT["last_callback_latency_ms"] = max(0, int(float(action)))
@@ -4554,6 +4567,19 @@ def telegram(methode, **params):
         _telegram_audit("api_error", methode, str(description).split(":", 1)[0][:100])
     if methode in ("sendMessage", "sendPhoto", "copyMessage") and resultat.get("ok"):
         TELEGRAM_LIVRES[0] += 1
+    # Compter uniquement un plan complet réellement accepté par l'API Telegram.
+    # Les pré-alertes, analyses et simples messages de statut ne sont pas des signaux d'entrée livrés.
+    if methode == "sendMessage" and resultat.get("ok") is True:
+        texte_plan = str(params.get("text") or "").casefold()
+        entree_presente = any(marker in texte_plan for marker in (
+            "entrée", "entry", "sniper", "déclencheur validé", "trigger confirmed",
+            "j'entre maintenant", "i enter now",
+        ))
+        sl_present = re.search(r"\bsl\b|\bstop(?:\s+loss)?\b", texte_plan) is not None
+        tp1_present = re.search(r"\btp1\b", texte_plan) is not None
+        tp2_present = re.search(r"\btp2\b", texte_plan) is not None
+        if entree_presente and sl_present and tp1_present and tp2_present:
+            _telegram_audit("signal_plan_sent")
     if methode in ("sendMessage", "editMessageText", "sendPhoto", "copyMessage") and resultat.get("ok"):
         payload = resultat.get("result") or {}
         texte = params.get("text") or params.get("caption")
@@ -11764,7 +11790,12 @@ def texte_diag(cid=None):
                 state = libelle("BRIDGE INVALIDE", "INVALID BRIDGE RESPONSE")
             else:
                 state = libelle("BRIDGE INDISPONIBLE", "BRIDGE UNAVAILABLE")
-            lignes.append(f"{label} : {state}")
+            detail = str(bridge.get("detail") or "").strip() if isinstance(bridge, dict) else ""
+            raison = str(reason or "bridge TradingView indisponible")
+            lignes.append(f"{label} : {state}" + (f" • {detail}" if detail else ""))
+            lignes.append(
+                f"{label} : SIGNAL EN ATTENTE — {detail or raison}"
+            )
             continue
 
         snapshots = bridge.get("snapshots")
@@ -11791,6 +11822,58 @@ def texte_diag(cid=None):
             + f" • M15 {'OK' if canonical_fresh else 'STALE'}"
             + age_text
         )
+
+        # Le diagnostic descend jusqu'au plan réellement exploitable : direction,
+        # Entry/SL/TP, géométrie, R/R et clôture du déclencheur Pine.
+        try:
+            plan = plan_indicateur({"tv_indicator_mtf": bridge})
+        except Exception as exc:
+            print(f"ALIGN_DIAG_PLAN_READ_FAILED market={label} error={type(exc).__name__}", flush=True)
+            plan = {"available": False, "reason": "données du plan Pine illisibles"}
+        if plan.get("available") is not True:
+            lignes.append(
+                f"{label} : SIGNAL EN ATTENTE — "
+                + str(plan.get("reason") or "plan Pine M15 non exploitable")
+            )
+        else:
+            risk = abs(float(plan["entry"]) - float(plan["sl"]))
+            rr = abs(float(plan["tp1"]) - float(plan["entry"])) / risk
+            rr_text = f"{rr:.2f}".replace(".", ",")
+            direction = "LONG" if plan.get("direction") == 1 else "SHORT"
+            tp2_text = px(plan["tp2"]) if plan.get("tp2") is not None else "—"
+            if anglais:
+                lignes.append(
+                    f"{label} : M15 PLAN {direction} • Entry {px(plan['entry'])} • SL {px(plan['sl'])}"
+                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
+                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
+                )
+                if plan.get("confirmed") is not True:
+                    gate = "WAIT — Pine/ROBOT V12 confirmation missing"
+                elif plan.get("triggered") is not True:
+                    gate = "WAIT — closed Pine trigger not confirmed"
+                elif plan.get("price_on_decision_side") is not True:
+                    gate = "BLOCKED — TradingView price is on the wrong side of the decision line"
+                elif rr < RR_MIN_ENTREE:
+                    gate = f"BLOCKED — R/R below 1:{RR_MIN_ENTREE:g}"
+                else:
+                    gate = "PLAN GUARDS OK — final detector confirmation still required"
+            else:
+                lignes.append(
+                    f"{label} : PLAN M15 {direction} • Entrée {px(plan['entry'])} • SL {px(plan['sl'])}"
+                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
+                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
+                )
+                if plan.get("confirmed") is not True:
+                    gate = "ATTENTE — confirmation Pine/ROBOT V12 absente"
+                elif plan.get("triggered") is not True:
+                    gate = "ATTENTE — déclencheur Pine clôturé non confirmé"
+                elif plan.get("price_on_decision_side") is not True:
+                    gate = "BLOQUÉ — prix TradingView du mauvais côté de la ligne de décision"
+                elif rr < RR_MIN_ENTREE:
+                    gate = f"BLOQUÉ — R/R inférieur au seuil 1:{RR_MIN_ENTREE:g}"
+                else:
+                    gate = "GARDES DU PLAN OK — confirmation finale du détecteur encore requise"
+            lignes.append(f"{label} : {gate}")
 
     # Les compteurs STALE sont complémentaires : l'absence du fichier
     # ne signifie pas que le bridge est arrêté, seulement qu'aucun rejet
@@ -11860,6 +11943,55 @@ def texte_diag(cid=None):
                     + suffix
                 )
 
+    with TELEGRAM_AUDIT_LOCK:
+        audit = dict(TELEGRAM_AUDIT)
+        pull_blocks_total = sum(
+            value for value in TELEGRAM_AUDIT.get("pull_blocks", {}).values()
+            if isinstance(value, int)
+        )
+    poller = any(
+        thread.name == "ALIGN-Telegram-Poller" and thread.is_alive()
+        for thread in threading.enumerate()
+    )
+    telegram_state = libelle("ACTIF", "ACTIVE") if poller else libelle("ARRÊTÉ", "STOPPED")
+    outbox_count = len((DERNIER_ETAT or {}).get("telegram_outbox") or [])
+    fast_active = FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive()
+    last_fast = audit.get("last_fast_event") if isinstance(audit.get("last_fast_event"), dict) else None
+    if last_fast:
+        last_fast_age = max(0, int(now - float(last_fast.get("at") or now)))
+        last_fast_text = f"{last_fast.get('market', '?')}/{last_fast.get('state', '?')} • {last_fast_age}s"
+    else:
+        last_fast_text = libelle("aucun événement reçu", "no event received")
+    fast_state = libelle("ACTIF", "ACTIVE") if fast_active else libelle("ARRÊTÉ", "STOPPED")
+    if anglais:
+        lignes.append(
+            f"Telegram : {telegram_state} • API accepted {audit.get('messages_sent', 0)}"
+            + f" • entry plans accepted by Telegram {audit.get('signal_plans_sent', 0)}"
+            + f" • API errors {audit.get('api_errors', 0)}"
+            + f" • pull blocks {pull_blocks_total} • outbox {outbox_count}"
+        )
+        lignes.append(
+            f"Fast detector: {fast_state} • received {audit.get('fast_events_received', 0)}"
+            + f" • routed {audit.get('fast_events_routed', 0)}"
+            + f" • rejected {audit.get('fast_events_rejected', 0)}"
+            + f" • dropped {audit.get('fast_events_dropped', 0)}"
+            + f" • queue {FAST_LAYER_EVENTS.qsize()} • last {last_fast_text}"
+        )
+    else:
+        lignes.append(
+            f"Telegram : {telegram_state} • messages API acceptés {audit.get('messages_sent', 0)}"
+            + f" • plans Entry/SL/TP acceptés par Telegram {audit.get('signal_plans_sent', 0)}"
+            + f" • erreurs API {audit.get('api_errors', 0)}"
+            + f" • blocages pull {pull_blocks_total} • outbox {outbox_count}"
+        )
+        lignes.append(
+            f"Détecteur rapide : {fast_state} • reçus {audit.get('fast_events_received', 0)}"
+            + f" • routés {audit.get('fast_events_routed', 0)}"
+            + f" • rejetés {audit.get('fast_events_rejected', 0)}"
+            + f" • perdus {audit.get('fast_events_dropped', 0)}"
+            + f" • file {FAST_LAYER_EVENTS.qsize()} • dernier {last_fast_text}"
+        )
+
     lignes.append(libelle(
         "Les compteurs STALE sont remis à zéro à chaque redémarrage du bridge.",
         "STALE counters reset at each bridge restart."
@@ -11891,6 +12023,12 @@ def texte_audit_telegram(etat, derniers, now=None):
     actions_seen = audit["actions_seen"]
     actions_text = ", ".join(f"{k}={v}" for k, v in sorted(actions_seen.items())) or "aucun clic observé depuis ce démarrage"
     blocks_text = ", ".join(f"{k}={v}" for k, v in sorted(audit["pull_blocks"].items())) or "aucun"
+    fast_active = FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive()
+    last_fast = audit.get("last_fast_event") if isinstance(audit.get("last_fast_event"), dict) else None
+    last_fast_text = (
+        f"{last_fast.get('market', '?')}/{last_fast.get('state', '?')} • il y a {age_txt(last_fast.get('at'))}"
+        if last_fast else "aucun événement reçu"
+    )
     lines = [
         "📊 AUDIT TECHNIQUE ALIGN — lecture seule",
         f"Worker : run {run_id} • SHA {sha} • actif depuis {uptime // 60} min",
@@ -11900,6 +12038,8 @@ def texte_audit_telegram(etat, derniers, now=None):
         f"Accusés Telegram : {audit['callback_ack_ok']} OK • {audit['callback_ack_failed']} échec(s)",
         f"Actions cliquées : {actions_text}",
         f"Réponses envoyées : {audit['messages_sent']} • messages édités : {audit['messages_edited']} • erreurs API : {audit['api_errors']}",
+        f"Plans d'entrée Entry/SL/TP acceptés par Telegram : {audit.get('signal_plans_sent', 0)}",
+        f"Détecteur rapide : {'ACTIF' if fast_active else 'ARRÊTÉ'} • reçus {audit.get('fast_events_received', 0)} • routés {audit.get('fast_events_routed', 0)} • rejetés {audit.get('fast_events_rejected', 0)} • perdus {audit.get('fast_events_dropped', 0)} • file {FAST_LAYER_EVENTS.qsize()} • dernier {last_fast_text}",
         f"Envois bloqués par le filtre pull : {blocks_text}",
         f"Mémoire : {age_txt(etat.get('sauve_t'))} • outbox Telegram : {len(etat.get('telegram_outbox') or [])}",
     ]
@@ -12116,9 +12256,11 @@ def _demarrer_detecteur_rapide():
 
     def publier(event):
         if isinstance(event, dict) and event.get("market") in MARCHES:
+            _telegram_audit("fast_event_received", event.get("market"), event.get("state"))
             try:
                 FAST_LAYER_EVENTS.put_nowait(event)
             except queue.Full:
+                _telegram_audit("fast_event_dropped", event.get("market"), event.get("state"))
                 print("ALIGN_FAST_EVENT_DROPPED queue_full market=" + str(event.get("market")), flush=True)
 
     def executer():
@@ -12310,12 +12452,15 @@ def ajouter_evenements_fast(etat, evts):
                     continue
             item = _evenement_fast_vers_telegram(etat, event)
             if item:
+                _telegram_audit("fast_event_routed", event.get("market"), event.get("state"))
                 if mem is not None:
                     # Même clé que evenements_pine : une seule entrée pour le plan, même si
                     # le détecteur rapide gagne la course au worker principal.
                     mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 evts.append(item)
                 ajoutes += 1
+            else:
+                _telegram_audit("fast_event_rejected", event.get("market"), event.get("state"))
         except Exception as exc:
             print("ALIGN_FAST_EVENT_REJECTED error=" + type(exc).__name__, flush=True)
     if ajoutes:
@@ -18039,7 +18184,7 @@ def un_tour(etat, chats):
     journal_vider_sortants(etat)
     # Honnête : « préparés » = messages calculés ; « livrés » = réellement acceptés par Telegram depuis le démarrage.
     nb_envois_prepares = nb_envois_prioritaires + len(envois) if TOKEN else len(envois)
-    print(f"{nb_envois_prepares} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
+    print(f"{nb_envois_prepares} message(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
     sauver_etat(etat, chats)
 
 STATE_SCHEMA_VERSION = 4
