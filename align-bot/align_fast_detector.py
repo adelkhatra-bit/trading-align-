@@ -102,6 +102,7 @@ class Plan:
     entry_high: Optional[float] = None
     direction: Optional[str] = None  # LONG/SHORT issus de robotV12.signal
     entry_triggered: bool = False
+    entry_mtf_confluence: bool = False  # M1/M3/M5 clôturées fraîches dans le sens du plan M15
     confirmed: bool = False
     price_on_decision_side: bool = False
     strategy: str = ""
@@ -193,7 +194,7 @@ class MarketState:
     in_zone_since: Optional[float] = None
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
-    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | SETUP_PLAN_STALE | ENTRY_READY
+    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
     feed_source: str = "flux externe"
     on_event: object = None
 
@@ -258,6 +259,13 @@ def _fetch_plan(symbol: str) -> Plan:
     direction = str(robot.get("signal") or "").upper()
     if direction not in {"LONG", "SHORT"}:
         direction = None
+    direction_value = 1 if direction == "LONG" else -1 if direction == "SHORT" else None
+    entry_mtf_confluence = bool(direction_value is not None and all(
+        isinstance(snaps.get(tf), dict)
+        and snaps[tf].get("fresh") is True
+        and _float(snaps[tf].get("direction")) == direction_value
+        for tf in ("M1", "M3", "M5")
+    ))
 
     entry = _float(robot.get("entry"))
     sl = _float(robot.get("sl"))
@@ -351,6 +359,7 @@ def _fetch_plan(symbol: str) -> Plan:
         entry_high=entry_high,
         direction=direction,
         entry_triggered=entry_triggered,
+        entry_mtf_confluence=entry_mtf_confluence,
         confirmed=confirmed and geometry_ok,
         price_on_decision_side=price_on_decision_side,
         strategy=strategy,
@@ -417,6 +426,9 @@ def _evaluate(state: MarketState, price: float) -> None:
                 and plan.price_on_decision_side and plan.active_feed_fresh
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
+        elif (plan.fresh_now and plan.confirmed and plan.entry_mtf_confluence
+              and plan.price_on_decision_side and plan.active_feed_fresh):
+            new_state = "MTF_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
         else:
@@ -447,6 +459,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         "PREALERTE": "🟡",
         "SETUP": "🟠",
         "ENTRY_READY": "🟢",
+        "MTF_TOUCH": "🟣",
         "SETUP_PLAN_STALE": "⏳",
     }.get(alert_state, "⚪")
 
@@ -464,6 +477,14 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"🎯 Entry : {plan.entry:,.2f}\n"
             f"🛡 SL : {plan.sl:,.2f}  |  TP1 : {plan.tp1:,.2f}  |  TP2 : {tp2_label}\n"
             f"📡 {plan_status}"
+        )
+    elif alert_state == "MTF_TOUCH":
+        msg = (
+            f"{emoji} <b>ALIGN FAST — {label} CONFLUENCE M1/M3/M5</b>\n"
+            f"💵 Prix {feed} : {price:,.2f}\\n"
+            f"📍 Zone Pine M15 touchée • M1/M3/M5 clôturées dans le même sens\n"
+            f"🧭 Sens surveillé : {direction}\\n"
+            "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
         )
     elif alert_state == "SETUP_PLAN_STALE":
         msg = (
@@ -514,12 +535,12 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
-                    old_plan.confirmed, old_plan.entry_triggered, old_plan.price_on_decision_side,
+                    old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe,
-                    plan.confirmed, plan.entry_triggered, plan.price_on_decision_side,
+                    plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:

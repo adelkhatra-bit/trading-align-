@@ -15,7 +15,7 @@ import align_fast_detector as detector
 
 
 def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, active_feed_fresh=True, rr_levels=(95.0, 110.0),
-                   direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000):
+                   direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000, mtf_directions=None, mtf_fresh=None):
     sl, tp1 = rr_levels
     robot = {
         "signal": direction,
@@ -37,13 +37,19 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
         "entryBarLow": min(98.0, zone[0] - 1.0),
         "entryBarClose": 100.0,
     }
+    direction_value = 1 if direction == "LONG" else -1
+    mtf_directions = mtf_directions or {"M1": direction_value, "M3": direction_value, "M5": direction_value}
+    mtf_fresh = mtf_fresh or {"M1": True, "M3": True, "M5": True}
     return {
         "symbol": "BTCUSD",
         "ok": ok,
         "canonicalPlanFresh": fresh,
         "activeTimeframe": "M1",
-                "snapshots": {
-            "M1": {"fresh": True, "price": 100.0},
+        "activeTimeframeFresh": active_feed_fresh,
+        "snapshots": {
+            "M1": {"fresh": mtf_fresh["M1"], "price": 100.0, "direction": mtf_directions["M1"]},
+            "M3": {"fresh": mtf_fresh["M3"], "direction": mtf_directions["M3"]},
+            "M5": {"fresh": mtf_fresh["M5"], "direction": mtf_directions["M5"]},
             "M15": {
                 "fresh": fresh,
                 "confirmed": confirmed,
@@ -117,6 +123,50 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(plan.direction, "SHORT")
         self.assertEqual(plan.zone_low(), 99.5)
         self.assertEqual(plan.zone_high(), 100.5)
+
+    def test_entry_mtf_confluence_requires_fresh_m1_m3_m5_in_plan_direction(self):
+        plan = self.fetch(bridge_payload(direction="LONG"))
+        self.assertTrue(plan.entry_mtf_confluence)
+
+        opposite_m3 = self.fetch(bridge_payload(
+            direction="LONG", mtf_directions={"M1": 1, "M3": -1, "M5": 1}
+        ))
+        self.assertFalse(opposite_m3.entry_mtf_confluence)
+
+        stale_m5 = self.fetch(bridge_payload(
+            direction="LONG", mtf_fresh={"M1": True, "M3": True, "M5": False}
+        ))
+        self.assertFalse(stale_m5.entry_mtf_confluence)
+
+    def test_touch_with_m1_m3_m5_confluence_emits_watch_without_authorizing_entry(self):
+        plan = self.fetch(bridge_payload(triggered=False, confirmed=True))
+        self.assertTrue(plan.fresh_now)
+        self.assertTrue(plan.confirmed)
+        self.assertTrue(plan.entry_mtf_confluence)
+        self.assertTrue(plan.price_on_decision_side)
+        self.assertFalse(plan.entry_triggered)
+
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertIn("MTF_TOUCH", states)
+        self.assertNotIn("ENTRY_READY", states)
+
+    def test_zone_touch_without_m1_m3_m5_confluence_stays_setup(self):
+        plan = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": 1, "M3": -1, "M5": 1}
+        ))
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertIn("SETUP", states)
+        self.assertNotIn("MTF_TOUCH", states)
+        self.assertNotIn("ENTRY_READY", states)
 
     def test_entry_ready_requires_trigger_and_minimum_rr(self):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
