@@ -21,6 +21,11 @@ PARIS = ZoneInfo("Europe/Paris")
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 ETAT_FICHIER = os.environ.get("STATE_FILE", "state.json")
 TELEGRAM_UPDATES = queue.Queue()
+# Le détecteur rapide remet ses événements au thread principal ; aucun envoi Telegram parallèle.
+FAST_LAYER_EVENTS = queue.Queue(maxsize=100)
+FAST_LAYER_STOP = threading.Event()
+FAST_LAYER_THREAD = None
+FAST_ENTRY_READY_DEDUPE_S = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
 TELEGRAM_BATCH_PROCESSED = threading.Event()
@@ -12035,6 +12040,186 @@ def diffuser_evenements(etat, chats, evts):
             texte = "\n".join(regrouper_alertes(blocs))
             _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_par_cid.get(str(cid), set()))
 
+def _demarrer_detecteur_rapide():
+    """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
+    global FAST_LAYER_THREAD
+    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "1")) != "1":
+        print("ALIGN_FAST_LAYER_DISABLED=1", flush=True)
+        return False
+    if FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive():
+        return True
+    FAST_LAYER_STOP.clear()
+
+    def publier(event):
+        if isinstance(event, dict) and event.get("market") in MARCHES:
+            try:
+                FAST_LAYER_EVENTS.put_nowait(event)
+            except queue.Full:
+                print("ALIGN_FAST_EVENT_DROPPED queue_full market=" + str(event.get("market")), flush=True)
+
+    def executer():
+        try:
+            import asyncio
+            import align_fast_detector
+            asyncio.run(align_fast_detector._main(
+                on_event=publier, enabled=True, stop_event=FAST_LAYER_STOP
+            ))
+        except Exception as exc:
+            # Aucun contenu, token ou identifiant n'est journalisé.
+            print("ALIGN_FAST_LAYER_STOP error=" + type(exc).__name__, flush=True)
+
+    FAST_LAYER_THREAD = threading.Thread(
+        target=executer, name="ALIGN-Fast-Detector", daemon=True
+    )
+    FAST_LAYER_THREAD.start()
+    print("ALIGN_FAST_LAYER_STARTED markets=BTC,GOLD transport=main_telegram_router", flush=True)
+    return True
+
+
+def _evenement_fast_vers_telegram(etat, event):
+    """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
+    market = str(event.get("market") or "").upper()
+    state = str(event.get("state") or "")
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "SETUP_PLAN_STALE", "ENTRY_READY"}:
+        return None
+
+    if state == "ENTRY_READY":
+        plan = event.get("plan")
+        if (plan is None or not getattr(plan, "fresh_now", False)
+                or not getattr(plan, "confirmed", False)
+                or not getattr(plan, "entry_triggered", False)
+                or not getattr(plan, "price_on_decision_side", False)
+                or not getattr(plan, "active_feed_fresh", False)
+                or not getattr(plan, "rr_valid", False)):
+            print("ALIGN_FAST_ENTRY_REJECTED market=" + market + " reason=canonical_plan_guard", flush=True)
+            return None
+        direction = 1 if plan.direction == "LONG" else -1
+        risk = abs(float(plan.entry) - float(plan.sl))
+        rr1 = abs(float(plan.tp1) - float(plan.entry)) / risk
+        rr2 = abs(float(plan.tp2) - float(plan.entry)) / risk if plan.tp2 is not None else None
+        fmt_rr = lambda value: str(round(value, 1)).replace(".", ",") if value is not None else "—"
+        strategy = str(getattr(plan, "strategy", "") or "").upper()
+        profile = {"SCALPING": "SCALP", "DAY": "INTRADAY", "SWING": "SWING"}.get(strategy, strategy or "NON DÉFINI")
+        entry_tf = str(getattr(plan, "entry_timeframe", "") or "—").upper()
+        ev = {
+            "kind": "pine_entry", "m": market, "ic": ICONE.get(market, ""),
+            "d": direction, "profil": profile, "ordre": "achat" if direction == 1 else "vente",
+            "entree": px(plan.entry), "za": px(plan.entry_low), "zb": px(plan.entry_high),
+            "sl": px(plan.sl), "tp1": px(plan.tp1), "tp": px(plan.tp2) if plan.tp2 is not None else "—",
+            "rr": fmt_rr(rr1), "rrp": fmt_rr(rr2), "ut": entry_tf, "ut_plan": entry_tf,
+            "rejets": f"déclencheur Pine v25 confirmé sur {entry_tf}",
+            "rejets_en": f"confirmed Pine v25 trigger on {entry_tf}",
+            "pine_confirmed": True, "aligne": "", "n_aligne": 0,
+        }
+        return ({market}, texte_pine(etat, ev), texte_pine(etat, ev, True))
+
+    price = event.get("price")
+    distance = event.get("distance_pct")
+    feed = str(event.get("feed_source") or "flux externe")
+    direction = str(getattr(event.get("plan"), "direction", "") or "?")
+    try:
+        price_text = f"{float(price):,.2f}"
+    except (TypeError, ValueError):
+        price_text = "—"
+    try:
+        distance_text = f"{float(distance):.3f}%"
+    except (TypeError, ValueError):
+        distance_text = "—"
+    if state == "PREALERTE":
+        fr = [
+            f"🟡 ALIGN FAST — {market} PRÉALERTE",
+            f"💵 Prix {feed} : {price_text}",
+            f"📍 Approche de la zone Pine M15 • distance {distance_text}",
+            f"🧭 Sens surveillé : {direction}",
+            "⏳ Signal non validé : attendre la confirmation Pine.",
+        ]
+        en = [
+            f"🟡 ALIGN FAST — {market} PRE-ALERT",
+            f"💵 {feed} price: {price_text}",
+            f"📍 Approaching the Pine M15 zone • distance {distance_text}",
+            f"🧭 Direction watched: {direction}",
+            "⏳ Trigger not confirmed: wait for Pine confirmation.",
+        ]
+    elif state == "SETUP":
+        fr = [
+            f"🟠 ALIGN FAST — {market} SETUP",
+            f"💵 Prix {feed} : {price_text}",
+            "📍 Zone Pine M15 proche ou atteinte",
+            f"🧭 Sens surveillé : {direction}",
+            "⏳ Déclencheur non confirmé : aucune entrée autorisée.",
+        ]
+        en = [
+            f"🟠 ALIGN FAST — {market} SETUP",
+            f"💵 {feed} price: {price_text}",
+            "📍 Pine M15 zone near or reached",
+            f"🧭 Direction watched: {direction}",
+            "⏳ Trigger not confirmed: no entry authorized.",
+        ]
+    else:
+        fr = [
+            f"⏳ ALIGN FAST — {market} PLAN M15 PÉRIMÉ",
+            f"💵 Prix {feed} : {price_text}",
+            "📍 Ancienne zone atteinte ; niveaux masqués",
+            "🔄 Attente d'un nouveau plan TradingView M15 frais",
+            "⛔ Aucune entrée autorisée.",
+        ]
+        en = [
+            f"⏳ ALIGN FAST — {market} M15 PLAN STALE",
+            f"💵 {feed} price: {price_text}",
+            "📍 Previous zone reached; levels hidden",
+            "🔄 Waiting for a fresh TradingView M15 plan",
+            "⛔ No entry authorized.",
+        ]
+    return ({market}, fr, en)
+
+
+def ajouter_evenements_fast(etat, evts):
+    """Vide la file tick vers le routeur de diffusion commun, avec séparation stricte BTC/GOLD."""
+    ajoutes = 0
+    while True:
+        try:
+            event = FAST_LAYER_EVENTS.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            mem = cle_sn = now = None
+            if str(event.get("state")) == "ENTRY_READY":
+                plan = event.get("plan")
+                if plan is None:
+                    continue
+                direction = 1 if plan.direction == "LONG" else -1
+                cle_sn = (
+                    f"{direction}:{float(plan.entry):.4f}:{float(plan.entry_low):.4f}:"
+                    f"{float(plan.entry_high):.4f}:{str(plan.entry_timeframe or '')}"
+                )
+                mem = etat.setdefault("al_mem", {}).setdefault("pine", {}).setdefault(str(event["market"]), {})
+                now = time.time()
+                if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < FAST_ENTRY_READY_DEDUPE_S:
+                    continue
+            item = _evenement_fast_vers_telegram(etat, event)
+            if item:
+                if mem is not None:
+                    # Même clé que evenements_pine : une seule entrée pour le plan, même si
+                    # le détecteur rapide gagne la course au worker principal.
+                    mem["sn_cle"], mem["sn_t"] = cle_sn, now
+                evts.append(item)
+                ajoutes += 1
+        except Exception as exc:
+            print("ALIGN_FAST_EVENT_REJECTED error=" + type(exc).__name__, flush=True)
+    if ajoutes:
+        print(f"ALIGN_FAST_EVENTS_ROUTED={ajoutes}", flush=True)
+    return ajoutes
+
+
+def diffuser_evenements_fast_en_attente(etat, chats):
+    """Diffuse les événements ticks dans le thread principal, sans attendre le prochain cycle d'analyse."""
+    evts = []
+    ajoutes = ajouter_evenements_fast(etat, evts)
+    if ajoutes and TOKEN:
+        diffuser_evenements(etat, chats, evts)
+    return ajoutes
+
+
 def alertes_courtes(etat, chats, derniers, now=None):
     """Appelé à chaque tour : sessions + évènements Pine du moment. Gratuit : préavis 15 min des grandes ouvertures seulement."""
     now = now or time.time()
@@ -12066,6 +12251,7 @@ def alertes_courtes(etat, chats, derniers, now=None):
                     auto_entree(etat, m, {"d": si_["d"], "e": si_["e"], "sl": si_["sl"], "tp1": si_["tp"]}, contre=True)
                 continue
             evts.append(({m}, texte_pine(etat, ev), texte_pine(etat, ev, True)))
+    ajouter_evenements_fast(etat, evts)
     if evts and TOKEN:
         diffuser_evenements(etat, chats, evts)
     # Les alertes gratuites de session sont remplacées par la question quotidienne unique.
@@ -17906,6 +18092,9 @@ def main():
                          name="ALIGN-Telegram-Chrono", daemon=True).start()
         threading.Thread(target=surveiller_releve, name="ALIGN-Releve", daemon=True).start()
 
+    if TOKEN:
+        _demarrer_detecteur_rapide()
+
     debut = time.time()
     while not SHUTDOWN_REQUESTED.is_set():
         try:
@@ -17921,6 +18110,7 @@ def main():
             recevoir_updates_telegram(etat, chats, demandes)
             traiter_file_telegram(etat, limite=10)
             traiter_file_live(etat, limite=10)
+            diffuser_evenements_fast_en_attente(etat, chats)
             for marche, derniere in list(DERNIERS.items()):
                 try:
                     maj_chronos(etat, marche, derniere)
@@ -17935,6 +18125,7 @@ def main():
             break
         if not TOKEN:
             time.sleep(max(0, prochain - time.time()))
+    FAST_LAYER_STOP.set()
     TELEGRAM_POLL_STOP.set()
     sauver_etat(etat, chats)
     print("ALIGN_STATE_SAVED_ON_SHUTDOWN", flush=True)
