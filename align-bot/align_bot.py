@@ -4570,7 +4570,7 @@ def telegram(methode, **params):
     # Les pré-alertes, analyses et simples messages de statut ne sont pas des signaux d'entrée livrés.
     if methode == "sendMessage" and resultat.get("ok") is True:
         texte_plan = str(params.get("text") or "").casefold()
-        entree_presente = "entrée" in texte_plan or "entry" in texte_plan
+        entree_presente = "entrée" in texte_plan or "entry" in texte_plan or "sniper" in texte_plan
         sl_present = re.search(r"\bsl\b|stop loss", texte_plan) is not None
         tp1_present = re.search(r"\btp1\b", texte_plan) is not None
         tp2_present = re.search(r"\btp2\b", texte_plan) is not None
