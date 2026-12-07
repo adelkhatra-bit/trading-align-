@@ -25,6 +25,7 @@ TELEGRAM_UPDATES = queue.Queue()
 FAST_LAYER_EVENTS = queue.Queue(maxsize=100)
 FAST_LAYER_STOP = threading.Event()
 FAST_LAYER_THREAD = None
+FAST_ENTRY_READY_DEDUPE_S = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
 TELEGRAM_BATCH_PROCESSED = threading.Event()
@@ -12192,7 +12193,7 @@ def ajouter_evenements_fast(etat, evts):
                 )
                 mem = etat.setdefault("al_mem", {}).setdefault("pine", {}).setdefault(str(event["market"]), {})
                 now = time.time()
-                if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < 1800:
+                if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < FAST_ENTRY_READY_DEDUPE_S:
                     continue
             item = _evenement_fast_vers_telegram(etat, event)
             if item:
