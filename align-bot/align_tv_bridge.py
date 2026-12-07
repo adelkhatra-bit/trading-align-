@@ -705,11 +705,11 @@ class BridgeStore:
         canonical_plan_fresh = canonical_snapshot.get("fresh") is True and canonical_snapshot.get("robotFresh") is True
         fresh_timeframes = [tf for tf in REQUIRED_TIMEFRAMES if snapshots.get(tf, {}).get("fresh") is True]
         stale_timeframes = [tf for tf in REQUIRED_TIMEFRAMES if snapshots.get(tf, {}).get("fresh") is not True]
-        # A stale secondary timeframe is diagnostic, not a global kill switch.
-        # The bot may monitor a fresh canonical M15 plan with a fresh active price;
-        # strategy-specific closed-candle checks still gate ENTRY_READY.
+        # "ok" describes active transport freshness only. Canonical M15 freshness
+        # remains a separate mandatory gate enforced by the bot and worker preflight.
+        # Stale secondary timeframes are diagnostic, not a global kill switch.
         return 200, {
-            "ok": active_fresh and active_snapshot_fresh and canonical_plan_fresh,
+            "ok": active_fresh and active_snapshot_fresh,
             "freshTimeframes": fresh_timeframes,
             "staleTimeframes": stale_timeframes,
             "canonicalPlanTimeframe": "M15",
