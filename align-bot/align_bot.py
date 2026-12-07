@@ -12104,9 +12104,9 @@ def _evenement_fast_vers_telegram(etat, event):
             "d": direction, "profil": profile, "ordre": "achat" if direction == 1 else "vente",
             "entree": px(plan.entry), "za": px(plan.entry_low), "zb": px(plan.entry_high),
             "sl": px(plan.sl), "tp1": px(plan.tp1), "tp": px(plan.tp2) if plan.tp2 is not None else "—",
-            "rr": fmt_rr(rr1), "rrp": fmt_rr(rr2), "ut": entry_tf, "ut_plan": "M15",
-            "rejets": "déclencheur Pine v25 confirmé",
-            "rejets_en": "confirmed Pine v25 trigger",
+            "rr": fmt_rr(rr1), "rrp": fmt_rr(rr2), "ut": entry_tf, "ut_plan": entry_tf,
+            "rejets": f"déclencheur Pine v25 confirmé sur {entry_tf}",
+            "rejets_en": f"confirmed Pine v25 trigger on {entry_tf}",
             "pine_confirmed": True, "aligne": "", "n_aligne": 0,
         }
         return ({market}, texte_pine(etat, ev), texte_pine(etat, ev, True))
