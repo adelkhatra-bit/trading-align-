@@ -135,10 +135,13 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertIn("BTC / Gold", block)
         self.assertNotIn("NASDAQ", block)
 
-    def test_bridge_requires_fresh_m5_m15_h1_h4_daily_and_weekly(self):
+    def test_bridge_requires_active_price_and_canonical_m15_not_all_secondary_freshness(self):
         for timeframe in ("M5", "M15", "H1", "H4", "D1", "W1"):
             self.assertIn(f'"{timeframe}"', self.workflow)
-        self.assertIn("snapshots TradingView absents/périmés", self.workflow)
+        self.assertIn("canonicalPlanFresh", self.workflow)
+        self.assertIn("stale_secondary=", self.workflow)
+        self.assertIn("if missing:", self.workflow)
+        self.assertNotIn("if stale:", self.workflow)
 
 
 
