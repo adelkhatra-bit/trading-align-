@@ -155,7 +155,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             "plan": SimpleNamespace(direction="LONG"),
         }
         item = ab._evenement_fast_vers_telegram({}, event)
-        fr = "\\n".join(item[1])
+        fr = "\n".join(item[1])
         self.assertTrue(item[4])
         self.assertIn("CONFLUENCE M1/M3/M5", fr)
         self.assertIn("Aucune entrée autorisée", fr)
