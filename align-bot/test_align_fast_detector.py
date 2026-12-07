@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 import sys
 import types
 import unittest
@@ -15,7 +16,8 @@ import align_fast_detector as detector
 
 
 def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, active_feed_fresh=True, rr_levels=(95.0, 110.0),
-                   direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000, mtf_directions=None, mtf_fresh=None):
+                   direction="LONG", zone=(99.0, 101.0), robot_age_ms=1000, mtf_directions=None, mtf_fresh=None,
+                   active_timeframe="M1", tv_price=100.0):
     sl, tp1 = rr_levels
     robot = {
         "signal": direction,
@@ -44,12 +46,12 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
         "symbol": "BTCUSD",
         "ok": ok,
         "canonicalPlanFresh": fresh,
-        "activeTimeframe": "M1",
+        "activeTimeframe": active_timeframe,
         "activeTimeframeFresh": active_feed_fresh,
         "snapshots": {
-            "M1": {"fresh": mtf_fresh["M1"], "price": 100.0, "direction": mtf_directions["M1"]},
-            "M3": {"fresh": mtf_fresh["M3"], "direction": mtf_directions["M3"]},
-            "M5": {"fresh": mtf_fresh["M5"], "direction": mtf_directions["M5"]},
+            "M1": {"fresh": mtf_fresh["M1"], "price": tv_price, "direction": mtf_directions["M1"]},
+            "M3": {"fresh": mtf_fresh["M3"], "price": tv_price, "direction": mtf_directions["M3"]},
+            "M5": {"fresh": mtf_fresh["M5"], "price": tv_price, "direction": mtf_directions["M5"]},
             "M15": {
                 "fresh": fresh,
                 "confirmed": confirmed,
@@ -165,6 +167,51 @@ class FastDetectorSafetyTests(unittest.TestCase):
         states = [call.args[1] for call in emit.call_args_list]
         self.assertIn("MTF_TOUCH", states)
         self.assertNotIn("ENTRY_READY", states)
+
+    def test_tradingview_price_is_authoritative_when_external_tick_disagrees(self):
+        for timeframe in ("M1", "M3", "M5"):
+            with self.subTest(timeframe=timeframe):
+                plan = self.fetch(bridge_payload(
+                    triggered=False, confirmed=True, active_timeframe=timeframe, tv_price=100.0,
+                    mtf_directions={"M1": 1, "M3": -1, "M5": 0},
+                ))
+                self.assertFalse(plan.entry_mtf_confluence)
+                state = detector.MarketState(symbol="BTCUSD", label="BTC")
+                state.plan = plan
+                with mock.patch.object(detector, "_emit") as emit:
+                    detector._evaluate(state, 102.0)  # External tick is outside; TradingView touches.
+                touch = next(call for call in emit.call_args_list if call.args[1] == "LINE_TOUCH")
+                self.assertEqual(touch.args[2], 100.0)
+                self.assertEqual(touch.args[4].active_timeframe, timeframe)
+
+    def test_external_tick_cannot_fake_touch_when_tradingview_is_outside_zone(self):
+        plan = self.fetch(bridge_payload(tv_price=102.0))
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)  # External tick touches; TradingView does not.
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertNotIn("LINE_TOUCH", states)
+        self.assertNotIn("MTF_TOUCH", states)
+
+    def test_stale_tradingview_feed_never_emits_confirmed_line_touch(self):
+        plan = self.fetch(bridge_payload(active_feed_fresh=False, tv_price=100.0))
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertNotIn("LINE_TOUCH", states)
+        self.assertNotIn("ENTRY_READY", states)
+
+    def test_line_touch_is_wired_into_telegram_market_router(self):
+        source = Path(__file__).with_name("align_bot.py").read_text(encoding="utf-8")
+        start = source.index("def _evenement_fast_vers_telegram")
+        end = source.index("def ajouter_evenements_fast", start)
+        route = source[start:end]
+        self.assertIn('"LINE_TOUCH"', route)
+        self.assertIn('elif state == "LINE_TOUCH":', route)
+        self.assertIn("Contact TradingView confirmé", route)
 
     def test_touch_with_m1_m3_m5_confluence_emits_watch_without_authorizing_entry(self):
         plan = self.fetch(bridge_payload(triggered=False, confirmed=True))
