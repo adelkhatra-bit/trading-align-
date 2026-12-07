@@ -158,7 +158,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(data["activeTimeframe"], "M1")
         self.assertFalse(data["snapshots"]["M15"]["robotFresh"])
         self.assertFalse(data["canonicalPlanFresh"])
-        self.assertFalse(data["ok"])
+        self.assertTrue(data["ok"])  # transport is live; consumers still reject the stale M15 plan
 
     def test_m15_plan_is_preserved_when_other_chart_timeframes_send_opposite_signals(self):
         # The bridge receives every chart's alert stream. A later M1 payload must
