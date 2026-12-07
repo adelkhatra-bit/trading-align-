@@ -107,6 +107,7 @@ class Plan:
     price_on_decision_side: bool = False
     strategy: str = ""
     entry_timeframe: str = ""
+    active_timeframe: str = ""
     tv_price: Optional[float] = None
     active_feed_fresh: bool = False
     fetched_at: float = field(default_factory=time.time)
@@ -368,6 +369,7 @@ def _fetch_plan(symbol: str) -> Plan:
         price_on_decision_side=price_on_decision_side,
         strategy=strategy,
         entry_timeframe=entry_tf,
+        active_timeframe=active_tf,
         tv_price=tv_price,
         active_feed_fresh=active_feed_fresh,
         fetched_at=fetched_at,
@@ -413,6 +415,15 @@ def _evaluate(state: MarketState, price: float) -> None:
     if plan is None or not plan.has_levels or not math.isfinite(price) or price <= 0:
         return
 
+    # The active TradingView quote is authoritative for Pine-zone contact.
+    # Binance/Bybit remains a fallback for proximity alerts when the active bridge is stale.
+    tv_price_is_authoritative = (
+        plan.active_feed_fresh and plan.tv_price is not None
+        and math.isfinite(plan.tv_price) and plan.tv_price > 0
+    )
+    if tv_price_is_authoritative:
+        price = plan.tv_price
+
     dist_pct = plan.distance_pct(price)
     dist_abs = plan.distance_abs(price)
     if dist_pct is None or dist_abs is None:
@@ -430,9 +441,14 @@ def _evaluate(state: MarketState, price: float) -> None:
                 and plan.price_on_decision_side and plan.active_feed_fresh
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
-        elif (plan.fresh_now and plan.confirmed and plan.entry_mtf_confluence
-              and plan.active_feed_fresh):
+        elif (plan.fresh_now and plan.confirmed and plan.active_feed_fresh
+              and plan.entry_mtf_confluence):
             new_state = "MTF_TOUCH"
+        elif (plan.fresh_now and plan.confirmed and plan.active_feed_fresh
+              and plan.active_timeframe in {"M1", "M3", "M5"}):
+            # A confirmed TradingView M1/M3/M5 touch remains visible without 2/3 confluence.
+            # It is a watch-only event; ENTRY_READY keeps all canonical guards.
+            new_state = "LINE_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
         else:
@@ -464,6 +480,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         "SETUP": "🟠",
         "ENTRY_READY": "🟢",
         "MTF_TOUCH": "🟣",
+        "LINE_TOUCH": "🔵",
         "SETUP_PLAN_STALE": "⏳",
     }.get(alert_state, "⚪")
 
@@ -471,7 +488,11 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
     direction = plan.direction or "?"
     plan_status = "✅ plan frais" if plan.fresh_now else "⚠️ plan M15 périmé"
     rr = plan.risk_reward
-    feed = state.feed_source
+    feed = (
+        f"TradingView {plan.active_timeframe}"
+        if plan.active_feed_fresh and plan.tv_price is not None and price == plan.tv_price
+        else state.feed_source
+    )
     if alert_state == "ENTRY_READY":
         tp2_label = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
         msg = (
@@ -489,6 +510,14 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche\n"
             f"🧭 Sens surveillé : {direction}\\n"
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
+        )
+    elif alert_state == "LINE_TOUCH":
+        msg = (
+            f"{emoji} <b>ALIGN FAST — {label} CONTACT {plan.active_timeframe}</b>\\n"
+            f"💵 Prix {feed} : {price:,.2f}\\n"
+            f"📍 Contact de la zone d’entrée Pine M15 confirmé sur {plan.active_timeframe}\\n"
+            f"🧭 Sens surveillé : {direction}\\n"
+            "⏳ Pré-alerte uniquement : attendre le déclencheur Pine. Aucune entrée autorisée."
         )
     elif alert_state == "SETUP_PLAN_STALE":
         msg = (
