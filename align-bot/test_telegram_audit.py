@@ -1,3 +1,4 @@
+import inspect
 import os
 import sys
 import unittest
@@ -108,6 +109,11 @@ class TelegramAuditTests(unittest.TestCase):
         self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 1)
         report = ab.texte_audit_telegram({}, {}, now=2000)
         self.assertIn("Plans d'entrée Entry/SL/TP livrés : 1", report)
+
+    def test_prepared_message_log_is_not_mislabeled_as_signal_count(self):
+        source = inspect.getsource(ab)
+        self.assertIn("message(s) préparé(s)", source)
+        self.assertNotIn("signal(s) préparé(s)", source)
 
     def test_owner_can_request_audit_on_fast_path(self):
         update = {"message": {"chat": {"id": "owner-1", "type": "private"}, "from": {"id": "owner-1"}, "text": "/audit"}}
