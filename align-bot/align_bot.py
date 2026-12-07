@@ -22,7 +22,7 @@ TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
 ETAT_FICHIER = os.environ.get("STATE_FILE", "state.json")
 TELEGRAM_UPDATES = queue.Queue()
 # Le détecteur rapide remet ses événements au thread principal ; aucun envoi Telegram parallèle.
-FAST_LAYER_EVENTS = queue.Queue()
+FAST_LAYER_EVENTS = queue.Queue(maxsize=100)
 FAST_LAYER_STOP = threading.Event()
 FAST_LAYER_THREAD = None
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
@@ -12042,7 +12042,7 @@ def diffuser_evenements(etat, chats, evts):
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
     global FAST_LAYER_THREAD
-    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", "1") != "1":
+    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "1")) != "1":
         print("ALIGN_FAST_LAYER_DISABLED=1", flush=True)
         return False
     if FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive():
@@ -12051,7 +12051,10 @@ def _demarrer_detecteur_rapide():
 
     def publier(event):
         if isinstance(event, dict) and event.get("market") in MARCHES:
-            FAST_LAYER_EVENTS.put(event)
+            try:
+                FAST_LAYER_EVENTS.put_nowait(event)
+            except queue.Full:
+                print("ALIGN_FAST_EVENT_DROPPED queue_full market=" + str(event.get("market")), flush=True)
 
     def executer():
         try:
