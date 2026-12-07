@@ -427,7 +427,7 @@ def _evaluate(state: MarketState, price: float) -> None:
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
         elif (plan.fresh_now and plan.confirmed and plan.entry_mtf_confluence
-              and plan.price_on_decision_side):
+              and plan.price_on_decision_side and plan.active_feed_fresh):
             new_state = "MTF_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
