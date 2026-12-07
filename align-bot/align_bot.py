@@ -44,6 +44,8 @@ TELEGRAM_AUDIT = {
     "callbacks_unknown": 0, "callbacks_rejected": 0,
     "callback_ack_ok": 0, "callback_ack_failed": 0,
     "messages_sent": 0, "signal_plans_sent": 0, "messages_edited": 0, "api_errors": 0,
+    "fast_events_received": 0, "fast_events_routed": 0, "fast_events_rejected": 0, "fast_events_dropped": 0,
+    "last_fast_event": None,
     "pull_blocks": {}, "actions_seen": {},
     "last_callback": None, "last_callback_latency_ms": None,
     "last_error": None, "last_block": None,
@@ -74,6 +76,10 @@ def _telegram_audit(event, action=None, detail=None):
             "callback_completed": "callbacks_completed",
             "callback_unknown": "callbacks_unknown",
             "callback_rejected": "callbacks_rejected",
+            "fast_event_received": "fast_events_received",
+            "fast_event_routed": "fast_events_routed",
+            "fast_event_rejected": "fast_events_rejected",
+            "fast_event_dropped": "fast_events_dropped",
         }.get(event, event)
         if counter_key in TELEGRAM_AUDIT and isinstance(TELEGRAM_AUDIT[counter_key], int):
             TELEGRAM_AUDIT[counter_key] += 1
@@ -84,6 +90,12 @@ def _telegram_audit(event, action=None, detail=None):
             if event == "callback_dispatched":
                 actions = TELEGRAM_AUDIT["actions_seen"]
                 actions[prefix] = actions.get(prefix, 0) + 1
+        elif event == "fast_event_received":
+            TELEGRAM_AUDIT["last_fast_event"] = {
+                "market": str(action or "unknown")[:8],
+                "state": str(detail or "unknown")[:32],
+                "at": now,
+            }
         elif event == "callback_latency":
             try:
                 TELEGRAM_AUDIT["last_callback_latency_ms"] = max(0, int(float(action)))
@@ -11809,7 +11821,11 @@ def texte_diag(cid=None):
 
         # Le diagnostic descend jusqu'au plan réellement exploitable : direction,
         # Entry/SL/TP, géométrie, R/R et clôture du déclencheur Pine.
-        plan = plan_indicateur({"tv_indicator_mtf": bridge})
+        try:
+            plan = plan_indicateur({"tv_indicator_mtf": bridge})
+        except Exception as exc:
+            print(f"ALIGN_DIAG_PLAN_READ_FAILED market={label} error={type(exc).__name__}", flush=True)
+            plan = {"available": False, "reason": "données du plan Pine illisibles"}
         if plan.get("available") is not True:
             lignes.append(
                 f"{label} : SIGNAL EN ATTENTE — "
@@ -11935,6 +11951,14 @@ def texte_diag(cid=None):
     )
     telegram_state = libelle("ACTIF", "ACTIVE") if poller else libelle("ARRÊTÉ", "STOPPED")
     outbox_count = len((DERNIER_ETAT or {}).get("telegram_outbox") or [])
+    fast_active = FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive()
+    last_fast = audit.get("last_fast_event") if isinstance(audit.get("last_fast_event"), dict) else None
+    if last_fast:
+        last_fast_age = max(0, int(now - float(last_fast.get("at") or now)))
+        last_fast_text = f"{last_fast.get('market', '?')}/{last_fast.get('state', '?')} • {last_fast_age}s"
+    else:
+        last_fast_text = libelle("aucun événement reçu", "no event received")
+    fast_state = libelle("ACTIF", "ACTIVE") if fast_active else libelle("ARRÊTÉ", "STOPPED")
     if anglais:
         lignes.append(
             f"Telegram : {telegram_state} • API accepted {audit.get('messages_sent', 0)}"
@@ -11942,12 +11966,26 @@ def texte_diag(cid=None):
             + f" • API errors {audit.get('api_errors', 0)}"
             + f" • pull blocks {pull_blocks_total} • outbox {outbox_count}"
         )
+        lignes.append(
+            f"Fast detector: {fast_state} • received {audit.get('fast_events_received', 0)}"
+            + f" • routed {audit.get('fast_events_routed', 0)}"
+            + f" • rejected {audit.get('fast_events_rejected', 0)}"
+            + f" • dropped {audit.get('fast_events_dropped', 0)}"
+            + f" • queue {FAST_LAYER_EVENTS.qsize()} • last {last_fast_text}"
+        )
     else:
         lignes.append(
             f"Telegram : {telegram_state} • messages API acceptés {audit.get('messages_sent', 0)}"
             + f" • plans Entry/SL/TP livrés {audit.get('signal_plans_sent', 0)}"
             + f" • erreurs API {audit.get('api_errors', 0)}"
             + f" • blocages pull {pull_blocks_total} • outbox {outbox_count}"
+        )
+        lignes.append(
+            f"Détecteur rapide : {fast_state} • reçus {audit.get('fast_events_received', 0)}"
+            + f" • routés {audit.get('fast_events_routed', 0)}"
+            + f" • rejetés {audit.get('fast_events_rejected', 0)}"
+            + f" • perdus {audit.get('fast_events_dropped', 0)}"
+            + f" • file {FAST_LAYER_EVENTS.qsize()} • dernier {last_fast_text}"
         )
 
     lignes.append(libelle(
@@ -12207,9 +12245,11 @@ def _demarrer_detecteur_rapide():
 
     def publier(event):
         if isinstance(event, dict) and event.get("market") in MARCHES:
+            _telegram_audit("fast_event_received", event.get("market"), event.get("state"))
             try:
                 FAST_LAYER_EVENTS.put_nowait(event)
             except queue.Full:
+                _telegram_audit("fast_event_dropped", event.get("market"), event.get("state"))
                 print("ALIGN_FAST_EVENT_DROPPED queue_full market=" + str(event.get("market")), flush=True)
 
     def executer():
@@ -12401,12 +12441,15 @@ def ajouter_evenements_fast(etat, evts):
                     continue
             item = _evenement_fast_vers_telegram(etat, event)
             if item:
+                _telegram_audit("fast_event_routed", event.get("market"), event.get("state"))
                 if mem is not None:
                     # Même clé que evenements_pine : une seule entrée pour le plan, même si
                     # le détecteur rapide gagne la course au worker principal.
                     mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 evts.append(item)
                 ajoutes += 1
+            else:
+                _telegram_audit("fast_event_rejected", event.get("market"), event.get("state"))
         except Exception as exc:
             print("ALIGN_FAST_EVENT_REJECTED error=" + type(exc).__name__, flush=True)
     if ajoutes:
