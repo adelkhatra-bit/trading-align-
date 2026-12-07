@@ -122,7 +122,7 @@ class TelegramAuditTests(unittest.TestCase):
         ab._telegram_audit("fast_event_routed", "BTC", "ENTRY_READY")
         with patch.object(ab, "FAST_LAYER_THREAD", None):
             report = ab.texte_audit_telegram({}, {}, now=time.time())
-        self.assertIn("Plans d'entrée Entry/SL/TP livrés : 2", report)
+        self.assertIn("Plans d'entrée Entry/SL/TP acceptés par Telegram : 2", report)
         self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 1 • routés 1 • rejetés 0 • perdus 0", report)
         self.assertIn("dernier BTC/ENTRY_READY", report)
 
