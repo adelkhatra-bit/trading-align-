@@ -33,7 +33,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         english = routed[2]
         self.assertIn("LONG TERME / SWING", french)
         self.assertIn("déclencheur H1", french)
-        self.assertIn("H4 = contexte supérieur", french)
+        self.assertIn("structure H4/D1 à maintenir", french)
         self.assertIn("LONGER-TERM / SWING", english)
         self.assertIn("H1 trigger", english)
         self.assertIn("H4/D1 structure must remain valid", english)
