@@ -18130,7 +18130,7 @@ def un_tour(etat, chats):
     journal_vider_sortants(etat)
     # Honnête : « préparés » = messages calculés ; « livrés » = réellement acceptés par Telegram depuis le démarrage.
     nb_envois_prepares = nb_envois_prioritaires + len(envois) if TOKEN else len(envois)
-    print(f"{nb_envois_prepares} signal(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
+    print(f"{nb_envois_prepares} message(s) préparé(s) • {TELEGRAM_LIVRES[0]} message(s) Telegram livré(s) depuis le démarrage • {len(chats)} téléphone(s)")
     sauver_etat(etat, chats)
 
 STATE_SCHEMA_VERSION = 4
