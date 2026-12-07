@@ -194,7 +194,7 @@ class MarketState:
     in_zone_since: Optional[float] = None
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
-    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | SETUP_PLAN_STALE | ENTRY_READY
+    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
     feed_source: str = "flux externe"
     on_event: object = None
 
@@ -459,6 +459,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         "PREALERTE": "🟡",
         "SETUP": "🟠",
         "ENTRY_READY": "🟢",
+        "MTF_TOUCH": "🟣",
         "SETUP_PLAN_STALE": "⏳",
     }.get(alert_state, "⚪")
 
@@ -534,12 +535,12 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
-                    old_plan.confirmed, old_plan.entry_triggered, old_plan.price_on_decision_side,
+                    old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe,
-                    plan.confirmed, plan.entry_triggered, plan.price_on_decision_side,
+                    plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:
