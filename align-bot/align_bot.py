@@ -12126,14 +12126,14 @@ def _evenement_fast_vers_telegram(etat, event):
             f"💵 Prix {feed} : {price_text}",
             f"📍 Approche de la zone Pine M15 • distance {distance_text}",
             f"🧭 Sens surveillé : {direction}",
-            "⏳ Aucune entrée autorisée : attendre le déclencheur Pine v25.",
+            "⏳ Signal non validé : attendre la confirmation Pine.",
         ]
         en = [
             f"🟡 ALIGN FAST — {market} PRE-ALERT",
             f"💵 {feed} price: {price_text}",
             f"📍 Approaching the Pine M15 zone • distance {distance_text}",
             f"🧭 Direction watched: {direction}",
-            "⏳ No entry authorized: wait for the Pine v25 trigger.",
+            "⏳ Trigger not confirmed: wait for Pine confirmation.",
         ]
     elif state == "SETUP":
         fr = [
