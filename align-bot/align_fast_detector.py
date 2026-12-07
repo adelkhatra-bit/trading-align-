@@ -613,7 +613,7 @@ async def _main(on_event=None, enabled=None, stop_event=None) -> None:
 
     log.info("=== ALIGN Fast Detector démarrage ===")
     log.info("Bridge : %s", "configuré" if ALIGN_TV_API_URL and ALIGN_TV_READ_TOKEN else "non configuré")
-    log.info("Telegram   : %s", "ACTIVÉ" if FAST_LAYER_TELEGRAM_ENABLED else "DÉSACTIVÉ")
+    log.info("Telegram   : %s", "routeur principal (scopé)" if callable(on_event) else ("ACTIVÉ" if FAST_LAYER_TELEGRAM_ENABLED else "DÉSACTIVÉ"))
     log.info("Seuils     : PRÉALERTE x%.2f zone / SETUP x%.2f zone", PREALERTE_ZONE_MULT, SETUP_ZONE_MULT)
     log.info("Confirm    : %.0fs dans la zone avant ENTRY READY", CONFIRM_DELAY_S)
 
