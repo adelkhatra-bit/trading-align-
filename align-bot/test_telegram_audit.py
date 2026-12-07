@@ -18,6 +18,8 @@ class TelegramAuditTests(unittest.TestCase):
                 "callbacks_unknown": 0, "callbacks_rejected": 0,
                 "callback_ack_ok": 0, "callback_ack_failed": 0,
                 "messages_sent": 0, "signal_plans_sent": 0, "messages_edited": 0, "api_errors": 0,
+                "fast_events_received": 0, "fast_events_routed": 0, "fast_events_rejected": 0, "fast_events_dropped": 0,
+                "last_fast_event": None,
                 "pull_blocks": {}, "actions_seen": {},
                 "last_callback": None, "last_callback_latency_ms": None,
                 "last_error": None, "last_block": None,
@@ -107,8 +109,12 @@ class TelegramAuditTests(unittest.TestCase):
         self.assertTrue(accepted.get("ok"))
         self.assertEqual(http.call_count, 2)
         self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 1)
-        report = ab.texte_audit_telegram({}, {}, now=2000)
+        ab._telegram_audit("fast_event_received", "BTC", "ENTRY_READY")
+        ab._telegram_audit("fast_event_routed", "BTC", "ENTRY_READY")
+        report = ab.texte_audit_telegram({}, {}, now=time.time())
         self.assertIn("Plans d'entrée Entry/SL/TP livrés : 1", report)
+        self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 1 • routés 1 • rejetés 0 • perdus 0", report)
+        self.assertIn("dernier BTC/ENTRY_READY", report)
 
     def test_prepared_message_log_is_not_mislabeled_as_signal_count(self):
         source = inspect.getsource(ab)
