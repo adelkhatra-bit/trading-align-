@@ -119,7 +119,7 @@ class Plan:
 
     @property
     def has_levels(self) -> bool:
-        if (not self.confirmed or None in (self.entry, self.sl, self.tp1, self.entry_low, self.entry_high)
+        if (None in (self.entry, self.sl, self.tp1, self.entry_low, self.entry_high)
                 or self.direction not in {"LONG", "SHORT"}):
             return False
         if not (0 < self.entry_low < self.entry_high and self.entry_low <= self.entry <= self.entry_high):
@@ -165,6 +165,8 @@ class Plan:
         width = max((self.entry_high or 0) - (self.entry_low or 0), abs(self.entry or price) * 0.00005)
         setup = max(width * SETUP_ZONE_MULT, abs(price) * SETUP_MIN_PCT / 100)
         prealert = max(width * PREALERTE_ZONE_MULT, abs(price) * PREALERTE_MIN_PCT / 100)
+        setup = min(setup, abs(price) * 0.002)
+        prealert = min(max(setup, prealert), abs(price) * 0.005)
         return setup, max(setup, prealert)
 
     def distance_pct(self, price: float) -> Optional[float]:
@@ -309,7 +311,7 @@ def _fetch_plan(symbol: str) -> Plan:
     canon_fresh = (
         payload.get("ok") is True and payload.get("canonicalPlanFresh") is True
         and m15.get("fresh") is True and m15.get("robotFresh") is True
-        and active_ok and strategy_ok and geometry_ok and confirmed
+        and active_ok and strategy_ok and geometry_ok
     )
 
     return Plan(
