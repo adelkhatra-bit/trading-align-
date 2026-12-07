@@ -4046,6 +4046,23 @@ def _telegram_position_attendue(texte):
     return est_entree(str(texte or "")) or "POSITION ALIGN DÉTECTÉE" in str(texte or "")
 
 
+def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
+    """Autorise une pré-alerte ALIGN FAST uniquement dans la chaîne du marché configurée."""
+    cid = str(cid)
+    marches = frozenset(str(m).upper() for m in (marches or set()) if str(m).upper() in MARCHES)
+    if not marches or not any(str((etat.get("canaux_marche") or {}).get(m) or "") == cid for m in marches):
+        return {"ok": False, "blocked_by_fast_channel_scope": True}
+    ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_chat_id", None)
+    anciennes_marches = getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_markets", None)
+    TELEGRAM_PULL_CONTEXT.fast_layer_channel_chat_id = cid
+    TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = marches
+    try:
+        return _envoi_sur(cid, text=texte)
+    finally:
+        TELEGRAM_PULL_CONTEXT.fast_layer_channel_chat_id = ancien_chat
+        TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
+
+
 def _telegram_envoyer_coach_prealerte(etat, cid, texte, marches):
     """Envoie une pré-alerte sans niveaux uniquement au coach privé qui a opté pour ce marché."""
     cid = str(cid)
@@ -4300,6 +4317,16 @@ def _telegram_sortant_autorise(methode, params):
             for m in prealerte_marches
         ):
             return True
+    # Pré-alertes de la couche rapide : autorisation limitée aux canaux BTC/GOLD explicitement
+    # associés au marché et au texte ALIGN FAST sans aucun niveau Entry/SL/TP.
+    fast_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_chat_id", "") or "")
+    fast_markets = set(getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_markets", ()) or ())
+    fast_channels = {str((etat.get("canaux_marche") or {}).get(m) or "") for m in fast_markets}
+    if (method == "sendMessage" and cid and cid == fast_chat and cid in fast_channels
+            and fast_markets and all(m in MARCHES and str((etat.get("canaux_marche") or {}).get(m) or "") == cid for m in fast_markets)
+            and any(f"ALIGN FAST — {m}" in texte for m in fast_markets)
+            and not _telegram_position_attendue(texte) and not contient_niveaux(texte)):
+        return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
     canaux_news = {str(v) for v in (etat.get("canaux_marche") or {}).values() if v}
@@ -12003,30 +12030,30 @@ def diffuser_evenements(etat, chats, evts):
     """evts = [(marches, lignes_fr, lignes_en[, (mk_fr, mk_en)])] : marches = {"GOLD"} pour un évènement de marché, {"*"} pour une session (global).
     Chaque évènement est routé selon SON marché ; chaque personne reçoit un seul message regroupé, limité à ses marchés cochés
     (liste de marchés d'une session et ligne « comprimé » réduites à ses marchés ; session sans aucun de ses marchés : non envoyée)."""
-    evts = [tuple(e) + (None,) * (4 - len(e)) for e in evts]
+    evts = [tuple(e) + (None,) * (5 - len(e)) for e in evts]
     dest_evt = []
     marches_evt = []
-    for marches, fr, en, _mk in evts:
+    for marches, fr, en, _mk, fast_layer in evts:
         # Une session est globale dans le calendrier, mais son alerte privée reste
         # limitée aux marchés explicitement concernés par cette session.
         libelle = _mk[0] if isinstance(_mk, (tuple, list)) and _mk else (_mk or "")
         mk_names = set(re.findall(r"BTC|GOLD", str(libelle).upper()))
         cibles = (set(marches) - {"*"}) or mk_names
-        t = Msg("\n".join(fr)); t.marches = frozenset(cibles)
+        t = Msg("\n".join(fr)); t.marches = frozenset(cibles); t.fast_layer = bool(fast_layer)
         dest_evt.append(set(destinataires_message(etat, chats, t)))
         marches_evt.append(set(cibles) & set(MARCHES))
     canal = str(etat.get("canal") or "")
     marches_par_cid = {}
     for cibles, destinataires_evt in zip(marches_evt, dest_evt):
         for destinataire in destinataires_evt:
-            if str(destinataire).isdecimal():
+            if destinataire:
                 marches_par_cid.setdefault(str(destinataire), set()).update(cibles)
     for cid in sorted(set().union(*dest_evt) if dest_evt else set()):
         choix = etat.get("marches_par_chat", {}).get(str(cid))
         choisis = marches_choisis(etat, cid) if (choix is not None and cid != canal) else None
         anglais = str(cid) in LANG_EN
         blocs = []
-        for (marches, fr, en, mk), dests in zip(evts, dest_evt):
+        for (marches, fr, en, mk, fast_layer), dests in zip(evts, dest_evt):
             if cid not in dests:
                 continue
             lignes = en if anglais else fr
@@ -12038,7 +12065,18 @@ def diffuser_evenements(etat, chats, evts):
                 blocs.append(lignes)
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
-            _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_par_cid.get(str(cid), set()))
+            marches_dest = marches_par_cid.get(str(cid), set())
+            fast_channel = any(
+                fast_layer and str(cid) in {
+                    str((etat.get("canaux_marche") or {}).get(m) or "")
+                    for m in (marches or set())
+                }
+                for marches, _fr, _en, _mk, fast_layer in evts
+            )
+            if fast_channel:
+                _telegram_envoyer_fast_channel(etat, cid, texte, marches_dest)
+            else:
+                _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
 
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
@@ -12111,7 +12149,7 @@ def _evenement_fast_vers_telegram(etat, event):
             "rejets_en": f"confirmed Pine v25 trigger on {entry_tf}",
             "pine_confirmed": True, "aligne": "", "n_aligne": 0,
         }
-        return ({market}, texte_pine(etat, ev), texte_pine(etat, ev, True))
+        return ({market}, texte_pine(etat, ev), texte_pine(etat, ev, True), None, False)
 
     price = event.get("price")
     distance = event.get("distance_pct")
@@ -12170,7 +12208,7 @@ def _evenement_fast_vers_telegram(etat, event):
             "🔄 Waiting for a fresh TradingView M15 plan",
             "⛔ No entry authorized.",
         ]
-    return ({market}, fr, en)
+    return ({market}, fr, en, None, True)
 
 
 def ajouter_evenements_fast(etat, evts):
@@ -13119,6 +13157,12 @@ def destinataires_message(etat, chats, texte):
     # Repli sur la VIP seulement si aucune chaîne de ce marché n'est configurée : une entrée n'est jamais perdue en silence.
     canaux_marche = etat.get("canaux_marche") or {}
     chaines_marche = {str(canaux_marche[m]) for m in ens if canaux_marche.get(m)} if est_entree(texte) else set()
+    fast_channels = {
+        str(canaux_marche[m]) for m in ens
+        if getattr(texte, "fast_layer", False) and canaux_marche.get(m)
+    }
+    if fast_channels:
+        return sorted(fast_channels | set(prives))
     if chaines_marche:
         return sorted(set(chaines_marche | set(prives)))
     if canal:
