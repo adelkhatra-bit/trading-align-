@@ -10588,9 +10588,9 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
     "sniper": (("🎯 SNIPER VALIDÉ — {profil} {ic} {m} : {ordre} Pine {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 Pine {tp1} • TP2 Pine {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • détection : {rejets} • validation ROBOT V12 avant position ouverte"),
                ("🔫 {ic} {m} : déclencheur SNIPER {profil} validé • {ordre} Pine {entree}", "🛑 Stop Pine {sl} • 🎯 TP1 {tp1}, puis TP2 {tp}", "📐 R/R {rr}/{rrp} • détection : {rejets} • confirmation finale ROBOT V12 requise"),
                ("🎯 SNIPER {profil} {ic} {m} : motifs M1/M3 confirmés : {rejets}", "📍 {ordre} Pine {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • position ouverte uniquement après validation bot")),
-    "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique"),
-                   ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique"),
-                   ("🎯 SIGNAL D’ENTRÉE CONFIRMÉ — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique")),
+    "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
+                   ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
+                   ("🎯 SIGNAL D’ENTRÉE CONFIRMÉ — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique", "🕰 Horizon : {horizon}")),
     "confirmation": (("✅ {ic} {m} : CONFIRMATION {sens}", "🕯 Clôture {u} {pos} {niv}"), ("🔔 {ic} {m} : confirmation {sens} validée", "🕯 {u} clôturée {pos} {niv}"),
                      ("🎯 {ic} {m} : {sens} confirmé à la clôture {u}", "📍 Ligne de décision {niv}")),
 }
@@ -10613,9 +10613,9 @@ _PINE_TEXTES_EN = {
     "sniper": (("🎯 SNIPER CONFIRMED — {profil} {ic} {m}: Pine {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • detected pattern: {rejets} • ROBOT V12 final check before position opens"),
                ("🔫 {ic} {m}: {profil} SNIPER trigger validated • Pine {ordre} {entree}", "🛑 Stop {sl} • 🎯 TP1 {tp1}, then TP2 {tp}", "📐 R/R {rr}/{rrp} • detected pattern: {rejets} • ROBOT V12 final confirmation required"),
                ("🎯 {profil} SNIPER {ic} {m}: confirmed M1/M3 patterns: {rejets}", "📍 Pine {ordre} {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • bot validation required before position opens")),
-    "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution"),
-                   ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution"),
-                   ("🎯 ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution")),
+    "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution", "🕰 Horizon: {horizon}"),
+                   ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution", "🕰 Horizon: {horizon}"),
+                   ("🎯 ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution", "🕰 Horizon: {horizon}")),
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
@@ -10926,6 +10926,28 @@ def texte_pine(etat, ev, anglais=False):
     if anglais and ev.get("rejets_en"):
         ev["rejets"] = ev["rejets_en"]
     ev.setdefault("tf_total", 11)
+    # Les événements Pine historiques ne portent pas toujours le champ horizon.
+    # Le compléter ici évite qu'un nouveau gabarit fasse tomber les alertes existantes.
+    if ev.get("kind") == "pine_entry":
+        profil_horizon = str(ev.get("profil") or "").upper()
+        ut_horizon = str(ev.get("ut_plan") or ev.get("ut") or "—").upper()
+        if anglais:
+            horizon_defaut = {
+                "SWING": "LONGER-TERM / SWING • H1 trigger • H4/D1 structure must remain valid",
+                "INTRADAY": "INTRADAY • M5 trigger",
+                "DAY": "INTRADAY • M5 trigger",
+                "SCALP": "SHORT-TERM / SCALP • M1 trigger",
+                "SCALPING": "SHORT-TERM / SCALP • M1 trigger",
+            }.get(profil_horizon, f"profile {profil_horizon or 'UNDEFINED'} • {ut_horizon} validation")
+        else:
+            horizon_defaut = {
+                "SWING": "LONG TERME / SWING • déclencheur H1 • structure H4/D1 à maintenir",
+                "INTRADAY": "INTRADAY • déclencheur M5",
+                "DAY": "INTRADAY • déclencheur M5",
+                "SCALP": "COURT TERME / SCALP • déclencheur M1",
+                "SCALPING": "COURT TERME / SCALP • déclencheur M1",
+            }.get(profil_horizon, f"profil {profil_horizon or 'NON DÉFINI'} • validation {ut_horizon}")
+        ev.setdefault("horizon", horizon_defaut)
     pine_confirme = ev.get("pine_confirmed") is True
     if anglais:
         ev["sens_label"] = (("LONG to watch (confirmed Pine M15 plan)" if direction == 1 else "SHORT to watch (confirmed Pine M15 plan)")
@@ -12143,17 +12165,33 @@ def _evenement_fast_vers_telegram(etat, event):
         strategy = str(getattr(plan, "strategy", "") or "").upper()
         profile = {"SCALPING": "SCALP", "DAY": "INTRADAY", "SWING": "SWING"}.get(strategy, strategy or "NON DÉFINI")
         entry_tf = str(getattr(plan, "entry_timeframe", "") or "—").upper()
+        horizon = {
+            "SCALPING": "COURT TERME / SCALP • déclencheur M1",
+            "DAY": "INTRADAY • déclencheur M5",
+            "SWING": "LONG TERME / SWING • déclencheur H1 • structure H4/D1 à maintenir",
+        }.get(strategy, f"profil {profile} • validation {entry_tf}")
+        horizon_en = {
+            "SCALPING": "SHORT-TERM / SCALP • M1 trigger",
+            "DAY": "INTRADAY • M5 trigger",
+            "SWING": "LONGER-TERM / SWING • H1 trigger • H4/D1 structure must remain valid",
+        }.get(strategy, f"profile {profile} • {entry_tf} validation")
         ev = {
             "kind": "pine_entry", "m": market, "ic": ICONE.get(market, ""),
             "d": direction, "profil": profile, "ordre": "achat" if direction == 1 else "vente",
             "entree": px(plan.entry), "za": px(plan.entry_low), "zb": px(plan.entry_high),
             "sl": px(plan.sl), "tp1": px(plan.tp1), "tp": px(plan.tp2) if plan.tp2 is not None else "—",
             "rr": fmt_rr(rr1), "rrp": fmt_rr(rr2), "ut": entry_tf, "ut_plan": entry_tf,
+            "horizon": horizon,
             "rejets": f"déclencheur Pine v25 confirmé sur {entry_tf}",
             "rejets_en": f"confirmed Pine v25 trigger on {entry_tf}",
             "pine_confirmed": True, "aligne": "", "n_aligne": 0,
         }
-        return ({market}, texte_pine(etat, ev), texte_pine(etat, ev, True), None, False)
+        # Le profil et l'horizon sont ajoutés par le routeur, pas déduits du seul sens LONG/SHORT.
+        ev["horizon"] = horizon
+        message_fr = texte_pine(etat, ev)
+        ev["horizon"] = horizon_en
+        message_en = texte_pine(etat, ev, True)
+        return ({market}, message_fr, message_en, None, False)
 
     price = event.get("price")
     distance = event.get("distance_pct")
