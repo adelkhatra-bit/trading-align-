@@ -102,6 +102,7 @@ class Plan:
     entry_high: Optional[float] = None
     direction: Optional[str] = None  # LONG/SHORT issus de robotV12.signal
     entry_triggered: bool = False
+    entry_mtf_confluence: bool = False  # M1/M3/M5 clôturées fraîches dans le sens du plan M15
     confirmed: bool = False
     price_on_decision_side: bool = False
     strategy: str = ""
@@ -258,6 +259,13 @@ def _fetch_plan(symbol: str) -> Plan:
     direction = str(robot.get("signal") or "").upper()
     if direction not in {"LONG", "SHORT"}:
         direction = None
+    direction_value = 1 if direction == "LONG" else -1 if direction == "SHORT" else None
+    entry_mtf_confluence = bool(direction_value is not None and all(
+        isinstance(snaps.get(tf), dict)
+        and snaps[tf].get("fresh") is True
+        and _float(snaps[tf].get("direction")) == direction_value
+        for tf in ("M1", "M3", "M5")
+    ))
 
     entry = _float(robot.get("entry"))
     sl = _float(robot.get("sl"))
@@ -351,6 +359,7 @@ def _fetch_plan(symbol: str) -> Plan:
         entry_high=entry_high,
         direction=direction,
         entry_triggered=entry_triggered,
+        entry_mtf_confluence=entry_mtf_confluence,
         confirmed=confirmed and geometry_ok,
         price_on_decision_side=price_on_decision_side,
         strategy=strategy,
@@ -417,6 +426,9 @@ def _evaluate(state: MarketState, price: float) -> None:
                 and plan.price_on_decision_side and plan.active_feed_fresh
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
+        elif (plan.fresh_now and plan.confirmed and plan.entry_mtf_confluence
+              and plan.price_on_decision_side):
+            new_state = "MTF_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
         else:
@@ -464,6 +476,14 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"🎯 Entry : {plan.entry:,.2f}\n"
             f"🛡 SL : {plan.sl:,.2f}  |  TP1 : {plan.tp1:,.2f}  |  TP2 : {tp2_label}\n"
             f"📡 {plan_status}"
+        )
+    elif alert_state == "MTF_TOUCH":
+        msg = (
+            f"{emoji} <b>ALIGN FAST — {label} CONFLUENCE M1/M3/M5</b>\\n"
+            f"💵 Prix {feed} : {price:,.2f}\\n"
+            f"📍 Zone Pine M15 touchée • M1/M3/M5 clôturées dans le même sens\\n"
+            f"🧭 Sens surveillé : {direction}\\n"
+            "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée à ce stade."
         )
     elif alert_state == "SETUP_PLAN_STALE":
         msg = (
