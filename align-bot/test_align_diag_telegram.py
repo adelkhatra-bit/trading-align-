@@ -57,9 +57,9 @@ class AlignTelegramDiagTests(unittest.TestCase):
                 "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
             },
         })
-        with tempfile.TemporaryDirectory() as runner_temp, \\
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \\
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \\
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
              patch.object(ab, "cme_ouvert", return_value=True):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("PLAN M15 LONG", rendered)
@@ -83,9 +83,9 @@ class AlignTelegramDiagTests(unittest.TestCase):
                 "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
             },
         })
-        with tempfile.TemporaryDirectory() as runner_temp, \\
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \\
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \\
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
              patch.object(ab, "cme_ouvert", return_value=True):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("SIGNAL EN ATTENTE", rendered)
@@ -93,13 +93,13 @@ class AlignTelegramDiagTests(unittest.TestCase):
         self.assertNotIn("GARDES DU PLAN OK", rendered)
 
     def test_diag_includes_telegram_delivery_counters(self):
-        with tempfile.TemporaryDirectory() as runner_temp, \\
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \\
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
              patch.dict(ab.TELEGRAM_AUDIT, {
                  "messages_sent": 5, "signal_plans_sent": 2, "api_errors": 1,
                  "pull_blocks": {"sendMessage": 1},
-             }), \\
-             patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), \\
+             }), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), \
              patch.object(ab, "cme_ouvert", return_value=True):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("messages API acceptés 5", rendered)
