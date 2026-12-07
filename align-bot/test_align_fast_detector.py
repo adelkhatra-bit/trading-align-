@@ -117,7 +117,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
             tp2=115, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
-            entry_triggered=False,
+            entry_triggered=False, active_feed_fresh=True,
         )
         state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
         with mock.patch.object(detector, "_emit") as emit:
@@ -135,7 +135,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         state.plan = detector.Plan(
             symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
             tp2=108, entry_low=99, entry_high=101, direction="LONG", confirmed=True, price_on_decision_side=True,
-            entry_triggered=True,
+            entry_triggered=True, active_feed_fresh=True,
         )
         state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
         with mock.patch.object(detector, "_emit") as emit:
