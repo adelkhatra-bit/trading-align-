@@ -122,7 +122,9 @@ class Plan:
         if (None in (self.entry, self.sl, self.tp1, self.entry_low, self.entry_high)
                 or self.direction not in {"LONG", "SHORT"}):
             return False
-        if not (0 < self.entry_low < self.entry_high and self.entry_low <= self.entry <= self.entry_high):
+        if (min(self.entry, self.sl, self.tp1, self.entry_low, self.entry_high) <= 0
+                or (self.tp2 is not None and self.tp2 <= 0)
+                or not (0 < self.entry_low < self.entry_high and self.entry_low <= self.entry <= self.entry_high)):
             return False
         if self.direction == "LONG":
             return self.sl < self.entry < self.tp1 and (self.tp2 is None or self.tp2 > self.tp1)
@@ -259,7 +261,9 @@ def _fetch_plan(symbol: str) -> Plan:
         and (tv_price >= decision if direction == "LONG" else tv_price <= decision)
     )
     geometry_ok = False
-    if None not in (entry, sl, tp1, entry_low, entry_high, decision) and direction in {"LONG", "SHORT"}:
+    if (None not in (entry, sl, tp1, entry_low, entry_high, decision)
+            and min(entry, sl, tp1, entry_low, entry_high, decision) > 0
+            and (tp2 is None or tp2 > 0) and direction in {"LONG", "SHORT"}):
         if direction == "LONG":
             geometry_ok = sl < entry < tp1 and (tp2 is None or tp2 > tp1) and sl < decision
         else:
@@ -276,7 +280,7 @@ def _fetch_plan(symbol: str) -> Plan:
     }
     bar_time = _float(robot.get("entryBarTime"))
     bar_ok = (
-        all(value is not None for value in bar.values()) and bar_time is not None
+        all(value is not None and value > 0 for value in bar.values()) and bar_time is not None and bar_time > 0
         and bar["low"] <= min(bar["open"], bar["close"])
         and max(bar["open"], bar["close"]) <= bar["high"]
     )
@@ -301,6 +305,8 @@ def _fetch_plan(symbol: str) -> Plan:
     if robot_age_ms is None:
         updated_at = _float(m15.get("robotUpdatedAt"))
         robot_age_ms = max(0.0, time.time() * 1000 - updated_at) if updated_at else None
+    if robot_age_ms is not None and robot_age_ms < 0:
+        robot_age_ms = None
     fetched_at = time.time() - robot_age_ms / 1000 if robot_age_ms is not None else 0.0
 
     active_ok = (
@@ -487,10 +493,12 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
+                    old_plan.confirmed, old_plan.entry_triggered, old_plan.price_on_decision_side,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe,
+                    plan.confirmed, plan.entry_triggered, plan.price_on_decision_side,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:
