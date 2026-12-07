@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import os
+import sys
+import types
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.modules.setdefault("websockets", types.SimpleNamespace(connect=None))
+
+import align_bot as ab
+import align_fast_detector as detector
+
+
+class FastLayerTelegramIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        while not ab.FAST_LAYER_EVENTS.empty():
+            try:
+                ab.FAST_LAYER_EVENTS.get_nowait()
+            except Exception:
+                break
+        ab.FAST_LAYER_THREAD = None
+        ab.FAST_LAYER_STOP.clear()
+
+    def test_prealert_uses_market_scope_and_never_contains_trade_levels(self):
+        event = {
+            "market": "BTC",
+            "state": "PREALERTE",
+            "price": 100.0,
+            "distance_pct": 0.02,
+            "feed_source": "Binance BTCUSDT",
+            "plan": SimpleNamespace(direction="LONG"),
+        }
+        ab.FAST_LAYER_EVENTS.put(event)
+        events = []
+        self.assertEqual(ab.ajouter_evenements_fast({}, events), 1)
+        self.assertEqual(events[0][0], {"BTC"})
+        self.assertFalse(ab.contient_niveaux("\n".join(events[0][1])))
+        self.assertIn("PRÉALERTE", "\n".join(events[0][1]))
+        self.assertIn("PRE-ALERT", "\n".join(events[0][2]))
+
+    def test_stale_plan_notice_is_market_scoped_and_hides_old_levels(self):
+        event = {
+            "market": "GOLD",
+            "state": "SETUP_PLAN_STALE",
+            "price": 2000.0,
+            "distance_pct": 0.0,
+            "feed_source": "Bybit XAUUSDT",
+            "plan": SimpleNamespace(direction="SHORT"),
+        }
+        ab.FAST_LAYER_EVENTS.put(event)
+        events = []
+        self.assertEqual(ab.ajouter_evenements_fast({}, events), 1)
+        fr = "\n".join(events[0][1])
+        self.assertEqual(events[0][0], {"GOLD"})
+        self.assertIn("niveaux masqués", fr)
+        self.assertFalse(ab.contient_niveaux(fr))
+
+    def test_entry_ready_uses_canonical_pine_entry_template_and_market_route(self):
+        plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
+            tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
+            entry_triggered=True, confirmed=True, price_on_decision_side=True,
+            strategy="SCALPING", entry_timeframe="M1",
+        )
+        event = {
+            "market": "BTC", "state": "ENTRY_READY", "price": 100.0,
+            "distance_pct": 0.0, "feed_source": "Binance BTCUSDT", "plan": plan,
+        }
+        ab.FAST_LAYER_EVENTS.put(event)
+        events = []
+        self.assertEqual(ab.ajouter_evenements_fast({}, events), 1)
+        fr = "\n".join(events[0][1])
+        en = "\n".join(events[0][2])
+        self.assertEqual(events[0][0], {"BTC"})
+        self.assertTrue(ab.est_entree(fr))
+        self.assertTrue(ab.contient_niveaux(fr))
+        self.assertIn("ENTRÉE PINE VALIDÉE", fr)
+        self.assertIn("PINE ENTRY CONFIRMED", en)
+        self.assertIn("aucune exécution broker automatique", fr)
+
+    def test_entry_ready_is_rejected_if_plan_is_stale_unconfirmed_or_rr_invalid(self):
+        cases = [
+            detector.Plan(
+                symbol="BTCUSD", fresh=False, entry=100, sl=95, tp1=110,
+                entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
+                confirmed=True, price_on_decision_side=True,
+            ),
+            detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
+                confirmed=False, price_on_decision_side=True,
+            ),
+            detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=106,
+                entry_low=99, entry_high=101, direction="LONG", entry_triggered=True,
+                confirmed=True, price_on_decision_side=True,
+            ),
+        ]
+        for plan in cases:
+            with self.subTest(plan=plan):
+                self.assertIsNone(ab._evenement_fast_vers_telegram(
+                    {}, {"market": "BTC", "state": "ENTRY_READY", "plan": plan}
+                ))
+
+    def test_detector_is_enabled_by_default_but_can_be_disabled_explicitly(self):
+        with mock.patch.dict(os.environ, {"ALIGN_FAST_LAYER_ENABLED": "0"}):
+            self.assertFalse(ab._demarrer_detecteur_rapide())
+        with mock.patch.dict(os.environ, {"ALIGN_FAST_LAYER_ENABLED": "1"}), \
+             mock.patch.object(ab.threading, "Thread") as thread:
+            self.assertTrue(ab._demarrer_detecteur_rapide())
+            thread.assert_called_once()
+            self.assertTrue(thread.call_args.kwargs["daemon"])
+            self.assertEqual(thread.call_args.kwargs["name"], "ALIGN-Fast-Detector")
+
+
+if __name__ == "__main__":
+    unittest.main()
