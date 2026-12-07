@@ -16,7 +16,7 @@ class TelegramAuditTests(unittest.TestCase):
                 "callbacks_dispatched": 0, "callbacks_completed": 0,
                 "callbacks_unknown": 0, "callbacks_rejected": 0,
                 "callback_ack_ok": 0, "callback_ack_failed": 0,
-                "messages_sent": 0, "messages_edited": 0, "api_errors": 0,
+                "messages_sent": 0, "signal_plans_sent": 0, "messages_edited": 0, "api_errors": 0,
                 "pull_blocks": {}, "actions_seen": {},
                 "last_callback": None, "last_callback_latency_ms": None,
                 "last_error": None, "last_block": None,
@@ -92,6 +92,22 @@ class TelegramAuditTests(unittest.TestCase):
         self.assertEqual(http.call_count, 1)
         self.assertNotIn("callback-ok", ab.CALLBACKS_ACKNOWLEDGED)
         self.assertEqual(ab.TELEGRAM_AUDIT["callback_ack_ok"], 1)
+
+    def test_signal_plan_count_increments_only_after_telegram_accepts_complete_levels(self):
+        message = "📌 PLAN D'EXÉCUTION\\nEntrée 100\\nSL 95\\nTP1 110\\nTP2 115"
+        with patch.object(ab, "http_json", side_effect=[
+            {"ok": False, "description": "temporary rejection"},
+            {"ok": True, "result": {"message_id": 77}},
+        ]) as http, patch.object(ab, "_telegram_verifie_cooldown"):
+            rejected = ab.telegram("sendMessage", chat_id="owner-1", text=message)
+            self.assertFalse(rejected.get("ok"))
+            self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 0)
+            accepted = ab.telegram("sendMessage", chat_id="owner-1", text=message)
+        self.assertTrue(accepted.get("ok"))
+        self.assertEqual(http.call_count, 2)
+        self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 1)
+        report = ab.texte_audit_telegram({}, {}, now=2000)
+        self.assertIn("Plans d'entrée Entry/SL/TP livrés : 1", report)
 
     def test_owner_can_request_audit_on_fast_path(self):
         update = {"message": {"chat": {"id": "owner-1", "type": "private"}, "from": {"id": "owner-1"}, "text": "/audit"}}
