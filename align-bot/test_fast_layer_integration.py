@@ -145,6 +145,23 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertEqual(dispatch.call_args.args[2][0][0], {"BTC"})
         self.assertFalse(ab.contient_niveaux("\n".join(dispatch.call_args.args[2][0][1])))
 
+    def test_mtf_touch_becomes_a_non_actionable_fast_telegram_alert(self):
+        event = {
+            "market": "BTC",
+            "state": "MTF_TOUCH",
+            "price": 100.0,
+            "distance_pct": 0.0,
+            "feed_source": "Binance BTCUSDT",
+            "plan": SimpleNamespace(direction="LONG"),
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        fr = "\\n".join(item[1])
+        self.assertTrue(item[4])
+        self.assertIn("CONFLUENCE M1/M3/M5", fr)
+        self.assertIn("Aucune entrée autorisée", fr)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+
     def test_fast_prealerts_route_to_the_matching_market_channel(self):
         event = {
             "market": "BTC",
