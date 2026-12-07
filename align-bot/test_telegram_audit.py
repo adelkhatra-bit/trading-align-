@@ -100,11 +100,13 @@ class TelegramAuditTests(unittest.TestCase):
     def test_signal_plan_count_increments_only_after_telegram_accepts_complete_levels(self):
         message = "📌 PLAN D'EXÉCUTION\nEntrée 100\nSL 95\nTP1 110\nTP2 115"
         sniper_message = "🎯 SNIPER VALIDÉ — BTC achat 100\nSL 95 • TP1 110 • TP2 115"
+        trigger_message = "✅ DÉCLENCHEUR VALIDÉ — BTC LONG 100\n🟩 Zone 99–101 • 🛑 Stop Pine 95 • 🎯 TP1 110 / TP2 115"
         with patch.object(ab, "http_json", side_effect=[
             {"ok": True, "result": {"message_id": 76}},
             {"ok": False, "description": "temporary rejection"},
             {"ok": True, "result": {"message_id": 77}},
             {"ok": True, "result": {"message_id": 78}},
+            {"ok": True, "result": {"message_id": 79}},
         ]) as http, patch.object(ab, "_telegram_verifie_cooldown"):
             prealert = ab.telegram("sendMessage", chat_id="owner-1", text="🟡 PREALERTE BTC")
             self.assertTrue(prealert.get("ok"))
@@ -115,14 +117,16 @@ class TelegramAuditTests(unittest.TestCase):
             accepted = ab.telegram("sendMessage", chat_id="owner-1", text=message)
             self.assertTrue(accepted.get("ok"))
             sniper = ab.telegram("sendMessage", chat_id="owner-1", text=sniper_message)
+            trigger = ab.telegram("sendMessage", chat_id="owner-1", text=trigger_message)
         self.assertTrue(sniper.get("ok"))
-        self.assertEqual(http.call_count, 4)
-        self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 2)
+        self.assertTrue(trigger.get("ok"))
+        self.assertEqual(http.call_count, 5)
+        self.assertEqual(ab.TELEGRAM_AUDIT["signal_plans_sent"], 3)
         ab._telegram_audit("fast_event_received", "BTC", "ENTRY_READY")
         ab._telegram_audit("fast_event_routed", "BTC", "ENTRY_READY")
         with patch.object(ab, "FAST_LAYER_THREAD", None):
             report = ab.texte_audit_telegram({}, {}, now=time.time())
-        self.assertIn("Plans d'entrée Entry/SL/TP acceptés par Telegram : 2", report)
+        self.assertIn("Plans d'entrée Entry/SL/TP acceptés par Telegram : 3", report)
         self.assertIn("Détecteur rapide : ARRÊTÉ • reçus 1 • routés 1 • rejetés 0 • perdus 0", report)
         self.assertIn("dernier BTC/ENTRY_READY", report)
 
