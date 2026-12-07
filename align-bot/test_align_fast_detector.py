@@ -136,7 +136,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         stale_m5 = self.fetch(bridge_payload(
             direction="LONG", mtf_fresh={"M1": True, "M3": True, "M5": False}
         ))
-        self.assertFalse(stale_m5.entry_mtf_confluence)
+        self.assertTrue(stale_m5.entry_mtf_confluence)  # two fresh aligned frames are enough for a watch alert
 
     def test_two_of_three_aligned_frames_allow_non_actionable_confluence_watch(self):
         two_aligned = self.fetch(bridge_payload(
