@@ -483,5 +483,38 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
 
 
+    def test_fast_entry_rr_threshold_matches_main_bot_two_to_one(self):
+        below_minimum = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=107.5,
+            direction="LONG",
+        )
+        self.assertEqual(below_minimum.risk_reward, 1.5)
+        self.assertFalse(below_minimum.rr_valid)
+
+        at_minimum = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            direction="LONG",
+        )
+        self.assertEqual(at_minimum.risk_reward, 2.0)
+        self.assertTrue(at_minimum.rr_valid)
+
+    def test_touch_messages_use_real_line_breaks(self):
+        for alert_state in ("MTF_TOUCH", "LINE_TOUCH"):
+            with self.subTest(alert_state=alert_state):
+                events = []
+                state = detector.MarketState(
+                    symbol="BTCUSD", label="BTC", on_event=events.append
+                )
+                plan = detector.Plan(
+                    symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                    entry_low=99, entry_high=101, direction="LONG",
+                    active_timeframe="M1", tv_price=100, active_feed_fresh=True,
+                )
+                detector._emit(state, alert_state, 100, 0.0, plan)
+                self.assertEqual(len(events), 1)
+                self.assertIn("\n💵 Prix", events[0]["message"])
+                self.assertNotIn("\\n", events[0]["message"])
+
+
 if __name__ == "__main__":
     unittest.main()
