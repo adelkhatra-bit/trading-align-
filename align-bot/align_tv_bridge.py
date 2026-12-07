@@ -700,12 +700,18 @@ class BridgeStore:
             robot_age = now_ms - robot_updated_at if robot_updated_at else None
             snap["robotFresh"] = robot_age is not None and 0 <= robot_age <= ACTIVE_MAX_AGE_MS
             snap["robotAgeMs"] = max(0, robot_age) if robot_age is not None else None
-        required_fresh = all(snapshots.get(tf, {}).get("fresh") is True for tf in REQUIRED_TIMEFRAMES)
         active_snapshot_fresh = snapshots.get(active_tf, {}).get("fresh") is True
         canonical_snapshot = snapshots.get("M15") or {}
         canonical_plan_fresh = canonical_snapshot.get("fresh") is True and canonical_snapshot.get("robotFresh") is True
+        fresh_timeframes = [tf for tf in REQUIRED_TIMEFRAMES if snapshots.get(tf, {}).get("fresh") is True]
+        stale_timeframes = [tf for tf in REQUIRED_TIMEFRAMES if snapshots.get(tf, {}).get("fresh") is not True]
+        # A stale secondary timeframe is diagnostic, not a global kill switch.
+        # The bot may monitor a fresh canonical M15 plan with a fresh active price;
+        # strategy-specific closed-candle checks still gate ENTRY_READY.
         return 200, {
-            "ok": active_fresh and active_snapshot_fresh and required_fresh,
+            "ok": active_fresh and active_snapshot_fresh and canonical_plan_fresh,
+            "freshTimeframes": fresh_timeframes,
+            "staleTimeframes": stale_timeframes,
             "canonicalPlanTimeframe": "M15",
             "canonicalPlanFresh": canonical_plan_fresh,
             "lastRejection": last_rejection,
