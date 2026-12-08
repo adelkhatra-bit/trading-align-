@@ -134,7 +134,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
                 strategy="DAY",
                 entry_timeframe="M5",
                 long_score=68,
-                short_score=0,
+                short_score=None,
             )
             state = detector.MarketState(symbol="BTCUSD", label="BTC")
             with mock.patch.object(detector, "_fetch_plan", return_value=wait_plan), \
@@ -150,7 +150,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
             self.assertEqual(len(records), 1)
             message = records[0].args[0] % records[0].args[1:]
             self.assertIn("Pine=WAIT", message)
-            self.assertIn("scores=L68/S0", message)
+            self.assertIn("scores=L68/S—", message)
             self.assertIn("confirmé=False", message)
             self.assertIn("verdict=AUCUNE ENTRÉE : configuration insuffisante", message)
             self.assertFalse(state.plan.confirmed)
