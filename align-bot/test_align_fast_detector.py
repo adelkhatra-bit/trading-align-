@@ -313,6 +313,26 @@ class FastDetectorSafetyTests(unittest.TestCase):
             self.assertIsNone(state.in_zone_since)
         asyncio.run(run())
 
+    def test_bridge_poll_evaluates_fresh_tv_quote_without_websocket_tick(self):
+        async def run():
+            now = detector.time.time()
+            events = []
+            plan = detector.Plan(
+                symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+                tp2=115, entry_low=99, entry_high=101, direction="LONG",
+                confirmed=True, entry_triggered=True, price_on_decision_side=True,
+                active_feed_fresh=True, tv_price=100.0, fetched_at=now,
+            )
+            state = detector.MarketState(symbol="BTCUSD", label="BTC", on_event=events.append)
+            state.plan = plan
+            state.in_zone_since = now - detector.CONFIRM_DELAY_S - 1
+            with mock.patch.object(detector, "_fetch_plan", return_value=plan), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+            self.assertEqual([event["state"] for event in events], ["ENTRY_READY"])
+        asyncio.run(run())
+
     def test_bridge_poll_exception_discards_cached_plan(self):
         async def run():
             state = detector.MarketState(symbol="BTCUSD", label="BTC")
