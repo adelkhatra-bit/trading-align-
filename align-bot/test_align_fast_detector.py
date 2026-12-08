@@ -73,6 +73,79 @@ class FastDetectorSafetyTests(unittest.TestCase):
              mock.patch.object(detector.urllib.request, "urlopen", return_value=response):
             return detector._fetch_plan("BTCUSD")
 
+    def test_reads_explicit_pine_preview_from_wait_without_promoting_it_to_entry(self):
+        payload = bridge_payload(confirmed=False, triggered=False)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT",
+            "confirmed": False,
+            "entryTriggered": False,
+            "candidatePlan": {
+                "direction": "LONG", "score": 65,
+                "entry": 100.0, "sl": 95.0, "tp1": 110.0, "tp2": 115.0,
+                "entryZoneLow": 99.0, "entryZoneHigh": 101.0, "entryDecision": 100.0,
+                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
+                "confirmed": False, "entryTriggered": False,
+            },
+        })
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+
+        self.assertTrue(plan.fresh_now)
+        self.assertTrue(plan.candidate_only)
+        self.assertEqual(plan.candidate_score, 65)
+        self.assertEqual(plan.direction, "LONG")
+        self.assertTrue(plan.has_levels)
+        self.assertFalse(plan.confirmed)
+        self.assertFalse(plan.entry_triggered)
+
+    def test_candidate_zone_contact_emits_setup_watch_but_never_entry_ready(self):
+        payload = bridge_payload(confirmed=False, triggered=False)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT", "confirmed": False, "entryTriggered": False,
+            "candidatePlan": {
+                "direction": "LONG", "score": 65,
+                "entry": 100.0, "sl": 95.0, "tp1": 110.0, "tp2": 115.0,
+                "entryZoneLow": 99.0, "entryZoneHigh": 101.0, "entryDecision": 100.0,
+                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
+                "confirmed": False, "entryTriggered": False,
+            },
+        })
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertEqual(states, ["SETUP"])
+        self.assertNotIn("ENTRY_READY", states)
+        self.assertNotIn("MTF_TOUCH", states)
+
+    def test_candidate_plan_near_zone_can_emit_prealert_without_actionable_levels(self):
+        payload = bridge_payload(confirmed=False, triggered=False, tv_price=100.5)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT", "confirmed": False, "entryTriggered": False,
+            "candidatePlan": {
+                "direction": "LONG", "score": 65,
+                "entry": 100.0, "sl": 95.0, "tp1": 110.0, "tp2": 115.0,
+                "entryZoneLow": 99.9, "entryZoneHigh": 100.1, "entryDecision": 100.0,
+                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
+                "confirmed": False, "entryTriggered": False,
+            },
+        })
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.5)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertIn("PREALERTE", states)
+        self.assertNotIn("ENTRY_READY", states)
+
     def test_reads_canonical_zone_and_signal_not_numeric_m15_direction(self):
         plan = self.fetch(bridge_payload(direction="LONG", zone=(98.5, 100.5)))
         self.assertEqual(plan.direction, "LONG")
