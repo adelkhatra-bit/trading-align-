@@ -283,16 +283,17 @@ def directions_tv_mtf(contexte, strategy=None):
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return 1 if value > 0 else -1 if value < 0 else 0
         return _direction_tv(value)
-    out = {
-        "M5": direction(robot.get("lecture_5m")),
-        "M15": direction(robot.get("lecture_15m")),
-    }
-    # Le biais H1 est un contexte pour DAY/SCALPING, jamais un veto intraday.
-    if strategy == "SWING":
-        out["H1"] = direction(robot.get("lecture_60m"))
-        if (contexte or {}).get("market") == "GOLD":
-            out["M5"] = direction(robot.get("lecture_5m"))
-            out["M15"] = direction(robot.get("lecture_15m"))
+    if strategy == "SWING" and (contexte or {}).get("market") == "BTC":
+        # Le Pine BTC peut construire un SWING depuis D1/H1 sans exiger M5/M15.
+        out = {"H1": direction(robot.get("lecture_60m"))}
+    else:
+        out = {
+            "M5": direction(robot.get("lecture_5m")),
+            "M15": direction(robot.get("lecture_15m")),
+        }
+        # Pour GOLD, le dirPlan Pine reste cadré par M5/M15 même en SWING.
+        if strategy == "SWING":
+            out["H1"] = direction(robot.get("lecture_60m"))
     return out if all(value in (-1, 1) for value in out.values()) else None
 
 def fusionne_lectures_tradingview(r):
