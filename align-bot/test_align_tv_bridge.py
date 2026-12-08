@@ -276,6 +276,21 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertFalse(candidate["confirmed"])
         self.assertFalse(candidate["entryTriggered"])
 
+    def test_wait_preview_without_complete_tp2_does_not_create_candidate(self):
+        payload = valid_payload(timeframe="M15")
+        payload.update({
+            "signal": "WAIT",
+            "verdict": "PLAN ANTICIPÉ : non validé MTF",
+            "confirmed": False,
+            "long_score": 65,
+            "short_score": 0,
+            "tp2": None,
+        })
+        status, result = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200, result)
+        robot = self.store.read("BTCUSD", BASE_MS)[1]["snapshots"]["M15"]["robotV12"]
+        self.assertIsNone(robot.get("candidatePlan"))
+
     def test_wait_without_explicit_pine_preview_does_not_create_candidate(self):
         payload = valid_payload(timeframe="M15")
         payload.update({"signal": "WAIT", "verdict": "ATTENTE — biais candidat LONG",
