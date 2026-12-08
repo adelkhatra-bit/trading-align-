@@ -143,7 +143,9 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("EtatMtfSnapshot etatRequested = request.security(syminfo.tickerid, tf, f_etat(), lookahead=barmerge.lookahead_off)", source)
         self.assertIn("time_close <= timenow", source)
         self.assertIn("dirs = array.from(nz(d1Fermee), nz(d3Fermee)", source)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0", source)
+        self.assertIn("intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1", source)
+        self.assertIn("intradayShort = nz(d15Fermee) == -1 and nz(d5Fermee) == -1 and nz(dDFermee) != 1", source)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : intradayLong ? 1 : intradayShort ? -1", source)
         self.assertIn("dirStable = dirBrut", source)
         self.assertNotIn("var int dirStable = 0", source)
 
@@ -232,13 +234,15 @@ class AlignBtcPineContract(unittest.TestCase):
                 self.assertNotIn("plotshape(voirEss", source)
                 self.assertNotIn("plotchar(voirExpl", source)
 
-    def test_main_mtf_ui_gate_matches_its_bridge_for_confirmed_scalp_reversal(self):
+    def test_main_mtf_ui_gate_matches_its_bridge_with_h1_h4_context_only_for_intraday(self):
         source = MTF_PINE.read_text(encoding="utf-8")
         ui = next(line for line in source.splitlines() if line.startswith("planClosedMtfOkUi = "))
         bridge = next(line for line in source.splitlines() if line.startswith("bridgeClosedMtfOk = "))
-        reversal_exception = "(nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme))"
-        self.assertIn(reversal_exception, ui)
-        self.assertIn(reversal_exception, bridge)
+        self.assertEqual(ui.replace("planClosedMtfOkUi", "bridgeClosedMtfOk", 1), bridge)
+        self.assertIn('stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig)', ui)
+        self.assertIn('stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig)', ui)
+        self.assertIn('stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)', ui)
+        self.assertNotIn("nz(d60Fermee) != -dirFig", ui)
 
 
     def test_btc_plan_entry_marker_is_only_shown_after_the_canonical_plan_confirmation_gate(self):
