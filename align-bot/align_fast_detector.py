@@ -112,6 +112,10 @@ class Plan:
     active_feed_fresh: bool = False
     candidate_only: bool = False
     candidate_score: Optional[float] = None
+    source_signal: str = "WAIT"
+    pine_verdict: str = ""
+    long_score: Optional[float] = None
+    short_score: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -257,6 +261,10 @@ def _fetch_plan(symbol: str) -> Plan:
     active_tf = str(payload.get("activeTimeframe") or "").upper()
     active_snap = snaps.get(active_tf) if active_tf else None
     raw_signal = str(robot.get("signal") or "").upper()
+    source_signal = raw_signal if raw_signal in {"LONG", "SHORT"} else "WAIT"
+    pine_verdict = " ".join(str(robot.get("verdict") or "").split())[:120]
+    long_score = _float(robot.get("long_score"))
+    short_score = _float(robot.get("short_score"))
     candidate = robot.get("candidatePlan")
     candidate_only = raw_signal not in {"LONG", "SHORT"} and isinstance(candidate, dict)
     plan_data = candidate if candidate_only else robot
@@ -391,6 +399,10 @@ def _fetch_plan(symbol: str) -> Plan:
         active_feed_fresh=active_feed_fresh,
         candidate_only=candidate_only,
         candidate_score=_float(candidate.get("score")) if candidate_only else None,
+        source_signal=source_signal,
+        pine_verdict=pine_verdict,
+        long_score=long_score,
+        short_score=short_score,
         fetched_at=fetched_at,
     )
 
@@ -592,13 +604,15 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
-                    old_plan.candidate_only, old_plan.candidate_score,
+                    old_plan.candidate_only, old_plan.candidate_score, old_plan.source_signal,
+                    old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
-                    plan.candidate_only, plan.candidate_score,
+                    plan.candidate_only, plan.candidate_score, plan.source_signal,
+                    plan.pine_verdict, plan.long_score, plan.short_score,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:
@@ -609,10 +623,22 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                         if plan.candidate_only and plan.fresh
                         else "FRAIS ✅" if plan.fresh else "PÉRIMÉ / INDISPONIBLE ⚠️"
                     )
+                    score_text = (
+                        f"L{plan.long_score:.0f}/S{plan.short_score:.0f}"
+                        if plan.long_score is not None or plan.short_score is not None else "L—/S—"
+                    )
+                    candidate_text = (
+                        f" • candidat={plan.direction} {plan.candidate_score:.0f}/100"
+                        if plan.candidate_only and plan.candidate_score is not None else
+                        " • candidat=aucun"
+                    )
                     log.info(
-                        "[%s] plan M15 %s entry=%.2f sl=%.2f score=%s",
-                        state.label, status, plan.entry or 0, plan.sl or 0,
-                        f"{plan.candidate_score:.0f}/100" if plan.candidate_score is not None else "—",
+                        "[%s] plan M15 %s | Pine=%s | stratégie=%s/%s | scores=%s"
+                        " | confirmé=%s déclencheur=%s | Entry=%.2f SL=%.2f%s | verdict=%s",
+                        state.label, status, plan.source_signal, plan.strategy or "—",
+                        plan.entry_timeframe or "—", score_text, plan.confirmed,
+                        plan.entry_triggered, plan.entry or 0, plan.sl or 0,
+                        candidate_text, plan.pine_verdict or "aucun verdict",
                     )
                 # Le bridge TradingView est la source de prix de décision.
                 # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
