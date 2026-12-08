@@ -852,6 +852,125 @@ def direction_confirmee_marche(m, dirs, d, contexte=None, now_ts=None):
     return d
 
 
+def strategie_alignement_live(dirs, d, dW=0, market=None, strategy_hint=None):
+    """Profil v25 réservé au chemin live Telegram ; ne modifie pas la parité du moteur historique."""
+    if market not in MARCHES or d not in (-1, 1):
+        return "", "AUCUNE", "Marché ou direction non exploitable"
+    D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
+    u = lambda i: D[i] == d
+    o = lambda i: D[i] == -d
+    uW = dW == d
+    oW = dW == -d
+    sc_ok = u(4) and u(2) and u(1) and u(0)
+    day_ok = u(4) and u(2)
+    swing_ok = u(10) and not oW and u(7) and not o(9)
+
+    if market == "GOLD" and not day_ok:
+        return "", "EN ATTENTE", f"GOLD : M15/M5 non alignées avec le plan (M15={D[4]}, M5={D[2]})"
+    if market == "BTC":
+        intraday_ok = day_ok and D[10] != -d
+        if not intraday_ok and not swing_ok:
+            return "", "EN ATTENTE", "BTC : attendre M15/M5 intraday ou D1/H1/H4/W1 pour SWING"
+
+    strategy = str(strategy_hint or "").upper()
+    if not strategy:
+        if sc_ok:
+            strategy = "SCALPING"
+        elif day_ok and (market != "BTC" or D[10] != -d):
+            strategy = "DAY"
+        elif swing_ok:
+            strategy = "SWING"
+    if strategy == "SCALPING":
+        valid = sc_ok and (market != "BTC" or D[10] != -d)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "M15/M5/M3/M1 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5/M3/M1"
+        )
+    if strategy == "DAY":
+        valid = day_ok and (market != "BTC" or D[10] != -d)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "M15/M5 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5"
+        )
+    if strategy == "SWING":
+        valid = swing_ok and (market != "GOLD" or day_ok)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "D1/H1 confirmés, H4/W1 non opposés" if valid else "Attendre D1/H1 et l'absence de contradiction H4/W1"
+        )
+    return "", "EN ATTENTE", "Aucun profil Pine v25 confirmé"
+
+
+def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=None, now_ts=None):
+    """Confirmation live Telegram alignée sur le plan Pine M15, distincte du calcul historique v24."""
+    if m not in MARCHES or d not in (-1, 1):
+        return 0
+    contexte = contexte if isinstance(contexte, dict) else {}
+    strategy, status, _ = strategie_alignement_live(
+        dirs, d, contexte.get("dirW") or 0, m, strategy_hint
+    )
+    if status != "CONFIRMÉ":
+        return 0
+
+    bridge = contexte.get("tv_indicator_mtf") or {}
+    require_bridge = contexte.get("require_tv_bridge") is True
+    if require_bridge or bridge.get("available") is True:
+        if bridge.get("available") is not True:
+            return 0
+        snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+        snap15 = snapshots.get("M15") or {}
+        robot = snap15.get("robotV12") or {}
+        if snap15.get("fresh") is not True or snap15.get("robotFresh") is False or not robot:
+            return 0
+
+        def tv_direction(value):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return 1 if value > 0 else -1 if value < 0 else 0
+            return _direction_tv(value)
+
+        if strategy in ("SCALPING", "DAY"):
+            if tv_direction(robot.get("lecture_5m")) != d or tv_direction(robot.get("lecture_15m")) != d:
+                return 0
+        elif strategy == "SWING":
+            if m == "BTC":
+                h1_snap, h4_snap = snapshots.get("H1") or {}, snapshots.get("H4") or {}
+                if h1_snap.get("fresh") is not True or h4_snap.get("fresh") is not True:
+                    return 0
+                if tv_direction(h1_snap.get("direction")) != d or tv_direction(h4_snap.get("direction")) == -d:
+                    return 0
+            else:
+                h4_snap = snapshots.get("H4") or {}
+                if (tv_direction(robot.get("lecture_5m")) != d
+                        or tv_direction(robot.get("lecture_15m")) != d
+                        or tv_direction(robot.get("lecture_60m")) != d
+                        or h4_snap.get("fresh") is not True
+                        or tv_direction(h4_snap.get("direction")) == -d):
+                    return 0
+
+    if m == "GOLD" and require_bridge:
+        now = time.time() if now_ts is None else float(now_ts)
+        specs = {
+            "SCALPING": (("b3", 180, 270), ("b5", 300, 450), ("b15", 900, 1350)),
+            "DAY": (("b5", 300, 450), ("b15", 900, 1350)),
+            "SWING": (("b1h", 3600, 5400), ("b4h", 14400, 21600)),
+        }.get(strategy, ())
+        for key, interval, max_age in specs:
+            bars = contexte.get(key) or []
+            if len(bars) < 2:
+                return 0
+            age = now - (int(bars[-2].get("t", 0)) + interval)
+            if age < -60 or age > max_age:
+                return 0
+        m1 = contexte.get("m1") or []
+        b5 = contexte.get("b5") or []
+        atr5 = contexte.get("atr5") or contexte.get("atr") or 0
+        if not m1 or len(b5) < 2 or atr5 <= 0:
+            return 0
+        age_m1 = now - int(m1[-1].get("t", 0))
+        if age_m1 < -30 or age_m1 > 120:
+            return 0
+        if d * (m1[-1]["c"] - b5[-2]["c"]) < -0.75 * atr5:
+            return 0
+    return d
+
+
 def direction_plan_autorisee(m, d, dirs, contexte=None):
     """Le plan affiché suit les garde-fous des marchés actifs."""
     if m is not None and m not in MARCHES:
