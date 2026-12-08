@@ -257,6 +257,21 @@ class FastDetectorSafetyTests(unittest.TestCase):
                 self.assertEqual(touch.args[2], 100.0)
                 self.assertEqual(touch.args[4].active_timeframe, timeframe)
 
+    def test_candidate_and_confirmed_plans_do_not_share_alert_cooldown(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            candidate_only=True,
+        )
+        state.record_alert("PREALERTE")
+        state.plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100, sl=95, tp1=110,
+            tp2=115, entry_low=99, entry_high=101, direction="LONG",
+            candidate_only=False,
+        )
+        self.assertTrue(state.alert_allowed("PREALERTE"))
+
     def test_line_touch_cooldown_is_separate_for_each_active_timeframe(self):
         state = detector.MarketState(symbol="BTCUSD", label="BTC")
         state.plan = detector.Plan(
