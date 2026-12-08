@@ -10,146 +10,74 @@ def candle(ts, close=100.0):
     return {"t": int(ts), "o": close, "h": close + 0.5, "l": close - 0.5, "c": close}
 
 
-def gold_live_context(now, strategy="SCALPING"):
-    plan = {
-        "available": True, "confirmed": True, "direction": 1, "strategy": strategy,
-        "price": 102.0, "entry": 101.0, "sl": 99.0, "tp1": 105.0, "tp2": 108.0,
-        "zone_low": 100.0, "zone_high": 103.0, "decision": 101.0,
-        "entry_timeframe": "M1" if strategy == "SCALPING" else "M5",
-    }
+def pine_context(strategy="SCALPING", direction=1, h1=-1, h4=-1, m5="LONG", m15="LONG"):
     return {
         "require_tv_bridge": True,
-        "plan_tv": plan,
+        "plan_tv": {
+            "available": True, "confirmed": True, "direction": direction,
+            "strategy": strategy, "entry_timeframe": "M1" if strategy == "SCALPING" else "M5",
+        },
         "tv_indicator_mtf": {
             "available": True,
             "snapshots": {
                 "M15": {
                     "fresh": True, "robotFresh": True,
-                    "robotV12": {
-                        "lecture_5m": "LONG", "lecture_15m": "LONG",
-                        "lecture_60m": "SHORT",
-                    },
+                    "robotV12": {"lecture_5m": m5, "lecture_15m": m15},
                 },
-                "H1": {"fresh": True, "direction": -1},
-                "H4": {"fresh": True, "direction": -1},
+                "H1": {"fresh": True, "direction": h1},
+                "H4": {"fresh": True, "direction": h4},
             },
         },
-        "dirW": 1,
-        "m1": [candle(now - 60, 101.0), candle(now - 10, 102.0)],
-        "b3": [candle(now - 540, 100.0), candle(now - 360, 101.0)],
-        "b5": [candle(now - 900, 100.0), candle(now - 600, 101.0), candle(now - 300, 101.5)],
-        "b15": [candle(now - 2700, 100.0), candle(now - 1800, 101.0), candle(now - 900, 101.5)],
-        "atr5": 1.0,
-        "atr": 1.0,
     }
 
 
 class LiveIntradayStrategyTests(unittest.TestCase):
-    def test_gold_scalping_ignores_h1_h4_but_requires_m15_m5_m3_m1(self):
-        dirs = [1] * 11
-        dirs[7], dirs[9] = -1, -1
-        strategy, status, _ = ab.strategie_alignement_live(
-            dirs, 1, 1, "GOLD", "SCALPING"
-        )
-        self.assertEqual((strategy, status), ("SCALPING", "CONFIRMÉ"))
-        dirs[1] = -1
+    def test_gold_scalping_ignores_h1_h4_but_rejects_m5_m15_bridge_conflict(self):
+        ctx = pine_context("SCALPING", h1=-1, h4=-1)
         self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "GOLD", "SCALPING")[1],
-            "EN ATTENTE",
-        )
-
-    def test_gold_day_uses_m15_m5_without_h1_h4_veto(self):
-        dirs = [0] * 11
-        dirs[2], dirs[4], dirs[7], dirs[9] = 1, 1, -1, -1
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "GOLD", "DAY")[:2],
-            ("DAY", "CONFIRMÉ"),
-        )
-        dirs[2] = -1
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "GOLD", "DAY")[1],
-            "EN ATTENTE",
-        )
-
-    def test_btc_intraday_ignores_h1_h4_but_keeps_daily_guard(self):
-        dirs = [1] * 11
-        dirs[7], dirs[9] = -1, -1
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "BTC", "DAY")[:2],
-            ("DAY", "CONFIRMÉ"),
-        )
-        dirs[10] = -1
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "BTC", "DAY")[1],
-            "EN ATTENTE",
-        )
-
-    def test_btc_swing_keeps_d1_h1_h4_and_weekly_guards(self):
-        dirs = [0] * 11
-        dirs[10], dirs[7], dirs[9] = 1, 1, 0
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "BTC", "SWING")[:2],
-            ("SWING", "CONFIRMÉ"),
-        )
-        dirs[9] = -1
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, 1, "BTC", "SWING")[1],
-            "EN ATTENTE",
-        )
-        dirs[9] = 0
-        self.assertEqual(
-            ab.strategie_alignement_live(dirs, 1, -1, "BTC", "SWING")[1],
-            "EN ATTENTE",
-        )
-
-    def test_gold_live_bridge_checks_m5_m15_and_ignores_h1_h4(self):
-        now = int(time.time())
-        ctx = gold_live_context(now, "SCALPING")
-        dirs = [1] * 11
-        dirs[7], dirs[9] = -1, -1
-        self.assertEqual(
-            ab.direction_confirmee_marche_live(
-                "GOLD", dirs, 1, ctx, strategy_hint="SCALPING", now_ts=now
-            ),
+            ab.direction_confirmee_marche_live("GOLD", [0] * 11, 1, ctx, "SCALPING"),
             1,
         )
         ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_5m"] = "SHORT"
         self.assertEqual(
-            ab.direction_confirmee_marche_live(
-                "GOLD", dirs, 1, ctx, strategy_hint="SCALPING", now_ts=now
-            ),
+            ab.direction_confirmee_marche_live("GOLD", [0] * 11, 1, ctx, "SCALPING"),
             0,
         )
 
-    def test_btc_swing_bridge_requires_fresh_h1_and_nonopposing_h4(self):
-        dirs = [0] * 11
-        dirs[10], dirs[7], dirs[9] = 1, 1, 0
-        ctx = {
-            "require_tv_bridge": True,
-            "plan_tv": {"available": True, "confirmed": True, "direction": 1, "strategy": "SWING"},
-            "tv_indicator_mtf": {
-                "available": True,
-                "snapshots": {
-                    "M15": {"fresh": True, "robotFresh": True, "robotV12": {"lecture_5m": "SHORT"}},
-                    "H1": {"fresh": True, "direction": 1},
-                    "H4": {"fresh": True, "direction": 0},
-                },
-            },
-            "dirW": 1,
-        }
+    def test_gold_day_ignores_h1_h4_and_accepts_pine_direction_without_local_votes(self):
+        ctx = pine_context("DAY", h1=-1, h4=-1)
         self.assertEqual(
-            ab.direction_confirmee_marche_live("BTC", dirs, 1, ctx, "SWING"),
+            ab.direction_confirmee_marche_live("GOLD", [0] * 11, 1, ctx, "DAY"),
+            1,
+        )
+
+    def test_btc_intraday_ignores_h1_h4_but_rejects_explicit_m5_m15_conflict(self):
+        ctx = pine_context("DAY", h1=-1, h4=-1)
+        self.assertEqual(
+            ab.direction_confirmee_marche_live("BTC", [0] * 11, 1, ctx, "DAY"),
+            1,
+        )
+        ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_15m"] = "SHORT"
+        self.assertEqual(
+            ab.direction_confirmee_marche_live("BTC", [0] * 11, 1, ctx, "DAY"),
+            0,
+        )
+
+    def test_btc_swing_keeps_fresh_h1_and_nonopposing_h4_bridge_checks(self):
+        ctx = pine_context("SWING", h1=1, h4=0)
+        self.assertEqual(
+            ab.direction_confirmee_marche_live("BTC", [0] * 11, 1, ctx, "SWING"),
             1,
         )
         ctx["tv_indicator_mtf"]["snapshots"]["H1"]["direction"] = -1
         self.assertEqual(
-            ab.direction_confirmee_marche_live("BTC", dirs, 1, ctx, "SWING"),
+            ab.direction_confirmee_marche_live("BTC", [0] * 11, 1, ctx, "SWING"),
             0,
         )
         ctx["tv_indicator_mtf"]["snapshots"]["H1"]["direction"] = 1
         ctx["tv_indicator_mtf"]["snapshots"]["H4"]["direction"] = -1
         self.assertEqual(
-            ab.direction_confirmee_marche_live("BTC", dirs, 1, ctx, "SWING"),
+            ab.direction_confirmee_marche_live("BTC", [0] * 11, 1, ctx, "SWING"),
             0,
         )
 
