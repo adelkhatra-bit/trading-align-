@@ -248,6 +248,44 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertEqual(result["timeframe"], "M3")
         self.assertEqual(self.store.read("BTCUSD", p["timestamp"] + 8000)[1]["snapshots"], {})
 
+    def test_wait_preview_preserves_candidate_separately_without_authorizing_entry(self):
+        payload = valid_payload(timeframe="M15")
+        payload.update({
+            "signal": "WAIT",
+            "verdict": "PLAN ANTICIPÉ : non validé MTF",
+            "confirmed": False,
+            "long_score": 65,
+            "short_score": 0,
+        })
+        status, result = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200, result)
+        self.assertTrue(result["accepted"])
+
+        robot = self.store.read("BTCUSD", BASE_MS)[1]["snapshots"]["M15"]["robotV12"]
+        self.assertEqual(robot["signal"], "WAIT")
+        self.assertFalse(robot["confirmed"])
+        self.assertFalse(robot["entryTriggered"])
+        self.assertIsNone(robot["entry"])
+        candidate = robot["candidatePlan"]
+        self.assertEqual(candidate["direction"], "LONG")
+        self.assertEqual(candidate["score"], 65)
+        self.assertEqual(candidate["entry"], 100.0)
+        self.assertEqual(candidate["sl"], 95.0)
+        self.assertEqual(candidate["entryZoneLow"], 99.0)
+        self.assertEqual(candidate["entryZoneHigh"], 101.0)
+        self.assertFalse(candidate["confirmed"])
+        self.assertFalse(candidate["entryTriggered"])
+
+    def test_wait_without_explicit_pine_preview_does_not_create_candidate(self):
+        payload = valid_payload(timeframe="M15")
+        payload.update({"signal": "WAIT", "verdict": "ATTENTE — biais candidat LONG",
+                        "confirmed": False})
+        status, result = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200, result)
+        robot = self.store.read("BTCUSD", BASE_MS)[1]["snapshots"]["M15"]["robotV12"]
+        self.assertEqual(robot["signal"], "WAIT")
+        self.assertIsNone(robot.get("candidatePlan"))
+
     def test_wait_without_plan_keeps_real_mtf_reading(self):
         payload = valid_payload()
         payload.update({"signal": "WAIT", "strategy": "", "entryTimeframe": "UNSUPPORTED",
