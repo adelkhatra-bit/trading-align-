@@ -931,7 +931,8 @@ def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=Non
         elif strategy == "SWING":
             if m == "BTC":
                 h1_snap, h4_snap = snapshots.get("H1") or {}, snapshots.get("H4") or {}
-                if h1_snap.get("fresh") is not True or h4_snap.get("fresh") is not True:
+                if (h1_snap.get("fresh") is not True or h4_snap.get("fresh") is not True
+                        or "direction" not in h1_snap or "direction" not in h4_snap):
                     return 0
                 if tv_direction(h1_snap.get("direction")) != d or tv_direction(h4_snap.get("direction")) == -d:
                     return 0
@@ -940,7 +941,7 @@ def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=Non
                 if (tv_direction(robot.get("lecture_5m")) != d
                         or tv_direction(robot.get("lecture_15m")) != d
                         or tv_direction(robot.get("lecture_60m")) != d
-                        or h4_snap.get("fresh") is not True
+                        or h4_snap.get("fresh") is not True or "direction" not in h4_snap
                         or tv_direction(h4_snap.get("direction")) == -d):
                     return 0
 
