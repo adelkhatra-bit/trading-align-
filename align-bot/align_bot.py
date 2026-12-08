@@ -1248,16 +1248,16 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     if market == "GOLD":
         ctx_live = {"m1": m1, "b3": regrouper(m1, 3, 60), "b5": m5, "b15": m15[-30:], "b1h": h1[-30:], "b4h": h4[-30:],
                     "atr5": atr(m5[:-1], 14)[-1] if len(m5) >= 16 else 0, "dirW": dW_signal}
-        # Même règle que Pine v25 : aucun plan directionnel exploitable avant les quatre clôtures et un flux frais.
-    # BTC garde son filtre H1/H4 historique, mais sur les dernières bougies terminées et dans le sens du plan.
+        # Pine v25 : M5/M15 cadrent GOLD ; H1/H4 restent contextuels pour DAY/SCALPING.
+    # BTC : le Daily protège l'intraday ; H1/H4 ne sont obligatoires que pour un profil SWING.
     dirPlan = direction_plan_autorisee(market, dirPlan, dirs_cloturees, ctx_live, dW_signal)
     dirs_strategie = dirs_cloturees if market == "GOLD" else dirs
     strat_plan = strategie_alignement(dirs_strategie, dirPlan, dW_signal, market)[0]
     nom = ("★ ACHAT FORT" if fortHaut else "EXPLOSION ▲" if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
           ("★ VENTE FORTE" if fortBas else "EXPLOSION ▼" if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
-    # ═══ STRATÉGIE : 4h = tendance principale, 1h = confirmation ═══
+    # ═══ STRATÉGIE : règles SCALPING / DAY / SWING alignées sur Pine v25 ═══
     d1h, d4h = dirs[7], dirs[9]
-    # BTC conserve sa règle historique. GOLD : seules les clôtures M5/M15/H1/H4 concordantes arment une direction.
+    # M5/M15 cadrent GOLD intraday ; H1/H4 restent du contexte hors profil SWING.
     d1c, d4c = dirs_cloturees[7], dirs_cloturees[9]
     if market == "GOLD":
         confirme = direction_confirmee_marche(market, dirs_cloturees, dirPlan, ctx_live) if dirPlan else 0
@@ -11008,7 +11008,8 @@ def evenements_pine(etat, m, r, cle, now):
     dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
     alignement_ok = strategie_alignement(dirs_confirmation, d, r.get("dirW") or 0, r.get("market"))[1] == "CONFIRMÉ"
     if m == "GOLD":
-        alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(dirs_confirmation[i] == d for i in (2, 4, 7, 9))
+        # La confirmation Telegram suit le profil Pine : M5/M15 pour DAY/SCALPING,
+        # H1/H4 ne sont pas un veto intraday ; direction_confirmee conserve fraîcheur/prix/bridge.
         alignement_ok = alignement_ok and direction_confirmee_marche(m, dirs_confirmation, d, r, now_ts=now) == d
     if d and zp and strat and not cle.get("trade") and alignement_ok:
         barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []           # même bougie que le trait de l'indicateur (vue du plan)
