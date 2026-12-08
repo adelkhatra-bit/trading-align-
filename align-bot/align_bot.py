@@ -5192,8 +5192,7 @@ def analyse_marche(etat, pair):
                 r["strat"] = str(plan_tv.get("strategy") or "").upper()
                 r["zone_pine"] = None
                 r["sniper"] = (None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME")
-            if r.get("confirme"):
-                r["sniper"] = entree_sniper(r)
+            r["sniper"] = entree_sniper(r)
         else:
             d_plan = r.get("dirPlan") or 0
             if d_plan and direction_confirmee_marche(m, directions, d_plan, r) != d_plan:
