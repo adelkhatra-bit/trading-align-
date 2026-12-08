@@ -99,6 +99,151 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertFalse(plan.confirmed)
         self.assertFalse(plan.entry_triggered)
 
+    def test_wait_plan_preserves_exact_pine_verdict_and_scores_for_diagnostics(self):
+        payload = bridge_payload(confirmed=False, triggered=False)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT",
+            "verdict": "AUCUNE ENTRÉE : configuration insuffisante",
+            "confirmed": False,
+            "entryTriggered": False,
+            "strategy": "DAY",
+            "entryTimeframe": "M5",
+            "long_score": 68,
+            "short_score": 0,
+        })
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+
+        self.assertEqual(plan.source_signal, "WAIT")
+        self.assertEqual(plan.pine_verdict, "AUCUNE ENTRÉE : configuration insuffisante")
+        self.assertEqual(plan.long_score, 68)
+        self.assertEqual(plan.short_score, 0)
+        self.assertFalse(plan.candidate_only)
+        self.assertTrue(plan.bridge_snapshot_fresh)
+        self.assertFalse(plan.fresh)  # source fraîche, mais aucun plan géométriquement exploitable
+        self.assertTrue(plan.strategy_valid)
+        self.assertFalse(plan.geometry_valid)
+        self.assertFalse(plan.confirmed)
+        self.assertFalse(plan.entry_triggered)
+        self.assertFalse(plan.has_levels)
+
+    def test_bridge_poll_logs_pine_wait_reason_without_authorizing_signal(self):
+        async def run():
+            wait_plan = detector.Plan(
+                symbol="BTCUSD",
+                fresh=False,
+                source_signal="WAIT",
+                pine_verdict="AUCUNE ENTRÉE : configuration insuffisante",
+                strategy="DAY",
+                entry_timeframe="M5",
+                long_score=68,
+                short_score=None,
+                bridge_snapshot_fresh=True,
+                strategy_valid=True,
+                geometry_valid=False,
+            )
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            with mock.patch.object(detector, "_fetch_plan", return_value=wait_plan), \
+                 mock.patch.object(detector.log, "info") as logged, \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            records = [
+                call for call in logged.call_args_list
+                if call.args and "plan M15" in str(call.args[0])
+            ]
+            self.assertEqual(len(records), 1)
+            message = records[0].args[0] % records[0].args[1:]
+            self.assertIn("PINE WAIT • aucun plan candidat exploitable", message)
+            self.assertIn("snapshot_frais=True stratégie_ok=True géométrie_ok=False", message)
+            self.assertIn("Pine=WAIT", message)
+            self.assertIn("scores=L68/S—", message)
+            self.assertIn("confirmé=False", message)
+            self.assertIn("verdict=AUCUNE ENTRÉE : configuration insuffisante", message)
+            self.assertFalse(state.plan.confirmed)
+            self.assertFalse(state.plan.entry_triggered)
+
+        asyncio.run(run())
+
+    def test_bridge_poll_labels_a_stale_snapshot_separately_from_a_fresh_wait(self):
+        async def run():
+            stale_plan = detector.Plan(
+                symbol="BTCUSD",
+                fresh=False,
+                source_signal="WAIT",
+                pine_verdict="AUCUNE ENTRÉE",
+                bridge_snapshot_fresh=False,
+            )
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            with mock.patch.object(detector, "_fetch_plan", return_value=stale_plan), \
+                 mock.patch.object(detector.log, "info") as logged, \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            records = [
+                call for call in logged.call_args_list
+                if call.args and "plan M15" in str(call.args[0])
+            ]
+            self.assertEqual(len(records), 1)
+            message = records[0].args[0] % records[0].args[1:]
+            self.assertIn("BRIDGE M15 PÉRIMÉ / INDISPONIBLE", message)
+            self.assertIn("snapshot_frais=False", message)
+            self.assertNotIn("PINE WAIT • aucun plan candidat exploitable", message)
+
+        asyncio.run(run())
+
+    def test_verdict_or_score_change_does_not_reset_three_second_zone_hold(self):
+        async def run():
+            now = detector.time.time()
+            shared = {
+                "symbol": "BTCUSD",
+                "fresh": True,
+                "entry": 100.0,
+                "sl": 95.0,
+                "tp1": 110.0,
+                "tp2": 115.0,
+                "entry_low": 99.0,
+                "entry_high": 101.0,
+                "direction": "LONG",
+                "confirmed": True,
+                "entry_triggered": False,
+                "price_on_decision_side": True,
+                "strategy": "DAY",
+                "entry_timeframe": "M5",
+                "active_timeframe": "M3",
+                "active_feed_fresh": False,
+                "bridge_snapshot_fresh": True,
+                "strategy_valid": True,
+                "geometry_valid": True,
+                "source_signal": "LONG",
+                "long_score": 78,
+                "short_score": 0,
+                "fetched_at": now,
+            }
+            old_plan = detector.Plan(**shared, pine_verdict="PLAN VALIDÉ : attendre le déclencheur")
+            new_plan = detector.Plan(**{
+                **shared,
+                "long_score": 79,
+            }, pine_verdict="PLAN VALIDÉ : confirmation toujours requise")
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state.plan = old_plan
+            state.in_zone_since = now - 2.5
+            initial_since = state.in_zone_since
+
+            with mock.patch.object(detector, "_fetch_plan", return_value=new_plan), \
+                 mock.patch.object(detector.log, "info"), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            self.assertEqual(state.plan.pine_verdict, "PLAN VALIDÉ : confirmation toujours requise")
+            self.assertEqual(state.in_zone_since, initial_since)
+
+        asyncio.run(run())
+
     def test_candidate_zone_contact_emits_setup_watch_but_never_entry_ready(self):
         payload = bridge_payload(confirmed=False, triggered=False)
         robot = payload["snapshots"]["M15"]["robotV12"]

@@ -112,6 +112,13 @@ class Plan:
     active_feed_fresh: bool = False
     candidate_only: bool = False
     candidate_score: Optional[float] = None
+    source_signal: str = "WAIT"
+    pine_verdict: str = ""
+    long_score: Optional[float] = None
+    short_score: Optional[float] = None
+    bridge_snapshot_fresh: bool = False
+    strategy_valid: bool = False
+    geometry_valid: bool = False
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -257,6 +264,10 @@ def _fetch_plan(symbol: str) -> Plan:
     active_tf = str(payload.get("activeTimeframe") or "").upper()
     active_snap = snaps.get(active_tf) if active_tf else None
     raw_signal = str(robot.get("signal") or "").upper()
+    source_signal = raw_signal if raw_signal in {"LONG", "SHORT"} else "WAIT"
+    pine_verdict = " ".join(str(robot.get("verdict") or "").split())[:120]
+    long_score = _float(robot.get("long_score"))
+    short_score = _float(robot.get("short_score"))
     candidate = robot.get("candidatePlan")
     candidate_only = raw_signal not in {"LONG", "SHORT"} and isinstance(candidate, dict)
     plan_data = candidate if candidate_only else robot
@@ -362,13 +373,16 @@ def _fetch_plan(symbol: str) -> Plan:
         str(plan_data.get("planTimeframe") or robot.get("planTimeframe") or "").upper() == "M15"
         and expected_tf is not None and entry_tf == expected_tf
     )
-    # Ne pas exiger les 12 snapshots MTF frais pour un préavis basé sur le plan M15.
-    # L'entrée finale exige en plus un flux actif TradingView frais (active_feed_fresh).
-    canon_fresh = (
+    # Séparer la fraîcheur du transport/snapshot de l'existence d'un vrai plan.
+    # WAIT sans niveaux n'est pas un snapshot périmé : il reste non exploitable pour les alertes.
+    snapshot_fresh = (
         payload.get("canonicalPlanFresh") is True
         and m15.get("fresh") is True and m15.get("robotFresh") is True
-        and active_ok and strategy_ok and geometry_ok
+        and active_ok
     )
+    # Ne pas exiger les 12 snapshots MTF frais pour un préavis basé sur le plan M15.
+    # L'entrée finale exige en plus un flux actif TradingView frais (active_feed_fresh).
+    canon_fresh = snapshot_fresh and strategy_ok and geometry_ok
 
     return Plan(
         symbol=symbol,
@@ -391,6 +405,13 @@ def _fetch_plan(symbol: str) -> Plan:
         active_feed_fresh=active_feed_fresh,
         candidate_only=candidate_only,
         candidate_score=_float(candidate.get("score")) if candidate_only else None,
+        source_signal=source_signal,
+        pine_verdict=pine_verdict,
+        long_score=long_score,
+        short_score=short_score,
+        bridge_snapshot_fresh=snapshot_fresh,
+        strategy_valid=strategy_ok,
+        geometry_valid=geometry_ok,
         fetched_at=fetched_at,
     )
 
@@ -588,31 +609,66 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 plan = await asyncio.to_thread(_fetch_plan, symbol)
                 old_plan = state.plan
                 old_fresh = old_plan.fresh_now if old_plan else False
-                old_signature = (
+                old_plan_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
                     old_plan.candidate_only, old_plan.candidate_score,
                 ) if old_plan else None
-                new_signature = (
+                new_plan_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
                     plan.candidate_only, plan.candidate_score,
                 )
+                old_diagnostic_signature = (
+                    old_plan.source_signal, old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
+                    old_plan.bridge_snapshot_fresh, old_plan.strategy_valid, old_plan.geometry_valid,
+                ) if old_plan else None
+                new_diagnostic_signature = (
+                    plan.source_signal, plan.pine_verdict, plan.long_score, plan.short_score,
+                    plan.bridge_snapshot_fresh, plan.strategy_valid, plan.geometry_valid,
+                )
+                plan_changed = plan.fresh_now != old_fresh or new_plan_signature != old_plan_signature
+                diagnostic_changed = new_diagnostic_signature != old_diagnostic_signature
                 state.plan = plan
-                if plan.fresh_now != old_fresh or new_signature != old_signature:
-                    # Une nouvelle version de plan ne peut pas hériter du délai de présence dans la zone.
+                if plan_changed:
+                    # Seul un changement réel du plan réinitialise la confirmation de présence en zone.
                     state.in_zone_since = None
-                    status = (
-                        "CANDIDAT NON CONFIRMÉ • veille uniquement"
-                        if plan.candidate_only and plan.fresh
-                        else "FRAIS ✅" if plan.fresh else "PÉRIMÉ / INDISPONIBLE ⚠️"
+                if plan_changed or diagnostic_changed:
+                    if plan.candidate_only:
+                        status = (
+                            "CANDIDAT NON CONFIRMÉ • veille uniquement"
+                            if plan.bridge_snapshot_fresh and plan.strategy_valid and plan.geometry_valid
+                            else "CANDIDAT REÇU • bridge/plan incomplet"
+                        )
+                    elif not plan.bridge_snapshot_fresh:
+                        status = "BRIDGE M15 PÉRIMÉ / INDISPONIBLE ⚠️"
+                    elif plan.source_signal == "WAIT":
+                        status = "PINE WAIT • aucun plan candidat exploitable"
+                    elif not plan.strategy_valid:
+                        status = "STRATÉGIE M15 ABSENTE / INCOMPATIBLE"
+                    elif not plan.geometry_valid:
+                        status = "NIVEAUX / GÉOMÉTRIE PINE INVALIDES"
+                    else:
+                        status = "FRAIS ✅"
+                    score_long = f"L{plan.long_score:.0f}" if plan.long_score is not None else "L—"
+                    score_short = f"S{plan.short_score:.0f}" if plan.short_score is not None else "S—"
+                    score_text = score_long + "/" + score_short
+                    candidate_text = (
+                        f" • candidat={plan.direction} {plan.candidate_score:.0f}/100"
+                        if plan.candidate_only and plan.candidate_score is not None else
+                        " • candidat=aucun"
                     )
                     log.info(
-                        "[%s] plan M15 %s entry=%.2f sl=%.2f score=%s",
-                        state.label, status, plan.entry or 0, plan.sl or 0,
-                        f"{plan.candidate_score:.0f}/100" if plan.candidate_score is not None else "—",
+                        "[%s] plan M15 %s | snapshot_frais=%s stratégie_ok=%s géométrie_ok=%s"
+                        " | Pine=%s | stratégie=%s/%s | scores=%s | confirmé=%s déclencheur=%s"
+                        " | Entry=%.2f SL=%.2f%s | verdict=%s",
+                        state.label, status, plan.bridge_snapshot_fresh, plan.strategy_valid,
+                        plan.geometry_valid, plan.source_signal, plan.strategy or "—",
+                        plan.entry_timeframe or "—", score_text, plan.confirmed,
+                        plan.entry_triggered, plan.entry or 0, plan.sl or 0,
+                        candidate_text, plan.pine_verdict or "aucun verdict",
                     )
                 # Le bridge TradingView est la source de prix de décision.
                 # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
