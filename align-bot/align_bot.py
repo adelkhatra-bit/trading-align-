@@ -12490,7 +12490,8 @@ def _evenement_fast_vers_telegram(etat, event):
 
     if state == "ENTRY_READY":
         plan = event.get("plan")
-        if (plan is None or not getattr(plan, "fresh_now", False)
+        if (plan is None or getattr(plan, "candidate_only", False)
+                or not getattr(plan, "fresh_now", False)
                 or not getattr(plan, "confirmed", False)
                 or not getattr(plan, "entry_triggered", False)
                 or not getattr(plan, "price_on_decision_side", False)
@@ -12537,7 +12538,14 @@ def _evenement_fast_vers_telegram(etat, event):
     price = event.get("price")
     distance = event.get("distance_pct")
     feed = str(event.get("feed_source") or "flux externe")
-    direction = str(getattr(event.get("plan"), "direction", "") or "?")
+    plan = event.get("plan")
+    direction = str(getattr(plan, "direction", "") or "?")
+    candidate_only = bool(getattr(plan, "candidate_only", False))
+    candidate_score = getattr(plan, "candidate_score", None)
+    candidate_score_text = (
+        f"{float(candidate_score):.0f}/100"
+        if isinstance(candidate_score, (int, float)) else "—"
+    )
     try:
         price_text = f"{float(price):,.2f}"
     except (TypeError, ValueError):
@@ -12561,6 +12569,15 @@ def _evenement_fast_vers_telegram(etat, event):
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: wait for Pine confirmation.",
         ]
+        if candidate_only:
+            fr.extend([
+                f"🧩 Plan candidat Pine • score {candidate_score_text}",
+                "⏳ Préparation uniquement : validation MTF incomplète. Aucun signal d'entrée.",
+            ])
+            en.extend([
+                f"🧩 Pine candidate plan • score {candidate_score_text}",
+                "⏳ Watch only: MTF validation incomplete. No entry signal.",
+            ])
     elif state == "SETUP":
         fr = [
             f"🟠 ALIGN FAST — {market} SETUP",
@@ -12576,6 +12593,15 @@ def _evenement_fast_vers_telegram(etat, event):
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: no entry authorized.",
         ]
+        if candidate_only:
+            fr.extend([
+                f"🧩 Plan candidat Pine • score {candidate_score_text}",
+                "⏳ Préparation uniquement : validation MTF incomplète. Aucun signal d'entrée.",
+            ])
+            en.extend([
+                f"🧩 Pine candidate plan • score {candidate_score_text}",
+                "⏳ Watch only: MTF validation incomplete. No entry signal.",
+            ])
     elif state == "LINE_TOUCH":
         plan = event.get("plan")
         timeframe = str(getattr(plan, "active_timeframe", "") or "M1").upper()

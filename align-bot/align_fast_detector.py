@@ -110,6 +110,8 @@ class Plan:
     active_timeframe: str = ""
     tv_price: Optional[float] = None
     active_feed_fresh: bool = False
+    candidate_only: bool = False
+    candidate_score: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -204,7 +206,7 @@ class MarketState:
         if plan is None:
             return state
         signature = (
-            plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
+            plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
             plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
@@ -254,10 +256,17 @@ def _fetch_plan(symbol: str) -> Plan:
 
     active_tf = str(payload.get("activeTimeframe") or "").upper()
     active_snap = snaps.get(active_tf) if active_tf else None
-    strategy = str(robot.get("strategy") or "").upper()
-    entry_tf = str(robot.get("entryTimeframe") or "").upper()
+    raw_signal = str(robot.get("signal") or "").upper()
+    candidate = robot.get("candidatePlan")
+    candidate_only = raw_signal not in {"LONG", "SHORT"} and isinstance(candidate, dict)
+    plan_data = candidate if candidate_only else robot
+    strategy = str(plan_data.get("strategy") or robot.get("strategy") or "").upper()
+    entry_tf = str(plan_data.get("entryTimeframe") or robot.get("entryTimeframe") or "").upper()
     expected_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy)
-    direction = str(robot.get("signal") or "").upper()
+    direction = (
+        str(plan_data.get("direction") or "").upper()
+        if candidate_only else raw_signal
+    )
     if direction not in {"LONG", "SHORT"}:
         direction = None
     direction_value = 1 if direction == "LONG" else -1 if direction == "SHORT" else None
@@ -272,16 +281,21 @@ def _fetch_plan(symbol: str) -> Plan:
     # is neutral or stale; a fresh opposing frame still cancels confluence.
     entry_mtf_confluence = bool(direction_value is not None and aligned_mtf_count >= 2 and opposed_mtf_count == 0)
 
-    entry = _float(robot.get("entry"))
-    sl = _float(robot.get("sl"))
-    tp1 = _float(robot.get("tp1") if robot.get("tp1") not in (None, "") else robot.get("tp"))
-    tp2 = _float(robot.get("tp2"))
-    entry_low = _float(robot.get("entryZoneLow"))
-    entry_high = _float(robot.get("entryZoneHigh"))
-    decision = _float(robot.get("entryDecision"))
+    entry = _float(plan_data.get("entry"))
+    sl = _float(plan_data.get("sl"))
+    tp1 = _float(plan_data.get("tp1") if plan_data.get("tp1") not in (None, "") else plan_data.get("tp"))
+    tp2 = _float(plan_data.get("tp2"))
+    entry_low = _float(plan_data.get("entryZoneLow"))
+    entry_high = _float(plan_data.get("entryZoneHigh"))
+    decision = _float(plan_data.get("entryDecision"))
     tv_price = _float(active_snap.get("price")) if isinstance(active_snap, dict) else None
 
-    confirmed = m15.get("confirmed") is True and robot.get("confirmed") is True
+    confirmed = (
+        not candidate_only
+        and m15.get("confirmed") is True
+        and robot.get("confirmed") is True
+        and plan_data.get("confirmed") is True
+    )
     price_on_decision_side = (
         decision is not None and tv_price is not None
         and entry_low is not None and entry_high is not None
@@ -326,7 +340,7 @@ def _fetch_plan(symbol: str) -> Plan:
     )
     active_feed_fresh = payload.get("activeTimeframeFresh") is True
     entry_triggered = bool(
-        robot.get("entryTriggered") is True and confirmed and geometry_ok
+        not candidate_only and robot.get("entryTriggered") is True and confirmed and geometry_ok
         and retested and candle_trigger and candle_before_stop
         and price_on_decision_side and active_feed_fresh
     )
@@ -344,7 +358,10 @@ def _fetch_plan(symbol: str) -> Plan:
         and isinstance(active_snap, dict) and active_snap.get("fresh") is True
         and tv_price is not None and tv_price > 0
     )
-    strategy_ok = str(robot.get("planTimeframe") or "").upper() == "M15" and expected_tf is not None and entry_tf == expected_tf
+    strategy_ok = (
+        str(plan_data.get("planTimeframe") or robot.get("planTimeframe") or "").upper() == "M15"
+        and expected_tf is not None and entry_tf == expected_tf
+    )
     # Ne pas exiger les 12 snapshots MTF frais pour un préavis basé sur le plan M15.
     # L'entrée finale exige en plus un flux actif TradingView frais (active_feed_fresh).
     canon_fresh = (
@@ -372,6 +389,8 @@ def _fetch_plan(symbol: str) -> Plan:
         active_timeframe=active_tf,
         tv_price=tv_price,
         active_feed_fresh=active_feed_fresh,
+        candidate_only=candidate_only,
+        candidate_score=_float(candidate.get("score")) if candidate_only else None,
         fetched_at=fetched_at,
     )
 
@@ -437,7 +456,11 @@ def _evaluate(state: MarketState, price: float) -> None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        if (plan.fresh_now and plan.entry_triggered and plan.rr_valid
+        # A Pine preview may announce that price has reached its planned zone,
+        # but it is never an actionable touch or an ENTRY_READY.
+        if plan.candidate_only:
+            new_state = "SETUP"
+        elif (plan.fresh_now and plan.entry_triggered and plan.rr_valid
                 and plan.price_on_decision_side and plan.active_feed_fresh
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
@@ -569,22 +592,27 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
+                    old_plan.candidate_only, old_plan.candidate_score,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
+                    plan.candidate_only, plan.candidate_score,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:
                     # Une nouvelle version de plan ne peut pas hériter du délai de présence dans la zone.
                     state.in_zone_since = None
+                    status = (
+                        "CANDIDAT NON CONFIRMÉ • veille uniquement"
+                        if plan.candidate_only and plan.fresh
+                        else "FRAIS ✅" if plan.fresh else "PÉRIMÉ / INDISPONIBLE ⚠️"
+                    )
                     log.info(
-                        "[%s] plan M15 %s entry=%.2f sl=%.2f",
-                        state.label,
-                        "FRAIS ✅" if plan.fresh else "PÉRIMÉ ⚠️",
-                        plan.entry or 0,
-                        plan.sl or 0,
+                        "[%s] plan M15 %s entry=%.2f sl=%.2f score=%s",
+                        state.label, status, plan.entry or 0, plan.sl or 0,
+                        f"{plan.candidate_score:.0f}/100" if plan.candidate_score is not None else "—",
                     )
                 # Le bridge TradingView est la source de prix de décision.
                 # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
