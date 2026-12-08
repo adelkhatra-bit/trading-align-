@@ -7482,6 +7482,17 @@ def timeframe_attendu(r, cle):
     """Retourne la prochaine clôture utile selon la stratégie v25, sans attente H1/H4 inutile."""
     D = list(directions_pour_strategie(r))
     market = r.get("market")
+    if market is None:
+        # Compatibilité des appels historiques sans symbole.
+        d1h = D[7] if len(D) > 7 else 0
+        d4h = D[9] if len(D) > 9 else 0
+        if not d4h:
+            return "4h"
+        if d1h != d4h:
+            return "1h"
+        if cle.get("trade") or cle.get("ordre") or cle.get("prep") or cle.get("attente_rsi") or cle.get("attente_rejet"):
+            return "5m"
+        return "15m"
     d = r.get("dirPlan") or r.get("confirme") or 0
     if d not in (-1, 1):
         d = next((D[i] for i in (4, 2, 10, 7, 9) if i < len(D) and D[i] in (-1, 1)), 0)
