@@ -25,6 +25,46 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
+    def test_candidate_setup_is_routed_as_watch_only_without_entry_levels(self):
+        event = {
+            "market": "BTC",
+            "state": "SETUP",
+            "price": 100.0,
+            "distance_pct": 0.0,
+            "feed_source": "TradingView M3",
+            "plan": SimpleNamespace(
+                direction="LONG", candidate_only=True, candidate_score=65,
+            ),
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
+        self.assertTrue(item[4])
+        self.assertIn("Plan candidat Pine", fr)
+        self.assertIn("validation MTF incomplète", fr)
+        self.assertIn("Pine candidate plan", en)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+        message = ab.Msg(fr)
+        message.marches = frozenset(item[0])
+        message.fast_layer = item[4]
+        self.assertEqual(
+            ab.destinataires_message({"canaux_marche": {"BTC": "-100123"}}, set(), message),
+            ["-100123"],
+        )
+
+    def test_candidate_plan_can_never_be_serialized_as_entry_ready(self):
+        plan = SimpleNamespace(
+            candidate_only=True, fresh_now=True, confirmed=True,
+            entry_triggered=True, price_on_decision_side=True,
+            active_feed_fresh=True, rr_valid=True,
+            direction="LONG", entry=100, sl=95, tp1=110, tp2=115,
+            entry_low=99, entry_high=101, entry_timeframe="M1",
+        )
+        self.assertIsNone(ab._evenement_fast_vers_telegram(
+            {}, {"market": "BTC", "state": "ENTRY_READY", "plan": plan}
+        ))
+
     def test_prealert_uses_market_scope_and_never_contains_trade_levels(self):
         event = {
             "market": "BTC",
