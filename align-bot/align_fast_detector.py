@@ -456,7 +456,11 @@ def _evaluate(state: MarketState, price: float) -> None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        if (plan.fresh_now and plan.entry_triggered and plan.rr_valid
+        # A Pine preview may announce that price has reached its planned zone,
+        # but it is never an actionable touch or an ENTRY_READY.
+        if plan.candidate_only:
+            new_state = "SETUP"
+        elif (plan.fresh_now and plan.entry_triggered and plan.rr_valid
                 and plan.price_on_decision_side and plan.active_feed_fresh
                 and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
@@ -588,22 +592,27 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
+                    old_plan.candidate_only, old_plan.candidate_score,
                 ) if old_plan else None
                 new_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
+                    plan.candidate_only, plan.candidate_score,
                 )
                 state.plan = plan
                 if plan.fresh_now != old_fresh or new_signature != old_signature:
                     # Une nouvelle version de plan ne peut pas hériter du délai de présence dans la zone.
                     state.in_zone_since = None
+                    status = (
+                        "CANDIDAT NON CONFIRMÉ • veille uniquement"
+                        if plan.candidate_only and plan.fresh
+                        else "FRAIS ✅" if plan.fresh else "PÉRIMÉ / INDISPONIBLE ⚠️"
+                    )
                     log.info(
-                        "[%s] plan M15 %s entry=%.2f sl=%.2f",
-                        state.label,
-                        "FRAIS ✅" if plan.fresh else "PÉRIMÉ ⚠️",
-                        plan.entry or 0,
-                        plan.sl or 0,
+                        "[%s] plan M15 %s entry=%.2f sl=%.2f score=%s",
+                        state.label, status, plan.entry or 0, plan.sl or 0,
+                        f"{plan.candidate_score:.0f}/100" if plan.candidate_score is not None else "—",
                     )
                 # Le bridge TradingView est la source de prix de décision.
                 # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
