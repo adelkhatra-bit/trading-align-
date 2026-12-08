@@ -5187,10 +5187,23 @@ def analyse_marche(etat, pair):
                     r["sigHaut"] = r["sigBas"] = False
                     r["nom"] = ""
             else:
+                d_local = int(r.get("dirPlan") or r.get("confirme") or 0)
                 r["confirme"] = 0
                 r["dirPlan"] = 0
                 r["strat"] = str(plan_tv.get("strategy") or "").upper()
                 r["zone_pine"] = None
+                bridge = r.get("tv_indicator_mtf") or {}
+                snap15 = (bridge.get("snapshots") or {}).get("M15") or {}
+                robot = snap15.get("robotV12") or {}
+                if d_local in (-1, 1) and bridge.get("available") is True:
+                    conflicts = [
+                        _direction_tv(robot.get(key))
+                        for key in ("lecture_5m", "lecture_15m")
+                    ]
+                    if any(value in (-1, 1) and value != d_local for value in conflicts):
+                        r["tv_bridge_conflict"] = True
+                        r["sigHaut"] = r["sigBas"] = False
+                        r["nom"] = ""
                 r["sniper"] = (None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME")
             r["sniper"] = entree_sniper(r)
         else:
