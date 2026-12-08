@@ -7561,6 +7561,9 @@ def timeframe_attendu(r, cle):
         if D[1] != d:
             return "3m"
         return "1m"  # M1 est le déclencheur SCALPING
+    # Si le contexte macro BTC est presque validé, attendre uniquement l'UT swing manquante.
+    if market == "BTC" and D[10] == d and D[7] == d and D[9] == -d:
+        return "4h"
     # Si les clôtures courtes ne sont pas encore alignées, attendre M15/M5,
     # pas une clôture H1/H4 par défaut.
     if D[4] in (-1, 1) and D[2] != D[4]:
