@@ -296,6 +296,29 @@ class ClosedMtfSafety(unittest.TestCase):
         swing[9] = -1
         self.assertEqual(ab.direction_btc_confirmee(1, swing, 1), 0)
 
+    def test_btc_swing_bridge_requires_h1_and_nonopposing_h4_only_for_swing(self):
+        swing = [0] * 11
+        swing[10], swing[7], swing[9] = 1, 1, 0
+        ctx = fresh_context()
+        ctx["market"] = "BTC"
+        ctx["require_tv_bridge"] = True
+        ctx["tv_indicator_mtf"] = {
+            "available": True,
+            "snapshots": {
+                "M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                    "lecture_5m": "SHORT", "lecture_15m": "SHORT", "lecture_60m": "LONG"
+                }},
+                "H1": {"fresh": True, "direction": 1},
+                "H4": {"fresh": True, "direction": 0},
+            },
+        }
+        self.assertEqual(ab.direction_confirmee_marche("BTC", swing, 1, ctx), 1)
+        ctx["tv_indicator_mtf"]["snapshots"]["H1"]["direction"] = -1
+        self.assertEqual(ab.direction_confirmee_marche("BTC", swing, 1, ctx), 0)
+        ctx["tv_indicator_mtf"]["snapshots"]["H1"]["direction"] = 1
+        ctx["tv_indicator_mtf"]["snapshots"]["H4"]["direction"] = -1
+        self.assertEqual(ab.direction_confirmee_marche("BTC", swing, 1, ctx), 0)
+
     def test_btc_live_closure_scheduler_uses_intraday_trigger(self):
         r = {"market": "BTC", "dirs": [1] * 11, "dirs_cloturees": [1] * 11}
         r["dirs_cloturees"][9] = 0
