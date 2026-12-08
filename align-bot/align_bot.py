@@ -263,45 +263,20 @@ def _direction_tv(value):
     return None
 
 
-def directions_tv_mtf(contexte, strategy=None):
-    """Lectures TradingView exigées selon la stratégie Pine v25.
-    M5/M15 cadrent l'intraday ; H1 ne devient obligatoire que pour SWING.
-    """
+def directions_tv_mtf(contexte):
+    """Lectures ROBOT V12 fraîches du bridge TradingView : M5, M15 et H1."""
     bridge = (contexte or {}).get("tv_indicator_mtf") or {}
     if bridge.get("available") is not True:
         return None
-    snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
-    snap = snapshots.get("M15") or {}
+    snap = (bridge.get("snapshots") or {}).get("M15") or {}
     robot = snap.get("robotV12") or {}
     if snap.get("fresh") is not True or snap.get("robotFresh") is False or not robot:
         return None
-    if strategy is None:
-        D = (contexte or {}).get("dirs_cloturees") or (contexte or {}).get("dirs") or []
-        strategy = strategie_alignement(D, (contexte or {}).get("dirPlan") or (contexte or {}).get("confirme") or 0,
-                                        (contexte or {}).get("dirW") or 0, (contexte or {}).get("market"))[0]
-    def direction(value):
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return 1 if value > 0 else -1 if value < 0 else 0
-        return _direction_tv(value)
-    def snapshot_direction(tf):
-        item = snapshots.get(tf)
-        if not isinstance(item, dict) or item.get("fresh") is not True:
-            return None
-        return direction(item.get("direction"))
-    if strategy == "SWING" and (contexte or {}).get("market") == "BTC":
-        # SWING BTC : H1 doit confirmer et H4 ne doit pas s'opposer ; M5/M15 ne sont pas un veto.
-        out = {"H1": snapshot_direction("H1"), "H4": snapshot_direction("H4")}
-        return out if out["H1"] in (-1, 1) and out["H4"] in (-1, 0, 1) else None
-    out = {
-        "M5": direction(robot.get("lecture_5m")),
-        "M15": direction(robot.get("lecture_15m")),
-    }
-    if strategy == "SWING":
-        # Pour GOLD, M5/M15 restent le cadrage Pine ; H1 confirme et H4 ne doit pas s'opposer.
-        out["H1"] = direction(robot.get("lecture_60m"))
-        out["H4"] = snapshot_direction("H4")
-        return out if out["M5"] in (-1, 1) and out["M15"] in (-1, 1) and out["H1"] in (-1, 1) and out["H4"] in (-1, 0, 1) else None
-    return out if all(value in (-1, 1) for value in out.values()) else None
+    out = {tf: _direction_tv(robot.get(key)) for tf, key in (
+        ("M5", "lecture_5m"), ("M15", "lecture_15m"), ("H1", "lecture_60m")
+    )}
+    return out if all(v in (-1, 1) for v in out.values()) else None
+
 
 def fusionne_lectures_tradingview(r):
     """Conserve le snapshot ROBOT V12 séparé : il ne doit pas modifier une analyse ALIGN déjà calculée."""
@@ -807,20 +782,14 @@ def directions_cloturees(series):
     return out
 
 
-def donnees_mtf_fraiches(m, r, now_ts=None, strategy=None):
-    """Fraîcheur adaptée à la stratégie : les UT supérieures ne bloquent pas l'intraday."""
+def donnees_mtf_fraiches(m, r, now_ts=None):
+    """Refuse une entrée si le marché n'est pas actif ou si les données GOLD sont périmées."""
     if m is not None and m not in MARCHES:
         return False
     if m != "GOLD":
         return True
     now = time.time() if now_ts is None else float(now_ts)
-    specs = {
-        "SCALPING": (("b3", 180, 270), ("b5", 300, 450), ("b15", 900, 1350)),
-        "DAY": (("b5", 300, 450), ("b15", 900, 1350)),
-        "SWING": (("b1h", 3600, 5400), ("b4h", 14400, 21600)),
-    }.get(strategy)
-    if not specs:
-        return False
+    specs = (("b5", 300, 450), ("b15", 900, 1350), ("b1h", 3600, 5400), ("b4h", 14400, 21600))
     for key, interval, max_age in specs:
         bars = r.get(key) or []
         if len(bars) < 2:
@@ -834,88 +803,71 @@ def donnees_mtf_fraiches(m, r, now_ts=None, strategy=None):
     age_m1 = now - int(m1[-1].get("t", 0))
     return -30 <= age_m1 <= 120
 
+
 def direction_confirmee_marche(m, dirs, d, contexte=None, now_ts=None):
-    """Confirme selon SCALPING/DAY/SWING v25 ; H1/H4 ne bloquent pas l'intraday."""
+    """Filtre d'entrée : GOLD exige quatre clôtures concordantes, un prix live frais et aucun déplacement marqué contre le sens."""
     if m is not None and m not in MARCHES:
         return 0
     if d not in (1, -1):
         return 0
-    D = list(dirs or [])
-    contexte = contexte if isinstance(contexte, dict) else {}
-    strategy, status, _ = strategie_alignement(D, d, contexte.get("dirW") or 0, m)
-    if status != "CONFIRMÉ":
-        return 0
-
     if m == "GOLD":
-        if contexte:
+        D = list(dirs or [])
+        if len(D) < 10 or any(D[i] != d for i in (2, 4, 7, 9)):
+            return 0
+        if contexte is not None:
             horloge = time.time() if now_ts is None else float(now_ts)
-            if not donnees_mtf_fraiches(m, contexte, horloge, strategy):
+            if not donnees_mtf_fraiches(m, contexte, horloge):
                 return 0
             m1 = contexte.get("m1") or []
             b5 = contexte.get("b5") or []
             atr5 = contexte.get("atr5") or contexte.get("atr") or 0
             if not m1 or len(b5) < 2 or atr5 <= 0:
                 return 0
+            # La même horloge sert au contrôle des bougies et du flux M1
+            # (rejeux historiques et événements horodatés inclus).
             age_m1 = horloge - float(m1[-1].get("t", 0))
             if age_m1 < -30 or age_m1 > 120:
                 return 0
+            # Le cours live ne doit pas avoir déjà retracé de plus de 0,75 ATR M5 contre la dernière clôture.
             ecart_live = m1[-1]["c"] - b5[-2]["c"]
             if d * ecart_live < -0.75 * atr5:
                 return 0
+            # Si le bridge TradingView est disponible, ses lectures ROBOT V12 M5/M15/H1 doivent aussi confirmer.
             bridge = contexte.get("tv_indicator_mtf") or {}
-            tv_dirs = directions_tv_mtf(contexte, strategy)
-            def tv_mtf_ok(values):
-                if values is None:
-                    return False
-                if strategy == "SWING":
-                    return (values.get("H1") == d and values.get("H4") != -d
-                            and (m != "GOLD" or (values.get("M5") == d and values.get("M15") == d)))
-                return all(v == d for v in values.values())
-            if contexte.get("require_tv_bridge") and not tv_mtf_ok(tv_dirs):
+            tv_dirs = directions_tv_mtf(contexte)
+            if contexte.get("require_tv_bridge") and tv_dirs is None:
                 return 0
-            if bridge.get("available") is True and not tv_mtf_ok(tv_dirs):
+            if bridge.get("available") is True and (tv_dirs is None or any(v != d for v in tv_dirs.values())):
                 return 0
-    elif m == "BTC" and contexte.get("require_tv_bridge"):
+    elif m == "BTC" and contexte is not None and contexte.get("require_tv_bridge"):
+        # BTC garde sa règle locale H1/H4 clôturées, mais le H1 ROBOT V12 TradingView doit aussi confirmer.
         bridge = contexte.get("tv_indicator_mtf") or {}
-        tv_dirs = directions_tv_mtf(contexte, strategy)
-        if bridge.get("available") is not True or tv_dirs is None:
+        snap = (bridge.get("snapshots") or {}).get("M15") or {}
+        robot = snap.get("robotV12") or {}
+        if (bridge.get("available") is not True or snap.get("fresh") is not True
+                or snap.get("robotFresh") is False or not robot):
             return 0
-        if strategy == "SWING":
-            if tv_dirs.get("H1") != d or tv_dirs.get("H4") == -d:
-                return 0
-        elif any(v != d for v in tv_dirs.values()):
+        if _direction_tv(robot.get("lecture_60m")) != d:
             return 0
     return d
 
-def direction_plan_autorisee(m, d, dirs, contexte=None, dW=0):
-    """DirPlan v25 : M5/M15 cadrent l'intraday ; le Daily protège BTC."""
+
+def direction_plan_autorisee(m, d, dirs, contexte=None):
+    """Le plan affiché suit les garde-fous des marchés actifs."""
     if m is not None and m not in MARCHES:
         return 0
-    if d not in (-1, 1):
-        return 0
-    D = list(dirs or [])
-    if len(D) < 5 or D[2] != d or D[4] != d:
-        return 0
-    if m == "BTC":
-        if len(D) <= 10:
-            return 0
-        intraday_ok = D[4] == d and D[2] == d and D[10] != -d
-        swing_context_ok = D[10] == d and dW != -d
-        if not (intraday_ok or swing_context_ok):
-            return 0
-    if m == "GOLD" and contexte is not None:
-        strategy, _, _ = strategie_alignement(D, d, dW, m)
-        if strategy and not donnees_mtf_fraiches(m, contexte, strategy):
-            return 0
+    if m == "GOLD":
+        return d if direction_confirmee_marche(m, dirs, d, contexte) == d else 0
     return d
 
 
-def direction_btc_confirmee(dir_plan, dirs_cloturees, dW=0):
-    """BTC : DAY/SCALPING suivent les clôtures courtes ; H1/H4 valident uniquement SWING."""
-    if dir_plan not in (-1, 1):
+def direction_btc_confirmee(dir_plan, dirs_cloturees):
+    """BTC : le biais peut rester historique, mais aucun signal n'est confirmé sans H1/H4 clôturées dans le même sens."""
+    D = list(dirs_cloturees or [])
+    if dir_plan not in (-1, 1) or len(D) <= 9:
         return 0
-    strategy, status, _ = strategie_alignement(dirs_cloturees, dir_plan, dW, "BTC")
-    return dir_plan if status == "CONFIRMÉ" and strategy else 0
+    return dir_plan if D[7] == D[9] == dir_plan else 0
+
 
 def pivots(b, g=5):
     hs, ls = [], []
@@ -1265,23 +1217,23 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     dirPlan = dirBrut if stable is None else stable
     ctx_live = None
     if market == "GOLD":
-        ctx_live = {"m1": m1, "b3": regrouper(m1, 3, 60), "b5": m5, "b15": m15[-30:], "b1h": h1[-30:], "b4h": h4[-30:],
-                    "atr5": atr(m5[:-1], 14)[-1] if len(m5) >= 16 else 0, "dirW": dW_signal}
-        # Pine v25 : M5/M15 cadrent GOLD ; H1/H4 restent contextuels pour DAY/SCALPING.
-    # BTC : le Daily protège l'intraday ; H1/H4 ne sont obligatoires que pour un profil SWING.
-    dirPlan = direction_plan_autorisee(market, dirPlan, dirs_cloturees, ctx_live, dW_signal)
+        ctx_live = {"m1": m1, "b5": m5, "b15": m15[-30:], "b1h": h1[-30:], "b4h": h4[-30:],
+                    "atr5": atr(m5[:-1], 14)[-1] if len(m5) >= 16 else 0}
+        # Même règle que Pine v25 : aucun plan directionnel exploitable avant les quatre clôtures et un flux frais.
+    # BTC garde son filtre H1/H4 historique, mais sur les dernières bougies terminées et dans le sens du plan.
+    dirPlan = direction_plan_autorisee(market, dirPlan, dirs_cloturees, ctx_live)
     dirs_strategie = dirs_cloturees if market == "GOLD" else dirs
     strat_plan = strategie_alignement(dirs_strategie, dirPlan, dW_signal, market)[0]
     nom = ("★ ACHAT FORT" if fortHaut else "EXPLOSION ▲" if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
           ("★ VENTE FORTE" if fortBas else "EXPLOSION ▼" if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
-    # ═══ STRATÉGIE : règles SCALPING / DAY / SWING alignées sur Pine v25 ═══
+    # ═══ STRATÉGIE : 4h = tendance principale, 1h = confirmation ═══
     d1h, d4h = dirs[7], dirs[9]
-    # M5/M15 cadrent GOLD intraday ; H1/H4 restent du contexte hors profil SWING.
+    # BTC conserve sa règle historique. GOLD : seules les clôtures M5/M15/H1/H4 concordantes arment une direction.
     d1c, d4c = dirs_cloturees[7], dirs_cloturees[9]
     if market == "GOLD":
-        confirme = direction_confirmee_marche(market, dirs_cloturees, dirPlan, ctx_live) if dirPlan else 0
+        confirme = dirPlan if dirPlan and d1c == dirPlan and d4c == dirPlan else 0
     else:
-        confirme = direction_btc_confirmee(dirPlan, dirs_cloturees, dW_signal)
+        confirme = direction_btc_confirmee(dirPlan, dirs_cloturees)
     # Contexte Daily / Weekly : où est le prix dans sa zone (0 = tout en bas, 1 = tout en haut)
     def position(bars, n):
         z = bars[-n:]; haut = max(x["h"] for x in z); bas = min(x["l"] for x in z)
@@ -1464,22 +1416,20 @@ def _sniper(r):
     if r.get("market") not in MARCHES:
         return None, "MARCHE_RETIREE"
     d = r.get("dirPlan") or 0
-    dirs = r.get("dirs_cloturees") or r.get("dirs") or []
+    dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
     a3, a15, a5, zp = r.get("atr3"), r.get("atr"), r.get("atr5") or r.get("atr"), r.get("zone_pine")
     m1, b3 = r.get("m1") or [], r.get("b3") or []
     b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]          # la dernière bougie M5 / M15 est en formation
-    strategy, strategy_status, strategy_reason = strategie_alignement(
-        dirs, d, r.get("dirW") or 0, r.get("market")
-    )
-    if strategy_status != "CONFIRMÉ":
-        return None, f"STRATEGIE_MTF refusée : {strategy_reason}"
-    if r.get("market") == "GOLD" and (len(dirs) < 5 or dirs[2] != d or dirs[4] != d):
-        return None, f"CONFLUENCE_M5_M15 refusée : M5={dirs[2] if len(dirs) > 2 else 0}, M15={dirs[4] if len(dirs) > 4 else 0}, plan={d}"
-    if direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
-        return None, "CONFLUENCE_PRIX/BRIDGE refusée : données, prix live ou ROBOT V12 non confirmés"
+    if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
+        return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
+    if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
+        return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
+    if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
+        return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
     if d not in (1, -1) or len(dirs) < 11 or not a3 or not a15 or not zp or len(m1) < 40 or len(b3) < 12 or len(b5) < 8 or len(b15) < 5:
         return None, f"DONNEES/PLAN absents (dirPlan={d}, zone={'oui' if zp else 'non'}, b3={len(b3)}, b5={len(b5)}, b15={len(b15)})"
-    # Le biais H1/H4 ne bloque plus SCALPING/DAY ; SWING reste protégé par strategie_alignement().
+    if (r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d:
+        return None, f"CONTEXTE_HTF refusé (UT alignées {(r['bull'] if d == 1 else r['bear'])}/11, sens={r.get('sens')}, 4h={dirs[9]}, 1h={dirs[7]})"
     prix = m1[-1]["c"]
     if not (zp["za"] - 0.5 * a15 <= prix <= zp["zb"] + 0.5 * a15):
         return None, f"HORS_ZONE : prix {prix:.2f} hors zone du plan {zp['za']:.2f}–{zp['zb']:.2f}"
@@ -1703,14 +1653,21 @@ def profil_strategie(r):
                 "contexte": "Marché retiré — seuls BTC et GOLD sont actifs",
                 "m5_aligne": False, "contre_tendance": False, "statut": "MARCHÉ RETIRÉ"}
     D = directions_pour_strategie(r)
-    if market == "GOLD" and (D[2] not in (-1, 1) or D[4] != D[2]):
-        return {
-            "mode": "ATTENTE", "direction": 0,
-            "horizon": "attente d'un alignement M5/M15",
-            "contexte": f"{market} : M5 et M15 doivent cadrer la direction ; H1/H4 restent contextuels en intraday",
-            "m5_aligne": False, "contre_tendance": False,
-            "statut": "ATTENTE — clôtures M5/M15 non alignées",
-        }
+    if market == "GOLD":
+        indices_mtf = (2, 4, 7, 9)  # M5, M15, H1, H4
+        if (
+            any(D[i] not in (-1, 1) for i in indices_mtf)
+            or len({D[i] for i in indices_mtf}) != 1
+        ):
+            return {
+                "mode": "ATTENTE",
+                "direction": 0,
+                "horizon": "aucune position avant quatre clôtures concordantes",
+                "contexte": f"{market} : M5, M15, H1 et H4 doivent clôturer dans le même sens",
+                "m5_aligne": False,
+                "contre_tendance": False,
+                "statut": "ATTENTE — quatre clôtures M5/M15/H1/H4 requises",
+            }
     d5, d15, d1h, d4h = D[2], D[4], D[7], D[9]
     if d4h and d1h == d4h and d15 == -d4h and d5 == d15:
         direction = d15
@@ -2018,77 +1975,43 @@ FENETRES_UT = {
 
 
 def strategie_alignement(dirs, d, dW=0, market=None):
-    """Règles SCALPING / DAY / SWING alignées sur ALIGN_MTF_PRO_v25.pine."""
+    """Règles SCALPING / DAY / SWING, identiques à l'indicateur TradingView v12.
+    SWING : W1/D1 contexte, H4 retracement ou aligné, H1 confirmation.
+    DAY : H4 contexte, H1 direction, M15 retracement, M5 déclenchement.
+    SCALPING : H1 contexte, M15 direction, M5 structure, M1 déclenchement."""
     if market is not None and market not in MARCHES:
         return "", "EN ATTENTE", "Marché retiré — seuls BTC et GOLD sont actifs"
-    if d not in (-1, 1):
+    if not d:
         return "", "AUCUNE", "Pas de direction exploitable"
-    D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
-    if market is None:
-        # Compatibilité des appels historiques sans symbole : ancien contrat de stratégie.
-        u = lambda i: D[i] == d
-        o = lambda i: D[i] == -d
-        uW, oW = dW == d, dW == -d
-        uD, u4, u1h, u15, u5, u1 = u(10), u(9), u(7), u(4), u(2), u(0)
-        o4, o1h = o(9), o(7)
-        swOk = uD and not oW and u1h and not o4
-        swAtt = uD and not oW and not u4 and not u1h
-        dyOk = not o4 and u1h and u5
-        dyAtt = not o4 and u1h and not u15 and not u5
-        scOk = not o1h and u15 and u5 and u1
-        scAtt = not o1h and u15 and u5 and not u1
-        if swOk:
-            return "SWING", "CONFIRMÉ", "D1 ✔ H1 ✔ " + ("H4 ✔" if u4 else "H4 en retracement") + " : reprise confirmée"
-        if dyOk:
-            return "DAY", "CONFIRMÉ", "H1 ✔ M5 ✔ " + ("M15 ✔" if u15 else "M15 en retracement") + (" H4 ✔" if u4 else " H4 neutre")
-        if scOk:
-            return "SCALPING", "CONFIRMÉ", "M15 ✔ M5 ✔ M1 ✔" + (" H1 ✔" if u1h else " H1 neutre")
-        if swAtt:
-            return "SWING", "EN ATTENTE", "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment"
-        if dyAtt:
-            return "DAY", "EN ATTENTE", "Retracement M15 en cours, M5 non confirmé : attendre la clôture 5 min"
-        if scAtt:
-            return "SCALPING", "EN ATTENTE", "M15 et M5 alignés, déclenchement M1 manquant"
-        return "", "AUCUNE", "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
-    # Pine v25 ne publie pas de dirPlan intraday si M15/M5 ne cadrent pas ;
-    # BTC conserve en plus le Daily comme garde-fou contre un biais opposé.
-    if market == "GOLD" and (D[4] != d or D[2] != d):
-        return "", "EN ATTENTE", f"GOLD : M15/M5 ne confirment pas le plan (M15={D[4]}, M5={D[2]})"
-    if market == "BTC":
-        intraday_ok = D[4] == d and D[2] == d and D[10] != -d
-        swing_context_ok = D[10] == d and dW != -d and D[7] == d and D[9] != -d
-        if not (intraday_ok or swing_context_ok):
-            return "", "EN ATTENTE", f"BTC : ni confluence M15/M5 ni contexte SWING D1/H1/H4 valide (M15={D[4]}, M5={D[2]}, H1={D[7]}, H4={D[9]}, D1={D[10]})"
+    D = list(dirs or []) + [0] * 11
+    if market == "GOLD" and (D[7] != d or D[9] != d):
+        return "", "EN ATTENTE", f"{market} : H4 et H1 doivent clôturer dans le même sens que le plan (H1={D[7]}, H4={D[9]}, plan={d})"
+    if market == "GOLD" and (D[2] != d or D[4] != d):
+        return "", "EN ATTENTE", f"{market} : M5 et M15 doivent aussi clôturer dans le même sens (M5={D[2]}, M15={D[4]}, plan={d})"
     u = lambda i: D[i] == d
     o = lambda i: D[i] == -d
     uW, oW = dW == d, dW == -d
-    uD, u4, u1h = u(10), u(9), u(7)
-    u15, u5, u3, u1 = u(4), u(2), u(1), u(0)
-    o4 = o(9)
-
-    # Priorité exacte Pine v25 : SCALPING confirmé, DAY confirmé, SWING confirmé,
-    # puis les états d'attente. H1/H4 restent contextuels en intraday.
-    scOk = u15 and u5 and u3 and u1
-    dyOk = u15 and u5
+    uD, u4, u1h, u15, u5, u1 = u(10), u(9), u(7), u(4), u(2), u(0)
+    o4, o1h = o(9), o(7)
     swOk = uD and not oW and u1h and not o4
-    scAtt = u15 and u5 and (not u3 or not u1)
-    dyAtt = u15 and not u5
     swAtt = uD and not oW and not u4 and not u1h
-    if scOk:
-        return "SCALPING", "CONFIRMÉ", "M15 ✔ M5 ✔ M3 ✔ M1 ✔ • H1/H4 contexte"
-    if dyOk:
-        return "DAY", "CONFIRMÉ", "M15 ✔ M5 ✔ • déclencheur M5 • H1/H4 contexte"
+    dyOk = not o4 and u1h and u5
+    dyAtt = not o4 and u1h and not u15 and not u5
+    scOk = not o1h and u15 and u5 and u1
+    scAtt = not o1h and u15 and u5 and not u1
     if swOk:
         return "SWING", "CONFIRMÉ", "D1 ✔ H1 ✔ " + ("H4 ✔" if u4 else "H4 en retracement") + " : reprise confirmée"
-    if scAtt:
-        return "SCALPING", "EN ATTENTE", "M15 et M5 alignés, attendre M3/M1"
-    if dyAtt:
-        return "DAY", "EN ATTENTE", "M15 aligné, attendre la clôture M5"
+    if dyOk:
+        return "DAY", "CONFIRMÉ", "H1 ✔ M5 ✔ " + ("M15 ✔" if u15 else "M15 en retracement") + (" H4 ✔" if u4 else " H4 neutre")
+    if scOk:
+        return "SCALPING", "CONFIRMÉ", "M15 ✔ M5 ✔ M1 ✔" + (" H1 ✔" if u1h else " H1 neutre")
     if swAtt:
-        return "SWING", "EN ATTENTE", "D1/W1 favorables, attendre H1 et l'absence de contradiction H4"
+        return "SWING", "EN ATTENTE", "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment"
+    if dyAtt:
+        return "DAY", "EN ATTENTE", "Retracement M15 en cours, M5 non confirmé : attendre la clôture 5 min"
+    if scAtt:
+        return "SCALPING", "EN ATTENTE", "M15 et M5 alignés, déclenchement M1 manquant"
     return "", "AUCUNE", "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
-
-
 
 
 DUREE_STRATEGIE = {"SWING": "position de plusieurs jours", "DAY": "position dans la journée",
@@ -2125,26 +2048,17 @@ def niveaux_strategie(strat):
     return ("1h", "4h"), ("1h", "4h", "Daily")
 
 
-def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, volumes, market=None):
+def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, volumes):
     """Score /100 mesuré (pas une probabilité), mêmes critères que l'indicateur v12."""
     if not strat or not d or not plan:
         return 0, {}, "AUCUNE ENTRÉE"
     D = list(dirs or []) + [0] * 11
     u = lambda i: D[i] == d
-    if market in MARCHES:
-        tfs = {"SWING": [dW == d, u(10), u(7), D[9] != -d],
-               "DAY": [u(4), u(2)],
-               "SCALPING": [u(4), u(2), u(1), u(0)]}[strat]
-        p = {"alignement": round(25 * sum(tfs) / max(1, len(tfs)))}
-        # H1/H4 donnent un bonus de contexte en intraday, jamais une pénalité bloquante.
-        ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": (u(9) or u(7))}[strat]
-        ctxO = {"SWING": (dW == -d or D[9] == -d), "DAY": False, "SCALPING": False}[strat]
-    else:
-        tfs = {"SWING": [dW == d, u(10), u(9), u(7)], "DAY": [u(9), u(7), u(4), u(2)],
-               "SCALPING": [u(7), u(4), u(2), u(0)]}[strat]
-        p = {"alignement": round(25 * sum(tfs) / 4)}
-        ctxU = {"SWING": u(10), "DAY": u(9), "SCALPING": u(7)}[strat]
-        ctxO = {"SWING": dW == -d, "DAY": D[9] == -d, "SCALPING": D[7] == -d}[strat]
+    tfs = {"SWING": [dW == d, u(10), u(9), u(7)], "DAY": [u(9), u(7), u(4), u(2)],
+           "SCALPING": [u(7), u(4), u(2), u(0)]}[strat]
+    p = {"alignement": round(25 * sum(tfs) / 4)}
+    ctxU = {"SWING": u(10), "DAY": u(9), "SCALPING": u(7)}[strat]
+    ctxO = {"SWING": dW == -d, "DAY": D[9] == -d, "SCALPING": D[7] == -d}[strat]
     p["structure"] = 20 if ctxU else 0 if ctxO else 10
     dist = abs(prix - plan["e"])
     p["zone"] = 20 if dist <= 0.5 * atr_ else 10 if dist <= 1.5 * atr_ else 0
@@ -2194,7 +2108,7 @@ def ligne_strategie(r):
         return ligne_retournement(r) + [f"🏷 Stratégie : aucune — {motif}"]
     total, p, dec = score_validation(strat, etat, dirs_strategie, d, r.get("dirW") or 0, r.get("prix", 0),
                                      r.get("plan"), r.get("atr", 0) or 0, r.get("rsis"), r.get("sens"),
-                                     [x.get("v") for x in (r.get("b15") or [])], r.get("market"))
+                                     [x.get("v") for x in (r.get("b15") or [])])
     ic = "✅" if etat == "CONFIRMÉ" and total >= 75 else "⏳"
     vol = " (volume indisponible)" if p.get("volume_indisponible") else ""
     return ligne_retournement(r) + [f"🏷 Stratégie : {strat} {ic} {etat} • score {total}/100",
@@ -2221,7 +2135,7 @@ def lecture_unite_active(r):
 
 
 def strategie_mtf(r):
-    """M15/M5 cadrent l’intraday ; M1/M3 affinent le scalp ; H1/H4 valident le swing ou donnent le contexte."""
+    """H4/H1 = fond, M15 = préparation, M5 = timing ; profil scalp/intraday/swing explicite."""
     market = r.get("market")
     if market is not None and market not in MARCHES:
         return ["⛔ Marché retiré — seuls BTC et GOLD sont disponibles."]
@@ -2229,12 +2143,9 @@ def strategie_mtf(r):
     D = directions_pour_strategie(r)
     d5, d15, d1h, d4h, dD = D[2], D[4], D[7], D[9], D[10]
     profil = profil_strategie(r)
-    direction_profil = r.get("confirme") or profil.get("direction") or 0
-    strat_profil = strategie_alignement(D, direction_profil, r.get("dirW") or 0, market)[0] if direction_profil else ""
-    swing = strat_profil == "SWING"
     l = ["🧭 STRATÉGIE MULTI-UT",
-         f"🏔 {'Tendance principale' if swing else 'Contexte'} 4 h : {fl(d4h)}",
-         f"🔁 {'Confirmation' if swing else 'Contexte non bloquant intraday'} 1 h : {fl(d1h)}",
+         f"🏔 Tendance principale 4 h : {fl(d4h)}",
+         f"🔁 Confirmation 1 h : {fl(d1h)}",
          f"👀 Préparation 15 min : {fl(d15)}",
          f"🎯 Timing 5 min : {fl(d5)}",
          f"📅 Contexte Daily : {fl(dD)}",
@@ -2249,17 +2160,11 @@ def strategie_mtf(r):
     if profil["contre_tendance"]:
         l.append("⚠️ Contre-tendance : objectif court, risque réduit selon les règles, aucune conservation swing.")
     if r.get("confirme") and r.get("repli"):
-        l.append(f"✅ Biais {'H4/H1' if swing else 'M15/M5'} validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
+        l.append(f"✅ Biais H4/H1 validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
     elif r.get("confirme"):
-        l.append(f"✅ Biais {'H4/H1' if swing else 'M15/M5'} validé   {SENS[r['confirme']]}" +
-                 ("" if swing else " • H1/H4 contextuels"))
+        l.append(f"✅ Biais de fond H4/H1 validé   {SENS[r['confirme']]}")
     elif r.get("market") == "GOLD":
-        if profil["mode"].startswith("SCALPING"):
-            l.append("⏳ GOLD SCALPING : attendre le déclencheur M1/M3 après confluence M15/M5 ; H1/H4 restent contextuels.")
-        elif profil["mode"].startswith("DAY"):
-            l.append("⏳ GOLD DAY : attendre la clôture déclencheuse M5 après confluence M15/M5 ; H1/H4 restent contextuels.")
-        else:
-            l.append("⏳ GOLD : attendre l'alignement des clôtures M15/M5 ; les UT supérieures ne bloquent pas le setup intraday.")
+        l.append("⛔ GOLD : aucune position avant la confluence des quatre clôtures M5/M15/H1/H4 dans le même sens.")
     elif profil["mode"].startswith("SCALPING"):
         l.append(f"🟡 Setup court terme détecté   {SENS[profil['direction']]}\n⛔ Ce setup n’est pas un swing et reste soumis au déclencheur clôturé.")
     elif not d4h:
@@ -2541,18 +2446,31 @@ def etire(r, d):
     return (r5 >= 80 or p - e > 2 * a) if d == 1 else (r5 <= 20 or e - p > 2 * a)
 
 def prochaine(r, cle):
-    """Prochaine entrée attendue selon la stratégie v25, sans imposer H1/H4 aux setups intraday."""
-    if r.get("market") in MARCHES and not r.get("confirme"):
-        D = directions_pour_strategie(r)
-        d = r.get("dirPlan") or 0
-        if d not in (-1, 1):
-            d = next((D[i] for i in (4, 2, 10, 7, 9) if D[i] in (-1, 1)), 0)
-        strategy, status, motif = strategie_alignement(D, d, r.get("dirW") or 0, r.get("market")) if d else ("", "", "")
-        tf = timeframe_attendu(r, cle)
-        libelle = {"1m": "M1", "3m": "M3", "5m": "M5", "15m": "M15",
-                   "1h": "H1", "4h": "H4", "D": "D1", "W": "W1"}.get(tf, tf)
-        detail = motif or "attente d'un alignement MTF exploitable"
-        return f"🔜 Prochaine entrée : attente clôture {libelle} — {detail}"
+    """Prochaine entrée attendue ; GOLD n'annoncent un sens qu'après quatre clôtures concordantes."""
+    if r.get("market") == "GOLD":
+        D = r.get("dirs_cloturees") or r.get("dirs") or []
+        if len(D) < 10:
+            return "🔜 Prochaine entrée : attente des clôtures M5 / M15 / H1 / H4"
+        d4, d1, d15, d5 = D[9], D[7], D[4], D[2]
+        if not d4:
+            return "🔜 Prochaine entrée : attente d'une direction claire en H4"
+        if d1 != d4:
+            return f"🔜 Prochaine entrée : attente H1 — H4 {SENS[d4]}, H1 pas encore alignée"
+        if d15 != d4 or d5 != d4:
+            etat = lambda x: "haussière" if x == 1 else "baissière" if x == -1 else "neutre"
+            return f"🔜 Prochaine entrée : ATTENTE — H1/H4 {SENS[d4]}, M15 {etat(d15)}, M5 {etat(d5)}. Pas de position avant l'accord des quatre clôtures."
+        if direction_confirmee_marche(r.get("market"), D, d4, r) != d4:
+            return "🔜 Prochaine entrée : ATTENTE — le cours en direct a déjà retracé contre la dernière clôture M5 ou le flux est périmé. J'attends une nouvelle clôture."
+    if r.get("market") == "BTC":
+        D = r.get("dirs_cloturees") or r.get("dirs") or []
+        d4 = D[9] if len(D) > 9 else 0
+        d1 = D[7] if len(D) > 7 else 0
+        if not d4:
+            return "🔜 Prochaine entrée : attente d'une direction claire en H4 clôturée"
+        if d1 != d4:
+            return f"🔜 Prochaine entrée : attente H1 clôturée — H4 {SENS[d4]}, H1 pas encore alignée"
+        if r.get("dirPlan") != d4:
+            return f"🔜 Prochaine entrée : H1/H4 {SENS[d4]} alignées, mais pas de setup confirmé dans ce sens"
     dirs = r.get("dirs_cloturees") or r.get("dirs") or []
     if len(dirs) < 10:
         return "\u23f3 Prochaine entr\u00e9e : attente de donn\u00e9es MTF cl\u00f4tur\u00e9es"
@@ -2589,7 +2507,7 @@ def verdict(r, cle):
         if r.get("market") == "GOLD":
             attente = prochaine(r, cle).replace("🔜 Prochaine entrée", "⏳ En attente")
             return ("🔴🔴 N'ENTRE PAS", attente + "\n🔔 ATTENTE de validation")
-        # BTC attend la confirmation intraday M15/M5 ou la validation macro H1/H4 du profil SWING.
+        # BTC conserve le filtre H1/H4, désormais lu sur des bougies clôturées et cohérent avec le setup.
         attente = prochaine(r, cle)
         return ("🔴🔴 N'ENTRE PAS", "⏳ " + attente.replace("🔜 Prochaine entrée : ", "") + "\n🔔 ATTENTE de confirmation")
     if etire(r, al):
@@ -2602,16 +2520,8 @@ def verdict(r, cle):
     if bloque_zone_extreme:
         return ("🔴🔴 N'ENTRE PAS", f"📍 Daily {zone_txt(r['posD'])} • Weekly {zone_txt(r['posW'])}\n🔄 {'LONG' if al == 1 else 'SHORT'} bloqué en zone extrême")
     zone = bool(cle.get("attente_rsi"))
-    strategy = r.get("strat") or strategie_alignement(
-        directions_pour_strategie(r), al, r.get("dirW") or 0, r.get("market")
-    )[0]
-    contexte_ut = {
-        "SWING": "✅ H1/H4 • validation swing",
-        "DAY": "✅ M15/M5 • H1/H4 contexte",
-        "SCALPING": "✅ M15/M5/M3/M1 • H1/H4 contexte",
-    }.get(strategy, "✅ Plan M15")
     return (f"🟡 PATIENCE   {SENS[al]} bientôt\n🚦 ⏳ JE N'ENTRE PAS ENCORE" + (f"\n💰 TP visé ≈ {px(cle['ordre']['tp1'])}" if cle.get("ordre") else ""),
-            f"{contexte_ut}\n{'✅' if zone else '⏳'} Zone 🟨\n⏳ Déclencheur clôturé selon la stratégie\n✅ Pas de news\n"
+            f"✅ 4h + 1h\n{'✅' if zone else '⏳'} Zone 🟨\n⏳ Rejet / clôture 5 min\n✅ Pas de news\n"
             "🟢 ENTRÉE OK ensuite")
 
 # ───────── Langue : chaque utilisateur choisit 🇫🇷 / 🇬🇧, tout le système suit ─────────
@@ -6217,19 +6127,7 @@ def news_courte(news):
 
 
 def direction_attente(r):
-    """Explique l'attente selon le profil Pine, sans présenter H1/H4 comme un veto intraday."""
-    market = r.get("market")
-    if market in MARCHES:
-        D = directions_pour_strategie(r)
-        d = r.get("dirPlan") or next((D[i] for i in (4, 2, 10, 7, 9) if D[i] in (-1, 1)), 0)
-        if d in (-1, 1):
-            strategy, status, reason = strategie_alignement(D, d, r.get("dirW") or 0, market)
-            if strategy:
-                tf = timeframe_attendu(r, {})
-                return f"AUCUNE ENTRÉE — {reason} ; prochaine clôture utile : {tf}"
-        if market == "GOLD":
-            return "AUCUNE ENTRÉE — attendre M15/M5 alignées ; H1/H4 restent contextuels en intraday"
-        return "AUCUNE ENTRÉE — attendre la confluence intraday M15/M5 ou la validation macro SWING D1/H1/H4"
+    """Pas de direction validée : on dit quand même ce que fait la 4 h (même lecture que le chrono)."""
     dirs = r.get("dirs") or []
     d4 = dirs[9] if len(dirs) > 9 else 0
     if d4 == 1:
@@ -7520,55 +7418,33 @@ def signature_analyse(m, r, cle):
     return "|".join([titre, str(r["confirme"]), str(bool(cle.get("trade"))), str(round(o.get("e", 0) / max(r["atr"], 1e-9)))])
 
 def timeframe_attendu(r, cle):
-    """Retourne la prochaine clôture utile selon la stratégie v25, sans attente H1/H4 inutile."""
-    D = list(directions_pour_strategie(r))
-    market = r.get("market")
-    if market is None:
-        # Compatibilité des appels historiques sans symbole.
-        d1h = D[7] if len(D) > 7 else 0
-        d4h = D[9] if len(D) > 9 else 0
-        if not d4h:
-            return "4h"
-        if d1h != d4h:
-            return "1h"
-        if cle.get("trade") or cle.get("ordre") or cle.get("prep") or cle.get("attente_rsi") or cle.get("attente_rejet"):
-            return "5m"
-        return "15m"
-    d = r.get("dirPlan") or r.get("confirme") or 0
-    if d not in (-1, 1):
-        d = next((D[i] for i in (4, 2, 10, 7, 9) if i < len(D) and D[i] in (-1, 1)), 0)
-    if d not in (-1, 1):
-        return "15m"
-    strategy, status, _ = strategie_alignement(D, d, r.get("dirW") or 0, market)
+    """Retourne l'unité qui bloque réellement la décision, avant les déclencheurs d'entrée."""
+    dirs = (r.get("dirs_cloturees") or r.get("dirs")) or []
+    d1h = dirs[7] if len(dirs) > 7 else 0
+    d4h = dirs[9] if len(dirs) > 9 else 0
 
-    if strategy == "SWING":
-        if D[10] != d:
-            return "D"
-        if D[7] != d:
-            return "1h"
-        if D[9] == -d:
-            return "4h"
-        return "1h"  # validation / déclencheur swing
-    if strategy == "DAY":
-        if D[4] != d:
-            return "15m"
-        return "5m"  # M5 est le déclencheur DAY
-    if strategy == "SCALPING":
-        if D[4] != d:
-            return "15m"
-        if D[2] != d:
-            return "5m"
-        if D[1] != d:
-            return "3m"
-        return "1m"  # M1 est le déclencheur SCALPING
-    # Les gardes macro BTC restent explicites : Daily contre le plan, puis validation SWING.
-    if market == "BTC" and D[10] == -d:
-        return "D"
-    if market == "BTC" and D[10] == d and D[7] == d and D[9] == -d:
+    # H4 pilote la direction ; H1 confirme le fond avant les unités d'entrée.
+    if not d4h:
         return "4h"
-    # Si les clôtures courtes ne sont pas encore alignées, attendre M15/M5,
-    # pas une clôture H1/H4 par défaut.
-    if D[4] in (-1, 1) and D[2] != D[4]:
+    if d1h != d4h:
+        return "1h"
+
+    marche = r.get("market")
+    if marche == "GOLD":
+        d5 = dirs[2] if len(dirs) > 2 else 0
+        d15 = dirs[4] if len(dirs) > 4 else 0
+        if d5 != d4h:
+            return "5m"
+        if d15 != d4h:
+            return "15m"
+        if not r.get("confirme"):
+            return "5m"  # clôtures alignées, mais le prix live / le flux doit être revalidé
+    elif marche == "BTC":
+        if r.get("dirPlan") != d4h or not r.get("confirme"):
+            return "15m"  # H1/H4 alignées : attendre le prochain setup 15 min, pas une H1 inutile
+
+    # Une fois le biais directeur confirmé, les états d'exécution attendent le déclencheur M5.
+    if cle.get("trade") or cle.get("ordre") or cle.get("prep") or cle.get("attente_rsi") or cle.get("attente_rejet"):
         return "5m"
     return "15m"
 
@@ -7576,7 +7452,7 @@ def timeframe_attendu(r, cle):
 def armer_cloture(etat, cid, m, r, cle):
     """Mémorise la prochaine clôture attendue après une demande explicite d'analyse."""
     tf = timeframe_attendu(r, cle)
-    champs = {"1m": "m1", "3m": "b3", "5m": "b5", "15m": "b15", "1h": "b1h", "4h": "b4h", "D": "bd", "W": "bw"}
+    champs = {"5m": "b5", "15m": "b15", "1h": "b1h", "4h": "b4h", "D": "bd", "W": "bw"}
     bars = r.get(champs[tf], [])
     if not bars:
         return
@@ -10996,7 +10872,7 @@ def evenements_pine(etat, m, r, cle, now):
             sn_direction, sn_bar_time = 0, 0
         sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
         local_sniper_valid = sn_direction == pine_direction and sn_fresh
-        # Retracement M1/M3 : le détecteur local (zone et rejet confirmé) suffit
+        # Retracement M1/M3 : le détecteur local (zone, H1/H4, rejet confirmé) suffit
         # sur un plan Pine confirmé dans le même sens. Le déclencheur M5 Pine reste
         # une confirmation supplémentaire, pas une condition obligatoire.
         # Le retracement M1/M3 sans déclencheur Pine ne vaut que pour le SCALP ; SWING et DAY
@@ -11049,30 +10925,23 @@ def evenements_pine(etat, m, r, cle, now):
     # scalp_inverse() reste disponible pour les simulations et diagnostics locaux.
     # Pine v25 ne transporte pas de plan inverse distinct : aucune entrée inverse
     # issue de niveaux Python ne peut donc être diffusée ou exécutée comme position live.
-    # En mode bridge, la direction Pine M15 confirmée prime sur le vote local des 12 UT.
-    d_confirmation = align_d if bridge_required and align_available and align_d in (-1, 1) else d
     zp, strat = r.get("zone_pine"), r.get("strat") or ""
-    zp = trait_indicateur(r, d_confirmation) or zp
-    dirs_confirmation = r.get("dirs_cloturees") or r.get("dirs") or []
-    alignement_ok = strategie_alignement(
-        dirs_confirmation, d_confirmation, r.get("dirW") or 0, r.get("market")
-    )[1] == "CONFIRMÉ"
-    if m in MARCHES:
-        # Le bridge vérifie les UT utiles au profil : M5/M15 en intraday, H1/H4 en SWING BTC.
-        alignement_ok = alignement_ok and direction_confirmee_marche(
-            m, dirs_confirmation, d_confirmation, r, now_ts=now
-        ) == d_confirmation
-    if d_confirmation and zp and strat and not cle.get("trade") and alignement_ok:
-        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []
+    zp = trait_indicateur(r, d) or zp                  # v24.3 : trait blanc « Clôture … ce trait » de l'indicateur sur la vue de validation
+    dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
+    alignement_ok = strategie_alignement(dirs_confirmation, d, r.get("dirW") or 0, r.get("market"))[1] == "CONFIRMÉ"
+    if m == "GOLD":
+        alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(dirs_confirmation[i] == d for i in (2, 4, 7, 9))
+        alignement_ok = alignement_ok and direction_confirmee_marche(m, dirs_confirmation, d, r, now_ts=now) == d
+    if d and zp and strat and not cle.get("trade") and alignement_ok:
+        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []           # même bougie que le trait de l'indicateur (vue du plan)
         if len(barres) >= 3:
             c1, c0, t1 = barres[-2]["c"], barres[-3]["c"], barres[-2]["t"]
-            au_dessus = lambda c: c > zp["zmil"] if d_confirmation == 1 else c < zp["zmil"]
-            deja = mem.get("conf_sens") == d_confirmation and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
+            au_dessus = lambda c: c > zp["zmil"] if d == 1 else c < zp["zmil"]
+            deja = mem.get("conf_sens") == d and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
             if au_dessus(c1) and not au_dessus(c0) and mem.get("conf_t") != t1 and not deja:
-                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d_confirmation, now
-                ev.append(dict(kind="confirmation", **base, d=d_confirmation,
-                               sens="LONG" if d_confirmation == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
-                               pos="au-dessus de" if d_confirmation == 1 else "sous", niv=px(zp["zmil"])))
+                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d, now
+                ev.append(dict(kind="confirmation", **base, sens="LONG" if d == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
+                               pos="au-dessus de" if d == 1 else "sous", niv=px(zp["zmil"])))
     return ev
 
 def texte_pine(etat, ev, anglais=False):
@@ -15334,7 +15203,7 @@ def suivre_apres_sl(out, m, r, cle, hi, lo):
 
 
 def agent(m, r, cle, ferme):
-    """Pine v25 pilote BTC/GOLD : M5/M15 cadrent DAY/SCALPING ; H1/H4 restent contextuels intraday."""
+    """BTC conserve H4/H1 + déclencheur M5 ; GOLD exige M5/M15/H1/H4 clôturés concordants."""
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
