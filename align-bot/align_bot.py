@@ -15491,22 +15491,15 @@ def agent(m, r, cle, ferme):
     plan_tv = (r.get("plan_tv") or plan_indicateur(r)) if require_tv and not tr else None
     if require_tv and not tr and isinstance(plan_tv, dict):
         r["plan_tv"] = plan_tv
-    if require_tv and not tr:
-        d = 0
-        if plan_tv and plan_tv.get("available") is True and plan_tv.get("confirmed") is True:
-            d_plan = int(plan_tv.get("direction") or 0)
+    if require_tv and not tr and plan_tv and plan_tv.get("available") is True:
+        d = int(plan_tv["direction"])
+        p = float(plan_tv["price"])
+        if plan_tv.get("confirmed") is True:
             dirs_live = r.get("dirs_cloturees") or r.get("dirs") or []
-            d_live = direction_confirmee_marche_live(
-                m, dirs_live, d_plan, r, strategy_hint=plan_tv.get("strategy")
-            )
-            if d_plan in (-1, 1) and d_live == d_plan:
-                d = d_plan
-                r["confirme"] = d_plan
-                r["dirPlan"] = d_plan
-                r["strat"] = str(plan_tv.get("strategy") or "").upper()
-                p = float(plan_tv["price"])
-            else:
-                r["confirme"] = 0
+            if direction_confirmee_marche_live(
+                m, dirs_live, d, r, strategy_hint=plan_tv.get("strategy")
+            ) != d:
+                d = 0
                 r["tv_bridge_conflict"] = True
     if sans_signal and not tr:
         cause = (r.get("tv_indicator_mtf") or {}).get("detail") or (r.get("tv_indicator_mtf") or {}).get("reason") or "inconnue"
