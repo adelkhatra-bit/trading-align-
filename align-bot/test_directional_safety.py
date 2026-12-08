@@ -58,24 +58,29 @@ class DirectionSafety(unittest.TestCase):
             self.assertIsNone(ab.entree_retest("GOLD", retest_r(1), cle))
         self.assertFalse(cle.get("retest_vu"))
 
-    def test_sniper_does_not_veto_intraday_for_h1_h4_context(self):
-        for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
-            dirs = [1] * 11
-            dirs[7], dirs[9] = h1, h4
-            _, reason = ab._sniper({
-                "market": "GOLD", "dirPlan": 1, "dirs": dirs,
-                "dirs_cloturees": dirs,
-            })
-            self.assertNotIn("CONFLUENCE_H1_H4", reason)
-            self.assertNotIn("CONTEXTE_HTF refusé", reason)
-        _, reason_btc = ab._sniper({"market": "BTC", "dirPlan": 1, "dirs": [1] * 11})
+    def test_sniper_requires_both_h1_and_h4_for_gold_nasdaq(self):
+        for market in ("GOLD",):
+            for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1)):
+                dirs = [0] * 11
+                dirs[7], dirs[9] = h1, h4
+                proposal, reason = ab._sniper({"market": market, "dirPlan": 1, "dirs": dirs})
+                self.assertIsNone(proposal)
+                self.assertIn("CONFLUENCE_H1_H4", reason)
+        _, reason_btc = ab._sniper({"market": "BTC", "dirPlan": 1, "dirs": [0,0,0,0,0,0,0,1,0,0,0]})
         self.assertNotIn("CONFLUENCE_H1_H4", reason_btc)
 
-    def test_gold_intraday_strategies_do_not_require_h1_h4_confluence(self):
-        for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
-            dirs = [1, 1, 1, 0, 1, 0, 0, h1, 0, h4, 1]
-            strat, status, _ = ab.strategie_alignement(dirs, 1, 1, "GOLD")
-            self.assertEqual((strat, status), ("SCALPING", "CONFIRMÉ"))
+    def test_every_gold_nasdaq_strategy_requires_h1_and_h4_same_direction(self):
+        for market in ("GOLD",):
+            for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
+                dirs = [1, 1, 1, 0, 1, 0, 0, h1, 0, h4, 1]
+                strat, status, reason = ab.strategie_alignement(dirs, 1, 1, market)
+                self.assertEqual(strat, "")
+                self.assertEqual(status, "EN ATTENTE")
+                self.assertIn("H4 et H1", reason)
+            dirs = [1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1]
+            strat, status, _ = ab.strategie_alignement(dirs, 1, 1, market)
+            self.assertEqual(strat, "SWING")
+            self.assertEqual(status, "CONFIRMÉ")
         self.assertEqual(ab.strategie_alignement([1] * 11, 1, 1, "NASDAQ")[0], "")
 
     def test_btc_keeps_its_existing_scalping_rule(self):
@@ -129,24 +134,26 @@ class DirectionSafety(unittest.TestCase):
         self.assertEqual(seen["market"], "GOLD")
         sniper.assert_called_once_with(out)
 
-    def test_gold_intraday_confirmation_alert_ignores_h1_h4(self):
+    def test_gold_nasdaq_confirmation_alert_requires_h1_and_h4(self):
         now = int(time.time())
         bars = [candle(now - 900, c=98), candle(now - 600, c=99),
                 candle(now - 300, c=101), candle(now, c=102)]
-        for h1, h4 in ((0, 0), (1, 0), (0, 1), (-1, -1), (1, -1)):
-            dirs = [0, 0, 1, 0, 1, 0, 0, h1, 0, h4, 1]
-            r = dict(comp=0, dirs=dirs, dirs_cloturees=dirs,
-                     sniper=None, dirPlan=1, strat="DAY", zone_pine={"zmil": 100},
-                     b5=bars, b15=[candle(now - 1800), candle(now - 900)],
-                     b1h=[candle(now - 7200), candle(now - 3600)],
-                     b4h=[candle(now - 28800), candle(now - 14400)],
-                     m1=[candle(now - 30, c=102)], atr5=1.0, atr=1.0, t=now)
-            with mock.patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
-                 mock.patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9}), \
-                 mock.patch.object(ab, "strategie_alignement", return_value=("DAY", "CONFIRMÉ")), \
-                 mock.patch.object(ab, "trait_indicateur", return_value=None):
-                events = ab.evenements_pine({}, "GOLD", r, {}, now)
-            self.assertIn("confirmation", [e["kind"] for e in events], (h1, h4, events))
+        for market in ("GOLD",):
+            for h4, expected in ((0, False), (1, True)):
+                dirs = [0, 0, 1, 0, 1, 0, 0, 1, 0, h4, 1]
+                r = dict(comp=0, dirs=dirs, dirs_cloturees=dirs,
+                         sniper=None, dirPlan=1, strat="DAY", zone_pine={"zmil": 100},
+                         b5=bars, b15=[candle(now - 1800), candle(now - 900)],
+                         b1h=[candle(now - 7200), candle(now - 3600)],
+                         b4h=[candle(now - 28800), candle(now - 14400)],
+                         m1=[candle(now - 30, c=102)], atr5=1.0, atr=1.0, t=now)
+                with mock.patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+                     mock.patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9}), \
+                     mock.patch.object(ab, "strategie_alignement", return_value=("DAY", "CONFIRMÉ")), \
+                     mock.patch.object(ab, "trait_indicateur", return_value=None):
+                    events = ab.evenements_pine({}, market, r, {}, now)
+                has_confirmation = "confirmation" in [e["kind"] for e in events]
+                self.assertEqual(has_confirmation, expected, (market, h4, events))
 
     def test_local_inverse_scalp_never_emits_a_live_event_without_a_pine_inverse_plan(self):
         r = dict(comp=0, dirs=[0,0,1,0,1,0,0,1,0,1,1],
