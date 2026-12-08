@@ -1673,6 +1673,14 @@ def profil_strategie(r):
                 "contexte": "Marché retiré — seuls BTC et GOLD sont actifs",
                 "m5_aligne": False, "contre_tendance": False, "statut": "MARCHÉ RETIRÉ"}
     D = directions_pour_strategie(r)
+    if market == "GOLD" and (D[2] not in (-1, 1) or D[4] != D[2]):
+        return {
+            "mode": "ATTENTE", "direction": 0,
+            "horizon": "attente d'un alignement M5/M15",
+            "contexte": f"{market} : M5 et M15 doivent cadrer la direction ; H1/H4 restent contextuels en intraday",
+            "m5_aligne": False, "contre_tendance": False,
+            "statut": "ATTENTE — clôtures M5/M15 non alignées",
+        }
     d5, d15, d1h, d4h = D[2], D[4], D[7], D[9]
     if d4h and d1h == d4h and d15 == -d4h and d5 == d15:
         direction = d15
@@ -1986,6 +1994,12 @@ def strategie_alignement(dirs, d, dW=0, market=None):
     if d not in (-1, 1):
         return "", "AUCUNE", "Pas de direction exploitable"
     D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
+    # Pine v25 ne publie pas de dirPlan intraday si M15/M5 ne cadrent pas ;
+    # BTC conserve en plus le Daily comme garde-fou contre un biais opposé.
+    if market == "GOLD" and (D[4] != d or D[2] != d):
+        return "", "EN ATTENTE", f"GOLD : M15/M5 ne confirment pas le plan (M15={D[4]}, M5={D[2]})"
+    if market == "BTC" and (D[4] != d or D[2] != d or D[10] == -d):
+        return "", "EN ATTENTE", f"BTC : M15/M5 ou Daily ne confirment pas le plan (M15={D[4]}, M5={D[2]}, D1={D[10]})"
     u = lambda i: D[i] == d
     o = lambda i: D[i] == -d
     uW, oW = dW == d, dW == -d
