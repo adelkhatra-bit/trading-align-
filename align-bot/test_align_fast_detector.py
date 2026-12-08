@@ -99,6 +99,65 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertFalse(plan.confirmed)
         self.assertFalse(plan.entry_triggered)
 
+    def test_wait_plan_preserves_exact_pine_verdict_and_scores_for_diagnostics(self):
+        payload = bridge_payload(confirmed=False, triggered=False)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT",
+            "verdict": "AUCUNE ENTRÉE : configuration insuffisante",
+            "confirmed": False,
+            "entryTriggered": False,
+            "strategy": "DAY",
+            "entryTimeframe": "M5",
+            "long_score": 68,
+            "short_score": 0,
+        })
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+
+        self.assertEqual(plan.source_signal, "WAIT")
+        self.assertEqual(plan.pine_verdict, "AUCUNE ENTRÉE : configuration insuffisante")
+        self.assertEqual(plan.long_score, 68)
+        self.assertEqual(plan.short_score, 0)
+        self.assertFalse(plan.candidate_only)
+        self.assertFalse(plan.confirmed)
+        self.assertFalse(plan.entry_triggered)
+        self.assertFalse(plan.has_levels)
+
+    def test_bridge_poll_logs_pine_wait_reason_without_authorizing_signal(self):
+        async def run():
+            wait_plan = detector.Plan(
+                symbol="BTCUSD",
+                fresh=False,
+                source_signal="WAIT",
+                pine_verdict="AUCUNE ENTRÉE : configuration insuffisante",
+                strategy="DAY",
+                entry_timeframe="M5",
+                long_score=68,
+                short_score=0,
+            )
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            with mock.patch.object(detector, "_fetch_plan", return_value=wait_plan), \
+                 mock.patch.object(detector.log, "info") as logged, \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            records = [
+                call for call in logged.call_args_list
+                if call.args and "plan M15" in str(call.args[0])
+            ]
+            self.assertEqual(len(records), 1)
+            message = records[0].args[0] % records[0].args[1:]
+            self.assertIn("Pine=WAIT", message)
+            self.assertIn("scores=L68/S0", message)
+            self.assertIn("confirmé=False", message)
+            self.assertIn("verdict=AUCUNE ENTRÉE : configuration insuffisante", message)
+            self.assertFalse(state.plan.confirmed)
+            self.assertFalse(state.plan.entry_triggered)
+
+        asyncio.run(run())
+
     def test_candidate_zone_contact_emits_setup_watch_but_never_entry_ready(self):
         payload = bridge_payload(confirmed=False, triggered=False)
         robot = payload["snapshots"]["M15"]["robotV12"]
