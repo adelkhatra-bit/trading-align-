@@ -1445,20 +1445,22 @@ def _sniper(r):
     if r.get("market") not in MARCHES:
         return None, "MARCHE_RETIREE"
     d = r.get("dirPlan") or 0
-    dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
+    dirs = r.get("dirs_cloturees") or r.get("dirs") or []
     a3, a15, a5, zp = r.get("atr3"), r.get("atr"), r.get("atr5") or r.get("atr"), r.get("zone_pine")
     m1, b3 = r.get("m1") or [], r.get("b3") or []
     b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]          # la dernière bougie M5 / M15 est en formation
-    if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
-        return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
-    if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
-        return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
-    if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
-        return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
+    strategy, strategy_status, strategy_reason = strategie_alignement(
+        dirs, d, r.get("dirW") or 0, r.get("market")
+    )
+    if strategy_status != "CONFIRMÉ":
+        return None, f"STRATEGIE_MTF refusée : {strategy_reason}"
+    if r.get("market") == "GOLD" and (len(dirs) < 5 or dirs[2] != d or dirs[4] != d):
+        return None, f"CONFLUENCE_M5_M15 refusée : M5={dirs[2] if len(dirs) > 2 else 0}, M15={dirs[4] if len(dirs) > 4 else 0}, plan={d}"
+    if direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
+        return None, "CONFLUENCE_PRIX/BRIDGE refusée : données, prix live ou ROBOT V12 non confirmés"
     if d not in (1, -1) or len(dirs) < 11 or not a3 or not a15 or not zp or len(m1) < 40 or len(b3) < 12 or len(b5) < 8 or len(b15) < 5:
         return None, f"DONNEES/PLAN absents (dirPlan={d}, zone={'oui' if zp else 'non'}, b3={len(b3)}, b5={len(b5)}, b15={len(b15)})"
-    if (r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d:
-        return None, f"CONTEXTE_HTF refusé (UT alignées {(r['bull'] if d == 1 else r['bear'])}/11, sens={r.get('sens')}, 4h={dirs[9]}, 1h={dirs[7]})"
+    # Le biais H1/H4 ne bloque plus SCALPING/DAY ; SWING reste protégé par strategie_alignement().
     prix = m1[-1]["c"]
     if not (zp["za"] - 0.5 * a15 <= prix <= zp["zb"] + 0.5 * a15):
         return None, f"HORS_ZONE : prix {prix:.2f} hors zone du plan {zp['za']:.2f}–{zp['zb']:.2f}"
@@ -2003,6 +2005,32 @@ def strategie_alignement(dirs, d, dW=0, market=None):
     if d not in (-1, 1):
         return "", "AUCUNE", "Pas de direction exploitable"
     D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
+    if market is None:
+        # Compatibilité des appels historiques sans symbole : ancien contrat de stratégie.
+        u = lambda i: D[i] == d
+        o = lambda i: D[i] == -d
+        uW, oW = dW == d, dW == -d
+        uD, u4, u1h, u15, u5, u1 = u(10), u(9), u(7), u(4), u(2), u(0)
+        o4, o1h = o(9), o(7)
+        swOk = uD and not oW and u1h and not o4
+        swAtt = uD and not oW and not u4 and not u1h
+        dyOk = not o4 and u1h and u5
+        dyAtt = not o4 and u1h and not u15 and not u5
+        scOk = not o1h and u15 and u5 and u1
+        scAtt = not o1h and u15 and u5 and not u1
+        if swOk:
+            return "SWING", "CONFIRMÉ", "D1 ✔ H1 ✔ " + ("H4 ✔" if u4 else "H4 en retracement") + " : reprise confirmée"
+        if dyOk:
+            return "DAY", "CONFIRMÉ", "H1 ✔ M5 ✔ " + ("M15 ✔" if u15 else "M15 en retracement") + (" H4 ✔" if u4 else " H4 neutre")
+        if scOk:
+            return "SCALPING", "CONFIRMÉ", "M15 ✔ M5 ✔ M1 ✔" + (" H1 ✔" if u1h else " H1 neutre")
+        if swAtt:
+            return "SWING", "EN ATTENTE", "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment"
+        if dyAtt:
+            return "DAY", "EN ATTENTE", "Retracement M15 en cours, M5 non confirmé : attendre la clôture 5 min"
+        if scAtt:
+            return "SCALPING", "EN ATTENTE", "M15 et M5 alignés, déclenchement M1 manquant"
+        return "", "AUCUNE", "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
     # Pine v25 ne publie pas de dirPlan intraday si M15/M5 ne cadrent pas ;
     # BTC conserve en plus le Daily comme garde-fou contre un biais opposé.
     if market == "GOLD" and (D[4] != d or D[2] != d):
@@ -2078,18 +2106,25 @@ def niveaux_strategie(strat):
     return ("1h", "4h"), ("1h", "4h", "Daily")
 
 
-def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, volumes):
+def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, volumes, market=None):
     """Score /100 mesuré (pas une probabilité), mêmes critères que l'indicateur v12."""
     if not strat or not d or not plan:
         return 0, {}, "AUCUNE ENTRÉE"
     D = list(dirs or []) + [0] * 11
     u = lambda i: D[i] == d
-    tfs = {"SWING": [dW == d, u(10), u(7), D[9] != -d],
-           "DAY": [u(4), u(2)],
-           "SCALPING": [u(4), u(2), u(1), u(0)]}[strat]
-    p = {"alignement": round(25 * sum(tfs) / max(1, len(tfs)))}
-    ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": u(7)}[strat]
-    ctxO = {"SWING": dW == -d, "DAY": (D[9] == -d and D[7] == -d), "SCALPING": D[7] == -d}[strat]
+    if market in MARCHES:
+        tfs = {"SWING": [dW == d, u(10), u(7), D[9] != -d],
+               "DAY": [u(4), u(2)],
+               "SCALPING": [u(4), u(2), u(1), u(0)]}[strat]
+        p = {"alignement": round(25 * sum(tfs) / max(1, len(tfs)))}
+        ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": u(7)}[strat]
+        ctxO = {"SWING": dW == -d, "DAY": (D[9] == -d and D[7] == -d), "SCALPING": D[7] == -d}[strat]
+    else:
+        tfs = {"SWING": [dW == d, u(10), u(9), u(7)], "DAY": [u(9), u(7), u(4), u(2)],
+               "SCALPING": [u(7), u(4), u(2), u(0)]}[strat]
+        p = {"alignement": round(25 * sum(tfs) / 4)}
+        ctxU = {"SWING": u(10), "DAY": u(9), "SCALPING": u(7)}[strat]
+        ctxO = {"SWING": dW == -d, "DAY": D[9] == -d, "SCALPING": D[7] == -d}[strat]
     p["structure"] = 20 if ctxU else 0 if ctxO else 10
     dist = abs(prix - plan["e"])
     p["zone"] = 20 if dist <= 0.5 * atr_ else 10 if dist <= 1.5 * atr_ else 0
@@ -2139,7 +2174,7 @@ def ligne_strategie(r):
         return ligne_retournement(r) + [f"🏷 Stratégie : aucune — {motif}"]
     total, p, dec = score_validation(strat, etat, dirs_strategie, d, r.get("dirW") or 0, r.get("prix", 0),
                                      r.get("plan"), r.get("atr", 0) or 0, r.get("rsis"), r.get("sens"),
-                                     [x.get("v") for x in (r.get("b15") or [])])
+                                     [x.get("v") for x in (r.get("b15") or [])], r.get("market"))
     ic = "✅" if etat == "CONFIRMÉ" and total >= 75 else "⏳"
     vol = " (volume indisponible)" if p.get("volume_indisponible") else ""
     return ligne_retournement(r) + [f"🏷 Stratégie : {strat} {ic} {etat} • score {total}/100",
