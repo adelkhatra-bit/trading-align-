@@ -290,6 +290,9 @@ def directions_tv_mtf(contexte, strategy=None):
     # Le biais H1 est un contexte pour DAY/SCALPING, jamais un veto intraday.
     if strategy == "SWING":
         out["H1"] = direction(robot.get("lecture_60m"))
+        if (contexte or {}).get("market") == "GOLD":
+            out["M5"] = direction(robot.get("lecture_5m"))
+            out["M15"] = direction(robot.get("lecture_15m"))
     return out if all(value in (-1, 1) for value in out.values()) else None
 
 def fusionne_lectures_tradingview(r):
@@ -873,8 +876,13 @@ def direction_plan_autorisee(m, d, dirs, contexte=None, dW=0):
     D = list(dirs or [])
     if len(D) < 5 or D[2] != d or D[4] != d:
         return 0
-    if m == "BTC" and (len(D) <= 10 or D[10] == -d):
-        return 0
+    if m == "BTC":
+        if len(D) <= 10:
+            return 0
+        intraday_ok = D[4] == d and D[2] == d and D[10] != -d
+        swing_context_ok = D[10] == d and dW != -d
+        if not (intraday_ok or swing_context_ok):
+            return 0
     if m == "GOLD" and contexte is not None:
         strategy, _, _ = strategie_alignement(D, d, dW, m)
         if strategy and not donnees_mtf_fraiches(m, contexte, strategy):
@@ -1998,8 +2006,11 @@ def strategie_alignement(dirs, d, dW=0, market=None):
     # BTC conserve en plus le Daily comme garde-fou contre un biais opposé.
     if market == "GOLD" and (D[4] != d or D[2] != d):
         return "", "EN ATTENTE", f"GOLD : M15/M5 ne confirment pas le plan (M15={D[4]}, M5={D[2]})"
-    if market == "BTC" and (D[4] != d or D[2] != d or D[10] == -d):
-        return "", "EN ATTENTE", f"BTC : M15/M5 ou Daily ne confirment pas le plan (M15={D[4]}, M5={D[2]}, D1={D[10]})"
+    if market == "BTC":
+        intraday_ok = D[4] == d and D[2] == d and D[10] != -d
+        swing_context_ok = D[10] == d and dW != -d and D[7] == d and D[9] != -d
+        if not (intraday_ok or swing_context_ok):
+            return "", "EN ATTENTE", f"BTC : ni confluence M15/M5 ni contexte SWING D1/H1/H4 valide (M15={D[4]}, M5={D[2]}, H1={D[7]}, H4={D[9]}, D1={D[10]})"
     u = lambda i: D[i] == d
     o = lambda i: D[i] == -d
     uW, oW = dW == d, dW == -d
