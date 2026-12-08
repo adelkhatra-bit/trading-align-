@@ -58,29 +58,24 @@ class DirectionSafety(unittest.TestCase):
             self.assertIsNone(ab.entree_retest("GOLD", retest_r(1), cle))
         self.assertFalse(cle.get("retest_vu"))
 
-    def test_sniper_requires_both_h1_and_h4_for_gold_nasdaq(self):
-        for market in ("GOLD",):
-            for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1)):
-                dirs = [0] * 11
-                dirs[7], dirs[9] = h1, h4
-                proposal, reason = ab._sniper({"market": market, "dirPlan": 1, "dirs": dirs})
-                self.assertIsNone(proposal)
-                self.assertIn("CONFLUENCE_H1_H4", reason)
-        _, reason_btc = ab._sniper({"market": "BTC", "dirPlan": 1, "dirs": [0,0,0,0,0,0,0,1,0,0,0]})
+    def test_sniper_does_not_veto_intraday_for_h1_h4_context(self):
+        for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
+            dirs = [1] * 11
+            dirs[7], dirs[9] = h1, h4
+            _, reason = ab._sniper({
+                "market": "GOLD", "dirPlan": 1, "dirs": dirs,
+                "dirs_cloturees": dirs,
+            })
+            self.assertNotIn("CONFLUENCE_H1_H4", reason)
+            self.assertNotIn("CONTEXTE_HTF refusé", reason)
+        _, reason_btc = ab._sniper({"market": "BTC", "dirPlan": 1, "dirs": [1] * 11})
         self.assertNotIn("CONFLUENCE_H1_H4", reason_btc)
 
-    def test_every_gold_nasdaq_strategy_requires_h1_and_h4_same_direction(self):
-        for market in ("GOLD",):
-            for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
-                dirs = [1, 1, 1, 0, 1, 0, 0, h1, 0, h4, 1]
-                strat, status, reason = ab.strategie_alignement(dirs, 1, 1, market)
-                self.assertEqual(strat, "")
-                self.assertEqual(status, "EN ATTENTE")
-                self.assertIn("H4 et H1", reason)
-            dirs = [1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1]
-            strat, status, _ = ab.strategie_alignement(dirs, 1, 1, market)
-            self.assertEqual(strat, "SWING")
-            self.assertEqual(status, "CONFIRMÉ")
+    def test_gold_intraday_strategies_do_not_require_h1_h4_confluence(self):
+        for h1, h4 in ((1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1)):
+            dirs = [1, 1, 1, 0, 1, 0, 0, h1, 0, h4, 1]
+            strat, status, _ = ab.strategie_alignement(dirs, 1, 1, "GOLD")
+            self.assertEqual((strat, status), ("SCALPING", "CONFIRMÉ"))
         self.assertEqual(ab.strategie_alignement([1] * 11, 1, 1, "NASDAQ")[0], "")
 
     def test_btc_keeps_its_existing_scalping_rule(self):
