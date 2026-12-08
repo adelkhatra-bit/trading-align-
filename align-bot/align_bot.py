@@ -2117,8 +2117,9 @@ def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, vol
                "DAY": [u(4), u(2)],
                "SCALPING": [u(4), u(2), u(1), u(0)]}[strat]
         p = {"alignement": round(25 * sum(tfs) / max(1, len(tfs)))}
-        ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": u(7)}[strat]
-        ctxO = {"SWING": dW == -d, "DAY": (D[9] == -d and D[7] == -d), "SCALPING": D[7] == -d}[strat]
+        # H1/H4 donnent un bonus de contexte en intraday, jamais une pénalité bloquante.
+        ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": (u(9) or u(7))}[strat]
+        ctxO = {"SWING": (dW == -d or D[9] == -d), "DAY": False, "SCALPING": False}[strat]
     else:
         tfs = {"SWING": [dW == d, u(10), u(9), u(7)], "DAY": [u(9), u(7), u(4), u(2)],
                "SCALPING": [u(7), u(4), u(2), u(0)]}[strat]
