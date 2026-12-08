@@ -80,7 +80,7 @@ class PineClosedMtfGuard(unittest.TestCase):
         self.assertNotIn("var int dirStable = 0", source)
         # Include the confirmation declarations: they intentionally precede dirBrut.
         decision_start = source.index("zoneLongConfirmee =")
-        decision_end = source.index("// GOLD : aucune direction de trade", decision_start)
+        decision_end = source.index("// Intraday : confluence courte M15/M5", decision_start)
         decision = source[decision_start:decision_end]
         self.assertNotIn("nz(d15)", decision)
         self.assertNotIn("nz(d60)", decision)
