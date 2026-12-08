@@ -852,6 +852,131 @@ def direction_confirmee_marche(m, dirs, d, contexte=None, now_ts=None):
     return d
 
 
+def strategie_alignement_live(dirs, d, dW=0, market=None, strategy_hint=None):
+    """Profil v25 réservé au chemin live Telegram ; ne modifie pas la parité du moteur historique."""
+    if market not in MARCHES or d not in (-1, 1):
+        return "", "AUCUNE", "Marché ou direction non exploitable"
+    D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
+    u = lambda i: D[i] == d
+    o = lambda i: D[i] == -d
+    uW = dW == d
+    oW = dW == -d
+    sc_ok = u(4) and u(2) and u(1) and u(0)
+    day_ok = u(4) and u(2)
+    swing_ok = u(10) and not oW and u(7) and not o(9)
+
+    if market == "GOLD" and not day_ok:
+        return "", "EN ATTENTE", f"GOLD : M15/M5 non alignées avec le plan (M15={D[4]}, M5={D[2]})"
+    if market == "BTC":
+        intraday_ok = day_ok and D[10] != -d
+        if not intraday_ok and not swing_ok:
+            return "", "EN ATTENTE", "BTC : attendre M15/M5 intraday ou D1/H1/H4/W1 pour SWING"
+
+    strategy = str(strategy_hint or "").upper()
+    if not strategy:
+        if sc_ok:
+            strategy = "SCALPING"
+        elif day_ok and (market != "BTC" or D[10] != -d):
+            strategy = "DAY"
+        elif swing_ok:
+            strategy = "SWING"
+    if strategy == "SCALPING":
+        valid = sc_ok and (market != "BTC" or D[10] != -d)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "M15/M5/M3/M1 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5/M3/M1"
+        )
+    if strategy == "DAY":
+        valid = day_ok and (market != "BTC" or D[10] != -d)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "M15/M5 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5"
+        )
+    if strategy == "SWING":
+        valid = swing_ok and (market != "GOLD" or day_ok)
+        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
+            "D1/H1 confirmés, H4/W1 non opposés" if valid else "Attendre D1/H1 et l'absence de contradiction H4/W1"
+        )
+    return "", "EN ATTENTE", "Aucun profil Pine v25 confirmé"
+
+
+def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=None, now_ts=None):
+    """Confirmation live Telegram alignée sur le plan Pine M15, distincte du calcul historique v24."""
+    if m not in MARCHES or d not in (-1, 1):
+        return 0
+    contexte = contexte if isinstance(contexte, dict) else {}
+    strategy, status, _ = strategie_alignement_live(
+        dirs, d, contexte.get("dirW") or 0, m, strategy_hint
+    )
+    if status != "CONFIRMÉ":
+        return 0
+
+    bridge = contexte.get("tv_indicator_mtf") or {}
+    require_bridge = contexte.get("require_tv_bridge") is True
+    if require_bridge:
+        plan = contexte.get("plan_tv")
+        if (not isinstance(plan, dict) or plan.get("available") is not True
+                or plan.get("confirmed") is not True or int(plan.get("direction") or 0) != d):
+            return 0
+    if require_bridge or bridge.get("available") is True:
+        if bridge.get("available") is not True:
+            return 0
+        snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
+        snap15 = snapshots.get("M15") or {}
+        robot = snap15.get("robotV12") or {}
+        if snap15.get("fresh") is not True or snap15.get("robotFresh") is False or not robot:
+            return 0
+
+        def tv_direction(value):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return 1 if value > 0 else -1 if value < 0 else 0
+            return _direction_tv(value)
+
+        if strategy in ("SCALPING", "DAY"):
+            if tv_direction(robot.get("lecture_5m")) != d or tv_direction(robot.get("lecture_15m")) != d:
+                return 0
+        elif strategy == "SWING":
+            if m == "BTC":
+                h1_snap, h4_snap = snapshots.get("H1") or {}, snapshots.get("H4") or {}
+                if (h1_snap.get("fresh") is not True or h4_snap.get("fresh") is not True
+                        or "direction" not in h1_snap or "direction" not in h4_snap):
+                    return 0
+                if tv_direction(h1_snap.get("direction")) != d or tv_direction(h4_snap.get("direction")) == -d:
+                    return 0
+            else:
+                h4_snap = snapshots.get("H4") or {}
+                if (tv_direction(robot.get("lecture_5m")) != d
+                        or tv_direction(robot.get("lecture_15m")) != d
+                        or tv_direction(robot.get("lecture_60m")) != d
+                        or h4_snap.get("fresh") is not True or "direction" not in h4_snap
+                        or tv_direction(h4_snap.get("direction")) == -d):
+                    return 0
+
+    if m == "GOLD" and require_bridge:
+        now = time.time() if now_ts is None else float(now_ts)
+        specs = {
+            "SCALPING": (("b3", 180, 270), ("b5", 300, 450), ("b15", 900, 1350)),
+            "DAY": (("b5", 300, 450), ("b15", 900, 1350)),
+            "SWING": (("b1h", 3600, 5400), ("b4h", 14400, 21600)),
+        }.get(strategy, ())
+        for key, interval, max_age in specs:
+            bars = contexte.get(key) or []
+            if len(bars) < 2:
+                return 0
+            age = now - (int(bars[-2].get("t", 0)) + interval)
+            if age < -60 or age > max_age:
+                return 0
+        m1 = contexte.get("m1") or []
+        b5 = contexte.get("b5") or []
+        atr5 = contexte.get("atr5") or contexte.get("atr") or 0
+        if not m1 or len(b5) < 2 or atr5 <= 0:
+            return 0
+        age_m1 = now - int(m1[-1].get("t", 0))
+        if age_m1 < -30 or age_m1 > 120:
+            return 0
+        if d * (m1[-1]["c"] - b5[-2]["c"]) < -0.75 * atr5:
+            return 0
+    return d
+
+
 def direction_plan_autorisee(m, d, dirs, contexte=None):
     """Le plan affiché suit les garde-fous des marchés actifs."""
     if m is not None and m not in MARCHES:
@@ -1412,23 +1537,40 @@ def entree_sniper(r):
     return _sniper(r)[0]
 
 def _sniper(r):
-    """(proposition ou None, raison du refus) : la raison sert au diagnostic du rejeu, jamais à Telegram."""
+    """(proposition ou None, raison du refus) : diagnostic local, sans veto H1/H4 sur le plan Pine intraday."""
     if r.get("market") not in MARCHES:
         return None, "MARCHE_RETIREE"
-    d = r.get("dirPlan") or 0
-    dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
+    live = r.get("require_tv_bridge") is True
+    if live:
+        plan_tv = r.get("plan_tv") or plan_indicateur(r)
+        r["plan_tv"] = plan_tv
+        if plan_tv.get("available") is not True or plan_tv.get("confirmed") is not True:
+            return None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME"
+        d = int(plan_tv.get("direction") or 0)
+        strategy = str(plan_tv.get("strategy") or "").upper()
+        dirs = r.get("dirs_cloturees") or r.get("dirs") or []
+        if strategie_alignement_live(dirs, d, r.get("dirW") or 0, r.get("market"), strategy)[1] != "CONFIRMÉ":
+            return None, "STRATEGIE_PINE_MTF_NON_CONFIRME"
+        if direction_confirmee_marche_live(
+            r.get("market"), dirs, d, r, strategy_hint=strategy
+        ) != d:
+            return None, "BRIDGE_OU_FLUX_LIVE_NON_CONFIRME"
+    else:
+        d = r.get("dirPlan") or 0
+        dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
     a3, a15, a5, zp = r.get("atr3"), r.get("atr"), r.get("atr5") or r.get("atr"), r.get("zone_pine")
     m1, b3 = r.get("m1") or [], r.get("b3") or []
-    b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]          # la dernière bougie M5 / M15 est en formation
-    if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
-        return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
-    if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
-        return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
-    if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
-        return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
+    b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]
+    if not live:
+        if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
+            return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
+        if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
+            return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
+        if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
+            return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
     if d not in (1, -1) or len(dirs) < 11 or not a3 or not a15 or not zp or len(m1) < 40 or len(b3) < 12 or len(b5) < 8 or len(b15) < 5:
         return None, f"DONNEES/PLAN absents (dirPlan={d}, zone={'oui' if zp else 'non'}, b3={len(b3)}, b5={len(b5)}, b15={len(b15)})"
-    if (r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d:
+    if not live and ((r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d):
         return None, f"CONTEXTE_HTF refusé (UT alignées {(r['bull'] if d == 1 else r['bear'])}/11, sens={r.get('sens')}, 4h={dirs[9]}, 1h={dirs[7]})"
     prix = m1[-1]["c"]
     if not (zp["za"] - 0.5 * a15 <= prix <= zp["zb"] + 0.5 * a15):
@@ -1646,7 +1788,42 @@ def directions_pour_strategie(r):
 
 
 def profil_strategie(r):
-    """Classe le setup ; GOLD utilisent exclusivement les quatre dernières clôtures MTF."""
+    """Classe le setup ; en live, le plan Pine M15 canonique prévaut sur le vote local."""
+    if r.get("require_tv_bridge"):
+        plan_tv = r.get("plan_tv") or plan_indicateur(r)
+        if plan_tv.get("available") is True:
+            strategy = str(plan_tv.get("strategy") or "").upper()
+            direction = int(plan_tv.get("direction") or 0)
+            D = r.get("dirs_cloturees") or r.get("dirs") or []
+            mode = {"SCALPING": "SCALPING", "DAY": "DAY TRADING", "SWING": "SWING"}.get(strategy, "ATTENTE")
+            horizon = {"SCALPING": "1–5 min", "DAY": "5–60 min", "SWING": "1–4 h"}.get(strategy, "attente plan Pine")
+            confirmed = plan_tv.get("confirmed") is True and direction in (-1, 1)
+            return {
+                "mode": mode if confirmed else "ATTENTE",
+                "direction": direction if confirmed else 0,
+                "horizon": horizon,
+                "contexte": {
+                    "SCALPING": "Pine M15/M5/M3/M1 ; H1/H4 contextuels",
+                    "DAY": "Pine M15/M5 ; H1/H4 contextuels",
+                    "SWING": "Pine D1/H1 ; H4/W1 non opposés",
+                }.get(strategy, "Attente du plan Pine M15 canonique"),
+                "m5_aligne": bool(direction in (-1, 1) and len(D) > 4 and D[2] == D[4] == direction),
+                "contre_tendance": bool(
+                    confirmed and strategy in ("SCALPING", "DAY") and len(D) > 9
+                    and (D[7] == -direction or D[9] == -direction)
+                ),
+                "statut": (
+                    "PLAN PINE CONFIRMÉ • H1/H4 contextuels"
+                    if confirmed and strategy in ("SCALPING", "DAY")
+                    else "PLAN PINE CONFIRMÉ" if confirmed else "PLAN PINE EN ATTENTE"
+                ),
+            }
+        return {
+            "mode": "ATTENTE", "direction": 0, "horizon": "attente plan Pine",
+            "contexte": "Plan Pine M15 canonique indisponible ; aucune direction locale ne le remplace",
+            "m5_aligne": False, "contre_tendance": False,
+            "statut": "ATTENTE — bridge TradingView",
+        }
     market = r.get("market")
     if market is not None and market not in MARCHES:
         return {"mode": "ATTENTE", "direction": 0, "horizon": "aucune position sur un marché retiré",
@@ -1741,7 +1918,7 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
     except (IndexError, AttributeError, TypeError, ValueError):
         prix_local = None
     tv_price = prix_tradingview_actif(r) if require_tv else None
-    tv_plan = plan_indicateur(r) if not (require_tv and trade_ouvert) else None
+    tv_plan = (r.get("plan_tv") or plan_indicateur(r)) if not (require_tv and trade_ouvert) else None
     plan_confirme = bool(
         isinstance(tv_plan, dict)
         and tv_plan.get("available") is True
@@ -2143,23 +2320,39 @@ def strategie_mtf(r):
     D = directions_pour_strategie(r)
     d5, d15, d1h, d4h, dD = D[2], D[4], D[7], D[9], D[10]
     profil = profil_strategie(r)
+    live_plan = r.get("require_tv_bridge") is True
+    live_strategy = str(r.get("strat") or (r.get("plan_tv") or {}).get("strategy") or "").upper() if live_plan else ""
+    swing = live_strategy == "SWING"
     l = ["🧭 STRATÉGIE MULTI-UT",
-         f"🏔 Tendance principale 4 h : {fl(d4h)}",
-         f"🔁 Confirmation 1 h : {fl(d1h)}",
+         f"🏔 {'Tendance principale' if not live_plan or swing else 'Contexte'} 4 h : {fl(d4h)}",
+         f"🔁 {'Confirmation' if not live_plan or swing else 'Contexte non bloquant intraday'} 1 h : {fl(d1h)}",
          f"👀 Préparation 15 min : {fl(d15)}",
          f"🎯 Timing 5 min : {fl(d5)}",
          f"📅 Contexte Daily : {fl(dD)}",
-         f"🧩 PROFIL RETENU : {profil['mode']}",
-         *ligne_strategie(r),
+         f"🧩 PROFIL RETENU : {profil['mode']}"]
+    if live_plan:
+        entry_tf = (r.get("plan_tv") or {}).get("entry_timeframe") or PLAN_VUE.get(live_strategy, "M15")
+        l.append(f"🧩 Plan Pine v25 : {live_strategy or 'ATTENTE'} • déclencheur {entry_tf}")
+    else:
+        l.extend(ligne_strategie(r))
+    l.extend([
          f"🧭 Lecture : {profil['contexte']}",
          f"⏱ Horizon indicatif : {profil['horizon']}",
-         f"🚦 {profil['statut']}"]
+         f"🚦 {profil['statut']}",
+    ])
     vue = lecture_unite_active(r)
     if vue:
         l.append(vue)
     if profil["contre_tendance"]:
         l.append("⚠️ Contre-tendance : objectif court, risque réduit selon les règles, aucune conservation swing.")
-    if r.get("confirme") and r.get("repli"):
+    if live_plan and r.get("confirme"):
+        l.append(
+            f"✅ Plan Pine {live_strategy} confirmé   {SENS[r['confirme']]}"
+            + (" • H1/H4 validés pour SWING" if swing else " • H1/H4 contextuels, non bloquants")
+        )
+    elif live_plan:
+        l.append("⏳ Attente du plan M15 canonique et de son déclencheur ; aucune validation H1/H4 imposée en intraday.")
+    elif r.get("confirme") and r.get("repli"):
         l.append(f"✅ Biais H4/H1 validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
     elif r.get("confirme"):
         l.append(f"✅ Biais de fond H4/H1 validé   {SENS[r['confirme']]}")
@@ -4944,17 +5137,23 @@ def marche_demande(txt):
     return "GOLD"                   # demande générale = Gold uniquement
 
 def tendance_armee(r, cle):
-    """La tendance reste armée pendant un repli, mais GOLD ne réarment qu'après clôture M5/M15/H1/H4 concordante."""
+    """La tendance live suit le plan Pine ; le calcul historique conserve son filtre existant."""
     m = r.get("market")
     dirs = r.get("dirs_cloturees") or r.get("dirs") or []
-    d = direction_confirmee_marche(m, dirs, r.get("confirme"), r)
+    confirmer = (
+        (lambda direction: direction_confirmee_marche_live(
+            m, dirs, direction, r, strategy_hint=r.get("strat")
+        )) if r.get("require_tv_bridge") else
+        (lambda direction: direction_confirmee_marche(m, dirs, direction, r))
+    )
+    d = confirmer(r.get("confirme"))
     if m == "GOLD":
         r["confirme"] = d
         if d:
             cle["arme"] = d
             return r
         a = cle.get("arme")
-        if a and direction_confirmee_marche(m, dirs, a, r) == a:
+        if a and confirmer(a) == a:
             r["confirme"] = a
             r["repli"] = True
         elif a:
@@ -4964,6 +5163,13 @@ def tendance_armee(r, cle):
         cle["arme"] = d
         return r
     a = cle.get("arme")
+    if r.get("require_tv_bridge"):
+        if a and confirmer(a) == a:
+            r["confirme"] = a
+            r["repli"] = True
+        elif a:
+            cle["arme"] = 0
+        return r
     D = r.get("dirs_cloturees") or r.get("dirs") or []
     d4 = D[9] if len(D) > 9 else 0
     d1 = D[7] if len(D) > 7 else 0
@@ -4985,21 +5191,57 @@ def analyse_marche(etat, pair):
             r["tv_indicator_mtf"] = {"available": False, "reason": "bridge_unavailable"}
         r["require_tv_bridge"] = os.environ.get("ALIGN_REQUIRE_TV_BRIDGE", "1") == "1" and m in MARCHES
         fusionne_lectures_tradingview(r)
-        directions = r.get("dirs_cloturees") or r.get("dirs")
-        d_plan = r.get("dirPlan") or 0
-        if d_plan and direction_confirmee_marche(m, directions, d_plan, r) != d_plan:
-            # Le bridge ROBOT V12 peut invalider le biais natif : masquer aussi le plan,
-            # sa zone et ses marqueurs pour que le bot ne contredise jamais l'indicateur.
-            r["dirPlan"] = 0
-            r["strat"] = ""
-            r["zone_pine"] = None
-            r["tv_bridge_conflict"] = True
-            r["sigHaut"] = r["sigBas"] = False
-            r["nom"] = ""
-        r["confirme"] = direction_confirmee_marche(
-            m, directions, r.get("confirme"), r
-        )
-        r["sniper"] = entree_sniper(r)
+        directions = r.get("dirs_cloturees") or r.get("dirs") or []
+        if r["require_tv_bridge"]:
+            # En production, le plan M15 Pine est la direction canonique : ne pas le filtrer
+            # avec le vote historique H1/H4 calculé localement.
+            plan_tv = plan_indicateur(r)
+            r["plan_tv"] = plan_tv
+            d_plan = int(plan_tv.get("direction") or 0) if (
+                plan_tv.get("available") is True and plan_tv.get("confirmed") is True
+            ) else 0
+            if d_plan in (-1, 1):
+                r["dirPlan"] = d_plan
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                r["plan"] = {"d": d_plan, "tp1": plan_tv.get("tp1"), "tp2": plan_tv.get("tp2")}
+                if not r.get("zone_pine"):
+                    r["zone_pine"] = {
+                        "za": plan_tv.get("zone_low"), "zb": plan_tv.get("zone_high"),
+                        "zmil": plan_tv.get("decision"),
+                    }
+                confirmed = direction_confirmee_marche_live(
+                    m, directions, d_plan, r, strategy_hint=r["strat"]
+                )
+                r["confirme"] = confirmed
+                if confirmed != d_plan:
+                    r["dirPlan"] = 0
+                    r["strat"] = ""
+                    r["zone_pine"] = None
+                    r["tv_bridge_conflict"] = True
+                    r["sigHaut"] = r["sigBas"] = False
+                    r["nom"] = ""
+            else:
+                r["confirme"] = 0
+                r["dirPlan"] = 0
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                r["zone_pine"] = None
+                r["sniper"] = (None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME")
+            if r.get("confirme"):
+                r["sniper"] = entree_sniper(r)
+        else:
+            d_plan = r.get("dirPlan") or 0
+            if d_plan and direction_confirmee_marche(m, directions, d_plan, r) != d_plan:
+                # Mode historique : conserve les garde-fous précédents.
+                r["dirPlan"] = 0
+                r["strat"] = ""
+                r["zone_pine"] = None
+                r["tv_bridge_conflict"] = True
+                r["sigHaut"] = r["sigBas"] = False
+                r["nom"] = ""
+            r["confirme"] = direction_confirmee_marche(
+                m, directions, r.get("confirme"), r
+            )
+            r["sniper"] = entree_sniper(r)
         tendance_armee(r, (etat or {}).setdefault(m, {}))
     r["annonce"] = annonce_proche(etat or {}, int(time.time()))
     r["news"] = news_txt(etat or {})
@@ -10765,6 +11007,7 @@ def evenements_pine(etat, m, r, cle, now):
     bridge_required = r.get("require_tv_bridge") is True
     if bridge_required:
         plan_tv = plan_indicateur(r)
+        r["plan_tv"] = plan_tv
         detail_tv = resume_alignement_tradingview(r, plan_tv)
         detail_tv_en = resume_alignement_tradingview(r, plan_tv, anglais=True) if detail_tv else None
         align_d = detail_tv["direction"] if detail_tv else 0
@@ -10925,23 +11168,50 @@ def evenements_pine(etat, m, r, cle, now):
     # scalp_inverse() reste disponible pour les simulations et diagnostics locaux.
     # Pine v25 ne transporte pas de plan inverse distinct : aucune entrée inverse
     # issue de niveaux Python ne peut donc être diffusée ou exécutée comme position live.
-    zp, strat = r.get("zone_pine"), r.get("strat") or ""
-    zp = trait_indicateur(r, d) or zp                  # v24.3 : trait blanc « Clôture … ce trait » de l'indicateur sur la vue de validation
-    dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
-    alignement_ok = strategie_alignement(dirs_confirmation, d, r.get("dirW") or 0, r.get("market"))[1] == "CONFIRMÉ"
-    if m == "GOLD":
-        alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(dirs_confirmation[i] == d for i in (2, 4, 7, 9))
-        alignement_ok = alignement_ok and direction_confirmee_marche(m, dirs_confirmation, d, r, now_ts=now) == d
-    if d and zp and strat and not cle.get("trade") and alignement_ok:
-        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []           # même bougie que le trait de l'indicateur (vue du plan)
+    if bridge_required:
+        # Le plan Pine confirmé est la source de direction ; le vote global des UT ne peut pas le neutraliser.
+        d_confirmation = int(plan_tv.get("direction") or 0) if (
+            plan_tv.get("available") is True and plan_tv.get("confirmed") is True
+        ) else 0
+        strat_confirmation = str(plan_tv.get("strategy") or "").upper()
+        dirs_confirmation = r.get("dirs_cloturees") or r.get("dirs") or []
+        alignement_ok = (
+            strategie_alignement_live(
+                dirs_confirmation, d_confirmation, r.get("dirW") or 0, m, strat_confirmation
+            )[1] == "CONFIRMÉ"
+            if d_confirmation in (-1, 1) else False
+        )
+        alignement_ok = alignement_ok and direction_confirmee_marche_live(
+            m, dirs_confirmation, d_confirmation, r, strategy_hint=strat_confirmation, now_ts=now
+        ) == d_confirmation
+    else:
+        d_confirmation = d
+        strat_confirmation = r.get("strat") or ""
+        dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
+        alignement_ok = strategie_alignement(
+            dirs_confirmation, d_confirmation, r.get("dirW") or 0, r.get("market")
+        )[1] == "CONFIRMÉ"
+        if m == "GOLD":
+            alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(
+                dirs_confirmation[i] == d_confirmation for i in (2, 4, 7, 9)
+            )
+            alignement_ok = alignement_ok and direction_confirmee_marche(
+                m, dirs_confirmation, d_confirmation, r, now_ts=now
+            ) == d_confirmation
+    zp = trait_indicateur(r, d_confirmation) or r.get("zone_pine")
+    if d_confirmation in (-1, 1) and zp and strat_confirmation and not cle.get("trade") and alignement_ok:
+        barres = (r.get("m1") if strat_confirmation == "SCALPING" else r.get("b5")) or []
         if len(barres) >= 3:
             c1, c0, t1 = barres[-2]["c"], barres[-3]["c"], barres[-2]["t"]
-            au_dessus = lambda c: c > zp["zmil"] if d == 1 else c < zp["zmil"]
-            deja = mem.get("conf_sens") == d and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
+            au_dessus = lambda c: c > zp["zmil"] if d_confirmation == 1 else c < zp["zmil"]
+            deja = mem.get("conf_sens") == d_confirmation and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat_confirmation, 3600)
             if au_dessus(c1) and not au_dessus(c0) and mem.get("conf_t") != t1 and not deja:
-                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d, now
-                ev.append(dict(kind="confirmation", **base, sens="LONG" if d == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
-                               pos="au-dessus de" if d == 1 else "sous", niv=px(zp["zmil"])))
+                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d_confirmation, now
+                ev.append({**base, "kind": "confirmation", "d": d_confirmation,
+                           "sens": "LONG" if d_confirmation == 1 else "SHORT",
+                           "u": PLAN_VUE.get(strat_confirmation, "5 min"),
+                           "pos": "au-dessus de" if d_confirmation == 1 else "sous",
+                           "niv": px(zp["zmil"])})
     return ev
 
 def texte_pine(etat, ev, anglais=False):
@@ -15203,7 +15473,7 @@ def suivre_apres_sl(out, m, r, cle, hi, lo):
 
 
 def agent(m, r, cle, ferme):
-    """BTC conserve H4/H1 + déclencheur M5 ; GOLD exige M5/M15/H1/H4 clôturés concordants."""
+    """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
@@ -15256,9 +15526,23 @@ def agent(m, r, cle, ferme):
     # Ne pas imposer en amont le filtre local H1/H4 : il bloquait DAY/SCALPING pourtant
     # confirmés par leurs propres clôtures MTF Pine.
     plan_tv = plan_indicateur(r) if require_tv and not tr else None
-    if require_tv and not tr and plan_tv and plan_tv.get("available") is True:
-        d = int(plan_tv["direction"])
-        p = float(plan_tv["price"])
+    if require_tv and not tr:
+        d = 0
+        if plan_tv and plan_tv.get("available") is True and plan_tv.get("confirmed") is True:
+            d_plan = int(plan_tv.get("direction") or 0)
+            dirs_live = r.get("dirs_cloturees") or r.get("dirs") or []
+            d_live = direction_confirmee_marche_live(
+                m, dirs_live, d_plan, r, strategy_hint=plan_tv.get("strategy")
+            )
+            if d_plan in (-1, 1) and d_live == d_plan:
+                d = d_plan
+                r["confirme"] = d_plan
+                r["dirPlan"] = d_plan
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                p = float(plan_tv["price"])
+            else:
+                r["confirme"] = 0
+                r["tv_bridge_conflict"] = True
     if sans_signal and not tr:
         cause = (r.get("tv_indicator_mtf") or {}).get("detail") or (r.get("tv_indicator_mtf") or {}).get("reason") or "inconnue"
         print(f"{m} : mode sans signal, bridge TradingView indisponible — aucune alerte locale. Cause : {cause}")
@@ -15304,17 +15588,35 @@ def agent(m, r, cle, ferme):
     if require_tv and not tr:
         if r.get("fermeture"):
             return out
-        if not d:
-            cle["aligne"] = 0
+        if not plan_tv.get("available"):
             cle["prep"] = False
             cle.pop("ordre", None)
+            k = str(plan_tv.get("reason") or "plan Pine absent")
             if mode_sans_signal(r):
-                # Mode sans signal (bridge non branché) : panne technique, pas une info de marché →
-                # journal seulement, jamais diffusée aux abonnés ni à la chaîne.
-                print(f"{m} : mode sans signal, bridge TradingView indisponible.")
-            else:
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : aucune direction multi-UT confirmée pour le moment. Aucun plan Entry/SL/TP émis.")
+                print(f"{m} : mode sans signal, plan TradingView indisponible ({k}).")
+            elif cle.get("tv_bridge_wait_reason") != k:
+                cle["tv_bridge_wait_reason"] = k
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : attente du plan TradingView M15\n{k}\nAucun plan Python local ne sera substitué.")
             return out
+        if not plan_tv.get("confirmed"):
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            cle.pop("pine_wait_bar", None)
+            wait_key = f"{plan_tv.get('entry_bar_time')}|{plan_tv.get('entry_timeframe')}|{plan_tv.get('direction')}"
+            if cle.get("pine_mtf_wait_key") != wait_key:
+                cle["pine_mtf_wait_key"] = wait_key
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : configuration TradingView détectée, mais confirmation MTF non validée. Aucun sens de trade ni niveau Entry/SL/TP publié. Attente des clôtures nécessaires.")
+            return out
+        if not d or plan_tv["direction"] != d:
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            if r.get("tv_bridge_conflict"):
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : plan Pine confirmé, mais le contrôle MTF propre à la stratégie n'est pas validé. Aucun signal publié.")
+            else:
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : sens Pine M15 non confirmé par le contrôle live ; aucune entrée.")
+            return out
+        cle.pop("pine_mtf_wait_key", None)
+        cle.pop("tv_bridge_wait_reason", None)
         pause_ = pause_entree_marche(m, r, _ETAT_COURANT.get("etat") or {}, time.time())
         if pause_:
             cle["prep"] = False
@@ -15330,35 +15632,6 @@ def agent(m, r, cle, ferme):
                 out.append(texte_zone_extreme(m, r, d))
             cle["aligne"] = d
             return out
-
-        if not plan_tv.get("available"):
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            k = str(plan_tv.get("reason") or "plan Pine absent")
-            if mode_sans_signal(r):
-                # Mode sans signal : panne technique, journal seulement (jamais envoyée aux abonnés).
-                print(f"{m} : mode sans signal, plan TradingView indisponible ({k}).")
-            elif cle.get("tv_bridge_wait_reason") != k:
-                cle["tv_bridge_wait_reason"] = k
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : attente du plan TradingView M15\n{k}\nAucun plan Python local ne sera substitué.")
-            return out
-        if plan_tv["direction"] != d:
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            out.append(f"⏳ {ICONE.get(m, '')} {m} : sens Pine M15 différent de la lecture locale ; aucune entrée.")
-            return out
-        # Ne jamais publier un plan directionnel ni ses niveaux avant la confirmation MTF de Pine.
-        if not plan_tv.get("confirmed"):
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            cle.pop("pine_wait_bar", None)
-            wait_key = f"{plan_tv.get('entry_bar_time')}|{plan_tv.get('entry_timeframe')}|{plan_tv.get('direction')}"
-            if cle.get("pine_mtf_wait_key") != wait_key:
-                cle["pine_mtf_wait_key"] = wait_key
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : configuration TradingView détectée, mais confirmation MTF non validée. Aucun sens de trade ni niveau Entry/SL/TP publié. Attente des clôtures nécessaires.")
-            return out
-        cle.pop("pine_mtf_wait_key", None)
-        cle.pop("tv_bridge_wait_reason", None)
         # Un plan hors zone n'est plus présenté avec Entry/SL/TP : cela évite de poursuivre un mouvement déjà parti.
         if not plan_tv.get("price_in_zone"):
             last_zone_wait = cle.get("pine_zone_wait_bar")
