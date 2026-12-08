@@ -5063,17 +5063,23 @@ def marche_demande(txt):
     return "GOLD"                   # demande générale = Gold uniquement
 
 def tendance_armee(r, cle):
-    """La tendance reste armée pendant un repli, mais GOLD ne réarment qu'après clôture M5/M15/H1/H4 concordante."""
+    """La tendance live suit le plan Pine ; le calcul historique conserve son filtre existant."""
     m = r.get("market")
     dirs = r.get("dirs_cloturees") or r.get("dirs") or []
-    d = direction_confirmee_marche(m, dirs, r.get("confirme"), r)
+    confirmer = (
+        (lambda direction: direction_confirmee_marche_live(
+            m, dirs, direction, r, strategy_hint=r.get("strat")
+        )) if r.get("require_tv_bridge") else
+        (lambda direction: direction_confirmee_marche(m, dirs, direction, r))
+    )
+    d = confirmer(r.get("confirme"))
     if m == "GOLD":
         r["confirme"] = d
         if d:
             cle["arme"] = d
             return r
         a = cle.get("arme")
-        if a and direction_confirmee_marche(m, dirs, a, r) == a:
+        if a and confirmer(a) == a:
             r["confirme"] = a
             r["repli"] = True
         elif a:
@@ -5083,6 +5089,13 @@ def tendance_armee(r, cle):
         cle["arme"] = d
         return r
     a = cle.get("arme")
+    if r.get("require_tv_bridge"):
+        if a and confirmer(a) == a:
+            r["confirme"] = a
+            r["repli"] = True
+        elif a:
+            cle["arme"] = 0
+        return r
     D = r.get("dirs_cloturees") or r.get("dirs") or []
     d4 = D[9] if len(D) > 9 else 0
     d1 = D[7] if len(D) > 7 else 0
@@ -5104,21 +5117,57 @@ def analyse_marche(etat, pair):
             r["tv_indicator_mtf"] = {"available": False, "reason": "bridge_unavailable"}
         r["require_tv_bridge"] = os.environ.get("ALIGN_REQUIRE_TV_BRIDGE", "1") == "1" and m in MARCHES
         fusionne_lectures_tradingview(r)
-        directions = r.get("dirs_cloturees") or r.get("dirs")
-        d_plan = r.get("dirPlan") or 0
-        if d_plan and direction_confirmee_marche(m, directions, d_plan, r) != d_plan:
-            # Le bridge ROBOT V12 peut invalider le biais natif : masquer aussi le plan,
-            # sa zone et ses marqueurs pour que le bot ne contredise jamais l'indicateur.
-            r["dirPlan"] = 0
-            r["strat"] = ""
-            r["zone_pine"] = None
-            r["tv_bridge_conflict"] = True
-            r["sigHaut"] = r["sigBas"] = False
-            r["nom"] = ""
-        r["confirme"] = direction_confirmee_marche(
-            m, directions, r.get("confirme"), r
-        )
-        r["sniper"] = entree_sniper(r)
+        directions = r.get("dirs_cloturees") or r.get("dirs") or []
+        if r["require_tv_bridge"]:
+            # En production, le plan M15 Pine est la direction canonique : ne pas le filtrer
+            # avec le vote historique H1/H4 calculé localement.
+            plan_tv = plan_indicateur(r)
+            r["plan_tv"] = plan_tv
+            d_plan = int(plan_tv.get("direction") or 0) if (
+                plan_tv.get("available") is True and plan_tv.get("confirmed") is True
+            ) else 0
+            if d_plan in (-1, 1):
+                r["dirPlan"] = d_plan
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                r["plan"] = {"d": d_plan, "tp1": plan_tv.get("tp1"), "tp2": plan_tv.get("tp2")}
+                if not r.get("zone_pine"):
+                    r["zone_pine"] = {
+                        "za": plan_tv.get("zone_low"), "zb": plan_tv.get("zone_high"),
+                        "zmil": plan_tv.get("decision"),
+                    }
+                confirmed = direction_confirmee_marche_live(
+                    m, directions, d_plan, r, strategy_hint=r["strat"]
+                )
+                r["confirme"] = confirmed
+                if confirmed != d_plan:
+                    r["dirPlan"] = 0
+                    r["strat"] = ""
+                    r["zone_pine"] = None
+                    r["tv_bridge_conflict"] = True
+                    r["sigHaut"] = r["sigBas"] = False
+                    r["nom"] = ""
+            else:
+                r["confirme"] = 0
+                r["dirPlan"] = 0
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                r["zone_pine"] = None
+                r["sniper"] = (None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME")
+            if r.get("confirme"):
+                r["sniper"] = entree_sniper(r)
+        else:
+            d_plan = r.get("dirPlan") or 0
+            if d_plan and direction_confirmee_marche(m, directions, d_plan, r) != d_plan:
+                # Mode historique : conserve les garde-fous précédents.
+                r["dirPlan"] = 0
+                r["strat"] = ""
+                r["zone_pine"] = None
+                r["tv_bridge_conflict"] = True
+                r["sigHaut"] = r["sigBas"] = False
+                r["nom"] = ""
+            r["confirme"] = direction_confirmee_marche(
+                m, directions, r.get("confirme"), r
+            )
+            r["sniper"] = entree_sniper(r)
         tendance_armee(r, (etat or {}).setdefault(m, {}))
     r["annonce"] = annonce_proche(etat or {}, int(time.time()))
     r["news"] = news_txt(etat or {})
