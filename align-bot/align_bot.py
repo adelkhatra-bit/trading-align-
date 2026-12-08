@@ -15519,13 +15519,23 @@ def agent(m, r, cle, ferme):
     # Ne pas imposer en amont le filtre local H1/H4 : il bloquait DAY/SCALPING pourtant
     # confirmés par leurs propres clôtures MTF Pine.
     plan_tv = plan_indicateur(r) if require_tv and not tr else None
-    if require_tv and not tr and plan_tv and plan_tv.get("available") is True:
-        d_plan = int(plan_tv.get("direction") or 0)
-        if r.get("confirme") == d_plan and d_plan in (-1, 1):
-            d = d_plan
-            p = float(plan_tv["price"])
-        else:
-            d = 0
+    if require_tv and not tr:
+        d = 0
+        if plan_tv and plan_tv.get("available") is True and plan_tv.get("confirmed") is True:
+            d_plan = int(plan_tv.get("direction") or 0)
+            dirs_live = r.get("dirs_cloturees") or r.get("dirs") or []
+            d_live = direction_confirmee_marche_live(
+                m, dirs_live, d_plan, r, strategy_hint=plan_tv.get("strategy")
+            )
+            if d_plan in (-1, 1) and d_live == d_plan:
+                d = d_plan
+                r["confirme"] = d_plan
+                r["dirPlan"] = d_plan
+                r["strat"] = str(plan_tv.get("strategy") or "").upper()
+                p = float(plan_tv["price"])
+            else:
+                r["confirme"] = 0
+                r["tv_bridge_conflict"] = True
     if sans_signal and not tr:
         cause = (r.get("tv_indicator_mtf") or {}).get("detail") or (r.get("tv_indicator_mtf") or {}).get("reason") or "inconnue"
         print(f"{m} : mode sans signal, bridge TradingView indisponible — aucune alerte locale. Cause : {cause}")
