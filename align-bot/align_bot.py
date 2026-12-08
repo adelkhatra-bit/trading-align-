@@ -1811,7 +1811,6 @@ def profil_strategie(r):
             "m5_aligne": False, "contre_tendance": False,
             "statut": "ATTENTE — bridge TradingView",
         }
-    """Classe le setup ; GOLD utilisent exclusivement les quatre dernières clôtures MTF."""
     market = r.get("market")
     if market is not None and market not in MARCHES:
         return {"mode": "ATTENTE", "direction": 0, "horizon": "aucune position sur un marché retiré",
@@ -2308,23 +2307,39 @@ def strategie_mtf(r):
     D = directions_pour_strategie(r)
     d5, d15, d1h, d4h, dD = D[2], D[4], D[7], D[9], D[10]
     profil = profil_strategie(r)
+    live_plan = r.get("require_tv_bridge") is True
+    live_strategy = str(r.get("strat") or "").upper() if live_plan else ""
+    swing = live_strategy == "SWING"
     l = ["🧭 STRATÉGIE MULTI-UT",
-         f"🏔 Tendance principale 4 h : {fl(d4h)}",
-         f"🔁 Confirmation 1 h : {fl(d1h)}",
+         f"🏔 {'Tendance principale' if not live_plan or swing else 'Contexte'} 4 h : {fl(d4h)}",
+         f"🔁 {'Confirmation' if not live_plan or swing else 'Contexte non bloquant intraday'} 1 h : {fl(d1h)}",
          f"👀 Préparation 15 min : {fl(d15)}",
          f"🎯 Timing 5 min : {fl(d5)}",
          f"📅 Contexte Daily : {fl(dD)}",
-         f"🧩 PROFIL RETENU : {profil['mode']}",
-         *ligne_strategie(r),
+         f"🧩 PROFIL RETENU : {profil['mode']}"]
+    if live_plan:
+        entry_tf = (r.get("plan_tv") or {}).get("entry_timeframe") or PLAN_VUE.get(live_strategy, "M15")
+        l.append(f"🧩 Plan Pine v25 : {live_strategy or 'ATTENTE'} • déclencheur {entry_tf}")
+    else:
+        l.extend(ligne_strategie(r))
+    l.extend([
          f"🧭 Lecture : {profil['contexte']}",
          f"⏱ Horizon indicatif : {profil['horizon']}",
-         f"🚦 {profil['statut']}"]
+         f"🚦 {profil['statut']}",
+    ])
     vue = lecture_unite_active(r)
     if vue:
         l.append(vue)
     if profil["contre_tendance"]:
         l.append("⚠️ Contre-tendance : objectif court, risque réduit selon les règles, aucune conservation swing.")
-    if r.get("confirme") and r.get("repli"):
+    if live_plan and r.get("confirme"):
+        l.append(
+            f"✅ Plan Pine {live_strategy} confirmé   {SENS[r['confirme']]}"
+            + (" • H1/H4 validés pour SWING" if swing else " • H1/H4 contextuels, non bloquants")
+        )
+    elif live_plan:
+        l.append("⏳ Attente du plan M15 canonique et de son déclencheur ; aucune validation H1/H4 imposée en intraday.")
+    elif r.get("confirme") and r.get("repli"):
         l.append(f"✅ Biais H4/H1 validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
     elif r.get("confirme"):
         l.append(f"✅ Biais de fond H4/H1 validé   {SENS[r['confirme']]}")
