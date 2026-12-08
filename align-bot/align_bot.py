@@ -852,52 +852,6 @@ def direction_confirmee_marche(m, dirs, d, contexte=None, now_ts=None):
     return d
 
 
-def strategie_alignement_live(dirs, d, dW=0, market=None, strategy_hint=None):
-    """Profil v25 réservé au chemin live Telegram ; ne modifie pas la parité du moteur historique."""
-    if market not in MARCHES or d not in (-1, 1):
-        return "", "AUCUNE", "Marché ou direction non exploitable"
-    D = list(dirs or []) + [0] * max(0, 11 - len(dirs or []))
-    u = lambda i: D[i] == d
-    o = lambda i: D[i] == -d
-    uW = dW == d
-    oW = dW == -d
-    sc_ok = u(4) and u(2) and u(1) and u(0)
-    day_ok = u(4) and u(2)
-    swing_ok = u(10) and not oW and u(7) and not o(9)
-
-    if market == "GOLD" and not day_ok:
-        return "", "EN ATTENTE", f"GOLD : M15/M5 non alignées avec le plan (M15={D[4]}, M5={D[2]})"
-    if market == "BTC":
-        intraday_ok = day_ok and D[10] != -d
-        if not intraday_ok and not swing_ok:
-            return "", "EN ATTENTE", "BTC : attendre M15/M5 intraday ou D1/H1/H4/W1 pour SWING"
-
-    strategy = str(strategy_hint or "").upper()
-    if not strategy:
-        if sc_ok:
-            strategy = "SCALPING"
-        elif day_ok and (market != "BTC" or D[10] != -d):
-            strategy = "DAY"
-        elif swing_ok:
-            strategy = "SWING"
-    if strategy == "SCALPING":
-        valid = sc_ok and (market != "BTC" or D[10] != -d)
-        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
-            "M15/M5/M3/M1 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5/M3/M1"
-        )
-    if strategy == "DAY":
-        valid = day_ok and (market != "BTC" or D[10] != -d)
-        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
-            "M15/M5 confirmés ; H1/H4 contextuels" if valid else "Attendre M15/M5"
-        )
-    if strategy == "SWING":
-        valid = swing_ok and (market != "GOLD" or day_ok)
-        return strategy, "CONFIRMÉ" if valid else "EN ATTENTE", (
-            "D1/H1 confirmés, H4/W1 non opposés" if valid else "Attendre D1/H1 et l'absence de contradiction H4/W1"
-        )
-    return "", "EN ATTENTE", "Aucun profil Pine v25 confirmé"
-
-
 def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=None, now_ts=None):
     """Le plan Pine confirmé est l'autorité ; seules les contradictions explicites du bridge peuvent le bloquer."""
     if m not in MARCHES or d not in (-1, 1):
