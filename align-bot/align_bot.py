@@ -1543,6 +1543,7 @@ def _sniper(r):
     live = r.get("require_tv_bridge") is True
     if live:
         plan_tv = r.get("plan_tv") or plan_indicateur(r)
+        r["plan_tv"] = plan_tv
         if plan_tv.get("available") is not True or plan_tv.get("confirmed") is not True:
             return None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME"
         d = int(plan_tv.get("direction") or 0)
