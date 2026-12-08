@@ -233,11 +233,8 @@ class ClosedMtfSafety(unittest.TestCase):
             conflicting[idx] = -1
             strat, status, _ = ab.strategie_alignement(conflicting, 1, 1, "GOLD")
             self.assertNotEqual(status, "CONFIRMÉ")
-        swing = [0] * 11
-        swing[10], swing[7], swing[9] = 1, 1, 0
-        self.assertEqual(ab.strategie_alignement(swing, 1, 1, "GOLD")[:2], ("SWING", "CONFIRMÉ"))
-        swing[9] = -1
-        self.assertNotEqual(ab.strategie_alignement(swing, 1, 1, "GOLD")[1], "CONFIRMÉ")
+        # GOLD's canonical Pine dirPlan still requires M5/M15; higher frames do not veto it.
+        self.assertEqual(ab.strategie_alignement(aligned, 1, 1, "GOLD")[:2], ("SCALPING", "CONFIRMÉ"))
 
     def test_sniper_blocks_short_term_countertrend(self):
         for market in ("GOLD",):
