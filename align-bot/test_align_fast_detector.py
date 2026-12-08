@@ -120,6 +120,9 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(plan.long_score, 68)
         self.assertEqual(plan.short_score, 0)
         self.assertFalse(plan.candidate_only)
+        self.assertTrue(plan.bridge_snapshot_fresh)
+        self.assertTrue(plan.strategy_valid)
+        self.assertFalse(plan.geometry_valid)
         self.assertFalse(plan.confirmed)
         self.assertFalse(plan.entry_triggered)
         self.assertFalse(plan.has_levels)
@@ -135,6 +138,9 @@ class FastDetectorSafetyTests(unittest.TestCase):
                 entry_timeframe="M5",
                 long_score=68,
                 short_score=None,
+                bridge_snapshot_fresh=True,
+                strategy_valid=True,
+                geometry_valid=False,
             )
             state = detector.MarketState(symbol="BTCUSD", label="BTC")
             with mock.patch.object(detector, "_fetch_plan", return_value=wait_plan), \
@@ -149,6 +155,8 @@ class FastDetectorSafetyTests(unittest.TestCase):
             ]
             self.assertEqual(len(records), 1)
             message = records[0].args[0] % records[0].args[1:]
+            self.assertIn("PINE WAIT • aucun plan candidat exploitable", message)
+            self.assertIn("snapshot_frais=True stratégie_ok=True géométrie_ok=False", message)
             self.assertIn("Pine=WAIT", message)
             self.assertIn("scores=L68/S—", message)
             self.assertIn("confirmé=False", message)
