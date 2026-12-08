@@ -1531,23 +1531,39 @@ def entree_sniper(r):
     return _sniper(r)[0]
 
 def _sniper(r):
-    """(proposition ou None, raison du refus) : la raison sert au diagnostic du rejeu, jamais à Telegram."""
+    """(proposition ou None, raison du refus) : diagnostic local, sans veto H1/H4 sur le plan Pine intraday."""
     if r.get("market") not in MARCHES:
         return None, "MARCHE_RETIREE"
-    d = r.get("dirPlan") or 0
-    dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
+    live = r.get("require_tv_bridge") is True
+    if live:
+        plan_tv = r.get("plan_tv") or plan_indicateur(r)
+        if plan_tv.get("available") is not True or plan_tv.get("confirmed") is not True:
+            return None, "PLAN_PINE_M15_INDISPONIBLE_OU_NON_CONFIRME"
+        d = int(plan_tv.get("direction") or 0)
+        strategy = str(plan_tv.get("strategy") or "").upper()
+        dirs = r.get("dirs_cloturees") or r.get("dirs") or []
+        if strategie_alignement_live(dirs, d, r.get("dirW") or 0, r.get("market"), strategy)[1] != "CONFIRMÉ":
+            return None, "STRATEGIE_PINE_MTF_NON_CONFIRME"
+        if direction_confirmee_marche_live(
+            r.get("market"), dirs, d, r, strategy_hint=strategy
+        ) != d:
+            return None, "BRIDGE_OU_FLUX_LIVE_NON_CONFIRME"
+    else:
+        d = r.get("dirPlan") or 0
+        dirs = (r.get("dirs_cloturees") or r.get("dirs") or []) if r.get("market") == "GOLD" else (r.get("dirs") or [])
     a3, a15, a5, zp = r.get("atr3"), r.get("atr"), r.get("atr5") or r.get("atr"), r.get("zone_pine")
     m1, b3 = r.get("m1") or [], r.get("b3") or []
-    b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]          # la dernière bougie M5 / M15 est en formation
-    if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
-        return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
-    if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
-        return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
-    if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
-        return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
+    b5, b15 = (r.get("b5") or [])[:-1], (r.get("b15") or [])[:-1]
+    if not live:
+        if r.get("market") == "GOLD" and len(dirs) >= 10 and (dirs[7] != d or dirs[9] != d):
+            return None, f"CONFLUENCE_H1_H4 refusée : {r.get('market')} exige H1 et H4 dans le même sens que le plan (H1={dirs[7]}, H4={dirs[9]}, plan={d})"
+        if r.get("market") == "GOLD" and len(dirs) >= 5 and (dirs[2] != d or dirs[4] != d):
+            return None, f"CONFLUENCE_M5_M15 refusée : {r.get('market')} exige M5 et M15 clôturés dans le même sens que le plan (M5={dirs[2]}, M15={dirs[4]}, plan={d})"
+        if r.get("market") == "GOLD" and direction_confirmee_marche(r.get("market"), dirs, d, r) != d:
+            return None, "CONFLUENCE_PRIX_LIVE refusée : le cours direct est trop éloigné de la dernière clôture M5 ou son flux est périmé"
     if d not in (1, -1) or len(dirs) < 11 or not a3 or not a15 or not zp or len(m1) < 40 or len(b3) < 12 or len(b5) < 8 or len(b15) < 5:
         return None, f"DONNEES/PLAN absents (dirPlan={d}, zone={'oui' if zp else 'non'}, b3={len(b3)}, b5={len(b5)}, b15={len(b15)})"
-    if (r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d:
+    if not live and ((r["bull"] if d == 1 else r["bear"]) < MIN_ALIGN or r.get("sens") != d or dirs[9] == -d or dirs[7] == -d):
         return None, f"CONTEXTE_HTF refusé (UT alignées {(r['bull'] if d == 1 else r['bear'])}/11, sens={r.get('sens')}, 4h={dirs[9]}, 1h={dirs[7]})"
     prix = m1[-1]["c"]
     if not (zp["za"] - 0.5 * a15 <= prix <= zp["zb"] + 0.5 * a15):
