@@ -1876,7 +1876,7 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
     except (IndexError, AttributeError, TypeError, ValueError):
         prix_local = None
     tv_price = prix_tradingview_actif(r) if require_tv else None
-    tv_plan = plan_indicateur(r) if not (require_tv and trade_ouvert) else None
+    tv_plan = (r.get("plan_tv") or plan_indicateur(r)) if not (require_tv and trade_ouvert) else None
     plan_confirme = bool(
         isinstance(tv_plan, dict)
         and tv_plan.get("available") is True
