@@ -283,17 +283,24 @@ def directions_tv_mtf(contexte, strategy=None):
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return 1 if value > 0 else -1 if value < 0 else 0
         return _direction_tv(value)
+    def snapshot_direction(tf):
+        item = snapshots.get(tf)
+        if not isinstance(item, dict) or item.get("fresh") is not True:
+            return None
+        return direction(item.get("direction"))
     if strategy == "SWING" and (contexte or {}).get("market") == "BTC":
-        # Le Pine BTC peut construire un SWING depuis D1/H1 sans exiger M5/M15.
-        out = {"H1": direction(robot.get("lecture_60m"))}
-    else:
-        out = {
-            "M5": direction(robot.get("lecture_5m")),
-            "M15": direction(robot.get("lecture_15m")),
-        }
-        # Pour GOLD, le dirPlan Pine reste cadré par M5/M15 même en SWING.
-        if strategy == "SWING":
-            out["H1"] = direction(robot.get("lecture_60m"))
+        # SWING BTC : H1 doit confirmer et H4 ne doit pas s'opposer ; M5/M15 ne sont pas un veto.
+        out = {"H1": snapshot_direction("H1"), "H4": snapshot_direction("H4")}
+        return out if out["H1"] in (-1, 1) and out["H4"] in (-1, 0, 1) else None
+    out = {
+        "M5": direction(robot.get("lecture_5m")),
+        "M15": direction(robot.get("lecture_15m")),
+    }
+    if strategy == "SWING":
+        # Pour GOLD, M5/M15 restent le cadrage Pine ; H1 confirme et H4 ne doit pas s'opposer.
+        out["H1"] = direction(robot.get("lecture_60m"))
+        out["H4"] = snapshot_direction("H4")
+        return out if out["M5"] in (-1, 1) and out["M15"] in (-1, 1) and out["H1"] in (-1, 1) and out["H4"] in (-1, 0, 1) else None
     return out if all(value in (-1, 1) for value in out.values()) else None
 
 def fusionne_lectures_tradingview(r):
@@ -857,14 +864,26 @@ def direction_confirmee_marche(m, dirs, d, contexte=None, now_ts=None):
                 return 0
             bridge = contexte.get("tv_indicator_mtf") or {}
             tv_dirs = directions_tv_mtf(contexte, strategy)
-            if contexte.get("require_tv_bridge") and tv_dirs is None:
+            def tv_mtf_ok(values):
+                if values is None:
+                    return False
+                if strategy == "SWING":
+                    return (values.get("H1") == d and values.get("H4") != -d
+                            and (m != "GOLD" or (values.get("M5") == d and values.get("M15") == d)))
+                return all(v == d for v in values.values())
+            if contexte.get("require_tv_bridge") and not tv_mtf_ok(tv_dirs):
                 return 0
-            if bridge.get("available") is True and (tv_dirs is None or any(v != d for v in tv_dirs.values())):
+            if bridge.get("available") is True and not tv_mtf_ok(tv_dirs):
                 return 0
     elif m == "BTC" and contexte.get("require_tv_bridge"):
         bridge = contexte.get("tv_indicator_mtf") or {}
         tv_dirs = directions_tv_mtf(contexte, strategy)
-        if bridge.get("available") is not True or tv_dirs is None or any(v != d for v in tv_dirs.values()):
+        if bridge.get("available") is not True or tv_dirs is None:
+            return 0
+        if strategy == "SWING":
+            if tv_dirs.get("H1") != d or tv_dirs.get("H4") == -d:
+                return 0
+        elif any(v != d for v in tv_dirs.values()):
             return 0
     return d
 
