@@ -11109,23 +11109,50 @@ def evenements_pine(etat, m, r, cle, now):
     # scalp_inverse() reste disponible pour les simulations et diagnostics locaux.
     # Pine v25 ne transporte pas de plan inverse distinct : aucune entrée inverse
     # issue de niveaux Python ne peut donc être diffusée ou exécutée comme position live.
-    zp, strat = r.get("zone_pine"), r.get("strat") or ""
-    zp = trait_indicateur(r, d) or zp                  # v24.3 : trait blanc « Clôture … ce trait » de l'indicateur sur la vue de validation
-    dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
-    alignement_ok = strategie_alignement(dirs_confirmation, d, r.get("dirW") or 0, r.get("market"))[1] == "CONFIRMÉ"
-    if m == "GOLD":
-        alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(dirs_confirmation[i] == d for i in (2, 4, 7, 9))
-        alignement_ok = alignement_ok and direction_confirmee_marche(m, dirs_confirmation, d, r, now_ts=now) == d
-    if d and zp and strat and not cle.get("trade") and alignement_ok:
-        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []           # même bougie que le trait de l'indicateur (vue du plan)
+    if bridge_required:
+        # Le plan Pine confirmé est la source de direction ; le vote global des UT ne peut pas le neutraliser.
+        d_confirmation = int(plan_tv.get("direction") or 0) if (
+            plan_tv.get("available") is True and plan_tv.get("confirmed") is True
+        ) else 0
+        strat_confirmation = str(plan_tv.get("strategy") or "").upper()
+        dirs_confirmation = r.get("dirs_cloturees") or r.get("dirs") or []
+        alignement_ok = (
+            strategie_alignement_live(
+                dirs_confirmation, d_confirmation, r.get("dirW") or 0, m, strat_confirmation
+            )[1] == "CONFIRMÉ"
+            if d_confirmation in (-1, 1) else False
+        )
+        alignement_ok = alignement_ok and direction_confirmee_marche_live(
+            m, dirs_confirmation, d_confirmation, r, strategy_hint=strat_confirmation, now_ts=now
+        ) == d_confirmation
+    else:
+        d_confirmation = d
+        strat_confirmation = r.get("strat") or ""
+        dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
+        alignement_ok = strategie_alignement(
+            dirs_confirmation, d_confirmation, r.get("dirW") or 0, r.get("market")
+        )[1] == "CONFIRMÉ"
+        if m == "GOLD":
+            alignement_ok = alignement_ok and len(dirs_confirmation) > 9 and all(
+                dirs_confirmation[i] == d_confirmation for i in (2, 4, 7, 9)
+            )
+            alignement_ok = alignement_ok and direction_confirmee_marche(
+                m, dirs_confirmation, d_confirmation, r, now_ts=now
+            ) == d_confirmation
+    zp = trait_indicateur(r, d_confirmation) or r.get("zone_pine")
+    if d_confirmation in (-1, 1) and zp and strat_confirmation and not cle.get("trade") and alignement_ok:
+        barres = (r.get("m1") if strat_confirmation == "SCALPING" else r.get("b5")) or []
         if len(barres) >= 3:
             c1, c0, t1 = barres[-2]["c"], barres[-3]["c"], barres[-2]["t"]
-            au_dessus = lambda c: c > zp["zmil"] if d == 1 else c < zp["zmil"]
-            deja = mem.get("conf_sens") == d and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
+            au_dessus = lambda c: c > zp["zmil"] if d_confirmation == 1 else c < zp["zmil"]
+            deja = mem.get("conf_sens") == d_confirmation and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat_confirmation, 3600)
             if au_dessus(c1) and not au_dessus(c0) and mem.get("conf_t") != t1 and not deja:
-                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d, now
-                ev.append(dict(kind="confirmation", **base, sens="LONG" if d == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
-                               pos="au-dessus de" if d == 1 else "sous", niv=px(zp["zmil"])))
+                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d_confirmation, now
+                ev.append({**base, "kind": "confirmation", "d": d_confirmation,
+                           "sens": "LONG" if d_confirmation == 1 else "SHORT",
+                           "u": PLAN_VUE.get(strat_confirmation, "5 min"),
+                           "pos": "au-dessus de" if d_confirmation == 1 else "sous",
+                           "niv": px(zp["zmil"])})
     return ev
 
 def texte_pine(etat, ev, anglais=False):
