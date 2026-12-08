@@ -13,13 +13,17 @@ GOLD = PINE_DIR / "ALIGN_MTF_PRO_v25.pine"
 BTC = PINE_DIR / "ALIGN_BTC_MTF_PRO_v25.pine"
 
 GARDE_COMMENT = (
-    "// Garde Daily : le vote de biais ne donne pas de long si le Daily fermé est baissier, "
-    "ni de short s'il est haussier ; les zones confirmées restent prioritaires."
+    "// Le Daily reste un garde-fou. Pour DAY/SCALPING, le sens vient d'abord des clôtures M15 + M5."
 )
 GARDE_DIRBRUT = (
     "dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : "
+    "intradayLong ? 1 : intradayShort ? -1 : "
     "(longT >= 2 and nz(dDFermee) != -1) ? 1 : "
     "(longT <= -2 and nz(dDFermee) != 1) ? -1 : 0"
+)
+INTRADAY_GUARDS = (
+    "intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1",
+    "intradayShort = nz(d15Fermee) == -1 and nz(d5Fermee) == -1 and nz(dDFermee) != 1",
 )
 ANCIEN_DIRBRUT = (
     "dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : "
@@ -36,13 +40,19 @@ def _lignes_dirbrut(path):
 
 
 class GardeDailyDirBrutTest(unittest.TestCase):
-    def test_gold_vote_de_biais_respecte_le_daily_ferme(self):
+    def test_gold_intraday_direction_respects_daily_without_h1_h4_veto(self):
+        text = _texte(GOLD)
         self.assertEqual(_lignes_dirbrut(GOLD), [GARDE_DIRBRUT])
-        self.assertIn(GARDE_COMMENT, _texte(GOLD))
+        self.assertIn(GARDE_COMMENT, text)
+        for guard in INTRADAY_GUARDS:
+            self.assertIn(guard, text)
 
-    def test_btc_vote_de_biais_respecte_le_daily_ferme(self):
+    def test_btc_intraday_direction_respects_daily_without_h1_h4_veto(self):
+        text = _texte(BTC)
         self.assertEqual(_lignes_dirbrut(BTC), [GARDE_DIRBRUT])
-        self.assertIn(GARDE_COMMENT, _texte(BTC))
+        self.assertIn(GARDE_COMMENT, text)
+        for guard in INTRADAY_GUARDS:
+            self.assertIn(guard, text)
 
     def test_gold_et_btc_portent_exactement_la_meme_garde(self):
         self.assertEqual(_lignes_dirbrut(GOLD), _lignes_dirbrut(BTC))

@@ -52,6 +52,10 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertLess(source.index("planPreviewUi ="), source.index("if voirPlan and planDrawUi"))
         self.assertIn("planConfirmedUi", source)
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
+        self.assertIn("intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1", source)
+        self.assertIn("dyOk  = dP != 0 and u15 and u5", source)
+        self.assertIn("scOk  = dP != 0 and u15 and u5 and u3 and u1", source)
+        self.assertIn("swOk  = dP != 0 and uD and not oW and u1h and not o4", source)
 
 
     def test_btc_and_general_indicators_share_identical_canonical_mtf_sampling(self):
@@ -139,7 +143,9 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("EtatMtfSnapshot etatRequested = request.security(syminfo.tickerid, tf, f_etat(), lookahead=barmerge.lookahead_off)", source)
         self.assertIn("time_close <= timenow", source)
         self.assertIn("dirs = array.from(nz(d1Fermee), nz(d3Fermee)", source)
-        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0", source)
+        self.assertIn("intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1", source)
+        self.assertIn("intradayShort = nz(d15Fermee) == -1 and nz(d5Fermee) == -1 and nz(dDFermee) != 1", source)
+        self.assertIn("dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : intradayLong ? 1 : intradayShort ? -1", source)
         self.assertIn("dirStable = dirBrut", source)
         self.assertNotIn("var int dirStable = 0", source)
 
@@ -170,7 +176,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("distE <= 0.5 * planAtr15", source)
         self.assertIn("volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0", source)
         self.assertIn('rsiT = strat == "SWING" ? nz(r60Fermee, 50) : strat == "DAY" ? nz(r5Fermee, 50) : nz(r1Fermee, 50)', source)
-        self.assertIn("sensPlan = longT > 0 ? 1 : longT < 0 ? -1 : 0", source)
+        self.assertIn('sensPlan = strat == "SWING" ? (longT > 0 ? 1 : longT < 0 ? -1 : 0) : (nz(d15Fermee) == nz(d5Fermee) ? nz(d15Fermee) : 0)', source)
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", source)
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)
@@ -228,13 +234,15 @@ class AlignBtcPineContract(unittest.TestCase):
                 self.assertNotIn("plotshape(voirEss", source)
                 self.assertNotIn("plotchar(voirExpl", source)
 
-    def test_main_mtf_ui_gate_matches_its_bridge_for_confirmed_scalp_reversal(self):
+    def test_main_mtf_ui_gate_matches_its_bridge_with_h1_h4_context_only_for_intraday(self):
         source = MTF_PINE.read_text(encoding="utf-8")
         ui = next(line for line in source.splitlines() if line.startswith("planClosedMtfOkUi = "))
         bridge = next(line for line in source.splitlines() if line.startswith("bridgeClosedMtfOk = "))
-        reversal_exception = "(nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme))"
-        self.assertIn(reversal_exception, ui)
-        self.assertIn(reversal_exception, bridge)
+        self.assertEqual(ui.replace("planClosedMtfOkUi", "bridgeClosedMtfOk", 1), bridge)
+        self.assertIn('stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig)', ui)
+        self.assertIn('stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig)', ui)
+        self.assertIn('stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)', ui)
+        self.assertNotIn("nz(d60Fermee) != -dirFig", ui)
 
 
     def test_btc_plan_entry_marker_is_only_shown_after_the_canonical_plan_confirmation_gate(self):

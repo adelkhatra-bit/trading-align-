@@ -111,8 +111,8 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("uD  = nz(dDFermee) == dP", self.source)
         self.assertIn("uW  = nz(dWFermee) == dP", self.source)
         self.assertIn('stratFig == "SWING" ? (nz(dDFermee) == dirFig', self.source)
-        self.assertIn('stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig', self.source)
-        self.assertIn('stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)', self.source)
+        self.assertIn('stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig)', self.source)
+        self.assertIn('stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)', self.source)
 
     def test_visual_and_bridge_share_the_coach_risk_reward_and_atr_gate(self):
         self.assertRegex(self.source, r'gainMin\s*=\s*input\.float\(1\.5, "Gain minimum du TP1 \(x le risque\)"')
