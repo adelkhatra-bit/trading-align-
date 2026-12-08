@@ -1298,7 +1298,7 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
         pass
     atr5 = atr(m5, 14)[-1] if len(m5) >= 15 else a
     return dict(fvg=fvg, niv_cles=niv_cles, asie=asie, distrib=distrib, accum=accum, div4h=div4h,
-                b3=regrouper(m1, 3, 60), b5=m5[-30:], b15=m15[-30:], b15_long=m15[-90:], b1h=h1[-30:], b1h_long=h1[-60:], b4h=h4[-30:], b4h_long=h4[-40:], bd=d1[-30:], bw=w1[-30:],
+                b5=m5[-30:], b15=m15[-30:], b15_long=m15[-90:], b1h=h1[-30:], b1h_long=h1[-60:], b4h=h4[-30:], b4h_long=h4[-40:], bd=d1[-30:], bw=w1[-30:],
                 atr5=atr5, ema5=ema([x["c"] for x in m5], 20)[-1], m1=m1, confirme=confirme, atr=a, r5=r5[-3:], r15=rC, posD=posD, posW=posW, hautD=hautD, basD=basD, hautW=hautW, basW=basW,
                 grosses=grosses, ema15=ema(c, 20)[-1], niveaux=[(v, n) for v, n in zip(niv, noms) if v is not None], t=b[-1]["t"], prix=cl, dirs=dirs, sqzs=sqzs, rsis=rsis, bull=bull, bear=bear, comp=comp, rsiOB=rsiOB, rsiOS=rsiOS,
                 pctH=pctH, sens=sens, retHaut=retHaut, retBas=retBas, sigHaut=sigHaut, sigBas=sigBas, nom=nom,
