@@ -586,6 +586,13 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                         plan.entry or 0,
                         plan.sl or 0,
                     )
+                # Le bridge TradingView est la source de prix de décision.
+                # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
+                # même si un WebSocket externe (ex. Binance HTTP 451) est inaccessible.
+                # _evaluate conserve tous les garde-fous : plan frais, déclencheur Pine,
+                # prix TV frais dans la zone et R/R minimal restent obligatoires pour ENTRY_READY.
+                if plan.active_feed_fresh and plan.tv_price is not None:
+                    _evaluate(state, plan.tv_price)
             except Exception as exc:
                 # Une erreur de lecture invalide immédiatement le cache.
                 state.plan = Plan(symbol=symbol, fresh=False)
