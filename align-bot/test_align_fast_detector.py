@@ -121,6 +121,7 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(plan.short_score, 0)
         self.assertFalse(plan.candidate_only)
         self.assertTrue(plan.bridge_snapshot_fresh)
+        self.assertFalse(plan.fresh)  # source fraîche, mais aucun plan géométriquement exploitable
         self.assertTrue(plan.strategy_valid)
         self.assertFalse(plan.geometry_valid)
         self.assertFalse(plan.confirmed)
@@ -163,6 +164,34 @@ class FastDetectorSafetyTests(unittest.TestCase):
             self.assertIn("verdict=AUCUNE ENTRÉE : configuration insuffisante", message)
             self.assertFalse(state.plan.confirmed)
             self.assertFalse(state.plan.entry_triggered)
+
+        asyncio.run(run())
+
+    def test_bridge_poll_labels_a_stale_snapshot_separately_from_a_fresh_wait(self):
+        async def run():
+            stale_plan = detector.Plan(
+                symbol="BTCUSD",
+                fresh=False,
+                source_signal="WAIT",
+                pine_verdict="AUCUNE ENTRÉE",
+                bridge_snapshot_fresh=False,
+            )
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            with mock.patch.object(detector, "_fetch_plan", return_value=stale_plan), \
+                 mock.patch.object(detector.log, "info") as logged, \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            records = [
+                call for call in logged.call_args_list
+                if call.args and "plan M15" in str(call.args[0])
+            ]
+            self.assertEqual(len(records), 1)
+            message = records[0].args[0] % records[0].args[1:]
+            self.assertIn("BRIDGE M15 PÉRIMÉ / INDISPONIBLE", message)
+            self.assertIn("snapshot_frais=False", message)
+            self.assertNotIn("PINE WAIT • aucun plan candidat exploitable", message)
 
         asyncio.run(run())
 
