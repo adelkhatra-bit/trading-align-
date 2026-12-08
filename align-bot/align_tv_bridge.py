@@ -472,16 +472,16 @@ class BridgeStore:
                                  entry_zone_low, entry_zone_high, entry_decision)
                 and min(candidate_entry, candidate_sl, candidate_tp1,
                         entry_zone_low, entry_zone_high, entry_decision) > 0
-                and (candidate_tp2 is None or candidate_tp2 > 0)):
+                and candidate_tp2 is not None and candidate_tp2 > 0):
             if candidate_direction == 1:
                 candidate_geometry_ok = (
                     candidate_sl < candidate_entry < candidate_tp1
-                    and (candidate_tp2 is None or candidate_tp2 > candidate_tp1)
+                    and candidate_tp2 > candidate_tp1
                 )
             else:
                 candidate_geometry_ok = (
                     candidate_tp1 < candidate_entry < candidate_sl
-                    and (candidate_tp2 is None or candidate_tp2 < candidate_tp1)
+                    and candidate_tp2 < candidate_tp1
                 )
             risk = abs(candidate_entry - candidate_sl)
             tol = risk * 0.001
