@@ -248,7 +248,7 @@ class ClosedMtfSafety(unittest.TestCase):
                     "dirs": dirs,
                 })
                 self.assertIsNone(proposal)
-                self.assertIn("CONFLUENCE_M5_M15", reason)
+                self.assertIn("M15/M5", reason)
 
     def test_armed_trend_is_cleared_when_m5_or_m15_turns_against_it(self):
         dirs = [1] * 11
