@@ -2321,7 +2321,7 @@ def strategie_mtf(r):
     d5, d15, d1h, d4h, dD = D[2], D[4], D[7], D[9], D[10]
     profil = profil_strategie(r)
     live_plan = r.get("require_tv_bridge") is True
-    live_strategy = str(r.get("strat") or "").upper() if live_plan else ""
+    live_strategy = str(r.get("strat") or (r.get("plan_tv") or {}).get("strategy") or "").upper() if live_plan else ""
     swing = live_strategy == "SWING"
     l = ["🧭 STRATÉGIE MULTI-UT",
          f"🏔 {'Tendance principale' if not live_plan or swing else 'Contexte'} 4 h : {fl(d4h)}",
