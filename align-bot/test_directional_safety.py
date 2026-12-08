@@ -129,26 +129,24 @@ class DirectionSafety(unittest.TestCase):
         self.assertEqual(seen["market"], "GOLD")
         sniper.assert_called_once_with(out)
 
-    def test_gold_nasdaq_confirmation_alert_requires_h1_and_h4(self):
+    def test_gold_intraday_confirmation_alert_ignores_h1_h4(self):
         now = int(time.time())
         bars = [candle(now - 900, c=98), candle(now - 600, c=99),
                 candle(now - 300, c=101), candle(now, c=102)]
-        for market in ("GOLD",):
-            for h4, expected in ((0, False), (1, True)):
-                dirs = [0, 0, 1, 0, 1, 0, 0, 1, 0, h4, 1]
-                r = dict(comp=0, dirs=dirs, dirs_cloturees=dirs,
-                         sniper=None, dirPlan=1, strat="DAY", zone_pine={"zmil": 100},
-                         b5=bars, b15=[candle(now - 1800), candle(now - 900)],
-                         b1h=[candle(now - 7200), candle(now - 3600)],
-                         b4h=[candle(now - 28800), candle(now - 14400)],
-                         m1=[candle(now - 30, c=102)], atr5=1.0, atr=1.0, t=now)
-                with mock.patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
-                     mock.patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9}), \
-                     mock.patch.object(ab, "strategie_alignement", return_value=("DAY", "CONFIRMÉ")), \
-                     mock.patch.object(ab, "trait_indicateur", return_value=None):
-                    events = ab.evenements_pine({}, market, r, {}, now)
-                has_confirmation = "confirmation" in [e["kind"] for e in events]
-                self.assertEqual(has_confirmation, expected, (market, h4, events))
+        for h1, h4 in ((0, 0), (1, 0), (0, 1), (-1, -1), (1, -1)):
+            dirs = [0, 0, 1, 0, 1, 0, 0, h1, 0, h4, 1]
+            r = dict(comp=0, dirs=dirs, dirs_cloturees=dirs,
+                     sniper=None, dirPlan=1, strat="DAY", zone_pine={"zmil": 100},
+                     b5=bars, b15=[candle(now - 1800), candle(now - 900)],
+                     b1h=[candle(now - 7200), candle(now - 3600)],
+                     b4h=[candle(now - 28800), candle(now - 14400)],
+                     m1=[candle(now - 30, c=102)], atr5=1.0, atr=1.0, t=now)
+            with mock.patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+                 mock.patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9}), \
+                 mock.patch.object(ab, "strategie_alignement", return_value=("DAY", "CONFIRMÉ")), \
+                 mock.patch.object(ab, "trait_indicateur", return_value=None):
+                events = ab.evenements_pine({}, "GOLD", r, {}, now)
+            self.assertIn("confirmation", [e["kind"] for e in events], (h1, h4, events))
 
     def test_local_inverse_scalp_never_emits_a_live_event_without_a_pine_inverse_plan(self):
         r = dict(comp=0, dirs=[0,0,1,0,1,0,0,1,0,1,1],
