@@ -16,12 +16,15 @@ class PineClosedMtfGuard(unittest.TestCase):
         for tf in ('"5"', '"15"', '"60"', '"240"'):
             self.assertIn(f"f_etat_mtf({tf})", source)
 
-    def test_gold_requires_four_way_confluence_and_unsupported_markets_are_blocked(self):
+    def test_gold_requires_m5_m15_confluence_without_h1_h4_veto(self):
         source = PINE.read_text(encoding="utf-8")
         self.assertIn("isGold", source)
         self.assertIn("isSupportedMarket = isBtc or isGold", source)
         self.assertIn("goldConfluence = dirStable != 0 and nz(d5Fermee) == dirStable and nz(d15Fermee) == dirStable", source)
-        self.assertIn("nz(d60Fermee) == dirStable and nz(d240Fermee) == dirStable", source)
+        self.assertNotIn("nz(d60Fermee) == dirStable and nz(d240Fermee) == dirStable", source)
+        self.assertIn("intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1", source)
+        self.assertIn("intradayShort = nz(d15Fermee) == -1 and nz(d5Fermee) == -1 and nz(dDFermee) != 1", source)
+        self.assertIn("intradayLong ? 1 : intradayShort ? -1", source)
         self.assertIn("dirPlan = not isSupportedMarket or (isGold and not goldConfluence) ? 0 : dirStable", source)
         self.assertIn("sigHaut = isSupportedMarket and sigHaut0", source)
         self.assertIn("sigBas  = isSupportedMarket and sigBas0", source)
@@ -37,13 +40,22 @@ class PineClosedMtfGuard(unittest.TestCase):
             source,
         )
         self.assertIn(
-            'stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig)',
+            'stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig)',
             source,
         )
         self.assertIn(
-            'stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
+            'stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
             source,
         )
+
+    def test_intraday_h1_h4_are_context_only_and_swing_guard_is_preserved(self):
+        source = PINE.read_text(encoding="utf-8")
+        self.assertIn("dyOk  = dP != 0 and u15 and u5", source)
+        self.assertIn("scOk  = dP != 0 and u15 and u5 and u3 and u1", source)
+        self.assertIn('strat = swOk ? "SWING" : scOk ? "SCALPING" : dyOk ? "DAY"', source)
+        self.assertIn('ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : (ctxU ? 20 : 10)', source)
+        self.assertIn("swOk  = dP != 0 and uD and not oW and u1h and not o4", source)
+        self.assertIn('alignMax = strat == "SCALPING" ? 4.0 : strat == "DAY" ? 2.0 : 4.0', source)
 
     def test_visual_and_bridge_share_the_same_strategy_confirmation_gate(self):
         source = PINE.read_text(encoding="utf-8")

@@ -139,11 +139,11 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
             self.source,
         )
         self.assertIn(
-            'stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig',
+            'stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig)',
             self.source,
         )
         self.assertIn(
-            'stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
+            'stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig)',
             self.source,
         )
         self.assertIn(

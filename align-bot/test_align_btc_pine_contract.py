@@ -52,6 +52,10 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertLess(source.index("planPreviewUi ="), source.index("if voirPlan and planDrawUi"))
         self.assertIn("planConfirmedUi", source)
         self.assertIn("bridgeSignal = bridgeConfirmed ?", source)
+        self.assertIn("intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1", source)
+        self.assertIn("dyOk  = dP != 0 and u15 and u5", source)
+        self.assertIn("scOk  = dP != 0 and u15 and u5 and u3 and u1", source)
+        self.assertIn("swOk  = dP != 0 and uD and not oW and u1h and not o4", source)
 
 
     def test_btc_and_general_indicators_share_identical_canonical_mtf_sampling(self):

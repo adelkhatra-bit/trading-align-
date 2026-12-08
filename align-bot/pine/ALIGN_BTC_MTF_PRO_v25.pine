@@ -366,25 +366,27 @@ f_plan(d, sMin, sMax, cMin, cMax, refClose, refAtr, refLow10, refHigh10) =>
     t2 = na(c2) ? e + d * risque * (gainMin + 2) : c2
     n2 = na(c2) ? "projection " + str.tostring(gainMin + 2) + " x le risque" : (d == 1 ? "résistance " : "support ") + nc2
     [e, t1, t2, s, n1, n2]
-// Le sens exécutable vient des clôtures MTF ; un retournement contre le contexte exige M5 et M15.
+// Direction intraday M15/M5 ; les votes H1/H2/H4/D1/W1 restent le fallback macro et le contexte SWING.
 zoneLongConfirmee = (zoneHaut or retHaut) and retLongConfirme
 zoneShortConfirmee = (zoneBas or retBas) and retShortConfirme
-// Garde Daily : le vote de biais ne donne pas de long si le Daily fermé est baissier, ni de short s'il est haussier ; les zones confirmées restent prioritaires.
-dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0
+// Le Daily reste un garde-fou. Pour DAY/SCALPING, le sens vient d'abord des clôtures M15 + M5.
+// H1/H4 restent du contexte ; ils ne bloquent plus un setup intraday confirmé.
+intradayLong = nz(d15Fermee) == 1 and nz(d5Fermee) == 1 and nz(dDFermee) != -1
+intradayShort = nz(d15Fermee) == -1 and nz(d5Fermee) == -1 and nz(dDFermee) != 1
+dirBrut = zoneLongConfirmee ? 1 : zoneShortConfirmee ? -1 : intradayLong ? 1 : intradayShort ? -1 : (longT >= 2 and nz(dDFermee) != -1) ? 1 : (longT <= -2 and nz(dDFermee) != 1) ? -1 : 0
 dirStable = dirBrut
-// GOLD : aucune direction de trade tant que les clôtures M5, M15, H1 et H4 ne concordent pas.
+// Intraday : confluence courte M15/M5 ; H1/H4 restent des éléments de contexte pour DAY/SCALPING.
 tickerUpper = str.upper(syminfo.ticker)
 isBtc = str.contains(tickerUpper, "BTC") or str.contains(tickerUpper, "XBT")
 // Variante BTC indépendante : GOLD reste géré par ALIGN_MTF_PRO_v25.pine.
 isGold = false
 isSupportedMarket = isBtc
-goldConfluence = dirStable != 0 and nz(d5Fermee) == dirStable and nz(d15Fermee) == dirStable and
-                 nz(d60Fermee) == dirStable and nz(d240Fermee) == dirStable
+goldConfluence = dirStable != 0 and nz(d5Fermee) == dirStable and nz(d15Fermee) == dirStable
 dirPlan = not isSupportedMarket or (isGold and not goldConfluence) ? 0 : dirStable
 // ═════════ STRATÉGIES SCALPING / DAY / SWING : règles d'alignement multi-UT ═════════
-// SWING : W1/D1 contexte • H4 retracement (ou aligné) • H1 confirmation de reprise
-// DAY : H4 contexte • H1 direction • M15 retracement • M5 déclenchement
-// SCALPING : H1 contexte • M15 direction • M5 structure • M3 confirmation microstructure • M1 déclenchement
+// SWING : W1/D1 contexte • H4/H1 restent des validations obligatoires
+// DAY : direction M15/M5 • déclenchement M5 • H1/H4 contexte seulement
+// SCALPING : M15 direction • M5 structure • M3 confirmation • M1 déclenchement • H1/H4 non bloquants
 dP = dirPlan
 uW = nz(dWFermee) == dP
 uD = nz(dDFermee) == dP
@@ -405,13 +407,16 @@ o4  = d4Strat == -dP
 o1h = d1hStrat == -dP
 swOk  = dP != 0 and uD and not oW and u1h and not o4
 swAtt = dP != 0 and uD and not oW and not u4 and not u1h
-dyOk  = dP != 0 and not o4 and u1h and u5
-dyAtt = dP != 0 and not o4 and u1h and not u15 and not u5
-scOk  = dP != 0 and (not o1h or retLongConfirme or retShortConfirme) and u15 and u5 and u3 and u1
-scAtt = dP != 0 and not o1h and u15 and u5 and (not u3 or not u1)
-strat = swOk ? "SWING" : dyOk ? "DAY" : scOk ? "SCALPING" : swAtt ? "SWING" : dyAtt ? "DAY" : scAtt ? "SCALPING" : ""
+// DAY : les deux clôtures M15/M5 cadrent la direction ; M5 est le déclencheur.
+dyOk  = dP != 0 and u15 and u5
+dyAtt = dP != 0 and u15 and not u5
+// SCALPING : quatre clôtures courtes doivent confirmer ; H1/H4 ne peuvent plus annuler le setup.
+scOk  = dP != 0 and u15 and u5 and u3 and u1
+scAtt = dP != 0 and u15 and u5 and (not u3 or not u1)
+// Priorité : SWING confirmé, puis SCALPING confirmé, puis DAY ; un setup court confirmé ne patiente pas derrière un swing incomplet.
+strat = swOk ? "SWING" : scOk ? "SCALPING" : dyOk ? "DAY" : swAtt ? "SWING" : scAtt ? "SCALPING" : dyAtt ? "DAY" : ""
 etatS = swOk or dyOk or scOk ? "CONFIRMÉ" : strat != "" ? "EN ATTENTE" : "AUCUNE"
-motifS = strat == "SWING" ? (swOk ? "D1 ✔ H1 ✔ " + (u4 ? "H4 ✔" : "H4 en retracement") + " : reprise confirmée" : "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment") : strat == "DAY" ? (dyOk ? "H1 ✔ M5 ✔ " + (u15 ? "M15 ✔" : "M15 en retracement") + (u4 ? " H4 ✔" : " H4 neutre") : "Retracement M15 en cours, M5 non confirmé : attendre la clôture 5 min") : strat == "SCALPING" ? (scOk ? "M15 ✔ M5 ✔ M3 ✔ M1 ✔" + (u1h ? " H1 ✔" : " H1 neutre") : not u3 ? "M15 et M5 alignés, confirmation microstructure M3 manquante" : "M3 confirmé, déclenchement M1 manquant") : "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
+motifS = strat == "SWING" ? (swOk ? "D1 ✔ H1 ✔ " + (u4 ? "H4 ✔" : "H4 en retracement") + " : reprise confirmée" : "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment") : strat == "SCALPING" ? (scOk ? "M15 ✔ M5 ✔ M3 ✔ M1 ✔ • H1/H4 contexte" : not u3 ? "M15 et M5 alignés, confirmation microstructure M3 manquante" : "M3 confirmé, déclenchement M1 manquant") : strat == "DAY" ? (dyOk ? "M15/M5 ✔ • déclencheur M5 • H1/H4 contexte" : "Attente du déclencheur M5") : "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
 profNiv = strat == "SWING" ? 3 : strat == "DAY" ? 2 : strat == "SCALPING" ? 1 : 0
 // Niveaux : 0-3 = 15 min • 4-7 = 1h • 8-11 = 4h • 12-15 = Daily
 sMinP = profNiv == 3 ? 4 : profNiv == 2 ? 4 : profNiv == 1 ? 0 : 4
@@ -581,12 +586,14 @@ f_reste(minutes) =>
     tfms = minutes * 60000
     (math.floor(timenow / tfms) + 1) * tfms - timenow
 // ═════════ SCORE DE VALIDATION /100 (critères mesurés, pas une probabilité) ═════════
-alignN = strat == "SWING" ? (uW ? 1 : 0) + (uD ? 1 : 0) + (u4 ? 1 : 0) + (u1h ? 1 : 0) : strat == "DAY" ? (u4 ? 1 : 0) + (u1h ? 1 : 0) + (u15 ? 1 : 0) + (u5 ? 1 : 0) : strat == "SCALPING" ? (u1h ? 1 : 0) + (u15 ? 1 : 0) + (u5 ? 1 : 0) + (u3 ? 1 : 0) + (u1 ? 1 : 0) : 0
-alignMax = strat == "SCALPING" ? 5.0 : 4.0
+// Les points d'alignement intraday ne dépendent plus de H1/H4.
+alignN = strat == "SWING" ? (uW ? 1 : 0) + (uD ? 1 : 0) + (u4 ? 1 : 0) + (u1h ? 1 : 0) : strat == "DAY" ? (u15 ? 1 : 0) + (u5 ? 1 : 0) : strat == "SCALPING" ? (u15 ? 1 : 0) + (u5 ? 1 : 0) + (u3 ? 1 : 0) + (u1 ? 1 : 0) : 0
+alignMax = strat == "SCALPING" ? 4.0 : strat == "DAY" ? 2.0 : 4.0
 ptsAlign = math.round(25.0 * alignN / alignMax)
-ctxU = strat == "SWING" ? uD : strat == "DAY" ? u4 : u1h
-ctxO = strat == "SWING" ? oW : strat == "DAY" ? o4 : o1h
-ptsStruct = strat == "" ? 0 : ctxU ? 20 : ctxO ? 0 : 10
+// H1/H4 restent des bonus de contexte pour les stratégies courtes, jamais une pénalité bloquante.
+ctxU = strat == "SWING" ? uD : strat == "DAY" ? (u4 or u1h) : u1h
+ctxO = strat == "SWING" ? oW : strat == "DAY" ? (o4 or o1h) : o1h
+ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : (ctxU ? 20 : 10)
 distE = math.abs(planClose15 - ent)
 ptsZone = strat == "" ? 0 : distE <= 0.5 * planAtr15 ? 20 : distE <= 1.5 * planAtr15 ? 10 : 0
 volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0
@@ -608,7 +615,7 @@ bridgePlanGeometryOk = dirFig == 1 ? (
 ) : dirFig == -1 ? (
      tp1 < zBas and ent >= zBas and ent <= zHaut and sl > zHaut and tp2 < tp1
 ) : false
-planClosedMtfOkUi = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig) : stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
+planClosedMtfOkUi = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig) : stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
 m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000
 planTargetReachedUi = (dirFig == 1 ? planPriceM1 >= tp1 : dirFig == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
 planEntryPassedUi = dirFig == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirFig == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
@@ -891,7 +898,7 @@ if barstate.islast
 // ═════════ BRIDGE ALIGN — export structuré du Pine v25 (sans toucher aux signaux/visuels) ═════════
 // Le bridge ne publie LONG/SHORT que si le plan complet est confirmé.
 bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
-bridgeClosedMtfOk = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d60Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d240Fermee) != -dirFig) : stratFig == "SCALPING" ? ((nz(d60Fermee) != -dirFig or (dirFig == 1 and retLongConfirme) or (dirFig == -1 and retShortConfirme)) and nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
+bridgeClosedMtfOk = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig) : stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
 bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= 75 and bridgeClosedMtfOk and not planTargetReachedUi and not planEntryPassedUi
 bridgeSignal = bridgeConfirmed ? (dirFig == 1 ? "LONG" : "SHORT") : "WAIT"
 bridgeZone = zoneHaut ? "SUPPORT" : zoneBas ? "RESISTANCE" : "PLAN"
