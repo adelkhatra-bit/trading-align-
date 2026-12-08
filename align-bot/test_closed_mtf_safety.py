@@ -285,10 +285,11 @@ class ClosedMtfSafety(unittest.TestCase):
             conflict = aligned.copy()
             conflict[idx] = -1
             self.assertEqual(ab.direction_btc_confirmee(1, conflict), 1)
+        # Si M5/M15 divergent mais D1/H1/H4 sont alignés, le plan peut être un SWING.
         conflict = aligned.copy()
         conflict[2] = -1
-        self.assertEqual(ab.direction_btc_confirmee(1, conflict), 0)
-        # SWING still keeps H1/H4 validation.
+        self.assertEqual(ab.direction_btc_confirmee(1, conflict), 1)
+        # SWING reste protégé par H1/H4.
         swing = [0] * 11
         swing[10], swing[7], swing[9] = 1, 1, 0
         self.assertEqual(ab.direction_btc_confirmee(1, swing, 1), 1)
