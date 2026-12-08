@@ -5215,7 +5215,6 @@ def analyse_marche(etat, pair):
                 r["confirme"] = confirmed
                 if confirmed != d_plan:
                     r["dirPlan"] = 0
-                    r["strat"] = ""
                     r["zone_pine"] = None
                     r["tv_bridge_conflict"] = True
                     r["sigHaut"] = r["sigBas"] = False
@@ -15525,7 +15524,7 @@ def agent(m, r, cle, ferme):
     # En mode bridge obligatoire, le plan Pine v25 est la source de direction ET de prix.
     # Ne pas imposer en amont le filtre local H1/H4 : il bloquait DAY/SCALPING pourtant
     # confirmés par leurs propres clôtures MTF Pine.
-    plan_tv = plan_indicateur(r) if require_tv and not tr else None
+    plan_tv = (r.get("plan_tv") or plan_indicateur(r)) if require_tv and not tr else None
     if require_tv and not tr:
         d = 0
         if plan_tv and plan_tv.get("available") is True and plan_tv.get("confirmed") is True:
