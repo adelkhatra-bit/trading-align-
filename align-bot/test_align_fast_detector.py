@@ -195,6 +195,55 @@ class FastDetectorSafetyTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_verdict_or_score_change_does_not_reset_three_second_zone_hold(self):
+        async def run():
+            now = detector.time.time()
+            shared = {
+                "symbol": "BTCUSD",
+                "fresh": True,
+                "entry": 100.0,
+                "sl": 95.0,
+                "tp1": 110.0,
+                "tp2": 115.0,
+                "entry_low": 99.0,
+                "entry_high": 101.0,
+                "direction": "LONG",
+                "confirmed": True,
+                "entry_triggered": False,
+                "price_on_decision_side": True,
+                "strategy": "DAY",
+                "entry_timeframe": "M5",
+                "active_timeframe": "M3",
+                "active_feed_fresh": False,
+                "bridge_snapshot_fresh": True,
+                "strategy_valid": True,
+                "geometry_valid": True,
+                "source_signal": "LONG",
+                "long_score": 78,
+                "short_score": 0,
+                "fetched_at": now,
+            }
+            old_plan = detector.Plan(**shared, pine_verdict="PLAN VALIDÉ : attendre le déclencheur")
+            new_plan = detector.Plan(**{
+                **shared,
+                "long_score": 79,
+            }, pine_verdict="PLAN VALIDÉ : confirmation toujours requise")
+            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state.plan = old_plan
+            state.in_zone_since = now - 2.5
+            initial_since = state.in_zone_since
+
+            with mock.patch.object(detector, "_fetch_plan", return_value=new_plan), \
+                 mock.patch.object(detector.log, "info"), \
+                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+
+            self.assertEqual(state.plan.pine_verdict, "PLAN VALIDÉ : confirmation toujours requise")
+            self.assertEqual(state.in_zone_since, initial_since)
+
+        asyncio.run(run())
+
     def test_candidate_zone_contact_emits_setup_watch_but_never_entry_ready(self):
         payload = bridge_payload(confirmed=False, triggered=False)
         robot = payload["snapshots"]["M15"]["robotV12"]
