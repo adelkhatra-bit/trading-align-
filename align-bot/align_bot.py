@@ -15513,8 +15513,12 @@ def agent(m, r, cle, ferme):
     # confirmés par leurs propres clôtures MTF Pine.
     plan_tv = plan_indicateur(r) if require_tv and not tr else None
     if require_tv and not tr and plan_tv and plan_tv.get("available") is True:
-        d = int(plan_tv["direction"])
-        p = float(plan_tv["price"])
+        d_plan = int(plan_tv.get("direction") or 0)
+        if r.get("confirme") == d_plan and d_plan in (-1, 1):
+            d = d_plan
+            p = float(plan_tv["price"])
+        else:
+            d = 0
     if sans_signal and not tr:
         cause = (r.get("tv_indicator_mtf") or {}).get("detail") or (r.get("tv_indicator_mtf") or {}).get("reason") or "inconnue"
         print(f"{m} : mode sans signal, bridge TradingView indisponible — aucune alerte locale. Cause : {cause}")
@@ -15560,17 +15564,35 @@ def agent(m, r, cle, ferme):
     if require_tv and not tr:
         if r.get("fermeture"):
             return out
-        if not d:
-            cle["aligne"] = 0
+        if not plan_tv.get("available"):
             cle["prep"] = False
             cle.pop("ordre", None)
+            k = str(plan_tv.get("reason") or "plan Pine absent")
             if mode_sans_signal(r):
-                # Mode sans signal (bridge non branché) : panne technique, pas une info de marché →
-                # journal seulement, jamais diffusée aux abonnés ni à la chaîne.
-                print(f"{m} : mode sans signal, bridge TradingView indisponible.")
-            else:
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : aucune direction multi-UT confirmée pour le moment. Aucun plan Entry/SL/TP émis.")
+                print(f"{m} : mode sans signal, plan TradingView indisponible ({k}).")
+            elif cle.get("tv_bridge_wait_reason") != k:
+                cle["tv_bridge_wait_reason"] = k
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : attente du plan TradingView M15\n{k}\nAucun plan Python local ne sera substitué.")
             return out
+        if not plan_tv.get("confirmed"):
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            cle.pop("pine_wait_bar", None)
+            wait_key = f"{plan_tv.get('entry_bar_time')}|{plan_tv.get('entry_timeframe')}|{plan_tv.get('direction')}"
+            if cle.get("pine_mtf_wait_key") != wait_key:
+                cle["pine_mtf_wait_key"] = wait_key
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : configuration TradingView détectée, mais confirmation MTF non validée. Aucun sens de trade ni niveau Entry/SL/TP publié. Attente des clôtures nécessaires.")
+            return out
+        if not d or plan_tv["direction"] != d:
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            if r.get("tv_bridge_conflict"):
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : plan Pine confirmé, mais le contrôle MTF propre à la stratégie n'est pas validé. Aucun signal publié.")
+            else:
+                out.append(f"⏳ {ICONE.get(m, '')} {m} : sens Pine M15 non confirmé par le contrôle live ; aucune entrée.")
+            return out
+        cle.pop("pine_mtf_wait_key", None)
+        cle.pop("tv_bridge_wait_reason", None)
         pause_ = pause_entree_marche(m, r, _ETAT_COURANT.get("etat") or {}, time.time())
         if pause_:
             cle["prep"] = False
@@ -15586,35 +15608,6 @@ def agent(m, r, cle, ferme):
                 out.append(texte_zone_extreme(m, r, d))
             cle["aligne"] = d
             return out
-
-        if not plan_tv.get("available"):
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            k = str(plan_tv.get("reason") or "plan Pine absent")
-            if mode_sans_signal(r):
-                # Mode sans signal : panne technique, journal seulement (jamais envoyée aux abonnés).
-                print(f"{m} : mode sans signal, plan TradingView indisponible ({k}).")
-            elif cle.get("tv_bridge_wait_reason") != k:
-                cle["tv_bridge_wait_reason"] = k
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : attente du plan TradingView M15\n{k}\nAucun plan Python local ne sera substitué.")
-            return out
-        if plan_tv["direction"] != d:
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            out.append(f"⏳ {ICONE.get(m, '')} {m} : sens Pine M15 différent de la lecture locale ; aucune entrée.")
-            return out
-        # Ne jamais publier un plan directionnel ni ses niveaux avant la confirmation MTF de Pine.
-        if not plan_tv.get("confirmed"):
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            cle.pop("pine_wait_bar", None)
-            wait_key = f"{plan_tv.get('entry_bar_time')}|{plan_tv.get('entry_timeframe')}|{plan_tv.get('direction')}"
-            if cle.get("pine_mtf_wait_key") != wait_key:
-                cle["pine_mtf_wait_key"] = wait_key
-                out.append(f"⏳ {ICONE.get(m, '')} {m} : configuration TradingView détectée, mais confirmation MTF non validée. Aucun sens de trade ni niveau Entry/SL/TP publié. Attente des clôtures nécessaires.")
-            return out
-        cle.pop("pine_mtf_wait_key", None)
-        cle.pop("tv_bridge_wait_reason", None)
         # Un plan hors zone n'est plus présenté avec Entry/SL/TP : cela évite de poursuivre un mouvement déjà parti.
         if not plan_tv.get("price_in_zone"):
             last_zone_wait = cle.get("pine_zone_wait_bar")
