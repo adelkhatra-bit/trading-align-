@@ -2589,7 +2589,7 @@ def verdict(r, cle):
         if r.get("market") == "GOLD":
             attente = prochaine(r, cle).replace("🔜 Prochaine entrée", "⏳ En attente")
             return ("🔴🔴 N'ENTRE PAS", attente + "\n🔔 ATTENTE de validation")
-        # BTC conserve le filtre H1/H4, désormais lu sur des bougies clôturées et cohérent avec le setup.
+        # BTC attend la confirmation intraday M15/M5 ou la validation macro H1/H4 du profil SWING.
         attente = prochaine(r, cle)
         return ("🔴🔴 N'ENTRE PAS", "⏳ " + attente.replace("🔜 Prochaine entrée : ", "") + "\n🔔 ATTENTE de confirmation")
     if etire(r, al):
@@ -6217,7 +6217,19 @@ def news_courte(news):
 
 
 def direction_attente(r):
-    """Pas de direction validée : on dit quand même ce que fait la 4 h (même lecture que le chrono)."""
+    """Explique l'attente selon le profil Pine, sans présenter H1/H4 comme un veto intraday."""
+    market = r.get("market")
+    if market in MARCHES:
+        D = directions_pour_strategie(r)
+        d = r.get("dirPlan") or next((D[i] for i in (4, 2, 10, 7, 9) if D[i] in (-1, 1)), 0)
+        if d in (-1, 1):
+            strategy, status, reason = strategie_alignement(D, d, r.get("dirW") or 0, market)
+            if strategy:
+                tf = timeframe_attendu(r, {})
+                return f"AUCUNE ENTRÉE — {reason} ; prochaine clôture utile : {tf}"
+        if market == "GOLD":
+            return "AUCUNE ENTRÉE — attendre M15/M5 alignées ; H1/H4 restent contextuels en intraday"
+        return "AUCUNE ENTRÉE — attendre la confluence intraday M15/M5 ou la validation macro SWING D1/H1/H4"
     dirs = r.get("dirs") or []
     d4 = dirs[9] if len(dirs) > 9 else 0
     if d4 == 1:
