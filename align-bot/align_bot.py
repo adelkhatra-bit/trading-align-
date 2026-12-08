@@ -7561,7 +7561,9 @@ def timeframe_attendu(r, cle):
         if D[1] != d:
             return "3m"
         return "1m"  # M1 est le déclencheur SCALPING
-    # Si le contexte macro BTC est presque validé, attendre uniquement l'UT swing manquante.
+    # Les gardes macro BTC restent explicites : Daily contre le plan, puis validation SWING.
+    if market == "BTC" and D[10] == -d:
+        return "D"
     if market == "BTC" and D[10] == d and D[7] == d and D[9] == -d:
         return "4h"
     # Si les clôtures courtes ne sont pas encore alignées, attendre M15/M5,
