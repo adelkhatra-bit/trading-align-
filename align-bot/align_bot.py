@@ -911,6 +911,11 @@ def direction_confirmee_marche_live(m, dirs, d, contexte=None, strategy_hint=Non
 
     bridge = contexte.get("tv_indicator_mtf") or {}
     require_bridge = contexte.get("require_tv_bridge") is True
+    if require_bridge:
+        plan = contexte.get("plan_tv")
+        if (not isinstance(plan, dict) or plan.get("available") is not True
+                or plan.get("confirmed") is not True or int(plan.get("direction") or 0) != d):
+            return 0
     if require_bridge or bridge.get("available") is True:
         if bridge.get("available") is not True:
             return 0
@@ -11001,6 +11006,7 @@ def evenements_pine(etat, m, r, cle, now):
     bridge_required = r.get("require_tv_bridge") is True
     if bridge_required:
         plan_tv = plan_indicateur(r)
+        r["plan_tv"] = plan_tv
         detail_tv = resume_alignement_tradingview(r, plan_tv)
         detail_tv_en = resume_alignement_tradingview(r, plan_tv, anglais=True) if detail_tv else None
         align_d = detail_tv["direction"] if detail_tv else 0
