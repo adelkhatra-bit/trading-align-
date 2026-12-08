@@ -17,6 +17,7 @@ def fresh_context(now=None):
     now = int(time.time()) if now is None else int(now)
     return {
         "m1": [bar(now - 30, c=100.0)],
+        "b3": [bar(now - 360), bar(now - 180)],
         "b5": [bar(now - 600), bar(now - 300)],
         "b15": [bar(now - 1800), bar(now - 900)],
         "b1h": [bar(now - 7200), bar(now - 3600)],
@@ -42,16 +43,19 @@ class ClosedMtfSafety(unittest.TestCase):
         for idx, key in ((2, "5"), (4, "15"), (7, "1h"), (9, "4h")):
             self.assertEqual(dirs[idx], ab.etat_ut(series[key])[0])
 
-    def test_gold_nasdaq_require_all_four_closed_timeframes_for_long_and_short(self):
-        for market in ("GOLD",):
-            for direction in (1, -1):
-                aligned = [direction] * 11
-                self.assertEqual(ab.direction_confirmee_marche(market, aligned, direction), direction)
-                self.assertEqual(ab.direction_confirmee_marche("NASDAQ", aligned, direction), 0)
-                for idx in (2, 4, 7, 9):
-                    conflicting = aligned.copy()
-                    conflicting[idx] = -direction
-                    self.assertEqual(ab.direction_confirmee_marche(market, conflicting, direction), 0)
+    def test_intraday_confirmation_ignores_h1_h4_but_keeps_m5_m15_gate(self):
+        for direction in (1, -1):
+            aligned = [direction] * 11
+            self.assertEqual(ab.direction_confirmee_marche("GOLD", aligned, direction), direction)
+            for idx in (7, 9):
+                contextual_conflict = aligned.copy()
+                contextual_conflict[idx] = -direction
+                self.assertEqual(ab.direction_confirmee_marche("GOLD", contextual_conflict, direction), direction)
+            for idx in (2, 4):
+                short_term_conflict = aligned.copy()
+                short_term_conflict[idx] = -direction
+                self.assertEqual(ab.direction_confirmee_marche("GOLD", short_term_conflict, direction), 0)
+        self.assertEqual(ab.direction_confirmee_marche("NASDAQ", [1] * 11, 1), 0)
 
     def test_mtf_profile_uses_only_four_closed_directions_for_gold_nasdaq(self):
         for market in ("GOLD",):
@@ -132,47 +136,45 @@ class ClosedMtfSafety(unittest.TestCase):
         ctx["m1"][-1]["t"] = now - 180
         self.assertEqual(ab.direction_confirmee_marche("GOLD", aligned, 1, ctx), 0)
 
-    def test_mtf_confirmation_uses_tradingview_bridge_when_available(self):
+    def test_mtf_confirmation_uses_tradingview_bridge_without_h1_intraday_veto(self):
         ctx = fresh_context()
         ctx["tv_indicator_mtf"] = {
             "available": True,
             "activeTimeframe": "M5",
             "snapshots": {
-                "M15": {
-                    "fresh": True,
-                    "robotFresh": True,
-                    "robotV12": {
-                        "lecture_5m": "LONG",
-                        "lecture_15m": "LONG",
-                        "lecture_60m": "LONG",
-                    },
-                },
+                "M15": {"fresh": True, "robotFresh": True, "robotV12": {
+                    "lecture_5m": "LONG", "lecture_15m": "LONG", "lecture_60m": "LONG"
+                }},
                 "M5": {"fresh": True, "robotV12": {
                     "lecture_5m": "SHORT", "lecture_15m": "SHORT", "lecture_60m": "SHORT"
                 }},
             },
         }
-        # Even if the last chart to report is M5 and it disagrees, the decision
-        # reads the canonical M15 plan snapshot only.
+        # The canonical M15 robot snapshot remains authoritative; H1 is contextual for intraday.
         self.assertEqual(ab.direction_confirmee_marche("GOLD", [1] * 11, 1, ctx), 1)
         ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_60m"] = "SHORT"
+        self.assertEqual(ab.direction_confirmee_marche("GOLD", [1] * 11, 1, ctx), 1)
+        ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_5m"] = "SHORT"
         self.assertEqual(ab.direction_confirmee_marche("GOLD", [1] * 11, 1, ctx), 0)
 
-    def test_gold_nasdaq_plan_direction_requires_all_four_fresh_closed_timeframes(self):
+    def test_gold_plan_direction_uses_short_closures_and_ignores_htf_context(self):
         now = int(time.time())
         ctx = fresh_context(now)
         aligned = [1] * 11
-        for market in ("GOLD",):
-            self.assertEqual(ab.direction_plan_autorisee(market, 1, aligned, ctx), 1)
-            self.assertEqual(ab.direction_plan_autorisee("NASDAQ", 1, aligned, ctx), 0)
-            for idx in (2, 4, 7, 9):
-                conflicting = aligned.copy()
-                conflicting[idx] = -1
-                self.assertEqual(ab.direction_plan_autorisee(market, 1, conflicting, ctx), 0)
-            stale = fresh_context(now)
-            stale["b5"][-2]["t"] = now - 1000
-            self.assertEqual(ab.direction_plan_autorisee(market, 1, aligned, stale), 0)
-        self.assertEqual(ab.direction_plan_autorisee("BTC", 1, [0] * 11, {}), 1)
+        self.assertEqual(ab.direction_plan_autorisee("GOLD", 1, aligned, ctx), 1)
+        for idx in (7, 9):
+            conflicting = aligned.copy()
+            conflicting[idx] = -1
+            self.assertEqual(ab.direction_plan_autorisee("GOLD", 1, conflicting, ctx), 1)
+        for idx in (2, 4):
+            conflicting = aligned.copy()
+            conflicting[idx] = -1
+            self.assertEqual(ab.direction_plan_autorisee("GOLD", 1, conflicting, ctx), 0)
+        stale = fresh_context(now)
+        stale["b5"][-2]["t"] = now - 1000
+        self.assertEqual(ab.direction_plan_autorisee("GOLD", 1, aligned, stale), 0)
+        self.assertEqual(ab.direction_plan_autorisee("NASDAQ", 1, aligned, ctx), 0)
+        self.assertEqual(ab.direction_plan_autorisee("BTC", 1, [0] * 11, {}), 0)
 
     def test_tradingview_bridge_conflict_hides_gold_plan_and_markers(self):
         base = {
@@ -217,22 +219,25 @@ class ClosedMtfSafety(unittest.TestCase):
         self.assertIn("M15", raison)
         self.assertNotIn("Le 1h ne confirme", raison)
 
-    def test_strategy_blocks_gold_nasdaq_when_m5_or_m15_conflicts_but_preserves_btc(self):
+    def test_strategy_uses_intraday_closes_and_keeps_htf_for_swing_only(self):
         aligned = [1] * 11
-        for market in ("GOLD",):
-            strat, status, reason = ab.strategie_alignement(aligned, 1, 1, market)
-            self.assertEqual(status, "CONFIRMÉ")
-            self.assertTrue(strat)
-            for idx in (2, 4):
-                conflicting = aligned.copy()
-                conflicting[idx] = -1
-                strat, status, reason = ab.strategie_alignement(conflicting, 1, 1, market)
-                self.assertEqual(strat, "")
-                self.assertEqual(status, "EN ATTENTE")
-                self.assertIn("M5 et M15", reason)
-        btc = aligned.copy()
-        btc[2] = -1
-        self.assertEqual(ab.strategie_alignement(btc, 1, 1, "BTC")[1], "CONFIRMÉ")
+        strat, status, _ = ab.strategie_alignement(aligned, 1, 1, "GOLD")
+        self.assertEqual((strat, status), ("SCALPING", "CONFIRMÉ"))
+        for idx in (7, 9):
+            contextual = aligned.copy()
+            contextual[idx] = -1
+            strat, status, _ = ab.strategie_alignement(contextual, 1, 1, "GOLD")
+            self.assertEqual((strat, status), ("SCALPING", "CONFIRMÉ"))
+        for idx in (2, 4):
+            conflicting = aligned.copy()
+            conflicting[idx] = -1
+            strat, status, _ = ab.strategie_alignement(conflicting, 1, 1, "GOLD")
+            self.assertNotEqual(status, "CONFIRMÉ")
+        swing = [0] * 11
+        swing[10], swing[7], swing[9] = 1, 1, 0
+        self.assertEqual(ab.strategie_alignement(swing, 1, 1, "GOLD")[:2], ("SWING", "CONFIRMÉ"))
+        swing[9] = -1
+        self.assertNotEqual(ab.strategie_alignement(swing, 1, 1, "GOLD")[1], "CONFIRMÉ")
 
     def test_sniper_blocks_short_term_countertrend(self):
         for market in ("GOLD",):
@@ -261,39 +266,42 @@ class ClosedMtfSafety(unittest.TestCase):
     def test_agent_does_not_crash_or_signal_without_m1_feed(self):
         self.assertEqual(ab.agent("GOLD", {"m1": [], "r5": []}, {}, False), [])
 
-    def test_btc_requires_fresh_tradingview_h1_when_production_bridge_is_required(self):
+    def test_btc_intraday_bridge_requires_m5_m15_not_h1(self):
         ctx = fresh_context()
         ctx["require_tv_bridge"] = True
-        ctx["tv_indicator_mtf"] = {
-            "available": True,
-            "activeTimeframe": "M5",
+        ctx["tv_indicator_mtf"] = {"available": True, "activeTimeframe": "M5",
             "snapshots": {"M15": {"fresh": True, "robotFresh": True, "robotV12": {
-                "lecture_5m": "LONG", "lecture_15m": "LONG", "lecture_60m": "LONG"
-            }}},
+                "lecture_5m": "LONG", "lecture_15m": "LONG", "lecture_60m": "SHORT"
+            }}}
         }
         self.assertEqual(ab.direction_confirmee_marche("BTC", [1] * 11, 1, ctx), 1)
-        ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_60m"] = "SHORT"
+        ctx["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["lecture_5m"] = "SHORT"
         self.assertEqual(ab.direction_confirmee_marche("BTC", [1] * 11, 1, ctx), 0)
         ctx["tv_indicator_mtf"] = {"available": False}
         self.assertEqual(ab.direction_confirmee_marche("BTC", [1] * 11, 1, ctx), 0)
+        self.assertEqual(ab.direction_confirmee_marche("BTC", [0] * 11, 1), 0)
 
-    def test_btc_keeps_historical_direction_filter(self):
-        self.assertEqual(ab.direction_confirmee_marche("BTC", [0] * 11, 1), 1)
-
-    def test_btc_signal_requires_closed_h1_h4_in_same_direction_as_setup(self):
+    def test_btc_intraday_signal_does_not_wait_for_h1_h4(self):
         aligned = [1] * 11
         self.assertEqual(ab.direction_btc_confirmee(1, aligned), 1)
+        for idx in (7, 9):
+            conflict = aligned.copy()
+            conflict[idx] = -1
+            self.assertEqual(ab.direction_btc_confirmee(1, conflict), 1)
         conflict = aligned.copy()
-        conflict[9] = -1
+        conflict[2] = -1
         self.assertEqual(ab.direction_btc_confirmee(1, conflict), 0)
-        conflict = aligned.copy()
-        conflict[7] = 0
-        self.assertEqual(ab.direction_btc_confirmee(1, conflict), 0)
+        # SWING still keeps H1/H4 validation.
+        swing = [0] * 11
+        swing[10], swing[7], swing[9] = 1, 1, 0
+        self.assertEqual(ab.direction_btc_confirmee(1, swing, 1), 1)
+        swing[9] = -1
+        self.assertEqual(ab.direction_btc_confirmee(1, swing, 1), 0)
 
-    def test_btc_live_closure_scheduler_uses_closed_h1_h4(self):
+    def test_btc_live_closure_scheduler_uses_intraday_trigger(self):
         r = {"market": "BTC", "dirs": [1] * 11, "dirs_cloturees": [1] * 11}
         r["dirs_cloturees"][9] = 0
-        self.assertEqual(ab.timeframe_attendu(r, {}), "4h")
+        self.assertEqual(ab.timeframe_attendu(r, {}), "1m")
 
     def test_btc_armed_trend_cannot_override_closed_h1_h4_conflict(self):
         closed = [1] * 11
@@ -353,33 +361,21 @@ class ClosedMtfSafety(unittest.TestCase):
         self.assertEqual(context["unites_baissieres_sur_11"], 11)
 
 
-    def test_gold_nasdaq_scheduler_names_m5_or_m15_when_that_is_the_blocker(self):
+    def test_intraday_scheduler_names_m5_or_m15_as_the_blocker(self):
         dirs = [1] * 11
         r = {"market": "GOLD", "dirs_cloturees": dirs.copy(), "confirme": 0}
         r["dirs_cloturees"][2] = -1
         self.assertEqual(ab.timeframe_attendu(r, {}), "5m")
         r["dirs_cloturees"][2] = 1
         r["dirs_cloturees"][4] = -1
-        self.assertEqual(ab.timeframe_attendu(r, {}), "15m")
+        self.assertEqual(ab.timeframe_attendu(r, {}), "5m")
 
-    def test_btc_scheduler_waits_for_new_setup_not_an_unneeded_h1_close(self):
-        dirs = [1] * 11
-        r = {"market": "BTC", "dirs_cloturees": dirs, "confirme": 0, "dirPlan": -1}
-        self.assertEqual(ab.timeframe_attendu(r, {}), "15m")
-
-    def test_gold_nasdaq_next_closure_uses_closed_h1_h4_not_forming_candles(self):
-        r = {
-            "market": "GOLD",
-            "dirs": [1] * 11,
-            "dirs_cloturees": [1] * 11,
-            "confirme": 0,
-        }
+    def test_intraday_next_closure_does_not_wait_for_h1_h4(self):
+        r = {"market": "GOLD", "dirs": [1] * 11, "dirs_cloturees": [1] * 11, "confirme": 0}
         r["dirs_cloturees"][9] = 0
-        self.assertEqual(ab.timeframe_attendu(r, {}), "4h")
-        # BTC deliberately retains its legacy timeframe selection.
+        self.assertEqual(ab.timeframe_attendu(r, {}), "1m")
         r["market"] = "BTC"
-        self.assertEqual(ab.timeframe_attendu(r, {}), "4h")
-
+        self.assertEqual(ab.timeframe_attendu(r, {}), "1m")
 
     def test_live_ai_bias_uses_only_confirmed_direction_and_reports_short_term_conflict(self):
         now = int(time.time())
