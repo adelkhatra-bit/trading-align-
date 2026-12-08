@@ -15454,7 +15454,7 @@ def agent(m, r, cle, ferme):
     # En mode bridge obligatoire, le plan Pine v25 est la source de direction ET de prix.
     # Ne pas imposer en amont le filtre local H1/H4 : il bloquait DAY/SCALPING pourtant
     # confirmés par leurs propres clôtures MTF Pine.
-    plan_tv = (r.get("plan_tv") or plan_indicateur(r)) if require_tv and not tr else None
+    plan_tv = plan_indicateur(r) if require_tv and not tr else None
     if require_tv and not tr and isinstance(plan_tv, dict):
         r["plan_tv"] = plan_tv
     if require_tv and not tr and plan_tv and plan_tv.get("available") is True:
@@ -15512,6 +15512,9 @@ def agent(m, r, cle, ferme):
     if require_tv and not tr:
         if r.get("fermeture"):
             return out
+        if not d:
+            cle["prep"] = False
+            cle.pop("ordre", None)
         if not plan_tv.get("available"):
             cle["prep"] = False
             cle.pop("ordre", None)
