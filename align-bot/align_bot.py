@@ -11049,24 +11049,30 @@ def evenements_pine(etat, m, r, cle, now):
     # scalp_inverse() reste disponible pour les simulations et diagnostics locaux.
     # Pine v25 ne transporte pas de plan inverse distinct : aucune entrée inverse
     # issue de niveaux Python ne peut donc être diffusée ou exécutée comme position live.
+    # En mode bridge, la direction Pine M15 confirmée prime sur le vote local des 12 UT.
+    d_confirmation = align_d if bridge_required and align_available and align_d in (-1, 1) else d
     zp, strat = r.get("zone_pine"), r.get("strat") or ""
-    zp = trait_indicateur(r, d) or zp                  # v24.3 : trait blanc « Clôture … ce trait » de l'indicateur sur la vue de validation
-    dirs_confirmation = (r.get("dirs_cloturees") or r.get("dirs") or []) if m == "GOLD" else (r.get("dirs") or [])
-    alignement_ok = strategie_alignement(dirs_confirmation, d, r.get("dirW") or 0, r.get("market"))[1] == "CONFIRMÉ"
+    zp = trait_indicateur(r, d_confirmation) or zp
+    dirs_confirmation = r.get("dirs_cloturees") or r.get("dirs") or []
+    alignement_ok = strategie_alignement(
+        dirs_confirmation, d_confirmation, r.get("dirW") or 0, r.get("market")
+    )[1] == "CONFIRMÉ"
     if m == "GOLD":
-        # La confirmation Telegram suit le profil Pine : M5/M15 pour DAY/SCALPING,
-        # H1/H4 ne sont pas un veto intraday ; direction_confirmee conserve fraîcheur/prix/bridge.
-        alignement_ok = alignement_ok and direction_confirmee_marche(m, dirs_confirmation, d, r, now_ts=now) == d
-    if d and zp and strat and not cle.get("trade") and alignement_ok:
-        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []           # même bougie que le trait de l'indicateur (vue du plan)
+        # M5/M15 cadrent DAY/SCALPING ; H1/H4 restent contextuels intraday.
+        alignement_ok = alignement_ok and direction_confirmee_marche(
+            m, dirs_confirmation, d_confirmation, r, now_ts=now
+        ) == d_confirmation
+    if d_confirmation and zp and strat and not cle.get("trade") and alignement_ok:
+        barres = (r.get("m1") if strat == "SCALPING" else r.get("b5")) or []
         if len(barres) >= 3:
             c1, c0, t1 = barres[-2]["c"], barres[-3]["c"], barres[-2]["t"]
-            au_dessus = lambda c: c > zp["zmil"] if d == 1 else c < zp["zmil"]
-            deja = mem.get("conf_sens") == d and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
+            au_dessus = lambda c: c > zp["zmil"] if d_confirmation == 1 else c < zp["zmil"]
+            deja = mem.get("conf_sens") == d_confirmation and now - float(mem.get("conf_at", 0)) < CONF_REPIT.get(strat, 3600)
             if au_dessus(c1) and not au_dessus(c0) and mem.get("conf_t") != t1 and not deja:
-                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d, now
-                ev.append(dict(kind="confirmation", **base, sens="LONG" if d == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
-                               pos="au-dessus de" if d == 1 else "sous", niv=px(zp["zmil"])))
+                mem["conf_t"], mem["conf_sens"], mem["conf_at"] = t1, d_confirmation, now
+                ev.append(dict(kind="confirmation", **base, d=d_confirmation,
+                               sens="LONG" if d_confirmation == 1 else "SHORT", u=PLAN_VUE.get(strat, "5 min"),
+                               pos="au-dessus de" if d_confirmation == 1 else "sous", niv=px(zp["zmil"])))
     return ev
 
 def texte_pine(etat, ev, anglais=False):
