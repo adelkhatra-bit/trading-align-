@@ -1289,7 +1289,7 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
         pass
     atr5 = atr(m5, 14)[-1] if len(m5) >= 15 else a
     return dict(fvg=fvg, niv_cles=niv_cles, asie=asie, distrib=distrib, accum=accum, div4h=div4h,
-                b5=m5[-30:], b15=m15[-30:], b15_long=m15[-90:], b1h=h1[-30:], b1h_long=h1[-60:], b4h=h4[-30:], b4h_long=h4[-40:], bd=d1[-30:], bw=w1[-30:],
+                b3=regrouper(m1, 3, 60), b5=m5[-30:], b15=m15[-30:], b15_long=m15[-90:], b1h=h1[-30:], b1h_long=h1[-60:], b4h=h4[-30:], b4h_long=h4[-40:], bd=d1[-30:], bw=w1[-30:],
                 atr5=atr5, ema5=ema([x["c"] for x in m5], 20)[-1], m1=m1, confirme=confirme, atr=a, r5=r5[-3:], r15=rC, posD=posD, posW=posW, hautD=hautD, basD=basD, hautW=hautW, basW=basW,
                 grosses=grosses, ema15=ema(c, 20)[-1], niveaux=[(v, n) for v, n in zip(niv, noms) if v is not None], t=b[-1]["t"], prix=cl, dirs=dirs, sqzs=sqzs, rsis=rsis, bull=bull, bear=bear, comp=comp, rsiOB=rsiOB, rsiOS=rsiOS,
                 pctH=pctH, sens=sens, retHaut=retHaut, retBas=retBas, sigHaut=sigHaut, sigBas=sigBas, nom=nom,
@@ -2058,11 +2058,12 @@ def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, vol
         return 0, {}, "AUCUNE ENTRÉE"
     D = list(dirs or []) + [0] * 11
     u = lambda i: D[i] == d
-    tfs = {"SWING": [dW == d, u(10), u(9), u(7)], "DAY": [u(9), u(7), u(4), u(2)],
-           "SCALPING": [u(7), u(4), u(2), u(0)]}[strat]
-    p = {"alignement": round(25 * sum(tfs) / 4)}
-    ctxU = {"SWING": u(10), "DAY": u(9), "SCALPING": u(7)}[strat]
-    ctxO = {"SWING": dW == -d, "DAY": D[9] == -d, "SCALPING": D[7] == -d}[strat]
+    tfs = {"SWING": [dW == d, u(10), u(7), D[9] != -d],
+           "DAY": [u(4), u(2)],
+           "SCALPING": [u(4), u(2), u(1), u(0)]}[strat]
+    p = {"alignement": round(25 * sum(tfs) / max(1, len(tfs)))}
+    ctxU = {"SWING": u(10), "DAY": (u(9) or u(7)), "SCALPING": u(7)}[strat]
+    ctxO = {"SWING": dW == -d, "DAY": (D[9] == -d and D[7] == -d), "SCALPING": D[7] == -d}[strat]
     p["structure"] = 20 if ctxU else 0 if ctxO else 10
     dist = abs(prix - plan["e"])
     p["zone"] = 20 if dist <= 0.5 * atr_ else 10 if dist <= 1.5 * atr_ else 0
@@ -2450,31 +2451,18 @@ def etire(r, d):
     return (r5 >= 80 or p - e > 2 * a) if d == 1 else (r5 <= 20 or e - p > 2 * a)
 
 def prochaine(r, cle):
-    """Prochaine entrée attendue ; GOLD n'annoncent un sens qu'après quatre clôtures concordantes."""
-    if r.get("market") == "GOLD":
-        D = r.get("dirs_cloturees") or r.get("dirs") or []
-        if len(D) < 10:
-            return "🔜 Prochaine entrée : attente des clôtures M5 / M15 / H1 / H4"
-        d4, d1, d15, d5 = D[9], D[7], D[4], D[2]
-        if not d4:
-            return "🔜 Prochaine entrée : attente d'une direction claire en H4"
-        if d1 != d4:
-            return f"🔜 Prochaine entrée : attente H1 — H4 {SENS[d4]}, H1 pas encore alignée"
-        if d15 != d4 or d5 != d4:
-            etat = lambda x: "haussière" if x == 1 else "baissière" if x == -1 else "neutre"
-            return f"🔜 Prochaine entrée : ATTENTE — H1/H4 {SENS[d4]}, M15 {etat(d15)}, M5 {etat(d5)}. Pas de position avant l'accord des quatre clôtures."
-        if direction_confirmee_marche(r.get("market"), D, d4, r) != d4:
-            return "🔜 Prochaine entrée : ATTENTE — le cours en direct a déjà retracé contre la dernière clôture M5 ou le flux est périmé. J'attends une nouvelle clôture."
-    if r.get("market") == "BTC":
-        D = r.get("dirs_cloturees") or r.get("dirs") or []
-        d4 = D[9] if len(D) > 9 else 0
-        d1 = D[7] if len(D) > 7 else 0
-        if not d4:
-            return "🔜 Prochaine entrée : attente d'une direction claire en H4 clôturée"
-        if d1 != d4:
-            return f"🔜 Prochaine entrée : attente H1 clôturée — H4 {SENS[d4]}, H1 pas encore alignée"
-        if r.get("dirPlan") != d4:
-            return f"🔜 Prochaine entrée : H1/H4 {SENS[d4]} alignées, mais pas de setup confirmé dans ce sens"
+    """Prochaine entrée attendue selon la stratégie v25, sans imposer H1/H4 aux setups intraday."""
+    if r.get("market") in MARCHES and not r.get("confirme"):
+        D = directions_pour_strategie(r)
+        d = r.get("dirPlan") or 0
+        if d not in (-1, 1):
+            d = next((D[i] for i in (4, 2, 10, 7, 9) if D[i] in (-1, 1)), 0)
+        strategy, status, motif = strategie_alignement(D, d, r.get("dirW") or 0, r.get("market")) if d else ("", "", "")
+        tf = timeframe_attendu(r, cle)
+        libelle = {"1m": "M1", "3m": "M3", "5m": "M5", "15m": "M15",
+                   "1h": "H1", "4h": "H4", "D": "D1", "W": "W1"}.get(tf, tf)
+        detail = motif or "attente d'un alignement MTF exploitable"
+        return f"🔜 Prochaine entrée : attente clôture {libelle} — {detail}"
     dirs = r.get("dirs_cloturees") or r.get("dirs") or []
     if len(dirs) < 10:
         return "\u23f3 Prochaine entr\u00e9e : attente de donn\u00e9es MTF cl\u00f4tur\u00e9es"
@@ -2524,8 +2512,16 @@ def verdict(r, cle):
     if bloque_zone_extreme:
         return ("🔴🔴 N'ENTRE PAS", f"📍 Daily {zone_txt(r['posD'])} • Weekly {zone_txt(r['posW'])}\n🔄 {'LONG' if al == 1 else 'SHORT'} bloqué en zone extrême")
     zone = bool(cle.get("attente_rsi"))
+    strategy = r.get("strat") or strategie_alignement(
+        directions_pour_strategie(r), al, r.get("dirW") or 0, r.get("market")
+    )[0]
+    contexte_ut = {
+        "SWING": "✅ H1/H4 • validation swing",
+        "DAY": "✅ M15/M5 • H1/H4 contexte",
+        "SCALPING": "✅ M15/M5/M3/M1 • H1/H4 contexte",
+    }.get(strategy, "✅ Plan M15")
     return (f"🟡 PATIENCE   {SENS[al]} bientôt\n🚦 ⏳ JE N'ENTRE PAS ENCORE" + (f"\n💰 TP visé ≈ {px(cle['ordre']['tp1'])}" if cle.get("ordre") else ""),
-            f"✅ 4h + 1h\n{'✅' if zone else '⏳'} Zone 🟨\n⏳ Rejet / clôture 5 min\n✅ Pas de news\n"
+            f"{contexte_ut}\n{'✅' if zone else '⏳'} Zone 🟨\n⏳ Déclencheur clôturé selon la stratégie\n✅ Pas de news\n"
             "🟢 ENTRÉE OK ensuite")
 
 # ───────── Langue : chaque utilisateur choisit 🇫🇷 / 🇬🇧, tout le système suit ─────────
@@ -7456,7 +7452,8 @@ def timeframe_attendu(r, cle):
     # pas une clôture H1/H4 par défaut.
     if D[4] in (-1, 1) and D[2] != D[4]:
         return "5m"
-    return "15m
+    return "15m"
+
 
 def armer_cloture(etat, cid, m, r, cle):
     """Mémorise la prochaine clôture attendue après une demande explicite d'analyse."""
