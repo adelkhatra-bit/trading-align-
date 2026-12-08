@@ -1518,8 +1518,6 @@ def _sniper(r):
         d = int(plan_tv.get("direction") or 0)
         strategy = str(plan_tv.get("strategy") or "").upper()
         dirs = r.get("dirs_cloturees") or r.get("dirs") or []
-        if strategie_alignement_live(dirs, d, r.get("dirW") or 0, r.get("market"), strategy)[1] != "CONFIRMÉ":
-            return None, "STRATEGIE_PINE_MTF_NON_CONFIRME"
         if direction_confirmee_marche_live(
             r.get("market"), dirs, d, r, strategy_hint=strategy
         ) != d:
@@ -11144,14 +11142,12 @@ def evenements_pine(etat, m, r, cle, now):
         strat_confirmation = str(plan_tv.get("strategy") or "").upper()
         dirs_confirmation = r.get("dirs_cloturees") or r.get("dirs") or []
         alignement_ok = (
-            strategie_alignement_live(
-                dirs_confirmation, d_confirmation, r.get("dirW") or 0, m, strat_confirmation
-            )[1] == "CONFIRMÉ"
-            if d_confirmation in (-1, 1) else False
+            d_confirmation in (-1, 1)
+            and direction_confirmee_marche_live(
+                m, dirs_confirmation, d_confirmation, r,
+                strategy_hint=strat_confirmation, now_ts=now
+            ) == d_confirmation
         )
-        alignement_ok = alignement_ok and direction_confirmee_marche_live(
-            m, dirs_confirmation, d_confirmation, r, strategy_hint=strat_confirmation, now_ts=now
-        ) == d_confirmation
     else:
         d_confirmation = d
         strat_confirmation = r.get("strat") or ""
