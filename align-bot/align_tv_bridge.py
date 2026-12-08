@@ -447,6 +447,83 @@ class BridgeStore:
         entry_decision = _finite_number(payload.get("entryDecision"))
         signal_text = _text(payload.get("signal"), 24).upper()
         signal_direction = 1 if signal_text == "LONG" else -1 if signal_text == "SHORT" else None
+
+        # A preview remains a non-actionable observation. Pine exports its levels
+        # while signal=WAIT and verdict explicitly says PLAN ANTICIPÉ. Keep those
+        # values in a separate candidate object so the fast detector can announce
+        # approach/setup without ever treating the preview as a confirmed signal.
+        verdict_text = _text(payload.get("verdict"), 160).upper()
+        long_score = _finite_number(payload.get("long_score"))
+        short_score = _finite_number(payload.get("short_score"))
+        candidate_direction = (
+            1 if long_score is not None and long_score >= 60
+                 and (short_score is None or long_score > short_score)
+            else -1 if short_score is not None and short_score >= 60
+                 and (long_score is None or short_score > long_score)
+            else None
+        )
+        candidate_entry = _finite_number(payload.get("entry"))
+        candidate_sl = _finite_number(payload.get("sl"))
+        candidate_tp1 = _finite_number(payload.get("tp1", payload.get("tp")))
+        candidate_tp2 = _finite_number(payload.get("tp2"))
+        candidate_geometry_ok = False
+        if (candidate_direction in (-1, 1)
+                and None not in (candidate_entry, candidate_sl, candidate_tp1,
+                                 entry_zone_low, entry_zone_high, entry_decision)
+                and min(candidate_entry, candidate_sl, candidate_tp1,
+                        entry_zone_low, entry_zone_high, entry_decision) > 0
+                and (candidate_tp2 is None or candidate_tp2 > 0)):
+            if candidate_direction == 1:
+                candidate_geometry_ok = (
+                    candidate_sl < candidate_entry < candidate_tp1
+                    and (candidate_tp2 is None or candidate_tp2 > candidate_tp1)
+                )
+            else:
+                candidate_geometry_ok = (
+                    candidate_tp1 < candidate_entry < candidate_sl
+                    and (candidate_tp2 is None or candidate_tp2 < candidate_tp1)
+                )
+            risk = abs(candidate_entry - candidate_sl)
+            tol = risk * 0.001
+            if candidate_direction == 1:
+                candidate_geometry_ok = candidate_geometry_ok and (
+                    entry_zone_low < entry_decision < entry_zone_high
+                    and entry_zone_low <= candidate_entry <= entry_zone_high
+                    and entry_zone_low >= candidate_sl + 0.25 * risk - tol
+                )
+            else:
+                candidate_geometry_ok = candidate_geometry_ok and (
+                    entry_zone_low < entry_decision < entry_zone_high
+                    and entry_zone_low <= candidate_entry <= entry_zone_high
+                    and entry_zone_high <= candidate_sl - 0.25 * risk + tol
+                )
+        candidate_preview = bool(
+            signal_text == "WAIT"
+            and "PLAN ANTICIPÉ" in verdict_text
+            and "NON VALIDÉ MTF" in verdict_text
+            and expected_entry_tf is not None
+            and entry_timeframe == expected_entry_tf
+            and candidate_geometry_ok
+        )
+        candidate_plan = None
+        if candidate_preview:
+            candidate_plan = {
+                "direction": "LONG" if candidate_direction == 1 else "SHORT",
+                "score": max(long_score or 0.0, short_score or 0.0),
+                "entry": candidate_entry,
+                "sl": candidate_sl,
+                "tp1": candidate_tp1,
+                "tp2": candidate_tp2,
+                "entryZoneLow": entry_zone_low,
+                "entryZoneHigh": entry_zone_high,
+                "entryDecision": entry_decision,
+                "planTimeframe": "M15",
+                "strategy": strategy,
+                "entryTimeframe": entry_timeframe,
+                "confirmed": False,
+                "entryTriggered": False,
+            }
+
         if plan_timeframe != "M15":
             return 400, {"ok": False, "error": "unsupported_plan_timeframe"}
         # Sans stratégie alignée, le Pine envoie entryTimeframe « UNSUPPORTED » : ce n'est pas un plan.
@@ -561,6 +638,7 @@ class BridgeStore:
         robot.update({
             "planTimeframe": plan_timeframe,
             "entryTimeframe": entry_timeframe,
+            "candidatePlan": candidate_plan,
             "entryZoneLow": entry_zone_low,
             "entryZoneHigh": entry_zone_high,
             "entryDecision": entry_decision,
