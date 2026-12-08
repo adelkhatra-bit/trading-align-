@@ -430,7 +430,7 @@ dyAtt = dP != 0 and u15 and not u5
 scOk  = dP != 0 and u15 and u5 and u3 and u1
 scAtt = dP != 0 and u15 and u5 and (not u3 or not u1)
 // Priorité : SWING confirmé, puis SCALPING confirmé, puis DAY ; un setup court confirmé ne patiente pas derrière un swing incomplet.
-strat = swOk ? "SWING" : scOk ? "SCALPING" : dyOk ? "DAY" : swAtt ? "SWING" : scAtt ? "SCALPING" : dyAtt ? "DAY" : ""
+strat = scOk ? "SCALPING" : dyOk ? "DAY" : swOk ? "SWING" : scAtt ? "SCALPING" : dyAtt ? "DAY" : swAtt ? "SWING" : ""
 etatS = swOk or dyOk or scOk ? "CONFIRMÉ" : strat != "" ? "EN ATTENTE" : "AUCUNE"
 motifS = strat == "SWING" ? (swOk ? "D1 ✔ H1 ✔ " + (u4 ? "H4 ✔" : "H4 en retracement") + " : reprise confirmée" : "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment") : strat == "SCALPING" ? (scOk ? "M15 ✔ M5 ✔ M3 ✔ M1 ✔ • H1/H4 contexte" : not u3 ? "M15 et M5 alignés, confirmation microstructure M3 manquante" : "M3 confirmé, déclenchement M1 manquant") : strat == "DAY" ? (dyOk ? "M15/M5 ✔ • déclencheur M5 • H1/H4 contexte" : "Attente du déclencheur M5") : "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
 profNiv = strat == "SWING" ? 3 : strat == "DAY" ? 2 : strat == "SCALPING" ? 1 : 0
