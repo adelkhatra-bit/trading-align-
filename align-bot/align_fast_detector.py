@@ -609,26 +609,33 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 plan = await asyncio.to_thread(_fetch_plan, symbol)
                 old_plan = state.plan
                 old_fresh = old_plan.fresh_now if old_plan else False
-                old_signature = (
+                old_plan_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
                     old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
-                    old_plan.candidate_only, old_plan.candidate_score, old_plan.source_signal,
-                    old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
-                    old_plan.bridge_snapshot_fresh, old_plan.strategy_valid, old_plan.geometry_valid,
+                    old_plan.candidate_only, old_plan.candidate_score,
                 ) if old_plan else None
-                new_signature = (
+                new_plan_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
                     plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
-                    plan.candidate_only, plan.candidate_score, plan.source_signal,
-                    plan.pine_verdict, plan.long_score, plan.short_score,
+                    plan.candidate_only, plan.candidate_score,
+                )
+                old_diagnostic_signature = (
+                    old_plan.source_signal, old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
+                    old_plan.bridge_snapshot_fresh, old_plan.strategy_valid, old_plan.geometry_valid,
+                ) if old_plan else None
+                new_diagnostic_signature = (
+                    plan.source_signal, plan.pine_verdict, plan.long_score, plan.short_score,
                     plan.bridge_snapshot_fresh, plan.strategy_valid, plan.geometry_valid,
                 )
+                plan_changed = plan.fresh_now != old_fresh or new_plan_signature != old_plan_signature
+                diagnostic_changed = new_diagnostic_signature != old_diagnostic_signature
                 state.plan = plan
-                if plan.fresh_now != old_fresh or new_signature != old_signature:
-                    # Une nouvelle version de plan ne peut pas hériter du délai de présence dans la zone.
+                if plan_changed:
+                    # Seul un changement réel du plan réinitialise la confirmation de présence en zone.
                     state.in_zone_since = None
+                if plan_changed or diagnostic_changed:
                     if plan.candidate_only:
                         status = (
                             "CANDIDAT NON CONFIRMÉ • veille uniquement"
