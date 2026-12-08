@@ -1802,8 +1802,15 @@ def profil_strategie(r):
                     "SWING": "Pine D1/H1 ; H4/W1 non opposés",
                 }.get(strategy, "Attente du plan Pine M15 canonique"),
                 "m5_aligne": bool(direction in (-1, 1) and len(D) > 4 and D[2] == D[4] == direction),
-                "contre_tendance": False,
-                "statut": "PLAN PINE CONFIRMÉ" if confirmed else "PLAN PINE EN ATTENTE",
+                "contre_tendance": bool(
+                    confirmed and strategy in ("SCALPING", "DAY") and len(D) > 9
+                    and (D[7] == -direction or D[9] == -direction)
+                ),
+                "statut": (
+                    "PLAN PINE CONFIRMÉ • H1/H4 contextuels"
+                    if confirmed and strategy in ("SCALPING", "DAY")
+                    else "PLAN PINE CONFIRMÉ" if confirmed else "PLAN PINE EN ATTENTE"
+                ),
             }
         return {
             "mode": "ATTENTE", "direction": 0, "horizon": "attente plan Pine",
@@ -15459,7 +15466,7 @@ def suivre_apres_sl(out, m, r, cle, hi, lo):
 
 
 def agent(m, r, cle, ferme):
-    """BTC conserve H4/H1 + déclencheur M5 ; GOLD exige M5/M15/H1/H4 clôturés concordants."""
+    """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
