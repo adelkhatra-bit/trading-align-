@@ -12022,6 +12022,33 @@ def texte_diag(cid=None):
             + age_text
         )
 
+        # Les plans de préparation stockés à part ne sont jamais des entrées :
+        # les afficher comme candidats évite de confondre biais commentateur et plan Pine.
+        m15_snapshot = snapshots.get("M15") or snapshots.get("m15") or {}
+        m15_robot = m15_snapshot.get("robotV12") if isinstance(m15_snapshot, dict) else None
+        candidate = m15_robot.get("candidatePlan") if isinstance(m15_robot, dict) else None
+        if isinstance(candidate, dict) and candidate.get("confirmed") is False and candidate.get("entryTriggered") is False:
+            candidate_direction = str(candidate.get("direction") or "?").upper()
+            candidate_strategy = str(candidate.get("strategy") or "—").upper()
+            candidate_tf = str(candidate.get("entryTimeframe") or "—").upper()
+            candidate_score = entier(candidate.get("score"))
+            score_text = f"{candidate_score}/100" if candidate_score is not None else "score —"
+            lignes.append(
+                f"{label} : CANDIDAT PINE NON CONFIRMÉ • {candidate_direction} • "
+                f"{score_text} • {candidate_strategy}/{candidate_tf} • veille uniquement"
+            )
+            lignes.append(
+                libelle("  Aucune entrée autorisée : attendre la confirmation MTF et le déclencheur Pine clôturé.",
+                        "  No entry authorized: wait for MTF confirmation and the closed Pine trigger.")
+            )
+        elif m15_robot and str(m15_robot.get("signal") or "").upper() == "WAIT":
+            lignes.append(
+                libelle(
+                    f"{label} : aucun candidat Pine M15 explicite transmis — un biais commentateur ne vaut pas un plan.",
+                    f"{label}: no explicit Pine M15 candidate received — commentator bias is not a trade plan."
+                )
+            )
+
         # Le diagnostic descend jusqu'au plan réellement exploitable : direction,
         # Entry/SL/TP, géométrie, R/R et clôture du déclencheur Pine.
         try:

@@ -71,6 +71,64 @@ class AlignTelegramDiagTests(unittest.TestCase):
         self.assertIn("R/R 1:2,00", rendered)
         self.assertIn("GARDES DU PLAN OK", rendered)
 
+    def test_diag_reports_pine_candidate_as_watch_only_without_entry_levels(self):
+        bridge = self.bridge_ok("M15")
+        bridge["snapshots"]["M15"].update({
+            "price": 100.5,
+            "confirmed": False,
+            "robotFresh": True,
+            "robotV12": {
+                "signal": "WAIT",
+                "planTimeframe": "M15",
+                "strategy": "DAY",
+                "entryTimeframe": "M5",
+                "confirmed": False,
+                "entryTriggered": False,
+                "candidatePlan": {
+                    "direction": "LONG", "score": 65,
+                    "entry": 100, "sl": 95, "tp1": 110, "tp2": 115,
+                    "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
+                    "strategy": "DAY", "entryTimeframe": "M5",
+                    "confirmed": False, "entryTriggered": False,
+                },
+            },
+        })
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, self.bridge_ok("H4")]), \
+             patch.object(ab, "cme_ouvert", return_value=True):
+            rendered = ab.texte_diag(str(OWNER_ID))
+        self.assertIn("CANDIDAT PINE NON CONFIRMÉ • LONG • 65/100 • DAY/M5", rendered)
+        self.assertIn("Aucune entrée autorisée", rendered)
+        self.assertNotIn("Entrée 100", rendered)
+        self.assertNotIn("SL 95", rendered)
+        self.assertNotIn("TP1 110", rendered)
+
+    def test_diag_distinguishes_commentator_bias_from_missing_pine_candidate(self):
+        bridge = self.bridge_ok("M15")
+        bridge["snapshots"]["M15"].update({
+            "price": 100.5,
+            "confirmed": False,
+            "robotFresh": True,
+            "robotV12": {
+                "signal": "WAIT",
+                "verdict": "ATTENTE — biais candidat LONG",
+                "planTimeframe": "M15",
+                "strategy": "DAY",
+                "entryTimeframe": "M5",
+                "confirmed": False,
+                "entryTriggered": False,
+            },
+        })
+        with tempfile.TemporaryDirectory() as runner_temp, \
+             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, self.bridge_ok("H4")]), \
+             patch.object(ab, "cme_ouvert", return_value=True):
+            rendered = ab.texte_diag(str(OWNER_ID))
+        self.assertIn("aucun candidat Pine M15 explicite transmis", rendered)
+        self.assertIn("biais commentateur ne vaut pas un plan", rendered)
+        self.assertNotIn("CANDIDAT PINE NON CONFIRMÉ", rendered)
+
     def test_diag_rejects_bad_sl_geometry_instead_of_reporting_entry_ready(self):
         bridge = self.bridge_ok("M15")
         bridge["snapshots"]["M15"].update({
