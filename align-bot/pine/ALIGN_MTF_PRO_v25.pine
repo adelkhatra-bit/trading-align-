@@ -608,10 +608,10 @@ f_reste(minutes) =>
 alignN = strat == "SWING" ? (uW ? 1 : 0) + (uD ? 1 : 0) + (u4 ? 1 : 0) + (u1h ? 1 : 0) : strat == "DAY" ? (u15 ? 1 : 0) + (u5 ? 1 : 0) : strat == "SCALPING" ? (u15 ? 1 : 0) + (u5 ? 1 : 0) + (u3 ? 1 : 0) + (u1 ? 1 : 0) : 0
 alignMax = strat == "SCALPING" ? 4.0 : strat == "DAY" ? 2.0 : 4.0
 ptsAlign = math.round(25.0 * alignN / alignMax)
-// H1/H4 restent des bonus de contexte pour les stratégies courtes, jamais une pénalité bloquante.
+// H1/H4 restent du contexte visuel ; ils ne participent pas au score DAY/SCALPING.
 ctxU = strat == "SWING" ? uD : strat == "DAY" ? (u4 or u1h) : u1h
 ctxO = strat == "SWING" ? oW : strat == "DAY" ? (o4 or o1h) : o1h
-ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : (ctxU ? 20 : 10)
+ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : 10
 distE = math.abs(planClose15 - ent)
 ptsZone = strat == "" ? 0 : distE <= 0.5 * planAtr15 ? 20 : distE <= 1.5 * planAtr15 ? 10 : 0
 volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0
@@ -619,7 +619,7 @@ volR = volOk ? planVol15 / planVolMoy15 : 0.0
 ptsVol = strat == "" or not volOk ? 0 : volR >= 1.0 ? 15 : volR >= 0.7 ? 7 : 0
 rsiT = strat == "SWING" ? nz(r60Fermee, 50) : strat == "DAY" ? nz(r5Fermee, 50) : nz(r1Fermee, 50)
 rsiSain = dP == 1 ? rsiT < 70 : rsiT > 30
-sensPlan = longT > 0 ? 1 : longT < 0 ? -1 : 0
+sensPlan = strat == "SWING" ? (longT > 0 ? 1 : longT < 0 ? -1 : 0) : (nz(d15Fermee) == nz(d5Fermee) ? nz(d15Fermee) : 0)
 ptsInd = strat == "" ? 0 : rsiSain ? (sensPlan == dP ? 10 : 5) : 0
 rrS = math.abs(tp1 - ent) / math.max(math.abs(ent - sl), syminfo.mintick)
 ptsRR = strat == "" ? 0 : rrS >= 2.0 ? 10 : rrS >= 1.5 ? 7 : 0

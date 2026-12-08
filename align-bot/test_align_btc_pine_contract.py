@@ -176,7 +176,7 @@ class AlignBtcPineContract(unittest.TestCase):
         self.assertIn("distE <= 0.5 * planAtr15", source)
         self.assertIn("volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0", source)
         self.assertIn('rsiT = strat == "SWING" ? nz(r60Fermee, 50) : strat == "DAY" ? nz(r5Fermee, 50) : nz(r1Fermee, 50)', source)
-        self.assertIn("sensPlan = longT > 0 ? 1 : longT < 0 ? -1 : 0", source)
+        self.assertIn('sensPlan = strat == "SWING" ? (longT > 0 ? 1 : longT < 0 ? -1 : 0) : (nz(d15Fermee) == nz(d5Fermee) ? nz(d15Fermee) : 0)', source)
         self.assertIn("planRiskRewardOk = not na(atr15) and atr15 > 0 and rrS >= gainMin and planRisk <= 1.5 * atr15", source)
         self.assertIn("and planRiskRewardOk and not na(ent)", source)
         self.assertIn("bridgeConfirmed = bridgePlanValid and planRiskRewardOk", source)

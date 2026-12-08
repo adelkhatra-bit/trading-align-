@@ -53,7 +53,8 @@ class PineClosedMtfGuard(unittest.TestCase):
         self.assertIn("dyOk  = dP != 0 and u15 and u5", source)
         self.assertIn("scOk  = dP != 0 and u15 and u5 and u3 and u1", source)
         self.assertIn('strat = scOk ? "SCALPING" : dyOk ? "DAY" : swOk ? "SWING"', source)
-        self.assertIn('ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : (ctxU ? 20 : 10)', source)
+        self.assertIn('ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : 10', source)
+        self.assertIn('sensPlan = strat == "SWING" ? (longT > 0 ? 1 : longT < 0 ? -1 : 0) : (nz(d15Fermee) == nz(d5Fermee) ? nz(d15Fermee) : 0)', source)
         self.assertIn("swOk  = dP != 0 and uD and not oW and u1h and not o4", source)
         self.assertIn('alignMax = strat == "SCALPING" ? 4.0 : strat == "DAY" ? 2.0 : 4.0', source)
 
