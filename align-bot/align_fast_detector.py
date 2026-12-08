@@ -623,10 +623,9 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                         if plan.candidate_only and plan.fresh
                         else "FRAIS ✅" if plan.fresh else "PÉRIMÉ / INDISPONIBLE ⚠️"
                     )
-                    score_text = (
-                        f"L{plan.long_score:.0f}/S{plan.short_score:.0f}"
-                        if plan.long_score is not None or plan.short_score is not None else "L—/S—"
-                    )
+                    score_long = f"L{plan.long_score:.0f}" if plan.long_score is not None else "L—"
+                    score_short = f"S{plan.short_score:.0f}" if plan.short_score is not None else "S—"
+                    score_text = score_long + "/" + score_short
                     candidate_text = (
                         f" • candidat={plan.direction} {plan.candidate_score:.0f}/100"
                         if plan.candidate_only and plan.candidate_score is not None else
