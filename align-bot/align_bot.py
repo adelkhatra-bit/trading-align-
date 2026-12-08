@@ -11057,8 +11057,8 @@ def evenements_pine(etat, m, r, cle, now):
     alignement_ok = strategie_alignement(
         dirs_confirmation, d_confirmation, r.get("dirW") or 0, r.get("market")
     )[1] == "CONFIRMÉ"
-    if m == "GOLD":
-        # M5/M15 cadrent DAY/SCALPING ; H1/H4 restent contextuels intraday.
+    if m in MARCHES:
+        # Le bridge vérifie les UT utiles au profil : M5/M15 en intraday, H1/H4 en SWING BTC.
         alignement_ok = alignement_ok and direction_confirmee_marche(
             m, dirs_confirmation, d_confirmation, r, now_ts=now
         ) == d_confirmation
