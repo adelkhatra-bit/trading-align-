@@ -1782,6 +1782,35 @@ def directions_pour_strategie(r):
 
 
 def profil_strategie(r):
+    """Classe le setup ; en live, le plan Pine M15 canonique prévaut sur le vote local."""
+    if r.get("require_tv_bridge"):
+        plan_tv = r.get("plan_tv") or plan_indicateur(r)
+        if plan_tv.get("available") is True:
+            strategy = str(plan_tv.get("strategy") or "").upper()
+            direction = int(plan_tv.get("direction") or 0)
+            D = r.get("dirs_cloturees") or r.get("dirs") or []
+            mode = {"SCALPING": "SCALPING", "DAY": "DAY TRADING", "SWING": "SWING"}.get(strategy, "ATTENTE")
+            horizon = {"SCALPING": "1–5 min", "DAY": "5–60 min", "SWING": "1–4 h"}.get(strategy, "attente plan Pine")
+            confirmed = plan_tv.get("confirmed") is True and direction in (-1, 1)
+            return {
+                "mode": mode if confirmed else "ATTENTE",
+                "direction": direction if confirmed else 0,
+                "horizon": horizon,
+                "contexte": {
+                    "SCALPING": "Pine M15/M5/M3/M1 ; H1/H4 contextuels",
+                    "DAY": "Pine M15/M5 ; H1/H4 contextuels",
+                    "SWING": "Pine D1/H1 ; H4/W1 non opposés",
+                }.get(strategy, "Attente du plan Pine M15 canonique"),
+                "m5_aligne": bool(direction in (-1, 1) and len(D) > 4 and D[2] == D[4] == direction),
+                "contre_tendance": False,
+                "statut": "PLAN PINE CONFIRMÉ" if confirmed else "PLAN PINE EN ATTENTE",
+            }
+        return {
+            "mode": "ATTENTE", "direction": 0, "horizon": "attente plan Pine",
+            "contexte": "Plan Pine M15 canonique indisponible ; aucune direction locale ne le remplace",
+            "m5_aligne": False, "contre_tendance": False,
+            "statut": "ATTENTE — bridge TradingView",
+        }
     """Classe le setup ; GOLD utilisent exclusivement les quatre dernières clôtures MTF."""
     market = r.get("market")
     if market is not None and market not in MARCHES:
