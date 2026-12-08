@@ -2202,7 +2202,7 @@ def lecture_unite_active(r):
 
 
 def strategie_mtf(r):
-    """H4/H1 = fond, M15 = préparation, M5 = timing ; profil scalp/intraday/swing explicite."""
+    """M15/M5 cadrent l’intraday ; M1/M3 affinent le scalp ; H1/H4 valident le swing ou donnent le contexte."""
     market = r.get("market")
     if market is not None and market not in MARCHES:
         return ["⛔ Marché retiré — seuls BTC et GOLD sont disponibles."]
@@ -2235,7 +2235,12 @@ def strategie_mtf(r):
         l.append(f"✅ Biais {'H4/H1' if swing else 'M15/M5'} validé   {SENS[r['confirme']]}" +
                  ("" if swing else " • H1/H4 contextuels"))
     elif r.get("market") == "GOLD":
-        l.append("⛔ GOLD : aucune position avant la confluence des quatre clôtures M5/M15/H1/H4 dans le même sens.")
+        if profil["mode"].startswith("SCALPING"):
+            l.append("⏳ GOLD SCALPING : attendre le déclencheur M1/M3 après confluence M15/M5 ; H1/H4 restent contextuels.")
+        elif profil["mode"].startswith("DAY"):
+            l.append("⏳ GOLD DAY : attendre la clôture déclencheuse M5 après confluence M15/M5 ; H1/H4 restent contextuels.")
+        else:
+            l.append("⏳ GOLD : attendre l'alignement des clôtures M15/M5 ; les UT supérieures ne bloquent pas le setup intraday.")
     elif profil["mode"].startswith("SCALPING"):
         l.append(f"🟡 Setup court terme détecté   {SENS[profil['direction']]}\n⛔ Ce setup n’est pas un swing et reste soumis au déclencheur clôturé.")
     elif not d4h:
