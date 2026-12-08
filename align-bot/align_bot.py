@@ -5058,14 +5058,13 @@ def marche_demande(txt):
     return "GOLD"                   # demande générale = Gold uniquement
 
 def tendance_armee(r, cle):
-    """La tendance live suit le plan Pine ; le calcul historique conserve son filtre existant."""
+    """La tendance reste armée pendant un repli ; le live utilise le plan Pine, le legacy reste inchangé."""
     m = r.get("market")
     dirs = r.get("dirs_cloturees") or r.get("dirs") or []
-    confirmer = (
-        (lambda direction: direction_confirmee_marche_live(
-            m, dirs, direction, r, strategy_hint=r.get("strat")
-        )) if r.get("require_tv_bridge") else
-        (lambda direction: direction_confirmee_marche(m, dirs, direction, r))
+    live = r.get("require_tv_bridge") is True
+    confirmer = lambda direction: (
+        direction_confirmee_marche_live(m, dirs, direction, r, strategy_hint=r.get("strat"))
+        if live else direction_confirmee_marche(m, dirs, direction, r)
     )
     d = confirmer(r.get("confirme"))
     if m == "GOLD":
@@ -5084,7 +5083,7 @@ def tendance_armee(r, cle):
         cle["arme"] = d
         return r
     a = cle.get("arme")
-    if r.get("require_tv_bridge"):
+    if live:
         if a and confirmer(a) == a:
             r["confirme"] = a
             r["repli"] = True
