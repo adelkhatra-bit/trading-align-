@@ -2210,9 +2210,12 @@ def strategie_mtf(r):
     D = directions_pour_strategie(r)
     d5, d15, d1h, d4h, dD = D[2], D[4], D[7], D[9], D[10]
     profil = profil_strategie(r)
+    direction_profil = r.get("confirme") or profil.get("direction") or 0
+    strat_profil = strategie_alignement(D, direction_profil, r.get("dirW") or 0, market)[0] if direction_profil else ""
+    swing = strat_profil == "SWING"
     l = ["🧭 STRATÉGIE MULTI-UT",
-         f"🏔 Tendance principale 4 h : {fl(d4h)}",
-         f"🔁 Confirmation 1 h : {fl(d1h)}",
+         f"🏔 {'Tendance principale' if swing else 'Contexte'} 4 h : {fl(d4h)}",
+         f"🔁 {'Confirmation' if swing else 'Contexte non bloquant intraday'} 1 h : {fl(d1h)}",
          f"👀 Préparation 15 min : {fl(d15)}",
          f"🎯 Timing 5 min : {fl(d5)}",
          f"📅 Contexte Daily : {fl(dD)}",
@@ -2227,9 +2230,10 @@ def strategie_mtf(r):
     if profil["contre_tendance"]:
         l.append("⚠️ Contre-tendance : objectif court, risque réduit selon les règles, aucune conservation swing.")
     if r.get("confirme") and r.get("repli"):
-        l.append(f"✅ Biais H4/H1 validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
+        l.append(f"✅ Biais {'H4/H1' if swing else 'M15/M5'} validé   {SENS[r['confirme']]}\n⏳ Le 15 min retrace : attendre le retour du M5 dans le sens du biais")
     elif r.get("confirme"):
-        l.append(f"✅ Biais de fond H4/H1 validé   {SENS[r['confirme']]}")
+        l.append(f"✅ Biais {'H4/H1' if swing else 'M15/M5'} validé   {SENS[r['confirme']]}" +
+                 ("" if swing else " • H1/H4 contextuels"))
     elif r.get("market") == "GOLD":
         l.append("⛔ GOLD : aucune position avant la confluence des quatre clôtures M5/M15/H1/H4 dans le même sens.")
     elif profil["mode"].startswith("SCALPING"):
@@ -10951,7 +10955,7 @@ def evenements_pine(etat, m, r, cle, now):
             sn_direction, sn_bar_time = 0, 0
         sn_fresh = sn_bar_time > 0 and 0 <= now - sn_bar_time <= 120
         local_sniper_valid = sn_direction == pine_direction and sn_fresh
-        # Retracement M1/M3 : le détecteur local (zone, H1/H4, rejet confirmé) suffit
+        # Retracement M1/M3 : le détecteur local (zone et rejet confirmé) suffit
         # sur un plan Pine confirmé dans le même sens. Le déclencheur M5 Pine reste
         # une confirmation supplémentaire, pas une condition obligatoire.
         # Le retracement M1/M3 sans déclencheur Pine ne vaut que pour le SCALP ; SWING et DAY
@@ -15283,7 +15287,7 @@ def suivre_apres_sl(out, m, r, cle, hi, lo):
 
 
 def agent(m, r, cle, ferme):
-    """BTC conserve H4/H1 + déclencheur M5 ; GOLD exige M5/M15/H1/H4 clôturés concordants."""
+    """Pine v25 pilote BTC/GOLD : M5/M15 cadrent DAY/SCALPING ; H1/H4 restent contextuels intraday."""
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
