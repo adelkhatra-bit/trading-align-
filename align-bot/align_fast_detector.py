@@ -206,7 +206,7 @@ class MarketState:
         if plan is None:
             return state
         signature = (
-            plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
+            plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
             plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
