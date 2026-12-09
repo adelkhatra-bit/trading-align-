@@ -29,6 +29,19 @@ class EconomicNewsNormalizationTest(unittest.TestCase):
         self.assertNotIn("Minor USD housing index", watch_titles)
         self.assertEqual(len(daily), 3)
 
+    def test_fomc_aliases_at_same_timestamp_collapse_to_one_canonical_event(self):
+        raw = [
+            {"title": "FOMC Statement", "country": "USD", "date": "2026-11-27T14:00:00Z", "impact": "High"},
+            {"title": "FOMC Economic Projections", "country": "USD", "date": "2026-11-27T14:00:00Z", "impact": "High"},
+            {"title": "Federal Funds Rate Decision", "country": "USD", "date": "2026-11-27T14:00:00Z", "impact": "High"},
+        ]
+        blocking, watch, daily = news.normaliser_evenements(raw, self.now)
+        self.assertEqual(len(blocking), 1)
+        self.assertEqual(len(watch), 0)
+        self.assertEqual(len(daily), 1)
+        self.assertEqual(daily[0]["titre"], "FOMC Economic Projections")
+        self.assertEqual(daily[0]["id"], news.normaliser_evenement(raw[0], self.now)["id"])
+
     def test_event_time_is_converted_from_explicit_offset_to_paris(self):
         event = news.normaliser_evenement({"title": "Goods Trade Balance", "country": "USD", "date": "2026-11-27T08:30:00-05:00", "impact": "Low"}, self.now)
         self.assertEqual(event["event_at_paris"], "2026-11-27T14:30:00+01:00")
