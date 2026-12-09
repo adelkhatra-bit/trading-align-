@@ -6011,20 +6011,27 @@ def _cycle_scanner_scalp_test(etat, now=None):
     """Un passage M1/M3/M5 indépendant du cycle long d'analyse principal."""
     now = time.time() if now is None else float(now)
     owners = {str(x) for x in proprio(etat)}
-    watch_by_market = etat.get("scalp_test_watch")
-    if not isinstance(watch_by_market, dict):
-        return 0
+    # La mémoire est sauvegardée sous CHRONO_LOCK : toute mutation du watch doit
+    # utiliser le même verrou pour éviter un JSON state.json parcouru en écriture.
+    with CHRONO_LOCK:
+        watch_by_market = etat.get("scalp_test_watch")
+        if not isinstance(watch_by_market, dict):
+            return 0
+        active_markets = []
+        for market in MARCHES:
+            watchers = watch_by_market.get(market)
+            if not isinstance(watchers, dict):
+                continue
+            for cid in list(watchers):
+                if str(cid) not in owners:
+                    watchers.pop(cid, None)
+            if watchers:
+                active_markets.append(market)
+            else:
+                watch_by_market.pop(market, None)
+
     delivered = 0
-    for m in MARCHES:
-        watchers = watch_by_market.get(m)
-        if not isinstance(watchers, dict) or not watchers:
-            continue
-        for cid in list(watchers):
-            if str(cid) not in owners:
-                watchers.pop(cid, None)
-        if not watchers:
-            watch_by_market.pop(m, None)
-            continue
+    for m in active_markets:
         # Une recherche de test ne propose jamais une deuxième position pendant un trade ALIGN ouvert.
         if (etat.get(m) or {}).get("trade"):
             continue
@@ -6033,46 +6040,55 @@ def _cycle_scanner_scalp_test(etat, now=None):
             m1 = bougies(pair, 1)
             m3 = bougies(pair, 3)
             m5 = bougies(pair, 5)
-            closed_m1 = [bar for bar in (m1 or []) if isinstance(bar, dict) and bar.get("forming") is not True]
+            closed_m1 = [
+                bar for bar in (m1 or [])
+                if isinstance(bar, dict) and bar.get("forming") is not True and bar.get("t") is not None
+            ]
             if not closed_m1:
                 continue
-            latest_m1_t = max(int(bar["t"]) for bar in closed_m1 if bar.get("t") is not None)
-            eligible = [
-                (str(cid), info) for cid, info in list(watchers.items())
-                if isinstance(info, dict) and int(info.get("last_m1_t", 0) or 0) < latest_m1_t
-            ]
+            latest_m1_t = max(int(bar["t"]) for bar in closed_m1)
+            with CHRONO_LOCK:
+                current_watchers = (etat.get("scalp_test_watch") or {}).get(m) or {}
+                eligible = [
+                    str(cid) for cid, info in list(current_watchers.items())
+                    if isinstance(info, dict) and int(info.get("last_m1_t", 0) or 0) < latest_m1_t
+                ]
+                for cid in eligible:
+                    current_watchers[cid]["last_m1_t"] = latest_m1_t
+                    current_watchers[cid]["last_scan_t"] = int(now)
             if not eligible:
                 continue
+
             current_price = prix_actuel(m)
             result = align_scalp_test.scan_scalping_setup(
                 m, m1, m3, m5, current_price, now=now,
             )
-            # Chaque propriétaire n'analyse qu'une fois par clôture M1.
-            for cid, info in eligible:
-                info["last_m1_t"] = latest_m1_t
-                info["last_scan_t"] = int(now)
             if not result.get("valid"):
                 continue
-            for cid, info in eligible:
-                if cid not in watchers:
+
+            for cid in eligible:
+                with CHRONO_LOCK:
+                    still_watching = str(cid) in ((etat.get("scalp_test_watch") or {}).get(m) or {})
+                if not still_watching:
                     continue
                 reply = json.dumps({"inline_keyboard": [[
                     {"text": "⏹ Arrêter SCALP TEST {}".format(m), "callback_data": "scalpstop:{}".format(m)}
                 ]]})
                 response = _scalp_test_envoyer_prive(cid, _texte_scalp_test(m, result), reply)
                 if isinstance(response, dict) and response.get("ok") is True:
-                    watchers.pop(cid, None)
+                    with CHRONO_LOCK:
+                        current_watchers = (etat.get("scalp_test_watch") or {}).get(m) or {}
+                        current_watchers.pop(str(cid), None)
+                        if not current_watchers:
+                            (etat.get("scalp_test_watch") or {}).pop(m, None)
                     delivered += 1
                     print("ALIGN_SCALP_TEST_DELIVERED market={} owner_private=1".format(m), flush=True)
-            if not watchers:
-                watch_by_market.pop(m, None)
         except Exception as exc:
             last_error = float(SCALP_TEST_LAST_ERROR.get(m, 0) or 0)
             if now - last_error >= 60:
                 print("ALIGN_SCALP_TEST_SCAN_ERROR market={} error={}".format(m, type(exc).__name__), flush=True)
                 SCALP_TEST_LAST_ERROR[m] = now
     return delivered
-
 
 def _demarrer_scanner_scalp_test(etat):
     """Démarre la veille de test en tâche indépendante, même si le cycle d'analyse principal tarde."""
