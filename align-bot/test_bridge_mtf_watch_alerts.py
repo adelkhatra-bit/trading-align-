@@ -36,11 +36,69 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertIn("aucun Entry/SL/TP", result["lines"][-1])
 
     def test_seven_of_twelve_does_not_create_watch_alert(self):
-        bridge = bridge_with_directions([1] * 7 + [-1] * 5)
+        bridge = bridge_with_directions([1, -1, 0] + [1] * 6 + [-1] * 3)
         self.assertIsNone(ab.resume_alignement_tradingview(
             {"tv_indicator_mtf": bridge},
             {"available": False, "reason": "Pine WAIT"},
         ))
+
+    def test_two_of_three_fresh_micro_timeframes_create_watch_when_global_threshold_is_not_met(self):
+        bridge = bridge_with_directions([1, 1, 0] + [0] * 9)
+        result = ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], 1)
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["total"], 3)
+        self.assertEqual(result["scope"], "MICRO")
+        self.assertEqual(result["threshold"], 2)
+        self.assertFalse(result["plan_confirmed"])
+        self.assertIn("Préalerte M1/M3/M5 uniquement", result["lines"][-1])
+
+    def test_micro_watch_is_blocked_by_a_fresh_opposing_timeframe(self):
+        bridge = bridge_with_directions([1, 1, -1] + [0] * 9)
+        self.assertIsNone(ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        ))
+
+    def test_micro_watch_is_blocked_when_one_of_m1_m3_m5_is_stale(self):
+        bridge = bridge_with_directions([1, 1, 0] + [0] * 9, stale="M3")
+        self.assertIsNone(ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        ))
+
+    def test_evenements_pine_emits_micro_watch_for_m1_m3_m5_without_entry_levels(self):
+        bridge = bridge_with_directions([1, 1, 0] + [0] * 9)
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": bridge,
+            "dirs": [1] * 11,
+            "sqzs": [0] * 11,
+            "comp": 0,
+            "m1": [],
+            "b15": [],
+            "atr": 0,
+            "ret_dir": 0,
+            "ret_conf": False,
+            "sniper": None,
+        }
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
+             patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 2, "comp": 0}), \\
+             patch.object(ab, "plan_indicateur", return_value={"available": False, "reason": "Pine WAIT"}):
+            events = ab.evenements_pine({}, "BTC", market, {}, NOW)
+        watch = [event for event in events if event["kind"] == "align_haut"]
+        self.assertEqual(len(watch), 1)
+        self.assertEqual(watch[0]["align_scope"], "MICRO")
+        self.assertEqual(watch[0]["threshold"], 2)
+        text = "\\n".join(ab.texte_pine({}, watch[0]))
+        self.assertIn("ALIGN FAST — BTC PRÉALERTE M1/M3/M5", text)
+        self.assertIn("plan Pine M15 non confirmé", text)
+        self.assertIn("aucun Entry/SL/TP", text)
+        self.assertNotIn("Entry :", text)
 
     def test_one_stale_timeframe_fails_closed_for_watch_alert(self):
         bridge = bridge_with_directions([1] * 9 + [-1] * 3, stale="M3")
