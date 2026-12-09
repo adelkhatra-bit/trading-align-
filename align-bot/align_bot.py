@@ -5934,7 +5934,7 @@ def markup_analyse(etat, m, r, cid=None):
             {"text": "🚪 Je suis sorti", "callback_data": f"out:{m}"},
         ])
     elif tr:
-        lignes.append([{"text": "✅ Moi aussi, je suis rentré — active le coach", "callback_data": f"in:{m}"}])
+        lignes.append([{"text": "✅ Je suis entré • Suivre ma position", "callback_data": f"in:{m}"}])
     lignes.extend([
         [
             {"text": "❓ Pourquoi cette décision ?", "callback_data": f"why:{m}"},
