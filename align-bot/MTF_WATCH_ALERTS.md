@@ -21,4 +21,4 @@ La préalerte indique explicitement :
 
 ## Test de livraison
 
-Le workflow ponctuel `.github/workflows/align-telegram-delivery-probe.yml` vérifie les canaux BTC/GOLD réellement configurés. Le canal VIP a déjà reçu un message de test confirmé par la réponse Telegram `sendMessage`.
+Le canal VIP a déjà reçu un message de test confirmé par la réponse Telegram `sendMessage`. Le workflow `.github/workflows/align-telegram-delivery-probe.yml` est désormais réservé à un lancement manuel de la suite de régression ; il ne renvoie aucun message Telegram.
