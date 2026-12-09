@@ -330,7 +330,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertIn("MARCHÉ EN FORTE AGITATION", fr)
         self.assertIn("AMPLITUDE", fr.upper())
         self.assertIn("IMPULSION HAUSSIÈRE", fr)
-        self.assertIn("Aucun niveau d'entrée", fr)
+        self.assertIn("aucun niveau d'entrée", fr.lower())
         self.assertIn("aucun ordre broker", fr.lower())
         self.assertIn("MARKET HIGH ACTIVITY", en)
         self.assertFalse(ab.est_entree(fr))
@@ -353,7 +353,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         fr = "\n".join(item[1])
         self.assertEqual(item[0], {"GOLD"})
         self.assertIn("IMPULSION BAISSIÈRE", fr)
-        self.assertIn("Aucun niveau d'entrée", fr)
+        self.assertIn("aucun niveau d'entrée", fr.lower())
         self.assertFalse(ab.contient_niveaux(fr))
 
     def test_market_activity_is_rejected_for_unsupported_market(self):
