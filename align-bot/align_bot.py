@@ -4174,10 +4174,14 @@ def _telegram_position_attendue(texte):
 
 
 def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
-    """Autorise une pré-alerte ALIGN FAST uniquement dans la chaîne du marché configurée."""
+    """Autorise ALIGN FAST dans la chaîne du marché, ou VIP si aucune chaîne marché n'existe."""
     cid = str(cid)
     marches = frozenset(str(m).upper() for m in (marches or set()) if str(m).upper() in MARCHES)
-    if not marches or not any(str((etat.get("canaux_marche") or {}).get(m) or "") == cid for m in marches):
+    canaux_marche = etat.get("canaux_marche") or {}
+    canal_vip = str(etat.get("canal") or "")
+    canal_marche_ok = bool(marches) and all(str(canaux_marche.get(m) or "") == cid for m in marches)
+    vip_fallback_ok = bool(marches) and cid == canal_vip and all(not canaux_marche.get(m) for m in marches)
+    if not (canal_marche_ok or vip_fallback_ok):
         return {"ok": False, "blocked_by_fast_channel_scope": True}
     ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_chat_id", None)
     anciennes_marches = getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_markets", None)
