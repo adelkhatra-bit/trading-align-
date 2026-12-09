@@ -883,7 +883,9 @@ class FastDetectorSafetyTests(unittest.TestCase):
             }
             old_plan = detector.Plan(**fields, active_timeframe="M1")
             new_plan = detector.Plan(**fields, active_timeframe="M3")
-            state = detector.MarketState(symbol="BTCUSD", label="BTC")
+            state = detector.MarketState(
+                symbol="BTCUSD", label="BTC", on_event=lambda event: None
+            )
             state.plan = old_plan
             state.retracement_plan_key = (
                 old_plan.symbol, old_plan.direction, old_plan.entry, old_plan.sl,
