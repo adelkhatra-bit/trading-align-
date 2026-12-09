@@ -12870,8 +12870,65 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE"}:
         return None
+
+    if state == "MARKET_ACTIVE":
+        plan = event.get("plan")
+        impulse = str(event.get("impulse_direction") or "INDECIS").upper()
+        impulse_fr = {
+            "HAUSSIER": "IMPULSION HAUSSIÈRE RAPIDE",
+            "BAISSIER": "IMPULSION BAISSIÈRE RAPIDE",
+            "INDECIS": "FORTE AGITATION • SENS NON CONFIRMÉ",
+        }.get(impulse, "FORTE AGITATION • SENS NON CONFIRMÉ")
+        impulse_en = {
+            "HAUSSIER": "FAST BULLISH IMPULSE",
+            "BAISSIER": "FAST BEARISH IMPULSE",
+            "INDECIS": "HIGH VOLATILITY • DIRECTION UNCONFIRMED",
+        }.get(impulse, "HIGH VOLATILITY • DIRECTION UNCONFIRMED")
+        try:
+            price_text = f"{float(event.get('price')):,.2f}"
+        except (TypeError, ValueError):
+            price_text = "—"
+        try:
+            window_s = max(1.0, float(event.get("activity_window_s") or 60))
+            range_pct = float(event.get("activity_range_pct"))
+            net_pct = float(event.get("net_change_pct"))
+            range_text = f"{range_pct:.3f}%".replace(".", ",")
+            net_text = f"{net_pct:+.3f}%".replace(".", ",")
+        except (TypeError, ValueError):
+            window_s, range_text, net_text = 60.0, "—", "—"
+
+        if (plan is not None and getattr(plan, "fresh_now", False)
+                and getattr(plan, "confirmed", False) and getattr(plan, "has_levels", False)):
+            plan_direction = str(getattr(plan, "direction", "") or "").upper()
+            if (plan_direction == "LONG" and impulse == "BAISSIER") or (plan_direction == "SHORT" and impulse == "HAUSSIER"):
+                plan_fr = f"🧭 Le mouvement rapide va contre le plan M15 {plan_direction} : retracement possible, reprise à confirmer."
+                plan_en = f"🧭 The fast move opposes the M15 {plan_direction} plan: possible pullback, resumption still needs confirmation."
+            else:
+                plan_fr = f"🧭 Plan M15 {plan_direction} confirmé ; attendre le contact de zone et le déclencheur."
+                plan_en = f"🧭 M15 {plan_direction} plan confirmed; wait for zone contact and its trigger."
+        elif plan is not None and getattr(plan, "candidate_only", False):
+            plan_direction = str(getattr(plan, "direction", "") or "").upper()
+            plan_fr = f"🧭 Candidat Pine {plan_direction or 'sans sens'} : validation MTF incomplète."
+            plan_en = f"🧭 Pine {plan_direction or 'directionless'} candidate: MTF validation incomplete."
+        else:
+            plan_fr = "🧭 Aucun plan M15 complet confirmé à cet instant : aucun niveau d'entrée n'est inventé."
+            plan_en = "🧭 No complete confirmed M15 plan at this time: no entry levels are fabricated."
+
+        fr = [
+            f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
+            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • amplitude {window_s:.0f} s : {range_text} • net : {net_text}",
+            plan_fr,
+            "⏳ Préalerte uniquement : surveillance zone/reprise • aucun Entry/SL/TP inventé, aucun ordre broker.",
+        ]
+        en = [
+            f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
+            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • range {window_s:.0f}s: {range_text} • net: {net_text}",
+            plan_en,
+            "⏳ Watch alert only: monitoring zone/resumption • no fabricated Entry/SL/TP, no broker order.",
+        ]
+        return ({market}, fr, en, None, True)
 
     if state == "ENTRY_READY":
         plan = event.get("plan")

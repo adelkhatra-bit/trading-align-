@@ -905,5 +905,116 @@ class FastDetectorSafetyTests(unittest.TestCase):
         asyncio.run(run())
 
 
+    def test_market_activity_alerts_without_any_pine_entry_plan(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", feed_source="Bybit BTCUSDT")
+        events = []
+        state.on_event = events.append
+        prices = [
+            (1000.0, 100.00), (1002.0, 100.01), (1004.0, 100.00),
+            (1007.0, 100.02), (1010.0, 100.01), (1013.0, 100.22),
+        ]
+        with (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 30.0),
+            mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"BTCUSD": 0.10}),
+            mock.patch.dict(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT, {"BTCUSD": 0.03}),
+        ):
+            results = [
+                detector._record_market_activity(state, price, now=timestamp)
+                for timestamp, price in prices
+            ]
+
+        self.assertEqual(results, [False, False, False, False, False, True])
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event["state"], "MARKET_ACTIVE")
+        self.assertEqual(event["market"], "BTC")
+        self.assertIsNone(event["plan"])
+        self.assertEqual(event["impulse_direction"], "HAUSSIER")
+        self.assertGreaterEqual(event["activity_range_pct"], 0.10)
+        self.assertGreaterEqual(event["net_change_pct"], 0.03)
+        self.assertEqual(event["feed_source"], "Bybit BTCUSDT")
+
+    def test_market_activity_classifies_a_fast_downward_impulse(self):
+        state = detector.MarketState(symbol="XAUUSD", label="GOLD", feed_source="Bybit XAUUSDT")
+        events = []
+        state.on_event = events.append
+        prices = [
+            (2000.0, 4000.0), (2002.0, 3999.8), (2004.0, 3999.9),
+            (2007.0, 3999.7), (2010.0, 3999.8), (2013.0, 3997.0),
+        ]
+        with (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 0.0),
+            mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"XAUUSD": 0.06}),
+            mock.patch.dict(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT, {"XAUUSD": 0.015}),
+        ):
+            for timestamp, price in prices:
+                detector._record_market_activity(state, price, now=timestamp)
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["impulse_direction"], "BAISSIER")
+        self.assertLess(events[0]["net_change_pct"], -0.015)
+
+    def test_market_activity_waits_for_enough_ticks_and_does_not_repeat_one_impulse(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        prices = [
+            (3000.0, 100.0), (3003.0, 100.0), (3006.0, 100.0),
+            (3009.0, 100.0), (3012.0, 100.0), (3015.0, 100.3),
+            (3018.0, 100.3), (3021.0, 100.3),
+        ]
+        with (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 0.0),
+            mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"BTCUSD": 0.10}),
+        ):
+            for timestamp, price in prices:
+                detector._record_market_activity(state, price, now=timestamp)
+
+        self.assertEqual(len(events), 1)
+        self.assertTrue(state.market_activity_active)
+
+    def test_market_activity_rearms_after_the_rolling_window_returns_to_calm(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        with (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 0.0),
+            mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"BTCUSD": 0.10}),
+        ):
+            first = [
+                (4000.0, 100.0), (4003.0, 100.0), (4006.0, 100.0),
+                (4009.0, 100.0), (4012.0, 100.0), (4015.0, 100.3),
+            ]
+            for timestamp, price in first:
+                detector._record_market_activity(state, price, now=timestamp)
+            self.assertTrue(state.market_activity_active)
+
+            calm = [
+                (4070.0, 100.3), (4073.0, 100.3), (4076.0, 100.3),
+                (4079.0, 100.3), (4082.0, 100.3), (4085.0, 100.3),
+            ]
+            for timestamp, price in calm:
+                detector._record_market_activity(state, price, now=timestamp)
+            self.assertFalse(state.market_activity_active)
+
+            second = [
+                (4090.0, 100.3), (4093.0, 100.3), (4096.0, 100.3),
+                (4099.0, 100.3), (4102.0, 100.3), (4105.0, 100.0),
+            ]
+            for timestamp, price in second:
+                detector._record_market_activity(state, price, now=timestamp)
+
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[-1]["impulse_direction"], "BAISSIER")
+
+
 if __name__ == "__main__":
     unittest.main()
