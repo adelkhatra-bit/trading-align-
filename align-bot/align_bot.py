@@ -9110,7 +9110,7 @@ def repondre(etat, cid, oui, mk=None):
     trades = [m for m in MARCHES if etat.get(m, {}).get("trade") and (mk is None or m == mk)]
     CLAVIER = CLAVIER_VISITEUR if cid in etat.get("prospects", []) else globals()["CLAVIER"]
     if oui:
-        cands = [m for m in trades if not isinstance(etat[m]["trade"].get("qui", {}).get(cid), dict)]
+        cands = [m for m in trades if not isinstance(etat[m]["trade"].get("qui", {}).get(cid), dict) or etat[m]["trade"].get("qui", {}).get(cid, {}).get("fini")]
         if not cands and trades:
             m = trades[0]
             _envoi_sur(cid, text="✅ Ton suivi personnel est déjà actif.\n🎯 Le coach surveille ton SL, BE et TP.", reply_markup=markup_position(m))
