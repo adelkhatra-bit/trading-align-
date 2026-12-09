@@ -6052,8 +6052,6 @@ def _cycle_scanner_scalp_auto(etat, now=None):
     queued = 0
     for market, pair in MARCHES.items():
         try:
-            if isinstance(etat.get(market), dict) and etat[market].get("trade"):
-                continue
             with CHRONO_LOCK:
                 root = etat.setdefault("scalp_auto", {})
                 if not isinstance(root, dict):
