@@ -4706,18 +4706,22 @@ def telegram(methode, **params):
         _telegram_audit("api_error", methode, str(description).split(":", 1)[0][:100])
     if methode in ("sendMessage", "sendPhoto", "copyMessage") and resultat.get("ok"):
         TELEGRAM_LIVRES[0] += 1
-    # Compter uniquement un plan complet réellement accepté par l'API Telegram.
-    # Les pré-alertes, analyses et simples messages de statut ne sont pas des signaux d'entrée livrés.
+    # Compter uniquement un plan officiel complet réellement accepté par Telegram.
+    # Les alertes automatiques M1/M3/M5 sont informatives et distinctes des plans officiels Pine.
     if methode == "sendMessage" and resultat.get("ok") is True:
         texte_plan = str(params.get("text") or "").casefold()
+        scalp_informatif = (
+            "indépendant m1/m3/m5" in texte_plan
+            or "independent m1/m3/m5" in texte_plan
+        )
         entree_presente = any(marker in texte_plan for marker in (
             "entrée", "entry", "sniper", "déclencheur validé", "trigger confirmed",
             "j'entre maintenant", "i enter now",
         ))
-        sl_present = re.search(r"\bsl\b|\bstop(?:\s+loss)?\b", texte_plan) is not None
-        tp1_present = re.search(r"\btp1\b", texte_plan) is not None
-        tp2_present = re.search(r"\btp2\b", texte_plan) is not None
-        if entree_presente and sl_present and tp1_present and tp2_present:
+        sl_present = re.search(r"\\bsl\\b|\\bstop(?:\\s+loss)?\\b", texte_plan) is not None
+        tp1_present = re.search(r"\\btp1\\b", texte_plan) is not None
+        tp2_present = re.search(r"\\btp2\\b", texte_plan) is not None
+        if not scalp_informatif and entree_presente and sl_present and tp1_present and tp2_present:
             _telegram_audit("signal_plan_sent")
     if methode in ("sendMessage", "editMessageText", "sendPhoto", "copyMessage") and resultat.get("ok"):
         payload = resultat.get("result") or {}
