@@ -535,7 +535,10 @@ def _evaluate(state: MarketState, price: float) -> None:
         plan.symbol, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
         plan.entry_low, plan.entry_high, plan.strategy, plan.entry_timeframe,
     )
-    if state.retracement_plan_key != plan_key:
+    if state.retracement_plan_key is None:
+        # Premier relevé : ne pas effacer un éventuel chronomètre de zone déjà suivi.
+        state.retracement_plan_key = plan_key
+    elif state.retracement_plan_key != plan_key:
         state.retracement_plan_key = plan_key
         state.retracement_seen_at = None
         state.retracement_alerted = False
