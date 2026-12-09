@@ -255,5 +255,64 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             self.assertEqual(thread.call_args.kwargs["name"], "ALIGN-Fast-Detector")
 
 
+    def test_retracement_event_is_watch_only_and_market_scoped(self):
+        item = ab._evenement_fast_vers_telegram({}, {
+            "market": "GOLD", "state": "RETRACEMENT", "price": 2000.0,
+            "distance_pct": 0.02, "feed_source": "TradingView M1",
+            "plan": SimpleNamespace(direction="SHORT"),
+        })
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
+        self.assertEqual(item[0], {"GOLD"})
+        self.assertTrue(item[4])
+        self.assertIn("RETRACEMENT M1/M3", fr)
+        self.assertIn("aucun ordre broker", fr.lower())
+        self.assertIn("PULLBACK", en)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+
+    def test_micro_resumption_entry_uses_pine_levels_and_never_calls_broker(self):
+        plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
+            tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
+            entry_triggered=False, confirmed=True, price_on_decision_side=True,
+            active_feed_fresh=True, strategy="SCALPING", entry_timeframe="M1",
+            m1_direction=1, m3_direction=1, m5_direction=1,
+            m1_fresh=True, m3_fresh=True, m5_fresh=True,
+        )
+        event = {
+            "market": "BTC", "state": "ENTRY_READY", "price": 100.0,
+            "distance_pct": 0.0, "feed_source": "TradingView M1",
+            "trigger_source": "RETRACEMENT_M1_M3", "plan": plan,
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
+        self.assertEqual(item[0], {"BTC"})
+        self.assertFalse(item[4])
+        self.assertTrue(ab.est_entree(fr))
+        self.assertTrue(ab.contient_niveaux(fr))
+        self.assertIn("SIGNAL D’ENTRÉE CONFIRMÉ — SCALPING APRÈS RETRACEMENT", fr)
+        self.assertIn("reprise M1/M3", fr)
+        self.assertIn("aucune exécution broker automatique", fr)
+        self.assertIn("no broker order is sent", en)
+
+    def test_micro_entry_is_rejected_when_m5_still_opposes_the_plan(self):
+        plan = detector.Plan(
+            symbol="BTCUSD", fresh=True, entry=100.0, sl=95.0, tp1=110.0,
+            tp2=115.0, entry_low=99.0, entry_high=101.0, direction="LONG",
+            entry_triggered=False, confirmed=True, price_on_decision_side=True,
+            active_feed_fresh=True, strategy="SCALPING", entry_timeframe="M1",
+            m1_direction=1, m3_direction=1, m5_direction=-1,
+            m1_fresh=True, m3_fresh=True, m5_fresh=True,
+        )
+        self.assertFalse(plan.retracement_resume_confirmed)
+        self.assertIsNone(ab._evenement_fast_vers_telegram({}, {
+            "market": "BTC", "state": "ENTRY_READY", "price": 100.0,
+            "trigger_source": "RETRACEMENT_M1_M3", "plan": plan,
+        }))
+
+
+
 if __name__ == "__main__":
     unittest.main()

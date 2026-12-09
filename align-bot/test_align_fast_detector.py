@@ -233,9 +233,11 @@ class FastDetectorSafetyTests(unittest.TestCase):
             state.in_zone_since = now - 2.5
             initial_since = state.in_zone_since
 
-            with mock.patch.object(detector, "_fetch_plan", return_value=new_plan), \
-                 mock.patch.object(detector.log, "info"), \
-                 mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
+            with (
+                mock.patch.object(detector, "_fetch_plan", return_value=new_plan),
+                mock.patch.object(detector.log, "info"),
+                mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError),
+            ):
                 with self.assertRaises(asyncio.CancelledError):
                     await detector._poll_bridge_loop({"BTCUSD": state})
 
@@ -775,6 +777,132 @@ class FastDetectorSafetyTests(unittest.TestCase):
                 self.assertEqual(len(events), 1)
                 self.assertIn("\n💵 Prix", events[0]["message"])
                 self.assertNotIn("\\n", events[0]["message"])
+
+
+    def test_scalp_pullback_requires_fresh_m1_and_m3_against_confirmed_m15(self):
+        plan = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": -1, "M3": -1, "M5": 1},
+        ))
+        self.assertTrue(plan.retracement_pullback)
+        self.assertFalse(plan.retracement_resume_confirmed)
+
+        one_frame_only = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": -1, "M3": 1, "M5": 1},
+        ))
+        self.assertFalse(one_frame_only.retracement_pullback)
+
+        stale_m3 = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": -1, "M3": -1, "M5": 1},
+            mtf_fresh={"M1": True, "M3": False, "M5": True},
+        ))
+        self.assertFalse(stale_m3.retracement_pullback)
+
+    def test_scalp_retracement_then_m1_m3_resumption_emits_entry_ready(self):
+        pullback = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": -1, "M3": -1, "M5": 1},
+        ))
+        resume = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": 1, "M3": 1, "M5": 1},
+        ))
+        self.assertTrue(pullback.fresh_now)
+        self.assertTrue(pullback.confirmed)
+        self.assertFalse(pullback.entry_triggered)
+        self.assertTrue(resume.retracement_resume_confirmed)
+        self.assertFalse(resume.entry_triggered)
+
+        events = []
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", on_event=events.append)
+        state.plan = pullback
+        with mock.patch.object(detector, "time") as clock:
+            clock.time.return_value = 10_000.0
+            detector._evaluate(state, 100.0)
+            clock.time.return_value = 10_004.0
+            state.plan = resume
+            detector._evaluate(state, 100.0)
+
+        self.assertEqual([event["state"] for event in events], ["RETRACEMENT", "ENTRY_READY"])
+        self.assertEqual(events[-1]["trigger_source"], "RETRACEMENT_M1_M3")
+        self.assertIsNotNone(state.retracement_seen_at)
+
+    def test_scalp_resumption_without_observed_pullback_never_emits_entry_ready(self):
+        plan = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": 1, "M3": 1, "M5": 1},
+        ))
+        self.assertTrue(plan.retracement_resume_confirmed)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        states = [call.args[1] for call in emit.call_args_list]
+        self.assertNotIn("RETRACEMENT", states)
+        self.assertNotIn("ENTRY_READY", states)
+        self.assertIsNone(state.retracement_seen_at)
+
+    def test_scalp_resumption_is_blocked_by_fresh_opposing_m5(self):
+        pullback = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": -1, "M3": -1, "M5": -1},
+        ))
+        opposed_resume = self.fetch(bridge_payload(
+            triggered=False, confirmed=True,
+            mtf_directions={"M1": 1, "M3": 1, "M5": -1},
+        ))
+        self.assertTrue(pullback.retracement_pullback)
+        self.assertFalse(opposed_resume.retracement_resume_confirmed)
+
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = pullback
+        state.retracement_seen_at = detector.time.time()
+        state.retracement_plan_key = (
+            pullback.symbol, pullback.direction, pullback.entry, pullback.sl,
+            pullback.tp1, pullback.tp2, pullback.entry_low, pullback.entry_high,
+            pullback.strategy, pullback.entry_timeframe,
+        )
+        state.in_zone_since = detector.time.time() - detector.CONFIRM_DELAY_S - 1
+        state.plan = opposed_resume
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 100.0)
+        self.assertNotIn("ENTRY_READY", [call.args[1] for call in emit.call_args_list])
+
+    def test_active_timeframe_change_does_not_reset_m15_zone_hold(self):
+        async def run():
+            now = detector.time.time()
+            fields = {
+                "symbol": "BTCUSD", "fresh": True, "entry": 100.0, "sl": 95.0,
+                "tp1": 110.0, "tp2": 115.0, "entry_low": 99.0, "entry_high": 101.0,
+                "direction": "LONG", "confirmed": True, "entry_triggered": False,
+                "price_on_decision_side": True, "strategy": "SCALPING", "entry_timeframe": "M1",
+                "active_feed_fresh": True, "tv_price": 100.0, "fetched_at": now,
+            }
+            old_plan = detector.Plan(**fields, active_timeframe="M1")
+            new_plan = detector.Plan(**fields, active_timeframe="M3")
+            state = detector.MarketState(
+                symbol="BTCUSD", label="BTC", on_event=lambda event: None
+            )
+            state.plan = old_plan
+            state.retracement_plan_key = (
+                old_plan.symbol, old_plan.direction, old_plan.entry, old_plan.sl,
+                old_plan.tp1, old_plan.tp2, old_plan.entry_low, old_plan.entry_high,
+                old_plan.strategy, old_plan.entry_timeframe,
+            )
+            state.in_zone_since = now - 2.5
+            initial_since = state.in_zone_since
+            with (
+                mock.patch.object(detector, "_fetch_plan", return_value=new_plan),
+                mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError),
+            ):
+                with self.assertRaises(asyncio.CancelledError):
+                    await detector._poll_bridge_loop({"BTCUSD": state})
+            self.assertEqual(state.in_zone_since, initial_since)
+
+        asyncio.run(run())
 
 
 if __name__ == "__main__":

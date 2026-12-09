@@ -75,6 +75,7 @@ ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
 ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "2.0"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
+RETRACEMENT_MAX_AGE_S: float = float(os.environ.get("FAST_RETRACEMENT_MAX_AGE_S", "600"))
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -103,6 +104,12 @@ class Plan:
     direction: Optional[str] = None  # LONG/SHORT issus de robotV12.signal
     entry_triggered: bool = False
     entry_mtf_confluence: bool = False  # M1/M3/M5 clôturées fraîches dans le sens du plan M15
+    m1_direction: Optional[float] = None
+    m3_direction: Optional[float] = None
+    m5_direction: Optional[float] = None
+    m1_fresh: bool = False
+    m3_fresh: bool = False
+    m5_fresh: bool = False
     confirmed: bool = False
     price_on_decision_side: bool = False
     strategy: str = ""
@@ -120,6 +127,37 @@ class Plan:
     strategy_valid: bool = False
     geometry_valid: bool = False
     fetched_at: float = field(default_factory=time.time)
+
+    @property
+    def retracement_pullback(self) -> bool:
+        """M1 et M3 clôturées corrigent ensemble contre le plan SCALPING canonique M15."""
+        plan_direction = 1 if self.direction == "LONG" else -1 if self.direction == "SHORT" else None
+        return bool(
+            plan_direction is not None
+            and self.strategy == "SCALPING"
+            and self.entry_timeframe == "M1"
+            and self.m1_fresh and self.m3_fresh
+            and self.m1_direction == -plan_direction
+            and self.m3_direction == -plan_direction
+        )
+
+    @property
+    def retracement_resume_confirmed(self) -> bool:
+        """M1 + M3 ont repris le sens M15 ; un M5 frais opposé interdit le signal."""
+        plan_direction = 1 if self.direction == "LONG" else -1 if self.direction == "SHORT" else None
+        m5_supports = (
+            not self.m5_fresh
+            or self.m5_direction in (0, plan_direction)
+        )
+        return bool(
+            plan_direction is not None
+            and self.strategy == "SCALPING"
+            and self.entry_timeframe == "M1"
+            and self.m1_fresh and self.m3_fresh
+            and self.m1_direction == plan_direction
+            and self.m3_direction == plan_direction
+            and m5_supports
+        )
 
     @property
     def age_s(self) -> float:
@@ -202,6 +240,11 @@ class MarketState:
     last_tick_at: float = 0.0
     # Suivi de confirmation ENTRY READY
     in_zone_since: Optional[float] = None
+    # Mémoire d'un retracement propre à un plan M15, distincte du déclencheur Pine.
+    retracement_plan_key: Optional[tuple] = None
+    retracement_seen_at: Optional[float] = None
+    retracement_alerted: bool = False
+    entry_trigger_source: str = "PINE"
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
     current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | LINE_TOUCH | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
@@ -214,7 +257,8 @@ class MarketState:
             return state
         signature = (
             plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
-            plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
+            plan.entry_low, plan.entry_high, plan.entry_timeframe,
+            None if state == "RETRACEMENT" else plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
 
@@ -281,10 +325,22 @@ def _fetch_plan(symbol: str) -> Plan:
     if direction not in {"LONG", "SHORT"}:
         direction = None
     direction_value = 1 if direction == "LONG" else -1 if direction == "SHORT" else None
-    mtf_directions = [
-        _float((snaps.get(tf) or {}).get("direction"))
+    micro_snapshots = {
+        tf: snaps.get(tf) if isinstance(snaps.get(tf), dict) else {}
         for tf in ("M1", "M3", "M5")
-        if isinstance(snaps.get(tf), dict) and snaps[tf].get("fresh") is True
+    }
+    micro_fresh = {
+        tf: micro_snapshots[tf].get("fresh") is True
+        for tf in ("M1", "M3", "M5")
+    }
+    micro_directions = {
+        tf: _float(micro_snapshots[tf].get("direction")) if micro_fresh[tf] else None
+        for tf in ("M1", "M3", "M5")
+    }
+    mtf_directions = [
+        micro_directions[tf]
+        for tf in ("M1", "M3", "M5")
+        if micro_fresh[tf]
     ]
     aligned_mtf_count = sum(value == direction_value for value in mtf_directions) if direction_value is not None else 0
     opposed_mtf_count = sum(value == -direction_value for value in mtf_directions) if direction_value is not None else 0
@@ -396,6 +452,12 @@ def _fetch_plan(symbol: str) -> Plan:
         direction=direction,
         entry_triggered=entry_triggered,
         entry_mtf_confluence=entry_mtf_confluence,
+        m1_direction=micro_directions["M1"],
+        m3_direction=micro_directions["M3"],
+        m5_direction=micro_directions["M5"],
+        m1_fresh=micro_fresh["M1"],
+        m3_fresh=micro_fresh["M3"],
+        m5_fresh=micro_fresh["M5"],
         confirmed=confirmed and geometry_ok,
         price_on_decision_side=price_on_decision_side,
         strategy=strategy,
@@ -450,13 +512,12 @@ def _send_telegram(text: str) -> None:
 # Logique de détection
 # ---------------------------------------------------------------------------
 def _evaluate(state: MarketState, price: float) -> None:
-    """Évalue l'approche de zone et ne valide l'entrée que sur plan canonique frais."""
+    """Détecte l'approche, le retracement M1/M3 puis la reprise ; les niveaux restent Pine M15."""
     plan = state.plan
     if plan is None or not plan.has_levels or not math.isfinite(price) or price <= 0:
         return
 
-    # The active TradingView quote is authoritative for Pine-zone contact.
-    # Binance/Bybit remains a fallback for proximity alerts when the active bridge is stale.
+    # Le prix TradingView actif reste la référence pour toucher la zone Pine.
     tv_price_is_authoritative = (
         plan.active_feed_fresh and plan.tv_price is not None
         and math.isfinite(plan.tv_price) and plan.tv_price > 0
@@ -470,6 +531,39 @@ def _evaluate(state: MarketState, price: float) -> None:
         return
 
     now = time.time()
+    plan_key = (
+        plan.symbol, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
+        plan.entry_low, plan.entry_high, plan.strategy, plan.entry_timeframe,
+    )
+    if state.retracement_plan_key is None:
+        # Premier relevé : ne pas effacer un éventuel chronomètre de zone déjà suivi.
+        state.retracement_plan_key = plan_key
+    elif state.retracement_plan_key != plan_key:
+        state.retracement_plan_key = plan_key
+        state.retracement_seen_at = None
+        state.retracement_alerted = False
+        state.in_zone_since = None
+        state.entry_trigger_source = "PINE"
+
+    if not plan.fresh_now or not plan.confirmed or plan.candidate_only:
+        state.retracement_seen_at = None
+        state.retracement_alerted = False
+    elif plan.retracement_pullback and state.retracement_seen_at is None:
+        # On mémorise uniquement un retracement M1+M3 clôturé contre un plan SCALPING M15 confirmé.
+        state.retracement_seen_at = now
+        state.retracement_alerted = False
+    elif (state.retracement_seen_at is not None
+          and (now < state.retracement_seen_at
+               or now - state.retracement_seen_at > RETRACEMENT_MAX_AGE_S)):
+        state.retracement_seen_at = None
+        state.retracement_alerted = False
+
+    retracement_recent = (
+        state.retracement_seen_at is not None
+        and 0 <= now - state.retracement_seen_at <= RETRACEMENT_MAX_AGE_S
+    )
+    micro_resume = retracement_recent and plan.retracement_resume_confirmed
+    setup_distance, prealert_distance = plan.proximity_thresholds(price)
     new_state = state.current_state
 
     if dist_abs == 0.0:
@@ -477,21 +571,25 @@ def _evaluate(state: MarketState, price: float) -> None:
             state.in_zone_since = now
         time_in_zone = now - state.in_zone_since
 
-        # A Pine preview may announce that price has reached its planned zone,
-        # but it is never an actionable touch or an ENTRY_READY.
+        # Aucune preview candidate ne devient une position. Une reprise M1/M3
+        # ne peut compléter qu'un vrai plan Pine M15 confirmé et géométriquement valide.
         if plan.candidate_only:
             new_state = "SETUP"
-        elif (plan.fresh_now and plan.entry_triggered and plan.rr_valid
-                and plan.price_on_decision_side and plan.active_feed_fresh
-                and time_in_zone >= CONFIRM_DELAY_S):
+        elif (plan.fresh_now and (plan.entry_triggered or micro_resume) and plan.rr_valid
+              and plan.price_on_decision_side and plan.active_feed_fresh
+              and time_in_zone >= CONFIRM_DELAY_S):
             new_state = "ENTRY_READY"
+            state.entry_trigger_source = (
+                "PINE" if plan.entry_triggered else "RETRACEMENT_M1_M3"
+            )
+        elif (plan.fresh_now and plan.confirmed and plan.active_feed_fresh
+              and plan.retracement_pullback):
+            new_state = "RETRACEMENT"
         elif (plan.fresh_now and plan.confirmed and plan.active_feed_fresh
               and plan.entry_mtf_confluence):
             new_state = "MTF_TOUCH"
         elif (plan.fresh_now and plan.confirmed and plan.active_feed_fresh
               and plan.active_timeframe in {"M1", "M3", "M5"}):
-            # A confirmed TradingView M1/M3/M5 touch remains visible without 2/3 confluence.
-            # It is a watch-only event; ENTRY_READY keeps all canonical guards.
             new_state = "LINE_TOUCH"
         elif not plan.fresh_now:
             new_state = "SETUP_PLAN_STALE"
@@ -503,17 +601,26 @@ def _evaluate(state: MarketState, price: float) -> None:
         new_state = "IDLE"
     else:
         state.in_zone_since = None
-        setup_distance, prealert_distance = plan.proximity_thresholds(price)
-        if dist_abs <= setup_distance:
+        if (plan.confirmed and plan.retracement_pullback
+                and dist_abs <= prealert_distance):
+            new_state = "RETRACEMENT"
+        elif dist_abs <= setup_distance:
             new_state = "SETUP"
         elif dist_abs <= prealert_distance:
             new_state = "PREALERTE"
         else:
             new_state = "IDLE"
 
-    if new_state != "IDLE" and state.alert_allowed(new_state):
+    # Le retracement n'est annoncé qu'une fois par plan : les changements
+    # d'unité active TradingView ne doivent pas multiplier les notifications.
+    should_emit = new_state != "IDLE" and state.alert_allowed(new_state)
+    if new_state == "RETRACEMENT" and state.retracement_alerted:
+        should_emit = False
+    if should_emit:
         _emit(state, new_state, price, dist_pct, plan)
         state.record_alert(new_state)
+        if new_state == "RETRACEMENT":
+            state.retracement_alerted = True
 
     state.current_state = new_state
 
@@ -588,6 +695,7 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         "feed_source": feed,
         "message": msg,
         "plan": plan,
+        "trigger_source": state.entry_trigger_source if alert_state == "ENTRY_READY" else None,
     }
     if callable(state.on_event):
         try:
@@ -611,14 +719,18 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_fresh = old_plan.fresh_now if old_plan else False
                 old_plan_signature = (
                     old_plan.direction, old_plan.entry, old_plan.sl, old_plan.tp1,
-                    old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe, old_plan.active_timeframe,
+                    old_plan.entry_low, old_plan.entry_high, old_plan.entry_timeframe,
                     old_plan.confirmed, old_plan.entry_triggered, old_plan.entry_mtf_confluence, old_plan.price_on_decision_side,
+                    old_plan.m1_direction, old_plan.m3_direction, old_plan.m5_direction,
+                    old_plan.m1_fresh, old_plan.m3_fresh, old_plan.m5_fresh,
                     old_plan.candidate_only, old_plan.candidate_score,
                 ) if old_plan else None
                 new_plan_signature = (
                     plan.direction, plan.entry, plan.sl, plan.tp1,
-                    plan.entry_low, plan.entry_high, plan.entry_timeframe, plan.active_timeframe,
+                    plan.entry_low, plan.entry_high, plan.entry_timeframe,
                     plan.confirmed, plan.entry_triggered, plan.entry_mtf_confluence, plan.price_on_decision_side,
+                    plan.m1_direction, plan.m3_direction, plan.m5_direction,
+                    plan.m1_fresh, plan.m3_fresh, plan.m5_fresh,
                     plan.candidate_only, plan.candidate_score,
                 )
                 old_diagnostic_signature = (
@@ -673,8 +785,9 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 # Le bridge TradingView est la source de prix de décision.
                 # Réévaluer à chaque lecture permet de conserver la détection BTC/GOLD
                 # même si un WebSocket externe (ex. Binance HTTP 451) est inaccessible.
-                # _evaluate conserve tous les garde-fous : plan frais, déclencheur Pine,
-                # prix TV frais dans la zone et R/R minimal restent obligatoires pour ENTRY_READY.
+                # ENTRY_READY exige toujours un plan M15 Pine confirmé, un prix TradingView frais
+                # dans la zone et un R/R minimal. Le déclencheur peut être Pine ou la reprise M1/M3
+                # après un retracement observé sur les bougies clôturées.
                 if plan.active_feed_fresh and plan.tv_price is not None:
                     _evaluate(state, plan.tv_price)
             except Exception as exc:
