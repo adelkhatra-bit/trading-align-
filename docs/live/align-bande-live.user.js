@@ -1792,39 +1792,39 @@
     let fr, en;
     if (s.etat === 'retracement') {
       fr = [
-        ['t', 'Le prix recule sur ' + ctx.tf + ', mais les grandes unités restent haussières.'],
-        ['l', 'C’est un retracement baissier dans un biais haussier, pas un retournement confirmé.'],
+        ['t', 'Le prix recule contre le LONG de fond sur ' + ctx.tf + ' ; les grandes unités restent haussières.'],
+        ['l', 'C’est un retracement baissier vers le SHORT dans un biais LONG ; aucun retournement confirmé.'],
         ['t', 'Le SHORT n’est pas confirmé : le biais de fond reste LONG.']
       ];
       en = [
-        ['t', 'Price is pulling back on ' + ctx.tf_en + ', while higher timeframes remain bullish.'],
-        ['l', 'This is a bearish retracement within a bullish trend, not a confirmed reversal.'],
+        ['t', 'Price is pulling back against the higher-timeframe LONG on ' + ctx.tf_en + '; larger timeframes remain bullish.'],
+        ['l', 'This is a bearish retracement toward SHORT within a bullish LONG bias, not a confirmed reversal.'],
         ['t', 'The SHORT side is not confirmed; the higher-timeframe bias remains LONG.']
       ];
     } else if (s.etat === 'rebond') {
       fr = [
-        ['t', 'Le prix rebondit sur ' + ctx.tf + ', mais les grandes unités restent baissières.'],
-        ['l', 'C’est un rebond haussier dans un biais baissier, pas un retournement confirmé.'],
+        ['t', 'Le prix rebondit contre le SHORT de fond sur ' + ctx.tf + ' ; les grandes unités restent baissières.'],
+        ['l', 'C’est un rebond haussier vers le LONG dans un biais SHORT ; aucun retournement confirmé.'],
         ['t', 'Le LONG n’est pas confirmé : le biais de fond reste SHORT.']
       ];
       en = [
-        ['t', 'Price is bouncing on ' + ctx.tf_en + ', but higher timeframes remain bearish.'],
-        ['l', 'This is a bullish bounce within a bearish trend, not a confirmed reversal.'],
+        ['t', 'Price is bouncing against the higher-timeframe SHORT on ' + ctx.tf_en + ', but larger timeframes remain bearish.'],
+        ['l', 'This is a bullish bounce toward LONG within a bearish SHORT bias, not a confirmed reversal.'],
         ['t', 'The LONG side is not confirmed; the higher-timeframe bias remains SHORT.']
       ];
     } else {
       const fondHaussier = s.sens_fond === 'haut';
       fr = [
-        ['t', 'Le mouvement local part à contre-sens des grandes unités.'],
+        ['t', 'Le mouvement local part à contre-sens du ' + (fondHaussier ? 'LONG' : 'SHORT') + ' de fond.'],
         ['l', fondHaussier
-          ? 'Les unités supérieures restent haussières : ce repli ne confirme pas un retournement.'
-          : 'Les unités supérieures restent baissières : ce rebond ne confirme pas un retournement.']
+          ? 'Les unités supérieures restent haussières : le LONG de fond tient, aucun retournement n’est confirmé.'
+          : 'Les unités supérieures restent baissières : le SHORT de fond tient, aucun retournement n’est confirmé.']
       ];
       en = [
         ['t', 'The local move is going against the higher timeframes.'],
         ['l', fondHaussier
-          ? 'Higher timeframes remain bullish: this pullback does not confirm a reversal.'
-          : 'Higher timeframes remain bearish: this bounce does not confirm a reversal.']
+          ? 'Higher timeframes remain bullish: the LONG bias still holds; no reversal is confirmed.'
+          : 'Higher timeframes remain bearish: the SHORT bias still holds; no reversal is confirmed.']
       ];
     }
     if (phase === 'nuance') return { fr: [fr[1] || fr[0]], en: [en[1] || en[0]] };
