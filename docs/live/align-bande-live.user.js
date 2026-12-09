@@ -1753,13 +1753,20 @@
   function narrChoisir(groupe, ctx, obligatoire) {
     return narrChoisirParmi((NARR_GROUPES[groupe] || []).map(v => narrRendre(v, ctx)).filter(Boolean), obligatoire);
   }
-  // Hiérarchie de tendance : les quatre dernières UT du tableau décrivent le fond ;
-  // les quatre premières décrivent le mouvement micro. Une bougie contraire seule n'inverse jamais le biais.
+  // Hiérarchie stricte : le fond et le micro doivent chacun obtenir au moins 3 confirmations sur 4.
+  // Une seule bougie opposée ne devient jamais un retournement ni même un retracement confirmé.
+  function narrConsensusGroupe(groupe) {
+    if (!Array.isArray(groupe) || groupe.length !== 4) return 'indecis';
+    const haut = groupe.filter(u => u && u.sens === 'haut').length;
+    const bas = groupe.filter(u => u && u.sens === 'bas').length;
+    return haut >= 3 ? 'haut' : bas >= 3 ? 'bas' : 'indecis';
+  }
   function narrTendanceStructure(d) {
     const unites = lireTableau();
-    if (!Array.isArray(unites) || unites.length < 8) return null;
-    const lecture = analyserTableau(unites);
-    const fond = lecture.sensGros;
+    // Le tableau doit être complet : pas de décalage d'indices si TradingView ne livre qu'une partie des colonnes.
+    if (!Array.isArray(unites) || unites.length !== 11) return null;
+    const fond = narrConsensusGroupe(unites.slice(-4));
+    const micro = narrConsensusGroupe(unites.slice(0, 4));
     if (fond === 'indecis') return null;
     const verte = d.dernier ? d.dernier.verte : d.verte;
     if (verte === undefined || verte === null) return {
@@ -1768,10 +1775,9 @@
       mouvement_local: 'indecis',
       sens_fond: fond,
       sens_local: 'indecis',
-      sens_micro: lecture.sensPetit
+      sens_micro: micro
     };
     const local = verte ? 'haut' : 'bas';
-    const micro = lecture.sensPetit;
     const oppose = local !== fond;
     const microOppose = micro !== 'indecis' && micro !== fond;
     const etat = !oppose ? 'tendance'
@@ -1789,46 +1795,40 @@
   function narrDialogueStructure(ctx, phase) {
     const s = ctx.structure;
     if (!s || !['retracement', 'rebond', 'contre_tendance'].includes(s.etat)) return null;
-    let fr, en;
+    let variantes;
     if (s.etat === 'retracement') {
-      fr = [
-        ['t', 'Le prix recule contre le LONG de fond sur ' + ctx.tf + ' ; les grandes unités restent haussières.'],
-        ['l', 'C’est un retracement baissier vers le SHORT dans un biais LONG ; aucun retournement confirmé.'],
-        ['t', 'Le SHORT n’est pas confirmé : le biais de fond reste LONG.']
-      ];
-      en = [
-        ['t', 'Price is pulling back against the higher-timeframe LONG on ' + ctx.tf_en + '; larger timeframes remain bullish.'],
-        ['l', 'This is a bearish retracement toward SHORT within a bullish LONG bias, not a confirmed reversal.'],
-        ['t', 'The SHORT side is not confirmed; the higher-timeframe bias remains LONG.']
+      variantes = [
+        { fr: [['t', 'Le prix baisse contre le LONG de fond ; les grandes unités restent haussières.'], ['l', 'Retracement baissier vers SHORT : le biais LONG reste valide, pas de retournement confirmé.']], en: [['t', 'Price pulls back against the higher-timeframe LONG; larger timeframes stay bullish.'], ['l', 'Bearish retracement toward SHORT: the higher-timeframe LONG remains valid, no reversal confirmed.']] },
+        { fr: [['t', 'Les petites unités corrigent à la baisse contre le LONG des grandes unités.'], ['l', 'C’est un retracement baissier, pas un signal SHORT tant que le LONG de fond tient.']], en: [['t', 'Smaller timeframes are correcting lower against the higher-timeframe LONG.'], ['l', 'This is a bearish retracement, not a SHORT signal while the higher-timeframe LONG holds.']] },
+        { fr: [['t', 'Le mouvement local recule, mais le biais supérieur reste LONG et haussier.'], ['l', 'On parle de retracement vers SHORT ; le retournement baissier n’est pas confirmé.']], en: [['t', 'The local move is pulling back, but the higher-timeframe bias remains bullish LONG.'], ['l', 'This is a pullback toward SHORT; a bearish reversal is not confirmed.']] },
+        { fr: [['t', 'La baisse locale corrige le mouvement haussier LONG des grandes unités.'], ['l', 'Retracement baissier uniquement : pas de bascule SHORT confirmée contre le LONG.']], en: [['t', 'The local decline is correcting the higher-timeframe bullish LONG move.'], ['l', 'Bearish retracement only: no confirmed SHORT reversal against the LONG bias.']] }
       ];
     } else if (s.etat === 'rebond') {
-      fr = [
-        ['t', 'Le prix rebondit contre le SHORT de fond sur ' + ctx.tf + ' ; les grandes unités restent baissières.'],
-        ['l', 'C’est un rebond haussier vers le LONG dans un biais SHORT ; aucun retournement confirmé.'],
-        ['t', 'Le LONG n’est pas confirmé : le biais de fond reste SHORT.']
-      ];
-      en = [
-        ['t', 'Price is bouncing against the higher-timeframe SHORT on ' + ctx.tf_en + ', but larger timeframes remain bearish.'],
-        ['l', 'This is a bullish bounce toward LONG within a bearish SHORT bias, not a confirmed reversal.'],
-        ['t', 'The LONG side is not confirmed; the higher-timeframe bias remains SHORT.']
+      variantes = [
+        { fr: [['t', 'Le prix remonte contre le SHORT de fond ; les grandes unités restent baissières.'], ['l', 'Rebond haussier vers LONG : le biais SHORT tient, pas de retournement confirmé.']], en: [['t', 'Price bounces against the higher-timeframe SHORT; larger timeframes stay bearish.'], ['l', 'Bullish bounce toward LONG: the higher-timeframe SHORT remains valid, no reversal confirmed.']] },
+        { fr: [['t', 'Les petites unités rebondissent contre le SHORT des grandes unités.'], ['l', 'C’est un rebond haussier, pas un signal LONG tant que le SHORT de fond tient.']], en: [['t', 'Smaller timeframes are bouncing against the higher-timeframe SHORT.'], ['l', 'This is a bullish bounce, not a LONG signal while the higher-timeframe SHORT holds.']] },
+        { fr: [['t', 'Le mouvement local remonte, mais le biais supérieur reste SHORT et baissier.'], ['l', 'On parle de rebond vers LONG ; le retournement haussier n’est pas confirmé.']], en: [['t', 'The local move is bouncing, but the higher-timeframe bias remains bearish SHORT.'], ['l', 'This is a bounce toward LONG; a bullish reversal is not confirmed.']] },
+        { fr: [['t', 'La hausse locale corrige le mouvement baissier SHORT des grandes unités.'], ['l', 'Rebond haussier uniquement : pas de bascule LONG confirmée contre le SHORT.']], en: [['t', 'The local rise is correcting the higher-timeframe bearish SHORT move.'], ['l', 'Bullish bounce only: no confirmed LONG reversal against the SHORT bias.']] }
       ];
     } else {
       const fondHaussier = s.sens_fond === 'haut';
-      fr = [
-        ['t', 'Le mouvement local part à contre-sens du ' + (fondHaussier ? 'LONG' : 'SHORT') + ' de fond.'],
-        ['l', fondHaussier
-          ? 'Les unités supérieures restent haussières : le LONG de fond tient, aucun retournement n’est confirmé.'
-          : 'Les unités supérieures restent baissières : le SHORT de fond tient, aucun retournement n’est confirmé.']
-      ];
-      en = [
-        ['t', 'The local move is going against the higher timeframes.'],
-        ['l', fondHaussier
-          ? 'Higher timeframes remain bullish: the LONG bias still holds; no reversal is confirmed.'
-          : 'Higher timeframes remain bearish: the SHORT bias still holds; no reversal is confirmed.']
+      variantes = fondHaussier ? [
+        { fr: [['t', 'La bougie rouge va contre le LONG de fond ; elle ne confirme pas un SHORT.'], ['l', 'Les grandes unités restent haussières : le LONG tient, aucun retournement confirmé.']], en: [['t', 'The red candle moves against the higher-timeframe LONG; it does not confirm SHORT.'], ['l', 'Larger timeframes remain bullish: LONG still holds, no reversal is confirmed.']] },
+        { fr: [['t', 'Une baisse locale freine le LONG, sans invalider le biais haussier supérieur.'], ['l', 'Le SHORT reste non confirmé : le LONG de fond garde la priorité.']], en: [['t', 'A local drop slows the LONG, without invalidating the higher-timeframe bullish bias.'], ['l', 'SHORT remains unconfirmed: the higher-timeframe LONG bias still leads.']] },
+        { fr: [['t', 'Le mouvement local est rouge contre le LONG des unités supérieures.'], ['l', 'Une bougie contraire ne suffit pas à confirmer un retournement SHORT.']], en: [['t', 'The local candle is red against the higher-timeframe LONG.'], ['l', 'One opposing candle is not enough to confirm a SHORT reversal.']] },
+        { fr: [['t', 'Le prix recule ponctuellement contre le LONG des grandes unités.'], ['l', 'On surveille ce repli ; seul un vrai basculement peut invalider le LONG.']], en: [['t', 'Price briefly pulls back against the higher-timeframe LONG.'], ['l', 'We monitor the pullback; only a genuine shift can invalidate LONG.']] }
+      ] : [
+        { fr: [['t', 'La bougie verte va contre le SHORT de fond ; elle ne confirme pas un LONG.'], ['l', 'Les grandes unités restent baissières : le SHORT tient, aucun retournement confirmé.']], en: [['t', 'The green candle moves against the higher-timeframe SHORT; it does not confirm LONG.'], ['l', 'Larger timeframes remain bearish: SHORT still holds, no reversal is confirmed.']] },
+        { fr: [['t', 'Un rebond local freine le SHORT, sans invalider le biais baissier supérieur.'], ['l', 'Le LONG reste non confirmé : le SHORT de fond garde la priorité.']], en: [['t', 'A local bounce slows the SHORT, without invalidating the higher-timeframe bearish bias.'], ['l', 'LONG remains unconfirmed: the higher-timeframe SHORT bias still leads.']] },
+        { fr: [['t', 'Le mouvement local est vert contre le SHORT des unités supérieures.'], ['l', 'Une bougie contraire ne suffit pas à confirmer un retournement LONG.']], en: [['t', 'The local candle is green against the higher-timeframe SHORT.'], ['l', 'One opposing candle is not enough to confirm a LONG reversal.']] },
+        { fr: [['t', 'Le prix remonte ponctuellement contre le SHORT des grandes unités.'], ['l', 'On surveille ce rebond ; seul un vrai basculement peut invalider le SHORT.']], en: [['t', 'Price briefly bounces against the higher-timeframe SHORT.'], ['l', 'We monitor the bounce; only a genuine shift can invalidate SHORT.']] }
       ];
     }
-    if (phase === 'nuance') return { fr: [fr[1] || fr[0]], en: [en[1] || en[0]] };
-    return { fr, en };
+    const rendues = variantes.map(v => ({
+      fr: v.fr.slice(0, phase === 'nuance' ? 1 : 2),
+      en: v.en.slice(0, phase === 'nuance' ? 1 : 2)
+    }));
+    return narrChoisirParmi(rendues, false);
   }
   function narrDialogueNews(d, ctx) {
     if (!d.impact || !d.directions || !Array.isArray(d.markets) || !d.markets.length) return null;
