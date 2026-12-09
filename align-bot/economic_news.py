@@ -175,7 +175,14 @@ def normaliser_evenement(raw, retrieved_at):
     actual = _clean(actual_raw, 100)
     forecast = _clean(raw.get("forecast"), 100)
     previous = _clean(raw.get("previous"), 100)
-    identity = "|".join((CALENDAR_SOURCE, currency, title.casefold(), str(event_ts)))
+    # Les libellés FOMC (décision, taux, projections) peuvent être fournis comme
+    # plusieurs lignes au même instant par le calendrier. Ils représentent un seul rendez-vous.
+    fomc_alias = any(term in lowered for term in (
+        "fomc", "economic projections", "federal funds rate", "rate decision",
+    ))
+    identity = "|".join((
+        CALENDAR_SOURCE, currency, "FOMC" if fomc_alias else title.casefold(), str(event_ts)
+    ))
     event_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
 
     return {
@@ -224,7 +231,25 @@ def normaliser_evenements(raw_events, retrieved_at):
     for raw in raw_events if isinstance(raw_events, list) else []:
         event = normaliser_evenement(raw, retrieved_at)
         if event is not None:
-            daily[event["id"]] = event
+            existing = daily.get(event["id"])
+            if existing is None:
+                daily[event["id"]] = event
+            else:
+                # Garder le libellé le plus précis (notamment Economic Projections)
+                # et compléter les champs manquants sans écraser une valeur déjà reçue.
+                def score(item):
+                    name = str(item.get("titre") or "").casefold()
+                    impact_score = {"High": 3, "Medium": 2, "Low": 1}.get(item.get("impact"), 0)
+                    return ("economic projections" in name, "fomc" in name, len(name), impact_score)
+                preferred = dict(max((existing, event), key=score))
+                for field in ("actual", "forecast", "previous", "published_at",
+                              "published_at_paris", "official_source_name", "official_source_url"):
+                    if preferred.get(field) in (None, ""):
+                        preferred[field] = existing.get(field) or event.get(field)
+                if event.get("impact") == "High" or existing.get("impact") == "High":
+                    preferred["impact"] = preferred["importance"] = "High"
+                    preferred["entry_block"] = True
+                daily[event["id"]] = preferred
     all_usd = sorted(daily.values(), key=lambda event: (event["t"], event["id"]))
     blocking = [event for event in all_usd if event["impact"] in ("High", "Medium")]
     watch = [
