@@ -10823,13 +10823,42 @@ _PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "conf
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
 def resume_alignement_tradingview(r, plan, anglais=False):
-    """Détail des 12 UT TradingView fraîches, comparées au sens du plan Pine M15 confirmé."""
-    if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
-        return None
-    direction = int(plan.get("direction") or 0)
-    if direction not in (-1, 1):
-        return None
+    """Résumé MTF : plan confirmé si disponible, sinon préalerte directionnelle sur 12 snapshots TradingView frais."""
     snapshots = ((r or {}).get("tv_indicator_mtf") or {}).get("snapshots") or {}
+    plan_confirmed = bool(
+        isinstance(plan, dict)
+        and plan.get("available") is True
+        and plan.get("confirmed") is True
+    )
+    if plan_confirmed:
+        direction = int(plan.get("direction") or 0)
+        if direction not in (-1, 1):
+            return None
+    else:
+        # Un alignement brut peut déclencher une PRÉALERTE, jamais une entrée.
+        # Fail-closed : les 12 snapshots TradingView doivent être présents et frais.
+        raw_directions = {}
+        for tf, _ in TELEGRAM_TF_VIEWS:
+            snap = snapshots.get(tf)
+            if not isinstance(snap, dict) or snap.get("fresh") is not True:
+                return None
+            value = snap.get("direction")
+            try:
+                value = int(value) if not isinstance(value, bool) else None
+            except (TypeError, ValueError, OverflowError):
+                value = _direction_tv(value)
+            if value not in (-1, 0, 1):
+                return None
+            raw_directions[tf] = value
+        bullish = sum(value == 1 for value in raw_directions.values())
+        bearish = sum(value == -1 for value in raw_directions.values())
+        if bullish >= MIN_ALIGN and bullish > bearish:
+            direction = 1
+        elif bearish >= MIN_ALIGN and bearish > bullish:
+            direction = -1
+        else:
+            return None
+
     favorables, contraires, neutres, indisponibles = [], [], [], []
     labels_en = {"M1": "1 min", "M3": "3 min", "M5": "5 min", "M10": "10 min",
                  "M15": "15 min", "M30": "30 min", "M45": "45 min", "H1": "1 hour",
@@ -10853,39 +10882,52 @@ def resume_alignement_tradingview(r, plan, anglais=False):
             neutres.append(label)
         else:
             indisponibles.append(label)
+
     sens = "LONG" if direction == 1 else "SHORT"
     oppose = "SHORT" if direction == 1 else "LONG"
     if anglais:
         lines = [
-            f"🟢 {sens} support ({len(favorables)}/12): {', '.join(favorables) or 'none'}",
+            f"🟢 {sens} support ({len(favorables)}/{len(TELEGRAM_TF_VIEWS)}): {', '.join(favorables) or 'none'}",
             f"🔴 Against {sens} / {oppose} pressure ({len(contraires)}): {', '.join(contraires) or 'none'}",
             f"➖ Neutral ({len(neutres)}): {', '.join(neutres) or 'none'}",
             f"⏳ Missing or stale ({len(indisponibles)}): {', '.join(indisponibles) or 'none'}",
         ]
-        strategy = str(plan.get("strategy") or "—").upper()
-        trigger_tf = str(plan.get("entry_timeframe") or "—").upper()
-        if plan.get("triggered") and plan.get("price_in_zone"):
-            lines.append("🛡 Pine trigger and entry zone confirmed: wait for final ROBOT V12 validation.")
-        elif plan.get("triggered"):
-            lines.append("↩ Pine trigger confirmed: wait for price to return to the M15 entry zone; no market entry.")
+        if plan_confirmed:
+            strategy = str(plan.get("strategy") or "—").upper()
+            trigger_tf = str(plan.get("entry_timeframe") or "—").upper()
+            if plan.get("triggered") and plan.get("price_in_zone"):
+                lines.append("🛡 Pine trigger and entry zone confirmed: wait for final ROBOT V12 validation.")
+            elif plan.get("triggered"):
+                lines.append("↩ Pine trigger confirmed: wait for price to return to the M15 entry zone; no market entry.")
+            else:
+                lines.append(f"🎯 Confirmed {strategy} plan M15: wait for the {trigger_tf} candle close; no entry yet.")
         else:
-            lines.append(f"🎯 Confirmed {strategy} plan M15: wait for the {trigger_tf} candle close; no entry yet.")
+            lines.append("⏳ MTF watch only: Pine M15 plan is not confirmed; no Entry/SL/TP and no entry authorized.")
     else:
         lines = [
-            f"🟢 UT favorables au {sens} ({len(favorables)}/12) : {', '.join(favorables) or 'aucune'}",
+            f"🟢 UT favorables au {sens} ({len(favorables)}/{len(TELEGRAM_TF_VIEWS)}) : {', '.join(favorables) or 'aucune'}",
             f"🔴 UT contraires (pression {oppose}) ({len(contraires)}) : {', '.join(contraires) or 'aucune'}",
             f"➖ UT neutres ({len(neutres)}) : {', '.join(neutres) or 'aucune'}",
             f"⏳ UT absentes ou périmées ({len(indisponibles)}) : {', '.join(indisponibles) or 'aucune'}",
         ]
-        strategy = str(plan.get("strategy") or "—").upper()
-        trigger_tf = str(plan.get("entry_timeframe") or "—").upper()
-        if plan.get("triggered") and plan.get("price_in_zone"):
-            lines.append("🛡 Déclencheur Pine et zone validés : attendre le contrôle final ROBOT V12.")
-        elif plan.get("triggered"):
-            lines.append("↩ Déclencheur Pine validé : attendre le retour du prix dans la zone M15 ; aucune entrée au marché.")
+        if plan_confirmed:
+            strategy = str(plan.get("strategy") or "—").upper()
+            trigger_tf = str(plan.get("entry_timeframe") or "—").upper()
+            if plan.get("triggered") and plan.get("price_in_zone"):
+                lines.append("🛡 Déclencheur Pine et zone validés : attendre le contrôle final ROBOT V12.")
+            elif plan.get("triggered"):
+                lines.append("↩ Déclencheur Pine validé : attendre le retour du prix dans la zone M15 ; aucune entrée au marché.")
+            else:
+                lines.append(f"🎯 Plan {strategy} M15 confirmé : attendre la clôture {trigger_tf} ; aucune entrée pour l'instant.")
         else:
-            lines.append(f"🎯 Plan {strategy} M15 confirmé : attendre la clôture {trigger_tf} ; aucune entrée pour l'instant.")
-    return {"direction": direction, "count": len(favorables), "total": len(TELEGRAM_TF_VIEWS), "lines": lines}
+            lines.append("⏳ Préalerte MTF uniquement : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée.")
+    return {
+        "direction": direction,
+        "count": len(favorables),
+        "total": len(TELEGRAM_TF_VIEWS),
+        "lines": lines,
+        "plan_confirmed": plan_confirmed,
+    }
 
 def pre_impulsion_m1(r, mem, now):
     """Pré-alerte directionnelle sur une M1 clôturée ; ne valide jamais une entrée."""
@@ -10947,9 +10989,14 @@ def evenements_pine(etat, m, r, cle, now):
         align_lines = detail_tv["lines"] if detail_tv else []
         align_lines_en = detail_tv_en["lines"] if detail_tv_en else []
         align_available = detail_tv is not None
-        sens_label = ("LONG à surveiller (plan Pine M15 confirmé)" if align_d == 1 else
-                      "SHORT à surveiller (plan Pine M15 confirmé)" if align_d == -1 else
-                      "non définie : plan Pine M15 non confirmé")
+        plan_tv_confirme = bool(detail_tv and detail_tv.get("plan_confirmed") is True)
+        sens_label = (
+            ("LONG à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else "LONG en préalerte MTF (plan M15 non confirmé)")
+            if align_d == 1 else
+            ("SHORT à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else "SHORT en préalerte MTF (plan M15 non confirmé)")
+            if align_d == -1 else
+            "non définie : confluence MTF insuffisante"
+        )
     else:
         align_d, align_n, align_total = d, n, 11
         align_lines, align_lines_en, align_available = [], [], True
@@ -10981,7 +11028,8 @@ def evenements_pine(etat, m, r, cle, now):
             franchit_bas = prev_n is not None and align_n < MIN_ALIGN <= prev_n and prev_d == align_d
             align_base = dict(base, d=align_d, n=align_n, tf_total=align_total,
                               tf_lines=align_lines, tf_lines_en=align_lines_en, sens_label=sens_label,
-                              pine_confirmed=bool(bridge_required and align_available))
+                              pine_confirmed=bool(bridge_required and plan_tv_confirme),
+                              bridge_watch=bool(bridge_required and align_available and not plan_tv_confirme))
             if franchit_haut:
                 ev.append(dict(kind="align_haut", **align_base, etat_seuil="atteint ✅", etat_seuil_court="Seuil atteint")); mem["t_align"] = now
             elif franchit_bas:
@@ -11174,7 +11222,18 @@ def texte_pine(etat, ev, anglais=False):
             }.get(profil_horizon, f"profil {profil_horizon or 'NON DÉFINI'} • validation {ut_horizon}")
         ev.setdefault("horizon", horizon_defaut)
     pine_confirme = ev.get("pine_confirmed") is True
-    if anglais:
+    bridge_watch = ev.get("bridge_watch") is True
+    if bridge_watch:
+        sens = "LONG" if direction == 1 else "SHORT" if direction == -1 else "INDÉFINI"
+        if anglais:
+            ev["sens_label"] = f"{sens} MTF watch (Pine M15 plan not confirmed)"
+            ev["sens_action"] = "Fresh TradingView timeframe alignment only. Wait for a confirmed Pine M15 plan; no Entry/SL/TP and no entry is authorized."
+            ev["sens_baisse"] = "The MTF watch is weakening; this is not an opposite entry signal."
+        else:
+            ev["sens_label"] = f"{sens} en surveillance MTF (plan Pine M15 non confirmé)"
+            ev["sens_action"] = "Confluence TradingView observée uniquement. Attendre un plan Pine M15 confirmé ; aucun Entry/SL/TP et aucune entrée autorisée."
+            ev["sens_baisse"] = "La confluence MTF diminue ; ce message ne signale pas une entrée dans le sens opposé."
+    elif anglais:
         ev["sens_label"] = (("LONG to watch (confirmed Pine M15 plan)" if direction == 1 else "SHORT to watch (confirmed Pine M15 plan)")
                             if pine_confirme else
                             ("LONG context only (not a Pine entry signal)" if direction == 1 else "SHORT context only (not a Pine entry signal)" if direction == -1 else "undefined (neither LONG nor SHORT)"))
@@ -11194,6 +11253,19 @@ def texte_pine(etat, ev, anglais=False):
                              if pine_confirme else "Alignement local uniquement : ce n'est pas une direction TradingView/Pine ni un signal d'entrée.")
         ev["sens_baisse"] = "Le scénario LONG perd du soutien ; ce message ne signale pas un SHORT." if direction == 1 else "Le scénario SHORT perd du soutien ; ce message ne signale pas un LONG." if direction == -1 else "Aucun retournement ni sens inverse n'est confirmé par ce message."
     out = [l.format(**{k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}) for l in lignes]
+    if bridge_watch:
+        if anglais:
+            out = [
+                f"🟡 MTF WATCH — {ev.get('sens_label')} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                "⏳ Pine M15 plan not confirmed. No Entry/SL/TP; no entry is authorized.",
+            ]
+            out.extend(ev.get("tf_lines_en") or [])
+        else:
+            out = [
+                f"🟡 PRÉALERTE MTF — {ev.get('sens_label')} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
+            ]
+            out.extend(ev.get("tf_lines") or [])
     if ev.get("kind") in ("sniper", "pine_entry") and ev.get("aligne"):
         if anglais:
             out.append(f"🧭 Alignment {ev.get('n_aligne', 0)}/11: {ev['aligne']} • {ev.get('duree_en', '')}")
