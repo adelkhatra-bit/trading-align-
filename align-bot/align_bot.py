@@ -11449,6 +11449,21 @@ def texte_pine(etat, ev, anglais=False):
     var = (_PINE_TEXTES_EN if anglais else _PINE_TEXTES)[ev["kind"]]
     lignes = list(var[_tournante(etat, f"p:{ev['kind']}:{ev['m']}", len(var))])
     ev = dict(ev)
+    if ev.get("fast_retracement_entry") is True:
+        if anglais:
+            lignes = [
+                "🎯 SCALP SIGNAL AFTER PULLBACK — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}",
+                "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}",
+                "📐 R/R {rr}/{rrp} • M1/M3 resumed the M15 plan after a pullback • Telegram signal only; no broker order is sent",
+                "🕰 Horizon: {horizon}",
+            ]
+        else:
+            lignes = [
+                "🎯 SCALPING VALIDÉ APRÈS RETRACEMENT — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}",
+                "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}",
+                "📐 R/R {rr}/{rrp} • reprise M1/M3 après retracement contre le plan M15 • signal Telegram uniquement, aucune exécution broker automatique",
+                "🕰 Horizon : {horizon}",
+            ]
     direction = int(ev.get("d") or 0)
     if anglais and ev.get("rejets_en"):
         ev["rejets"] = ev["rejets_en"]
@@ -12855,15 +12870,22 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY"}:
         return None
 
     if state == "ENTRY_READY":
         plan = event.get("plan")
+        trigger_source = str(event.get("trigger_source") or "")
+        pine_trigger = bool(getattr(plan, "entry_triggered", False)) if plan is not None else False
+        micro_retracement_trigger = bool(
+            plan is not None
+            and trigger_source == "RETRACEMENT_M1_M3"
+            and getattr(plan, "retracement_resume_confirmed", False)
+        )
         if (plan is None or getattr(plan, "candidate_only", False)
                 or not getattr(plan, "fresh_now", False)
                 or not getattr(plan, "confirmed", False)
-                or not getattr(plan, "entry_triggered", False)
+                or not (pine_trigger or micro_retracement_trigger)
                 or not getattr(plan, "price_on_decision_side", False)
                 or not getattr(plan, "active_feed_fresh", False)
                 or not getattr(plan, "rr_valid", False)):
@@ -12894,8 +12916,15 @@ def _evenement_fast_vers_telegram(etat, event):
             "sl": px(plan.sl), "tp1": px(plan.tp1), "tp": px(plan.tp2) if plan.tp2 is not None else "—",
             "rr": fmt_rr(rr1), "rrp": fmt_rr(rr2), "ut": entry_tf, "ut_plan": entry_tf,
             "horizon": horizon,
-            "rejets": f"déclencheur Pine v25 confirmé sur {entry_tf}",
-            "rejets_en": f"confirmed Pine v25 trigger on {entry_tf}",
+            "rejets": (
+                "reprise M1/M3 confirmée après retracement contre le plan M15"
+                if micro_retracement_trigger else f"déclencheur Pine v25 confirmé sur {entry_tf}"
+            ),
+            "rejets_en": (
+                "M1/M3 resumed the M15 plan after a pullback"
+                if micro_retracement_trigger else f"confirmed Pine v25 trigger on {entry_tf}"
+            ),
+            "fast_retracement_entry": micro_retracement_trigger,
             "pine_confirmed": True, "aligne": "", "n_aligne": 0,
         }
         # Le profil et l'horizon sont ajoutés par le routeur, pas déduits du seul sens LONG/SHORT.
@@ -12972,6 +13001,21 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🧩 Pine candidate plan • score {candidate_score_text}",
                 "⏳ Watch only: MTF validation incomplete. No entry signal.",
             ])
+    elif state == "RETRACEMENT":
+        fr = [
+            f"🟠 ALIGN FAST — {market} RETRACEMENT M1/M3",
+            f"💵 Prix {feed} : {price_text}",
+            f"📉 M1 et M3 corrigent contre le biais {direction} du plan M15 confirmé.",
+            "⏳ Surveillance uniquement : attendre la reprise M1/M3 dans le sens du plan avant tout signal.",
+            "ℹ️ Aucun ordre broker n'est envoyé.",
+        ]
+        en = [
+            f"🟠 ALIGN FAST — {market} M1/M3 PULLBACK",
+            f"💵 {feed} price: {price_text}",
+            f"📉 M1 and M3 are pulling back against the confirmed M15 {direction} plan.",
+            "⏳ Watch only: wait for M1/M3 to resume the plan direction before a signal.",
+            "ℹ️ No broker order is sent.",
+        ]
     elif state == "LINE_TOUCH":
         plan = event.get("plan")
         timeframe = str(getattr(plan, "active_timeframe", "") or "M1").upper()
