@@ -124,9 +124,11 @@ class ScalpTestTelegramTests(unittest.TestCase):
         def send(chat_id, text, reply_markup=None):
             sent.append((chat_id, text, reply_markup))
             return {"ok": True}
-        with mock.patch.object(ab, "bougies", side_effect=candles), \\
-             mock.patch.object(ab, "prix_actuel", return_value=price), \\
-             mock.patch.object(ab, "_scalp_test_envoyer_prive", side_effect=send):
+        with (
+            mock.patch.object(ab, "bougies", side_effect=candles),
+            mock.patch.object(ab, "prix_actuel", return_value=price),
+            mock.patch.object(ab, "_scalp_test_envoyer_prive", side_effect=send),
+        ):
             delivered = ab._cycle_scanner_scalp_test(state, now=NOW)
         self.assertEqual(delivered, 0)
         self.assertEqual(sent, [])
