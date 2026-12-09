@@ -198,7 +198,7 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
             mock.patch.object(ab, "calendrier_connu", return_value=True),
             hours_a, hours_b,
         ):
-            first = "\\n".join(ab.annonces_et_sessions(state, self.now, {}))
+            first = "\n".join(ab.annonces_et_sessions(state, self.now, {}))
             second = "\\n".join(ab.annonces_et_sessions(state, self.now, {}))
         self.assertIn("NEWS USA DANS 1 H", first)
         self.assertNotIn("NEWS USA DANS 1 H", second)
