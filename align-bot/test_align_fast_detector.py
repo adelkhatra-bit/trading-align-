@@ -600,6 +600,14 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
         self.assertNotIn("wss://stream.bybit.com/v5/public/spot", source)
 
+    def test_btc_uses_bybit_linear_market_not_binance_restricted_feed(self):
+        import inspect
+        source = inspect.getsource(detector._bybit_btc)
+        self.assertIn("wss://stream.bybit.com/v5/public/linear", source)
+        self.assertIn("publicTrade.BTCUSDT", source)
+        self.assertNotIn("stream.binance.com", source)
+
+
     def test_telegram_exception_logs_never_include_token(self):
         token = "SECRET_TEST_TOKEN_DO_NOT_LOG"
         with mock.patch.object(detector, "FAST_LAYER_ENABLED", True), \
