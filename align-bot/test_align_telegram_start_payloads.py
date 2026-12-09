@@ -129,6 +129,33 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         self.assertTrue(more["url"].endswith("?start=financeplus"))
         self.assertEqual(len(buttons), 2 + bool(ab.FTMO_LIEN) + 1)
 
+    def test_every_static_bot_deep_link_has_a_dispatch_route(self):
+        from pathlib import Path
+        import re
+        source = (Path(__file__).resolve().parent / "align_bot.py").read_text(encoding="utf-8")
+        payloads = set(re.findall(r"\\?start=([a-zA-Z0-9_]+)", source))
+        command_block = re.search(r"COMMANDES\\s*=\\s*\\{([\\s\\S]*?)\\n\\s*\\}", source)
+        self.assertIsNotNone(command_block)
+        commands = set(re.findall(r"""["']/([^"']+)["']\\s*:""", command_block.group(1)))
+        direct = {"topstep", "marches", "pasrentre", "present", "financeplus"}
+        prefixes = ("auto_", "ecran_")
+        missing = sorted(payload for payload in payloads
+                         if payload not in commands and payload not in direct
+                         and not payload.startswith(prefixes))
+        self.assertEqual(missing, [])
+
+    def test_btc_and_gold_market_channels_get_navigation_keyboard(self):
+        state = {"canaux_marche": {"BTC": "-1001", "GOLD": "-1002"}}
+        markup = json.loads(ab.boutons_auto_chaine(state, "-1001"))
+        buttons = [button for row in markup["inline_keyboard"] for button in row]
+        labels = {button["text"] for button in buttons}
+        urls = [button.get("url", "") for button in buttons]
+        self.assertIn("🏆 Gagnantes", labels)
+        self.assertIn("❌ Perdantes", labels)
+        self.assertIn("🧑‍🏫 Mon coach (gratuit)", labels)
+        self.assertTrue(any(url.endswith("?start=vip") for url in urls))
+        self.assertTrue(any(url.endswith("?start=live") for url in urls))
+
 
 if __name__ == "__main__":
     unittest.main()
