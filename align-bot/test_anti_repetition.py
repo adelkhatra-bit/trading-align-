@@ -40,12 +40,20 @@ class DoublonMessage(unittest.TestCase):
         self.assertFalse(ab.doublon_message(e, "⛔ GOLD : le prix est reparti sans signal", T0))
         self.assertFalse(ab.doublon_message(e, "⛔ BTC : le prix est reparti sans signal", T0 + 10))
 
-    def test_messages_d_execution_jamais_filtres(self):
+    def test_execution_messages_remain_exempt_from_anti_repeat(self):
         e = {}
         for txt in ("🟢🟢🟢 J'ENTRE MAINTENANT — GOLD\nEntrée 3995.2", "🎯 TP1 TOUCHÉ — GOLD\nTP1 3985", "❌ STOP TOUCHÉ — GOLD\nStop 4000",
-                    "🔒 METS-TOI À BE — GOLD", "⚠️ NEWS USA DANS 40 MIN — 14:30", "🧠 L'IA ALIGN EN DIRECT — GOLD"):
+                    "🔒 METS-TOI À BE — GOLD", "🧠 L'IA ALIGN EN DIRECT — GOLD"):
             self.assertFalse(ab.doublon_message(e, txt, T0))
             self.assertFalse(ab.doublon_message(e, txt, T0 + 5), txt)
+
+    def test_same_economic_warning_is_filtered_but_distinct_phase_is_kept(self):
+        e = {}
+        warning_60 = "📰 NEWS USA DANS 1 H — 14:30\nFOMC Economic Projections"
+        warning_15 = "⚠️ NEWS USA dans 15 min (14:30)\nFOMC Economic Projections\n🟥 N'ouvre AUCUN trade"
+        self.assertFalse(ab.doublon_message(e, warning_60, T0))
+        self.assertFalse(ab.doublon_message(e, warning_15, T0 + 2700))
+        self.assertTrue(ab.doublon_message(e, warning_15, T0 + 2705))
 
     def test_liste_de_valeurs_ne_fusionne_pas(self):
         modele1, n1 = ab._forme_message("RSI 5m 32 • 10m 41 • 1h 55")
