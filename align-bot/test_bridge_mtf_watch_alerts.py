@@ -76,15 +76,15 @@ class BridgeMtfWatchTests(unittest.TestCase):
             "sniper": None,
         }
         state = {}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
-             patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9, "comp": 0}), \\
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
+             patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9, "comp": 0}), \
              patch.object(ab, "plan_indicateur", return_value={"available": False, "reason": "Pine WAIT"}):
             events = ab.evenements_pine(state, "BTC", market, {}, NOW)
         watch = [event for event in events if event["kind"] == "align_haut"]
         self.assertEqual(len(watch), 1)
         self.assertTrue(watch[0]["bridge_watch"])
         self.assertFalse(watch[0]["pine_confirmed"])
-        text = "\\n".join(ab.texte_pine({}, watch[0]))
+        text = "\n".join(ab.texte_pine({}, watch[0]))
         self.assertIn("PRÉALERTE MTF", text)
         self.assertIn("plan Pine M15 non confirmé", text)
         self.assertIn("M1", text)
