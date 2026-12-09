@@ -71,10 +71,63 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         urls = [button.get("url", "") for button in buttons]
         self.assertTrue(any(url.endswith("?start=present") for url in urls))
         self.assertTrue(any(url.endswith("?start=live") for url in urls))
+        self.assertTrue(any(url.endswith("?start=rentre") for url in urls))
+        self.assertTrue(any(url.endswith("?start=pasrentre") for url in urls))
         labels = {button["text"] for button in buttons}
         self.assertIn("🏆 Gagnantes", labels)
         self.assertIn("❌ Perdantes", labels)
         self.assertIn("🧑‍🏫 Mon coach (gratuit)", labels)
+        self.assertIn("✅ Je suis rentré", labels)
+        self.assertIn("🙅 Pas rentré", labels)
+
+    def test_market_selector_displays_all_market_toggles_and_confirmation(self):
+        state = {"coach_pending": ["123"]}
+        with mock.patch.object(ab, "_envoi_sur") as send:
+            ab.menu_marches(state, "123")
+        send.assert_called_once()
+        keyboard = json.loads(send.call_args.kwargs["reply_markup"])
+        buttons = [button for row in keyboard["inline_keyboard"] for button in row]
+        labels = {button["text"] for button in buttons}
+        callback_data = {button.get("callback_data") for button in buttons}
+        self.assertEqual(len([value for value in callback_data if value and value.startswith("markets:")]), len(ab.MARCHES) + 2)
+        self.assertIn("markets:ALL", callback_data)
+        self.assertIn("markets:OK", callback_data)
+        for market in ab.MARCHES:
+            self.assertTrue(any(value == f"markets:{market}" for value in callback_data))
+
+    def test_vip_pinned_menu_displays_expected_navigation_buttons(self):
+        state = {"canal": "@align_vip_test", "bot": "align_mtf_adel_bot"}
+        calls = []
+        def send_menu(state_arg, method, chat_id, **kwargs):
+            calls.append((method, chat_id, kwargs))
+            return {"ok": True, "result": {"message_id": 321}}
+        with (
+            mock.patch.object(ab, "telegram", return_value={"ok": True, "result": {}}),
+            mock.patch.object(ab, "_telegram_menu_canal", side_effect=send_menu),
+        ):
+            ab.menu_canal_vip(state)
+        send_call = next(call for call in calls if call[0] == "sendMessage")
+        keyboard = json.loads(send_call[2]["reply_markup"])
+        buttons = [button for row in keyboard["inline_keyboard"] for button in row]
+        labels = {button["text"] for button in buttons}
+        urls = [button.get("url", "") for button in buttons]
+        self.assertIn("🥇 Analyse Gold", labels)
+        self.assertIn("🟠 Analyse BTC", labels)
+        self.assertIn("📡 Mes marchés", labels)
+        self.assertIn("📈 Mes résultats", labels)
+        self.assertIn("🏆 Gagnantes", labels)
+        self.assertIn("❌ Perdantes", labels)
+        self.assertTrue(any(url.endswith("?start=marches") for url in urls))
+        self.assertTrue(any(url.endswith("?start=analyse_gold") for url in urls))
+        self.assertTrue(any(url.endswith("?start=analyse_btc") for url in urls))
+        self.assertTrue(any(call[0] == "pinChatMessage" for call in calls))
+
+    def test_finance_menu_shows_the_en_savoir_plus_link(self):
+        keyboard = json.loads(ab.markup_compte_finance())
+        buttons = [button for row in keyboard["inline_keyboard"] for button in row]
+        more = next(button for button in buttons if button["text"] == "📖 En savoir plus")
+        self.assertTrue(more["url"].endswith("?start=financeplus"))
+        self.assertEqual(len(buttons), 2 + bool(ab.FTMO_LIEN) + 1)
 
 
 if __name__ == "__main__":
