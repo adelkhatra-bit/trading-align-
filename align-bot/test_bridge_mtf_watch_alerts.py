@@ -86,9 +86,11 @@ class BridgeMtfWatchTests(unittest.TestCase):
             "ret_conf": False,
             "sniper": None,
         }
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
-             patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 2, "comp": 0}), \\
-             patch.object(ab, "plan_indicateur", return_value={"available": False, "reason": "Pine WAIT"}):
+        with (
+            patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)),
+            patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 2, "comp": 0}),
+            patch.object(ab, "plan_indicateur", return_value={"available": False, "reason": "Pine WAIT"}),
+        ):
             events = ab.evenements_pine({}, "BTC", market, {}, NOW)
         watch = [event for event in events if event["kind"] == "align_haut"]
         self.assertEqual(len(watch), 1)
