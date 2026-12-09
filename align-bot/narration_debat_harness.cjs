@@ -640,7 +640,7 @@ function microScenarios() {
     const ok = contexte.structure && contexte.structure.etat === 'retracement'
       && contexte.structure.biais_fond === 'haussier'
       && contexte.structure.mouvement_local === 'baissier'
-      && /retracement baissier/i.test(fr)
+      && /retracement/i.test(fr) && /short/i.test(fr)
       && /bullish/i.test(en)
       && !/short bias/i.test(en);
     vide();
@@ -663,7 +663,7 @@ function microScenarios() {
     const ok = contexte.structure && contexte.structure.etat === 'rebond'
       && contexte.structure.biais_fond === 'baissier'
       && contexte.structure.mouvement_local === 'haussier'
-      && /rebond haussier/i.test(fr)
+      && /rebond/i.test(fr) && /long/i.test(fr)
       && /bearish/i.test(en)
       && !/long bias/i.test(en);
     vide();
