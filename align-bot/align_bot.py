@@ -10978,6 +10978,7 @@ def evenements_pine(etat, m, r, cle, now):
                 compression_uts=compression_uts, bull_count=bull_count,
                 bear_count=bear_count, neutral_count=neutral_count)
     bridge_required = r.get("require_tv_bridge") is True
+    plan_tv_confirme = False
     if bridge_required:
         plan_tv = plan_indicateur(r)
         r["plan_tv"] = plan_tv
