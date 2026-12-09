@@ -233,8 +233,10 @@ class FastDetectorSafetyTests(unittest.TestCase):
             state.in_zone_since = now - 2.5
             initial_since = state.in_zone_since
 
-            with mock.patch.object(detector, "_fetch_plan", return_value=new_plan), \
-                 mock.patch.object(detector.log, "info"), \
+            with (
+                mock.patch.object(detector, "_fetch_plan", return_value=new_plan),
+                mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError),
+            ):
                  mock.patch.object(detector.asyncio, "sleep", side_effect=asyncio.CancelledError):
                 with self.assertRaises(asyncio.CancelledError):
                     await detector._poll_bridge_loop({"BTCUSD": state})
