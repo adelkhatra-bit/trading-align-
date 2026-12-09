@@ -23,7 +23,7 @@ class ConfirmationEntreePersonnelleTests(unittest.TestCase):
         boutons = [b for row in keyboard["inline_keyboard"] for b in row]
         entree = next(b for b in boutons if b.get("callback_data") == "in:BTC")
 
-        self.assertEqual(entree["text"], "✅ Moi aussi, je suis rentré — active le coach")
+        self.assertEqual(entree["text"], "✅ Je suis entré • Suivre ma position")
 
     def test_callback_entree_enregistre_le_prix_tradingview_et_active_le_suivi_personnel(self):
         etat = {"BTC": {"trade": self._trade()}}
