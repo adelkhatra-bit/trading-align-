@@ -146,9 +146,11 @@ class BridgeMtfWatchTests(unittest.TestCase):
         )
         for state, expected_chat in cases:
             with self.subTest(expected_chat=expected_chat):
-                with patch.object(ab, "TOKEN", "test-token"), \\
-                     patch.object(ab, "_telegram_envoyer_fast_channel") as fast_send, \\
-                     patch.object(ab, "_telegram_envoyer_coach_prealerte") as coach_send:
+                with (
+                    patch.object(ab, "TOKEN", "test-token"),
+                    patch.object(ab, "_telegram_envoyer_fast_channel") as fast_send,
+                    patch.object(ab, "_telegram_envoyer_coach_prealerte") as coach_send,
+                ):
                     ab.diffuser_evenements(
                         state, [],
                         [({"BTC"}, message_fr, message_en, None, True)],
