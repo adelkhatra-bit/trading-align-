@@ -56,5 +56,24 @@ class ConfirmationEntreePersonnelleTests(unittest.TestCase):
         self.assertIn("prix TradingView au clic", send.call_args.kwargs["text"])
 
 
+    def test_ancienne_position_personnelle_cloturee_ne_bloque_pas_une_nouvelle_entree(self):
+        etat = {"BTC": {"trade": self._trade()}}
+        etat["BTC"]["trade"]["qui"]["101"] = {
+            "e": 99.0, "sl": 98.0, "tp1": 106.0, "d": 1, "t": 1, "fini": True
+        }
+
+        with patch.object(ab, "DERNIERS", {"BTC": {"require_tv_bridge": True}}), \
+             patch.object(ab, "prix_tradingview_actif", return_value={"price": 101.5}), \
+             patch.object(ab, "live_suivi"), \
+             patch.object(ab, "markup_position", return_value="{}"), \
+             patch.object(ab, "_envoi_sur") as send:
+            ab.repondre(etat, "101", True, "BTC")
+
+        position = etat["BTC"]["trade"]["qui"]["101"]
+        self.assertEqual(position["e"], 101.5)
+        self.assertFalse(position.get("fini", False))
+        self.assertIn("SUIVI PERSONNEL ACTIVÉ", send.call_args.kwargs["text"])
+
+
 if __name__ == "__main__":
     unittest.main()
