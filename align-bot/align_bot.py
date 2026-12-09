@@ -10838,71 +10838,81 @@ _PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "conf
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
 def resume_alignement_tradingview(r, plan, anglais=False):
-    """Résumé MTF : plan confirmé si disponible, sinon préalerte directionnelle sur 12 snapshots TradingView frais."""
+    """Résumé MTF : plan confirmé, préalerte globale 8/12, ou micro-préalerte M1/M3/M5 2/3."""
     snapshots = ((r or {}).get("tv_indicator_mtf") or {}).get("snapshots") or {}
     plan_confirmed = bool(
         isinstance(plan, dict)
         and plan.get("available") is True
         and plan.get("confirmed") is True
     )
-    if plan_confirmed:
-        direction = int(plan.get("direction") or 0)
-        if direction not in (-1, 1):
-            return None
-    else:
-        # Un alignement brut peut déclencher une PRÉALERTE, jamais une entrée.
-        # Fail-closed : les 12 snapshots TradingView doivent être présents et frais.
-        raw_directions = {}
-        for tf, _ in TELEGRAM_TF_VIEWS:
-            snap = snapshots.get(tf)
-            if not isinstance(snap, dict) or snap.get("fresh") is not True:
-                return None
-            value = snap.get("direction")
-            try:
-                value = int(value) if not isinstance(value, bool) else None
-            except (TypeError, ValueError, OverflowError):
-                value = _direction_tv(value)
-            if value not in (-1, 0, 1):
-                return None
-            raw_directions[tf] = value
-        bullish = sum(value == 1 for value in raw_directions.values())
-        bearish = sum(value == -1 for value in raw_directions.values())
-        if bullish >= MIN_ALIGN and bullish > bearish:
-            direction = 1
-        elif bearish >= MIN_ALIGN and bearish > bullish:
-            direction = -1
-        else:
-            return None
 
-    favorables, contraires, neutres, indisponibles = [], [], [], []
-    labels_en = {"M1": "1 min", "M3": "3 min", "M5": "5 min", "M10": "10 min",
-                 "M15": "15 min", "M30": "30 min", "M45": "45 min", "H1": "1 hour",
-                 "H2": "2 hours", "H4": "4 hours", "D1": "1 day", "W1": "1 week"}
-    for tf, label in TELEGRAM_TF_VIEWS:
-        label = labels_en.get(tf, label) if anglais else label
+    def direction_snapshot(tf):
         snap = snapshots.get(tf)
         if not isinstance(snap, dict) or snap.get("fresh") is not True:
-            indisponibles.append(label)
-            continue
+            return None
         value = snap.get("direction")
         try:
             value = int(value) if not isinstance(value, bool) else None
         except (TypeError, ValueError, OverflowError):
             value = _direction_tv(value)
-        if value == direction:
+        return value if value in (-1, 0, 1) else None
+
+    if plan_confirmed:
+        direction = int(plan.get("direction") or 0)
+        if direction not in (-1, 1):
+            return None
+        scope = "GLOBAL"
+        selected_tfs = TELEGRAM_TF_VIEWS
+        threshold = MIN_ALIGN
+    else:
+        # Priorité à la confluence globale si les 12 snapshots sont frais.
+        raw_directions = {tf: direction_snapshot(tf) for tf, _ in TELEGRAM_TF_VIEWS}
+        global_fresh = all(value is not None for value in raw_directions.values())
+        bullish = sum(value == 1 for value in raw_directions.values())
+        bearish = sum(value == -1 for value in raw_directions.values())
+        if global_fresh and bullish >= MIN_ALIGN and bullish > bearish:
+            direction, scope, selected_tfs, threshold = 1, "GLOBAL", TELEGRAM_TF_VIEWS, MIN_ALIGN
+        elif global_fresh and bearish >= MIN_ALIGN and bearish > bullish:
+            direction, scope, selected_tfs, threshold = -1, "GLOBAL", TELEGRAM_TF_VIEWS, MIN_ALIGN
+        else:
+            # Aucun plan M15 : M1/M3/M5 peuvent tout de même prévenir d'une confluence
+            # micro, à condition que les trois snapshots soient frais et sans opposition.
+            micro_tfs = tuple(item for item in TELEGRAM_TF_VIEWS if item[0] in {"M1", "M3", "M5"})
+            micro_directions = {tf: direction_snapshot(tf) for tf, _ in micro_tfs}
+            if len(micro_directions) != 3 or any(value is None for value in micro_directions.values()):
+                return None
+            micro_bullish = sum(value == 1 for value in micro_directions.values())
+            micro_bearish = sum(value == -1 for value in micro_directions.values())
+            if micro_bullish >= 2 and micro_bearish == 0:
+                direction = 1
+            elif micro_bearish >= 2 and micro_bullish == 0:
+                direction = -1
+            else:
+                return None
+            scope, selected_tfs, threshold = "MICRO", micro_tfs, 2
+
+    favorables, contraires, neutres, indisponibles = [], [], [], []
+    labels_en = {"M1": "1 min", "M3": "3 min", "M5": "5 min", "M10": "10 min",
+                 "M15": "15 min", "M30": "30 min", "M45": "45 min", "H1": "1 hour",
+                 "H2": "2 hours", "H4": "4 hours", "D1": "1 day", "W1": "1 week"}
+    for tf, label in selected_tfs:
+        label = labels_en.get(tf, label) if anglais else label
+        value = direction_snapshot(tf)
+        if value is None:
+            indisponibles.append(label)
+        elif value == direction:
             favorables.append(label)
         elif value == -direction:
             contraires.append(label)
-        elif value == 0:
-            neutres.append(label)
         else:
-            indisponibles.append(label)
+            neutres.append(label)
 
     sens = "LONG" if direction == 1 else "SHORT"
     oppose = "SHORT" if direction == 1 else "LONG"
+    total = len(selected_tfs)
     if anglais:
         lines = [
-            f"🟢 {sens} support ({len(favorables)}/{len(TELEGRAM_TF_VIEWS)}): {', '.join(favorables) or 'none'}",
+            f"🟢 {sens} support ({len(favorables)}/{total}): {', '.join(favorables) or 'none'}",
             f"🔴 Against {sens} / {oppose} pressure ({len(contraires)}): {', '.join(contraires) or 'none'}",
             f"➖ Neutral ({len(neutres)}): {', '.join(neutres) or 'none'}",
             f"⏳ Missing or stale ({len(indisponibles)}): {', '.join(indisponibles) or 'none'}",
@@ -10916,11 +10926,13 @@ def resume_alignement_tradingview(r, plan, anglais=False):
                 lines.append("↩ Pine trigger confirmed: wait for price to return to the M15 entry zone; no market entry.")
             else:
                 lines.append(f"🎯 Confirmed {strategy} plan M15: wait for the {trigger_tf} candle close; no entry yet.")
+        elif scope == "MICRO":
+            lines.append("⏳ M1/M3/M5 watch only: Pine M15 plan is not confirmed; no Entry/SL/TP and no entry authorized.")
         else:
             lines.append("⏳ MTF watch only: Pine M15 plan is not confirmed; no Entry/SL/TP and no entry authorized.")
     else:
         lines = [
-            f"🟢 UT favorables au {sens} ({len(favorables)}/{len(TELEGRAM_TF_VIEWS)}) : {', '.join(favorables) or 'aucune'}",
+            f"🟢 UT favorables au {sens} ({len(favorables)}/{total}) : {', '.join(favorables) or 'aucune'}",
             f"🔴 UT contraires (pression {oppose}) ({len(contraires)}) : {', '.join(contraires) or 'aucune'}",
             f"➖ UT neutres ({len(neutres)}) : {', '.join(neutres) or 'aucune'}",
             f"⏳ UT absentes ou périmées ({len(indisponibles)}) : {', '.join(indisponibles) or 'aucune'}",
@@ -10934,14 +10946,18 @@ def resume_alignement_tradingview(r, plan, anglais=False):
                 lines.append("↩ Déclencheur Pine validé : attendre le retour du prix dans la zone M15 ; aucune entrée au marché.")
             else:
                 lines.append(f"🎯 Plan {strategy} M15 confirmé : attendre la clôture {trigger_tf} ; aucune entrée pour l'instant.")
+        elif scope == "MICRO":
+            lines.append("⏳ Préalerte M1/M3/M5 uniquement : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée.")
         else:
             lines.append("⏳ Préalerte MTF uniquement : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée.")
     return {
         "direction": direction,
         "count": len(favorables),
-        "total": len(TELEGRAM_TF_VIEWS),
+        "total": total,
         "lines": lines,
         "plan_confirmed": plan_confirmed,
+        "scope": scope,
+        "threshold": threshold,
     }
 
 def pre_impulsion_m1(r, mem, now):
@@ -11006,21 +11022,25 @@ def evenements_pine(etat, m, r, cle, now):
         align_lines_en = detail_tv_en["lines"] if detail_tv_en else []
         align_available = detail_tv is not None
         plan_tv_confirme = bool(detail_tv and detail_tv.get("plan_confirmed") is True)
+        align_scope = detail_tv.get("scope", "GLOBAL") if detail_tv else "GLOBAL"
+        align_seuil = int(detail_tv.get("threshold", MIN_ALIGN)) if detail_tv else MIN_ALIGN
+        scope_label = "M1/M3/M5" if align_scope == "MICRO" else "MTF"
         sens_label = (
-            ("LONG à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else "LONG en préalerte MTF (plan M15 non confirmé)")
+            ("LONG à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else f"LONG en préalerte {scope_label} (plan M15 non confirmé)")
             if align_d == 1 else
-            ("SHORT à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else "SHORT en préalerte MTF (plan M15 non confirmé)")
+            ("SHORT à surveiller (plan Pine M15 confirmé)" if plan_tv_confirme else f"SHORT en préalerte {scope_label} (plan M15 non confirmé)")
             if align_d == -1 else
             "non définie : confluence MTF insuffisante"
         )
     else:
         align_d, align_n, align_total = d, n, 11
         align_lines, align_lines_en, align_available = [], [], True
+        align_scope, align_seuil = "LOCAL", MIN_ALIGN
         sens_label = ("LONG à surveiller (contexte local non décisionnel)" if d == 1 else
                       "SHORT à surveiller (contexte local non décisionnel)" if d == -1 else
                       "non définie : aucune direction LONG/SHORT")
     if statut != "ouvert":
-        mem.update(n=align_n, d=align_d, comp=comp)
+        mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
     pre = pre_impulsion_m1(r, mem, now) if not cle.get("trade") else None
     if pre:
@@ -11040,10 +11060,16 @@ def evenements_pine(etat, m, r, cle, now):
         if cooldown_ok:
             # Au premier snapshot frais après démarrage, annoncer le biais Pine déjà confirmé
             # si le seuil MTF est atteint ; ne pas attendre un faux « franchissement » absent.
-            franchit_haut = align_n >= MIN_ALIGN and (prev_n is None or prev_n < MIN_ALIGN or sens_change)
-            franchit_bas = prev_n is not None and align_n < MIN_ALIGN <= prev_n and prev_d == align_d
+            prev_seuil = int(mem.get("align_seuil", MIN_ALIGN) or MIN_ALIGN)
+            prev_scope = str(mem.get("align_scope") or "GLOBAL")
+            franchit_haut = align_n >= align_seuil and (
+                prev_n is None or prev_n < prev_seuil or sens_change
+                or prev_seuil != align_seuil or prev_scope != align_scope
+            )
+            franchit_bas = prev_n is not None and align_n < align_seuil <= prev_n and prev_d == align_d
             align_base = dict(base, d=align_d, n=align_n, tf_total=align_total,
                               tf_lines=align_lines, tf_lines_en=align_lines_en, sens_label=sens_label,
+                              align_scope=align_scope, threshold=align_seuil,
                               pine_confirmed=bool(bridge_required and plan_tv_confirme),
                               bridge_watch=bool(bridge_required and align_available and not plan_tv_confirme))
             if franchit_haut:
@@ -11272,13 +11298,13 @@ def texte_pine(etat, ev, anglais=False):
     if bridge_watch:
         if anglais:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} MTF WATCH • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                f"🟡 ALIGN FAST — {ev.get('m')} {('M1/M3/M5 WATCH' if ev.get('align_scope') == 'MICRO' else 'MTF WATCH')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
                 "⏳ Pine M15 plan not confirmed. No Entry/SL/TP; no entry is authorized.",
             ]
             out.extend(ev.get("tf_lines_en") or [])
         else:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE MTF • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
                 "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
             ]
             out.extend(ev.get("tf_lines") or [])
