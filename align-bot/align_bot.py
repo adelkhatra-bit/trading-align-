@@ -4718,9 +4718,9 @@ def telegram(methode, **params):
             "entrée", "entry", "sniper", "déclencheur validé", "trigger confirmed",
             "j'entre maintenant", "i enter now",
         ))
-        sl_present = re.search(r"\\bsl\\b|\\bstop(?:\\s+loss)?\\b", texte_plan) is not None
-        tp1_present = re.search(r"\\btp1\\b", texte_plan) is not None
-        tp2_present = re.search(r"\\btp2\\b", texte_plan) is not None
+        sl_present = re.search(r"\bsl\b|\bstop(?:\s+loss)?\b", texte_plan) is not None
+        tp1_present = re.search(r"\btp1\b", texte_plan) is not None
+        tp2_present = re.search(r"\btp2\b", texte_plan) is not None
         if not scalp_informatif and entree_presente and sl_present and tp1_present and tp2_present:
             _telegram_audit("signal_plan_sent")
     if methode in ("sendMessage", "editMessageText", "sendPhoto", "copyMessage") and resultat.get("ok"):
