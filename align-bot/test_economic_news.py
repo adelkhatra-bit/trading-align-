@@ -244,14 +244,51 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
         event = news.normaliser_evenement({"title": "Goods Trade Balance", "country": "USD", "date": dt.datetime.fromtimestamp(self.now - 7 * 60, dt.timezone.utc).isoformat(), "impact": "Low", "forecast": "-135.9B", "previous": "-134.9B"}, self.now)
         state = {"cal": {"t": self.now, "ev": [], "veille": [event]}}
         bars = [{"t": event["t"] + 60, "o": 100.0, "h": 102.0, "l": 99.0, "c": 101.5}]
-        hours_a, hours_b = self._patch_market_hours()
-        with mock.patch.object(ab, "calendrier", return_value=[]), hours_a, hours_b, mock.patch.object(ab, "ia", return_value="Mouvement observé; confirmation M15 attendue."):
+        heures_a, heures_b = self._patch_market_hours()
+        appels = []
+        def ia_mock(etat, consigne, donnees, **kwargs):
+            appels.append((consigne, donnees))
+            return "BTC : réaction haussière observée. Gold : réaction indisponible."
+        with mock.patch.object(ab, "calendrier", return_value=[]), heures_a, heures_b, mock.patch.object(ab, "ia", side_effect=ia_mock):
             messages = ab.annonces_et_sessions(state, self.now, {"BTC": {"m1": bars}})
         report = next(message for message in messages if "COMPTE RENDU APRÈS NEWS" in message)
         self.assertIn("Valeur publiée: non reçue", report)
         self.assertIn("Réaction de prix observée (distincte des faits publiés)", report)
+        self.assertIn("BTC : réaction haussière observée", report)
         self.assertIn("U.S. Census Bureau", report)
         self.assertIn("census.gov", report)
+        self.assertTrue(appels)
+        self.assertIn("direction observée", appels[0][0].lower())
+        self.assertIn("par actif", appels[0][0].lower())
+        self.assertNotIn("les deux sens restent possibles", appels[0][0].lower())
+
+    def test_pre_event_macro_notice_asks_for_conditional_direction_by_asset(self):
+        event = news.normaliser_evenement({
+            "title": "CPI m/m", "country": "USD",
+            "date": dt.datetime.fromtimestamp(self.now + 10 * 60, dt.timezone.utc).isoformat(),
+            "impact": "High", "forecast": "0.3%", "previous": "0.2%",
+        }, self.now)
+        state = {"cal": {"t": self.now, "ev": [event], "veille": []}}
+        heures_a, heures_b = self._patch_market_hours()
+        appels = []
+        def ia_mock(etat, consigne, donnees, **kwargs):
+            appels.append((consigne, donnees))
+            return "BTC : direction incertaine avant la valeur publiée. Une inflation supérieure aux attentes peut peser sur BTC; une surprise plus faible peut le soutenir. Gold : scénario inverse possible via le dollar et les taux réels."
+        with (
+            mock.patch.object(ab, "calendrier", return_value=[event]),
+            mock.patch.object(ab, "calendrier_connu", return_value=True),
+            heures_a, heures_b,
+            mock.patch.object(ab, "ia", side_effect=ia_mock),
+        ):
+            messages = ab.annonces_et_sessions(state, self.now, {})
+        annonce = "\\n".join(messages)
+        self.assertIn("direction incertaine", annonce)
+        self.assertTrue(appels)
+        self.assertIn("biais directionnel", appels[0][0].lower())
+        self.assertIn("btc", appels[0][0].lower())
+        self.assertIn("gold", appels[0][0].lower())
+        self.assertIn("condition", appels[0][0].lower())
+        self.assertNotIn("sans donner de sens à trader", appels[0][0].lower())
 
     def test_late_actual_value_generates_one_update_without_repeating_reaction_report(self):
         base = {"title": "Goods Trade Balance", "country": "USD", "date": dt.datetime.fromtimestamp(self.now - 10 * 60, dt.timezone.utc).isoformat(), "impact": "Low", "forecast": "-135.9B", "previous": "-134.9B"}
