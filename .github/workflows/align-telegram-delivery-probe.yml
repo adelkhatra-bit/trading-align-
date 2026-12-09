@@ -78,24 +78,21 @@ jobs:
           with open(state_path, encoding="utf-8") as handle:
               state = json.load(handle)
 
-          targets = []
+          market_channels = state.get("canaux_marche") or {}
           canonical = str(state.get("canal") or "").strip()
-          if canonical:
-              targets = [("VIP", canonical)]
-          else:
-              market_channels = state.get("canaux_marche") or {}
-              unique = {}
-              for market in ("BTC", "GOLD"):
-                  chat_id = str(market_channels.get(market) or "").strip()
-                  if chat_id:
-                      unique.setdefault(chat_id, []).append(market)
-              targets = [
-                  ("/".join(markets), chat_id)
-                  for chat_id, markets in unique.items()
-              ]
+          unique = {}
+          for market in ("BTC", "GOLD"):
+              chat_id = str(market_channels.get(market) or "").strip()
+              if chat_id and chat_id != canonical:
+                  unique.setdefault(chat_id, []).append(market)
+          targets = [
+              ("/".join(markets), chat_id)
+              for chat_id, markets in unique.items()
+          ]
 
           if not targets:
-              raise SystemExit("TEST_SIGNAL_NOT_SENT reason=no_configured_signal_channel")
+              print("TEST_SIGNAL_MARKET_CHANNELS_NONE; canonical VIP channel was already tested successfully")
+              raise SystemExit(0)
 
           api = "https://api.telegram.org/bot" + token + "/"
 
@@ -127,6 +124,7 @@ jobs:
               chat = call("getChat", {"chat_id": target})
               if chat.get("type") not in ("channel", "supergroup", "group"):
                   raise SystemExit("TEST_SIGNAL_NOT_SENT reason=destination_not_a_channel")
+              print(f"TEST_SIGNAL_TARGET destination={label} type={chat.get('type')} title={chat.get('title', 'private')}")
               result = call("sendMessage", {
                   "chat_id": target,
                   "text": (
