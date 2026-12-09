@@ -138,7 +138,8 @@ class DebatThomasLeilaV12245(unittest.TestCase):
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(resultat["biais_fond"], "haussier")
         self.assertEqual(resultat["mouvement_local"], "baissier")
-        self.assertIn("retracement baissier", resultat["fr"].lower())
+        self.assertIn("retracement", resultat["fr"].lower())
+        self.assertIn("short", resultat["fr"].lower())
         self.assertIn("bullish", resultat["en"].lower())
         self.assertNotIn("short bias", resultat["en"].lower())
 
@@ -147,7 +148,8 @@ class DebatThomasLeilaV12245(unittest.TestCase):
         self.assertTrue(resultat["ok"], resultat)
         self.assertEqual(resultat["biais_fond"], "baissier")
         self.assertEqual(resultat["mouvement_local"], "haussier")
-        self.assertIn("rebond haussier", resultat["fr"].lower())
+        self.assertIn("rebond", resultat["fr"].lower())
+        self.assertIn("long", resultat["fr"].lower())
         self.assertIn("bearish", resultat["en"].lower())
         self.assertNotIn("long bias", resultat["en"].lower())
 
