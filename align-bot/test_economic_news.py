@@ -194,9 +194,12 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
             }, self.now)
             state = {"cal": {"t": self.now, "ev": [event], "veille": []}}
             hours_a, hours_b = self._patch_market_hours()
-            with mock.patch.object(ab, "calendrier", return_value=[event]), \\
-                 mock.patch.object(ab, "calendrier_connu", return_value=True), \\
-                 hours_a, hours_b, mock.patch.object(ab, "ia", return_value="Risque de volatilité."):
+            with (
+                mock.patch.object(ab, "calendrier", return_value=[event]),
+                mock.patch.object(ab, "calendrier_connu", return_value=True),
+                hours_a, hours_b,
+                mock.patch.object(ab, "ia", return_value="Risque de volatilité."),
+            ):
                 return ab.annonces_et_sessions(state, self.now, {})
 
         at_59 = "\\n".join(messages_at(59))
