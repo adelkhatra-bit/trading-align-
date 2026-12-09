@@ -29,7 +29,7 @@ def rising_bars(count, seconds, now, step=0.08, base=100.0, bullish=True):
 
 class ScalpTestScannerTests(unittest.TestCase):
     def setUp(self):
-        self.m1 = rising_bars(40, 60, NOW, step=0.025, base=100)
+        self.m1 = rising_bars(100, 60, NOW, step=0.025, base=100)
         self.m3 = rising_bars(40, 180, NOW, step=0.02, base=100)
         self.m5 = rising_bars(40, 300, NOW, step=0.02, base=100)
         # Force the final closed M1 candle to retest EMA9 and close bullish.
@@ -58,7 +58,7 @@ class ScalpTestScannerTests(unittest.TestCase):
         self.assertEqual(result["rr_tp2"], 3.0)
 
     def test_short_setup_is_mirrored(self):
-        m1 = rising_bars(40, 60, NOW, step=0.025, base=110, bullish=False)
+        m1 = rising_bars(100, 60, NOW, step=0.025, base=110, bullish=False)
         m3 = rising_bars(40, 180, NOW, step=0.02, base=110, bullish=False)
         m5 = rising_bars(40, 300, NOW, step=0.02, base=110, bullish=False)
         closes = [bar["c"] for bar in m1]
