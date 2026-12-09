@@ -242,13 +242,20 @@ def normaliser_evenements(raw_events, retrieved_at):
                     impact_score = {"High": 3, "Medium": 2, "Low": 1}.get(item.get("impact"), 0)
                     return ("economic projections" in name, "fomc" in name, len(name), impact_score)
                 preferred = dict(max((existing, event), key=score))
-                for field in ("actual", "forecast", "previous", "published_at",
-                              "published_at_paris", "official_source_name", "official_source_url"):
+                for field in (
+                    "actual", "forecast", "previous", "published_at", "published_at_paris",
+                    "actual_source", "actual_first_seen_at", "source_updated_at",
+                    "source_updated_at_paris", "official_source_name", "official_source_url",
+                ):
                     if preferred.get(field) in (None, ""):
                         preferred[field] = existing.get(field) or event.get(field)
-                if event.get("impact") == "High" or existing.get("impact") == "High":
-                    preferred["impact"] = preferred["importance"] = "High"
-                    preferred["entry_block"] = True
+                impact_rank = {"High": 3, "Medium": 2, "Low": 1}
+                impact = max(
+                    (existing.get("impact"), event.get("impact")),
+                    key=lambda value: impact_rank.get(value, 0),
+                )
+                preferred["impact"] = preferred["importance"] = impact
+                preferred["entry_block"] = impact in ("High", "Medium")
                 daily[event["id"]] = preferred
     all_usd = sorted(daily.values(), key=lambda event: (event["t"], event["id"]))
     blocking = [event for event in all_usd if event["impact"] in ("High", "Medium")]
