@@ -132,6 +132,8 @@ class AutomaticScalpScannerTests(unittest.TestCase):
              mock.patch.object(ab, "cme_ouvert", return_value=True), \
              mock.patch.object(ab.align_scalp_test, "scan_scalping_setup", side_effect=next_setup):
             first = ab._cycle_scanner_scalp_auto(state, now=NOW)
+            routed = []
+            self.assertEqual(ab.ajouter_evenements_fast(state, routed), 2)
             # Advance the source M1 candle while the scanner still sees the same retest trigger.
             later_m1 = closed_m1(NOW + 60)
             with mock.patch.object(ab, "bougies", side_effect=lambda pair, interval: later_m1 if interval == 1 else self._market_data()[2]):
