@@ -275,7 +275,7 @@ class MessagesEtRegles(unittest.TestCase):
                 _, events, _ = self.evenement(pine_plan=plan)
                 self.assertEqual(events, [])
 
-    def test_initial_confirmed_pine_bias_is_announced_after_bot_start(self):
+    def test_initial_unconfirmed_pine_bias_is_announced_as_watch_only_after_bot_start(self):
         k, _ = premiere_proposition(self.M1)
         r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
@@ -287,7 +287,8 @@ class MessagesEtRegles(unittest.TestCase):
         bias = [event for event in events if event["kind"] == "align_haut"]
         self.assertEqual(len(bias), 1)
         self.assertEqual(bias[0]["d"], -1)
-        self.assertEqual(bias[0]["pine_confirmed"], True)
+        self.assertFalse(bias[0]["pine_confirmed"])
+        self.assertTrue(bias[0]["bridge_watch"])
 
     def test_initial_pine_bias_below_mtf_threshold_is_not_announced(self):
         k, _ = premiere_proposition(self.M1)
