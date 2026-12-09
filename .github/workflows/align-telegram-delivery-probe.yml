@@ -10,6 +10,37 @@ permissions:
   actions: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Compile all Python files
+        run: python -m compileall -q align-bot
+
+      - name: Run targeted MTF watch-alert regression tests
+        run: python -m unittest discover -s align-bot -p "test_bridge_mtf_watch_alerts.py" -v
+
+      - name: Run complete MTF regression suite
+        env:
+          ALIGN_PARITE_RESEAU: "1"
+        run: python -m unittest discover -s align-bot -p "test_*.py" -v
+
+      - name: Prepare Go for actionlint
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.3"
+          cache: false
+
+      - name: Validate ALIGN workflows with actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/align-bot-validation.yml .github/workflows/align-bot.yml .github/workflows/align-telegram-delivery-probe.yml .github/workflows/align-bot-rollover.yml .github/workflows/align-workflow-watchdog.yml .github/workflows/align-repair-enrichment.yml .github/workflows/align-mailbox-secrets.yml .github/workflows/align-fast-healthcheck.yml .github/workflows/ai-check.yml
+
   telegram-delivery-probe:
     if: contains(github.event.head_commit.message, '[telegram-probe]')
     runs-on: ubuntu-latest
