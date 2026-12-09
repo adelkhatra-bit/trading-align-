@@ -6069,6 +6069,10 @@ def _cycle_scanner_scalp_test(etat, now=None):
                 continue
 
             for cid in eligible:
+                # Si une position officielle s'ouvre pendant le téléchargement des bougies,
+                # annuler le résultat test au lieu de le proposer en parallèle.
+                if (etat.get(m) or {}).get("trade"):
+                    break
                 with CHRONO_LOCK:
                     still_watching = str(cid) in ((etat.get("scalp_test_watch") or {}).get(m) or {})
                 if not still_watching:
