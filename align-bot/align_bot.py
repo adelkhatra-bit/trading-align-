@@ -15611,6 +15611,7 @@ def agent(m, r, cle, ferme):
     tr = cle.get("trade")
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
+    out = []
     # En mode bridge obligatoire, TradingView/Pine v25 fournit le prix, le plan et
     # le déclencheur. Le flux local M1/RSI5 ne doit jamais bloquer une nouvelle entrée Pine.
     # Il reste obligatoire uniquement pour le moteur historique hors bridge.
