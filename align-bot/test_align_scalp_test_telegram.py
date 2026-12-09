@@ -109,6 +109,29 @@ class ScalpTestTelegramTests(unittest.TestCase):
         self.assertNotIn("BTC", state["scalp_test_watch"])
         self.assertIn("GOLD", state["scalp_test_watch"])
 
+    def test_background_scan_cancels_result_if_official_trade_opens_during_market_fetch(self):
+        m1, m3, m5, price = long_setup()
+        state = {
+            "proprio": ["101"],
+            "scalp_test_watch": {"BTC": {"101": {"started_t": NOW - 5, "last_m1_t": 0}}},
+            "BTC": {},
+        }
+        def candles(pair, interval):
+            if interval == 5:
+                state["BTC"]["trade"] = {"d": 1}
+            return {1: m1, 3: m3, 5: m5}[interval]
+        sent = []
+        def send(chat_id, text, reply_markup=None):
+            sent.append((chat_id, text, reply_markup))
+            return {"ok": True}
+        with mock.patch.object(ab, "bougies", side_effect=candles), \\
+             mock.patch.object(ab, "prix_actuel", return_value=price), \\
+             mock.patch.object(ab, "_scalp_test_envoyer_prive", side_effect=send):
+            delivered = ab._cycle_scanner_scalp_test(state, now=NOW)
+        self.assertEqual(delivered, 0)
+        self.assertEqual(sent, [])
+        self.assertIn("trade", state["BTC"])
+
     def test_background_scan_sends_one_private_test_result_and_creates_no_align_trade(self):
         m1, m3, m5, price = long_setup()
         state = {
