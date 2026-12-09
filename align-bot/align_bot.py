@@ -14164,7 +14164,12 @@ def annonces_et_sessions(etat, maintenant, derniers):
             vus.append(f"calinconnu{cle_j}")
             out.append("⚠️ CALENDRIER ÉCONOMIQUE INDISPONIBLE — la source ne répond pas ou le dernier relevé n'est plus vérifié. Aucune absence d'annonce n'est confirmée ; les nouvelles entrées restent bloquées.")
     else:
-        ev = sorted(list(ev or []) + list((etat.get("cal") or {}).get("veille") or []), key=lambda event: int(event.get("t") or 0))
+        # Fusionner les deux listes par identifiant canonique : un même événement ne doit jamais
+        # être traité deux fois s'il apparaît dans le flux principal et la veille.
+        evenements_uniques = {}
+        for event in list(ev or []) + list((etat.get("cal") or {}).get("veille") or []):
+            evenements_uniques[economic_news.event_key(event)] = event
+        ev = sorted(evenements_uniques.values(), key=lambda event: int(event.get("t") or 0))
     # Programme du jour : « aucune annonce » uniquement après une récupération vérifiée.
     if cal_known and jour.hour >= 7 and f"prog{cle_j}" not in vus:
         vus.append(f"prog{cle_j}")
@@ -14189,8 +14194,8 @@ def annonces_et_sessions(etat, maintenant, derniers):
         trace = economic_news.source_line(e)
         cle_evt = economic_news.event_key(e)
         bloque = bool(e.get("entry_block", e.get("impact") in ("High", "Medium")))
-        if 55 * 60 < reste <= 60 * 60 and f"ev60{e['t']}{e['titre']}" not in vus:
-            vus.append(f"ev60{e['t']}{e['titre']}")
+        if 55 * 60 < reste <= 60 * 60 and f"ev60{cle_evt}" not in vus:
+            vus.append(f"ev60{cle_evt}")
             if bloque:
                 out.append(f"📰 NEWS USA DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']}\n"
                            f"🚦 ⏳ JE N'ENTRE PAS ENCORE\n"
@@ -14200,18 +14205,10 @@ def annonces_et_sessions(etat, maintenant, derniers):
             else:
                 out.append(f"🔎 VEILLE MACRO USD DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']} (impact {e.get('impact', 'Low')})\n"
                            f"⚠️ Surveillance renforcée ; pas de blocage automatique des entrées pour cette annonce Low.\n🔎 {trace}")
-        if 35 * 60 < reste <= 40 * 60 and f"ev40{e['t']}{e['titre']}" not in vus:
-            vus.append(f"ev40{e['t']}{e['titre']}")
-            if bloque:
-                out.append(f"⚠️ NEWS USA DANS 40 MIN — {heure(e['t'])}\n📰 {e['titre']}\n"
-                           f"🛡 Évite toute nouvelle entrée à l’approche de l’annonce. Vérifie ton SL si tu es déjà en position.\n"
-                           f"🔎 {trace}")
-            else:
-                out.append(f"🔎 VEILLE MACRO — {e['titre']} dans 40 min ({heure(e['t'])})\n"
-                           f"Impact agrégateur Low : information suivie, sans pause automatique des entrées.\n🔎 {trace}")
+        # Palier 40 min supprimé : l'avertissement principal reste celui de 15 min.
         # Rapport après publication : on le garde jusqu'à 45 min pour survivre à un redémarrage.
-        if 5 * 60 <= -reste <= 45 * 60 and f"evr{e['t']}{e['titre']}" not in vus:
-            vus.append(f"evr{e['t']}{e['titre']}")
+        if 5 * 60 <= -reste <= 45 * 60 and f"evr{cle_evt}" not in vus:
+            vus.append(f"evr{cle_evt}")
             lr = []
             for mk, rr in (derniers or {}).items():
                 apres = [x for x in rr.get("m1", []) if x.get("t", 0) >= e["t"]]
@@ -14242,8 +14239,8 @@ def annonces_et_sessions(etat, maintenant, derniers):
             vus.append(f"evactual{cle_evt}")
             out.append(f"📌 MISE À JOUR — VALEUR REÇUE APRÈS {e['titre']}\n"
                        + economic_news.facts_line(e))
-        if 6 * 60 < reste <= 15 * 60 and f"ev{e['t']}{e['titre']}" not in vus:  # préavis 15 min (VIP)
-            vus.append(f"ev{e['t']}{e['titre']}")
+        if 6 * 60 < reste <= 15 * 60 and f"ev{cle_evt}" not in vus:  # préavis 15 min (VIP)
+            vus.append(f"ev{cle_evt}")
             cle_news = f"news{e['t']}{e['titre']}"
             avis = ia(etat, "Explique en 2 lignes très simples ce que cette annonce peut faire au Gold et au BTC (sans donner de sens à trader, juste le risque).",
                       {"annonce": e["titre"], "prévu": e.get("prev"), "avant": e.get("avant"),
@@ -14257,16 +14254,9 @@ def annonces_et_sessions(etat, maintenant, derniers):
                 texte_alerte = (f"🔎 VEILLE MACRO dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact Low\n"
                                 f"⚠️ Surveillance de la volatilité ; aucune pause automatique n'est appliquée à cette annonce.\n🔎 {trace}")
             out.append(texte_alerte + (f"\n\n🧠 L'avis de l'IA ALIGN\n{avis}{ligne_sources(etat, cle_news)}" if avis else ""))
-        if 0 <= reste <= 6 * 60 and f"ev5{e['t']}{e['titre']}" not in vus:
-            vus.append(f"ev5{e['t']}{e['titre']}")
-            if bloque:
-                out.append(f"🚨🚨🚨 NEWS DANS {max(1, round(reste / 60))} MIN — {e['titre']}\n"
-                           f"🟥 Ne touche à rien\n🛡 Stop en place ? OK, on attend\n🔎 {trace}")
-            else:
-                out.append(f"🔎 ANNONCE MACRO LOW DANS {max(1, round(reste / 60))} MIN — {e['titre']}\n"
-                           f"Surveille la volatilité ; attends toujours une confirmation MTF avant toute décision.\n🔎 {trace}")
-        if 15 * 60 <= -reste <= 25 * 60 and f"evfin{e['t']}{e['titre']}" not in vus:
-            vus.append(f"evfin{e['t']}{e['titre']}")
+        # Palier 5 min supprimé : le rappel 15 min reste le dernier avertissement avant publication.
+        if 15 * 60 <= -reste <= 25 * 60 and f"evfin{cle_evt}" not in vus:
+            vus.append(f"evfin{cle_evt}")
             if bloque:
                 out.append(f"✅ News passée ({e['titre']}). 🟩 Le bot reprend la recherche d'entrées.")
             else:
