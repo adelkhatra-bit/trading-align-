@@ -12917,22 +12917,16 @@ def _evenement_fast_vers_telegram(etat, event):
             plan_en = "🧭 No complete confirmed M15 plan at this time: no entry levels are fabricated."
 
         fr = [
-            f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION",
-            f"💵 Prix {event.get('feed_source') or 'flux ticks'} : {price_text}",
-            f"📊 Amplitude observée sur {window_s:.0f} s : {range_text} • variation nette : {net_text}",
-            f"📈 {impulse_fr}",
+            f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
+            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • amplitude {window_s:.0f} s : {range_text} • net : {net_text}",
             plan_fr,
-            "⏳ Pré-alerte de marché : je surveille la zone et la reprise avant d'annoncer une entrée.",
-            "🛑 Aucun Entry/SL/TP inventé • aucun ordre broker envoyé.",
+            "⏳ Préalerte uniquement : surveillance zone/reprise • aucun Entry/SL/TP inventé, aucun ordre broker.",
         ]
         en = [
-            f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY",
-            f"💵 {event.get('feed_source') or 'tick feed'} price: {price_text}",
-            f"📊 Observed range over {window_s:.0f}s: {range_text} • net change: {net_text}",
-            f"📈 {impulse_en}",
+            f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
+            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • range {window_s:.0f}s: {range_text} • net: {net_text}",
             plan_en,
-            "⏳ Market watch alert: monitoring the zone and resumption before announcing an entry.",
-            "🛑 No fabricated Entry/SL/TP • no broker order sent.",
+            "⏳ Watch alert only: monitoring zone/resumption • no fabricated Entry/SL/TP, no broker order.",
         ]
         return ({market}, fr, en, None, True)
 

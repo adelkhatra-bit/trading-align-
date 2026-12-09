@@ -333,8 +333,14 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertIn("aucun niveau d'entrée", fr.lower())
         self.assertIn("aucun ordre broker", fr.lower())
         self.assertIn("MARKET HIGH ACTIVITY", en)
-        self.assertFalse(ab.est_entree(fr))
-        self.assertFalse(ab.contient_niveaux(fr))
+        compact_fr = "\n".join(ab.regrouper_alertes([item[1]]))
+        compact_en = "\n".join(ab.regrouper_alertes([item[2]]))
+        self.assertEqual(len(compact_fr.splitlines()), 4)
+        self.assertEqual(len(compact_en.splitlines()), 4)
+        self.assertIn("aucun ordre broker", compact_fr.lower())
+        self.assertIn("no broker order", compact_en.lower())
+        self.assertFalse(ab.est_entree(compact_fr))
+        self.assertFalse(ab.contient_niveaux(compact_fr))
 
         ab.FAST_LAYER_EVENTS.put(event)
         routed = []
@@ -354,7 +360,10 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertEqual(item[0], {"GOLD"})
         self.assertIn("IMPULSION BAISSIÈRE", fr)
         self.assertIn("aucun niveau d'entrée", fr.lower())
-        self.assertFalse(ab.contient_niveaux(fr))
+        compact_fr = "\n".join(ab.regrouper_alertes([item[1]]))
+        self.assertEqual(len(compact_fr.splitlines()), 4)
+        self.assertIn("aucun ordre broker", compact_fr.lower())
+        self.assertFalse(ab.contient_niveaux(compact_fr))
 
     def test_market_activity_is_rejected_for_unsupported_market(self):
         event = {
