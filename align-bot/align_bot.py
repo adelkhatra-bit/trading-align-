@@ -16832,7 +16832,7 @@ def news_urgentes(etat, maintenant=None, lire=None):
         "Pour AUCUN, retourne idx=null, markets=[], impact=null, directions={}. "
         "Aucun texte libre, aucun prix, aucune recommandation d'entrée, aucune autre clé."
     )
-    rep = ia(etat, consigne, payload, cle_cache=None)
+    rep = ia(etat, consigne, payload, cle_cache=None, recherche=True)
     if not rep:
         return None
     try:
