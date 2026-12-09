@@ -15611,19 +15611,19 @@ def agent(m, r, cle, ferme):
     tr = cle.get("trade")
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
-    # Un trade déjà ouvert en bridge obligatoire se suit exclusivement sur TradingView :
-    # l'absence du flux local M1/RSI5 ne doit pas interrompre son suivi personnel.
-    if not (require_tv and tr) and (not local_bars or len(local_r5) < 2):
-        print(f"{m}: flux M1/RSI5 indisponible — aucune nouvelle position")
-        return []
-    out = []
-    if require_tv and tr:
+    # En mode bridge obligatoire, TradingView/Pine v25 fournit le prix, le plan et
+    # le déclencheur. Le flux local M1/RSI5 ne doit jamais bloquer une nouvelle entrée Pine.
+    # Il reste obligatoire uniquement pour le moteur historique hors bridge.
+    if require_tv:
         p = 0.0
         hi = lo = 0.0
-        d = int(tr.get("d") or 0)
+        d = int(tr.get("d") or 0) if tr else 0
         r5 = r5p = 50.0
         ctx = ""
     else:
+        if not local_bars or len(local_r5) < 2:
+            print(f"{m}: flux M1/RSI5 indisponible — aucune nouvelle position")
+            return []
         depuis = cle.get("t1m", 0)
         bougies = ([x for x in local_bars if x["t"] > depuis][-10:] if depuis else []) or local_bars[-1:]
         cle["t1m"] = local_bars[-1]["t"]
@@ -15671,7 +15671,9 @@ def agent(m, r, cle, ferme):
         cause = (r.get("tv_indicator_mtf") or {}).get("detail") or (r.get("tv_indicator_mtf") or {}).get("reason") or "inconnue"
         print(f"{m} : mode sans signal, bridge TradingView indisponible — aucune alerte locale. Cause : {cause}")
         return []
-    if not sans_signal and not (require_tv and tr):
+    if not sans_signal and not require_tv:
+        # Ces observations utilisent les bougies locales ; en bridge obligatoire,
+        # le bot reste exclusivement sur les données et validations TradingView/Pine.
         try:
             manipulation(out, m, r, cle)
             meche_suspecte(out, m, r, cle)
