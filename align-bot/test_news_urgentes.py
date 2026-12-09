@@ -11,8 +11,10 @@ def rss(titre, age):
     return f"<rss><channel><item><title>{titre}</title><pubDate>{d}</pubDate></item></channel></rss>"
 
 
-def reponse(decision="ALERTE", idx=0, markets=None, impact="HIGH", direction="BULLISH"):
-    return json.dumps({"decision": decision, "idx": idx, "markets": markets if markets is not None else ["BTC", "GOLD"], "impact": impact, "direction": direction})
+def reponse(decision="ALERTE", idx=0, markets=None, impact="HIGH", directions=None):
+    marches = markets if markets is not None else ["BTC", "GOLD"]
+    biais = directions if directions is not None else {m: "BULLISH" for m in marches}
+    return json.dumps({"decision": decision, "idx": idx, "markets": marches, "impact": impact, "directions": biais})
 
 
 class News(unittest.TestCase):
@@ -23,7 +25,7 @@ class News(unittest.TestCase):
 
     def test_publie_si_l_ia_confirme_et_limite_aux_marches_actifs(self):
         etat, envoyes, bande = {"canaux_marche": {"BTC": -1, "GOLD": -2, "NASDAQ": -3}}, [], []
-        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse(markets=["GOLD"])), \
+        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse(markets=["GOLD"], directions={"GOLD": "BEARISH"})), \
              unittest.mock.patch.object(ab, "TOKEN", "x"), \
              unittest.mock.patch.object(ab, "_envoi_sur", lambda c, **k: envoyes.append((c, k["text"]))), \
              unittest.mock.patch.object(ab, "live_publier", lambda t: bande.append(t)):
@@ -31,11 +33,16 @@ class News(unittest.TestCase):
             self.assertIsNone(ab.news_urgentes(etat, T + 400, lire=lambda u: rss("Missile attack hits port", 300)))
         self.assertIn("NEWS DE DERNIÈRE MINUTE", t)
         self.assertIn("DYOR", envoyes[0][1])
+        self.assertIn("Gold", envoyes[0][1])
+        self.assertIn("baissier", envoyes[0][1])
         self.assertEqual([c for c, _ in envoyes], [-2])
-        self.assertTrue(bande[0].startswith("NEWS:Actualité: Missile attack hits port|Breaking news:"))
+        self.assertEqual(
+            bande[0],
+            "NEWS:Actualité: Missile attack hits port|Breaking news: Missile attack hits port|HIGH|GOLD|GOLD=BEARISH",
+        )
 
     def test_rien_si_l_ia_dit_aucUN(self):
-        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse("AUCUN", idx=None, markets=[], impact=None, direction=None)), \
+        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse("AUCUN", idx=None, markets=[], impact=None, directions={})), \
              unittest.mock.patch.object(ab, "live_publier", lambda t: self.fail("bande")):
             self.assertIsNone(ab.news_urgentes({}, T, lire=lambda u: rss("Fed Powell speaks on rate cut", 120)))
 
@@ -75,8 +82,14 @@ class News(unittest.TestCase):
 
 
     def test_champs_extra_et_enum_invalide_refuses(self):
-        extra = json.dumps({"decision": "ALERTE", "idx": 0, "markets": ["BTC"], "impact": "HIGH", "direction": "BULLISH", "extra": "texte libre"})
-        for bad in (extra, reponse(direction="LONG"), reponse(impact="CRITICAL")):
+        extra = json.dumps({"decision": "ALERTE", "idx": 0, "markets": ["BTC"], "impact": "HIGH", "directions": {"BTC": "BULLISH"}, "extra": "texte libre"})
+        for bad in (
+            extra,
+            reponse(directions={"BTC": "LONG", "GOLD": "BULLISH"}),
+            reponse(impact="CRITICAL"),
+            reponse(markets=["BTC", "GOLD"], directions={"BTC": "BULLISH"}),
+            reponse(markets=["BTC"], directions={"BTC": "BULLISH", "GOLD": "BEARISH"}),
+        ):
             with unittest.mock.patch.object(ab, "ia", lambda *a, _bad=bad, **k: _bad), \
                  unittest.mock.patch.object(ab, "TOKEN", "x"), unittest.mock.patch.object(ab, "_envoi_sur", lambda *a, **k: self.fail("Telegram")), \
                  unittest.mock.patch.object(ab, "live_publier", lambda t: self.fail("bande")):

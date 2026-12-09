@@ -57,7 +57,7 @@ class TelegramPullAuthorization(unittest.TestCase):
         import json
         ab.TELEGRAM_PULL_CONTEXT.news_chat_id = "contexte-preexistant"
         etat = {"news_urg_t": 0, "canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
-        decision = json.dumps({"decision": "ALERTE", "idx": 0, "markets": ["BTC"], "impact": "HIGH", "direction": "BEARISH"})
+        decision = json.dumps({"decision": "ALERTE", "idx": 0, "markets": ["BTC"], "impact": "HIGH", "directions": {"BTC": "BEARISH"}})
         appels = []
         def telegram_simule(methode, **params):
             autorise = ab._telegram_sortant_autorise(methode, params)

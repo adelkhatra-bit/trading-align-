@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ALIGN Bande Live
 // @namespace    align-live
-// @version      12.2.45
+// @version      12.2.46
 // @description  Bande du live ALIGN sur TradingView : messages Telegram, bulles, télécommande 15 s, infobulles roses
 // @match        https://*.tradingview.com/chart/*
 // @updateURL    https://raw.githubusercontent.com/adelkhatra-bit/trading-align-/main/docs/live/align-bande-live.user.js
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   if (window.__ALIGN_BANDE__) { try { window.__ALIGN_BANDE__.stop(); } catch (e) {} }
-  const VERSION = '12.2.45';  // v12.2.45 : narration en débat bougie par bougie (Thomas et Leïla décrivent, objectent ou nuancent à chaque bougie, puis annoncent le verdict après chaque clôture, avec LONG ou SHORT dits en toutes lettres) ; news dites une seule fois par les coachs ; narration de marché affichée sans voix ; chaque commentaire IA est montré et lu une seule fois ; une réplique déjà lue n'est pas relue (scène et voix) ; tableau : pause lue avec le sens de chaque groupe d'unités ; attente de clôture lue = fil ouvert sur la bougie qui la prononce (verdict immédiat si elle est déjà close), jamais un verdict d'attente, un verdict par bougie, repère de mèche repris au verdict, urgence placée après la phrase en cours (rien n'est retiré), morceaux de 110 caractères. v12.2.44 : Thomas et Leïla remontent AU-DESSUS du tableau des unités (dans le tableau de bord), jamais en dessous ; sans place au-dessus, ils sont masqués ; vrais portraits SVG (deux présentateurs qui discutent) à la place des émoticônes. v12.2.43 : Thomas et Leïla descendent SOUS le tableau des unités (bas du graphique), plus au-dessus ; sans place dessous, ils se posent au bas de la fenêtre. v12.2.42 : voix SANS porte (file de lecture, plus de délai de 12 s, plus de verrou, plus de coupure à 220 caractères : morceaux de 150) ; un échec du Worker ne coupe plus jamais la voix et n'écrit plus « 0 » ; repli de voix à 4 niveaux (« voix de secours » affiché) ; Thomas et Leïla posés AU-DESSUS du tableau des unités (1 min et 1 jour), plus sur la bande ; dialogue continu FR puis EN qui lit les flèches et couleurs réelles du tableau (aucun prix, aucun sens d'entrée) ; événements de la bande et état du bot comme sujets ; etatVoix() pour le diagnostic. v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
+  const VERSION = '12.2.46';  // v12.2.46 : lecture de la tendance de fond par les unités supérieures, retracements et rebonds explicitement distingués d'un retournement confirmé ; impact et biais IA par marché transmis aux dialogues news. v12.2.45 : narration en débat bougie par bougie (Thomas et Leïla décrivent, objectent ou nuancent à chaque bougie, puis annoncent le verdict après chaque clôture, avec LONG ou SHORT dits en toutes lettres) ; news dites une seule fois par les coachs ; narration de marché affichée sans voix ; chaque commentaire IA est montré et lu une seule fois ; une réplique déjà lue n'est pas relue (scène et voix) ; tableau : pause lue avec le sens de chaque groupe d'unités ; attente de clôture lue = fil ouvert sur la bougie qui la prononce (verdict immédiat si elle est déjà close), jamais un verdict d'attente, un verdict par bougie, repère de mèche repris au verdict, urgence placée après la phrase en cours (rien n'est retiré), morceaux de 110 caractères. v12.2.44 : Thomas et Leïla remontent AU-DESSUS du tableau des unités (dans le tableau de bord), jamais en dessous ; sans place au-dessus, ils sont masqués ; vrais portraits SVG (deux présentateurs qui discutent) à la place des émoticônes. v12.2.43 : Thomas et Leïla descendent SOUS le tableau des unités (bas du graphique), plus au-dessus ; sans place dessous, ils se posent au bas de la fenêtre. v12.2.42 : voix SANS porte (file de lecture, plus de délai de 12 s, plus de verrou, plus de coupure à 220 caractères : morceaux de 150) ; un échec du Worker ne coupe plus jamais la voix et n'écrit plus « 0 » ; repli de voix à 4 niveaux (« voix de secours » affiché) ; Thomas et Leïla posés AU-DESSUS du tableau des unités (1 min et 1 jour), plus sur la bande ; dialogue continu FR puis EN qui lit les flèches et couleurs réelles du tableau (aucun prix, aucun sens d'entrée) ; événements de la bande et état du bot comme sujets ; etatVoix() pour le diagnostic. v12.2.41 : relecture continue fondée sur l'activité réelle de la synthèse (plus d'empilement de paires FR+EN), duo retiré sous 520 px de large, seuls Thomas et Leïla restent sur la bande (animations du duo, en alternance à chaque commentaire, visibles seulement quand le coach vocal est ON) ; les petites fenêtres animées sont masquées ; les caches de prix ne bougent pas. v12.2.40 : voix coach sans coupure (le keep-alive ne met plus la synthèse en pause), relecture continue qui n'empile plus la phrase en cours, phrase GOLD FR+EN, duo Thomas/Leïla dans la bande. v12.2.39 : bulles et pré-impulsion M1 : une bulle [BTC] ou [GOLD] ne passe que sur le marché affiché, et la pré-impulsion M1 est traduite en anglais. v12.2.38 : le bouton coach ne reste plus bloqué sur « SYNCHRONISATION » : chien de garde de 8 s qui force l'état final. v12.2.37 : l'attente d'entrée cite la règle 1 min + 3 min (clôtures dans le sens du plan). v12.2.36 : le coach vocal relit un commentaire IA toutes les 15 s (FR puis EN), sans bulle. v12.2.35 : survol = explication de la ligne (ENTRÉE, SL, TP, zone), sans prix. v12.2.34 : infobulles survol réactivées (prix masqués) — version bumpée pour que Tampermonkey recharge le script. v12.2.33 : les nouvelles narrations attendent leur tour sans couper la phrase en cours ; une erreur TTS arrête proprement le dialogue. v12.2.28 : duo Thomas/Leïla en français puis anglais, mêmes locuteurs et marché, séquencement sur fin réelle de chaque lecture. v12.2.27 : initialise vivant avant le premier poll coach. v12.2.26 : duo séquencé sur fin réelle et filtré par marché.  v12.2.25 : arrêt propre des reconnexions SSE, écouteurs et rafraîchissement de vue. v12.2.24 : breaking news narrées en français puis en anglais, sans changement visuel. v12.2.14 : relecture vocale du dernier commentaire IA visible, en français puis en anglais.  // v12.2.13 : synchronisation bouche ALIGN LIVE avec le coach vocal. v12.2.12 : voix naturelle retentée quand les voix navigateur arrivent, ON réinitialisé après rechargement et listener nettoyé. v12.2.11 : heartbeat écran via GM_xmlhttpRequest (hors page, sans blocage CORS/réseau). v12.2.10 : la voix garde sa phrase en mémoire jusqu'à la fin (plus de coupure après 2-3 mots). v12.2.9 : libellé « COACH VOCAL OFF » (plus « ACTIVER LE COMMENTATEUR »). v12.2.8 : une seule voix (naturelle), off = silence total, plus de phrase d'accueil. v12.2.7 : la voix parle en français PUIS en anglais (chaque info), voix naturelle si disponible, jamais « risque »  // v12.2.6 : la voix ne lit ni disclaimer ni appel « lien en bio », ni phrase coupée  // v12.2.5 : la voix suit uniquement le commentaire IA visible ; commandes déplacées en bas à gauche  // v12.0 : les commentaires IA du live déclenchent immédiatement bulle, ping prix et lueur neutre  // v11.8 : narration marché calée à 55 s, au plus près du cooldown d'affichage de 52 s  // v11.7 : narration technique factuelle toutes les ~75 s, horloges séparées et activation vocale explicite  // v10.8 : commentaires IA ancrés sur les données réelles du marché affiché  // v10.7 : « ÇA PLONGE 🌊 » quand ça coule (en plus de la fusée) ; v10.6 : NEWS DE DERNIÈRE MINUTE prioritaire (coupe la bande) ; v10.5 : fusée 🚀 + sourire quand le bot entre / quand ça accélère ; v10.4 : bot en position = blagues taquines (je suis dedans avec vous, qui est rentré ? tapote, partage) ; v10.3 : blagues quand le marché dort (petit film, café, ouvertures, tapote MDR) ; v10.2 : « prépare-toi ≠ vas-y 😝 » ; v10.1 : l'animateur remet gentiment les petits malins à leur place (feu vert, discipline 😝) ; v10.0 : après un TP → « une rose ou un like » + « crée ton compte démo » ; v9.9 : fenêtre « 💰 ALIGN EN DIRECT » (gain réel en cours, après la moitié du chemin vers le TP1) ; v9.8 : « active ton coach en temps réel » + « un clic sur Mon bot pour arrêter » ; v9.7 : texte de la ligne du bas plus gros (taille des %) ; v9.6 : ligne du bas qui clignote vert ▲ LONG ? / rouge ▼ SHORT ? (plus vite quand une entrée approche) ; v9.5 : ligne du bas du tableau rouge ↔ vert en boucle + « LONG OU SHORT ? » (le sens ne se voit plus) ; v9.4 : « crée ton compte démo, teste gratuitement » + codes prop firms (lien en bio) ; v9.3 : titres de bulle drôles liés au marché (fin de « LE GRAPH BALANCE ») ; v9.2 : plus de spectacle quand le marché hésite (l'animateur parle toutes les ~40 s, discussion avis → merci → lien en bio), bulle « 🤫 PSST… LE GRAPH BALANCE » ; v9.1 : plus aucune flèche ni sens (monter / baisser) sur la bande ; v9.0 : « tu préfères BTC, Gold ou NASDAQ ? une autre unité de temps ? lien en bio » ; v8.9 : « ALIGN est dedans depuis le début… trop tard pour rentrer, on ne court jamais après le prix » ; v8.8  // v8.8 : l'animateur parle toutes les ~90 s (humour, nouveaux arrivants, commentaires), feu d'artifice « objectif de likes atteint » ; v8.7  // v8.7 : « je t'avais prévenu » après le chrono de grosse distribution / accumulation ; v8.6  // v8.6 : marché calme → l'animateur (vrai trader) parle aux spectateurs : questions rebond / cassure, pression pour taper et commenter ; v8.5  // v8.5 : phrases IA gratuites toujours nouvelles (FR/EN), chrono « une position arrive » + agenda (discours, annonces, ouvertures) venant du bot, chrono posé AU-DESSUS des colonnes 1 min / 3 min / 5 min ; v8.4   // v8.4 : ligne du bas du tableau revenue à sa couleur d'origine (v8.2), texte 13 px ; v8.3  // v8.3 : (étiquettes posées par-dessus désactivées, à faire dans le Pine), ligne du bas du tableau en couleur neutre, plus grosse, « tu peux rentrer ? 👍 » ; v8.2  // v8.2 : prix cachés dans la ligne du bas du tableau (❓ + lien en bio) ; v8.1  // v8.1 : les pastilles de motivation descendent juste au-dessus du tableau des unités (petit écran TikTok), les infos du marché restent collées au prix ; v8.0  // v8.0 : boost du live tout de suite + feu d'artifice, « t'as envie de rentrer là ? », on fait commenter (ça monte ou ça descend ?) ; v7.9  // v7.9 : une fenêtre TradingView ouverte passe DEVANT la bande (on peut toujours la fermer) + la pub « sans publicité » se ferme toute seule ; v7.8  // v7.8 : la pastille suit la langue de la bande (FR/EN) ; v7.7  // v7.7 : pastilles sur 2 lignes collées au prix, animations +12 %, « tapote au lieu de regarder », plus de doublons après réinjection ; v7.6  // v7.6 : le marché PARLE (bulle près du prix, ping sur le prix, texte qui s'écrit), plus de « péter / explosion / branche » ; v7.5 : zones cliquables, plus de contre-sens, pastilles côté prix (haut si ça baisse, bas si ça monte), « connecté depuis ton portable »
   // v7.2 : bandes du haut un peu plus grosses (86 px, texte 40 px)
   const SUJET = 'align-live-2a4bccafd9548d93';
   const WORKER_SHOW_URL = 'https://align-tv-mailbox.adel-khatra.workers.dev';
@@ -1264,14 +1264,15 @@
     const tf = narrTf();
     narrFils.push({ kind, m, tEn: r.en.t, niveau, repere: repere || 'depart', cree: Date.now(), tf, max: Math.max(NARR_FIL_MIN_MS, 2 * tf.secondes * 1000 + 60000) });
   }
-  // News de dernière minute : dites tout de suite par les deux coachs ; la clôture qui suit dit comment le marché l'encaisse.
-  function narrNouvelleNews(fr, en) {
+  // News de dernière minute : impact et biais IA distincts par marché, sans présenter une estimation comme une certitude.
+  function narrNouvelleNews(fr, en, impact, markets, directions) {
     const m = codeMarche();
     if (!m) return;
     const nettoyer = s => String(s || '')
       .replace(/^\s*(actualité|news|breaking news)\s*:\s*/i, '')
       .replace(/lien (en|dans la) bio|link in (the )?bio/gi, '')
       .replace(/(^|[^a-zà-ÿ])(achats?|ventes?|sl|tp\d?|entrée|entree|risques?|bio|link)(?![a-zà-ÿ])/gi, '$1')
+      .replace(/[|]/g, '/')
       .replace(/\d+|[$€%]/g, '')
       .replace(/\s+/g, ' ').trim();
     const court = s => {
@@ -1282,9 +1283,23 @@
     };
     const titre = court(fr), titreEn = court(en) || titre;
     if (!titre || !narrCle('news|' + titre.toLowerCase().slice(0, 60))) return;
+    const actifs = Array.isArray(markets) ? [...new Set(markets.filter(x => x === 'BTC' || x === 'GOLD'))] : [];
+    const directionValide = x => ['BULLISH', 'BEARISH', 'MIXED', 'NEUTRAL'].includes(x);
+    const directionsValides = directions && typeof directions === 'object' && !Array.isArray(directions)
+      && actifs.length > 0 && Object.keys(directions).length === actifs.length
+      && actifs.every(x => directionValide(directions[x]));
+    const metaImpact = ['HIGH', 'MEDIUM', 'LOW'].includes(impact) ? impact : null;
+    const biais = directionsValides && metaImpact
+      ? Object.fromEntries(actifs.map(x => [x, directions[x]]))
+      : null;
     const r = narrMarche();
     if (r) narrOuvrir('news', m, r, r.en.c);
-    narrPousser('news', { m, titre, titre_en: titreEn });
+    narrPousser('news', {
+      m, titre, titre_en: titreEn,
+      impact: metaImpact && biais ? metaImpact : null,
+      markets: metaImpact && biais ? actifs : [],
+      directions: metaImpact && biais ? biais : {}
+    });
   }
   // Une réplique longue est coupée en morceaux de 110 caractères au plus : la synthèse vocale coupe les phrases trop longues (v12.2.45).
   const NARR_MORCEAU_MAX = 110;
@@ -1738,17 +1753,123 @@
   function narrChoisir(groupe, ctx, obligatoire) {
     return narrChoisirParmi((NARR_GROUPES[groupe] || []).map(v => narrRendre(v, ctx)).filter(Boolean), obligatoire);
   }
+  // Hiérarchie stricte : le fond et le micro doivent chacun obtenir au moins 3 confirmations sur 4.
+  // Une seule bougie opposée ne devient jamais un retournement ni même un retracement confirmé.
+  function narrConsensusGroupe(groupe) {
+    if (!Array.isArray(groupe) || groupe.length !== 4) return 'indecis';
+    const haut = groupe.filter(u => u && u.sens === 'haut').length;
+    const bas = groupe.filter(u => u && u.sens === 'bas').length;
+    return haut >= 3 ? 'haut' : bas >= 3 ? 'bas' : 'indecis';
+  }
+  function narrTendanceStructure(d) {
+    const unites = lireTableau();
+    // Le tableau doit être complet : pas de décalage d'indices si TradingView ne livre qu'une partie des colonnes.
+    if (!Array.isArray(unites) || unites.length !== 11) return null;
+    const fond = narrConsensusGroupe(unites.slice(-4));
+    const micro = narrConsensusGroupe(unites.slice(0, 4));
+    if (fond === 'indecis') return null;
+    const verte = d.dernier ? d.dernier.verte : d.verte;
+    if (verte === undefined || verte === null) return {
+      etat: 'tendance',
+      biais_fond: fond === 'haut' ? 'haussier' : 'baissier',
+      mouvement_local: 'indecis',
+      sens_fond: fond,
+      sens_local: 'indecis',
+      sens_micro: micro
+    };
+    const local = verte ? 'haut' : 'bas';
+    const oppose = local !== fond;
+    const microOppose = micro !== 'indecis' && micro !== fond;
+    const etat = !oppose ? 'tendance'
+      : microOppose ? (fond === 'haut' ? 'retracement' : 'rebond')
+      : 'contre_tendance';
+    return {
+      etat,
+      biais_fond: fond === 'haut' ? 'haussier' : 'baissier',
+      mouvement_local: local === 'haut' ? 'haussier' : 'baissier',
+      sens_fond: fond,
+      sens_local: local,
+      sens_micro: micro
+    };
+  }
+  function narrDialogueStructure(ctx, phase) {
+    const s = ctx.structure;
+    if (!s || !['retracement', 'rebond', 'contre_tendance'].includes(s.etat)) return null;
+    let variantes;
+    if (s.etat === 'retracement') {
+      variantes = [
+        { fr: [['t', 'Le prix baisse contre le LONG de fond ; les grandes unités restent haussières.'], ['l', 'Retracement baissier vers SHORT : le biais LONG reste valide, pas de retournement confirmé.']], en: [['t', 'Price pulls back against the higher-timeframe LONG; larger timeframes stay bullish.'], ['l', 'Bearish retracement toward SHORT: the higher-timeframe LONG remains valid, no reversal confirmed.']] },
+        { fr: [['t', 'Les petites unités corrigent à la baisse contre le LONG des grandes unités.'], ['l', 'C’est un retracement baissier, pas un signal SHORT tant que le LONG de fond tient.']], en: [['t', 'Smaller timeframes are correcting lower against the higher-timeframe LONG.'], ['l', 'This is a bearish retracement, not a SHORT signal while the higher-timeframe LONG holds.']] },
+        { fr: [['t', 'Le mouvement local recule, mais le biais supérieur reste LONG et haussier.'], ['l', 'On parle de retracement vers SHORT ; le retournement baissier n’est pas confirmé.']], en: [['t', 'The local move is pulling back, but the higher-timeframe bias remains bullish LONG.'], ['l', 'This is a pullback toward SHORT; a bearish reversal is not confirmed.']] },
+        { fr: [['t', 'La baisse locale corrige le mouvement haussier LONG des grandes unités.'], ['l', 'Retracement baissier uniquement : pas de bascule SHORT confirmée contre le LONG.']], en: [['t', 'The local decline is correcting the higher-timeframe bullish LONG move.'], ['l', 'Bearish retracement only: no confirmed SHORT reversal against the LONG bias.']] }
+      ];
+    } else if (s.etat === 'rebond') {
+      variantes = [
+        { fr: [['t', 'Le prix remonte contre le SHORT de fond ; les grandes unités restent baissières.'], ['l', 'Rebond haussier vers LONG : le biais SHORT tient, pas de retournement confirmé.']], en: [['t', 'Price bounces against the higher-timeframe SHORT; larger timeframes stay bearish.'], ['l', 'Bullish bounce toward LONG: the higher-timeframe SHORT remains valid, no reversal confirmed.']] },
+        { fr: [['t', 'Les petites unités rebondissent contre le SHORT des grandes unités.'], ['l', 'C’est un rebond haussier, pas un signal LONG tant que le SHORT de fond tient.']], en: [['t', 'Smaller timeframes are bouncing against the higher-timeframe SHORT.'], ['l', 'This is a bullish bounce, not a LONG signal while the higher-timeframe SHORT holds.']] },
+        { fr: [['t', 'Le mouvement local remonte, mais le biais supérieur reste SHORT et baissier.'], ['l', 'On parle de rebond vers LONG ; le retournement haussier n’est pas confirmé.']], en: [['t', 'The local move is bouncing, but the higher-timeframe bias remains bearish SHORT.'], ['l', 'This is a bounce toward LONG; a bullish reversal is not confirmed.']] },
+        { fr: [['t', 'La hausse locale corrige le mouvement baissier SHORT des grandes unités.'], ['l', 'Rebond haussier uniquement : pas de bascule LONG confirmée contre le SHORT.']], en: [['t', 'The local rise is correcting the higher-timeframe bearish SHORT move.'], ['l', 'Bullish bounce only: no confirmed LONG reversal against the SHORT bias.']] }
+      ];
+    } else {
+      const fondHaussier = s.sens_fond === 'haut';
+      variantes = fondHaussier ? [
+        { fr: [['t', 'La bougie rouge va contre le LONG de fond ; elle ne confirme pas un SHORT.'], ['l', 'Les grandes unités restent haussières : le LONG tient, aucun retournement confirmé.']], en: [['t', 'The red candle moves against the higher-timeframe LONG; it does not confirm SHORT.'], ['l', 'Larger timeframes remain bullish: LONG still holds, no reversal is confirmed.']] },
+        { fr: [['t', 'Une baisse locale freine le LONG, sans invalider le biais haussier supérieur.'], ['l', 'Le SHORT reste non confirmé : le LONG de fond garde la priorité.']], en: [['t', 'A local drop slows the LONG, without invalidating the higher-timeframe bullish bias.'], ['l', 'SHORT remains unconfirmed: the higher-timeframe LONG bias still leads.']] },
+        { fr: [['t', 'Le mouvement local est rouge contre le LONG des unités supérieures.'], ['l', 'Une bougie contraire ne suffit pas à confirmer un retournement SHORT.']], en: [['t', 'The local candle is red against the higher-timeframe LONG.'], ['l', 'One opposing candle is not enough to confirm a SHORT reversal.']] },
+        { fr: [['t', 'Le prix recule ponctuellement contre le LONG des grandes unités.'], ['l', 'On surveille ce repli ; seul un vrai basculement peut invalider le LONG.']], en: [['t', 'Price briefly pulls back against the higher-timeframe LONG.'], ['l', 'We monitor the pullback; only a genuine shift can invalidate LONG.']] }
+      ] : [
+        { fr: [['t', 'La bougie verte va contre le SHORT de fond ; elle ne confirme pas un LONG.'], ['l', 'Les grandes unités restent baissières : le SHORT tient, aucun retournement confirmé.']], en: [['t', 'The green candle moves against the higher-timeframe SHORT; it does not confirm LONG.'], ['l', 'Larger timeframes remain bearish: SHORT still holds, no reversal is confirmed.']] },
+        { fr: [['t', 'Un rebond local freine le SHORT, sans invalider le biais baissier supérieur.'], ['l', 'Le LONG reste non confirmé : le SHORT de fond garde la priorité.']], en: [['t', 'A local bounce slows the SHORT, without invalidating the higher-timeframe bearish bias.'], ['l', 'LONG remains unconfirmed: the higher-timeframe SHORT bias still leads.']] },
+        { fr: [['t', 'Le mouvement local est vert contre le SHORT des unités supérieures.'], ['l', 'Une bougie contraire ne suffit pas à confirmer un retournement LONG.']], en: [['t', 'The local candle is green against the higher-timeframe SHORT.'], ['l', 'One opposing candle is not enough to confirm a LONG reversal.']] },
+        { fr: [['t', 'Le prix remonte ponctuellement contre le SHORT des grandes unités.'], ['l', 'On surveille ce rebond ; seul un vrai basculement peut invalider le SHORT.']], en: [['t', 'Price briefly bounces against the higher-timeframe SHORT.'], ['l', 'We monitor the bounce; only a genuine shift can invalidate SHORT.']] }
+      ];
+    }
+    const rendues = variantes.map(v => ({
+      fr: v.fr.slice(0, phase === 'nuance' ? 1 : 2),
+      en: v.en.slice(0, phase === 'nuance' ? 1 : 2)
+    }));
+    return narrChoisirParmi(rendues, false);
+  }
+  function narrDialogueNews(d, ctx) {
+    if (!d.impact || !d.directions || !Array.isArray(d.markets) || !d.markets.length) return null;
+    const impactFr = { HIGH: 'élevé', MEDIUM: 'modéré', LOW: 'faible' }[d.impact];
+    const impactEn = { HIGH: 'high', MEDIUM: 'moderate', LOW: 'low' }[d.impact];
+    const sensFr = { BULLISH: 'haussier', BEARISH: 'baissier', MIXED: 'mixte', NEUTRAL: 'neutre' };
+    const sensEn = { BULLISH: 'bullish', BEARISH: 'bearish', MIXED: 'mixed', NEUTRAL: 'neutral' };
+    const libelles = { BTC: 'BTC', GOLD: 'Gold' };
+    const valides = d.markets.every(m => libelles[m] && sensFr[d.directions[m]])
+      && Object.keys(d.directions).length === d.markets.length;
+    if (!valides) return null;
+    const marchesFr = d.markets.map(m => libelles[m]).join(' et ');
+    const marchesEn = d.markets.map(m => libelles[m]).join(' and ');
+    const biaisFr = d.markets.map(m => libelles[m] + ' ' + sensFr[d.directions[m]]).join(', ');
+    const biaisEn = d.markets.map(m => libelles[m] + ' ' + sensEn[d.directions[m]]).join(', ');
+    return {
+      fr: [
+        ['t', 'News : ' + d.titre + '. Impact ' + impactFr + ' sur ' + marchesFr + '.'],
+        ['l', 'Biais estimé : ' + biaisFr + '. C’est une estimation, pas une certitude.'],
+        ['t', 'La réaction réelle des prix doit confirmer ou invalider ce biais.']
+      ],
+      en: [
+        ['t', 'Breaking news: ' + d.titre_en + '. Estimated ' + impactEn + ' impact on ' + marchesEn + '.'],
+        ['l', 'Estimated bias: ' + biaisEn + '. This is an estimate, not a certainty.'],
+        ['t', 'Actual price action must confirm or invalidate this bias.']
+      ]
+    };
+  }
   // Contexte réel d'une intention : bougie, couleur, sens, tableau, plan du bot, news, délai avant la clôture.
   function narrContexte(d) {
     const tf = narrTf();
     const verte = d.dernier ? d.dernier.verte : (d.verte !== undefined ? d.verte : true);
-    const s = narrSens(verte);
+    const structure = narrTendanceStructure(d);
+    const s = narrSens(structure ? structure.sens_fond === 'haut' : verte);
     const ctx = {
       tf: tf.mots, tf_en: tf.mots_en,
       tfc: tf.tfc, tfc_en: tf.tfc_en,
       couleur: verte ? 'verte' : 'rouge', couleur_en: verte ? 'green' : 'red',
       couleur_pl: verte ? 'vertes' : 'rouges', couleur_pl_en: verte ? 'green' : 'red',
-      sens: s.sens, sens_en: s.sens_en, vers: s.vers, vers_en: s.vers_en
+      sens: s.sens, sens_en: s.sens_en, vers: s.vers, vers_en: s.vers_en,
+      structure
     };
     if (d.tEn) { const t = narrTemps(d.tEn, tf.secondes); ctx.temps = t[0]; ctx.temps_en = t[1]; }
     if (d.titre) { ctx.titre = d.titre; ctx.titre_en = d.titre_en || d.titre; }
@@ -1805,6 +1926,14 @@
   function narrDialogue(it) {
     const d = it.donnees;
     const ctx = narrContexte(d);
+    if (it.type === 'news') {
+      const news = narrDialogueNews(d, ctx);
+      if (news) return news;
+    }
+    if (ctx.structure && ['retracement', 'rebond', 'contre_tendance'].includes(ctx.structure.etat)
+        && ['debat', 'pulsion_haut', 'pulsion_bas', 'regime_monte', 'regime_descend'].includes(it.type)) {
+      return narrDialogueStructure(ctx, it.phase);
+    }
     if (it.type === 'debat') return narrDebat(d, ctx, it.phase);
     if (it.type === 'resultat') return narrResultat(d, ctx);
     const obligatoire = it.type === 'news' || it.type === 'entree' || it.type === 'prep';
@@ -2291,10 +2420,31 @@
       montrer('⚡ UNE POSITION SE PRÉPARE • attends la confirmation, ne cours pas après le prix • lien en bio', false, 1, 'proche', true);
       return;
     }
-    if (txt.startsWith('NEWS:')) {   // v10.6 (demande d'Adel) : news de dernière minute → la bande est COUPÉE et passe la news en priorité
-      const [fr, en] = txt.slice(5).split('|'); const t = '🚨 NEWS DE DERNIÈRE MINUTE : ' + (fr || '').trim() + ' • le marché peut bouger fort • détails : lien en bio';
-      EN.push([t, '🚨 BREAKING NEWS: ' + (en || fr || '').trim() + ' • the market can move hard • details: link in bio']);
-      try { narrNouvelleNews(fr, en); } catch (e) {}
+    if (txt.startsWith('NEWS:')) {   // v12.2.46 : impact IA + biais par actif transmis aux coachs FR/EN
+      const parts = txt.slice(5).split('|');
+      const fr = parts[0] || '', en = parts[1] || fr;
+      const impact = ['HIGH', 'MEDIUM', 'LOW'].includes(parts[2]) ? parts[2] : null;
+      const markets = [...new Set(String(parts[3] || '').split(',').filter(m => m === 'BTC' || m === 'GOLD'))];
+      const directions = {};
+      String(parts[4] || '').split(',').forEach(pair => {
+        const [market, bias] = pair.split('=');
+        if (['BTC', 'GOLD'].includes(market) && ['BULLISH', 'BEARISH', 'MIXED', 'NEUTRAL'].includes(bias)) directions[market] = bias;
+      });
+      const NEWS_META = !!impact && markets.length > 0
+        && markets.every(m => directions[m]) && Object.keys(directions).length === markets.length;
+      const labelsFr = { HIGH: 'élevé', MEDIUM: 'modéré', LOW: 'faible' };
+      const labelsEn = { HIGH: 'high', MEDIUM: 'moderate', LOW: 'low' };
+      const sensFr = { BULLISH: 'haussier', BEARISH: 'baissier', MIXED: 'mixte', NEUTRAL: 'neutre' };
+      const sensEn = { BULLISH: 'bullish', BEARISH: 'bearish', MIXED: 'mixed', NEUTRAL: 'neutral' };
+      const resumeFr = NEWS_META
+        ? ' • impact ' + labelsFr[impact] + ' • ' + markets.map(m => m + ' ' + sensFr[directions[m]]).join(' • ')
+        : ' • le marché peut bouger fort';
+      const resumeEn = NEWS_META
+        ? ' • ' + labelsEn[impact] + ' impact • ' + markets.map(m => (m === 'GOLD' ? 'Gold' : 'BTC') + ' ' + sensEn[directions[m]]).join(' • ')
+        : ' • the market can move hard';
+      const t = '🚨 NEWS DE DERNIÈRE MINUTE : ' + fr.trim() + resumeFr + ' • détails : lien en bio';
+      EN.push([t, '🚨 BREAKING NEWS: ' + en.trim() + resumeEn + ' • details: link in bio']);
+      try { narrNouvelleNews(fr, en, NEWS_META ? impact : null, NEWS_META ? markets : [], NEWS_META ? directions : {}); } catch (e) {}
       montrer(t, false, 2, 'danger', true, 'live'); coeurs(1, ['📢']); return;
     }
     if (txt.startsWith('CMD:pnl:')) { fenetrePnl(txt.split(':')[2], txt.split(':')[3]); return; }   // v9.9 : gain réel en cours

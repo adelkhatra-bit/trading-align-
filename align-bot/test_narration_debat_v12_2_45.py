@@ -133,6 +133,38 @@ class DebatThomasLeilaV12245(unittest.TestCase):
         for nom, resultat in micro.items():
             self.assertTrue(resultat.get("ok"), (nom, resultat))
 
+    def test_un_retracement_baissier_ne_devient_pas_un_short_en_tendance_haussiere(self):
+        resultat = self.rapport["micro"]["retracement_baissier_dans_fond_haussier"]
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["biais_fond"], "haussier")
+        self.assertEqual(resultat["mouvement_local"], "baissier")
+        self.assertIn("retracement", resultat["fr"].lower())
+        self.assertIn("short", resultat["fr"].lower())
+        self.assertIn("bullish", resultat["en"].lower())
+        self.assertNotIn("short bias", resultat["en"].lower())
+
+    def test_un_rebond_haussier_ne_devient_pas_un_long_en_tendance_baissiere(self):
+        resultat = self.rapport["micro"]["rebond_haussier_dans_fond_baissier"]
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["biais_fond"], "baissier")
+        self.assertEqual(resultat["mouvement_local"], "haussier")
+        self.assertIn("rebond", resultat["fr"].lower())
+        self.assertIn("long", resultat["fr"].lower())
+        self.assertIn("bearish", resultat["en"].lower())
+        self.assertNotIn("long bias", resultat["en"].lower())
+
+    def test_news_vocale_annonce_impact_et_direction_distincte_pour_btc_et_gold(self):
+        resultat = self.rapport["micro"]["news_classee_par_marche"]
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertIn("impact élevé", resultat["fr"].lower())
+        self.assertIn("btc", resultat["fr"].lower())
+        self.assertIn("haussier", resultat["fr"].lower())
+        self.assertIn("gold", resultat["fr"].lower())
+        self.assertIn("baissier", resultat["fr"].lower())
+        self.assertIn("high impact", resultat["en"].lower())
+        self.assertIn("bullish", resultat["en"].lower())
+        self.assertIn("bearish", resultat["en"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()
