@@ -199,12 +199,40 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
 
     def test_higher_chart_uses_last_closed_lower_timeframe_intrabar_for_entry_trigger(self):
         export_block = self.source.split(EXPORT_MARKER, 1)[1]
-        self.assertIn("bridgeEntryRequested.timePrev", export_block)
-        self.assertIn("bridgeEntryRequested.timeNow", export_block)
-        self.assertIn("EntryTriggerSnapshot bridgeEntryRequested = request.security(syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot(), lookahead=barmerge.lookahead_off)", export_block)
+        # Lower trigger timeframes must use the full intrabar array, not the
+        # single lower-timeframe value returned by request.security().
+        self.assertIn('if timeframe.in_seconds(bridgeEntryTf) < timeframe.in_seconds()', export_block)
+        self.assertIn(
+            'array<EntryTriggerSnapshot> bridgeEntryIntrabars = request.security_lower_tf('
+            'syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot())',
+            export_block,
+        )
+        self.assertIn('int bridgeEntryCount = array.size(bridgeEntryIntrabars)', export_block)
+        self.assertIn('array.get(bridgeEntryIntrabars, bridgeEntryCount - 1)', export_block)
+        self.assertIn('if bridgeEntryLatest.confirmed', export_block)
+        self.assertIn('bridgeEntryOpen := bridgeEntryLatest.openNow', export_block)
+        self.assertIn('bridgeEntryOpen := bridgeEntryLatest.openPrev', export_block)
+        self.assertIn('bridgeEntryTime := bridgeEntryLatest.timeNow', export_block)
+        self.assertIn('bridgeEntryTime := bridgeEntryLatest.timePrev', export_block)
+
+        # Equal/higher trigger timeframes use only [1] fields with lookahead_on:
+        # the previous candle is fully closed and available without waiting for
+        # an arbitrarily mapped chart bar.
+        self.assertIn(
+            'EntryTriggerSnapshot bridgeEntryRequested = request.security('
+            'syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot(), '
+            'lookahead=barmerge.lookahead_on)',
+            export_block,
+        )
+        for field in ('openPrev', 'highPrev', 'lowPrev', 'closePrev', 'timePrev'):
+            self.assertIn(f'bridgeEntryRequested.{field}', export_block)
+        self.assertNotIn('bridgeEntryRequested.confirmed', export_block)
         self.assertIn("type EntryTriggerSnapshot", self.source)
-        self.assertIn("EntryTriggerSnapshot.new(open, high, low, close, time_close, open[1], high[1], low[1], close[1], time_close[1], time_close <= timenow)", self.source)
-        self.assertIn("if not bridgeEntryRequested.confirmed", export_block)
+        self.assertIn(
+            "EntryTriggerSnapshot.new(open, high, low, close, time_close, "
+            "open[1], high[1], low[1], close[1], time_close[1], time_close <= timenow)",
+            self.source,
+        )
         self.assertIn('bridgeEntryTimeSafe = bridgeEntryTf == "" ? na : bridgeEntryTime', export_block)
 
     def test_bridge_reuses_mtf_time_requests_and_stays_below_tv_request_budget(self):

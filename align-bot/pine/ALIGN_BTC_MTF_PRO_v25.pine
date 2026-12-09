@@ -929,19 +929,33 @@ float bridgeEntryLow = na
 float bridgeEntryClose = na
 int bridgeEntryTime = na
 if bridgeEntryTf != ""
-    EntryTriggerSnapshot bridgeEntryRequested = request.security(syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot(), lookahead=barmerge.lookahead_off)
-    if not bridgeEntryRequested.confirmed
+    // Une UT de déclenchement inférieure au graphique exige toutes les intrabougies.
+    // On prend la dernière intrabougie, puis sa clôture courante ou la précédente si elle forme encore.
+    if timeframe.in_seconds(bridgeEntryTf) < timeframe.in_seconds()
+        array<EntryTriggerSnapshot> bridgeEntryIntrabars = request.security_lower_tf(syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot())
+        int bridgeEntryCount = array.size(bridgeEntryIntrabars)
+        if bridgeEntryCount > 0
+            EntryTriggerSnapshot bridgeEntryLatest = array.get(bridgeEntryIntrabars, bridgeEntryCount - 1)
+            if bridgeEntryLatest.confirmed
+                bridgeEntryOpen := bridgeEntryLatest.openNow
+                bridgeEntryHigh := bridgeEntryLatest.highNow
+                bridgeEntryLow := bridgeEntryLatest.lowNow
+                bridgeEntryClose := bridgeEntryLatest.closeNow
+                bridgeEntryTime := bridgeEntryLatest.timeNow
+            else
+                bridgeEntryOpen := bridgeEntryLatest.openPrev
+                bridgeEntryHigh := bridgeEntryLatest.highPrev
+                bridgeEntryLow := bridgeEntryLatest.lowPrev
+                bridgeEntryClose := bridgeEntryLatest.closePrev
+                bridgeEntryTime := bridgeEntryLatest.timePrev
+    else
+        // Les champs [1] sont déjà clôturés : lookahead_on les rend disponibles dès l'ouverture de l'UT suivante.
+        EntryTriggerSnapshot bridgeEntryRequested = request.security(syminfo.tickerid, bridgeEntryTf, f_bridge_entry_snapshot(), lookahead=barmerge.lookahead_on)
         bridgeEntryOpen := bridgeEntryRequested.openPrev
         bridgeEntryHigh := bridgeEntryRequested.highPrev
         bridgeEntryLow := bridgeEntryRequested.lowPrev
         bridgeEntryClose := bridgeEntryRequested.closePrev
         bridgeEntryTime := bridgeEntryRequested.timePrev
-    else
-        bridgeEntryOpen := bridgeEntryRequested.openNow
-        bridgeEntryHigh := bridgeEntryRequested.highNow
-        bridgeEntryLow := bridgeEntryRequested.lowNow
-        bridgeEntryClose := bridgeEntryRequested.closeNow
-        bridgeEntryTime := bridgeEntryRequested.timeNow
 bridgeEntryTimeSafe = bridgeEntryTf == "" ? na : bridgeEntryTime
 bridgeEntryTfMs = bridgeEntryTf == "60" ? 3600000 : bridgeEntryTf == "5" ? 300000 : bridgeEntryTf == "1" ? 60000 : 0
 bridgeEntryAgeMs = not na(bridgeEntryTimeSafe) ? timenow - bridgeEntryTimeSafe : na
