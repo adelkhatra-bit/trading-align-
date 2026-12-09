@@ -12,6 +12,7 @@ from typing import Any
 
 TIMEFRAME_SECONDS = {"M1": 60, "M3": 180, "M5": 300}
 MAX_BAR_AGE_SECONDS = {"M1": 120, "M3": 240, "M5": 360}
+MAX_HISTORY_SECONDS = 3 * 24 * 3600
 
 
 def _number(value: Any):
@@ -45,7 +46,9 @@ def _closed_bars(bars, timeframe: str, now: float):
         if values["l"] > min(values["o"], values["c"], values["h"]):
             continue
         age = now - (opened + seconds)
-        if age < -2 or age > maximum_age:
+        # L'historique sert aux EMA/ATR : on conserve les clôtures passées,
+        # mais jamais une bougie future ni un historique excessivement ancien.
+        if age < -2 or age > MAX_HISTORY_SECONDS:
             continue
         seen.add(opened)
         cleaned.append({
@@ -131,7 +134,16 @@ def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None):
         if len(bars[timeframe]) < minimum:
             return _result(
                 False,
-                f"Données {timeframe} insuffisantes ou périmées ({len(bars[timeframe])}/{minimum} bougies clôturées fraîches).",
+                f"Données {timeframe} insuffisantes ({len(bars[timeframe])}/{minimum} bougies clôturées exploitables).",
+                market, timeframe=timeframe,
+            )
+        # La fraîcheur concerne la clôture la plus récente, pas toutes les
+        # bougies historiques requises pour calculer les EMA/ATR.
+        latest_age = bars[timeframe][-1]["age_seconds"]
+        if latest_age > MAX_BAR_AGE_SECONDS[timeframe]:
+            return _result(
+                False,
+                f"Données {timeframe} périmées : dernière clôture âgée de {latest_age:.0f} s.",
                 market, timeframe=timeframe,
             )
 
