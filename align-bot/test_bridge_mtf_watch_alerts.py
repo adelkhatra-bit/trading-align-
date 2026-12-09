@@ -172,15 +172,15 @@ class BridgeMtfWatchTests(unittest.TestCase):
         context.fast_layer_channel_chat_id = "-100VIP"
         context.fast_layer_channel_markets = {"BTC"}
         safe_text = "🟡 ALIGN FAST — BTC MTF WATCH\\n⏳ Plan M15 non confirmé. Aucun Entry/SL/TP."
-        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
+        with patch.object(ab, "TELEGRAM_PULL_MODE", True), patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
             self.assertTrue(ab._telegram_sortant_autorise(
                 "sendMessage", {"chat_id": "-100VIP", "text": safe_text}
             ))
-        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {"BTC": "-100BTC"}}):
+        with patch.object(ab, "TELEGRAM_PULL_MODE", True), patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {"BTC": "-100BTC"}}):
             self.assertFalse(ab._telegram_sortant_autorise(
                 "sendMessage", {"chat_id": "-100VIP", "text": safe_text}
             ))
-        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
+        with patch.object(ab, "TELEGRAM_PULL_MODE", True), patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
             self.assertFalse(ab._telegram_sortant_autorise(
                 "sendMessage",
                 {"chat_id": "-100VIP", "text": safe_text + "\\nEntry: 100.00 | SL: 99.00 | TP1: 102.00"},
