@@ -150,7 +150,7 @@ class PineCanonicalEntryContract(unittest.TestCase):
         self.assertIn('plan_tv.get("price_in_zone") is True', events)
         self.assertIn('plan_tv.get("price_on_decision_side") is True', events)
         self.assertIn("if align_available and (prev_n is not None or bridge_required) and not cle.get(\"trade\"):", events)
-        self.assertIn("prev_n is None or prev_n < MIN_ALIGN or sens_change", events)
+        self.assertIn("prev_n is None or prev_n < prev_seuil or sens_change", events)
         self.assertIn("def contient_alignement(bloc):", self.bot)
         self.assertIn("UT DANS LE SENS DU PLAN", self.bot)
         self.assertIn("ticket = next((b for b in autres if any(", self.bot)
