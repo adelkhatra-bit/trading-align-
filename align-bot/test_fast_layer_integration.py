@@ -314,5 +314,56 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
 
 
 
+    def test_market_activity_is_routed_without_a_pine_plan_or_trade_levels(self):
+        event = {
+            "market": "BTC", "state": "MARKET_ACTIVE", "price": 100250.0,
+            "feed_source": "Bybit BTCUSDT", "activity_window_s": 60,
+            "activity_range_pct": 0.18, "net_change_pct": 0.14,
+            "impulse_direction": "HAUSSIER", "sample_count": 24, "plan": None,
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
+
+        self.assertEqual(item[0], {"BTC"})
+        self.assertTrue(item[4])
+        self.assertIn("MARCHÉ EN FORTE AGITATION", fr)
+        self.assertIn("AMPLITUDE", fr.upper())
+        self.assertIn("IMPULSION HAUSSIÈRE", fr)
+        self.assertIn("Aucun niveau d'entrée", fr)
+        self.assertIn("aucun ordre broker", fr.lower())
+        self.assertIn("MARKET HIGH ACTIVITY", en)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+
+        ab.FAST_LAYER_EVENTS.put(event)
+        routed = []
+        self.assertEqual(ab.ajouter_evenements_fast({}, routed), 1)
+        self.assertEqual(routed[0][0], {"BTC"})
+        self.assertTrue(routed[0][4])
+
+    def test_market_activity_without_a_plan_routes_only_to_its_market(self):
+        event = {
+            "market": "GOLD", "state": "MARKET_ACTIVE", "price": 4001.5,
+            "feed_source": "Bybit XAUUSDT", "activity_window_s": 60,
+            "activity_range_pct": 0.09, "net_change_pct": -0.06,
+            "impulse_direction": "BAISSIER", "plan": None,
+        }
+        item = ab._evenement_fast_vers_telegram({}, event)
+        fr = "\n".join(item[1])
+        self.assertEqual(item[0], {"GOLD"})
+        self.assertIn("IMPULSION BAISSIÈRE", fr)
+        self.assertIn("Aucun niveau d'entrée", fr)
+        self.assertFalse(ab.contient_niveaux(fr))
+
+    def test_market_activity_is_rejected_for_unsupported_market(self):
+        event = {
+            "market": "NASDAQ", "state": "MARKET_ACTIVE", "price": 100.0,
+            "activity_window_s": 60, "activity_range_pct": 0.2,
+            "net_change_pct": 0.2, "impulse_direction": "HAUSSIER",
+        }
+        self.assertIsNone(ab._evenement_fast_vers_telegram({}, event))
+
+
 if __name__ == "__main__":
     unittest.main()

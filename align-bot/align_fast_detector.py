@@ -41,6 +41,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from collections import deque
 from dataclasses import dataclass, field
 import math
 from typing import Optional
@@ -76,6 +77,22 @@ ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "2.0"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
 RETRACEMENT_MAX_AGE_S: float = float(os.environ.get("FAST_RETRACEMENT_MAX_AGE_S", "600"))
+
+# Surveillance indépendante de la géométrie Pine : mouvements rapides observés sur les ticks,
+# même lorsqu'aucun plan Entry/SL/TP n'est encore disponible.
+MARKET_ACTIVITY_WINDOW_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_WINDOW_S", "60"))
+MARKET_ACTIVITY_MIN_TICKS: int = int(os.environ.get("FAST_MARKET_ACTIVITY_MIN_TICKS", "6"))
+MARKET_ACTIVITY_MIN_COVERAGE_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_MIN_COVERAGE_S", "8"))
+MARKET_ACTIVITY_COOLDOWN_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_COOLDOWN_S", "180"))
+MARKET_ACTIVITY_RESET_RATIO: float = float(os.environ.get("FAST_MARKET_ACTIVITY_RESET_RATIO", "0.55"))
+MARKET_ACTIVITY_THRESHOLDS_PCT = {
+    "BTCUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_BTC_RANGE_PCT", "0.10")),
+    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_RANGE_PCT", "0.06")),
+}
+MARKET_ACTIVITY_DIRECTION_MIN_PCT = {
+    "BTCUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_BTC_DIRECTION_PCT", "0.03")),
+    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_DIRECTION_PCT", "0.015")),
+}
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -238,6 +255,10 @@ class MarketState:
     plan: Optional[Plan] = None
     last_price: Optional[float] = None
     last_tick_at: float = 0.0
+    # Historique borné des ticks pour détecter les impulsions sans dépendre d'un plan Pine.
+    recent_ticks: deque = field(default_factory=deque)
+    market_activity_active: bool = False
+    last_market_activity_at: float = 0.0
     # Suivi de confirmation ENTRY READY
     in_zone_since: Optional[float] = None
     # Mémoire d'un retracement propre à un plan M15, distincte du déclencheur Pine.
@@ -484,6 +505,99 @@ def _float(v) -> Optional[float]:
         return number if number is not None and math.isfinite(number) else None
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _record_market_activity(state: MarketState, price: float, now: Optional[float] = None) -> bool:
+    """Annonce une impulsion réellement observée sur les ticks, même sans plan Pine exploitable."""
+    value = _float(price)
+    if value is None or value <= 0:
+        return False
+
+    now = time.time() if now is None else _float(now)
+    if now is None:
+        return False
+
+    ticks = state.recent_ticks
+    if ticks and now < ticks[-1][0]:
+        return False  # Ignore les ticks hors ordre plutôt que de fausser le calcul.
+    ticks.append((now, value))
+
+    cutoff = now - MARKET_ACTIVITY_WINDOW_S
+    while ticks and ticks[0][0] < cutoff:
+        ticks.popleft()
+
+    if len(ticks) < MARKET_ACTIVITY_MIN_TICKS:
+        return False
+    coverage_s = ticks[-1][0] - ticks[0][0]
+    if coverage_s < MARKET_ACTIVITY_MIN_COVERAGE_S:
+        return False
+
+    reference = ticks[0][1]
+    if reference <= 0:
+        return False
+    prices = [item[1] for item in ticks]
+    range_pct = (max(prices) - min(prices)) / reference * 100.0
+    threshold = MARKET_ACTIVITY_THRESHOLDS_PCT.get(state.symbol)
+    if threshold is None or threshold <= 0:
+        return False
+
+    # Réarme seulement après un vrai retour au calme dans la fenêtre glissante.
+    if range_pct < threshold * MARKET_ACTIVITY_RESET_RATIO:
+        state.market_activity_active = False
+        return False
+    if range_pct < threshold or state.market_activity_active:
+        return False
+
+    # Verrouiller l'épisode avant le cooldown évite de répéter le même choc à chaque tick.
+    state.market_activity_active = True
+    if now - state.last_market_activity_at < MARKET_ACTIVITY_COOLDOWN_S:
+        return False
+
+    net_change_pct = (ticks[-1][1] - reference) / reference * 100.0
+    direction_threshold = MARKET_ACTIVITY_DIRECTION_MIN_PCT.get(state.symbol, 0.0)
+    if net_change_pct >= direction_threshold:
+        direction = "HAUSSIER"
+    elif net_change_pct <= -direction_threshold:
+        direction = "BAISSIER"
+    else:
+        direction = "INDECIS"
+
+    state.last_market_activity_at = now
+    event = {
+        "market": state.label,
+        "symbol": state.symbol,
+        "state": "MARKET_ACTIVE",
+        "price": value,
+        "feed_source": state.feed_source,
+        "activity_window_s": MARKET_ACTIVITY_WINDOW_S,
+        "activity_range_pct": range_pct,
+        "net_change_pct": net_change_pct,
+        "impulse_direction": direction,
+        "sample_count": len(ticks),
+        "plan": state.plan,
+    }
+    log.info(
+        "[%s] MARKET_ACTIVE range=%.3f%% net=%.3f%% direction=%s ticks=%d",
+        state.label, range_pct, net_change_pct, direction, len(ticks),
+    )
+    if callable(state.on_event):
+        try:
+            state.on_event(event)
+        except Exception as exc:
+            log.warning("market activity callback failed [%s] (%s)", state.label, type(exc).__name__)
+    else:
+        impulse = {
+            "HAUSSIER": "impulsion haussière",
+            "BAISSIER": "impulsion baissière",
+            "INDECIS": "direction non confirmée",
+        }[direction]
+        _send_telegram(
+            f"⚡ ALIGN FAST — {state.label} MARCHÉ EN FORTE AGITATION\n"
+            f"Prix {state.feed_source} : {value:,.2f}\n"
+            f"Amplitude {MARKET_ACTIVITY_WINDOW_S:.0f} s : {range_pct:.3f}% • {impulse}\n"
+            "Pré-alerte de volatilité uniquement : aucun point d'entrée ni ordre broker n'est annoncé."
+        )
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -828,6 +942,7 @@ async def _bybit_btc(states: dict[str, MarketState]) -> None:
                             continue
                         state.last_price = price
                         state.last_tick_at = time.time()
+                        _record_market_activity(state, price, state.last_tick_at)
                         _evaluate(state, price)
                     except (KeyError, IndexError, ValueError, json.JSONDecodeError):
                         pass
@@ -867,6 +982,7 @@ async def _bybit_gold(states: dict[str, MarketState]) -> None:
                             continue
                         state.last_price = price
                         state.last_tick_at = time.time()
+                        _record_market_activity(state, price, state.last_tick_at)
                         _evaluate(state, price)
                     except (KeyError, IndexError, ValueError, json.JSONDecodeError):
                         pass
