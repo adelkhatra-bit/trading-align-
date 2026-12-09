@@ -11022,7 +11022,11 @@ def evenements_pine(etat, m, r, cle, now):
         align_lines = detail_tv["lines"] if detail_tv else []
         align_lines_en = detail_tv_en["lines"] if detail_tv_en else []
         align_available = detail_tv is not None
-        plan_tv_confirme = bool(detail_tv and detail_tv.get("plan_confirmed") is True)
+        plan_tv_confirme = bool(
+            isinstance(plan_tv, dict)
+            and plan_tv.get("available") is True
+            and plan_tv.get("confirmed") is True
+        )
         align_scope = detail_tv.get("scope", "GLOBAL") if detail_tv else "GLOBAL"
         align_seuil = int(detail_tv.get("threshold", MIN_ALIGN)) if detail_tv else MIN_ALIGN
         scope_label = "M1/M3/M5" if align_scope == "MICRO" else "MTF"
@@ -11232,6 +11236,10 @@ def evenements_pine(etat, m, r, cle, now):
                            "u": PLAN_VUE.get(strat_confirmation, "5 min"),
                            "pos": "au-dessus de" if d_confirmation == 1 else "sous",
                            "niv": px(zp["zmil"])})
+    # Une entrée Pine validée remplace la préalerte d'alignement dans le même cycle :
+    # ne pas laisser le message de contexte tronquer les niveaux SL/TP de l'entrée.
+    if any(event.get("kind") in {"pine_entry", "sniper"} for event in ev):
+        ev = [event for event in ev if event.get("kind") not in {"align_haut", "align_bas"}]
     return ev
 
 def texte_pine(etat, ev, anglais=False):
