@@ -25,7 +25,7 @@ class News(unittest.TestCase):
 
     def test_publie_si_l_ia_confirme_et_limite_aux_marches_actifs(self):
         etat, envoyes, bande = {"canaux_marche": {"BTC": -1, "GOLD": -2, "NASDAQ": -3}}, [], []
-        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse(markets=["GOLD"])), \
+        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reponse(markets=["GOLD"], directions={"GOLD": "BEARISH"})), \
              unittest.mock.patch.object(ab, "TOKEN", "x"), \
              unittest.mock.patch.object(ab, "_envoi_sur", lambda c, **k: envoyes.append((c, k["text"]))), \
              unittest.mock.patch.object(ab, "live_publier", lambda t: bande.append(t)):
