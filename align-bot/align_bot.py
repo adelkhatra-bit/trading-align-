@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
+import align_scalp_test
 try:
     import auto_trade, topstep_trade          # robots d'ordres FundedNext (MetaApi) et Topstep (mode test par défaut)
 except Exception as _ex:                      # un robot absent ne doit jamais arrêter le bot
@@ -26,6 +27,9 @@ FAST_LAYER_EVENTS = queue.Queue(maxsize=100)
 FAST_LAYER_STOP = threading.Event()
 FAST_LAYER_THREAD = None
 FAST_ENTRY_READY_DEDUPE_S = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
+SCALP_TEST_STOP = threading.Event()
+SCALP_TEST_THREAD = None
+SCALP_TEST_LAST_ERROR = {}
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
 TELEGRAM_BATCH_PROCESSED = threading.Event()
@@ -60,7 +64,7 @@ TELEGRAM_CALLBACK_HANDLER_PREFIXES = (
     "likeok", "liveboost", "livemain", "liveoff", "liveon", "livemenu",
     "livemkt", "markets", "marketsmenu", "menulive", "next", "niveau",
     "offrir", "out", "plateforme", "position", "present", "previous", "pub", "quiet",
-    "rawdetails", "refus", "resume", "retirer", "results", "searchpos",
+    "rawdetails", "refus", "resume", "retirer", "results", "searchpos", "scalpwatch", "scalpstop",
     "son", "tfview", "timeframes", "trade", "tvoffre", "tvok", "vuegratuit", "why", "animlive",
 )
 
@@ -5950,7 +5954,168 @@ def markup_analyse(etat, m, r, cid=None):
     live_ = cid is not None and str(cid) in (etat.get("coach_live", {}).get(m) or {})
     lignes.append([{"text": ("⏹ Arrêter le commentateur" if live_ else "🎙 Coach commentateur (en direct)"),
                     "callback_data": f"{'coachstop' if live_ else 'coachlive'}:{m}"}])
+    if cid is not None and str(cid) in {str(x) for x in proprio(etat)} and m in MARCHES:
+        scalp_active = str(cid) in {
+            str(x) for x in ((etat.get("scalp_test_watch") or {}).get(m) or {})
+        }
+        action = "scalpstop" if scalp_active else "scalpwatch"
+        label = "⏹ Arrêter SCALP TEST {}".format(m) if scalp_active else "🧪 Rechercher SCALPING M1/M3/M5 {}".format(m)
+        lignes.append([{"text": label, "callback_data": "{}:{}".format(action, m)}])
     return json.dumps({"inline_keyboard": lignes})
+
+
+def _scalp_test_envoyer_prive(cid, texte, reply_markup=None):
+    """Autorise l'envoi expérimental uniquement dans le privé du propriétaire qui a cliqué."""
+    anciens = {
+        "chat_id": getattr(TELEGRAM_PULL_CONTEXT, "chat_id", None),
+        "private": getattr(TELEGRAM_PULL_CONTEXT, "private", False),
+        "callback_action": getattr(TELEGRAM_PULL_CONTEXT, "callback_action", None),
+    }
+    TELEGRAM_PULL_CONTEXT.chat_id = str(cid)
+    TELEGRAM_PULL_CONTEXT.private = True
+    TELEGRAM_PULL_CONTEXT.callback_action = "scalpwatch"
+    try:
+        kwargs = {"reply_markup": reply_markup} if reply_markup else {}
+        return _envoi_sur(str(cid), text=texte, **kwargs)
+    finally:
+        for name, value in anciens.items():
+            setattr(TELEGRAM_PULL_CONTEXT, name, value)
+
+
+def _texte_scalp_test(m, result):
+    sens = "🟢 LONG" if result["direction"] == 1 else "🔴 SHORT"
+    tf = result.get("timeframe_directions") or {}
+    alignement = " • ".join(
+        "{} {}".format(name, "HAUSSE" if tf.get(name) == 1 else "BAISSE" if tf.get(name) == -1 else "NEUTRE")
+        for name in ("M1", "M3", "M5")
+    )
+    trigger = datetime.datetime.fromtimestamp(result["trigger_time"], PARIS).strftime("%H:%M:%S")
+    source = (result.get("source_labels") or {}).get(m, "Bougies de marché réelles")
+    return "\n".join([
+        "🧪 SCALP TEST — {}".format(m),
+        "{} • retest M1 confirmé".format(sens),
+        "📡 Source prix : {}".format(source),
+        "💹 Prix spot observé : {}".format(px(result["entry"])),
+        "🎯 Entry TEST : {}".format(px(result["entry"])),
+        "🛑 SL TEST : {}".format(px(result["sl"])),
+        "💰 TP1 TEST : {} • R/R 1:2".format(px(result["tp1"])),
+        "🏁 TP2 TEST : {} • R/R 1:3".format(px(result["tp2"])),
+        "🕯 Bougie M1 déclencheuse clôturée : {}".format(trigger),
+        "📊 Alignement : {}".format(alignement),
+        "⚠️ TEST UNIQUEMENT : hors signal officiel Pine v25/ROBOT V12.",
+        "Aucun trade ALIGN n'est créé et aucun ordre broker n'est envoyé.",
+    ])
+
+
+def _cycle_scanner_scalp_test(etat, now=None):
+    """Un passage M1/M3/M5 indépendant du cycle long d'analyse principal."""
+    now = time.time() if now is None else float(now)
+    owners = {str(x) for x in proprio(etat)}
+    # La mémoire est sauvegardée sous CHRONO_LOCK : toute mutation du watch doit
+    # utiliser le même verrou pour éviter un JSON state.json parcouru en écriture.
+    with CHRONO_LOCK:
+        watch_by_market = etat.get("scalp_test_watch")
+        if not isinstance(watch_by_market, dict):
+            return 0
+        active_markets = []
+        for market in MARCHES:
+            watchers = watch_by_market.get(market)
+            if not isinstance(watchers, dict):
+                continue
+            for cid in list(watchers):
+                if str(cid) not in owners:
+                    watchers.pop(cid, None)
+            if watchers:
+                active_markets.append(market)
+            else:
+                watch_by_market.pop(market, None)
+
+    delivered = 0
+    for m in active_markets:
+        # Une recherche de test ne propose jamais une deuxième position pendant un trade ALIGN ouvert.
+        if (etat.get(m) or {}).get("trade"):
+            continue
+        pair = MARCHES[m]
+        try:
+            m1 = bougies(pair, 1)
+            # Kraken ne propose pas de chandelles 3m natives : reconstruire M3
+            # uniquement à partir de trois M1 consécutives, closes et complètes.
+            m3 = regrouper(m1 or [], 3, 60, now_ts=now)
+            m5 = bougies(pair, 5)
+            closed_m1 = [
+                bar for bar in (m1 or [])
+                if isinstance(bar, dict) and bar.get("forming") is not True and bar.get("t") is not None
+            ]
+            if not closed_m1:
+                continue
+            latest_m1_t = max(int(bar["t"]) for bar in closed_m1)
+            with CHRONO_LOCK:
+                current_watchers = (etat.get("scalp_test_watch") or {}).get(m) or {}
+                eligible = [
+                    str(cid) for cid, info in list(current_watchers.items())
+                    if isinstance(info, dict) and int(info.get("last_m1_t", 0) or 0) < latest_m1_t
+                ]
+                for cid in eligible:
+                    current_watchers[cid]["last_m1_t"] = latest_m1_t
+                    current_watchers[cid]["last_scan_t"] = int(now)
+            if not eligible:
+                continue
+
+            current_price = prix_actuel(m)
+            result = align_scalp_test.scan_scalping_setup(
+                m, m1, m3, m5, current_price, now=now,
+            )
+            if not result.get("valid"):
+                continue
+
+            for cid in eligible:
+                # Si une position officielle s'ouvre pendant le téléchargement des bougies,
+                # annuler le résultat test au lieu de le proposer en parallèle.
+                if (etat.get(m) or {}).get("trade"):
+                    break
+                with CHRONO_LOCK:
+                    still_watching = str(cid) in ((etat.get("scalp_test_watch") or {}).get(m) or {})
+                if not still_watching:
+                    continue
+                reply = json.dumps({"inline_keyboard": [[
+                    {"text": "⏹ Arrêter SCALP TEST {}".format(m), "callback_data": "scalpstop:{}".format(m)}
+                ]]})
+                response = _scalp_test_envoyer_prive(cid, _texte_scalp_test(m, result), reply)
+                if isinstance(response, dict) and response.get("ok") is True:
+                    with CHRONO_LOCK:
+                        current_watchers = (etat.get("scalp_test_watch") or {}).get(m) or {}
+                        current_watchers.pop(str(cid), None)
+                        if not current_watchers:
+                            (etat.get("scalp_test_watch") or {}).pop(m, None)
+                    delivered += 1
+                    print("ALIGN_SCALP_TEST_DELIVERED market={} owner_private=1".format(m), flush=True)
+        except Exception as exc:
+            last_error = float(SCALP_TEST_LAST_ERROR.get(m, 0) or 0)
+            if now - last_error >= 60:
+                print("ALIGN_SCALP_TEST_SCAN_ERROR market={} error={}".format(m, type(exc).__name__), flush=True)
+                SCALP_TEST_LAST_ERROR[m] = now
+    return delivered
+
+def _demarrer_scanner_scalp_test(etat):
+    """Démarre la veille de test en tâche indépendante, même si le cycle d'analyse principal tarde."""
+    global SCALP_TEST_THREAD
+    if SCALP_TEST_THREAD is not None and SCALP_TEST_THREAD.is_alive():
+        return True
+    SCALP_TEST_STOP.clear()
+
+    def boucle():
+        print("ALIGN_SCALP_TEST_SCANNER_STARTED markets=BTC,GOLD timeframes=M1,M3,M5 mode=TEST_ONLY", flush=True)
+        while not SCALP_TEST_STOP.wait(10):
+            try:
+                _cycle_scanner_scalp_test(etat)
+            except Exception as exc:
+                print("ALIGN_SCALP_TEST_LOOP_ERROR error={}".format(type(exc).__name__), flush=True)
+
+    SCALP_TEST_THREAD = threading.Thread(
+        target=boucle, name="ALIGN-SCALP-TEST", daemon=True
+    )
+    SCALP_TEST_THREAD.start()
+    return True
 
 
 def markup_position(m):
@@ -9786,6 +9951,42 @@ def traiter(etat, chats, updates):
                     retirer_suivi_positions(etat, qui)
                 continue
             if live_callback(etat, chats, cb, choix, mk, qui):
+                continue
+            if choix in ("scalpwatch", "scalpstop") and mk in MARCHES:
+                if qui not in {str(x) for x in proprio(etat)}:
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Commande SCALP TEST réservée au propriétaire.")
+                    continue
+                if choix == "scalpwatch":
+                    if (etat.get(mk) or {}).get("trade"):
+                        telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Une position ALIGN est déjà ouverte.")
+                        _envoi_sur(qui, text="⛔ SCALP TEST {} non lancé : une position ALIGN est déjà ouverte. Aucun second point d'entrée ne sera proposé.".format(mk))
+                        continue
+                    with CHRONO_LOCK:
+                        watchers = etat.setdefault("scalp_test_watch", {}).setdefault(mk, {})
+                        watchers[qui] = {"started_t": time.time(), "last_m1_t": 0}
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="🧪 Recherche scalping test {} activée.".format(mk))
+                    _envoi_sur(
+                        qui,
+                        text=("🧪 SCALP TEST ACTIVÉ — {}\n".format(mk)
+                              + "🔎 Scan indépendant M1/M3/M5 sur bougies réelles clôturées.\n"
+                              + "⏳ J'attends un retest M1 confirmé dans une tendance M3/M5 alignée.\n"
+                              + "📍 Un seul résultat Entry/SL/TP de test sera envoyé, puis le scan s'arrêtera.\n"
+                              + "⚠️ Ce n'est pas un signal officiel Pine v25 ; aucun trade ni ordre broker ne sera créé."),
+                        reply_markup=json.dumps({"inline_keyboard": [[
+                            {"text": "⏹ Arrêter SCALP TEST {}".format(mk), "callback_data": "scalpstop:{}".format(mk)}
+                        ]]}),
+                    )
+                    print("ALIGN_SCALP_TEST_WATCH_STARTED market={} owner_private=1".format(mk), flush=True)
+                else:
+                    with CHRONO_LOCK:
+                        watchers = (etat.get("scalp_test_watch") or {}).get(mk) or {}
+                        was_active = qui in watchers
+                        watchers.pop(qui, None)
+                        if not watchers:
+                            (etat.get("scalp_test_watch") or {}).pop(mk, None)
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="⏹ Scan scalping test arrêté." if was_active else "Aucun scan actif.")
+                    _envoi_sur(qui, text="⏹ SCALP TEST {} arrêté. La recherche indépendante M1/M3/M5 ne tourne plus pour ce marché.".format(mk))
+                    print("ALIGN_SCALP_TEST_WATCH_STOPPED market={} owner_private=1".format(mk), flush=True)
                 continue
             if choix == "quiet":
                 # Refus persistant : aucun signal, rappel, suivi coach ni notification de position pour cet utilisateur.
@@ -18757,6 +18958,7 @@ def main():
 
     if TOKEN:
         _demarrer_detecteur_rapide()
+        _demarrer_scanner_scalp_test(etat)
 
     debut = time.time()
     while not SHUTDOWN_REQUESTED.is_set():
@@ -18789,6 +18991,7 @@ def main():
         if not TOKEN:
             time.sleep(max(0, prochain - time.time()))
     FAST_LAYER_STOP.set()
+    SCALP_TEST_STOP.set()
     TELEGRAM_POLL_STOP.set()
     sauver_etat(etat, chats)
     print("ALIGN_STATE_SAVED_ON_SHUTDOWN", flush=True)
