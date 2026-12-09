@@ -14223,7 +14223,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
                 message += "\n\n📈 Réaction de prix observée (distincte des faits publiés) :\n" + "\n".join(lr)
                 avis_apres = ia(
                     etat,
-                    "Interprète uniquement la réaction de prix observée sur BTC et Gold. Sépare-la des faits publiés fournis; ne transforme jamais une valeur d'un calendrier agrégé en donnée officielle. Dis si le mouvement est net ou limité, rappelle que les deux sens restent possibles et indique d'attendre la clôture 15 min avant toute reprise. N'invente aucun chiffre et ne donne pas d'ordre d'entrée.",
+                    "Interprète uniquement la réaction de prix observée, actif par actif (BTC et Gold). Sépare-la des faits publiés; ne transforme jamais une valeur de calendrier agrégé en donnée officielle. Pour chaque actif disposant de bougies M1, donne la direction réellement observée : haussière, baissière ou indécise, en t'appuyant sur le signe du mouvement fourni. Dis si la réaction est nette ou limitée et si elle semble cohérente avec l'annonce. Si un actif n'a pas de données, indique-le sans déduire son sens. Ne prétends pas connaître le prochain mouvement : la direction observée n'est pas une prédiction. Attends la clôture M15 pour juger la tenue du mouvement. N'invente aucun chiffre et ne donne aucun ordre d'entrée.",
                     {"annonce": e["titre"], "faits_publiés_et_provenance": economic_news.facts_line(e),
                      "réaction_observée": lr, "consigne": "aucune entrée avant clôture 15 min"},
                     cle_cache=f"newsreaction{e['t']}{e['titre']}", duree=3600, premium=True, recherche=True)
@@ -14242,17 +14242,19 @@ def annonces_et_sessions(etat, maintenant, derniers):
         if 6 * 60 < reste <= 15 * 60 and f"ev{cle_evt}" not in vus:  # préavis 15 min (VIP)
             vus.append(f"ev{cle_evt}")
             cle_news = f"news{e['t']}{e['titre']}"
-            avis = ia(etat, "Explique en 2 lignes très simples ce que cette annonce peut faire au Gold et au BTC (sans donner de sens à trader, juste le risque).",
+            avis = ia(etat, "Explique en 2 à 3 lignes simples l'impact de cette annonce et son scénario directionnel séparément sur BTC et Gold. Indique pour chaque actif un biais probable haussier, baissier, mixte ou incertain seulement si les informations fournies le justifient. Comme la publication est à venir, ne prétends pas connaître sa valeur réelle : précise quelles surprises (plus forte/faible que prévu, plus hawkish/dovish) pourraient soutenir ou peser sur chaque actif. Si le sens dépend du chiffre publié, annonce une direction incertaine et donne les deux scénarios conditionnels au lieu d'inventer une certitude. Aucune entrée ni aucun ordre; attendre la publication, la réaction des prix et la clôture M15.",
                       {"annonce": e["titre"], "prévu": e.get("prev"), "avant": e.get("avant"),
                        "source": trace, "impact": e.get("impact")},
                       cle_cache=cle_news, duree=3600, premium=True, recherche=True)
             if bloque:
-                texte_alerte = (f"⚠️⚠️ NEWS USA dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']}\n\n"
+                impact_news = e.get("impact") or e.get("importance") or "inconnu"
+                texte_alerte = (f"⚠️⚠️ NEWS USA dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n\n"
                                 f"🟥 N'ouvre AUCUN trade\n🛡 Déjà en position ? Vérifie que ton STOP est bien placé\n"
-                                f"💥 Le prix peut bouger très fort dans les 2 sens\n⏳ On reprend à {fin}\n🔎 {trace}")
+                                f"💥 Le biais directionnel sera précisé par actif; le résultat peut encore surprendre\n⏳ On reprend à {fin}\n🔎 {trace}")
             else:
-                texte_alerte = (f"🔎 VEILLE MACRO dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact Low\n"
-                                f"⚠️ Surveillance de la volatilité ; aucune pause automatique n'est appliquée à cette annonce.\n🔎 {trace}")
+                impact_news = e.get("impact") or e.get("importance") or "Low"
+                texte_alerte = (f"🔎 VEILLE MACRO dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n"
+                                f"⚠️ L'IA précise les scénarios directionnels BTC/Gold; aucune pause automatique n'est appliquée à cette annonce.\n🔎 {trace}")
             out.append(texte_alerte + (f"\n\n🧠 L'avis de l'IA ALIGN\n{avis}{ligne_sources(etat, cle_news)}" if avis else ""))
         # Palier 5 min supprimé : le rappel 15 min reste le dernier avertissement avant publication.
         if 15 * 60 <= -reste <= 25 * 60 and f"evfin{cle_evt}" not in vus:
