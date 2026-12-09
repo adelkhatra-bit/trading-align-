@@ -30,6 +30,10 @@ FAST_ENTRY_READY_DEDUPE_S = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", 
 SCALP_TEST_STOP = threading.Event()
 SCALP_TEST_THREAD = None
 SCALP_TEST_LAST_ERROR = {}
+SCALP_AUTO_STOP = threading.Event()
+SCALP_AUTO_THREAD = None
+SCALP_AUTO_LAST_ERROR = {}
+SCALP_AUTO_SIGNAL_COOLDOWN_S = max(60.0, float(os.environ.get("ALIGN_SCALP_AUTO_SIGNAL_COOLDOWN_S", "900")))
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
 TELEGRAM_BATCH_PROCESSED = threading.Event()
@@ -6005,6 +6009,160 @@ def _texte_scalp_test(m, result):
         "⚠️ TEST UNIQUEMENT : hors signal officiel Pine v25/ROBOT V12.",
         "Aucun trade ALIGN n'est créé et aucun ordre broker n'est envoyé.",
     ])
+
+
+def _texte_scalp_auto(market, result, anglais=False):
+    """Message informatif du scanner M1/M3/M5 ; distinct du signal officiel Pine v25."""
+    direction = str(result.get("direction_label") or ("LONG" if result.get("direction") == 1 else "SHORT")).upper()
+    icon = "🟢" if direction == "LONG" else "🔴"
+    trigger = datetime.datetime.fromtimestamp(float(result["trigger_time"]), PARIS).strftime("%H:%M:%S")
+    source = (result.get("source_labels") or {}).get(market, "flux de marché")
+    if anglais:
+        return [
+            f"{icon} {market} - {direction}",
+            "⚡ AUTOMATIC SCALPING — M1 RETEST CONFIRMED • M3/M5 ALIGNED",
+            f"📡 Source: {source}",
+            f"🎯 Indicative Entry: {px(result['entry'])}",
+            f"🛑 Indicative SL: {px(result['sl'])}",
+            f"💰 TP1: {px(result['tp1'])} • R/R 1:2",
+            f"🏁 TP2: {px(result['tp2'])} • R/R 1:3",
+            f"🕯 Closed M1 trigger: {trigger} • M1/M3/M5 aligned",
+            "ℹ️ Independent M1/M3/M5 information signal; not an official Pine v25/ROBOT V12 plan.",
+            "⛔ No broker order is sent automatically. Verify the live price before any decision.",
+        ]
+    return [
+        f"{icon} {market} - {direction}",
+        "⚡ SCALPING AUTOMATIQUE — RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES",
+        f"📡 Source : {source}",
+        f"🎯 Entry indicative : {px(result['entry'])}",
+        f"🛑 SL indicatif : {px(result['sl'])}",
+        f"💰 TP1 : {px(result['tp1'])} • R/R 1:2",
+        f"🏁 TP2 : {px(result['tp2'])} • R/R 1:3",
+        f"🕯 Déclencheur M1 clôturé : {trigger} • M1/M3/M5 alignées",
+        "ℹ️ Signal informatif indépendant M1/M3/M5 ; ce n'est pas un plan officiel Pine v25/ROBOT V12.",
+        "⛔ Aucun ordre broker n'est envoyé automatiquement. Vérifier le prix live avant toute décision.",
+    ]
+
+
+def _cycle_scanner_scalp_auto(etat, now=None):
+    """Surveille BTC/GOLD automatiquement et place les signaux M1/M3/M5 dans le routeur Telegram principal."""
+    now = time.time() if now is None else float(now)
+    queued = 0
+    for market, pair in MARCHES.items():
+        try:
+            if isinstance(etat.get(market), dict) and etat[market].get("trade"):
+                continue
+            with CHRONO_LOCK:
+                root = etat.setdefault("scalp_auto", {})
+                if not isinstance(root, dict):
+                    root = etat["scalp_auto"] = {}
+                mem = root.setdefault(market, {})
+                if not isinstance(mem, dict):
+                    mem = root[market] = {}
+                pending = mem.get("pending_signal")
+            if isinstance(pending, dict):
+                try:
+                    FAST_LAYER_EVENTS.put_nowait(pending)
+                except queue.Full:
+                    continue
+                with CHRONO_LOCK:
+                    mem["last_signal_key"] = str(pending.get("signal_key") or "")
+                    mem["last_signal_at"] = int(now)
+                    mem.pop("pending_signal", None)
+                print("ALIGN_SCALP_AUTO_QUEUED market={} retry=1".format(market), flush=True)
+                queued += 1
+                continue
+
+            if market == "GOLD" and not cme_ouvert(int(now)):
+                continue
+            m1 = bougies(pair, 1)
+            closed_m1 = [
+                bar for bar in (m1 or [])
+                if isinstance(bar, dict) and bar.get("forming") is not True and bar.get("t") is not None
+            ]
+            if not closed_m1:
+                continue
+            latest_m1_t = max(int(bar["t"]) for bar in closed_m1)
+            with CHRONO_LOCK:
+                last_scanned = int(mem.get("last_m1_t", 0) or 0)
+            if latest_m1_t <= last_scanned:
+                continue
+
+            m3 = regrouper(m1 or [], 3, 60, now_ts=now)
+            m5 = bougies(pair, 5)
+            current_price = prix_actuel(market)
+            result = align_scalp_test.scan_scalping_setup(
+                market, m1, m3, m5, current_price, now=now,
+            )
+            with CHRONO_LOCK:
+                mem["last_m1_t"] = latest_m1_t
+                mem["last_scan_at"] = int(now)
+            if not isinstance(result, dict) or result.get("valid") is not True:
+                continue
+            if isinstance(etat.get(market), dict) and etat[market].get("trade"):
+                continue
+
+            trigger_time = int(result.get("trigger_time") or 0)
+            direction = str(result.get("direction_label") or result.get("direction") or "")
+            signal_key = "{}:{}".format(direction, trigger_time)
+            with CHRONO_LOCK:
+                last_signal_key = str(mem.get("last_signal_key") or "")
+                last_signal_at = float(mem.get("last_signal_at") or 0)
+            if signal_key == last_signal_key or now - last_signal_at < SCALP_AUTO_SIGNAL_COOLDOWN_S:
+                continue
+
+            event = {
+                "market": market,
+                "state": "SCALP_READY",
+                "signal_key": signal_key,
+                "fr": _texte_scalp_auto(market, result, anglais=False),
+                "en": _texte_scalp_auto(market, result, anglais=True),
+            }
+            try:
+                FAST_LAYER_EVENTS.put_nowait(event)
+            except queue.Full:
+                with CHRONO_LOCK:
+                    mem["pending_signal"] = event
+                print("ALIGN_SCALP_AUTO_PENDING market={} reason=queue_full".format(market), flush=True)
+                continue
+            with CHRONO_LOCK:
+                mem["last_signal_key"] = signal_key
+                mem["last_signal_at"] = int(now)
+                mem.pop("pending_signal", None)
+            print("ALIGN_SCALP_AUTO_QUEUED market={} direction={}".format(market, direction), flush=True)
+            queued += 1
+        except Exception as exc:
+            last_error = float(SCALP_AUTO_LAST_ERROR.get(market, 0) or 0)
+            if now - last_error >= 60:
+                print("ALIGN_SCALP_AUTO_SCAN_ERROR market={} error={}".format(market, type(exc).__name__), flush=True)
+                SCALP_AUTO_LAST_ERROR[market] = now
+    return queued
+
+
+def _demarrer_scanner_scalp_auto(etat):
+    """Démarre la veille automatique indépendante M1/M3/M5 sans action utilisateur préalable."""
+    global SCALP_AUTO_THREAD
+    if SCALP_AUTO_THREAD is not None and SCALP_AUTO_THREAD.is_alive():
+        return True
+    SCALP_AUTO_STOP.clear()
+
+    def boucle():
+        print(
+            "ALIGN_SCALP_AUTO_STARTED markets=BTC,GOLD timeframes=M1,M3,M5 "
+            "cooldown_s={} mode=INFORMATIONAL".format(int(SCALP_AUTO_SIGNAL_COOLDOWN_S)),
+            flush=True,
+        )
+        while not SCALP_AUTO_STOP.wait(10):
+            try:
+                _cycle_scanner_scalp_auto(etat)
+            except Exception as exc:
+                print("ALIGN_SCALP_AUTO_LOOP_ERROR error={}".format(type(exc).__name__), flush=True)
+
+    SCALP_AUTO_THREAD = threading.Thread(
+        target=boucle, name="ALIGN-SCALP-AUTO", daemon=True
+    )
+    SCALP_AUTO_THREAD.start()
+    return True
 
 
 def _cycle_scanner_scalp_test(etat, now=None):
@@ -12870,8 +13028,17 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY"}:
         return None
+
+    if state == "SCALP_READY":
+        fr = event.get("fr")
+        en = event.get("en")
+        if not isinstance(fr, list) or not isinstance(en, list) or not fr or not en:
+            return None
+        # First line is a normal direction title for existing market routing.
+        # The body explicitly identifies this as independent informational scalping, not Pine ENTRY READY.
+        return ({market}, fr, en, None, False)
 
     if state == "MARKET_ACTIVE":
         plan = event.get("plan")
@@ -13133,6 +13300,17 @@ def ajouter_evenements_fast(etat, evts):
             break
         try:
             mem = cle_sn = now = None
+            scalp_mem = scalp_key = None
+            if str(event.get("state")) == "SCALP_READY":
+                market = str(event.get("market") or "").upper()
+                if isinstance(etat.get(market), dict) and etat[market].get("trade"):
+                    continue
+                scalp_key = str(event.get("signal_key") or "")
+                if not scalp_key:
+                    continue
+                scalp_mem = etat.setdefault("scalp_auto", {}).setdefault(market, {})
+                if scalp_mem.get("routed_signal_key") == scalp_key:
+                    continue
             if str(event.get("state")) == "ENTRY_READY":
                 plan = event.get("plan")
                 if plan is None:
@@ -13153,6 +13331,8 @@ def ajouter_evenements_fast(etat, evts):
                     # Même clé que evenements_pine : une seule entrée pour le plan, même si
                     # le détecteur rapide gagne la course au worker principal.
                     mem["sn_cle"], mem["sn_t"] = cle_sn, now
+                if scalp_mem is not None:
+                    scalp_mem["routed_signal_key"] = scalp_key
                 evts.append(item)
                 ajoutes += 1
             else:
@@ -19077,7 +19257,8 @@ def main():
 
     if TOKEN:
         _demarrer_detecteur_rapide()
-        _demarrer_scanner_scalp_test(etat)
+        _demarrer_scanner_scalp_test(etat)  # diagnostic manuel propriétaire conservé
+        _demarrer_scanner_scalp_auto(etat)   # recherche M1/M3/M5 automatique pour les marchés actifs
 
     debut = time.time()
     while not SHUTDOWN_REQUESTED.is_set():
@@ -19111,6 +19292,7 @@ def main():
             time.sleep(max(0, prochain - time.time()))
     FAST_LAYER_STOP.set()
     SCALP_TEST_STOP.set()
+    SCALP_AUTO_STOP.set()
     TELEGRAM_POLL_STOP.set()
     sauver_etat(etat, chats)
     print("ALIGN_STATE_SAVED_ON_SHUTDOWN", flush=True)
