@@ -133,10 +133,10 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         from pathlib import Path
         import re
         source = (Path(__file__).resolve().parent / "align_bot.py").read_text(encoding="utf-8")
-        payloads = set(re.findall(r"\\?start=([a-zA-Z0-9_]+)", source))
-        command_block = re.search(r"COMMANDES\\s*=\\s*\\{([\\s\\S]*?)\\n\\s*\\}", source)
+        payloads = set(re.findall(r"\?start=([a-zA-Z0-9_]+)", source))
+        command_block = re.search(r"COMMANDES\s*=\s*\{([\s\S]*?)\n\s*\}", source)
         self.assertIsNotNone(command_block)
-        commands = set(re.findall(r"""["']/([^"']+)["']\\s*:""", command_block.group(1)))
+        commands = set(re.findall(r"""["']/([^"']+)["']\s*:""", command_block.group(1)))
         direct = {"topstep", "marches", "pasrentre", "present", "financeplus"}
         prefixes = ("auto_", "ecran_")
         missing = sorted(payload for payload in payloads
