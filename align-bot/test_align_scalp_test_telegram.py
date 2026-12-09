@@ -32,8 +32,8 @@ def rising_bars(count, seconds, now, step=0.08, base=100.0, bullish=True):
 
 def long_setup():
     m1 = rising_bars(40, 60, NOW, step=0.025, base=100)
-    m3 = rising_bars(40, 180, NOW, step=0.08, base=100)
-    m5 = rising_bars(40, 300, NOW, step=0.12, base=100)
+    m3 = rising_bars(40, 180, NOW, step=0.02, base=100)
+    m5 = rising_bars(40, 300, NOW, step=0.02, base=100)
     closes = [bar["c"] for bar in m1]
     alpha = 2 / 10
     ema = sum(closes[:9]) / 9
