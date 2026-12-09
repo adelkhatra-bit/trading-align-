@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - fix/align-mtf-watch-alerts-20261209
     paths:
       - "align-bot/**"
       - "scripts/**"
@@ -21,7 +20,7 @@ on:
 
 concurrency:
   group: align-mtf-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
