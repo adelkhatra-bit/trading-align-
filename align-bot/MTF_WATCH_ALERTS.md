@@ -2,11 +2,11 @@
 
 ## Règle de diffusion
 
-Lorsque le plan Pine M15 n'est pas encore confirmé, le bot peut publier une préalerte de contexte si les 12 snapshots TradingView sont présents et frais et si au moins `MIN_ALIGN` unités (actuellement 8) convergent dans le même sens.
+Lorsque le plan Pine M15 n'est pas encore confirmé, le bot peut publier une préalerte de contexte dans deux cas :\n\n- **Confluence globale** : les 12 snapshots TradingView sont présents et frais et au moins `MIN_ALIGN` unités (actuellement 8) convergent dans le même sens.\n- **Confluence micro** : M1, M3 et M5 sont tous frais ; au moins 2/3 convergent et aucune des trois unités ne s'oppose au sens observé.
 
 La préalerte indique explicitement :
 
-- le biais LONG ou SHORT observé sur les unités de temps ;
+- le biais LONG ou SHORT observé sur les unités de temps (12 UT ou M1/M3/M5 selon le cas) ;
 - les unités favorables, contraires et neutres ;
 - que le plan Pine M15 n'est pas confirmé ;
 - qu'aucun Entry, SL ou TP n'est fourni et qu'aucune entrée n'est autorisée.
