@@ -12510,6 +12510,8 @@ def diffuser_evenements(etat, chats, evts):
     dest_evt = []
     marches_evt = []
     fast_markets_by_cid = {}
+    canal = str(etat.get("canal") or "")
+    canaux_marche = etat.get("canaux_marche") or {}
     for marches, fr, en, _mk, fast_layer in evts:
         # Une session est globale dans le calendrier, mais son alerte privée reste
         # limitée aux marchés explicitement concernés par cette session.
@@ -12526,8 +12528,6 @@ def diffuser_evenements(etat, chats, evts):
                     market_channel = str(canaux_marche.get(market) or "")
                     if market_channel == str(destination) or (str(destination) == canal and not market_channel):
                         fast_markets_by_cid.setdefault(str(destination), set()).add(market)
-    canal = str(etat.get("canal") or "")
-    canaux_marche = etat.get("canaux_marche") or {}
     marches_par_cid = {}
     for cibles, destinataires_evt in zip(marches_evt, dest_evt):
         for destinataire in destinataires_evt:
