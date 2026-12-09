@@ -261,8 +261,8 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             "distance_pct": 0.02, "feed_source": "TradingView M1",
             "plan": SimpleNamespace(direction="SHORT"),
         })
-        fr = "\\n".join(item[1])
-        en = "\\n".join(item[2])
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
         self.assertEqual(item[0], {"GOLD"})
         self.assertTrue(item[4])
         self.assertIn("RETRACEMENT M1/M3", fr)
@@ -286,8 +286,8 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             "trigger_source": "RETRACEMENT_M1_M3", "plan": plan,
         }
         item = ab._evenement_fast_vers_telegram({}, event)
-        fr = "\\n".join(item[1])
-        en = "\\n".join(item[2])
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
         self.assertEqual(item[0], {"BTC"})
         self.assertFalse(item[4])
         self.assertTrue(ab.est_entree(fr))
