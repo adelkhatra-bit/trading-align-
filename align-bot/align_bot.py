@@ -15651,11 +15651,11 @@ def manip_txt(cle, d, r):
     return "🌀 Après la manipulation : les stops ont été pris, on rentre dans le bon sens\n" if mp and mp["d"] == d and r["t"] - mp["t"] <= 10800 else ""
 
 ANTI_REPETITION_S = 3 * 3600           # même message (mêmes informations) : une seule fois pendant 3 h
-# Messages jamais filtrés : exécution du trade (entrée, TP, stop, BE), news/annonces, fermeture, IA, dollar. Ils portent une information
-# d'évènement unique : les supprimer serait dangereux.
+# Les alertes macro ordinaires sont dédupliquées ; seuls les événements d'exécution et états critiques
+# restent hors filtre pour ne jamais masquer une entrée, une sortie ou une protection de position.
 ANTI_REPETITION_EXEMPTS = ("J'ENTRE MAINTENANT", "TP1 TOUCHÉ", "TP2 TOUCHÉ", "TP3 TOUCHÉ", "TP4 TOUCHÉ", "TP5 TOUCHÉ", "OBJECTIF FINAL", "STOP TOUCHÉ", "SORTIE AU STOP", "METS-TOI À BE",
                            "sorti à BE", "SORTI À BE", "OBJECTIFS REMIS", "ENTRÉE ENCORE POSSIBLE", "TROP TARD POUR ENTRER", "FERMETURE",
-                           "FERMÉ", "Annonces importantes", "Aucune annonce", "L'IA ALIGN", "leçon de l'IA", "DOLLAR")
+                           "FERMÉ", "L'IA ALIGN", "leçon de l'IA", "DOLLAR")
 
 # « 4215,30 » (écriture de px()) et « 4215.30 » sont une seule valeur : sans cela, les centimes étaient comparés comme un nombre à part.
 _NOMBRE_RE = re.compile(r"(?<![\w.])\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|(?<![\w.])\d+(?:[.,]\d+)?")
