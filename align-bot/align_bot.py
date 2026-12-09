@@ -9935,34 +9935,34 @@ def traiter(etat, chats, updates):
                     telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Commande SCALP TEST réservée au propriétaire.")
                     continue
                 if choix == "scalpwatch":
-                    if (etat.get(m) or {}).get("trade"):
+                    if (etat.get(mk) or {}).get("trade"):
                         telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Une position ALIGN est déjà ouverte.")
-                        _envoi_sur(qui, text="⛔ SCALP TEST {} non lancé : une position ALIGN est déjà ouverte. Aucun second point d'entrée ne sera proposé.".format(m))
+                        _envoi_sur(qui, text="⛔ SCALP TEST {} non lancé : une position ALIGN est déjà ouverte. Aucun second point d'entrée ne sera proposé.".format(mk))
                         continue
-                    watchers = etat.setdefault("scalp_test_watch", {}).setdefault(m, {})
+                    watchers = etat.setdefault("scalp_test_watch", {}).setdefault(mk, {})
                     watchers[qui] = {"started_t": time.time(), "last_m1_t": 0}
-                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="🧪 Recherche scalping test {} activée.".format(m))
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="🧪 Recherche scalping test {} activée.".format(mk))
                     _envoi_sur(
                         qui,
-                        text=("🧪 SCALP TEST ACTIVÉ — {}\n".format(m)
+                        text=("🧪 SCALP TEST ACTIVÉ — {}\n".format(mk)
                               + "🔎 Scan indépendant M1/M3/M5 sur bougies réelles clôturées.\n"
                               + "⏳ J'attends un retest M1 confirmé dans une tendance M3/M5 alignée.\n"
                               + "📍 Un seul résultat Entry/SL/TP de test sera envoyé, puis le scan s'arrêtera.\n"
                               + "⚠️ Ce n'est pas un signal officiel Pine v25 ; aucun trade ni ordre broker ne sera créé."),
                         reply_markup=json.dumps({"inline_keyboard": [[
-                            {"text": "⏹ Arrêter SCALP TEST {}".format(m), "callback_data": "scalpstop:{}".format(m)}
+                            {"text": "⏹ Arrêter SCALP TEST {}".format(mk), "callback_data": "scalpstop:{}".format(mk)}
                         ]]}),
                     )
-                    print("ALIGN_SCALP_TEST_WATCH_STARTED market={} owner_private=1".format(m), flush=True)
+                    print("ALIGN_SCALP_TEST_WATCH_STARTED market={} owner_private=1".format(mk), flush=True)
                 else:
-                    watchers = (etat.get("scalp_test_watch") or {}).get(m) or {}
+                    watchers = (etat.get("scalp_test_watch") or {}).get(mk) or {}
                     was_active = qui in watchers
                     watchers.pop(qui, None)
                     if not watchers:
-                        (etat.get("scalp_test_watch") or {}).pop(m, None)
+                        (etat.get("scalp_test_watch") or {}).pop(mk, None)
                     telegram("answerCallbackQuery", callback_query_id=cb["id"], text="⏹ Scan scalping test arrêté." if was_active else "Aucun scan actif.")
-                    _envoi_sur(qui, text="⏹ SCALP TEST {} arrêté. La recherche indépendante M1/M3/M5 ne tourne plus pour ce marché.".format(m))
-                    print("ALIGN_SCALP_TEST_WATCH_STOPPED market={} owner_private=1".format(m), flush=True)
+                    _envoi_sur(qui, text="⏹ SCALP TEST {} arrêté. La recherche indépendante M1/M3/M5 ne tourne plus pour ce marché.".format(mk))
+                    print("ALIGN_SCALP_TEST_WATCH_STOPPED market={} owner_private=1".format(mk), flush=True)
                 continue
             if choix == "quiet":
                 # Refus persistant : aucun signal, rappel, suivi coach ni notification de position pour cet utilisateur.
