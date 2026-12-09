@@ -79,8 +79,7 @@ class ScalpTestScannerTests(unittest.TestCase):
         self.assertLess(result["tp2"], result["tp1"])
 
     def test_m1_staleness_fails_closed(self):
-        stale = [dict(bar) for bar in self.m1]
-        stale[-1]["t"] -= 300
+        stale = [dict(bar, t=int(bar["t"]) - 600) for bar in self.m1]
         result = scan_scalping_setup("BTC", stale, self.m3, self.m5, self.price, now=NOW)
         self.assertFalse(result["valid"])
         self.assertIn("M1", result["reason"])
