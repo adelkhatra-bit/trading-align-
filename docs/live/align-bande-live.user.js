@@ -1931,7 +1931,7 @@
       if (news) return news;
     }
     if (ctx.structure && ['retracement', 'rebond', 'contre_tendance'].includes(ctx.structure.etat)
-        && ['debat', 'resultat', 'pulsion_haut', 'pulsion_bas', 'regime_monte', 'regime_descend'].includes(it.type)) {
+        && ['debat', 'pulsion_haut', 'pulsion_bas', 'regime_monte', 'regime_descend'].includes(it.type)) {
       return narrDialogueStructure(ctx, it.phase);
     }
     if (it.type === 'debat') return narrDebat(d, ctx, it.phase);
