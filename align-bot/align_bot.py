@@ -33,6 +33,8 @@ SCALP_TEST_LAST_ERROR = {}
 SCALP_AUTO_STOP = threading.Event()
 SCALP_AUTO_THREAD = None
 SCALP_AUTO_LAST_ERROR = {}
+SCALP_AUTO_QUEUE_LOCK = threading.Lock()
+SCALP_AUTO_QUEUED = set()  # clés uniquement en mémoire ; les pending_signal restent persistés dans state.json
 SCALP_AUTO_SIGNAL_COOLDOWN_S = max(60.0, float(os.environ.get("ALIGN_SCALP_AUTO_SIGNAL_COOLDOWN_S", "900")))
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
@@ -6060,15 +6062,25 @@ def _cycle_scanner_scalp_auto(etat, now=None):
                 if not isinstance(mem, dict):
                     mem = root[market] = {}
                 pending = mem.get("pending_signal")
+            if isinstance(etat.get(market), dict) and etat[market].get("trade"):
+                if isinstance(pending, dict):
+                    with CHRONO_LOCK:
+                        mem.pop("pending_signal", None)
+                    with SCALP_AUTO_QUEUE_LOCK:
+                        SCALP_AUTO_QUEUED.discard(str(pending.get("signal_key") or ""))
+                continue
             if isinstance(pending, dict):
+                pending_key = str(pending.get("signal_key") or "")
+                with SCALP_AUTO_QUEUE_LOCK:
+                    already_queued = pending_key in SCALP_AUTO_QUEUED
+                if already_queued:
+                    continue
                 try:
                     FAST_LAYER_EVENTS.put_nowait(pending)
                 except queue.Full:
                     continue
-                with CHRONO_LOCK:
-                    mem["last_signal_key"] = str(pending.get("signal_key") or "")
-                    mem["last_signal_at"] = int(now)
-                    mem.pop("pending_signal", None)
+                with SCALP_AUTO_QUEUE_LOCK:
+                    SCALP_AUTO_QUEUED.add(pending_key)
                 print("ALIGN_SCALP_AUTO_QUEUED market={} retry=1".format(market), flush=True)
                 queued += 1
                 continue
@@ -6118,17 +6130,16 @@ def _cycle_scanner_scalp_auto(etat, now=None):
                 "fr": _texte_scalp_auto(market, result, anglais=False),
                 "en": _texte_scalp_auto(market, result, anglais=True),
             }
+            # Persister l'événement avant mise en file : un redémarrage du worker ne doit pas le perdre.
+            with CHRONO_LOCK:
+                mem["pending_signal"] = event
             try:
                 FAST_LAYER_EVENTS.put_nowait(event)
             except queue.Full:
-                with CHRONO_LOCK:
-                    mem["pending_signal"] = event
                 print("ALIGN_SCALP_AUTO_PENDING market={} reason=queue_full".format(market), flush=True)
                 continue
-            with CHRONO_LOCK:
-                mem["last_signal_key"] = signal_key
-                mem["last_signal_at"] = int(now)
-                mem.pop("pending_signal", None)
+            with SCALP_AUTO_QUEUE_LOCK:
+                SCALP_AUTO_QUEUED.add(signal_key)
             print("ALIGN_SCALP_AUTO_QUEUED market={} direction={}".format(market, direction), flush=True)
             queued += 1
         except Exception as exc:
@@ -13303,13 +13314,19 @@ def ajouter_evenements_fast(etat, evts):
             scalp_mem = scalp_key = None
             if str(event.get("state")) == "SCALP_READY":
                 market = str(event.get("market") or "").upper()
-                if isinstance(etat.get(market), dict) and etat[market].get("trade"):
-                    continue
                 scalp_key = str(event.get("signal_key") or "")
                 if not scalp_key:
                     continue
                 scalp_mem = etat.setdefault("scalp_auto", {}).setdefault(market, {})
+                if isinstance(etat.get(market), dict) and etat[market].get("trade"):
+                    scalp_mem.pop("pending_signal", None)
+                    with SCALP_AUTO_QUEUE_LOCK:
+                        SCALP_AUTO_QUEUED.discard(scalp_key)
+                    continue
                 if scalp_mem.get("routed_signal_key") == scalp_key:
+                    scalp_mem.pop("pending_signal", None)
+                    with SCALP_AUTO_QUEUE_LOCK:
+                        SCALP_AUTO_QUEUED.discard(scalp_key)
                     continue
             if str(event.get("state")) == "ENTRY_READY":
                 plan = event.get("plan")
@@ -13333,6 +13350,11 @@ def ajouter_evenements_fast(etat, evts):
                     mem["sn_cle"], mem["sn_t"] = cle_sn, now
                 if scalp_mem is not None:
                     scalp_mem["routed_signal_key"] = scalp_key
+                    scalp_mem["last_signal_key"] = scalp_key
+                    scalp_mem["last_signal_at"] = int(time.time())
+                    scalp_mem.pop("pending_signal", None)
+                    with SCALP_AUTO_QUEUE_LOCK:
+                        SCALP_AUTO_QUEUED.discard(scalp_key)
                 evts.append(item)
                 ajoutes += 1
             else:
