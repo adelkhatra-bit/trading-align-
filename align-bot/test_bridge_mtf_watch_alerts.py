@@ -135,5 +135,29 @@ class BridgeMtfWatchTests(unittest.TestCase):
                     pass
 
 
+    def test_diffuser_evenements_uses_fast_channel_for_market_and_vip_fallback(self):
+        message_fr = ["🟡 ALIGN FAST — BTC PRÉALERTE MTF • LONG (9/12)",
+                      "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP."]
+        message_en = ["🟡 ALIGN FAST — BTC MTF WATCH • LONG (9/12)",
+                      "⏳ Pine M15 plan not confirmed. No Entry/SL/TP."]
+        cases = (
+            ({"canal": "-100VIP", "canaux_marche": {"BTC": "-100BTC"}}, "-100BTC"),
+            ({"canal": "-100VIP", "canaux_marche": {}}, "-100VIP"),
+        )
+        for state, expected_chat in cases:
+            with self.subTest(expected_chat=expected_chat):
+                with patch.object(ab, "TOKEN", "test-token"), \\
+                     patch.object(ab, "_telegram_envoyer_fast_channel") as fast_send, \\
+                     patch.object(ab, "_telegram_envoyer_coach_prealerte") as coach_send:
+                    ab.diffuser_evenements(
+                        state, [],
+                        [({"BTC"}, message_fr, message_en, None, True)],
+                    )
+                fast_send.assert_called_once()
+                self.assertEqual(fast_send.call_args.args[1], expected_chat)
+                self.assertEqual(fast_send.call_args.args[3], {"BTC"})
+                coach_send.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
