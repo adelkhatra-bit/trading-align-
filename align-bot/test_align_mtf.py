@@ -1174,9 +1174,11 @@ class AlignMtfRulesTest(unittest.TestCase):
         now = align_bot.datetime.datetime(2026, 11, 11, 12, 0, tzinfo=align_bot.PARIS).timestamp()
         event = {"t": int(now + 40 * 60), "titre": "Discours Fed", "impact": "High", "entry_block": True, "prev": "?", "avant": "?"}
         state = {"cal": {"t": now, "ev": [event]}}
-        with patch.object(align_bot, "calendrier", return_value=[event]), \\
-             patch.object(align_bot, "minutes_avant_fermeture_gold", return_value=100), \\
-             patch.object(align_bot, "horaires_gold", return_value=(now + 100 * 60, now + 200 * 60, now + 300 * 60)):
+        with (
+            patch.object(align_bot, "calendrier", return_value=[event]),
+            patch.object(align_bot, "minutes_avant_fermeture_gold", return_value=100),
+            patch.object(align_bot, "horaires_gold", return_value=(now + 100 * 60, now + 200 * 60, now + 300 * 60)),
+        ):
             first = align_bot.annonces_et_sessions(state, now, {})
             second = align_bot.annonces_et_sessions(state, now, {})
         alerts = [x for x in first + second if "NEWS USA DANS 40 MIN" in x]
