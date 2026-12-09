@@ -349,13 +349,21 @@ class EvenementsPine(unittest.TestCase):
         self.assertIn("attendre la clôture M5", grouped)
         self.assertLessEqual(len(grouped.split("\n")), 9)
 
-    def test_unconfirmed_pine_plan_never_creates_long_or_short_alignment_alert(self):
+    def test_unconfirmed_pine_plan_emits_watch_only_alignment_without_entry_levels(self):
         plan = {"available": True, "confirmed": False, "direction": 1}
         snapshots = {tf: {"fresh": True, "direction": 1} for tf, _ in ab.TELEGRAM_TF_VIEWS}
         etat = {}
         with patch.object(ab, "plan_indicateur", return_value=plan):
             first = self.r(require_tv_bridge=True, bull=10, tv_indicator_mtf={"available": True, "snapshots": snapshots})
-            self.assertEqual(self.lance(etat, "BTC", first), [])
+            events = self.lance(etat, "BTC", first)
+            watch = [event for event in events if event["kind"] == "align_haut"]
+            self.assertEqual(len(watch), 1)
+            self.assertTrue(watch[0]["bridge_watch"])
+            self.assertFalse(watch[0]["pine_confirmed"])
+            message = "\\n".join(ab.texte_pine({}, watch[0]))
+            self.assertIn("PRÉALERTE MTF", message)
+            self.assertIn("aucun Entry/SL/TP", message)
+            self.assertNotIn("Entry :", message)
             second = self.r(require_tv_bridge=True, bull=11, tv_indicator_mtf={"available": True, "snapshots": snapshots})
             self.assertEqual(self.lance(etat, "BTC", second, self.NOW + 60), [])
 
