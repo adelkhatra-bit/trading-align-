@@ -6038,7 +6038,9 @@ def _cycle_scanner_scalp_test(etat, now=None):
         pair = MARCHES[m]
         try:
             m1 = bougies(pair, 1)
-            m3 = bougies(pair, 3)
+            # Kraken ne propose pas de chandelles 3m natives : reconstruire M3
+            # uniquement à partir de trois M1 consécutives, closes et complètes.
+            m3 = regrouper(m1 or [], 3, 60, now_ts=now)
             m5 = bougies(pair, 5)
             closed_m1 = [
                 bar for bar in (m1 or [])
