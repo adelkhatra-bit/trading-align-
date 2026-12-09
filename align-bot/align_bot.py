@@ -4448,9 +4448,20 @@ def _telegram_sortant_autorise(methode, params):
     # associés au marché et au texte ALIGN FAST sans aucun niveau Entry/SL/TP.
     fast_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_chat_id", "") or "")
     fast_markets = set(getattr(TELEGRAM_PULL_CONTEXT, "fast_layer_channel_markets", ()) or ())
-    fast_channels = {str((etat.get("canaux_marche") or {}).get(m) or "") for m in fast_markets}
-    if (method == "sendMessage" and cid and cid == fast_chat and cid in fast_channels
-            and fast_markets and all(m in MARCHES and str((etat.get("canaux_marche") or {}).get(m) or "") == cid for m in fast_markets)
+    canaux_fast = etat.get("canaux_marche") or {}
+    fast_channels = {str(canaux_fast.get(m) or "") for m in fast_markets if canaux_fast.get(m)}
+    vip_fallback = bool(
+        fast_markets and cid == str(etat.get("canal") or "")
+        and all(not canaux_fast.get(m) for m in fast_markets)
+    )
+    if (method == "sendMessage" and cid and cid == fast_chat
+            and (cid in fast_channels or vip_fallback)
+            and fast_markets and all(
+                m in MARCHES and (
+                    str(canaux_fast.get(m) or "") == cid
+                    or (vip_fallback and not canaux_fast.get(m))
+                ) for m in fast_markets
+            )
             and any(f"ALIGN FAST — {m}" in texte for m in fast_markets)
             and not _telegram_position_attendue(texte) and not contient_niveaux(texte)):
         return True
@@ -11257,13 +11268,13 @@ def texte_pine(etat, ev, anglais=False):
     if bridge_watch:
         if anglais:
             out = [
-                f"🟡 MTF WATCH — {ev.get('sens_label')} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                f"🟡 ALIGN FAST — {ev.get('m')} MTF WATCH • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
                 "⏳ Pine M15 plan not confirmed. No Entry/SL/TP; no entry is authorized.",
             ]
             out.extend(ev.get("tf_lines_en") or [])
         else:
             out = [
-                f"🟡 PRÉALERTE MTF — {ev.get('sens_label')} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE MTF • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
                 "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
             ]
             out.extend(ev.get("tf_lines") or [])
@@ -12508,9 +12519,11 @@ def diffuser_evenements(etat, chats, evts):
         if fast_layer:
             for destination in destinations:
                 for market in cibles:
-                    if str((etat.get("canaux_marche") or {}).get(market) or "") == str(destination):
+                    market_channel = str(canaux_marche.get(market) or "")
+                    if market_channel == str(destination) or (str(destination) == canal and not market_channel):
                         fast_markets_by_cid.setdefault(str(destination), set()).add(market)
     canal = str(etat.get("canal") or "")
+    canaux_marche = etat.get("canaux_marche") or {}
     marches_par_cid = {}
     for cibles, destinataires_evt in zip(marches_evt, dest_evt):
         for destinataire in destinataires_evt:
@@ -12531,9 +12544,13 @@ def diffuser_evenements(etat, chats, evts):
                 if mk:
                     lignes = adapter_marches_session(lignes, mk[1] if anglais else mk[0], choisis, anglais)
             if lignes:
-                est_canal_fast = fast_layer and str(cid) in {
-                    str((etat.get("canaux_marche") or {}).get(m) or "") for m in (marches or set())
+                market_channels = {
+                    str(canaux_marche.get(m) or "") for m in (marches or set()) if canaux_marche.get(m)
                 }
+                est_canal_fast = fast_layer and (
+                    str(cid) in market_channels
+                    or (str(cid) == canal and not market_channels)
+                )
                 (blocs_fast if est_canal_fast else blocs).append(lignes)
         if blocs_fast:
             texte_fast = "\n".join(regrouper_alertes(blocs_fast))
@@ -12832,7 +12849,12 @@ def alertes_courtes(etat, chats, derniers, now=None):
                     si_ = ev["si"]
                     auto_entree(etat, m, {"d": si_["d"], "e": si_["e"], "sl": si_["sl"], "tp1": si_["tp"]}, contre=True)
                 continue
-            evts.append(({m}, texte_pine(etat, ev), texte_pine(etat, ev, True)))
+            texte_fr = texte_pine(etat, ev)
+            texte_en = texte_pine(etat, ev, True)
+            if ev.get("bridge_watch") is True:
+                evts.append(({m}, texte_fr, texte_en, None, True))
+            else:
+                evts.append(({m}, texte_fr, texte_en))
     ajouter_evenements_fast(etat, evts)
     if evts and TOKEN:
         diffuser_evenements(etat, chats, evts)
