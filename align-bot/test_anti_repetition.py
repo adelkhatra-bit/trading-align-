@@ -49,8 +49,8 @@ class DoublonMessage(unittest.TestCase):
 
     def test_same_economic_warning_is_filtered_but_distinct_phase_is_kept(self):
         e = {}
-        warning_60 = "📰 NEWS USA DANS 1 H — 14:30\\nFOMC Economic Projections"
-        warning_15 = "⚠️ NEWS USA dans 15 min (14:30)\\nFOMC Economic Projections\\n🟥 N'ouvre AUCUN trade"
+        warning_60 = "📰 NEWS USA DANS 1 H — 14:30\nFOMC Economic Projections"
+        warning_15 = "⚠️ NEWS USA dans 15 min (14:30)\nFOMC Economic Projections\n🟥 N'ouvre AUCUN trade"
         self.assertFalse(ab.doublon_message(e, warning_60, T0))
         self.assertFalse(ab.doublon_message(e, warning_15, T0 + 2700))
         self.assertTrue(ab.doublon_message(e, warning_15, T0 + 2705))
