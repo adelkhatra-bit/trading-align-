@@ -47,6 +47,8 @@ class AutomaticScalpScannerTests(unittest.TestCase):
             except Exception:
                 break
         ab.SCALP_AUTO_LAST_ERROR.clear()
+        with ab.SCALP_AUTO_QUEUE_LOCK:
+            ab.SCALP_AUTO_QUEUED.clear()
 
     def tearDown(self):
         while not ab.FAST_LAYER_EVENTS.empty():
@@ -142,6 +144,27 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertEqual(first, 2)
         self.assertEqual(second, 0)  # same trigger key + cooldown
         self.assertEqual(call_count["n"], 4)
+
+    def test_persisted_pending_signal_is_requeued_after_a_worker_restart(self):
+        event = {
+            "market": "BTC",
+            "state": "SCALP_READY",
+            "signal_key": "LONG:1799999940",
+            "fr": ab._texte_scalp_auto("BTC", valid_setup(), anglais=False),
+            "en": ab._texte_scalp_auto("BTC", valid_setup(), anglais=True),
+        }
+        state = {
+            "BTC": {},
+            "GOLD": {"trade": {"d": -1}},  # isolate the retry to BTC
+            "scalp_auto": {"BTC": {"pending_signal": event}},
+        }
+        with ab.SCALP_AUTO_QUEUE_LOCK:
+            ab.SCALP_AUTO_QUEUED.clear()  # a new worker has an empty in-memory queue
+        queued = ab._cycle_scanner_scalp_auto(state, now=NOW)
+        self.assertEqual(queued, 1)
+        self.assertEqual(ab.FAST_LAYER_EVENTS.get_nowait(), event)
+        self.assertTrue(ab.FAST_LAYER_EVENTS.empty())
+        self.assertEqual(state["scalp_auto"]["BTC"]["pending_signal"], event)
 
     def test_scalp_signal_is_explicitly_independent_and_routes_only_to_its_market_channel(self):
         event = {
