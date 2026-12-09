@@ -183,6 +183,38 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
         self.assertIn("CALENDRIER ÉCONOMIQUE INDISPONIBLE", joined)
         self.assertNotIn("Aucune annonce majeure US aujourd'hui", joined)
 
+    def test_high_impact_announcement_cadence_keeps_only_60m_and_15m_warnings(self):
+        def messages_at(minutes_before):
+            event = news.normaliser_evenement({
+                "title": "FOMC Economic Projections", "country": "USD",
+                "date": dt.datetime.fromtimestamp(
+                    self.now + minutes_before * 60, dt.timezone.utc
+                ).isoformat(),
+                "impact": "High",
+            }, self.now)
+            state = {"cal": {"t": self.now, "ev": [event], "veille": []}}
+            hours_a, hours_b = self._patch_market_hours()
+            with mock.patch.object(ab, "calendrier", return_value=[event]), \\
+                 mock.patch.object(ab, "calendrier_connu", return_value=True), \\
+                 hours_a, hours_b, mock.patch.object(ab, "ia", return_value="Risque de volatilité."):
+                return ab.annonces_et_sessions(state, self.now, {})
+
+        at_59 = "\\n".join(messages_at(59))
+        self.assertIn("NEWS USA DANS 1 H", at_59)
+        self.assertNotIn("40 MIN", at_59)
+        self.assertNotIn("NEWS DANS", at_59)
+
+        at_35 = "\\n".join(messages_at(35))
+        self.assertNotIn("40 MIN", at_35)
+
+        at_10 = "\\n".join(messages_at(10))
+        self.assertIn("N'ouvre AUCUN trade", at_10)
+        self.assertNotIn("40 MIN", at_10)
+        self.assertNotIn("NEWS DANS", at_10)
+
+        at_3 = "\\n".join(messages_at(3))
+        self.assertNotIn("NEWS DANS", at_3)
+
     def test_post_event_report_separates_published_facts_from_price_reaction(self):
         event = news.normaliser_evenement({"title": "Goods Trade Balance", "country": "USD", "date": dt.datetime.fromtimestamp(self.now - 7 * 60, dt.timezone.utc).isoformat(), "impact": "Low", "forecast": "-135.9B", "previous": "-134.9B"}, self.now)
         state = {"cal": {"t": self.now, "ev": [], "veille": [event]}}
