@@ -671,6 +671,21 @@ function microScenarios() {
       mouvement_local: contexte.structure && contexte.structure.mouvement_local, fr, en };
   });
 
+  essai('biais_macro_ambigu_ne_devient_pas_un_retracement', () => {
+    vide();
+    sandbox.__unites = [
+      ...Array.from({ length: 4 }, (_, i) => ({ nom: 'M' + (i + 1), sens: 'bas' })),
+      ...Array.from({ length: 3 }, (_, i) => ({ nom: 'M' + (i + 5), sens: 'neutre' })),
+      { nom: 'H1', sens: 'haut' }, { nom: 'H2', sens: 'haut' },
+      { nom: 'H4', sens: 'neutre' }, { nom: 'D1', sens: 'neutre' },
+    ];
+    sandbox.__dTendance = { m: 'BTC', sujet: 'grande', verte: false, dernier: { verte: false } };
+    const contexte = vm.runInContext('narrContexte(__dTendance)', ctx);
+    const ok = contexte.structure === null;
+    vide();
+    return { ok, structure: contexte.structure };
+  });
+
   essai('news_classee_par_marche', () => {
     vide();
     sandbox.__unites = Array.from({ length: 11 }, (_, i) => ({ nom: 'U' + i, sens: 'haut' }));
