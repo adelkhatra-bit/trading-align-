@@ -292,7 +292,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertFalse(item[4])
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
-        self.assertIn("ENTRÉE SCALPING VALIDÉE APRÈS RETRACEMENT", fr)
+        self.assertIn("SIGNAL D’ENTRÉE CONFIRMÉ — SCALPING APRÈS RETRACEMENT", fr)
         self.assertIn("reprise M1/M3", fr)
         self.assertIn("aucune exécution broker automatique", fr)
         self.assertIn("no broker order is sent", en)
