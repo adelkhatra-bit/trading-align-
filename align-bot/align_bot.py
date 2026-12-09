@@ -11452,14 +11452,14 @@ def texte_pine(etat, ev, anglais=False):
     if ev.get("fast_retracement_entry") is True:
         if anglais:
             lignes = [
-                "🎯 SCALP ENTRY CONFIRMED AFTER PULLBACK — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}",
+                "🎯 ENTRY SIGNAL CONFIRMED — SCALP AFTER PULLBACK — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}",
                 "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}",
                 "📐 R/R {rr}/{rrp} • M1/M3 resumed the M15 plan after a pullback • Telegram signal only; no broker order is sent",
                 "🕰 Horizon: {horizon}",
             ]
         else:
             lignes = [
-                "🎯 ENTRÉE SCALPING VALIDÉE APRÈS RETRACEMENT — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}",
+                "🎯 SIGNAL D’ENTRÉE CONFIRMÉ — SCALPING APRÈS RETRACEMENT — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}",
                 "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}",
                 "📐 R/R {rr}/{rrp} • reprise M1/M3 après retracement contre le plan M15 • signal Telegram uniquement, aucune exécution broker automatique",
                 "🕰 Horizon : {horizon}",
