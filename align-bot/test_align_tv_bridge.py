@@ -276,6 +276,25 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertFalse(candidate["confirmed"])
         self.assertFalse(candidate["entryTriggered"])
 
+    def test_wait_plan_with_trigger_wait_verdict_preserves_candidate_levels(self):
+        payload = valid_payload(timeframe="M15")
+        payload.update({
+            "signal": "WAIT",
+            "verdict": "PLAN VALIDÉ : attendre le déclencheur",
+            "confirmed": False,
+            "long_score": 72,
+            "short_score": 0,
+        })
+        status, result = self.store.ingest(payload, INGEST, BASE_MS)
+        self.assertEqual(status, 200, result)
+        robot = self.store.read("BTCUSD", BASE_MS)[1]["snapshots"]["M15"]["robotV12"]
+        candidate = robot["candidatePlan"]
+        self.assertEqual(candidate["entry"], 100.0)
+        self.assertEqual(candidate["sl"], 95.0)
+        self.assertEqual(candidate["tp1"], 110.0)
+        self.assertFalse(candidate["confirmed"])
+        self.assertFalse(candidate["entryTriggered"])
+
     def test_wait_preview_without_complete_tp2_does_not_create_candidate(self):
         payload = valid_payload(timeframe="M15")
         payload.update({
@@ -339,6 +358,14 @@ class BridgeStoreTests(unittest.TestCase):
         for field in ("entry", "sl", "tp", "tp1", "tp2", "entryZoneLow",
                       "entryZoneHigh", "entryDecision", "entryBarTime"):
             self.assertIsNone(robot[field], field)
+        candidate = robot["candidatePlan"]
+        self.assertEqual(candidate["direction"], "LONG")
+        self.assertEqual(candidate["entry"], 100.0)
+        self.assertEqual(candidate["sl"], 95.0)
+        self.assertEqual(candidate["tp1"], 110.0)
+        self.assertEqual(candidate["tp2"], 115.0)
+        self.assertFalse(candidate["confirmed"])
+        self.assertFalse(candidate["entryTriggered"])
 
     def test_missing_entry_trigger_candle_downgrades_to_wait_and_keeps_fresh_mtf(self):
         fields = ("entryBarTime", "entryBarOpen", "entryBarHigh", "entryBarLow", "entryBarClose")
@@ -369,6 +396,12 @@ class BridgeStoreTests(unittest.TestCase):
                 for field in ("entry", "sl", "tp", "tp1", "tp2", "entryZoneLow",
                               "entryZoneHigh", "entryDecision", "entryBarTime"):
                     self.assertIsNone(robot[field], field)
+                candidate = robot["candidatePlan"]
+                self.assertEqual(candidate["direction"], "LONG")
+                self.assertEqual(candidate["entry"], 100.0)
+                self.assertEqual(candidate["sl"], 95.0)
+                self.assertFalse(candidate["confirmed"])
+                self.assertFalse(candidate["entryTriggered"])
 
     def test_stale_entry_trigger_rejection_emits_diagnostic_line(self):
         payload = valid_payload()
@@ -832,6 +865,11 @@ class BridgeStoreTests(unittest.TestCase):
                 self.assertIsNone(robot["sl"])
                 self.assertIsNone(robot["tp1"])
                 self.assertIsNone(robot["entryBarTime"])
+                candidate = robot["candidatePlan"]
+                self.assertEqual(candidate["entry"], 100.0)
+                self.assertEqual(candidate["sl"], 95.0)
+                self.assertFalse(candidate["confirmed"])
+                self.assertFalse(candidate["entryTriggered"])
 
     def test_read_response_never_contains_either_token(self):
         self.store.ingest(valid_payload(), INGEST, BASE_MS)

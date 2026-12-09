@@ -497,12 +497,25 @@ class BridgeStore:
                     and entry_zone_low <= candidate_entry <= entry_zone_high
                     and entry_zone_high <= candidate_sl - 0.25 * risk + tol
                 )
+        # Keep a geometrically valid Pine M15 plan available as a watch-only
+        # candidate while its trigger candle is waiting, stale, or missing.
+        # This preserves Entry/SL/TP for PREALERTE/SETUP without authorizing entry.
+        candidate_wait_verdict = any(
+            marker in verdict_text
+            for marker in (
+                "PLAN ANTICIPÉ",
+                "PLAN VALIDÉ",
+                "INTÉRESSANT",
+                "À SURVEILLER",
+                "WAIT — BOUGIE DE DÉCLENCHEMENT",
+            )
+        )
         candidate_preview = bool(
             signal_text == "WAIT"
-            and "PLAN ANTICIPÉ" in verdict_text
-            and "NON VALIDÉ MTF" in verdict_text
+            and candidate_wait_verdict
             and expected_entry_tf is not None
             and entry_timeframe == expected_entry_tf
+            and plan_timeframe == "M15"
             and candidate_geometry_ok
         )
         candidate_plan = None
@@ -566,8 +579,27 @@ class BridgeStore:
             entry_bar_close = _finite_number(payload.get("entryBarClose"))
             entry_tf_ms = TIMEFRAME_MS[entry_timeframe]
             if entry_bar_time is None or None in (entry_bar_open, entry_bar_high, entry_bar_low, entry_bar_close):
-                # Bougie de déclenchement manquante : invalider uniquement le plan,
-                # mais conserver les snapshots MTF/prix frais pour le bot.
+                # Bougie de déclenchement manquante : invalider le déclencheur,
+                # mais conserver le plan M15 géométriquement valide comme candidat non actionnable.
+                if (candidate_geometry_ok and candidate_direction == signal_direction
+                        and expected_entry_tf is not None and entry_timeframe == expected_entry_tf
+                        and plan_timeframe == "M15"):
+                    candidate_plan = {
+                        "direction": "LONG" if signal_direction == 1 else "SHORT",
+                        "score": max(long_score or 0.0, short_score or 0.0),
+                        "entry": plan_entry,
+                        "sl": plan_sl,
+                        "tp1": _finite_number(payload.get("tp1", payload.get("tp"))),
+                        "tp2": _finite_number(payload.get("tp2")),
+                        "entryZoneLow": entry_zone_low,
+                        "entryZoneHigh": entry_zone_high,
+                        "entryDecision": entry_decision,
+                        "planTimeframe": "M15",
+                        "strategy": strategy,
+                        "entryTimeframe": entry_timeframe,
+                        "confirmed": False,
+                        "entryTriggered": False,
+                    }
                 entry_trigger_rejection = {"error": "missing_entry_trigger_candle"}
                 payload = {
                     **payload,
@@ -594,9 +626,27 @@ class BridgeStore:
                         f"age_ms={entry_bar_age} threshold_ms={threshold_ms} received_ms=absent",
                         flush=True,
                     )
-                    # Le déclencheur périmé invalide uniquement le plan d'entrée.
-                    # Le prix et les snapshots MTF, eux, sont toujours frais et doivent
-                    # continuer à alimenter le bridge. Aucun niveau ni confirmation n'est conservé.
+                    # Le déclencheur périmé invalide l'entrée immédiate, pas le plan M15.
+                    # Conserver les niveaux comme candidat non confirmé pour PREALERTE/SETUP.
+                    if (candidate_geometry_ok and candidate_direction == signal_direction
+                            and expected_entry_tf is not None and entry_timeframe == expected_entry_tf
+                            and plan_timeframe == "M15"):
+                        candidate_plan = {
+                            "direction": "LONG" if signal_direction == 1 else "SHORT",
+                            "score": max(long_score or 0.0, short_score or 0.0),
+                            "entry": plan_entry,
+                            "sl": plan_sl,
+                            "tp1": _finite_number(payload.get("tp1", payload.get("tp"))),
+                            "tp2": _finite_number(payload.get("tp2")),
+                            "entryZoneLow": entry_zone_low,
+                            "entryZoneHigh": entry_zone_high,
+                            "entryDecision": entry_decision,
+                            "planTimeframe": "M15",
+                            "strategy": strategy,
+                            "entryTimeframe": entry_timeframe,
+                            "confirmed": False,
+                            "entryTriggered": False,
+                        }
                     entry_trigger_rejection = {"error": "stale_or_future_entry_trigger_candle"}
                     _write_trigger_stale_diagnostic(
                         symbol, now_ms, entry_bar_age, threshold_ms, entry_tf_ms
@@ -630,7 +680,7 @@ class BridgeStore:
                                            and (entry_bar_close > plan_sl if signal_direction == 1 else entry_bar_close < plan_sl))
 
         if not has_plan:
-            # Pas de plan (WAIT) : la lecture MTF réelle reste publiée, aucun niveau, aucune entrée.
+            # WAIT conserve les niveaux uniquement dans candidatePlan ; aucune entrée canonique.
             entry_zone_low = entry_zone_high = entry_decision = None
             entry_bar_time = entry_bar_open = entry_bar_high = entry_bar_low = entry_bar_close = None
             entry_triggered = False
