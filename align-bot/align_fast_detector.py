@@ -2,7 +2,7 @@
 align_fast_detector.py — Couche rapide ALIGN (étude / branche isolée)
 ======================================================================
 Détecteur pré-entrée indépendant :
-  • ticks BTCUSDT via Binance WebSocket public
+  • ticks BTCUSDT via Bybit WebSocket public
   • ticks XAUUSDT via Bybit WebSocket public
   • niveaux et zone d'entrée exclusivement issus du plan Pine v25 transmis par le bridge
   • états PRÉALERTE → SETUP → ENTRY READY
@@ -19,7 +19,7 @@ GARDE-FOUS :
   - Une erreur de lecture invalide le plan en cache ; aucun ancien niveau ne reste frais.
 
 SOURCES :
-  - BTC : Binance BTCUSDT ; symbole interne bridge BTCUSD.
+  - BTC : Bybit BTCUSDT ; symbole interne bridge BTCUSD.
   - GOLD : Bybit XAUUSDT ; symbole interne bridge XAUUSD.
   - Le prix externe est explicitement identifié comme tel dans chaque alerte.
   - Entry, SL, TP1, TP2, entryZoneLow et entryZoneHigh viennent du bridge Pine v25.
@@ -686,29 +686,37 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# WebSocket Binance — BTC tick
+# WebSocket Bybit — BTC tick
 # ---------------------------------------------------------------------------
-async def _binance_btc(states: dict[str, MarketState]) -> None:
-    """Écoute les trades BTC/USDT en temps réel depuis Binance WebSocket public."""
+async def _bybit_btc(states: dict[str, MarketState]) -> None:
+    """Écoute les trades BTC/USDT en temps réel depuis Bybit WebSocket public."""
     state = states["BTCUSD"]
-    state.feed_source = "Binance BTCUSDT"
-    uri = "wss://stream.binance.com:9443/ws/btcusdt@aggTrade"
+    state.feed_source = "Bybit BTCUSDT"
+    uri = "wss://stream.bybit.com/v5/public/linear"
+    subscribe_msg = json.dumps({
+        "op": "subscribe",
+        "args": ["publicTrade.BTCUSDT"],
+    })
 
     while True:
         try:
-            log.info("[BTC] Connexion Binance WebSocket...")
+            log.info("[BTC] Connexion Bybit WebSocket...")
             async with websockets.connect(uri, ping_interval=20, ping_timeout=10) as ws:
-                log.info("[BTC] Binance WebSocket connecté")
+                await ws.send(subscribe_msg)
+                log.info("[BTC] Bybit WebSocket connecté")
                 async for raw in ws:
                     try:
                         msg = json.loads(raw)
-                        price = float(msg["p"])
+                        trades = msg.get("data") or []
+                        if not trades:
+                            continue
+                        price = float(trades[-1]["p"])
                         if not math.isfinite(price) or price <= 0:
                             continue
                         state.last_price = price
                         state.last_tick_at = time.time()
                         _evaluate(state, price)
-                    except (KeyError, ValueError, json.JSONDecodeError):
+                    except (KeyError, IndexError, ValueError, json.JSONDecodeError):
                         pass
         except Exception as exc:
             log.warning("[BTC] WebSocket déconnecté: %s — reconnexion dans 5s", exc)
@@ -784,7 +792,7 @@ async def _main(on_event=None, enabled=None, stop_event=None) -> None:
 
     tasks = [
         asyncio.create_task(_poll_bridge_loop(states), name="align-fast-bridge"),
-        asyncio.create_task(_binance_btc(states), name="align-fast-btc"),
+        asyncio.create_task(_bybit_btc(states), name="align-fast-btc"),
         asyncio.create_task(_bybit_gold(states), name="align-fast-gold"),
     ]
     if stop_event is None:
