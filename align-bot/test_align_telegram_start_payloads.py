@@ -54,7 +54,7 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         action.assert_called_once_with({}, "123")
 
     def test_signal_channel_buttons_include_both_position_responses(self):
-        text = "🟢 BTC - LONG\\nJ'ENTRE MAINTENANT\\nEntry: 100\\nSL: 99\\nTP1: 102\\nTP2: 103"
+        text = "🟢 BTC - LONG\nJ'ENTRE MAINTENANT\nEntry: 100\nSL: 99\nTP1: 102\nTP2: 103"
         markup = json.loads(ab.boutons_canal({}, text))
         buttons = [button for row in markup["inline_keyboard"] for button in row]
         by_label = {button["text"]: button for button in buttons}
