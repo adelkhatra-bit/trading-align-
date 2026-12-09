@@ -625,6 +625,68 @@ function microScenarios() {
     return { ok: attendue === 1 && gardee === 1 && consommee && miseEnFile, attendue, gardee, consommee, miseEnFile };
   });
 
+  essai('retracement_baissier_dans_fond_haussier', () => {
+    vide();
+    sandbox.__unites = [
+      ...Array.from({ length: 4 }, (_, i) => ({ nom: 'M' + (i + 1), sens: 'bas' })),
+      ...Array.from({ length: 3 }, (_, i) => ({ nom: 'M' + (i + 5), sens: 'neutre' })),
+      ...Array.from({ length: 4 }, (_, i) => ({ nom: 'H' + (i + 1), sens: 'haut' })),
+    ];
+    sandbox.__dTendance = { m: 'BTC', sujet: 'grande', verte: false, dernier: { verte: false } };
+    const contexte = vm.runInContext('narrContexte(__dTendance)', ctx);
+    const dialogue = vm.runInContext('narrDialogue({ type: "debat", donnees: __dTendance })', ctx);
+    const fr = dialogue ? dialogue.fr.map(x => x[1]).join(' ') : '';
+    const en = dialogue ? dialogue.en.map(x => x[1]).join(' ') : '';
+    const ok = contexte.structure && contexte.structure.etat === 'retracement'
+      && contexte.structure.biais_fond === 'haussier'
+      && contexte.structure.mouvement_local === 'baissier'
+      && /retracement baissier/i.test(fr)
+      && /bullish/i.test(en)
+      && !/short bias/i.test(en);
+    vide();
+    return { ok, biais_fond: contexte.structure && contexte.structure.biais_fond,
+      mouvement_local: contexte.structure && contexte.structure.mouvement_local, fr, en };
+  });
+
+  essai('rebond_haussier_dans_fond_baissier', () => {
+    vide();
+    sandbox.__unites = [
+      ...Array.from({ length: 4 }, (_, i) => ({ nom: 'M' + (i + 1), sens: 'haut' })),
+      ...Array.from({ length: 3 }, (_, i) => ({ nom: 'M' + (i + 5), sens: 'neutre' })),
+      ...Array.from({ length: 4 }, (_, i) => ({ nom: 'H' + (i + 1), sens: 'bas' })),
+    ];
+    sandbox.__dTendance = { m: 'GOLD', sujet: 'grande', verte: true, dernier: { verte: true } };
+    const contexte = vm.runInContext('narrContexte(__dTendance)', ctx);
+    const dialogue = vm.runInContext('narrDialogue({ type: "debat", donnees: __dTendance })', ctx);
+    const fr = dialogue ? dialogue.fr.map(x => x[1]).join(' ') : '';
+    const en = dialogue ? dialogue.en.map(x => x[1]).join(' ') : '';
+    const ok = contexte.structure && contexte.structure.etat === 'rebond'
+      && contexte.structure.biais_fond === 'baissier'
+      && contexte.structure.mouvement_local === 'haussier'
+      && /rebond haussier/i.test(fr)
+      && /bearish/i.test(en)
+      && !/long bias/i.test(en);
+    vide();
+    return { ok, biais_fond: contexte.structure && contexte.structure.biais_fond,
+      mouvement_local: contexte.structure && contexte.structure.mouvement_local, fr, en };
+  });
+
+  essai('news_classee_par_marche', () => {
+    vide();
+    sandbox.__unites = Array.from({ length: 11 }, (_, i) => ({ nom: 'U' + i, sens: 'haut' }));
+    vm.runInContext('narrNouvelleNews("Décision de la banque centrale", "Central bank decision", "HIGH", ["BTC", "GOLD"], { BTC: "BULLISH", GOLD: "BEARISH" })', ctx);
+    sandbox.__newsIntent = vm.runInContext('narrIntentions.find(x => x.type === "news")', ctx);
+    const it = sandbox.__newsIntent;
+    const dialogue = vm.runInContext('narrDialogue(__newsIntent)', ctx);
+    const fr = dialogue ? dialogue.fr.map(x => x[1]).join(' ') : '';
+    const en = dialogue ? dialogue.en.map(x => x[1]).join(' ') : '';
+    const ok = !!it && /impact élevé/i.test(fr) && /BTC/i.test(fr) && /haussier/i.test(fr)
+      && /Gold/i.test(fr) && /baissier/i.test(fr) && /high impact/i.test(en)
+      && /bullish/i.test(en) && /bearish/i.test(en);
+    vide();
+    return { ok, fr, en };
+  });
+
   essai('un_seul_fil_par_bougie_et_par_sorte', () => {
     vide();
     sandbox.__r1 = rA(T0 + 10 * MINUTE, 101);
