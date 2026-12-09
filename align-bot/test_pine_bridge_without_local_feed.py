@@ -20,6 +20,7 @@ class PineBridgeWithoutLocalFeedTests(unittest.TestCase):
             "available": True,
             "confirmed": False,
             "direction": 1,
+            "price": 100.0,
             "reason": "Pine WAIT",
             "entry_bar_time": 1_800_000_000,
             "entry_timeframe": "M1",
