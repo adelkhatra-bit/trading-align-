@@ -9197,6 +9197,24 @@ def changer_langue(etat, cid, anglais, membre_ok):
     except Exception as ex:
         print("regles langue", ex)
 
+def _traiter_payload_start_direct(etat, cid, charge):
+    """Route les deep links Telegram qui ne sont pas des commandes slash."""
+    charge = str(charge or "").strip().lower()
+    if charge == "marches":
+        menu_marches(etat, cid)
+        return True
+    if charge == "pasrentre":
+        pas_rentre(etat, cid)
+        return True
+    if charge == "present":
+        live_present(etat, cid)
+        return True
+    if charge == "financeplus":
+        _envoi_sur(cid, text=texte_compte_finance(), reply_markup=markup_compte_finance())
+        return True
+    return False
+
+
 COMMANDES = {"/faire_analyse": "📊 Faire une analyse", "/analyse_btc": "🟠 Analyse BTC", "/analyse_gold": "🥇 Analyse Gold", "/mon_bot": "🤖 Mon bot",
              "/resultats": "📈 Mes résultats", "/gain": "📸 Partager mon gain", "/vip": "💎 Devenir VIP",
              "/english": "🌐 English", "/francais": "🌐 Français", "/rentre": "✅ Je suis rentré", "/sorti": "🚪 Je suis sorti",
@@ -10572,6 +10590,8 @@ def traiter(etat, chats, updates):
             if charge == "topstep":
                 # « 🏦 Compte financé -15 % » (menus du bot, des chaînes et de l'accueil) : l'offre, pas l'accueil
                 _envoi_sur(cid, text=texte_compte_finance_court(), reply_markup=markup_compte_finance())
+                continue
+            if _traiter_payload_start_direct(etat, cid, charge):
                 continue
             if "/" + charge in COMMANDES:
                 cmd = "/" + charge
