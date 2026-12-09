@@ -95,5 +95,45 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertNotIn("Entry :", text)
 
 
+    def test_watch_alert_routes_to_market_channel_and_vip_fallback(self):
+        message = ab.Msg("🟡 ALIGN FAST — BTC MTF WATCH\\n⏳ Plan M15 non confirmé. Aucun Entry/SL/TP.")
+        message.marches = frozenset({"BTC"})
+        message.fast_layer = True
+        market_state = {"canal": "-100VIP", "canaux_marche": {"BTC": "-100BTC"}}
+        vip_state = {"canal": "-100VIP", "canaux_marche": {}}
+        self.assertEqual(ab.destinataires_message(market_state, [], message), ["-100BTC"])
+        self.assertEqual(ab.destinataires_message(vip_state, [], message), ["-100VIP"])
+
+    def test_fast_watch_authorization_is_scoped_to_configured_channel_and_no_levels(self):
+        context = ab.TELEGRAM_PULL_CONTEXT
+        names = ("fast_layer_channel_chat_id", "fast_layer_channel_markets")
+        previous = {name: getattr(context, name, None) for name in names}
+        existed = {name: hasattr(context, name) for name in names}
+        context.fast_layer_channel_chat_id = "-100VIP"
+        context.fast_layer_channel_markets = {"BTC"}
+        safe_text = "🟡 ALIGN FAST — BTC MTF WATCH\\n⏳ Plan M15 non confirmé. Aucun Entry/SL/TP."
+        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
+            self.assertTrue(ab._telegram_sortant_autorise(
+                "sendMessage", {"chat_id": "-100VIP", "text": safe_text}
+            ))
+        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {"BTC": "-100BTC"}}):
+            self.assertFalse(ab._telegram_sortant_autorise(
+                "sendMessage", {"chat_id": "-100VIP", "text": safe_text}
+            ))
+        with patch.object(ab, "DERNIER_ETAT", {"canal": "-100VIP", "canaux_marche": {}}):
+            self.assertFalse(ab._telegram_sortant_autorise(
+                "sendMessage",
+                {"chat_id": "-100VIP", "text": safe_text + "\\nEntry: 100.00 | SL: 99.00 | TP1: 102.00"},
+            ))
+        for name in names:
+            if existed[name]:
+                setattr(context, name, previous[name])
+            else:
+                try:
+                    delattr(context, name)
+                except AttributeError:
+                    pass
+
+
 if __name__ == "__main__":
     unittest.main()
