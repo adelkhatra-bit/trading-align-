@@ -194,11 +194,13 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
 
     def test_scalp_auto_message_is_not_counted_as_an_official_pine_plan(self):
-        message = "\\n".join(ab._texte_scalp_auto("BTC", valid_setup(), anglais=False))
+        message = "\n".join(ab._texte_scalp_auto("BTC", valid_setup(), anglais=False))
         before = ab.TELEGRAM_AUDIT["signal_plans_sent"]
-        with mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True), \\
-             mock.patch.object(ab, "_telegram_verifie_cooldown"), \\
-             mock.patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 987}}):
+        with (
+            mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True),
+            mock.patch.object(ab, "_telegram_verifie_cooldown"),
+            mock.patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 987}}),
+        ):
             result = ab.telegram(
                 "sendMessage", chat_id="-100123", text=message, reply_markup="{}"
             )
