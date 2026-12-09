@@ -15654,7 +15654,7 @@ ANTI_REPETITION_S = 3 * 3600           # même message (mêmes informations) : u
 # Messages jamais filtrés : exécution du trade (entrée, TP, stop, BE), news/annonces, fermeture, IA, dollar. Ils portent une information
 # d'évènement unique : les supprimer serait dangereux.
 ANTI_REPETITION_EXEMPTS = ("J'ENTRE MAINTENANT", "TP1 TOUCHÉ", "TP2 TOUCHÉ", "TP3 TOUCHÉ", "TP4 TOUCHÉ", "TP5 TOUCHÉ", "OBJECTIF FINAL", "STOP TOUCHÉ", "SORTIE AU STOP", "METS-TOI À BE",
-                           "sorti à BE", "SORTI À BE", "OBJECTIFS REMIS", "ENTRÉE ENCORE POSSIBLE", "TROP TARD POUR ENTRER", "NEWS", "News passée", "FERMETURE",
+                           "sorti à BE", "SORTI À BE", "OBJECTIFS REMIS", "ENTRÉE ENCORE POSSIBLE", "TROP TARD POUR ENTRER", "FERMETURE",
                            "FERMÉ", "Annonces importantes", "Aucune annonce", "L'IA ALIGN", "leçon de l'IA", "DOLLAR")
 
 # « 4215,30 » (écriture de px()) et « 4215.30 » sont une seule valeur : sans cela, les centimes étaient comparés comme un nombre à part.
