@@ -1,0 +1,99 @@
+"""Regression tests for watch-only MTF alerts when Pine M15 has no confirmed plan."""
+import unittest
+from unittest.mock import patch
+
+import align_bot as ab
+
+
+NOW = 1_800_000_000
+
+
+def bridge_with_directions(directions, stale=None):
+    snapshots = {}
+    for (tf, _), direction in zip(ab.TELEGRAM_TF_VIEWS, directions):
+        snapshots[tf] = {
+            "fresh": tf != stale,
+            "direction": direction,
+            "barTime": NOW * 1000,
+        }
+    return {"available": stale is None, "snapshots": snapshots}
+
+
+class BridgeMtfWatchTests(unittest.TestCase):
+    def test_nine_of_twelve_fresh_bullish_snapshots_create_watch_only_summary_without_plan(self):
+        bridge = bridge_with_directions([1] * 9 + [-1] * 3)
+        result = ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], 1)
+        self.assertEqual(result["count"], 9)
+        self.assertEqual(result["total"], 12)
+        self.assertFalse(result["plan_confirmed"])
+        self.assertTrue(any("M1" in line and "M3" in line and "M5" in line for line in result["lines"]))
+        self.assertIn("plan Pine M15 non confirmé", result["lines"][-1])
+        self.assertIn("aucun Entry/SL/TP", result["lines"][-1])
+
+    def test_seven_of_twelve_does_not_create_watch_alert(self):
+        bridge = bridge_with_directions([1] * 7 + [-1] * 5)
+        self.assertIsNone(ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        ))
+
+    def test_one_stale_timeframe_fails_closed_for_watch_alert(self):
+        bridge = bridge_with_directions([1] * 9 + [-1] * 3, stale="M3")
+        self.assertIsNone(ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": False, "reason": "Pine WAIT"},
+        ))
+
+    def test_confirmed_plan_keeps_plan_direction_not_raw_majority(self):
+        bridge = bridge_with_directions([1] * 9 + [-1] * 3)
+        result = ab.resume_alignement_tradingview(
+            {"tv_indicator_mtf": bridge},
+            {"available": True, "confirmed": True, "direction": -1,
+             "strategy": "DAY", "entry_timeframe": "M5"},
+        )
+        self.assertEqual(result["direction"], -1)
+        self.assertEqual(result["count"], 3)
+        self.assertTrue(result["plan_confirmed"])
+
+    def test_evenements_pine_emits_safe_watch_message_without_entry_levels(self):
+        bridge = bridge_with_directions([1] * 9 + [-1] * 3)
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": bridge,
+            "dirs": [1] * 11,
+            "sqzs": [0] * 11,
+            "comp": 0,
+            "m1": [],
+            "b15": [],
+            "atr": 0,
+            "ret_dir": 0,
+            "ret_conf": False,
+            "sniper": None,
+        }
+        state = {}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \\
+             patch.object(ab, "hb_etat_surveille", return_value={"d": 1, "n": 9, "comp": 0}), \\
+             patch.object(ab, "plan_indicateur", return_value={"available": False, "reason": "Pine WAIT"}):
+            events = ab.evenements_pine(state, "BTC", market, {}, NOW)
+        watch = [event for event in events if event["kind"] == "align_haut"]
+        self.assertEqual(len(watch), 1)
+        self.assertTrue(watch[0]["bridge_watch"])
+        self.assertFalse(watch[0]["pine_confirmed"])
+        text = "\\n".join(ab.texte_pine({}, watch[0]))
+        self.assertIn("PRÉALERTE MTF", text)
+        self.assertIn("plan Pine M15 non confirmé", text)
+        self.assertIn("M1", text)
+        self.assertIn("M3", text)
+        self.assertIn("M5", text)
+        self.assertIn("aucun Entry/SL/TP", text)
+        self.assertNotIn("ENTRÉE PINE VALIDÉE", text)
+        self.assertNotIn("Entry :", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
