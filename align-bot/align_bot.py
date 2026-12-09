@@ -9955,8 +9955,9 @@ def traiter(etat, chats, updates):
                         telegram("answerCallbackQuery", callback_query_id=cb["id"], text="Une position ALIGN est déjà ouverte.")
                         _envoi_sur(qui, text="⛔ SCALP TEST {} non lancé : une position ALIGN est déjà ouverte. Aucun second point d'entrée ne sera proposé.".format(mk))
                         continue
-                    watchers = etat.setdefault("scalp_test_watch", {}).setdefault(mk, {})
-                    watchers[qui] = {"started_t": time.time(), "last_m1_t": 0}
+                    with CHRONO_LOCK:
+                        watchers = etat.setdefault("scalp_test_watch", {}).setdefault(mk, {})
+                        watchers[qui] = {"started_t": time.time(), "last_m1_t": 0}
                     telegram("answerCallbackQuery", callback_query_id=cb["id"], text="🧪 Recherche scalping test {} activée.".format(mk))
                     _envoi_sur(
                         qui,
@@ -9971,11 +9972,12 @@ def traiter(etat, chats, updates):
                     )
                     print("ALIGN_SCALP_TEST_WATCH_STARTED market={} owner_private=1".format(mk), flush=True)
                 else:
-                    watchers = (etat.get("scalp_test_watch") or {}).get(mk) or {}
-                    was_active = qui in watchers
-                    watchers.pop(qui, None)
-                    if not watchers:
-                        (etat.get("scalp_test_watch") or {}).pop(mk, None)
+                    with CHRONO_LOCK:
+                        watchers = (etat.get("scalp_test_watch") or {}).get(mk) or {}
+                        was_active = qui in watchers
+                        watchers.pop(qui, None)
+                        if not watchers:
+                            (etat.get("scalp_test_watch") or {}).pop(mk, None)
                     telegram("answerCallbackQuery", callback_query_id=cb["id"], text="⏹ Scan scalping test arrêté." if was_active else "Aucun scan actif.")
                     _envoi_sur(qui, text="⏹ SCALP TEST {} arrêté. La recherche indépendante M1/M3/M5 ne tourne plus pour ce marché.".format(mk))
                     print("ALIGN_SCALP_TEST_WATCH_STOPPED market={} owner_private=1".format(mk), flush=True)
