@@ -1169,20 +1169,18 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertIn("Positions gratuites", message)
         self.assertIn("POINT DE MARCHÉ", message)
 
-    def test_news_announcement_warns_40_minutes_before_once(self):
+    def test_news_announcement_no_longer_warns_40_minutes_before(self):
         from unittest.mock import patch
         now = align_bot.datetime.datetime(2026, 11, 11, 12, 0, tzinfo=align_bot.PARIS).timestamp()
         event = {"t": int(now + 40 * 60), "titre": "Discours Fed", "impact": "High", "entry_block": True, "prev": "?", "avant": "?"}
         state = {"cal": {"t": now, "ev": [event]}}
-        with patch.object(align_bot, "calendrier", return_value=[event]), \
-             patch.object(align_bot, "minutes_avant_fermeture_gold", return_value=100), \
+        with patch.object(align_bot, "calendrier", return_value=[event]), \\
+             patch.object(align_bot, "minutes_avant_fermeture_gold", return_value=100), \\
              patch.object(align_bot, "horaires_gold", return_value=(now + 100 * 60, now + 200 * 60, now + 300 * 60)):
             first = align_bot.annonces_et_sessions(state, now, {})
             second = align_bot.annonces_et_sessions(state, now, {})
         alerts = [x for x in first + second if "NEWS USA DANS 40 MIN" in x]
-        self.assertEqual(len(alerts), 1)
-        self.assertIn("Discours Fed", alerts[0])
-        self.assertIn("Vérifie ton SL", alerts[0])
+        self.assertEqual(alerts, [])
 
     def test_post_news_reaction_includes_ai_commentary(self):
         from unittest.mock import patch
