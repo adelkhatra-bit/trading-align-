@@ -183,6 +183,26 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
         self.assertIn("CALENDRIER ÉCONOMIQUE INDISPONIBLE", joined)
         self.assertNotIn("Aucune annonce majeure US aujourd'hui", joined)
 
+    def test_same_fomc_notice_is_not_replayed_on_the_next_bot_cycle(self):
+        event = news.normaliser_evenement({
+            "title": "FOMC Economic Projections", "country": "USD",
+            "date": dt.datetime.fromtimestamp(
+                self.now + 59 * 60, dt.timezone.utc
+            ).isoformat(),
+            "impact": "High",
+        }, self.now)
+        state = {"cal": {"t": self.now, "ev": [event], "veille": []}}
+        hours_a, hours_b = self._patch_market_hours()
+        with (
+            mock.patch.object(ab, "calendrier", return_value=[event]),
+            mock.patch.object(ab, "calendrier_connu", return_value=True),
+            hours_a, hours_b,
+        ):
+            first = "\\n".join(ab.annonces_et_sessions(state, self.now, {}))
+            second = "\\n".join(ab.annonces_et_sessions(state, self.now, {}))
+        self.assertIn("NEWS USA DANS 1 H", first)
+        self.assertNotIn("NEWS USA DANS 1 H", second)
+
     def test_high_impact_announcement_cadence_keeps_only_60m_and_15m_warnings(self):
         def messages_at(minutes_before):
             event = news.normaliser_evenement({
