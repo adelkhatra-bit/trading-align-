@@ -11178,7 +11178,9 @@ def evenements_pine(etat, m, r, cle, now):
                 ev.append(dict(
                     kind=kind, **{**base, "d": pine_direction},
                     aligne=" • ".join(_alignes) if _alignes else "aucune unité alignée",
-                    n_aligne=len(_alignes), duree_fr=_duree_fr, duree_en=_duree_en,
+                    n_aligne=len(_alignes), mtf_count=(align_n if bridge_required and align_available else None),
+                    mtf_total=(align_total if bridge_required and align_available else None),
+                    duree_fr=_duree_fr, duree_en=_duree_en,
                     ordre="vente" if pine_direction == -1 else "achat",
                     profil={"SWING": "SWING", "DAY": "INTRADAY", "SCALPING": "SCALP"}.get(
                         str(plan_tv.get("strategy") or "").upper(), str(plan_tv.get("strategy") or "NON DÉFINI").upper()
@@ -11329,6 +11331,17 @@ def texte_pine(etat, ev, anglais=False):
         if first.startswith(header):
             first = first[len(header):].strip(" :—-")
         out = [header, first] + out[1:]
+    if ev.get("kind") in {"sniper", "pine_entry"}:
+        mtf_count, mtf_total = ev.get("mtf_count"), ev.get("mtf_total")
+        if isinstance(mtf_count, int) and isinstance(mtf_total, int) and mtf_total > 0:
+            summary = (
+                f" • MTF confluence {mtf_count}/{mtf_total} timeframes"
+                if anglais else f" • Confluence MTF {mtf_count}/{mtf_total} UT"
+            )
+            # Preserve the entry levels and add the MTF context on the compact R/R line.
+            target_index = 3 if len(out) > 3 else min(2, len(out) - 1)
+            if target_index >= 0:
+                out[target_index] += summary
     if ev.get("kind") == "surcharge":
         labels = {
             "1": "M1", "3": "M3", "5": "M5", "10": "M10", "15": "M15",
