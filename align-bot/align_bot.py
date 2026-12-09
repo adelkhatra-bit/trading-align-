@@ -10897,6 +10897,7 @@ def resume_alignement_tradingview(r, plan, anglais=False):
                  "H2": "2 hours", "H4": "4 hours", "D1": "1 day", "W1": "1 week"}
     for tf, label in selected_tfs:
         label = labels_en.get(tf, label) if anglais else label
+        label = f"{tf} ({label})"
         value = direction_snapshot(tf)
         if value is None:
             indisponibles.append(label)
@@ -13715,7 +13716,7 @@ def coach_actif(etat, cid, marche):
     return bot_on(etat, cid) and cid not in silencieux and cid in {str(x) for x in (etat.get("auto", {}).get(marche) or [])}
 
 
-_NIVEAU_RE = re.compile(r"(entr[ée]e|\bSL\b|\bTP ?\d?\b|stop|objectif)[^\n]*\d", re.I)
+_NIVEAU_RE = re.compile(r"(\bentry\b|\bentr[ée]e\b|\bSL\b|\bTP ?\d?\b|\bstop(?:\s*loss)?\b|\btake\s*profit\b|\bobjectif\b)[^\n]*\d", re.I)
 
 def contient_niveaux(texte):
     """Vrai si le message donne un niveau de prix d'entrée, de SL ou de TP."""
