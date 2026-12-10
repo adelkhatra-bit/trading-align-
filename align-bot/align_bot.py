@@ -13181,7 +13181,7 @@ def _fast_volume_detail(market, timeframe, bars_key, timeframe_sec):
 def _fast_volume_compact(market, timeframe, bars_key, timeframe_sec):
     """Résumé court du volume pour la carte Telegram, sans inventer de valeur."""
     detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
-    match = re.search(r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\\.[0-9]+)?)x", detail)
+    match = re.search(r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\.[0-9]+)?)x", detail)
     return f"{timeframe} {match.group(1)}x" if match else f"{timeframe} indisponible"
 
 
