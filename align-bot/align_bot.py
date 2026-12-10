@@ -13140,6 +13140,7 @@ def _evenement_fast_vers_telegram(etat, event):
         return ({market}, fr, en, None, False)
 
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+        feed = str(event.get("feed_source") or "flux externe")
         direction = str(event.get("indicator_direction") or "INDECIS").upper()
         m15 = "LONG" if event.get("m15_direction") == 1 else "SHORT" if event.get("m15_direction") == -1 else "NEUTRE"
         def _micro_label(value):
@@ -13168,6 +13169,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
                 f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state}",
+                str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
                 "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
             ]
             en = [
@@ -13183,6 +13185,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Indicateurs clôturés : {micro}",
                 f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state}",
+                str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
                 "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
             ]
             en = [
