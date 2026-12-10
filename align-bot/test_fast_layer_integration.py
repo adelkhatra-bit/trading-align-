@@ -56,6 +56,34 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertFalse(ab.est_entree(fr))
         self.assertFalse(ab.contient_niveaux(fr))
 
+    def test_indicator_confluence_watch_is_routed_without_trade_levels(self):
+        item = ab._evenement_fast_vers_telegram({}, {
+            "market": "BTC",
+            "state": "INDICATOR_WATCH",
+            "price": 48200.0,
+            "feed_source": "TradingView M3",
+            "indicator_direction": "BAISSIER",
+            "m1_direction": -1,
+            "m3_direction": -1,
+            "m5_direction": 0,
+            "m15_direction": -1,
+            "rsi_1m": 44.0,
+            "rsi_3m": 47.0,
+            "rsi_5m": 50.0,
+            "rsi_15m": 48.0,
+            "rsi_state": "NORMAL",
+            "volume_state": "OK",
+        })
+        fr = "\n".join(item[1])
+        self.assertEqual(item[0], {"BTC"})
+        self.assertTrue(item[4])
+        self.assertIn("CONFLUENCE MICRO EN FORMATION", fr)
+        self.assertIn("M1 SHORT", fr)
+        self.assertIn("M3 SHORT", fr)
+        self.assertIn("M15 SHORT", fr)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+
     def test_candidate_setup_shows_fresh_indicative_levels_without_authorizing_entry(self):
         event = {
             "market": "BTC",
