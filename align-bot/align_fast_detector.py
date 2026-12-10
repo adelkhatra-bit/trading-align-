@@ -717,6 +717,20 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
         direction = int(plan.m15_direction)
         reason = "M1 et M3 clôturées rejoignent le biais M15 ; M5 reste un filtre de confirmation."
     else:
+        if reversal_direction is not None and plan.m1_direction == reversal_direction:
+            no_signal_reason = "REVERSAL_NEEDS_TWO_OF_THREE_MICRO"
+        elif plan.m15_direction not in (1, -1):
+            no_signal_reason = "M15_NEUTRAL"
+        else:
+            no_signal_reason = "M1_M3_NOT_ALIGNED_WITH_M15"
+        now = time.time()
+        if now - float(state.last_alert_at.get("WATCH_NO_CONFLUENCE", 0.0) or 0.0) >= 60:
+            log.info(
+                "[%s] INDICATOR_WATCH_NO_CONFLUENCE reason=%s M15=%s M1=%s M3=%s M5=%s anticipation=%s",
+                state.label, no_signal_reason, plan.m15_direction, plan.m1_direction,
+                plan.m3_direction, plan.m5_direction, anticipation,
+            )
+            state.last_alert_at["WATCH_NO_CONFLUENCE"] = now
         state.current_state = "IDLE"
         return False
 
@@ -1003,15 +1017,19 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     old_plan.source_signal, old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
                     old_plan.bridge_snapshot_fresh, old_plan.strategy_valid, old_plan.geometry_valid,
                     old_plan.m1_fresh, old_plan.m3_fresh, old_plan.m5_fresh, old_plan.m15_fresh,
-                    old_plan.active_feed_fresh, old_plan.rsi_1m, old_plan.rsi_3m,
-                    old_plan.rsi_5m, old_plan.rsi_15m, old_plan.rsi_state, old_plan.volume_state,
+                    old_plan.active_feed_fresh, old_plan.m1_direction, old_plan.m3_direction,
+                    old_plan.m5_direction, old_plan.m15_direction, old_plan.anticipation,
+                    old_plan.rsi_1m, old_plan.rsi_3m, old_plan.rsi_5m, old_plan.rsi_15m,
+                    old_plan.rsi_state, old_plan.volume_state,
                 ) if old_plan else None
                 new_diagnostic_signature = (
                     plan.source_signal, plan.pine_verdict, plan.long_score, plan.short_score,
                     plan.bridge_snapshot_fresh, plan.strategy_valid, plan.geometry_valid,
                     plan.m1_fresh, plan.m3_fresh, plan.m5_fresh, plan.m15_fresh,
-                    plan.active_feed_fresh, plan.rsi_1m, plan.rsi_3m,
-                    plan.rsi_5m, plan.rsi_15m, plan.rsi_state, plan.volume_state,
+                    plan.active_feed_fresh, plan.m1_direction, plan.m3_direction,
+                    plan.m5_direction, plan.m15_direction, plan.anticipation,
+                    plan.rsi_1m, plan.rsi_3m, plan.rsi_5m, plan.rsi_15m,
+                    plan.rsi_state, plan.volume_state,
                 )
                 plan_changed = plan.fresh_now != old_fresh or new_plan_signature != old_plan_signature
                 diagnostic_changed = new_diagnostic_signature != old_diagnostic_signature
@@ -1047,12 +1065,15 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     log.info(
                         "[%s] plan M15 %s | snapshot_frais=%s stratégie_ok=%s géométrie_ok=%s"
                         " | MTF frais M1=%s M3=%s M5=%s M15=%s flux_actif=%s"
+                        " | MTF sens M1=%s M3=%s M5=%s M15=%s anticipation=%s"
                         " | RSI M1=%s M3=%s M5=%s M15=%s état=%s volume=%s"
                         " | Pine=%s | stratégie=%s/%s | scores=%s | confirmé=%s déclencheur=%s"
                         " | Entry=%.2f SL=%.2f%s | verdict=%s",
                         state.label, status, plan.bridge_snapshot_fresh, plan.strategy_valid,
                         plan.geometry_valid, plan.m1_fresh, plan.m3_fresh, plan.m5_fresh,
                         plan.m15_fresh, plan.active_feed_fresh,
+                        plan.m1_direction, plan.m3_direction, plan.m5_direction,
+                        plan.m15_direction, plan.anticipation,
                         plan.rsi_1m, plan.rsi_3m, plan.rsi_5m, plan.rsi_15m,
                         plan.rsi_state, plan.volume_state, plan.source_signal, plan.strategy or "—",
                         plan.entry_timeframe or "—", score_text, plan.confirmed,
