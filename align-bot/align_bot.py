@@ -11225,12 +11225,12 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
                  ("🏁 {ic} {m} : retournement confirmé, direction {sens}", "🧭 {strat}")),
     "ret_cancel": (("⛔ {ic} {m} : SL cassé à la clôture", "↩ Retournement en cours, j'attends 15 min / 1h"), ("🛑 {ic} {m} : le stop du plan est franchi", "🔄 Je guette la confirmation 15 min / 1h"),
                    ("🚧 {ic} {m} : plan annulé (stop cassé)", "👀 Retournement possible, rien n'est validé")),
-    "sniper": (("🎯 SNIPER VALIDÉ — ENTRÉE {direction_entree} — {profil} {ic} {m} : {ordre} Pine {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 Pine {tp1} • TP2 Pine {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • détection : {rejets} • validation ROBOT V12 avant position ouverte"),
-               ("🔫 ENTRÉE {direction_entree} — {ic} {m} : déclencheur SNIPER {profil} validé • {ordre} Pine {entree}", "🛑 Stop Pine {sl} • 🎯 TP1 {tp1}, puis TP2 {tp}", "📐 R/R {rr}/{rrp} • détection : {rejets} • confirmation finale ROBOT V12 requise"),
-               ("🎯 ENTRÉE {direction_entree} — SNIPER {profil} {ic} {m} : motifs M1/M3 confirmés : {rejets}", "📍 {ordre} Pine {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • position ouverte uniquement après validation bot")),
+    "sniper": (("🎯 SNIPER VALIDÉ — SENS {direction_entree} — {profil} {ic} {m} : {ordre} Pine {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 Pine {tp1} • TP2 Pine {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • détection : {rejets} • validation ROBOT V12 avant position ouverte"),
+               ("🔫 SNIPER {profil} VALIDÉ — SENS {direction_entree} — {ic} {m} : {ordre} Pine {entree}", "🛑 Stop Pine {sl} • 🎯 TP1 {tp1}, puis TP2 {tp}", "📐 R/R {rr}/{rrp} • détection : {rejets} • confirmation finale ROBOT V12 requise"),
+               ("🎯 SNIPER — SENS {direction_entree} — {profil} {ic} {m} : motifs M1/M3 confirmés : {rejets}", "📍 {ordre} Pine {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • position ouverte uniquement après validation bot")),
     "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {direction_entree} — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
-                   ("✅ ENTRÉE {direction_entree} — DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
-                   ("🎯 ENTRÉE {direction_entree} CONFIRMÉE — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique", "🕰 Horizon : {horizon}")),
+                   ("✅ ENTRÉE PINE VALIDÉE — {direction_entree} — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
+                   ("🎯 ENTRÉE PINE VALIDÉE — {direction_entree} — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique", "🕰 Horizon : {horizon}")),
     "confirmation": (("✅ {ic} {m} : CONFIRMATION {sens}", "🕯 Clôture {u} {pos} {niv}"), ("🔔 {ic} {m} : confirmation {sens} validée", "🕯 {u} clôturée {pos} {niv}"),
                      ("🎯 {ic} {m} : {sens} confirmé à la clôture {u}", "📍 Ligne de décision {niv}")),
 }
@@ -11250,12 +11250,12 @@ _PINE_TEXTES_EN = {
                  ("🏁 {ic} {m}: reversal confirmed, direction {sens}", "🧭 {strat}")),
     "ret_cancel": (("⛔ {ic} {m}: SL broken at the close", "↩ Reversal in progress, waiting for 15 min / 1h"), ("🛑 {ic} {m}: the plan's stop is crossed", "🔄 Watching for the 15 min / 1h confirmation"),
                    ("🚧 {ic} {m}: plan cancelled (stop broken)", "👀 Reversal possible, nothing validated")),
-    "sniper": (("🎯 SNIPER CONFIRMED — {direction_entry_en} — {profil} {ic} {m}: Pine {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • detected pattern: {rejets} • ROBOT V12 final check before position opens"),
-               ("🔫 {direction_entry_en} — {ic} {m}: {profil} SNIPER trigger validated • Pine {ordre} {entree}", "🛑 Stop {sl} • 🎯 TP1 {tp1}, then TP2 {tp}", "📐 R/R {rr}/{rrp} • detected pattern: {rejets} • ROBOT V12 final confirmation required"),
-               ("🎯 {direction_entry_en} — {profil} SNIPER {ic} {m}: confirmed M1/M3 patterns: {rejets}", "📍 Pine {ordre} {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • bot validation required before position opens")),
+    "sniper": (("🎯 SNIPER CONFIRMED — DIRECTION {direction_entry_en} — {profil} {ic} {m}: Pine {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • timing {ut} • plan {ut_plan} • detected pattern: {rejets} • ROBOT V12 final check before position opens"),
+               ("🔫 SNIPER {profil} VALIDATED — DIRECTION {direction_entry_en} — {ic} {m}: Pine {ordre} {entree}", "🛑 Stop {sl} • 🎯 TP1 {tp1}, then TP2 {tp}", "📐 R/R {rr}/{rrp} • detected pattern: {rejets} • ROBOT V12 final confirmation required"),
+               ("🎯 SNIPER — DIRECTION {direction_entry_en} — {profil} {ic} {m}: confirmed M1/M3 patterns: {rejets}", "📍 Pine {ordre} {entree} • zone {za}–{zb} • plan {ut_plan}", "🛑 SL {sl} • TP1 {tp1} • TP2 {tp} • bot validation required before position opens")),
     "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {direction_entry_en} — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution", "🕰 Horizon: {horizon}"),
-                   ("✅ {direction_entry_en} ENTRY — TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution", "🕰 Horizon: {horizon}"),
-                   ("🎯 {direction_entry_en} ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution", "🕰 Horizon: {horizon}")),
+                   ("✅ PINE ENTRY CONFIRMED — {direction_entry_en} — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution", "🕰 Horizon: {horizon}"),
+                   ("🎯 PINE ENTRY CONFIRMED — {direction_entry_en} — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution", "🕰 Horizon: {horizon}")),
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
@@ -11687,14 +11687,14 @@ def texte_pine(etat, ev, anglais=False):
     if ev.get("fast_retracement_entry") is True:
         if anglais:
             lignes = [
-                "🎯 {direction_entry_en} ENTRY CONFIRMED — SCALP AFTER PULLBACK — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}",
+                "🎯 PINE ENTRY CONFIRMED — SCALP AFTER PULLBACK — {direction_entry_en} — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}",
                 "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}",
                 "📐 R/R {rr}/{rrp} • M1/M3 resumed the M15 plan after a pullback • Telegram signal only; no broker order is sent",
                 "🕰 Horizon: {horizon}",
             ]
         else:
             lignes = [
-                "🎯 ENTRÉE {direction_entree} CONFIRMÉE — SCALPING APRÈS RETRACEMENT — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}",
+                "🎯 ENTRÉE PINE VALIDÉE — SCALPING APRÈS RETRACEMENT — {direction_entree} — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}",
                 "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}",
                 "📐 R/R {rr}/{rrp} • reprise M1/M3 après retracement contre le plan M15 • signal Telegram uniquement, aucune exécution broker automatique",
                 "🕰 Horizon : {horizon}",
