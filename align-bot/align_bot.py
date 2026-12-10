@@ -13127,7 +13127,7 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY", "INDICATOR_WATCH", "REVERSAL_WATCH"}:
         return None
 
     if state == "SCALP_READY":
@@ -13138,6 +13138,61 @@ def _evenement_fast_vers_telegram(etat, event):
         # First line is a normal direction title for existing market routing.
         # The body explicitly identifies this as independent informational scalping, not Pine ENTRY READY.
         return ({market}, fr, en, None, False)
+
+    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+        direction = str(event.get("indicator_direction") or "INDECIS").upper()
+        m15 = "LONG" if event.get("m15_direction") == 1 else "SHORT" if event.get("m15_direction") == -1 else "NEUTRE"
+        def _micro_label(value):
+            return "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRE" if value == 0 else "—"
+        micro = (
+            f"M1 {_micro_label(event.get('m1_direction'))} • "
+            f"M3 {_micro_label(event.get('m3_direction'))} • "
+            f"M5 {_micro_label(event.get('m5_direction'))} • M15 {m15}"
+        )
+        try:
+            price_text = f"{float(event.get('price')):,.2f}"
+        except (TypeError, ValueError):
+            price_text = "—"
+        rsi = (
+            f"RSI M1/M3/M5/M15 : "
+            f"{event.get('rsi_1m') if event.get('rsi_1m') is not None else '—'}/"
+            f"{event.get('rsi_3m') if event.get('rsi_3m') is not None else '—'}/"
+            f"{event.get('rsi_5m') if event.get('rsi_5m') is not None else '—'}/"
+            f"{event.get('rsi_15m') if event.get('rsi_15m') is not None else '—'}"
+        )
+        rsi_state = str(event.get("rsi_state") or "NORMAL").upper()
+        volume_state = str(event.get("volume_state") or "INDISPONIBLE").upper()
+        if state == "REVERSAL_WATCH":
+            fr = [
+                f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
+                f"💵 Prix {feed} : {price_text}",
+                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state}",
+                "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
+            ]
+            en = [
+                f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
+                f"💵 {feed} price: {price_text}",
+                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"📊 {rsi} • RSI state: {rsi_state} • volume: {volume_state}",
+                "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
+            ]
+        else:
+            fr = [
+                f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
+                f"💵 Prix {feed} : {price_text}",
+                f"🧭 Indicateurs clôturés : {micro}",
+                f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state}",
+                "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
+            ]
+            en = [
+                f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
+                f"💵 {feed} price: {price_text}",
+                f"🧭 Closed indicators: {micro}",
+                f"📊 {rsi} • RSI state: {rsi_state} • volume: {volume_state}",
+                "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
+            ]
+        return ({market}, fr, en, None, True)
 
     if state == "MARKET_ACTIVE":
         plan = event.get("plan")
