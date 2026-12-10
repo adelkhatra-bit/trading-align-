@@ -11827,7 +11827,7 @@ def texte_pine(etat, ev, anglais=False):
     elif ev.get("plan_confirmation_event") is True:
         if anglais:
             out = [
-                f"🟡 M15 PLAN CONFIRMED — {ev.get('m')} • NOT AN ENTRY YET",
+                f"🟡 ALIGN FAST — {ev.get('m')} • M15 PLAN CONFIRMED • NOT AN ENTRY YET",
                 f"🧭 Confirmed plan direction: {direction_label}.",
                 f"🕯 Waiting for the {trigger_tf_en} trigger candle to close.",
                 "⛔ No entry yet. A separate LONG/SHORT entry alert is sent only if the close, zone, fresh data and ROBOT V12 checks all pass.",
@@ -11842,7 +11842,7 @@ def texte_pine(etat, ev, anglais=False):
             ]
         else:
             out = [
-                f"🟡 PLAN M15 CONFIRMÉ — {ev.get('m')} • PAS ENCORE D'ENTRÉE",
+                f"🟡 ALIGN FAST — {ev.get('m')} • PLAN M15 CONFIRMÉ • PAS ENCORE D'ENTRÉE",
                 f"🧭 Sens du plan confirmé : {direction_label}.",
                 f"🕯 ALIGN attend maintenant la clôture de la bougie déclencheuse {trigger_tf_fr}.",
                 "⛔ Aucune entrée pour l'instant. Le signal LONG/SHORT sera envoyé séparément uniquement si la clôture, la zone, les données fraîches et les contrôles ROBOT V12 sont tous validés.",
