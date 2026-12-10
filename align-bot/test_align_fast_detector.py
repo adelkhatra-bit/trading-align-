@@ -302,6 +302,25 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertIn("PREALERTE", states)
         self.assertNotIn("ENTRY_READY", states)
 
+    def test_indicator_watch_emits_with_valid_plan_before_price_reaches_entry_zone(self):
+        payload = bridge_payload(fresh=True, confirmed=True, triggered=False, tv_price=110.0)
+        plan = self.fetch(payload)
+        self.assertTrue(plan.has_levels)
+        self.assertTrue(plan.bridge_snapshot_fresh)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", feed_source="Bybit BTCUSDT")
+        state.plan = plan
+        events = []
+        state.on_event = events.append
+
+        with mock.patch.object(detector, "_emit") as emit:
+            detector._evaluate(state, 110.0)
+
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["state"], "INDICATOR_WATCH")
+        self.assertEqual(events[0]["indicator_direction"], "HAUSSIER")
+        self.assertEqual(events[0]["price"], 110.0)
+        emit.assert_not_called()  # le prix est encore hors de la zone et de la préalerte de setup
+
     def test_indicator_watch_uses_closed_m1_m3_before_a_trade_plan_exists(self):
         payload = bridge_payload(fresh=True, confirmed=False, triggered=False)
         robot = payload["snapshots"]["M15"]["robotV12"]

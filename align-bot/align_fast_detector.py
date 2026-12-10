@@ -767,6 +767,13 @@ def _evaluate(state: MarketState, price: float) -> None:
     if dist_pct is None or dist_abs is None:
         return
 
+    # Ne pas réserver la veille MTF aux seuls plans incomplets :
+    # un plan Pine peut déjà avoir ses niveaux alors que le prix est encore loin
+    # de la zone. Dans ce cas, prévenir sur M1/M3 avant l'approche du setup.
+    _, prealert_distance = plan.proximity_thresholds(price)
+    if dist_abs > prealert_distance:
+        _evaluate_indicator_watch(state, price)
+
     now = time.time()
     plan_key = (
         plan.symbol, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
