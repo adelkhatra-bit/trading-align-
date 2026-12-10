@@ -11784,7 +11784,7 @@ def texte_pine(etat, ev, anglais=False):
             out = [
                 f"🟡 MTF WATCH — SURVEILLANCE — {ev.get('m')} • NO ENTRY",
                 "⛔ NO ENTRY — the Pine M15 plan is not confirmed.",
-                "No entry price, stop or target is available until the M15 plan is confirmed.",
+                "No entry price, protective stop or target is available until the 15-minute plan is confirmed.",
                 f"🧭 Latest closed candles: {bias_word} on {ev.get('n', 0)}/{ev.get('tf_total', 0)} timeframes.",
                 "ℹ️ This is a count of completed candles, not the live price direction. Price may temporarily move the other way.",
             ]
@@ -11796,15 +11796,15 @@ def texte_pine(etat, ev, anglais=False):
             ]
             detail.extend(ev.get("tf_lines_en") or [])
             detail.extend([
-                "What ALIGN is waiting for: first, a complete and confirmed Pine v25 plan on M15. Then the strategy's trigger candle must close: M1 (one-minute candle) for SCALPING, M5 (five-minute candle) for INTRADAY/DAY, or H1 (one-hour candle) for SWING.",
-                "A candle close alone is not enough. The zone, direction, fresh data and ROBOT V12 checks must also agree.",
-                "Only then will Telegram send a separate, explicit LONG or SHORT entry message with Entry, Stop Loss, TP1 and TP2. Until that message arrives: NO ENTRY.",
+                "What ALIGN is waiting for: first, confirmation of the main 15-minute plan. Then the trigger candle must close: M1 (one minute) for scalping, M5 (five minutes) for intraday, or H1 (one hour) for swing trading.",
+                "A candle close alone is not enough: price must return to the correct zone, direction must stay consistent, and the data must be up to date.",
+                "Only then will Telegram send a separate LONG or SHORT entry message with the entry price, protective stop and two targets. Until that message arrives: NO ENTRY.",
                 "No broker order is sent automatically.",
             ])
         else:
             out = [
                 f"🟡 PRÉALERTE MTF — SURVEILLANCE — {ev.get('m')} • PAS D'ENTRÉE",
-                "⛔ AUCUNE ENTRÉE — plan Pine M15 non confirmé.",
+                "⛔ AUCUNE ENTRÉE — plan principal sur 15 minutes non confirmé.",
                 "Aucun prix d'entrée, stop ou objectif n'est fourni tant que le plan M15 n'est pas confirmé.",
                 f"🧭 Dernières bougies clôturées : {bias_word.lower()} sur {ev.get('n', 0)}/{ev.get('tf_total', 0)} unités.",
                 "ℹ️ Ce chiffre décrit des bougies terminées, pas le mouvement du prix en direct. Le prix peut temporairement évoluer dans l'autre sens.",
@@ -11817,9 +11817,9 @@ def texte_pine(etat, ev, anglais=False):
             ]
             detail.extend(ev.get("tf_lines") or [])
             detail.extend([
-                "Ce qu'ALIGN attend : d'abord un plan Pine v25 complet et confirmé sur M15. Ensuite, la bougie de déclenchement de la stratégie doit clôturer : M1 (bougie d'une minute) pour SCALPING, M5 (bougie de cinq minutes) pour INTRADAY/DAY ou H1 (bougie d'une heure) pour SWING.",
-                "La clôture seule ne suffit pas. La zone, le sens, la fraîcheur des données et les contrôles ROBOT V12 doivent aussi être cohérents.",
-                "Seulement après ces validations, Telegram enverra un message distinct et explicite ENTRÉE LONGUE ou ENTRÉE SHORT avec Entry, Stop Loss, TP1 et TP2. Tant que ce message n'est pas reçu : AUCUNE ENTRÉE.",
+                "Ce qu'ALIGN attend : d'abord la confirmation du plan principal sur 15 minutes. Ensuite, la bougie de déclenchement doit clôturer : M1 (une minute) pour le scalping, M5 (cinq minutes) pour l'intraday ou H1 (une heure) pour le swing.",
+                "La clôture seule ne suffit pas : le prix doit revenir dans la bonne zone, le sens doit rester cohérent et les données doivent être à jour.",
+                "Seulement après ces vérifications, Telegram enverra un message distinct : ENTRÉE LONGUE ou ENTRÉE SHORT, avec le prix d'entrée, le niveau de protection (stop) et les deux objectifs. Tant que ce message n'est pas reçu : AUCUNE ENTRÉE.",
                 "Aucun ordre broker n'est envoyé automatiquement.",
             ])
         etat.setdefault("fast_detail_en" if anglais else "fast_detail", {})[str(ev.get("m"))] = "\n".join(detail)
@@ -13295,6 +13295,60 @@ def _fast_volume_detail(market, timeframe, bars_key, timeframe_sec):
     return f"Volume {timeframe} : {float(ratio):.2f}x la moyenne des 20 bougies ({summary.get('etat') or 'non classé'}) • source {provenance}."
 
 
+
+def _fast_volume_plain(market, timeframe, bars_key, timeframe_sec, anglais=False):
+    """Explique l'activité des échanges sans exposer de ratio technique."""
+    detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
+    match = re.search(
+        r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\.[0-9]+)?)x la moyenne des 20 bougies",
+        detail,
+    )
+    duration = {"M5": "5 minutes", "M15": "15 minutes"}.get(timeframe, timeframe)
+    if not match:
+        return (
+            f"Activité des échanges sur {duration} : mesure indisponible."
+            if not anglais else
+            f"Trading activity over {duration}: measurement unavailable."
+        )
+    ratio = float(match.group(1))
+    if not math.isfinite(ratio) or ratio < 0:
+        return (
+            f"Activité des échanges sur {duration} : mesure invalide."
+            if not anglais else
+            f"Trading activity over {duration}: invalid measurement."
+        )
+    difference = int(round(abs(ratio - 1.0) * 100))
+    if difference < 10:
+        reading_fr, reading_en = "proche du niveau habituel", "close to its usual level"
+    elif ratio > 1:
+        reading_fr, reading_en = f"{difference} % plus élevée que d'habitude", f"{difference}% higher than usual"
+    else:
+        reading_fr, reading_en = f"{difference} % plus faible que d'habitude", f"{difference}% lower than usual"
+    source_match = re.search(r" • source (.+)\.$", detail)
+    source = source_match.group(1) if source_match else None
+    if anglais:
+        suffix = f" Source: {source}." if source else ""
+        return f"Trading activity over {duration}: {reading_en}.{suffix}"
+    suffix = f" Source : {source}." if source else ""
+    return f"Activité des échanges sur {duration} : {reading_fr}.{suffix}"
+
+
+def _fast_volume_compact_plain(market, timeframe, bars_key, timeframe_sec, anglais=False):
+    """Version courte et lisible pour la carte Telegram."""
+    detail = _fast_volume_plain(market, timeframe, bars_key, timeframe_sec, anglais)
+    if anglais:
+        match = re.search(r"over ([0-9]+ minutes): (.+?)(?:\. Source:|\\.$)", detail)
+        if not match:
+            return f"{timeframe} activity unavailable"
+        short = {"5 minutes": "5 min", "15 minutes": "15 min"}.get(match.group(1), timeframe)
+        return f"{short}: {match.group(2)}"
+    match = re.search(r"sur ([0-9]+ minutes) : (.+?)(?:\\. Source :|\\.$)", detail)
+    if not match:
+        return f"activité {timeframe} indisponible"
+    short = {"5 minutes": "5 min", "15 minutes": "15 min"}.get(match.group(1), timeframe)
+    return f"{short} : {match.group(2)}"
+
+
 def _fast_volume_compact(market, timeframe, bars_key, timeframe_sec):
     """Résumé court du volume pour la carte Telegram, sans inventer de valeur."""
     detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
@@ -13367,94 +13421,137 @@ def _fast_rsi_detail(label, value):
 
 
 def _fast_store_detail(etat, market, state, event):
-    """Prépare le contenu du bouton Savoir plus, sans écraser le détail du live."""
+    """Prépare « Savoir plus » en langage courant, sans afficher les indicateurs internes."""
     if not isinstance(etat, dict):
         return
     plan = event.get("plan")
     price = event.get("price")
     direction = str(event.get("indicator_direction") or getattr(plan, "direction", "") or "INDECIS").upper()
-    lines = [f"🧠 ALIGN FAST — EXPLICATION {market}", f"Événement : {state}", f"Sens observé/surveillé : {direction}"]
+    direction_fr = {
+        "LONG": "LONG (hausse)", "SHORT": "SHORT (baisse)",
+        "HAUSSIER": "LONG (hausse)", "BAISSIER": "SHORT (baisse)",
+        "INDECIS": "indécise",
+    }.get(direction, direction)
+    lines = [f"🧠 COMPRENDRE L'ALERTE — {market}", f"Direction surveillée : {direction_fr}."]
     if price is not None:
         try:
-            lines.append(f"Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
+            lines.append(f"Dernier prix observé : {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
         m15_value = event.get("m15_direction")
-        m15 = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRE"
-        label = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRE" if value == 0 else "indisponible"
-        lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
-        lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        m15 = "LONG (hausse)" if m15_value == 1 else "SHORT (baisse)" if m15_value == -1 else "sans direction nette"
+        label = lambda value: "hausse" if value == 1 else "baisse" if value == -1 else "stable" if value == 0 else "indisponible"
+        lines.append(f"Contexte sur 15 minutes : {m15}.")
+        lines.append(
+            "Dernières bougies terminées : "
+            + f"1 min {label(event.get('m1_direction'))} • "
+            + f"3 min {label(event.get('m3_direction'))} • "
+            + f"5 min {label(event.get('m5_direction'))} • "
+            + f"15 min {label(m15_value)}."
+        )
         if state == "REVERSAL_WATCH":
             anticipation = str(event.get("anticipation") or direction).upper()
-            lines.append(f"Pourquoi : le voyant Pine annonce {anticipation} contre le biais M15 {m15}. M1 et au moins deux micro-unités doivent soutenir ce nouveau sens ; une unité fraîche opposée empêche de considérer le retournement comme confirmé.")
+            anticipation_fr = {
+                "LONG": "à la hausse", "SHORT": "à la baisse",
+                "HAUSSIER": "à la hausse", "BAISSIER": "à la baisse",
+            }.get(anticipation, anticipation.lower())
+            lines.append(
+                f"Pourquoi cette alerte : un mouvement {anticipation_fr} apparaît à court terme alors que le contexte 15 minutes est {m15.lower()}. "
+                "Cela peut être un simple rebond ou une correction ; ce n'est pas encore un retournement confirmé."
+            )
+            lines.append("Pour confirmer un vrai changement de direction, le bot attend plusieurs clôtures cohérentes et un retour du prix au bon niveau.")
         else:
-            lines.append("Pourquoi : les clôtures M1 et M3 rejoignent le biais M15 ; M5 reste un filtre. Cela signale une confluence précoce, pas un ordre d'entrée.")
+            lines.append(
+                "Pourquoi cette alerte : les bougies terminées de 1 et 3 minutes vont dans le même sens que le contexte 15 minutes. "
+                "La bougie de 5 minutes sert encore de contrôle. C'est un signe précoce, pas une consigne d'achat ou de vente."
+            )
         lines.extend([
-            _fast_rsi_detail("M1", event.get("rsi_1m")),
-            _fast_rsi_detail("M3", event.get("rsi_3m")),
-            _fast_rsi_detail("M5", event.get("rsi_5m")),
-            _fast_rsi_detail("M15", event.get("rsi_15m")),
-            f"État RSI global Pine : {str(event.get('rsi_state') or 'INDISPONIBLE').upper()}.",
-            f"État volume Pine : {str(event.get('volume_state') or 'INDISPONIBLE').upper()} (Pine transmet ici un état de disponibilité, pas un ratio numérique).",
-            _fast_volume_detail(market, "M5", "b5", 300),
-            _fast_volume_detail(market, "M15", "b15", 900),
-            "À retenir : RSI et volume évaluent le contexte ; aucun des deux ne valide seul une entrée.",
-            "Attendre la zone Pine M15, le déclencheur de l'unité de validation et un plan frais.",
+            _fast_volume_plain(market, "M5", "b5", 300),
+            _fast_volume_plain(market, "M15", "b15", 900),
+            "L'activité indique combien le marché s'échange ; elle ne donne pas, à elle seule, le sens du prochain mouvement.",
+            "Ce qu'ALIGN attend : un plan principal confirmé sur 15 minutes, puis la clôture de la bougie de déclenchement adaptée à la stratégie.",
+            "Même après cette clôture, le prix doit être au bon niveau et les contrôles de protection doivent passer. Une clôture seule ne déclenche pas une entrée.",
+            "Le feu vert sera un message séparé : ENTRÉE LONGUE ou ENTRÉE SHORT, avec prix d'entrée, protection (stop) et objectifs 1 et 2.",
+            "Avant ce message : ne pas entrer. Aucun ordre réel n'est envoyé automatiquement.",
         ])
     else:
-        lines.append("Cette alerte est une veille. Elle ne constitue pas une entrée immédiate.")
+        lines.append("Cette alerte est une surveillance. Elle ne demande pas d'ouvrir une position immédiatement.")
         if plan is not None:
-            lines.append("Plan Pine : " + ("frais" if getattr(plan, "fresh_now", False) else "périmé ou non confirmé") + " • niveaux visibles uniquement si le plan complet reste frais.")
+            lines.append(
+                "Plan de référence : "
+                + ("les données sont à jour" if getattr(plan, "fresh_now", False) else "données périmées ou plan non confirmé")
+                + " • les niveaux ne sont affichés que si toutes les données nécessaires sont valides."
+            )
             if getattr(plan, "fresh_now", False) and getattr(plan, "geometry_valid", False) and getattr(plan, "has_levels", False):
                 tp2 = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
-                lines.append(f"Entry indicative {plan.entry:,.2f} • SL {plan.sl:,.2f} • TP1 {plan.tp1:,.2f} • TP2 {tp2}.")
-        lines.append("Aucun ordre broker n'est envoyé automatiquement.")
+                lines.append(
+                    f"Prix d'entrée indicatif {plan.entry:,.2f} • protection (stop) {plan.sl:,.2f} "
+                    f"• objectif 1 {plan.tp1:,.2f} • objectif 2 {tp2}."
+                )
+        lines.append("Aucun ordre réel n'est envoyé automatiquement.")
     etat.setdefault("fast_detail", {})[market] = "\n".join(lines)
 
-    direction_en = "LONG" if direction in {"HAUSSIER", "LONG"} else "SHORT" if direction in {"BAISSIER", "SHORT"} else direction
-    lines_en = [
-        f"🧠 ALIGN FAST — {market} EXPLANATION",
-        f"Event: {state}",
-        f"Observed / monitored direction: {direction_en}",
-    ]
+    direction_en = "LONG (up)" if direction in {"HAUSSIER", "LONG"} else "SHORT (down)" if direction in {"BAISSIER", "SHORT"} else "undecided"
+    lines_en = [f"🧠 UNDERSTANDING THIS ALERT — {market}", f"Direction being watched: {direction_en}."]
     if price is not None:
         try:
-            lines_en.append(f"Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
+            lines_en.append(f"Latest observed price: {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
-        m15_en = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRAL"
-        label_en = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRAL" if value == 0 else "unavailable"
-        lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
-        lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        m15_en = "LONG (up)" if m15_value == 1 else "SHORT (down)" if m15_value == -1 else "no clear direction"
+        label_en = lambda value: "up" if value == 1 else "down" if value == -1 else "steady" if value == 0 else "unavailable"
+        lines_en.append(f"15-minute context: {m15_en}.")
+        lines_en.append(
+            "Latest completed candles: "
+            + f"1 min {label_en(event.get('m1_direction'))} • "
+            + f"3 min {label_en(event.get('m3_direction'))} • "
+            + f"5 min {label_en(event.get('m5_direction'))} • "
+            + f"15 min {label_en(m15_value)}."
+        )
         if state == "REVERSAL_WATCH":
             anticipation_en = str(event.get("anticipation") or direction_en).upper()
-            anticipation_en = {"HAUSSIER": "LONG", "BAISSIER": "SHORT"}.get(anticipation_en, anticipation_en)
-            lines_en.append(f"Why: Pine signals a possible {anticipation_en} reversal against the M15 {m15_en} bias. M1 and at least two micro timeframes must support the new direction; a fresh opposing timeframe prevents confirmation.")
+            anticipation_en = {
+                "LONG": "upward", "SHORT": "downward",
+                "HAUSSIER": "upward", "BAISSIER": "downward",
+            }.get(anticipation_en, anticipation_en.lower())
+            lines_en.append(
+                f"Why this alert appeared: a short-term move {anticipation_en} is forming while the 15-minute context is {m15_en.lower()}. "
+                "It may only be a bounce or pullback; a reversal is not confirmed yet."
+            )
+            lines_en.append("The bot waits for several matching candle closes and a return to the correct price level before confirming a direction change.")
         else:
-            lines_en.append("Why: closed M1 and M3 candles align with the M15 bias; M5 remains a confirmation filter. This is early confluence, not an entry.")
+            lines_en.append(
+                "Why this alert appeared: completed 1- and 3-minute candles are moving with the 15-minute context. "
+                "The 5-minute candle is still a check. This is an early clue, not an instruction to buy or sell."
+            )
         lines_en.extend([
-            _fast_rsi_detail_en("M1", event.get("rsi_1m")),
-            _fast_rsi_detail_en("M3", event.get("rsi_3m")),
-            _fast_rsi_detail_en("M5", event.get("rsi_5m")),
-            _fast_rsi_detail_en("M15", event.get("rsi_15m")),
-            f"Pine RSI state: {str(event.get('rsi_state') or 'UNAVAILABLE').upper()}.",
-            f"Pine volume state: {str(event.get('volume_state') or 'UNAVAILABLE').upper()} (Pine provides availability here, not a numeric volume ratio).",
-            _fast_volume_detail_en(market, "M5", "b5", 300),
-            _fast_volume_detail_en(market, "M15", "b15", 900),
-            "RSI and volume describe context; neither confirms an entry on its own.",
-            "Wait for the Pine M15 zone, the required trigger-timeframe confirmation, and a fresh plan.",
+            _fast_volume_plain(market, "M5", "b5", 300, anglais=True),
+            _fast_volume_plain(market, "M15", "b15", 900, anglais=True),
+            "Trading activity tells us how much is being traded; it does not predict the next price move by itself.",
+            "What ALIGN is waiting for: the main 15-minute plan to be confirmed, followed by the trigger candle close required by the strategy.",
+            "Even after that close, price must be at the right level and the protection checks must pass. A candle close alone does not authorize an entry.",
+            "The green light will be a separate message: LONG or SHORT ENTRY, with entry price, protective stop and targets 1 and 2.",
+            "Until that message appears: do not enter. No real broker order is sent automatically.",
         ])
     else:
-        lines_en.append("This is a watch alert, not an immediate entry.")
+        lines_en.append("This is a watch alert. It is not a request to open a position immediately.")
         if plan is not None:
-            lines_en.append("Pine plan: " + ("fresh" if getattr(plan, "fresh_now", False) else "stale or unconfirmed") + " • levels are shown only while the complete plan remains fresh.")
+            lines_en.append(
+                "Reference plan: "
+                + ("data is up to date" if getattr(plan, "fresh_now", False) else "data is stale or the plan is not confirmed")
+                + " • levels are shown only when all required data is valid."
+            )
             if getattr(plan, "fresh_now", False) and getattr(plan, "geometry_valid", False) and getattr(plan, "has_levels", False):
                 tp2_en = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
-                lines_en.append(f"Indicative Entry {plan.entry:,.2f} • SL {plan.sl:,.2f} • TP1 {plan.tp1:,.2f} • TP2 {tp2_en}.")
-        lines_en.append("No broker order is sent automatically.")
+                lines_en.append(
+                    f"Indicative entry price {plan.entry:,.2f} • protective stop {plan.sl:,.2f} "
+                    f"• target 1 {plan.tp1:,.2f} • target 2 {tp2_en}."
+                )
+        lines_en.append("No real broker order is sent automatically.")
     etat.setdefault("fast_detail_en", {})[market] = "\n".join(lines_en)
+
 
 
 def _evenement_fast_vers_telegram(etat, event):
@@ -13491,21 +13588,12 @@ def _evenement_fast_vers_telegram(etat, event):
             price_text = f"{float(event.get('price')):,.2f}"
         except (TypeError, ValueError):
             price_text = "—"
-        rsi = (
-            f"RSI M1/M3/M5/M15 : "
-            f"{event.get('rsi_1m') if event.get('rsi_1m') is not None else '—'}/"
-            f"{event.get('rsi_3m') if event.get('rsi_3m') is not None else '—'}/"
-            f"{event.get('rsi_5m') if event.get('rsi_5m') is not None else '—'}/"
-            f"{event.get('rsi_15m') if event.get('rsi_15m') is not None else '—'}"
-        )
-        rsi_state = str(event.get("rsi_state") or "NORMAL").upper()
-        volume_state = str(event.get("volume_state") or "INDISPONIBLE").upper()
         if state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
-                f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
+                f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
                 "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
             ]
@@ -13513,7 +13601,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
-                f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
+                f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, anglais=True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, anglais=True)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
             ]
         else:
@@ -13521,7 +13609,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Indicateurs clôturés : {micro}",
-                f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
+                f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
                 "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
             ]
@@ -13529,7 +13617,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Closed indicators: {micro}",
-                f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
+                f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, anglais=True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, anglais=True)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
             ]
         return ({market}, fr, en, None, True)
