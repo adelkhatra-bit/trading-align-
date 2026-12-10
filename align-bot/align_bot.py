@@ -11789,7 +11789,7 @@ def texte_pine(etat, ev, anglais=False):
         else:
             out = [
                 f"🟡 SURVEILLANCE MTF — {ev.get('m')} • PAS D'ENTRÉE",
-                "⛔ AUCUNE ENTRÉE — le plan Pine M15 n'est pas confirmé.",
+                "⛔ AUCUNE ENTRÉE — plan Pine M15 non confirmé.",
                 f"🧭 Dernières bougies clôturées : {bias_word.lower()} sur {ev.get('n', 0)}/{ev.get('tf_total', 0)} unités.",
                 "ℹ️ Ce chiffre décrit des bougies terminées, pas le mouvement du prix en direct. Le prix peut temporairement évoluer dans l'autre sens.",
             ]
