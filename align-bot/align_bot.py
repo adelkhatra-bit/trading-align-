@@ -13337,12 +13337,12 @@ def _fast_volume_compact_plain(market, timeframe, bars_key, timeframe_sec, angla
     """Version courte et lisible pour la carte Telegram."""
     detail = _fast_volume_plain(market, timeframe, bars_key, timeframe_sec, anglais)
     if anglais:
-        match = re.search(r"over ([0-9]+ minutes): (.+?)(?:\. Source:|\\.$)", detail)
+        match = re.search(r"over ([0-9]+ minutes): (.+?)(?:\. Source:|\.$)", detail)
         if not match:
             return f"{timeframe} activity unavailable"
         short = {"5 minutes": "5 min", "15 minutes": "15 min"}.get(match.group(1), timeframe)
         return f"{short}: {match.group(2)}"
-    match = re.search(r"sur ([0-9]+ minutes) : (.+?)(?:\\. Source :|\\.$)", detail)
+    match = re.search(r"sur ([0-9]+ minutes) : (.+?)(?:\. Source :|\.$)", detail)
     if not match:
         return f"activité {timeframe} indisponible"
     short = {"5 minutes": "5 min", "15 minutes": "15 min"}.get(match.group(1), timeframe)
@@ -13590,35 +13590,35 @@ def _evenement_fast_vers_telegram(etat, event):
             price_text = "—"
         if state == "REVERSAL_WATCH":
             fr = [
-                f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
+                f"🔄 ALIGN FAST — {market} MOUVEMENT COURT TERME À SURVEILLER • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Sens surveillé : {str(event.get('anticipation') or direction).upper()} • {micro}",
                 f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
-                str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
-                "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
+                str(event.get("indicator_reason") or "Un mouvement court terme est en train de se dessiner."),
+                "⏳ Surveillance uniquement : attendre les prochaines bougies terminées et la confirmation du plan principal. Ne pas entrer maintenant.",
             ]
             en = [
-                f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
+                f"🔄 ALIGN FAST — {market} SHORT-TERM MOVE TO WATCH • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Direction being watched: {str(event.get('anticipation') or direction).upper()} • {micro}",
                 f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, anglais=True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, anglais=True)} • 🧠 Learn more",
-                "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
+                "⏳ Watch only: wait for the next completed candles and confirmation of the main plan. Do not enter now.",
             ]
         else:
             fr = [
-                f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
+                f"👀 ALIGN FAST — {market} MOUVEMENT COURT TERME À SURVEILLER • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Indicateurs clôturés : {micro}",
+                f"🧭 Dernières bougies terminées : {micro}",
                 f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
-                str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
-                "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
+                str(event.get("indicator_reason") or "Les bougies de 1 et 3 minutes évoluent dans le même sens."),
+                "⏳ Surveillance uniquement : les bougies de 1 et 3 minutes donnent un premier indice. Attendre la confirmation des bougies de 5 et 15 minutes et le bon niveau de prix. Ne pas entrer maintenant.",
             ]
             en = [
-                f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
+                f"👀 ALIGN FAST — {market} SHORT-TERM DIRECTION TO WATCH • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Closed indicators: {micro}",
+                f"🧭 Latest completed candles: {micro}",
                 f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, anglais=True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, anglais=True)} • 🧠 Learn more",
-                "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
+                "⏳ Watch only: the 1- and 3-minute candles give an early clue. Wait for the 5- and 15-minute candles to confirm and for price to reach the right level. Do not enter now.",
             ]
         return ({market}, fr, en, None, True)
 
