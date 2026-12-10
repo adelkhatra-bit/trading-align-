@@ -73,6 +73,7 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
+INDICATOR_WATCH_COOLDOWN_S: float = float(os.environ.get("FAST_INDICATOR_WATCH_COOLDOWN_S", "180"))
 ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "2.0"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
@@ -299,7 +300,11 @@ class MarketState:
         key = self._alert_key(state)
         # Compatibilité avec les cooldowns créés avant l'introduction de la clé par plan.
         last = self.last_alert_at.get(key, self.last_alert_at.get(state, 0.0))
-        cooldown = ENTRY_READY_COOLDOWN_S if state == "ENTRY_READY" else ALERT_COOLDOWN_S
+        cooldown = (
+            ENTRY_READY_COOLDOWN_S if state == "ENTRY_READY"
+            else INDICATOR_WATCH_COOLDOWN_S if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}
+            else ALERT_COOLDOWN_S
+        )
         return time.time() - last > cooldown
 
     def record_alert(self, state: str) -> None:
