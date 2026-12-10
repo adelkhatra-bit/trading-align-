@@ -11472,7 +11472,7 @@ def evenements_pine(etat, m, r, cle, now):
                       "non définie : aucune direction LONG/SHORT")
     # Une transition du plan Pine M15 mérite sa propre notification, même si le compte MTF n'a pas changé.
     plan_confirmation_event = bool(
-        bridge_required and plan_tv_confirme and mem.get("plan_confirmed") is not True
+        bridge_required and plan_tv_confirme and mem.get("plan_confirmed") is False
     )
     if statut != "ouvert":
         mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope)
@@ -11762,14 +11762,27 @@ def texte_pine(etat, ev, anglais=False):
     entry_tf = str(ev.get("entry_timeframe") or "").upper()
     default_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy, "")
     trigger_tf = entry_tf or default_tf or "unité définie par le plan Pine"
+    trigger_tf_fr = {
+        "M1": "M1 (bougie d'une minute)", "M5": "M5 (bougie de cinq minutes)",
+        "H1": "H1 (bougie d'une heure)",
+    }.get(trigger_tf, trigger_tf)
+    trigger_tf_en = {
+        "M1": "M1 (one-minute candle)", "M5": "M5 (five-minute candle)",
+        "H1": "H1 (one-hour candle)",
+    }.get(trigger_tf, "the timeframe defined by the Pine plan")
 
     if bridge_watch:
         scope = "M1/M3/M5" if ev.get("align_scope") == "MICRO" else "MTF"
-        bias_word = "HAUSSE" if direction == 1 else "BAISSE" if direction == -1 else "INDÉCISE"
+        bias_word = (
+            ("BULLISH" if direction == 1 else "BEARISH" if direction == -1 else "UNDECIDED")
+            if anglais else
+            ("HAUSSE" if direction == 1 else "BAISSE" if direction == -1 else "INDÉCISE")
+        )
         if anglais:
             out = [
-                f"🟡 MTF WATCH — {ev.get('m')} • NO ENTRY",
+                f"🟡 MTF WATCH — SURVEILLANCE — {ev.get('m')} • NO ENTRY",
                 "⛔ NO ENTRY — the Pine M15 plan is not confirmed.",
+                "No entry price, stop or target is available until the M15 plan is confirmed.",
                 f"🧭 Latest closed candles: {bias_word} on {ev.get('n', 0)}/{ev.get('tf_total', 0)} timeframes.",
                 "ℹ️ This is a count of completed candles, not the live price direction. Price may temporarily move the other way.",
             ]
@@ -11781,15 +11794,16 @@ def texte_pine(etat, ev, anglais=False):
             ]
             detail.extend(ev.get("tf_lines_en") or [])
             detail.extend([
-                "What ALIGN is waiting for: first, a complete and confirmed Pine v25 plan on M15. Then the strategy's trigger candle must close: M1 for SCALPING, M5 for INTRADAY/DAY, or H1 for SWING.",
+                "What ALIGN is waiting for: first, a complete and confirmed Pine v25 plan on M15. Then the strategy's trigger candle must close: M1 (one-minute candle) for SCALPING, M5 (five-minute candle) for INTRADAY/DAY, or H1 (one-hour candle) for SWING.",
                 "A candle close alone is not enough. The zone, direction, fresh data and ROBOT V12 checks must also agree.",
                 "Only then will Telegram send a separate, explicit LONG or SHORT entry message with Entry, Stop Loss, TP1 and TP2. Until that message arrives: NO ENTRY.",
                 "No broker order is sent automatically.",
             ])
         else:
             out = [
-                f"🟡 SURVEILLANCE MTF — {ev.get('m')} • PAS D'ENTRÉE",
+                f"🟡 PRÉALERTE MTF — SURVEILLANCE — {ev.get('m')} • PAS D'ENTRÉE",
                 "⛔ AUCUNE ENTRÉE — plan Pine M15 non confirmé.",
+                "Aucun prix d'entrée, stop ou objectif n'est fourni tant que le plan M15 n'est pas confirmé.",
                 f"🧭 Dernières bougies clôturées : {bias_word.lower()} sur {ev.get('n', 0)}/{ev.get('tf_total', 0)} unités.",
                 "ℹ️ Ce chiffre décrit des bougies terminées, pas le mouvement du prix en direct. Le prix peut temporairement évoluer dans l'autre sens.",
             ]
@@ -11801,7 +11815,7 @@ def texte_pine(etat, ev, anglais=False):
             ]
             detail.extend(ev.get("tf_lines") or [])
             detail.extend([
-                "Ce qu'ALIGN attend : d'abord un plan Pine v25 complet et confirmé sur M15. Ensuite, la bougie de déclenchement de la stratégie doit clôturer : M1 pour SCALPING, M5 pour INTRADAY/DAY ou H1 pour SWING.",
+                "Ce qu'ALIGN attend : d'abord un plan Pine v25 complet et confirmé sur M15. Ensuite, la bougie de déclenchement de la stratégie doit clôturer : M1 (bougie d'une minute) pour SCALPING, M5 (bougie de cinq minutes) pour INTRADAY/DAY ou H1 (bougie d'une heure) pour SWING.",
                 "La clôture seule ne suffit pas. La zone, le sens, la fraîcheur des données et les contrôles ROBOT V12 doivent aussi être cohérents.",
                 "Seulement après ces validations, Telegram enverra un message distinct et explicite ENTRÉE LONGUE ou ENTRÉE SHORT avec Entry, Stop Loss, TP1 et TP2. Tant que ce message n'est pas reçu : AUCUNE ENTRÉE.",
                 "Aucun ordre broker n'est envoyé automatiquement.",
@@ -11813,13 +11827,13 @@ def texte_pine(etat, ev, anglais=False):
             out = [
                 f"🟡 M15 PLAN CONFIRMED — {ev.get('m')} • NOT AN ENTRY YET",
                 f"🧭 Confirmed plan direction: {direction_label}.",
-                f"🕯 Waiting for the {trigger_tf} trigger candle to close.",
+                f"🕯 Waiting for the {trigger_tf_en} trigger candle to close.",
                 "⛔ No entry yet. A separate LONG/SHORT entry alert is sent only if the close, zone, fresh data and ROBOT V12 checks all pass.",
             ]
             detail = [
                 f"🧠 PLAN M15 CONFIRMED — {ev.get('m')}",
                 f"The Pine v25 M15 plan is now confirmed in the {direction_label} direction.",
-                f"The next step is the {trigger_tf} trigger candle close. The trigger timeframe follows the strategy: M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
+                f"The next step is the {trigger_tf_en} trigger candle close. The trigger timeframe follows the strategy: M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
                 "A close alone does not authorize an entry. ALIGN also checks the retest/decision level, price location, plan freshness and ROBOT V12 validation.",
                 "If every condition passes, you will receive a separate, explicit LONG or SHORT entry alert with Entry, Stop Loss, TP1 and TP2. Otherwise, keep waiting.",
                 "No broker order is sent automatically.",
@@ -11828,13 +11842,13 @@ def texte_pine(etat, ev, anglais=False):
             out = [
                 f"🟡 PLAN M15 CONFIRMÉ — {ev.get('m')} • PAS ENCORE D'ENTRÉE",
                 f"🧭 Sens du plan confirmé : {direction_label}.",
-                f"🕯 ALIGN attend maintenant la clôture de la bougie déclencheuse {trigger_tf}.",
+                f"🕯 ALIGN attend maintenant la clôture de la bougie déclencheuse {trigger_tf_fr}.",
                 "⛔ Aucune entrée pour l'instant. Le signal LONG/SHORT sera envoyé séparément uniquement si la clôture, la zone, les données fraîches et les contrôles ROBOT V12 sont tous validés.",
             ]
             detail = [
                 f"🧠 PLAN M15 CONFIRMÉ — {ev.get('m')}",
                 f"Le plan Pine v25 M15 est maintenant confirmé dans le sens {direction_label}.",
-                f"L'étape suivante est la clôture de la bougie déclencheuse {trigger_tf}. L'unité dépend de la stratégie : M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
+                f"L'étape suivante est la clôture de la bougie déclencheuse {trigger_tf_fr}. L'unité dépend de la stratégie : M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
                 "Une clôture seule n'autorise pas une entrée. ALIGN vérifie aussi le retest/le niveau de décision, la position du prix, la fraîcheur du plan et la validation ROBOT V12.",
                 "Si toutes les conditions sont réunies, tu recevras un autre message explicite ENTRÉE LONGUE ou ENTRÉE SHORT avec Entry, Stop Loss, TP1 et TP2. Sinon, le bot continue d'attendre.",
                 "Aucun ordre broker n'est envoyé automatiquement.",
