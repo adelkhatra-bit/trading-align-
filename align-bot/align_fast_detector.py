@@ -660,9 +660,31 @@ def _send_telegram(text: str) -> None:
 def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
     """Alerte d'observation anticipée fondée sur les clôtures MTF et les voyants Pine, sans niveaux de trade."""
     plan = state.plan
-    if (plan is None or not plan.bridge_snapshot_fresh or not plan.active_feed_fresh
-            or not plan.m15_fresh or not plan.m1_fresh or not plan.m3_fresh
-            or not math.isfinite(price) or price <= 0):
+    if plan is None:
+        state.current_state = "IDLE"
+        return False
+    blockers = []
+    if not plan.bridge_snapshot_fresh:
+        blockers.append("BRIDGE_OR_M15_ROBOT_STALE")
+    if not plan.active_feed_fresh:
+        blockers.append("ACTIVE_TRADINGVIEW_FEED_STALE")
+    if not plan.m15_fresh:
+        blockers.append("M15_CANDLE_STALE")
+    if not plan.m1_fresh:
+        blockers.append("M1_CANDLE_STALE")
+    if not plan.m3_fresh:
+        blockers.append("M3_CANDLE_STALE")
+    if not math.isfinite(price) or price <= 0:
+        blockers.append("INVALID_PRICE")
+    if blockers:
+        now = time.time()
+        if now - float(state.last_alert_at.get("WATCH_BLOCKED", 0.0) or 0.0) >= 60:
+            log.info(
+                "[%s] INDICATOR_WATCH_BLOCKED reasons=%s fresh(M1=%s,M3=%s,M5=%s,M15=%s,active=%s,bridge=%s)",
+                state.label, ",".join(blockers), plan.m1_fresh, plan.m3_fresh,
+                plan.m5_fresh, plan.m15_fresh, plan.active_feed_fresh, plan.bridge_snapshot_fresh,
+            )
+            state.last_alert_at["WATCH_BLOCKED"] = now
         state.current_state = "IDLE"
         return False
 
@@ -980,10 +1002,16 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                 old_diagnostic_signature = (
                     old_plan.source_signal, old_plan.pine_verdict, old_plan.long_score, old_plan.short_score,
                     old_plan.bridge_snapshot_fresh, old_plan.strategy_valid, old_plan.geometry_valid,
+                    old_plan.m1_fresh, old_plan.m3_fresh, old_plan.m5_fresh, old_plan.m15_fresh,
+                    old_plan.active_feed_fresh, old_plan.rsi_1m, old_plan.rsi_3m,
+                    old_plan.rsi_5m, old_plan.rsi_15m, old_plan.rsi_state, old_plan.volume_state,
                 ) if old_plan else None
                 new_diagnostic_signature = (
                     plan.source_signal, plan.pine_verdict, plan.long_score, plan.short_score,
                     plan.bridge_snapshot_fresh, plan.strategy_valid, plan.geometry_valid,
+                    plan.m1_fresh, plan.m3_fresh, plan.m5_fresh, plan.m15_fresh,
+                    plan.active_feed_fresh, plan.rsi_1m, plan.rsi_3m,
+                    plan.rsi_5m, plan.rsi_15m, plan.rsi_state, plan.volume_state,
                 )
                 plan_changed = plan.fresh_now != old_fresh or new_plan_signature != old_plan_signature
                 diagnostic_changed = new_diagnostic_signature != old_diagnostic_signature
@@ -1018,10 +1046,15 @@ async def _poll_bridge_loop(states: dict[str, MarketState]) -> None:
                     )
                     log.info(
                         "[%s] plan M15 %s | snapshot_frais=%s stratégie_ok=%s géométrie_ok=%s"
+                        " | MTF frais M1=%s M3=%s M5=%s M15=%s flux_actif=%s"
+                        " | RSI M1=%s M3=%s M5=%s M15=%s état=%s volume=%s"
                         " | Pine=%s | stratégie=%s/%s | scores=%s | confirmé=%s déclencheur=%s"
                         " | Entry=%.2f SL=%.2f%s | verdict=%s",
                         state.label, status, plan.bridge_snapshot_fresh, plan.strategy_valid,
-                        plan.geometry_valid, plan.source_signal, plan.strategy or "—",
+                        plan.geometry_valid, plan.m1_fresh, plan.m3_fresh, plan.m5_fresh,
+                        plan.m15_fresh, plan.active_feed_fresh,
+                        plan.rsi_1m, plan.rsi_3m, plan.rsi_5m, plan.rsi_15m,
+                        plan.rsi_state, plan.volume_state, plan.source_signal, plan.strategy or "—",
                         plan.entry_timeframe or "—", score_text, plan.confirmed,
                         plan.entry_triggered, plan.entry or 0, plan.sl or 0,
                         candidate_text, plan.pine_verdict or "aucun verdict",
