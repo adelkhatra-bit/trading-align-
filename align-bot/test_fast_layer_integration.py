@@ -250,7 +250,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         state = {"canaux_marche": {"BTC": "-100123"}}
         self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
 
-    def test_fast_channel_pull_authorization_is_market_scoped_and_hides_trade_levels(self):
+    def test_fast_channel_pull_authorization_allows_only_marked_indicative_levels(self):
         state = {"canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
         context = ab.TELEGRAM_PULL_CONTEXT
         old_chat = getattr(context, "fast_layer_channel_chat_id", None)
@@ -258,17 +258,29 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         context.fast_layer_channel_chat_id = "-100123"
         context.fast_layer_channel_markets = frozenset({"BTC"})
         message = "🟡 ALIGN FAST — BTC PRÉALERTE\n📍 Approche de la zone Pine M15"
+        indicative = (
+            message + "\n📌 NIVEAUX INDICATIFS SCALPING/M1 • LONG"
+            + "\n🎯 Entry envisagée : 100.00 • zone 99.00–101.00"
+            + "\n🛡 SL : 95.00 • TP1 : 110.00 • TP2 : 115.00"
+            + "\n⚠️ PLAN INDICATIF NON CONFIRMÉ — ce n'est PAS une entrée immédiate."
+        )
         try:
             with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \
                  mock.patch.object(ab, "DERNIER_ETAT", state):
                 self.assertTrue(ab._telegram_sortant_autorise(
                     "sendMessage", {"chat_id": "-100123", "text": message}
                 ))
+                self.assertTrue(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": indicative}
+                ))
                 self.assertFalse(ab._telegram_sortant_autorise(
-                    "sendMessage", {"chat_id": "-100456", "text": message}
+                    "sendMessage", {"chat_id": "-100456", "text": indicative}
                 ))
                 self.assertFalse(ab._telegram_sortant_autorise(
                     "sendMessage", {"chat_id": "-100123", "text": message + "\nSL 95.00"}
+                ))
+                self.assertFalse(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": indicative + "\nENTRY READY"}
                 ))
         finally:
             context.fast_layer_channel_chat_id = old_chat
