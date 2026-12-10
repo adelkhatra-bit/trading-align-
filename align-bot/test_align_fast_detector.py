@@ -38,6 +38,14 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
         "entryBarHigh": max(101.0, zone[1] + 1.0),
         "entryBarLow": min(98.0, zone[0] - 1.0),
         "entryBarClose": 100.0,
+        "anticipation": "AUCUNE",
+        "rsi_etat": "NORMAL",
+        "volume_etat": "OK",
+        "rsi_1m": 54.0,
+        "rsi_5m": 52.0,
+        "rsi_15m": 51.0,
+        "macro_bull": 4,
+        "macro_bear": 3,
     }
     direction_value = 1 if direction == "LONG" else -1
     mtf_directions = mtf_directions or {"M1": direction_value, "M3": direction_value, "M5": direction_value}
@@ -49,9 +57,9 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
         "activeTimeframe": active_timeframe,
         "activeTimeframeFresh": active_feed_fresh,
         "snapshots": {
-            "M1": {"fresh": mtf_fresh["M1"], "price": tv_price, "direction": mtf_directions["M1"]},
-            "M3": {"fresh": mtf_fresh["M3"], "price": tv_price, "direction": mtf_directions["M3"]},
-            "M5": {"fresh": mtf_fresh["M5"], "price": tv_price, "direction": mtf_directions["M5"]},
+            "M1": {"fresh": mtf_fresh["M1"], "price": tv_price, "direction": mtf_directions["M1"], "rsi": 54.0},
+            "M3": {"fresh": mtf_fresh["M3"], "price": tv_price, "direction": mtf_directions["M3"], "rsi": 53.0},
+            "M5": {"fresh": mtf_fresh["M5"], "price": tv_price, "direction": mtf_directions["M5"], "rsi": 52.0},
             "M15": {
                 "fresh": fresh,
                 "confirmed": confirmed,
@@ -59,6 +67,7 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
                 "robotAgeMs": robot_age_ms,
                 "robotV12": robot,
                 "direction": 1 if direction == "LONG" else -1,
+                "rsi": 51.0,
             }
         },
     }
@@ -292,6 +301,81 @@ class FastDetectorSafetyTests(unittest.TestCase):
         states = [call.args[1] for call in emit.call_args_list]
         self.assertIn("PREALERTE", states)
         self.assertNotIn("ENTRY_READY", states)
+
+    def test_indicator_watch_uses_closed_m1_m3_before_a_trade_plan_exists(self):
+        payload = bridge_payload(fresh=True, confirmed=False, triggered=False)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT", "strategy": "", "entryTimeframe": "UNSUPPORTED",
+            "entry": None, "sl": None, "tp1": None, "tp2": None,
+            "entryZoneLow": None, "entryZoneHigh": None, "entryDecision": None,
+            "candidatePlan": None, "confirmed": False, "entryTriggered": False,
+        })
+        payload["snapshots"]["M15"]["robotV12"] = robot
+        payload["snapshots"]["M15"]["direction"] = 1
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+        self.assertTrue(plan.bridge_snapshot_fresh)
+        self.assertFalse(plan.has_levels)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC", feed_source="Bybit BTCUSDT")
+        state.plan = plan
+        events = []
+        state.on_event = events.append
+        detector._evaluate(state, 100.0)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["state"], "INDICATOR_WATCH")
+        self.assertEqual(events[0]["indicator_direction"], "HAUSSIER")
+        self.assertEqual(events[0]["m15_direction"], 1)
+        self.assertEqual(state.current_state, "INDICATOR_WATCH")
+        detector._evaluate(state, 100.0)
+        self.assertEqual(len(events), 1, "indicator watch cooldown must prevent repeated Telegram alerts")
+
+    def test_pine_anticipation_emits_reversal_watch_before_m15_confirmation(self):
+        payload = bridge_payload(fresh=True, confirmed=False, triggered=False, direction="SHORT",
+                                 mtf_directions={"M1": 1, "M3": 1, "M5": -1})
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT", "strategy": "", "entryTimeframe": "UNSUPPORTED",
+            "entry": None, "sl": None, "tp1": None, "tp2": None,
+            "entryZoneLow": None, "entryZoneHigh": None, "entryDecision": None,
+            "candidatePlan": None, "confirmed": False, "entryTriggered": False,
+            "anticipation": "HAUSSIER",
+        })
+        payload["snapshots"]["M15"]["robotV12"] = robot
+        payload["snapshots"]["M15"]["direction"] = -1
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+        state = detector.MarketState(symbol="XAUUSD", label="GOLD", feed_source="Bybit XAUUSDT")
+        state.plan = plan
+        events = []
+        state.on_event = events.append
+        detector._evaluate(state, 4000.0)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["state"], "REVERSAL_WATCH")
+        self.assertEqual(events[0]["indicator_direction"], "HAUSSIER")
+        self.assertEqual(events[0]["anticipation"], "HAUSSIER")
+        self.assertFalse(plan.has_levels)
+
+    def test_indicator_watch_never_emits_from_stale_micro_snapshots(self):
+        payload = bridge_payload(fresh=True, confirmed=False, triggered=False,
+                                 mtf_fresh={"M1": True, "M3": False, "M5": True})
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot.update({
+            "signal": "WAIT", "strategy": "", "entryTimeframe": "UNSUPPORTED",
+            "entry": None, "sl": None, "tp1": None, "tp2": None,
+            "entryZoneLow": None, "entryZoneHigh": None, "entryDecision": None,
+            "candidatePlan": None, "confirmed": False, "entryTriggered": False,
+        })
+        payload["snapshots"]["M15"]["robotV12"] = robot
+        payload["snapshots"]["M15"]["direction"] = 1
+        payload["snapshots"]["M15"]["confirmed"] = False
+        plan = self.fetch(payload)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        events = []
+        state.on_event = events.append
+        detector._evaluate(state, 100.0)
+        self.assertEqual(events, [])
 
     def test_reads_canonical_zone_and_signal_not_numeric_m15_direction(self):
         plan = self.fetch(bridge_payload(direction="LONG", zone=(98.5, 100.5)))
