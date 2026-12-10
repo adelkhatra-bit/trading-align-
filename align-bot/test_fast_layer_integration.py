@@ -90,6 +90,28 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertIn("PRÉALERTE", "\n".join(events[0][1]))
         self.assertIn("PRE-ALERT", "\n".join(events[0][2]))
 
+    def test_prealert_displays_levels_only_for_a_fresh_complete_candidate(self):
+        plan = SimpleNamespace(
+            direction="SHORT", candidate_only=True, candidate_score=72,
+            fresh_now=True, bridge_snapshot_fresh=True, strategy_valid=True,
+            geometry_valid=True, has_levels=True, confirmed=False,
+            strategy="SCALPING", entry_timeframe="M1",
+            entry=100.0, entry_low=99.5, entry_high=100.5,
+            sl=103.0, tp1=94.0, tp2=91.0,
+        )
+        item = ab._evenement_fast_vers_telegram({}, {
+            "market": "GOLD", "state": "PREALERTE", "price": 100.8,
+            "distance_pct": 0.02, "feed_source": "TradingView M3", "plan": plan,
+        })
+        fr = "\n".join(item[1])
+        self.assertIn("PRÉALERTE", fr)
+        self.assertIn("SHORT", fr)
+        self.assertIn("Entry envisagée : 100.00", fr)
+        self.assertIn("SL : 103.00", fr)
+        self.assertIn("TP1 : 94.00", fr)
+        self.assertIn("PLAN INDICATIF NON CONFIRMÉ", fr)
+        self.assertFalse(ab.est_entree(fr))
+
     def test_stale_plan_notice_is_market_scoped_and_hides_old_levels(self):
         event = {
             "market": "GOLD",
