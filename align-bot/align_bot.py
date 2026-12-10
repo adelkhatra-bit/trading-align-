@@ -13178,6 +13178,13 @@ def _fast_volume_detail(market, timeframe, bars_key, timeframe_sec):
     return f"Volume {timeframe} : {float(ratio):.2f}x la moyenne des 20 bougies ({summary.get('etat') or 'non classé'}) • source {provenance}."
 
 
+def _fast_volume_compact(market, timeframe, bars_key, timeframe_sec):
+    """Résumé court du volume pour la carte Telegram, sans inventer de valeur."""
+    detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
+    match = re.search(r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\\.[0-9]+)?)x", detail)
+    return f"{timeframe} {match.group(1)}x" if match else f"{timeframe} indisponible"
+
+
 def _fast_rsi_detail(label, value):
     """Lecture pédagogique du RSI ; il reste un filtre de momentum, jamais un déclencheur seul."""
     if value is None:
@@ -13294,7 +13301,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
-                f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state} • 🧠 bouton Savoir plus",
+                f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
                 "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
             ]
@@ -13302,7 +13309,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
-                f"📊 {rsi} • RSI state: {rsi_state} • volume: {volume_state} • 🧠 Tap Learn more",
+                f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
             ]
         else:
@@ -13310,7 +13317,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Indicateurs clôturés : {micro}",
-                f"📊 {rsi} • état RSI : {rsi_state} • volume : {volume_state} • 🧠 bouton Savoir plus",
+                f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
                 "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
             ]
@@ -13318,7 +13325,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Closed indicators: {micro}",
-                f"📊 {rsi} • RSI state: {rsi_state} • volume: {volume_state} • 🧠 Tap Learn more",
+                f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
             ]
         return ({market}, fr, en, None, True)
