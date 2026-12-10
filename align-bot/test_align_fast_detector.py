@@ -327,6 +327,8 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(events[0]["indicator_direction"], "HAUSSIER")
         self.assertEqual(events[0]["m15_direction"], 1)
         self.assertEqual(state.current_state, "INDICATOR_WATCH")
+        detector._evaluate(state, 100.0)
+        self.assertEqual(len(events), 1, "indicator watch cooldown must prevent repeated Telegram alerts")
 
     def test_pine_anticipation_emits_reversal_watch_before_m15_confirmation(self):
         payload = bridge_payload(fresh=True, confirmed=False, triggered=False, direction="SHORT",
