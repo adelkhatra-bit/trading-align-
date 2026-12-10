@@ -13502,6 +13502,13 @@ def _fast_store_detail(etat, market, state, event):
             "Le feu vert sera un message séparé : ENTRÉE LONGUE ou ENTRÉE SHORT, avec prix d'entrée, protection (stop) et objectifs 1 et 2.",
             "Avant ce message : ne pas entrer. Aucun ordre réel n'est envoyé automatiquement.",
         ])
+    elif state == "SCALP_READY":
+        lines.extend([
+            "Pourquoi ce signal : la bougie de 1 minute a terminé son retest ; les bougies de 3 et 5 minutes vont dans le même sens.",
+            "L'entrée, le stop et les deux objectifs sont les niveaux indicatifs de ce signal de scalping M1/M3/M5.",
+            "Ce signal est indépendant du plan officiel Pine M15. Vérifier que le prix actuel reste proche de l'entrée.",
+            "Aucun ordre réel n'est envoyé par ALIGN.",
+        ])
     else:
         lines.append("Cette alerte est une surveillance. Elle ne demande pas d'ouvrir une position immédiatement.")
         if plan is not None:
@@ -13561,6 +13568,13 @@ def _fast_store_detail(etat, market, state, event):
             "Even after that close, price must be at the right level and the protection checks must pass. A candle close alone does not authorize an entry.",
             "The green light will be a separate message: LONG or SHORT ENTRY, with entry price, protective stop and targets 1 and 2.",
             "Until that message appears: do not enter. No real broker order is sent automatically.",
+        ])
+    elif state == "SCALP_READY":
+        lines_en.extend([
+            "Why this signal appeared: the 1-minute candle completed its retest; the 3- and 5-minute candles point in the same direction.",
+            "Entry, stop and both targets are the indicative levels of this M1/M3/M5 scalp signal.",
+            "This signal is independent of the official Pine M15 plan. Check that the live price is still close to the entry.",
+            "ALIGN does not send a real broker order.",
         ])
     else:
         lines_en.append("This is a watch alert. It is not a request to open a position immediately.")
