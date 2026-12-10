@@ -263,11 +263,20 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertEqual(notices[0]["strategy"], "DAY")
         self.assertEqual(notices[0]["entry_timeframe"], "M5")
         text = "\n".join(ab.texte_pine(state, notices[0]))
+        self.assertIn("ALIGN FAST — BTC", text)
         self.assertIn("PLAN M15 CONFIRMÉ", text)
         self.assertIn("PAS ENCORE D'ENTRÉE", text)
         self.assertIn("clôture de la bougie déclencheuse M5 (bougie de cinq minutes)", text)
         self.assertIn("Une clôture seule n'autorise pas une entrée", state["fast_detail"]["BTC"])
         self.assertTrue(state["al_mem"]["pine"]["BTC"]["plan_confirmed"])
+        state["canaux_marche"] = {"BTC": "-100BTC"}
+        sent = []
+        with patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: sent.append((cid, kw)) or {"ok": True}):
+            ab._telegram_envoyer_fast_channel(state, "-100BTC", text, {"BTC"})
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][0], "-100BTC")
+        keyboard = json.loads(sent[0][1]["reply_markup"])
+        self.assertEqual(keyboard["inline_keyboard"][0][0]["text"], "🧠 Savoir plus BTC")
 
     def test_grouped_mtf_watch_drops_repeated_timeframe_lines(self):
         line = "🟢 DERNIÈRES BOUGIES CLÔTURÉES ORIENTÉES SHORT (8) : M3, M5, M10"
