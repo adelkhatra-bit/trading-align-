@@ -25,7 +25,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
-    def test_indicator_watch_explains_m15_rsi_and_real_volume_ratio(self):
+    def test_indicator_watch_explains_market_activity_without_rsi_jargon(self):
         now = int(__import__("time").time())
         old = ab.DERNIERS.get("BTC")
         def bars(seconds):
@@ -46,19 +46,41 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             })
             detail = state["fast_detail"]["BTC"]
             message = "\n".join(item[1])
-            self.assertIn("Vol M5 1.50x", message)
-            self.assertIn("M15 1.50x", message)
-            self.assertIn("Biais M15 : SHORT", detail)
-            self.assertIn("RSI M15 : 48.0/100", detail)
-            self.assertIn("Volume M5 : 1.50x", detail)
-            self.assertIn("Volume M15 : 1.50x", detail)
+            self.assertIn("Activité des échanges", message)
+            self.assertIn("50 % plus élevée que d'habitude", message)
+            self.assertIn("Contexte sur 15 minutes : SHORT (baisse)", detail)
+            self.assertNotIn("RSI", message)
+            self.assertNotIn("RSI", detail)
+            self.assertIn("Activité des échanges sur 5 minutes : 50 % plus élevée que d'habitude", detail)
+            self.assertIn("Activité des échanges sur 15 minutes : 50 % plus élevée que d'habitude", detail)
             self.assertIn("source test feed", detail)
-            self.assertIn("valide seul une entrée", detail)
+            self.assertIn("ne donne pas, à elle seule, le sens", detail)
         finally:
             if old is None:
                 ab.DERNIERS.pop("BTC", None)
             else:
                 ab.DERNIERS["BTC"] = old
+
+
+    def test_reversal_watch_explains_short_term_move_against_15min_context(self):
+        state = {}
+        item = ab._evenement_fast_vers_telegram(state, {
+            "market": "GOLD", "state": "REVERSAL_WATCH", "price": 3785.87,
+            "feed_source": "TradingView M3", "indicator_direction": "SHORT",
+            "anticipation": "SHORT", "m1_direction": -1, "m3_direction": -1,
+            "m5_direction": 0, "m15_direction": 1,
+            "rsi_1m": 45.0, "rsi_3m": 47.0, "rsi_5m": 50.0, "rsi_15m": 58.0,
+        })
+        detail = state["fast_detail"]["GOLD"]
+        message = "\n".join(item[1])
+        self.assertIn("mouvement court terme", message.lower())
+        self.assertIn("contexte sur 15 minutes : long (hausse)", detail.lower())
+        self.assertIn("simple rebond ou une correction", detail.lower())
+        self.assertIn("ce n'est pas encore un retournement confirmé", detail.lower())
+        self.assertNotIn("RSI", message)
+        self.assertNotIn("RSI", detail)
+        self.assertIn("ne pas entrer", detail.lower())
+
 
     def test_fast_channel_adds_savoir_plus_button_for_current_market_detail(self):
         state = {
