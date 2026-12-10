@@ -5,7 +5,8 @@ Détecteur pré-entrée indépendant :
   • ticks BTCUSDT via Bybit WebSocket public
   • ticks XAUUSDT via Bybit WebSocket public
   • niveaux et zone d'entrée exclusivement issus du plan Pine v25 transmis par le bridge
-  • états PRÉALERTE → SETUP → ENTRY READY
+  • veille indicateurs M1/M3/M5/M15 et retournement Pine avant plan complet
+  • états INDICATOR_WATCH / REVERSAL_WATCH → PRÉALERTE → SETUP → ENTRY READY
 
 GARDE-FOUS :
   - Pine v25 et ROBOT V12 restent inchangés.
@@ -15,6 +16,7 @@ GARDE-FOUS :
   - FAST_LAYER_ENABLED=0 arrête le détecteur immédiatement.
   - ENTRY READY exige bridge globalement sain, canonicalPlanFresh, entryTriggered,
     zone Pine valide, sens LONG/SHORT cohérent, R/R minimum et confirmation 3 s.
+  - Les veilles indicateurs sont non actionnables et exigent des snapshots MTF frais.
   - Un plan M15 périmé peut uniquement produire une pré-information SETUP_PLAN_STALE.
   - Une erreur de lecture invalide le plan en cache ; aucun ancien niveau ne reste frais.
 
