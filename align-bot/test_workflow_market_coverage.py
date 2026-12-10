@@ -32,9 +32,9 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertIn("STATE_SCHEMA_VERSION = 4", self.bot)
         self.assertIn("def migrer_scope_marches_btc_gold_only(etat):", self.bot)
         self.assertIn('report["active_markets"] = state.get("marches_actifs", [])', self.workflow)
-        self.assertIn('report["nasdaq_active_root_key"] = "NASDAQ" in state', self.workflow)
-        self.assertIn('report["nasdaq_archive_count"]', self.workflow)
-        self.assertIn('report["nasdaq_preference_count"]', self.workflow)
+        self.assertIn('report["retired_market_root_key_present"] = retired_market_key in state', self.workflow)
+        self.assertIn('report["retired_market_archive_count"]', self.workflow)
+        self.assertIn('report["retired_market_preference_count"]', self.workflow)
         self.assertIn('"canal_live", "liens_marche", "veille_cloture", "pause_auto"', self.bot)
         self.assertIn('LIVE_CHOIX = {', self.bot)
         self.assertNotIn('"NASDAQ": ("sym"', self.bot)
@@ -48,7 +48,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
     def test_post_run_memory_audit_checks_persisted_btc_gold_scope(self):
         self.assertIn("Auditer la mémoire persistée après migration BTC + GOLD", self.workflow)
         self.assertIn('if state.get("marches_actifs") != ["BTC", "GOLD"]:', self.workflow)
-        self.assertIn('if "NASDAQ" in state:', self.workflow)
+        self.assertIn('if retired_market_key in state:', self.workflow)
         self.assertIn("state.json absent après le worker", self.workflow)
     def test_sniper_replay_exposes_and_accepts_only_btc_and_gold(self):
         self.assertIn("type: choice", self.sniper_workflow)
@@ -124,7 +124,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertNotIn('"NASDAQ": "🎙', bot)
         channel_attach = bot[bot.index("def connecter_canal("):bot.index("\ndef ", bot.index("def connecter_canal(") + 5)]
         self.assertIn('if mk_ == "NASDAQ":', channel_attach)
-        self.assertIn("ne plus enregistrer de nouvelle chaîne NASDAQ", channel_attach)
+        self.assertIn("seule une chaîne BTC ou GOLD peut être enregistrée", channel_attach)
         self.assertIn('for m in ("BTC", "GOLD")', metaapi)
         self.assertNotIn('"NASDAQ"', metaapi)
 
