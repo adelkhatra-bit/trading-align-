@@ -6181,6 +6181,8 @@ def _cycle_scanner_scalp_auto(etat, now=None):
                 "market": market,
                 "state": "SCALP_READY",
                 "signal_key": signal_key,
+                "indicator_direction": direction,
+                "source_labels": result.get("source_labels") or {},
                 "fr": _texte_scalp_auto(market, result, anglais=False),
                 "en": _texte_scalp_auto(market, result, anglais=True),
             }
