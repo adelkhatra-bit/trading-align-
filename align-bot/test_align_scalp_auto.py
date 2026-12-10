@@ -182,10 +182,10 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         en = "\n".join(item[2])
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
-        self.assertIn("SIGNAL SCALP", fr)
-        self.assertIn("distinct du plan Pine M15", fr)
-        self.assertIn("SCALP SIGNAL", en)
-        self.assertIn("separate from Pine M15", en)
+        self.assertIn("SIGNAL SCALP CONFIRMÉ", fr)
+        self.assertIn("hors plan Pine M15", fr)
+        self.assertIn("SCALP SIGNAL CONFIRMED", en)
+        self.assertIn("Separate from Pine M15", en)
         self.assertNotIn("AUTOMATIQUE", fr)
         self.assertNotIn("AUTOMATIC", en)
 
@@ -204,16 +204,16 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertIn("STOP-LOSS", fr[2])
         self.assertIn("TP1", fr[3])
         self.assertIn("TP2", fr[3])
-        self.assertIn("RETEST M1 CONFIRMÉ", fr[4])
+        self.assertIn("SIGNAL SCALP CONFIRMÉ", fr[4])
         self.assertIn("aucun ordre broker envoyé", fr[5].lower())
         self.assertIn("ENTRY INDICATIVE", en[1])
         self.assertIn("STOP-LOSS", en[2])
         self.assertIn("TP1", en[3])
         self.assertIn("TP2", en[3])
-        self.assertIn("M1 RETEST CONFIRMED", en[4])
+        self.assertIn("SCALP SIGNAL CONFIRMED", en[4])
         self.assertIn("No broker order sent", en[5])
-        self.assertNotIn("AUTOMATIQUE", "\\n".join(fr))
-        self.assertNotIn("AUTOMATIC", "\\n".join(en))
+        self.assertNotIn("AUTOMATIQUE", "\n".join(fr))
+        self.assertNotIn("AUTOMATIC", "\n".join(en))
 
     def test_scalp_signal_gets_full_text_and_savoir_plus_and_position_buttons(self):
         state = {"canaux_marche": {"GOLD": "-100456"}}
@@ -227,7 +227,7 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         item = ab._evenement_fast_vers_telegram(state, event)
         self.assertFalse(item[4])  # entry signal, not a FAST pre-alert
         self.assertTrue(item[5])   # dedicated full-message routing
-        expected = "\\n".join(item[1])
+        expected = "\n".join(item[1])
         with mock.patch.object(ab, "destinataires_message", return_value=["-100456"]), \
              mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}) as send:
             ab.diffuser_evenements(state, set(), [item])
