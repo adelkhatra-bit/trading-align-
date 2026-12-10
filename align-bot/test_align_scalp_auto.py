@@ -182,16 +182,60 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         en = "\n".join(item[2])
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
-        self.assertIn("SCALPING AUTOMATIQUE", fr)
-        self.assertIn("indépendant M1/M3/M5", fr)
-        self.assertIn("Aucun ordre broker", fr)
-        self.assertIn("AUTOMATIC SCALPING", en)
-        self.assertIn("No broker order", en)
+        self.assertIn("SIGNAL SCALP", fr)
+        self.assertIn("distinct du plan Pine M15", fr)
+        self.assertIn("SCALP SIGNAL", en)
+        self.assertIn("separate from Pine M15", en)
+        self.assertNotIn("AUTOMATIQUE", fr)
+        self.assertNotIn("AUTOMATIC", en)
 
         message = ab.Msg(fr)
         message.marches = frozenset(item[0])
         state = {"canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
         self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
+
+    def test_scalp_message_puts_entry_stop_and_targets_in_first_four_lines(self):
+        fr = ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=False)
+        en = ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=True)
+        self.assertEqual(len(fr), 5)
+        self.assertEqual(len(en), 5)
+        self.assertIn("🔴 GOLD - SHORT", fr[0])
+        self.assertIn("ENTRÉE INDICATIVE", fr[1])
+        self.assertIn("STOP-LOSS", fr[2])
+        self.assertIn("TP1", fr[3])
+        self.assertIn("TP2", fr[3])
+        self.assertIn("ENTRY INDICATIVE", en[1])
+        self.assertIn("STOP-LOSS", en[2])
+        self.assertIn("TP1", en[3])
+        self.assertIn("TP2", en[3])
+        self.assertNotIn("AUTOMATIQUE", "\\n".join(fr))
+        self.assertNotIn("AUTOMATIC", "\\n".join(en))
+
+    def test_scalp_signal_gets_full_text_and_savoir_plus_and_position_buttons(self):
+        state = {"canaux_marche": {"GOLD": "-100456"}}
+        event = {
+            "market": "GOLD",
+            "state": "SCALP_READY",
+            "signal_key": "SHORT:1799999940",
+            "fr": ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=False),
+            "en": ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=True),
+        }
+        item = ab._evenement_fast_vers_telegram(state, event)
+        self.assertFalse(item[4])  # entry signal, not a FAST pre-alert
+        self.assertTrue(item[5])   # dedicated full-message routing
+        expected = "\\n".join(item[1])
+        with mock.patch.object(ab, "destinataires_message", return_value=["-100456"]), \\
+             mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}) as send:
+            ab.diffuser_evenements(state, set(), [item])
+        send.assert_called_once()
+        kwargs = send.call_args.kwargs
+        self.assertEqual(kwargs["text"], expected)
+        keyboard = __import__("json").loads(kwargs["reply_markup"])
+        labels = [button["text"] for row in keyboard["inline_keyboard"] for button in row]
+        self.assertIn("🧠 Savoir plus GOLD", labels)
+        self.assertIn("📍 Je prends cette position", labels)
+        self.assertIn("🙅 Pas rentré cette fois", labels)
+        self.assertTrue(keyboard["inline_keyboard"][0][0]["url"].endswith("?start=ecran_gold"))
 
     def test_scalp_auto_message_is_not_counted_as_an_official_pine_plan(self):
         message = "\n".join(ab._texte_scalp_auto("BTC", valid_setup(), anglais=False))
