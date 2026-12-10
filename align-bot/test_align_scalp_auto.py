@@ -228,7 +228,7 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertFalse(item[4])  # entry signal, not a FAST pre-alert
         self.assertTrue(item[5])   # dedicated full-message routing
         expected = "\\n".join(item[1])
-        with mock.patch.object(ab, "destinataires_message", return_value=["-100456"]), \\
+        with mock.patch.object(ab, "destinataires_message", return_value=["-100456"]), \
              mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}) as send:
             ab.diffuser_evenements(state, set(), [item])
         send.assert_called_once()
