@@ -116,11 +116,12 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                 "rsi_state": "NORMAL", "volume_state": "OK",
             })
             detail = state["fast_detail_en"]["BTC"]
-            self.assertIn("M15 bias: SHORT", detail)
-            self.assertIn("RSI M15: 48.0/100", detail)
-            self.assertIn("Volume M5: 1.50x", detail)
-            self.assertIn("Volume M15: 1.50x", detail)
-            self.assertNotIn("survente", detail)
+            self.assertIn("15-minute context: SHORT (down)", detail)
+            self.assertNotIn("RSI", detail)
+            self.assertNotIn("1.50x", detail)
+            self.assertIn("Trading activity over 5 minutes: 50% higher than usual", detail)
+            self.assertIn("Trading activity over 15 minutes: 50% higher than usual", detail)
+            self.assertIn("Source: test feed", detail)
         finally:
             if old is None:
                 ab.DERNIERS.pop("BTC", None)
@@ -163,11 +164,12 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         en = "\n".join(item[2])
         self.assertEqual(item[0], {"GOLD"})
         self.assertTrue(item[4])
-        self.assertIn("GOLD RETOURNEMENT EN FORMATION • HAUSSIER", fr)
+        self.assertIn("GOLD MOUVEMENT COURT TERME À SURVEILLER • HAUSSIER", fr)
         self.assertIn("M1 LONG", fr)
         self.assertIn("M5 SHORT", fr)
-        self.assertIn("RSI M1/M3/M5/M15", fr)
-        self.assertIn("REVERSAL FORMING", en)
+        self.assertIn("MOUVEMENT COURT TERME À SURVEILLER", fr)
+        self.assertNotIn("RSI", fr)
+        self.assertIn("SHORT-TERM MOVE TO WATCH", en)
         self.assertFalse(ab.est_entree(fr))
         self.assertFalse(ab.contient_niveaux(fr))
 
@@ -192,7 +194,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         fr = "\n".join(item[1])
         self.assertEqual(item[0], {"BTC"})
         self.assertTrue(item[4])
-        self.assertIn("CONFLUENCE MICRO EN FORMATION", fr)
+        self.assertIn("MOUVEMENT COURT TERME À SURVEILLER", fr)
         self.assertIn("M1 SHORT", fr)
         self.assertIn("M3 SHORT", fr)
         self.assertIn("M15 SHORT", fr)
