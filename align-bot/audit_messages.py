@@ -50,36 +50,78 @@ print(f"AUDIT plus gros chat : {len(lst)} messages • même titre <1 h après :
 for k, n in parttl.most_common(18):
     print(f"TITRE {n:3d} x (supprimés {supprimes.get(k, 0):3d}) {k}")
 
-# ── Routage par compte : chaque conversation reçoit-elle seulement les marchés qu'elle a cochés ? ──
-print("ROUTAGE (marchés cochés par conversation vs marchés des messages reçus)")
+# ── Inventaire exhaustif et anonymisé des destinations ──
+print("DESTINATIONS (toutes les conversations du journal ; aucun identifiant Telegram affiché)")
 choix = etat.get("marches_par_chat", {})
-canal = str(etat.get("canal") or "")
-for i, (cid, lst) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1]))[:6], 1):
+canal_vip = str(etat.get("canal") or "")
+canaux_marche = etat.get("canaux_marche") or {}
+destinations_marche = {}
+for marche, destination in canaux_marche.items():
+    if destination:
+        destinations_marche.setdefault(str(destination), []).append(str(marche).upper())
+
+
+def nom_destination(cid, index):
+    if cid == canal_vip:
+        return "CANAL VIP"
+    marches = sorted(destinations_marche.get(str(cid), []))
+    if marches:
+        return "CANAL MARCHÉ " + "/".join(marches)
+    return f"DISCUSSION PRIVÉE #{index}"
+
+
+for i, (cid, messages_chat) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1])), 1):
     brut = choix.get(cid)
     coches = sorted(ab._vers_ensemble(brut)) if brut is not None else None
-    cpt, hors, sans, tit_hors = collections.Counter(), 0, 0, collections.Counter()
-    tit_sans, ages = collections.Counter(), []
-    fin_t = max(float(y.get("timestamp", 0)) for y in lst)
-    for x in lst:
-        ens = ab.marches_du_message(x["text"])
+    par_marche = collections.Counter()
+    hors, sans = 0, 0
+    titres_hors, titres_sans = collections.Counter(), collections.Counter()
+    fin_t = max(float(y.get("timestamp", 0) or 0) for y in messages_chat)
+    titres = collections.Counter()
+    derniere_par_titre = {}
+    memoire_dedup = {}
+    repetitions_moins_1h = 0
+    supprimables = 0
+
+    for item in sorted(messages_chat, key=lambda x: float(x.get("timestamp", 0) or 0)):
+        texte = item["text"]
+        timestamp = float(item.get("timestamp", 0) or 0)
+        nom_titre = titre(texte)
+        titres[nom_titre] += 1
+        if nom_titre in derniere_par_titre and 0 <= timestamp - derniere_par_titre[nom_titre] <= 3600:
+            repetitions_moins_1h += 1
+        derniere_par_titre[nom_titre] = timestamp
+        if ab.doublon_message(memoire_dedup, texte, timestamp):
+            supprimables += 1
+
+        ens = ab.marches_du_message(texte)
         if not ens:
             sans += 1
-            tit_sans[titre(x["text"])] += 1
+            titres_sans[nom_titre] += 1
             continue
-        for m in ens:
-            cpt[m] += 1
+        for marche in ens:
+            par_marche[marche] += 1
         if coches is not None and not (ens & set(coches)):
             hors += 1
-            tit_hors[titre(x["text"])] += 1
-            ages.append(round((fin_t - float(x.get("timestamp", 0))) / 3600, 1))
-    nom = "CANAL VIP" if cid == canal else f"chat#{i}"
-    print(f"ROUTAGE {nom} coches={coches if coches is not None else 'jamais choisi (tout)'} messages={len(lst)} par_marche={dict(cpt)} sans_marche={sans} HORS_CHOIX={hors}")
-    for k, n in tit_hors.most_common(5):
-        print(f"ROUTAGE   hors choix {n:3d} x {k}")
-    if ages:
-        print(f"ROUTAGE   âge des messages hors choix (h avant le dernier message) : {sorted(ages)}")
-    for k, n in tit_sans.most_common(8):
-        print(f"ROUTAGE   sans marché {n:3d} x {k}")
+            titres_hors[nom_titre] += 1
+
+    destination = nom_destination(cid, i)
+    preference = coches if coches is not None else "non renseigné / tout"
+    print(
+        f"DESTINATION {destination} messages={len(messages_chat)} "
+        f"marchés={dict(par_marche)} préférences={preference} sans_marché={sans} "
+        f"HORS_CHOIX={hors} même_titre_<1h={repetitions_moins_1h} "
+        f"anti_répétition_simule={supprimables}"
+    )
+    for nom_titre, nombre in titres.most_common(6):
+        print(f"DESTINATION   TITRE {nombre:3d} x {nom_titre}")
+    for nom_titre, nombre in titres_hors.most_common(4):
+        print(f"DESTINATION   HORS_CHOIX {nombre:3d} x {nom_titre}")
+    for nom_titre, nombre in titres_sans.most_common(4):
+        print(f"DESTINATION   SANS_MARCHÉ {nombre:3d} x {nom_titre}")
+
+print(f"DESTINATIONS_TOTAL={len(chats)}")
+print(f"DESTINATIONS_MESSAGES={sum(len(x) for x in chats.values())}")
 
 # ── Exemples réels (un par type de titre, messages du bot uniquement) pour relire la forme ──
 if "--exemples" in sys.argv and os.environ.get("AUDIT_TEXTE_OK") == "oui":
