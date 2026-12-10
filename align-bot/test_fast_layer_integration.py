@@ -45,7 +45,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                 "rsi_state": "NORMAL", "volume_state": "OK",
             })
             detail = state["fast_detail"]["BTC"]
-            message = "\\n".join(item[1])
+            message = "\n".join(item[1])
             self.assertIn("Vol M5 1.50x", message)
             self.assertIn("M15 1.50x", message)
             self.assertIn("Biais M15 : SHORT", detail)
