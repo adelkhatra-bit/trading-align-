@@ -4225,6 +4225,37 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
 
 
+def _telegram_envoyer_scalp_signal(etat, cid, texte, marches):
+    """Envoie un signal scalp complet, avec boutons d'action et explication, sans le classer en préalerte."""
+    cid = str(cid)
+    marches = frozenset(str(m).upper() for m in (marches or set()) if str(m).upper() in MARCHES)
+    if not marches:
+        return {"ok": False, "blocked_by_scalp_scope": True}
+
+    # Le routage appelant a déjà sélectionné cette destination pour le marché du signal.
+    # Les boutons ouvrent le coach, sans envoyer ni exécuter d'ordre broker.
+    try:
+        keyboard = json.loads(boutons_canal(etat, texte) or '{"inline_keyboard": []}')
+    except (TypeError, ValueError):
+        keyboard = {"inline_keyboard": []}
+    if not isinstance(keyboard, dict) or not isinstance(keyboard.get("inline_keyboard"), list):
+        keyboard = {"inline_keyboard": []}
+    rows = keyboard["inline_keyboard"]
+    english = cid in LANG_EN
+    details = (etat.get("fast_detail_en") if english else etat.get("fast_detail")) or {}
+    button_prefix = "🧠 Learn more" if english else "🧠 Savoir plus"
+    more_buttons = [
+        {"text": f"{button_prefix} {market}", "url": BOT_LIEN + "?start=ecran_" + market.lower()}
+        for market in sorted(marches)
+        if isinstance(details, dict) and details.get(market)
+    ]
+    if more_buttons:
+        rows.insert(0, more_buttons)
+    if not rows:
+        return _envoi_sur(cid, text=texte)
+    return _envoi_sur(cid, text=texte, reply_markup=json.dumps(keyboard, ensure_ascii=False))
+
+
 def _telegram_envoyer_coach_prealerte(etat, cid, texte, marches):
     """Envoie une pré-alerte sans niveaux uniquement au coach privé qui a opté pour ce marché."""
     cid = str(cid)
@@ -6049,35 +6080,23 @@ def _texte_scalp_test(m, result):
 
 
 def _texte_scalp_auto(market, result, anglais=False):
-    """Message informatif du scanner M1/M3/M5 ; distinct du signal officiel Pine v25."""
+    """Signal court M1/M3/M5 : sens et niveaux d'abord ; détails derrière le bouton Savoir plus."""
     direction = str(result.get("direction_label") or ("LONG" if result.get("direction") == 1 else "SHORT")).upper()
     icon = "🟢" if direction == "LONG" else "🔴"
-    trigger = datetime.datetime.fromtimestamp(float(result["trigger_time"]), PARIS).strftime("%H:%M:%S")
-    source = (result.get("source_labels") or {}).get(market, "flux de marché")
     if anglais:
         return [
             f"{icon} {market} - {direction}",
-            "⚡ AUTOMATIC SCALPING — M1 RETEST CONFIRMED • M3/M5 ALIGNED",
-            f"📡 Source: {source}",
-            f"🎯 Indicative Entry: {px(result['entry'])}",
-            f"🛑 Indicative SL: {px(result['sl'])}",
-            f"💰 TP1: {px(result['tp1'])} • R/R 1:2",
-            f"🏁 TP2: {px(result['tp2'])} • R/R 1:3",
-            f"🕯 Closed M1 trigger: {trigger} • M1/M3/M5 aligned",
-            "ℹ️ Independent M1/M3/M5 information signal; not an official Pine v25/ROBOT V12 plan.",
-            "⛔ No broker order is sent automatically. Verify the live price before any decision.",
+            f"🎯 ENTRY INDICATIVE : {px(result['entry'])}",
+            f"🛑 STOP-LOSS : {px(result['sl'])}",
+            f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
+            "✅ M1 RETEST CONFIRMED • M3/M5 ALIGNED • SCALP SIGNAL (separate from Pine M15)",
         ]
     return [
         f"{icon} {market} - {direction}",
-        "⚡ SCALPING AUTOMATIQUE — RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES",
-        f"📡 Source : {source}",
-        f"🎯 Entry indicative : {px(result['entry'])}",
-        f"🛑 SL indicatif : {px(result['sl'])}",
-        f"💰 TP1 : {px(result['tp1'])} • R/R 1:2",
-        f"🏁 TP2 : {px(result['tp2'])} • R/R 1:3",
-        f"🕯 Déclencheur M1 clôturé : {trigger} • M1/M3/M5 alignées",
-        "ℹ️ Signal informatif indépendant M1/M3/M5 ; ce n'est pas un plan officiel Pine v25/ROBOT V12.",
-        "⛔ Aucun ordre broker n'est envoyé automatiquement. Vérifier le prix live avant toute décision.",
+        f"🎯 ENTRÉE INDICATIVE : {px(result['entry'])}",
+        f"🛑 STOP-LOSS : {px(result['sl'])}",
+        f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
+        "✅ RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES • SIGNAL SCALP distinct du plan Pine M15",
     ]
 
 
@@ -13108,13 +13127,13 @@ def diffuser_evenements(etat, chats, evts):
     """evts = [(marches, lignes_fr, lignes_en[, (mk_fr, mk_en)])] : marches = {"GOLD"} pour un évènement de marché, {"*"} pour une session (global).
     Chaque évènement est routé selon SON marché ; chaque personne reçoit un seul message regroupé, limité à ses marchés cochés
     (liste de marchés d'une session et ligne « comprimé » réduites à ses marchés ; session sans aucun de ses marchés : non envoyée)."""
-    evts = [tuple(e) + (None,) * (5 - len(e)) for e in evts]
+    evts = [tuple(e) + (None,) * (6 - len(e)) for e in evts]
     dest_evt = []
     marches_evt = []
     fast_markets_by_cid = {}
     canal = str(etat.get("canal") or "")
     canaux_marche = etat.get("canaux_marche") or {}
-    for marches, fr, en, _mk, fast_layer in evts:
+    for marches, fr, en, _mk, fast_layer, scalp_signal in evts:
         # Une session est globale dans le calendrier, mais son alerte privée reste
         # limitée aux marchés explicitement concernés par cette session.
         libelle = _mk[0] if isinstance(_mk, (tuple, list)) and _mk else (_mk or "")
@@ -13141,7 +13160,8 @@ def diffuser_evenements(etat, chats, evts):
         anglais = str(cid) in LANG_EN
         blocs = []
         blocs_fast = []
-        for (marches, fr, en, mk, fast_layer), dests in zip(evts, dest_evt):
+        blocs_scalp = []
+        for (marches, fr, en, mk, fast_layer, scalp_signal), dests in zip(evts, dest_evt):
             if cid not in dests:
                 continue
             lignes = en if anglais else fr
@@ -13150,6 +13170,9 @@ def diffuser_evenements(etat, chats, evts):
                 if mk:
                     lignes = adapter_marches_session(lignes, mk[1] if anglais else mk[0], choisis, anglais)
             if lignes:
+                if scalp_signal:
+                    blocs_scalp.append((lignes, set(marches) & set(MARCHES)))
+                    continue
                 market_channels = {
                     str(canaux_marche.get(m) or "") for m in (marches or set()) if canaux_marche.get(m)
                 }
@@ -13161,6 +13184,10 @@ def diffuser_evenements(etat, chats, evts):
         if blocs_fast:
             texte_fast = "\n".join(regrouper_alertes(blocs_fast))
             _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
+        for lignes, scalp_markets in blocs_scalp:
+            # Chaque setup garde toutes ses lignes : ne pas le comprimer avec les alertes de contexte.
+            texte_scalp = "\n".join(lignes)
+            _telegram_envoyer_scalp_signal(etat, cid, texte_scalp, scalp_markets)
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())
@@ -13561,8 +13588,7 @@ def _evenement_fast_vers_telegram(etat, event):
     if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY", "INDICATOR_WATCH", "REVERSAL_WATCH"}:
         return None
 
-    if state != "SCALP_READY":
-        _fast_store_detail(etat, market, state, event)
+    _fast_store_detail(etat, market, state, event)
 
     if state == "SCALP_READY":
         fr = event.get("fr")
@@ -13571,7 +13597,7 @@ def _evenement_fast_vers_telegram(etat, event):
             return None
         # First line is a normal direction title for existing market routing.
         # The body explicitly identifies this as independent informational scalping, not Pine ENTRY READY.
-        return ({market}, fr, en, None, False)
+        return ({market}, fr, en, None, False, True)
 
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
         feed = str(event.get("feed_source") or "flux externe")
