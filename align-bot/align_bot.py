@@ -11470,6 +11470,10 @@ def evenements_pine(etat, m, r, cle, now):
         sens_label = ("LONG à surveiller (contexte local non décisionnel)" if d == 1 else
                       "SHORT à surveiller (contexte local non décisionnel)" if d == -1 else
                       "non définie : aucune direction LONG/SHORT")
+    # Une transition du plan Pine M15 mérite sa propre notification, même si le compte MTF n'a pas changé.
+    plan_confirmation_event = bool(
+        bridge_required and plan_tv_confirme and mem.get("plan_confirmed") is not True
+    )
     if statut != "ouvert":
         mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
@@ -11487,22 +11491,27 @@ def evenements_pine(etat, m, r, cle, now):
     prev_n, prev_d, prev_c = mem.get("n"), mem.get("d", 0), mem.get("comp")
     if align_available and (prev_n is not None or bridge_required) and not cle.get("trade"):
         sens_change = prev_d != align_d
-        cooldown_ok = now - mem.get("t_align", 0) >= 1800 or sens_change
+        cooldown_ok = now - mem.get("t_align", 0) >= 1800 or sens_change or plan_confirmation_event
         if cooldown_ok:
             # Au premier snapshot frais après démarrage, annoncer le biais Pine déjà confirmé
             # si le seuil MTF est atteint ; ne pas attendre un faux « franchissement » absent.
             prev_seuil = int(mem.get("align_seuil", MIN_ALIGN) or MIN_ALIGN)
             prev_scope = str(mem.get("align_scope") or "GLOBAL")
-            franchit_haut = align_n >= align_seuil and (
-                prev_n is None or prev_n < prev_seuil or sens_change
-                or prev_seuil != align_seuil or prev_scope != align_scope
+            franchit_haut = plan_confirmation_event or (
+                align_n >= align_seuil and (
+                    prev_n is None or prev_n < prev_seuil or sens_change
+                    or prev_seuil != align_seuil or prev_scope != align_scope
+                )
             )
             franchit_bas = prev_n is not None and align_n < align_seuil <= prev_n and prev_d == align_d
             align_base = dict(base, d=align_d, n=align_n, tf_total=align_total,
                               tf_lines=align_lines, tf_lines_en=align_lines_en, sens_label=sens_label,
                               align_scope=align_scope, threshold=align_seuil,
                               pine_confirmed=bool(bridge_required and plan_tv_confirme),
-                              bridge_watch=bool(bridge_required and align_available and not plan_tv_confirme))
+                              bridge_watch=bool(bridge_required and align_available and not plan_tv_confirme),
+                              plan_confirmation_event=plan_confirmation_event,
+                              strategy=str(plan_tv.get("strategy") or "").upper() if bridge_required else "",
+                              entry_timeframe=str(plan_tv.get("entry_timeframe") or "").upper() if bridge_required else "")
             if franchit_haut:
                 ev.append(dict(kind="align_haut", **align_base, etat_seuil="atteint ✅", etat_seuil_court="Seuil atteint")); mem["t_align"] = now
             elif franchit_bas:
@@ -11512,7 +11521,8 @@ def evenements_pine(etat, m, r, cle, now):
             ev.append(dict(kind="surcharge", **base))
         elif prev_c >= MIN_SQZ and comp <= MIN_SQZ - 2:
             ev.append(dict(kind="relache", **base))
-    mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope)
+    mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope,
+               plan_confirmed=bool(bridge_required and plan_tv_confirme))
     b15, atr_ = r.get("b15") or [], float(r.get("atr") or 0)
     if len(b15) >= 3 and atr_ > 0:                      # impulsion : dernière bougie 15 min CLÔTURÉE, grande et pleine
         x = b15[-2]; rng = x["h"] - x["l"]
@@ -11747,19 +11757,90 @@ def texte_pine(etat, ev, anglais=False):
                              if pine_confirme else "Alignement local uniquement : ce n'est pas une direction TradingView/Pine ni un signal d'entrée.")
         ev["sens_baisse"] = "Le scénario LONG perd du soutien ; ce message ne signale pas un SHORT." if direction == 1 else "Le scénario SHORT perd du soutien ; ce message ne signale pas un LONG." if direction == -1 else "Aucun retournement ni sens inverse n'est confirmé par ce message."
     out = [l.format(**{k: v for k, v in ev.items() if k not in {"kind", "tf_lines"}}) for l in lignes]
+    direction_label = "LONG" if direction == 1 else "SHORT" if direction == -1 else "INDÉFINI"
+    strategy = str(ev.get("strategy") or "").upper()
+    entry_tf = str(ev.get("entry_timeframe") or "").upper()
+    default_tf = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}.get(strategy, "")
+    trigger_tf = entry_tf or default_tf or "unité définie par le plan Pine"
+
     if bridge_watch:
+        scope = "M1/M3/M5" if ev.get("align_scope") == "MICRO" else "MTF"
+        bias_word = "HAUSSE" if direction == 1 else "BAISSE" if direction == -1 else "INDÉCISE"
         if anglais:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} {('M1/M3/M5 WATCH' if ev.get('align_scope') == 'MICRO' else 'MTF WATCH')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
-                "⏳ Pine M15 plan not confirmed. No Entry/SL/TP; no entry is authorized.",
+                f"🟡 MTF WATCH — {ev.get('m')} • NO ENTRY",
+                "⛔ NO ENTRY — the Pine M15 plan is not confirmed.",
+                f"🧭 Latest closed candles: {bias_word} on {ev.get('n', 0)}/{ev.get('tf_total', 0)} timeframes.",
+                "ℹ️ This is a count of completed candles, not the live price direction. Price may temporarily move the other way.",
             ]
-            out.extend(ev.get("tf_lines_en") or [])
+            detail = [
+                f"🧠 WHAT THIS ALERT MEANS — {ev.get('m')}",
+                f"The latest completed TradingView candles show {bias_word.lower()} on {ev.get('n', 0)} of {ev.get('tf_total', 0)} timeframes ({scope}).",
+                "This is market context only. It does not mean the price is falling or rising right now, and it is not an instruction to buy or sell.",
+                "Why price can move the other way: the count uses the last completed candle on each timeframe. A live move can go against those earlier closes.",
+            ]
+            detail.extend(ev.get("tf_lines_en") or [])
+            detail.extend([
+                "What ALIGN is waiting for: first, a complete and confirmed Pine v25 plan on M15. Then the strategy's trigger candle must close: M1 for SCALPING, M5 for INTRADAY/DAY, or H1 for SWING.",
+                "A candle close alone is not enough. The zone, direction, fresh data and ROBOT V12 checks must also agree.",
+                "Only then will Telegram send a separate, explicit LONG or SHORT entry message with Entry, Stop Loss, TP1 and TP2. Until that message arrives: NO ENTRY.",
+                "No broker order is sent automatically.",
+            ])
         else:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
-                "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
+                f"🟡 SURVEILLANCE MTF — {ev.get('m')} • PAS D'ENTRÉE",
+                "⛔ AUCUNE ENTRÉE — le plan Pine M15 n'est pas confirmé.",
+                f"🧭 Dernières bougies clôturées : {bias_word.lower()} sur {ev.get('n', 0)}/{ev.get('tf_total', 0)} unités.",
+                "ℹ️ Ce chiffre décrit des bougies terminées, pas le mouvement du prix en direct. Le prix peut temporairement évoluer dans l'autre sens.",
             ]
-            out.extend(ev.get("tf_lines") or [])
+            detail = [
+                f"🧠 CE QUE SIGNIFIE CETTE ALERTE — {ev.get('m')}",
+                f"Les dernières bougies TradingView terminées montrent une orientation {bias_word.lower()} sur {ev.get('n', 0)} unités sur {ev.get('tf_total', 0)} ({scope}).",
+                "C'est uniquement une lecture du contexte. Cela ne signifie pas que le prix baisse ou monte en ce moment et ce n'est pas une consigne d'achat ou de vente.",
+                "Pourquoi le prix peut partir dans l'autre sens : le compteur reprend la dernière bougie terminée de chaque unité. Le mouvement en direct peut évoluer à contre-sens de ces clôtures précédentes.",
+            ]
+            detail.extend(ev.get("tf_lines") or [])
+            detail.extend([
+                "Ce qu'ALIGN attend : d'abord un plan Pine v25 complet et confirmé sur M15. Ensuite, la bougie de déclenchement de la stratégie doit clôturer : M1 pour SCALPING, M5 pour INTRADAY/DAY ou H1 pour SWING.",
+                "La clôture seule ne suffit pas. La zone, le sens, la fraîcheur des données et les contrôles ROBOT V12 doivent aussi être cohérents.",
+                "Seulement après ces validations, Telegram enverra un message distinct et explicite ENTRÉE LONGUE ou ENTRÉE SHORT avec Entry, Stop Loss, TP1 et TP2. Tant que ce message n'est pas reçu : AUCUNE ENTRÉE.",
+                "Aucun ordre broker n'est envoyé automatiquement.",
+            ])
+        etat.setdefault("fast_detail_en" if anglais else "fast_detail", {})[str(ev.get("m"))] = "\n".join(detail)
+
+    elif ev.get("plan_confirmation_event") is True:
+        if anglais:
+            out = [
+                f"🟡 M15 PLAN CONFIRMED — {ev.get('m')} • NOT AN ENTRY YET",
+                f"🧭 Confirmed plan direction: {direction_label}.",
+                f"🕯 Waiting for the {trigger_tf} trigger candle to close.",
+                "⛔ No entry yet. A separate LONG/SHORT entry alert is sent only if the close, zone, fresh data and ROBOT V12 checks all pass.",
+            ]
+            detail = [
+                f"🧠 PLAN M15 CONFIRMED — {ev.get('m')}",
+                f"The Pine v25 M15 plan is now confirmed in the {direction_label} direction.",
+                f"The next step is the {trigger_tf} trigger candle close. The trigger timeframe follows the strategy: M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
+                "A close alone does not authorize an entry. ALIGN also checks the retest/decision level, price location, plan freshness and ROBOT V12 validation.",
+                "If every condition passes, you will receive a separate, explicit LONG or SHORT entry alert with Entry, Stop Loss, TP1 and TP2. Otherwise, keep waiting.",
+                "No broker order is sent automatically.",
+            ]
+        else:
+            out = [
+                f"🟡 PLAN M15 CONFIRMÉ — {ev.get('m')} • PAS ENCORE D'ENTRÉE",
+                f"🧭 Sens du plan confirmé : {direction_label}.",
+                f"🕯 ALIGN attend maintenant la clôture de la bougie déclencheuse {trigger_tf}.",
+                "⛔ Aucune entrée pour l'instant. Le signal LONG/SHORT sera envoyé séparément uniquement si la clôture, la zone, les données fraîches et les contrôles ROBOT V12 sont tous validés.",
+            ]
+            detail = [
+                f"🧠 PLAN M15 CONFIRMÉ — {ev.get('m')}",
+                f"Le plan Pine v25 M15 est maintenant confirmé dans le sens {direction_label}.",
+                f"L'étape suivante est la clôture de la bougie déclencheuse {trigger_tf}. L'unité dépend de la stratégie : M1 SCALPING, M5 INTRADAY/DAY, H1 SWING.",
+                "Une clôture seule n'autorise pas une entrée. ALIGN vérifie aussi le retest/le niveau de décision, la position du prix, la fraîcheur du plan et la validation ROBOT V12.",
+                "Si toutes les conditions sont réunies, tu recevras un autre message explicite ENTRÉE LONGUE ou ENTRÉE SHORT avec Entry, Stop Loss, TP1 et TP2. Sinon, le bot continue d'attendre.",
+                "Aucun ordre broker n'est envoyé automatiquement.",
+            ]
+        etat.setdefault("fast_detail_en" if anglais else "fast_detail", {})[str(ev.get("m"))] = "\n".join(detail)
+
     if ev.get("kind") in ("sniper", "pine_entry") and ev.get("aligne"):
         if anglais:
             out.append(f"🧭 Alignment {ev.get('n_aligne', 0)}/11: {ev['aligne']} • {ev.get('duree_en', '')}")
@@ -11824,7 +11905,7 @@ def texte_pine(etat, ev, anglais=False):
                 f"🧭 Biais local : {bias} ({bull} haussières / {bear} baissières / {neutral} neutres)",
                 "⏳ Direction non confirmée : attendre une clôture ; la compression seule n'est pas un signal d'entrée.",
             ]
-    if ev.get("kind") in {"align_haut", "align_bas"}:
+    if ev.get("kind") in {"align_haut", "align_bas"} and not (bridge_watch or ev.get("plan_confirmation_event") is True):
         out.extend((ev.get("tf_lines_en") if anglais else ev.get("tf_lines")) or [])
     return out
 
@@ -11840,6 +11921,16 @@ def regrouper_alertes(blocs):
         premiere = str(bloc[0]).strip()
         return bool(re.fullmatch(r".*\b(?:BTC|GOLD|NASDAQ)\b", premiere) and len(premiere) <= 24)
 
+    def lignes_uniques(valeurs):
+        vues = set()
+        resultat = []
+        for valeur in valeurs:
+            cle = str(valeur)
+            if cle not in vues:
+                vues.add(cle)
+                resultat.append(valeur)
+        return resultat
+
     def titre(bloc):
         return bloc[1] if est_entete(bloc) and len(bloc) > 1 else (bloc[0] if bloc else "")
 
@@ -11848,6 +11939,7 @@ def regrouper_alertes(blocs):
             "UT FAVORABLES AU ", "LONG SUPPORT (", "SHORT SUPPORT (",
             "UT DANS LE SENS DU PLAN", "CONFLUENCE EN HAUSSE", "UT CONVERGENT",
             "TIMEFRAMES SUPPORT THE PLAN", "CONFLUENCE IS RISING", "TIMEFRAMES CONVERGE",
+            "DERNIÈRES BOUGIES CLÔTURÉES", "LATEST CLOSED CANDLES",
         )
         return any(any(m in str(l).upper() for m in marqueurs) for l in bloc)
 
@@ -11856,7 +11948,7 @@ def regrouper_alertes(blocs):
     if len(blocs) == 1:
         bloc = blocs[0]
         limite = 9 if contient_alignement(bloc) else (5 if est_entete(bloc) else 4)
-        return bloc[:limite]
+        return lignes_uniques(bloc[:limite])
 
     alignement = next((b for b in blocs if contient_alignement(b)), None)
     autres = [b for b in blocs if b is not alignement]
@@ -11873,22 +11965,27 @@ def regrouper_alertes(blocs):
     def ajouter_bloc(bloc, inclure_details=False):
         if not bloc:
             return
+        def ajouter(ligne):
+            if str(ligne) not in {str(existante) for existante in lignes}:
+                lignes.append(ligne)
+
         if est_entete(bloc):
             marche = bloc[0].strip()
             if marche not in marches_vus:
-                lignes.append(marche)
+                ajouter(marche)
                 marches_vus.add(marche)
         debut = 1 if est_entete(bloc) else 0
         if len(bloc) > debut:
-            lignes.append(bloc[debut])
+            ajouter(bloc[debut])
         if inclure_details:
-            lignes.extend(bloc[debut + 1:])
+            for ligne in bloc[debut + 1:]:
+                ajouter(ligne)
 
     if ticket is not None and alignement is not None:
         # Le billet garde son titre et ses niveaux ; l'alignement garde son marché et son résumé.
         ajouter_bloc(ticket, inclure_details=True)
         ajouter_bloc(alignement, inclure_details=True)
-        return lignes[:9]
+        return lignes_uniques(lignes[:9])
 
     selection = ([alignement] if alignement is not None else []) + autres
     # Le détail MTF reste prioritaire avec son avertissement d'attente ; les
@@ -11898,7 +11995,7 @@ def regrouper_alertes(blocs):
         ajouter_bloc(bloc, inclure_details=(bloc is alignement))
         if len(lignes) >= limite:
             break
-    return lignes[:limite]
+    return lignes_uniques(lignes[:limite])
 
 def diffuser_alerte(etat, chats, fr, en):
     """VIP (chaîne + privés qui ont coché le marché) : langue de chaque destinataire ; l'en-tête sert au filtre par marché."""
@@ -13783,7 +13880,7 @@ def alertes_courtes(etat, chats, derniers, now=None):
                 continue
             texte_fr = texte_pine(etat, ev)
             texte_en = texte_pine(etat, ev, True)
-            if ev.get("bridge_watch") is True:
+            if ev.get("bridge_watch") is True or ev.get("plan_confirmation_event") is True:
                 evts.append(({m}, texte_fr, texte_en, None, True))
             else:
                 evts.append(({m}, texte_fr, texte_en))
