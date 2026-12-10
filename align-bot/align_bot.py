@@ -6089,14 +6089,16 @@ def _texte_scalp_auto(market, result, anglais=False):
             f"🎯 ENTRY INDICATIVE : {px(result['entry'])}",
             f"🛑 STOP-LOSS : {px(result['sl'])}",
             f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
-            "✅ M1 RETEST CONFIRMED • M3/M5 ALIGNED • SCALP SIGNAL (separate from Pine M15)",
+            "✅ M1 RETEST CONFIRMED • M3/M5 ALIGNED",
+            "ℹ️ Independent M1/M3/M5 scalp signal • separate from Pine M15 • No broker order sent.",
         ]
     return [
         f"{icon} {market} - {direction}",
         f"🎯 ENTRÉE INDICATIVE : {px(result['entry'])}",
         f"🛑 STOP-LOSS : {px(result['sl'])}",
         f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
-        "✅ RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES • SIGNAL SCALP distinct du plan Pine M15",
+        "✅ RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES",
+        "ℹ️ Signal indépendant M1/M3/M5 • hors plan Pine M15 • aucun ordre broker envoyé.",
     ]
 
 
