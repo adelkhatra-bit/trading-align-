@@ -6,7 +6,7 @@ Une préalerte MTF est une **lecture de contexte**, jamais un signal d'achat ou 
 
 - **Surveillance MTF — pas d'entrée** : le compteur décrit les dernières bougies clôturées sur 12 unités (seuil global 8/12) ou sur M1/M3/M5 (seuil micro 2/3). Il ne décrit pas le sens du prix en direct.
 - **Plan M15 confirmé — pas encore d'entrée** : Pine v25 a confirmé le plan directeur. Le bot attend encore la clôture de l'unité de déclenchement correspondant à la stratégie.
-- **Entrée LONG / SHORT** : message distinct envoyé uniquement si le plan reste frais, si le déclencheur clôturé est valide, si le prix respecte la zone et si ROBOT V12 accepte les contrôles. Le message d'entrée porte Entry, SL, TP1 et TP2.
+- **Entrée LONG / SHORT** : message distinct envoyé uniquement si le plan reste frais, si le déclencheur clôturé est valide, si le prix respecte la zone et si ROBOT V12 accepte les contrôles. Son titre affiche explicitement **ENTRÉE LONGUE 🟢** en vert ou **ENTRÉE SHORT 🔴** en rouge. Le message porte Entry, SL, TP1 et TP2.
 
 ## Ce qui déclenche la suite
 
