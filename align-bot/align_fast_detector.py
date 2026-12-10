@@ -143,6 +143,17 @@ class Plan:
     bridge_snapshot_fresh: bool = False
     strategy_valid: bool = False
     geometry_valid: bool = False
+    m15_direction: Optional[float] = None
+    m15_fresh: bool = False
+    anticipation: str = "AUCUNE"
+    rsi_state: str = "NORMAL"
+    volume_state: str = "INDISPONIBLE"
+    rsi_1m: Optional[float] = None
+    rsi_3m: Optional[float] = None
+    rsi_5m: Optional[float] = None
+    rsi_15m: Optional[float] = None
+    macro_bull: Optional[float] = None
+    macro_bear: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
 
     @property
@@ -279,6 +290,7 @@ class MarketState:
         signature = (
             plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
             plan.entry_low, plan.entry_high, plan.entry_timeframe,
+            plan.anticipation, plan.m15_direction, plan.m1_direction, plan.m3_direction, plan.m5_direction,
             None if state == "RETRACEMENT" else plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
@@ -350,6 +362,8 @@ def _fetch_plan(symbol: str) -> Plan:
         tf: snaps.get(tf) if isinstance(snaps.get(tf), dict) else {}
         for tf in ("M1", "M3", "M5")
     }
+    m15_direction = _float(m15.get("direction"))
+    m15_fresh = m15.get("fresh") is True
     micro_fresh = {
         tf: micro_snapshots[tf].get("fresh") is True
         for tf in ("M1", "M3", "M5")
@@ -495,6 +509,17 @@ def _fetch_plan(symbol: str) -> Plan:
         bridge_snapshot_fresh=snapshot_fresh,
         strategy_valid=strategy_ok,
         geometry_valid=geometry_ok,
+        m15_direction=m15_direction,
+        m15_fresh=m15_fresh,
+        anticipation=str(robot.get("anticipation") or "AUCUNE").upper(),
+        rsi_state=str(robot.get("rsi_etat") or "NORMAL").upper(),
+        volume_state=str(robot.get("volume_etat") or "INDISPONIBLE").upper(),
+        rsi_1m=_float(robot.get("rsi_1m")),
+        rsi_3m=_float(micro_snapshots["M3"].get("rsi")),
+        rsi_5m=_float(robot.get("rsi_5m")),
+        rsi_15m=_float(robot.get("rsi_15m")),
+        macro_bull=_float(robot.get("macro_bull")),
+        macro_bear=_float(robot.get("macro_bear")),
         fetched_at=fetched_at,
     )
 
@@ -625,10 +650,97 @@ def _send_telegram(text: str) -> None:
 # ---------------------------------------------------------------------------
 # Logique de détection
 # ---------------------------------------------------------------------------
-def _evaluate(state: MarketState, price: float) -> None:
-    """Détecte l'approche, le retracement M1/M3 puis la reprise ; les niveaux restent Pine M15."""
+def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
+    """Alerte d'observation anticipée fondée sur les clôtures MTF et les voyants Pine, sans niveaux de trade."""
     plan = state.plan
-    if plan is None or not plan.has_levels or not math.isfinite(price) or price <= 0:
+    if (plan is None or not plan.bridge_snapshot_fresh or not plan.active_feed_fresh
+            or not plan.m15_fresh or not plan.m1_fresh or not plan.m3_fresh
+            or not math.isfinite(price) or price <= 0):
+        state.current_state = "IDLE"
+        return False
+
+    tv_price_is_authoritative = (
+        plan.tv_price is not None and math.isfinite(plan.tv_price) and plan.tv_price > 0
+    )
+    if tv_price_is_authoritative:
+        price = plan.tv_price
+
+    micro = {
+        "M1": plan.m1_direction if plan.m1_fresh else None,
+        "M3": plan.m3_direction if plan.m3_fresh else None,
+        "M5": plan.m5_direction if plan.m5_fresh else None,
+    }
+    anticipation = str(plan.anticipation or "AUCUNE").upper()
+    reversal_direction = 1 if anticipation == "HAUSSIER" else -1 if anticipation == "BAISSIER" else None
+    aligned_reversal = sum(value == reversal_direction for value in micro.values()) if reversal_direction else 0
+
+    alert_state = None
+    direction = None
+    reason = ""
+    if (reversal_direction is not None and plan.m1_direction == reversal_direction
+            and aligned_reversal >= 2):
+        alert_state = "REVERSAL_WATCH"
+        direction = reversal_direction
+        reason = "Voyant de retournement Pine : M1 et au moins 2/3 micro-UT clôturées vont dans le nouveau sens."
+    elif (plan.m15_direction in (1, -1) and plan.m1_direction == plan.m15_direction
+          and plan.m3_direction == plan.m15_direction):
+        alert_state = "INDICATOR_WATCH"
+        direction = int(plan.m15_direction)
+        reason = "M1 et M3 clôturées rejoignent le biais M15 ; M5 reste un filtre de confirmation."
+    else:
+        state.current_state = "IDLE"
+        return False
+
+    if not state.alert_allowed(alert_state):
+        state.current_state = alert_state
+        return False
+
+    direction_text = "HAUSSIER" if direction == 1 else "BAISSIER"
+    event = {
+        "market": state.label,
+        "symbol": state.symbol,
+        "state": alert_state,
+        "price": price,
+        "feed_source": (
+            f"TradingView {plan.active_timeframe}"
+            if tv_price_is_authoritative else state.feed_source
+        ),
+        "indicator_direction": direction_text,
+        "indicator_reason": reason,
+        "anticipation": anticipation,
+        "m1_direction": micro["M1"],
+        "m3_direction": micro["M3"],
+        "m5_direction": micro["M5"],
+        "m15_direction": plan.m15_direction,
+        "rsi_1m": plan.rsi_1m,
+        "rsi_3m": plan.rsi_3m,
+        "rsi_5m": plan.rsi_5m,
+        "rsi_15m": plan.rsi_15m,
+        "rsi_state": plan.rsi_state,
+        "volume_state": plan.volume_state,
+        "macro_bull": plan.macro_bull,
+        "macro_bear": plan.macro_bear,
+        "plan": plan,
+    }
+    log.info(
+        "[%s] %s direction=%s M1=%s M3=%s M5=%s M15=%s anticipation=%s",
+        state.label, alert_state, direction_text,
+        micro["M1"], micro["M3"], micro["M5"], plan.m15_direction, anticipation,
+    )
+    if callable(state.on_event):
+        try:
+            state.on_event(event)
+        except Exception as exc:
+            log.warning("indicator watch callback failed [%s] (%s)", state.label, type(exc).__name__)
+    state.record_alert(alert_state)
+    state.current_state = alert_state
+    return True
+
+
+def _evaluate(state: MarketState, price: float) -> None:
+    """Détecte les voyants MTF anticipés, puis l'approche/retracement et la reprise Pine M15."""
+    plan = state.plan
+    if plan is None or not math.isfinite(price) or price <= 0:
         return
 
     # Le prix TradingView actif reste la référence pour toucher la zone Pine.
@@ -638,6 +750,10 @@ def _evaluate(state: MarketState, price: float) -> None:
     )
     if tv_price_is_authoritative:
         price = plan.tv_price
+
+    if not plan.has_levels:
+        _evaluate_indicator_watch(state, price)
+        return
 
     dist_pct = plan.distance_pct(price)
     dist_abs = plan.distance_abs(price)
