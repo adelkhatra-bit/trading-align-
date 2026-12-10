@@ -335,6 +335,19 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertTrue(any("M3_CANDLE_STALE" in str(call.args) for call in info.call_args_list))
         self.assertEqual(state.current_state, "IDLE")
 
+    def test_indicator_watch_reports_mtf_non_confluence_reason(self):
+        payload = bridge_payload(
+            fresh=True, confirmed=False, triggered=False,
+            mtf_directions={"M1": 1, "M3": -1, "M5": 1},
+        )
+        plan = self.fetch(payload)
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        with mock.patch.object(detector.log, "info") as info:
+            emitted = detector._evaluate_indicator_watch(state, 100.0)
+        self.assertFalse(emitted)
+        self.assertTrue(any("M1_M3_NOT_ALIGNED_WITH_M15" in str(call.args) for call in info.call_args_list))
+
     def test_indicator_watch_uses_closed_m1_m3_before_a_trade_plan_exists(self):
         payload = bridge_payload(fresh=True, confirmed=False, triggered=False)
         robot = payload["snapshots"]["M15"]["robotV12"]
