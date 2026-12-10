@@ -53,7 +53,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             self.assertNotIn("RSI", detail)
             self.assertIn("Activité des échanges sur 5 minutes : 50 % plus élevée que d'habitude", detail)
             self.assertIn("Activité des échanges sur 15 minutes : 50 % plus élevée que d'habitude", detail)
-            self.assertIn("source test feed", detail)
+            self.assertIn("Source : test feed", detail)
             self.assertIn("ne donne pas, à elle seule, le sens", detail)
         finally:
             if old is None:
