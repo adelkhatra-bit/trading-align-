@@ -96,11 +96,14 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertEqual(len(watch), 1)
         self.assertEqual(watch[0]["align_scope"], "MICRO")
         self.assertEqual(watch[0]["threshold"], 2)
-        text = "\\n".join(ab.texte_pine({}, watch[0]))
-        self.assertIn("ALIGN FAST — BTC PRÉALERTE M1/M3/M5", text)
+        message_state = {}
+        text = "\n".join(ab.texte_pine(message_state, watch[0]))
+        self.assertIn("SURVEILLANCE MTF — BTC", text)
+        self.assertLess(text.index("AUCUNE ENTRÉE"), text.index("Dernières bougies clôturées"))
         self.assertIn("plan Pine M15 non confirmé", text)
-        self.assertIn("aucun Entry/SL/TP", text)
+        self.assertIn("prix en direct", text)
         self.assertNotIn("Entry :", text)
+        self.assertIn("CE QUE SIGNIFIE CETTE ALERTE", message_state["fast_detail"]["BTC"])
 
     def test_one_stale_timeframe_fails_closed_for_watch_alert(self):
         bridge = bridge_with_directions([1] * 9 + [-1] * 3, stale="M3")
@@ -144,15 +147,16 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertEqual(len(watch), 1)
         self.assertTrue(watch[0]["bridge_watch"])
         self.assertFalse(watch[0]["pine_confirmed"])
-        text = "\n".join(ab.texte_pine({}, watch[0]))
-        self.assertIn("PRÉALERTE MTF", text)
+        text = "\n".join(ab.texte_pine(state, watch[0]))
+        self.assertIn("SURVEILLANCE MTF", text)
+        self.assertIn("AUCUNE ENTRÉE", text)
         self.assertIn("plan Pine M15 non confirmé", text)
-        self.assertIn("M1", text)
-        self.assertIn("M3", text)
-        self.assertIn("M5", text)
-        self.assertIn("aucun Entry/SL/TP", text)
         self.assertNotIn("ENTRÉE PINE VALIDÉE", text)
         self.assertNotIn("Entry :", text)
+        self.assertIn("dernière bougie terminée", state["fast_detail"]["BTC"])
+        self.assertIn("M1", state["fast_detail"]["BTC"])
+        self.assertIn("M3", state["fast_detail"]["BTC"])
+        self.assertIn("M5", state["fast_detail"]["BTC"])
 
 
     def test_watch_alert_routes_to_market_channel_and_vip_fallback(self):
@@ -219,6 +223,62 @@ class BridgeMtfWatchTests(unittest.TestCase):
                 self.assertEqual(fast_send.call_args.args[1], expected_chat)
                 self.assertEqual(fast_send.call_args.args[3], {"BTC"})
                 coach_send.assert_not_called()
+
+
+    def test_confirmed_m15_plan_is_announced_even_when_mtf_count_does_not_change(self):
+        bridge = bridge_with_directions([-1] * 8 + [0] * 4)
+        market = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": bridge,
+            "dirs": [-1] * 11,
+            "sqzs": [0] * 11,
+            "comp": 0,
+            "m1": [],
+            "b15": [],
+            "atr": 0,
+            "ret_dir": 0,
+            "ret_conf": False,
+            "sniper": None,
+        }
+        state = {"al_mem": {"pine": {"BTC": {
+            "n": 8, "d": -1, "comp": 0, "align_seuil": 8,
+            "align_scope": "GLOBAL", "t_align": NOW - 30,
+            "plan_confirmed": False,
+        }}}}
+        confirmed_plan = {
+            "available": True, "confirmed": True, "direction": -1,
+            "strategy": "DAY", "entry_timeframe": "M5", "triggered": False,
+        }
+        with (
+            patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)),
+            patch.object(ab, "hb_etat_surveille", return_value={"d": -1, "n": 8, "comp": 0}),
+            patch.object(ab, "plan_indicateur", return_value=confirmed_plan),
+            patch.object(ab, "direction_confirmee_marche_live", return_value=-1),
+            patch.object(ab, "trait_indicateur", return_value=None),
+        ):
+            events = ab.evenements_pine(state, "BTC", market, {}, NOW)
+        notices = [event for event in events if event["kind"] == "align_haut"]
+        self.assertEqual(len(notices), 1)
+        self.assertTrue(notices[0]["plan_confirmation_event"])
+        self.assertEqual(notices[0]["strategy"], "DAY")
+        self.assertEqual(notices[0]["entry_timeframe"], "M5")
+        text = "\n".join(ab.texte_pine(state, notices[0]))
+        self.assertIn("PLAN M15 CONFIRMÉ", text)
+        self.assertIn("PAS ENCORE D'ENTRÉE", text)
+        self.assertIn("clôture de la bougie déclencheuse M5", text)
+        self.assertIn("La clôture seule n'autorise pas une entrée", state["fast_detail"]["BTC"])
+        self.assertTrue(state["al_mem"]["pine"]["BTC"]["plan_confirmed"])
+
+    def test_grouped_mtf_watch_drops_repeated_timeframe_lines(self):
+        line = "🟢 DERNIÈRES BOUGIES CLÔTURÉES ORIENTÉES SHORT (8) : M3, M5, M10"
+        blocks = [
+            ["🥇 GOLD", "🟡 SURVEILLANCE MTF", line, "⛔ AUCUNE ENTRÉE"],
+            ["🥇 GOLD", "🟡 SURVEILLANCE MTF", line],
+        ]
+        grouped = ab.regrouper_alertes(blocks)
+        self.assertEqual(grouped.count(line), 1)
+        self.assertEqual(grouped.count("🥇 GOLD"), 1)
+
 
 
 if __name__ == "__main__":
