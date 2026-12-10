@@ -2,7 +2,7 @@
 
 ## États visibles dans Telegram
 
-Une préalerte MTF est une **lecture de contexte**, jamais un signal d'achat ou de vente.
+Une préalerte MTF est une **lecture de contexte**, jamais un signal d'achat ou de vente. Le RSI n'est pas affiché : le bouton « Savoir plus » explique la direction et l'activité des échanges avec des mots courants.
 
 - **Surveillance MTF — pas d'entrée** : le compteur décrit les dernières bougies clôturées sur 12 unités (seuil global 8/12) ou sur M1/M3/M5 (seuil micro 2/3). Il ne décrit pas le sens du prix en direct.
 - **Plan M15 confirmé — pas encore d'entrée** : Pine v25 a confirmé le plan directeur. Le bot attend encore la clôture de l'unité de déclenchement correspondant à la stratégie.
@@ -29,7 +29,7 @@ Lorsque le plan Pine M15 n'est pas encore confirmé, le bot peut publier une pr�
 - **Confluence globale** : les 12 snapshots TradingView sont présents et frais et au moins `MIN_ALIGN` unités (actuellement 8) convergent dans le même sens.
 - **Confluence micro** : M1, M3 et M5 sont tous frais ; au moins 2/3 convergent et aucune des trois unités ne s'oppose au sens observé.
 
-La vue détaillée « Savoir plus » doit expliquer en langage courant :
+La vue détaillée « Savoir plus » doit expliquer en langage courant, sans valeurs RSI ni ratios de volume :
 - ce que mesure le compteur de bougies clôturées ;
 - pourquoi le prix en direct peut temporairement évoluer dans l'autre sens ;
 - pourquoi aucune entrée n'est autorisée à ce stade ;
