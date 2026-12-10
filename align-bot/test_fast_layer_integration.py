@@ -25,6 +25,55 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
+    def test_indicator_watch_explains_m15_rsi_and_real_volume_ratio(self):
+        now = int(__import__("time").time())
+        old = ab.DERNIERS.get("BTC")
+        def bars(seconds):
+            return [
+                {"t": now - (22 - i) * seconds - 1, "v": 150.0 if i == 20 else 100.0,
+                 "forming": False, "volume_source": "test feed"}
+                for i in range(21)
+            ]
+        ab.DERNIERS["BTC"] = {"b5": bars(300), "b15": bars(900)}
+        state = {}
+        try:
+            item = ab._evenement_fast_vers_telegram(state, {
+                "market": "BTC", "state": "INDICATOR_WATCH", "price": 48200.0,
+                "feed_source": "TradingView M3", "indicator_direction": "BAISSIER",
+                "m1_direction": -1, "m3_direction": -1, "m5_direction": 0, "m15_direction": -1,
+                "rsi_1m": 44.0, "rsi_3m": 47.0, "rsi_5m": 50.0, "rsi_15m": 48.0,
+                "rsi_state": "NORMAL", "volume_state": "OK",
+            })
+            detail = state["fast_detail"]["BTC"]
+            message = "\n".join(item[1])
+            self.assertIn("Vol M5 1.50x", message)
+            self.assertIn("M15 1.50x", message)
+            self.assertIn("Biais M15 : SHORT", detail)
+            self.assertIn("RSI M15 : 48.0/100", detail)
+            self.assertIn("Volume M5 : 1.50x", detail)
+            self.assertIn("Volume M15 : 1.50x", detail)
+            self.assertIn("source test feed", detail)
+            self.assertIn("valide seul une entrée", detail)
+        finally:
+            if old is None:
+                ab.DERNIERS.pop("BTC", None)
+            else:
+                ab.DERNIERS["BTC"] = old
+
+    def test_fast_channel_adds_savoir_plus_button_for_current_market_detail(self):
+        state = {
+            "canaux_marche": {"BTC": "-100123"},
+            "fast_detail": {"BTC": "Détail BTC"},
+        }
+        with mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": [[{"text": "Menu", "url": "https://t.me/align_mtf_adel_bot"}]]}'), \
+             mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}) as send:
+            result = ab._telegram_envoyer_fast_channel(state, "-100123", "Alerte BTC", {"BTC"})
+        self.assertTrue(result["ok"])
+        kwargs = send.call_args.kwargs
+        keyboard = __import__("json").loads(kwargs["reply_markup"])
+        self.assertEqual(keyboard["inline_keyboard"][0][0]["text"], "🧠 Savoir plus BTC")
+        self.assertTrue(keyboard["inline_keyboard"][0][0]["url"].endswith("?start=ecran_btc"))
+
     def test_indicator_reversal_watch_is_routed_as_non_entry_market_alert(self):
         item = ab._evenement_fast_vers_telegram({}, {
             "market": "GOLD",
