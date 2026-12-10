@@ -25,6 +25,37 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
+    def test_indicator_reversal_watch_is_routed_as_non_entry_market_alert(self):
+        item = ab._evenement_fast_vers_telegram({}, {
+            "market": "GOLD",
+            "state": "REVERSAL_WATCH",
+            "price": 3781.25,
+            "feed_source": "TradingView M3",
+            "indicator_direction": "HAUSSIER",
+            "anticipation": "HAUSSIER",
+            "m1_direction": 1,
+            "m3_direction": 1,
+            "m5_direction": -1,
+            "m15_direction": -1,
+            "rsi_1m": 56.0,
+            "rsi_3m": 53.0,
+            "rsi_5m": 47.0,
+            "rsi_15m": 42.0,
+            "rsi_state": "NORMAL",
+            "volume_state": "OK",
+        })
+        fr = "\n".join(item[1])
+        en = "\n".join(item[2])
+        self.assertEqual(item[0], {"GOLD"})
+        self.assertTrue(item[4])
+        self.assertIn("GOLD RETOURNEMENT EN FORMATION • HAUSSIER", fr)
+        self.assertIn("M1 LONG", fr)
+        self.assertIn("M5 SHORT", fr)
+        self.assertIn("RSI M1/M3/M5/M15", fr)
+        self.assertIn("REVERSAL FORMING", en)
+        self.assertFalse(ab.est_entree(fr))
+        self.assertFalse(ab.contient_niveaux(fr))
+
     def test_candidate_setup_shows_fresh_indicative_levels_without_authorizing_entry(self):
         event = {
             "market": "BTC",
