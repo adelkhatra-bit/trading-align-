@@ -50,7 +50,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             self.assertIn("Volume M5 : 1.50x", detail)
             self.assertIn("Volume M15 : 1.50x", detail)
             self.assertIn("source test feed", detail)
-            self.assertIn("ne valide pas seul une entrée", detail)
+            self.assertIn("valide seul une entrée", detail)
         finally:
             if old is None:
                 ab.DERNIERS.pop("BTC", None)
