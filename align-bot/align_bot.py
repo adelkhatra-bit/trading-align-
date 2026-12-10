@@ -13193,7 +13193,7 @@ def _fast_volume_detail_en(market, timeframe, bars_key, timeframe_sec):
     """English rendering of the same validated volume sample used by the French message."""
     detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
     match = re.search(
-        r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\\.[0-9]+)?)x la moyenne des 20 bougies \\(([^)]+)\\) • source (.+)\\.",
+        r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\.[0-9]+)?)x la moyenne des 20 bougies \(([^)]+)\) • source (.+)\.",
         detail,
     )
     if match:
@@ -13208,7 +13208,7 @@ def _fast_volume_detail_en(market, timeframe, bars_key, timeframe_sec):
 
 def _fast_volume_compact_en(market, timeframe, bars_key, timeframe_sec):
     detail = _fast_volume_detail(market, timeframe, bars_key, timeframe_sec)
-    match = re.search(r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\\.[0-9]+)?)x", detail)
+    match = re.search(r"Volume " + re.escape(timeframe) + r" : ([0-9]+(?:\.[0-9]+)?)x", detail)
     return f"Volume {timeframe} {match.group(1)}x" if match else f"Volume {timeframe} unavailable"
 
 
