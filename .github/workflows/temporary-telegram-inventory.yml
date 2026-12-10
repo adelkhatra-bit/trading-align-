@@ -36,14 +36,14 @@ jobs:
           test -s state.json || { echo 'INVENTORY_STATE_NOT_FOUND'; exit 1; }
           cat > /tmp/align-audit-public.pem <<'PEM'
           -----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArf+DzgEfuvti2KBNpyma
-CBJCOZLS9x31+EpQErskRgeqwSP+tyw5vmZYnDMRN2o53p5dOVrmyD9ghEXiiHY0
-tfplSsVE3/Whj9e5BbbbnCSKjdSeIz7UcAyi4CjnQBeDANRvejDfsxQS0H8T9Udj
-8karzlDPrzYUx+w82GlKi6Fb88w75TXz2gcPUW2f8P96ZgiucM9WO6acnz8cRbJr
-MgIZ0F9RFgqkSxO1mt3DMhvG5FAXKZMd/NhABuduPe1A07i1QzGcLjKF6FI8yxRZ
-UtLJ3KcBuJV2Za3WnoMd0Vn0EReh1KIasuJBAzU0nIXzYKnlennipLgFxlrGQ+Zy
-CQIDAQAB
------END PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArf+DzgEfuvti2KBNpyma
+          CBJCOZLS9x31+EpQErskRgeqwSP+tyw5vmZYnDMRN2o53p5dOVrmyD9ghEXiiHY0
+          tfplSsVE3/Whj9e5BbbbnCSKjdSeIz7UcAyi4CjnQBeDANRvejDfsxQS0H8T9Udj
+          8karzlDPrzYUx+w82GlKi6Fb88w75TXz2gcPUW2f8P96ZgiucM9WO6acnz8cRbJr
+          MgIZ0F9RFgqkSxO1mt3DMhvG5FAXKZMd/NhABuduPe1A07i1QzGcLjKF6FI8yxRZ
+          UtLJ3KcBuJV2Za3WnoMd0Vn0EReh1KIasuJBAzU0nIXzYKnlennipLgFxlrGQ+Zy
+          CQIDAQAB
+          -----END PUBLIC KEY-----
           PEM
           node <<'NODE'
           const fs = require('node:fs');
