@@ -22,6 +22,8 @@ print(f"AUDIT période {(max(ts) - min(ts)) / 3600:.1f} h")
 chats = {}
 for x in sortants:
     chats.setdefault(str(x.get("chat_id")), []).append(x)
+fin_journal_ts = max(float(x.get("timestamp", 0) or 0) for x in sortants)
+fin_journal_dt = datetime.datetime.fromtimestamp(fin_journal_ts, ab.PARIS)
 for i, (cid, lst) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1]))[:6], 1):
     print(f"AUDIT chat#{i} messages={len(lst)}")
 
@@ -70,12 +72,18 @@ def nom_destination(cid, index):
     return f"DISCUSSION PRIVÉE #{index}"
 
 
+hors_choix_total = 0
+nasdaq_total = 0
+nasdaq_latest = None
+hors_choix_latest = None
+
 for i, (cid, messages_chat) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1])), 1):
     brut = choix.get(cid)
     coches = sorted(ab._vers_ensemble(brut)) if brut is not None else None
     par_marche = collections.Counter()
     hors, sans = 0, 0
     titres_hors, titres_sans = collections.Counter(), collections.Counter()
+    derniers_hors = {}
     fin_t = max(float(y.get("timestamp", 0) or 0) for y in messages_chat)
     titres = collections.Counter()
     derniere_par_titre = {}
@@ -101,9 +109,17 @@ for i, (cid, messages_chat) in enumerate(sorted(chats.items(), key=lambda z: -le
             continue
         for marche in ens:
             par_marche[marche] += 1
+        if "NASDAQ" in ens:
+            nasdaq_total += 1
+            if nasdaq_latest is None or timestamp > nasdaq_latest:
+                nasdaq_latest = timestamp
         if coches is not None and not (ens & set(coches)):
             hors += 1
+            hors_choix_total += 1
             titres_hors[nom_titre] += 1
+            derniers_hors[nom_titre] = max(timestamp, derniers_hors.get(nom_titre, 0))
+            if hors_choix_latest is None or timestamp > hors_choix_latest:
+                hors_choix_latest = timestamp
 
     destination = nom_destination(cid, i)
     preference = coches if coches is not None else "non renseigné / tout"
@@ -116,12 +132,25 @@ for i, (cid, messages_chat) in enumerate(sorted(chats.items(), key=lambda z: -le
     for nom_titre, nombre in titres.most_common(6):
         print(f"DESTINATION   TITRE {nombre:3d} x {nom_titre}")
     for nom_titre, nombre in titres_hors.most_common(4):
-        print(f"DESTINATION   HORS_CHOIX {nombre:3d} x {nom_titre}")
+        vu = datetime.datetime.fromtimestamp(derniers_hors[nom_titre], ab.PARIS).strftime("%d/%m %H:%M")
+        age_h = max(0.0, (fin_journal_ts - derniers_hors[nom_titre]) / 3600)
+        print(f"DESTINATION   HORS_CHOIX {nombre:3d} x dernier={vu} Paris âge={age_h:.1f} h {nom_titre}")
     for nom_titre, nombre in titres_sans.most_common(4):
         print(f"DESTINATION   SANS_MARCHÉ {nombre:3d} x {nom_titre}")
 
 print(f"DESTINATIONS_TOTAL={len(chats)}")
 print(f"DESTINATIONS_MESSAGES={sum(len(x) for x in chats.values())}")
+print(f"HORS_CHOIX_TOTAL={hors_choix_total}")
+print(f"NASDAQ_TAGGED_TOTAL={nasdaq_total}")
+print(f"JOURNAL_DERNIER_MESSAGE={fin_journal_dt.strftime('%d/%m/%Y %H:%M')} Paris")
+if nasdaq_latest is not None:
+    nasdaq_dt = datetime.datetime.fromtimestamp(nasdaq_latest, ab.PARIS)
+    nasdaq_age_h = max(0.0, (fin_journal_ts - nasdaq_latest) / 3600)
+    print(f"NASDAQ_DERNIER_MESSAGE={nasdaq_dt.strftime('%d/%m/%Y %H:%M')} Paris âge={nasdaq_age_h:.1f} h")
+if hors_choix_latest is not None:
+    hors_dt = datetime.datetime.fromtimestamp(hors_choix_latest, ab.PARIS)
+    hors_age_h = max(0.0, (fin_journal_ts - hors_choix_latest) / 3600)
+    print(f"HORS_CHOIX_DERNIER_MESSAGE={hors_dt.strftime('%d/%m/%Y %H:%M')} Paris âge={hors_age_h:.1f} h")
 
 # ── Exemples réels (un par type de titre, messages du bot uniquement) pour relire la forme ──
 if "--exemples" in sys.argv and os.environ.get("AUDIT_TEXTE_OK") == "oui":
