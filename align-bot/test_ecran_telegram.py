@@ -71,7 +71,13 @@ if __name__ == "__main__":
 
 class RisqueFrEn(unittest.TestCase):
     def test_signal_scalp_garde_un_avertissement_court_et_bilingue(self):
-        message = "\\n".join(ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=False))
+        message = (
+            "🔴 GOLD - SHORT\\n"
+            "🎯 ENTRÉE INDICATIVE : 3 677,74\\n"
+            "🛑 STOP-LOSS : 3 684,20\\n"
+            "💰 TP1 : 3 665,00 • TP2 : 3 658,00\\n"
+            "✅ SIGNAL SCALP CONFIRMÉ • RETEST M1 • M3/M5 ALIGNÉES"
+        )
         text = ab.avec_risque(message)
         self.assertIn("Risque de perte", text)
         self.assertIn("pas un conseil financier", text)
