@@ -37,7 +37,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.DERNIERS["BTC"] = {"b5": bars(300), "b15": bars(900)}
         state = {}
         try:
-            ab._evenement_fast_vers_telegram(state, {
+            item = ab._evenement_fast_vers_telegram(state, {
                 "market": "BTC", "state": "INDICATOR_WATCH", "price": 48200.0,
                 "feed_source": "TradingView M3", "indicator_direction": "BAISSIER",
                 "m1_direction": -1, "m3_direction": -1, "m5_direction": 0, "m15_direction": -1,
@@ -45,6 +45,9 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                 "rsi_state": "NORMAL", "volume_state": "OK",
             })
             detail = state["fast_detail"]["BTC"]
+            message = "\\n".join(item[1])
+            self.assertIn("Vol M5 1.50x", message)
+            self.assertIn("M15 1.50x", message)
             self.assertIn("Biais M15 : SHORT", detail)
             self.assertIn("RSI M15 : 48.0/100", detail)
             self.assertIn("Volume M5 : 1.50x", detail)
