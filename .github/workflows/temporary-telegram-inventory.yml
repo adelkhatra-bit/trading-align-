@@ -36,16 +36,14 @@ jobs:
           test -s state.json || { echo 'INVENTORY_STATE_NOT_FOUND'; exit 1; }
           cat > /tmp/align-audit-public.pem <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA2B0Hs73ILC1vtcc0CHQt
-          3BBwBEyXKQJUifTPq9w94Ru17eApBxrbKEdzzmOPCgEdokd8ErE4kILWmhJDsxha
-          Im/M+mNIdBlGQQd267qU2hIytTY0VAC6AZQthLeh2Kicmnm0+VYeTPppeFDP6DEQ
-          CdDBFkoyCuivNEcPO20rGx5PicSbSB4TopZVrWBTdunVr6Yf4Wo9XXL8xA1ZqByU
-          /HgEXpJxrUNt21XtJj/iwUD0yeRaHoviNvPKwiwH+YVzLSNCDnBZHgr9MnvtDq4n
-          jB6zrG93oLL6JUj5IYgvgSYQbPcqDvfGekMOtTM136exS7w/OHJJVe+40ozI7W7n
-          eYbhVav0NqlnXt4DSmqaoxlWbHGNIafWtSRiP0n91IOsFtLByPDSEThRODaKi0kt
-          HGAcl0wtBplkX27zRds2Gl61l8wpJQ+v/5aNVAQPNxltI55ySmYY+jasvW/XNPtw
-          DXSpPk73tgKYiyOBJ6OsVqMpZ0Ugz6urHWdxeAkEmbyxAgMBAAE=
-          -----END PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArf+DzgEfuvti2KBNpyma
+CBJCOZLS9x31+EpQErskRgeqwSP+tyw5vmZYnDMRN2o53p5dOVrmyD9ghEXiiHY0
+tfplSsVE3/Whj9e5BbbbnCSKjdSeIz7UcAyi4CjnQBeDANRvejDfsxQS0H8T9Udj
+8karzlDPrzYUx+w82GlKi6Fb88w75TXz2gcPUW2f8P96ZgiucM9WO6acnz8cRbJr
+MgIZ0F9RFgqkSxO1mt3DMhvG5FAXKZMd/NhABuduPe1A07i1QzGcLjKF6FI8yxRZ
+UtLJ3KcBuJV2Za3WnoMd0Vn0EReh1KIasuJBAzU0nIXzYKnlennipLgFxlrGQ+Zy
+CQIDAQAB
+-----END PUBLIC KEY-----
           PEM
           node <<'NODE'
           const fs = require('node:fs');
