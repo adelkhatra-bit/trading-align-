@@ -4468,6 +4468,15 @@ def _telegram_sortant_autorise(methode, params):
         fast_markets and cid == str(etat.get("canal") or "")
         and all(not canaux_fast.get(m) for m in fast_markets)
     )
+    # Les niveaux indicatifs sont autorisés uniquement dans la chaîne du marché,
+    # avec leur double libellé explicite ; ils ne deviennent jamais une entrée privée.
+    niveaux_indicatifs = (
+        ("NIVEAUX INDICATIFS" in texte or "INDICATIVE LEVELS" in texte)
+        and ("PLAN INDICATIF NON CONFIRMÉ" in texte or "PLAN M15 CONFIRMÉ" in texte
+             or "INDICATIVE PLAN" in texte or "M15 PLAN CONFIRMED" in texte)
+        and "ENTRY READY" not in texte.upper()
+        and not est_entree(texte)
+    )
     if (method == "sendMessage" and cid and cid == fast_chat
             and (cid in fast_channels or vip_fallback)
             and fast_markets and all(
@@ -4477,7 +4486,8 @@ def _telegram_sortant_autorise(methode, params):
                 ) for m in fast_markets
             )
             and any(f"ALIGN FAST — {m}" in texte for m in fast_markets)
-            and not _telegram_position_attendue(texte) and not contient_niveaux(texte)):
+            and not _telegram_position_attendue(texte)
+            and (not contient_niveaux(texte) or niveaux_indicatifs)):
         return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
