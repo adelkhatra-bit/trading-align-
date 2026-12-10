@@ -98,7 +98,7 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertEqual(watch[0]["threshold"], 2)
         message_state = {}
         text = "\n".join(ab.texte_pine(message_state, watch[0]))
-        self.assertIn("SURVEILLANCE MTF — BTC", text)
+        self.assertIn("PRÉALERTE MTF — SURVEILLANCE — BTC", text)
         self.assertLess(text.index("AUCUNE ENTRÉE"), text.index("Dernières bougies clôturées"))
         self.assertIn("plan Pine M15 non confirmé", text)
         self.assertIn("prix en direct", text)
@@ -148,7 +148,7 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertTrue(watch[0]["bridge_watch"])
         self.assertFalse(watch[0]["pine_confirmed"])
         text = "\n".join(ab.texte_pine(state, watch[0]))
-        self.assertIn("SURVEILLANCE MTF", text)
+        self.assertIn("PRÉALERTE MTF", text)
         self.assertIn("AUCUNE ENTRÉE", text)
         self.assertIn("plan Pine M15 non confirmé", text)
         self.assertNotIn("ENTRÉE PINE VALIDÉE", text)
@@ -265,8 +265,8 @@ class BridgeMtfWatchTests(unittest.TestCase):
         text = "\n".join(ab.texte_pine(state, notices[0]))
         self.assertIn("PLAN M15 CONFIRMÉ", text)
         self.assertIn("PAS ENCORE D'ENTRÉE", text)
-        self.assertIn("clôture de la bougie déclencheuse M5", text)
-        self.assertIn("La clôture seule n'autorise pas une entrée", state["fast_detail"]["BTC"])
+        self.assertIn("clôture de la bougie déclencheuse M5 (bougie de cinq minutes)", text)
+        self.assertIn("Une clôture seule n'autorise pas une entrée", state["fast_detail"]["BTC"])
         self.assertTrue(state["al_mem"]["pine"]["BTC"]["plan_confirmed"])
 
     def test_grouped_mtf_watch_drops_repeated_timeframe_lines(self):
