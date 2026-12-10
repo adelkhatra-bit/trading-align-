@@ -25,7 +25,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
-    def test_candidate_setup_is_routed_as_watch_only_without_entry_levels(self):
+    def test_candidate_setup_shows_fresh_indicative_levels_without_authorizing_entry(self):
         event = {
             "market": "BTC",
             "state": "SETUP",
@@ -34,17 +34,25 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             "feed_source": "TradingView M3",
             "plan": SimpleNamespace(
                 direction="LONG", candidate_only=True, candidate_score=65,
+                fresh_now=True, bridge_snapshot_fresh=True, strategy_valid=True,
+                geometry_valid=True, has_levels=True, confirmed=False,
+                strategy="SCALPING", entry_timeframe="M1",
+                entry=100.0, entry_low=99.0, entry_high=101.0,
+                sl=95.0, tp1=110.0, tp2=115.0,
             ),
         }
         item = ab._evenement_fast_vers_telegram({}, event)
         fr = "\n".join(item[1])
         en = "\n".join(item[2])
         self.assertTrue(item[4])
-        self.assertIn("Plan candidat Pine", fr)
-        self.assertIn("validation MTF incomplète", fr)
-        self.assertIn("Pine candidate plan", en)
+        self.assertIn("NIVEAUX INDICATIFS", fr)
+        self.assertIn("PLAN INDICATIF NON CONFIRMÉ", fr)
+        self.assertIn("Entry envisagée : 100.00", fr)
+        self.assertIn("SL : 95.00", fr)
+        self.assertIn("TP1 : 110.00", fr)
+        self.assertIn("INDICATIVE LEVELS", en)
         self.assertFalse(ab.est_entree(fr))
-        self.assertFalse(ab.contient_niveaux(fr))
+        self.assertTrue(ab.contient_niveaux(fr))
         message = ab.Msg(fr)
         message.marches = frozenset(item[0])
         message.fast_layer = item[4]
@@ -81,6 +89,28 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertFalse(ab.contient_niveaux("\n".join(events[0][1])))
         self.assertIn("PRÉALERTE", "\n".join(events[0][1]))
         self.assertIn("PRE-ALERT", "\n".join(events[0][2]))
+
+    def test_prealert_displays_levels_only_for_a_fresh_complete_candidate(self):
+        plan = SimpleNamespace(
+            direction="SHORT", candidate_only=True, candidate_score=72,
+            fresh_now=True, bridge_snapshot_fresh=True, strategy_valid=True,
+            geometry_valid=True, has_levels=True, confirmed=False,
+            strategy="SCALPING", entry_timeframe="M1",
+            entry=100.0, entry_low=99.5, entry_high=100.5,
+            sl=103.0, tp1=94.0, tp2=91.0,
+        )
+        item = ab._evenement_fast_vers_telegram({}, {
+            "market": "GOLD", "state": "PREALERTE", "price": 100.8,
+            "distance_pct": 0.02, "feed_source": "TradingView M3", "plan": plan,
+        })
+        fr = "\n".join(item[1])
+        self.assertIn("PRÉALERTE", fr)
+        self.assertIn("SHORT", fr)
+        self.assertIn("Entry envisagée : 100.00", fr)
+        self.assertIn("SL : 103.00", fr)
+        self.assertIn("TP1 : 94.00", fr)
+        self.assertIn("PLAN INDICATIF NON CONFIRMÉ", fr)
+        self.assertFalse(ab.est_entree(fr))
 
     def test_stale_plan_notice_is_market_scoped_and_hides_old_levels(self):
         event = {
@@ -220,7 +250,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         state = {"canaux_marche": {"BTC": "-100123"}}
         self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
 
-    def test_fast_channel_pull_authorization_is_market_scoped_and_hides_trade_levels(self):
+    def test_fast_channel_pull_authorization_allows_only_marked_indicative_levels(self):
         state = {"canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
         context = ab.TELEGRAM_PULL_CONTEXT
         old_chat = getattr(context, "fast_layer_channel_chat_id", None)
@@ -228,17 +258,29 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         context.fast_layer_channel_chat_id = "-100123"
         context.fast_layer_channel_markets = frozenset({"BTC"})
         message = "🟡 ALIGN FAST — BTC PRÉALERTE\n📍 Approche de la zone Pine M15"
+        indicative = (
+            message + "\n📌 NIVEAUX INDICATIFS SCALPING/M1 • LONG"
+            + "\n🎯 Entry envisagée : 100.00 • zone 99.00–101.00"
+            + "\n🛡 SL : 95.00 • TP1 : 110.00 • TP2 : 115.00"
+            + "\n⚠️ PLAN INDICATIF NON CONFIRMÉ — ce n'est PAS une entrée immédiate."
+        )
         try:
             with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \
                  mock.patch.object(ab, "DERNIER_ETAT", state):
                 self.assertTrue(ab._telegram_sortant_autorise(
                     "sendMessage", {"chat_id": "-100123", "text": message}
                 ))
+                self.assertTrue(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": indicative}
+                ))
                 self.assertFalse(ab._telegram_sortant_autorise(
-                    "sendMessage", {"chat_id": "-100456", "text": message}
+                    "sendMessage", {"chat_id": "-100456", "text": indicative}
                 ))
                 self.assertFalse(ab._telegram_sortant_autorise(
                     "sendMessage", {"chat_id": "-100123", "text": message + "\nSL 95.00"}
+                ))
+                self.assertFalse(ab._telegram_sortant_autorise(
+                    "sendMessage", {"chat_id": "-100123", "text": indicative + "\nENTRY READY"}
                 ))
         finally:
             context.fast_layer_channel_chat_id = old_chat

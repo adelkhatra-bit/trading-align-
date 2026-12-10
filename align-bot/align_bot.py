@@ -4468,6 +4468,15 @@ def _telegram_sortant_autorise(methode, params):
         fast_markets and cid == str(etat.get("canal") or "")
         and all(not canaux_fast.get(m) for m in fast_markets)
     )
+    # Les niveaux indicatifs sont autorisés uniquement dans la chaîne du marché,
+    # avec leur double libellé explicite ; ils ne deviennent jamais une entrée privée.
+    niveaux_indicatifs = (
+        ("NIVEAUX INDICATIFS" in texte or "INDICATIVE LEVELS" in texte)
+        and ("PLAN INDICATIF NON CONFIRMÉ" in texte or "PLAN M15 CONFIRMÉ" in texte
+             or "INDICATIVE PLAN" in texte or "M15 PLAN CONFIRMED" in texte)
+        and "ENTRY READY" not in texte.upper()
+        and not est_entree(texte)
+    )
     if (method == "sendMessage" and cid and cid == fast_chat
             and (cid in fast_channels or vip_fallback)
             and fast_markets and all(
@@ -4477,7 +4486,8 @@ def _telegram_sortant_autorise(methode, params):
                 ) for m in fast_markets
             )
             and any(f"ALIGN FAST — {m}" in texte for m in fast_markets)
-            and not _telegram_position_attendue(texte) and not contient_niveaux(texte)):
+            and not _telegram_position_attendue(texte)
+            and (not contient_niveaux(texte) or niveaux_indicatifs)):
         return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
@@ -13057,6 +13067,62 @@ def _demarrer_detecteur_rapide():
     return True
 
 
+def _lignes_plan_indicatif(plan):
+    """Expose les niveaux Pine M15 uniquement si le plan et sa géométrie sont frais et complets."""
+    if plan is None:
+        return [], []
+    required = (
+        getattr(plan, "fresh_now", False) is True,
+        getattr(plan, "bridge_snapshot_fresh", False) is True,
+        getattr(plan, "strategy_valid", False) is True,
+        getattr(plan, "geometry_valid", False) is True,
+        getattr(plan, "has_levels", False) is True,
+    )
+    if not all(required):
+        return [], []
+    try:
+        entry = float(plan.entry)
+        low = float(plan.entry_low)
+        high = float(plan.entry_high)
+        sl = float(plan.sl)
+        tp1 = float(plan.tp1)
+        tp2 = float(plan.tp2) if plan.tp2 is not None else None
+        if not all(math.isfinite(x) and x > 0 for x in (entry, low, high, sl, tp1)):
+            return [], []
+        if tp2 is not None and (not math.isfinite(tp2) or tp2 <= 0):
+            return [], []
+        direction = str(plan.direction).upper()
+        if direction not in {"LONG", "SHORT"}:
+            return [], []
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return [], []
+
+    timeframe = str(getattr(plan, "entry_timeframe", "") or "—").upper()
+    strategy = str(getattr(plan, "strategy", "") or "—").upper()
+    tp2_text = f"{tp2:,.2f}" if tp2 is not None else "—"
+    if getattr(plan, "candidate_only", False) or not getattr(plan, "confirmed", False):
+        status_fr = "⚠️ PLAN INDICATIF NON CONFIRMÉ — ce n'est PAS une entrée immédiate."
+        status_en = "⚠️ INDICATIVE PLAN — NOT CONFIRMED; this is NOT an immediate entry."
+    else:
+        status_fr = "⏳ PLAN M15 CONFIRMÉ — déclencheur d'entrée encore en attente."
+        status_en = "⏳ M15 PLAN CONFIRMED — entry trigger is still pending."
+    fr = [
+        f"📌 NIVEAUX INDICATIFS {strategy}/{timeframe} • {direction}",
+        f"🎯 Entry envisagée : {entry:,.2f} • zone {low:,.2f}–{high:,.2f}",
+        f"🛡 SL : {sl:,.2f} • TP1 : {tp1:,.2f} • TP2 : {tp2_text}",
+        status_fr,
+        "⛔ Attendre ENTRY READY avant de considérer l'entrée. Niveaux invalidés si le plan M15 expire.",
+    ]
+    en = [
+        f"📌 INDICATIVE LEVELS {strategy}/{timeframe} • {direction}",
+        f"🎯 Planned entry: {entry:,.2f} • zone {low:,.2f}–{high:,.2f}",
+        f"🛡 SL: {sl:,.2f} • TP1: {tp1:,.2f} • TP2: {tp2_text}",
+        status_en,
+        "⛔ Wait for ENTRY READY before treating this as an entry. Levels expire with the M15 plan.",
+    ]
+    return fr, en
+
+
 def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
@@ -13128,6 +13194,9 @@ def _evenement_fast_vers_telegram(etat, event):
             plan_en,
             "⏳ Watch alert only: monitoring zone/resumption • no fabricated Entry/SL/TP, no broker order.",
         ]
+        plan_fr_levels, plan_en_levels = _lignes_plan_indicatif(plan)
+        fr.extend(plan_fr_levels)
+        en.extend(plan_en_levels)
         return ({market}, fr, en, None, True)
 
     if state == "ENTRY_READY":
@@ -13320,6 +13389,9 @@ def _evenement_fast_vers_telegram(etat, event):
             "🔄 Waiting for a fresh TradingView M15 plan",
             "⛔ No entry authorized.",
         ]
+    plan_fr_levels, plan_en_levels = _lignes_plan_indicatif(plan)
+    fr.extend(plan_fr_levels)
+    en.extend(plan_en_levels)
     return ({market}, fr, en, None, True)
 
 
