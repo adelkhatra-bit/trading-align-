@@ -70,6 +70,17 @@ if __name__ == "__main__":
 
 
 class RisqueFrEn(unittest.TestCase):
+    def test_signal_scalp_garde_un_avertissement_court_et_bilingue(self):
+        message = "\\n".join(ab._texte_scalp_auto("GOLD", valid_setup(direction=-1), anglais=False))
+        text = ab.avec_risque(message)
+        self.assertIn("Risque de perte", text)
+        self.assertIn("pas un conseil financier", text)
+        self.assertIn("Risk of loss", text)
+        self.assertIn("not financial advice", text)
+        self.assertNotIn("Fais tes propres recherches", text)
+        self.assertNotIn("Do your own research", text)
+        self.assertEqual(ab.avec_risque(text), text)
+
     def test_message_trading_rappelle_le_risque(self):
         t = ab.avec_risque("🔴 SHORT BTC\nSL au-dessus")
         self.assertIn("pas un conseil en investissement", t); self.assertIn("DYOR", t)
