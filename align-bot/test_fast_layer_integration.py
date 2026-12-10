@@ -74,6 +74,50 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertEqual(keyboard["inline_keyboard"][0][0]["text"], "🧠 Savoir plus BTC")
         self.assertTrue(keyboard["inline_keyboard"][0][0]["url"].endswith("?start=ecran_btc"))
 
+    def test_english_fast_detail_and_button_stay_in_english(self):
+        now = int(__import__("time").time())
+        old = ab.DERNIERS.get("BTC")
+        def bars(seconds):
+            return [
+                {"t": now - (22 - i) * seconds - 1, "v": 150.0 if i == 20 else 100.0,
+                 "forming": False, "volume_source": "test feed"}
+                for i in range(21)
+            ]
+        ab.DERNIERS["BTC"] = {"b5": bars(300), "b15": bars(900)}
+        state = {}
+        try:
+            ab._evenement_fast_vers_telegram(state, {
+                "market": "BTC", "state": "INDICATOR_WATCH", "price": 48200.0,
+                "feed_source": "TradingView M3", "indicator_direction": "BAISSIER",
+                "m1_direction": -1, "m3_direction": -1, "m5_direction": 0, "m15_direction": -1,
+                "rsi_1m": 44.0, "rsi_3m": 47.0, "rsi_5m": 50.0, "rsi_15m": 48.0,
+                "rsi_state": "NORMAL", "volume_state": "OK",
+            })
+            detail = state["fast_detail_en"]["BTC"]
+            self.assertIn("M15 bias: SHORT", detail)
+            self.assertIn("RSI M15: 48.0/100", detail)
+            self.assertIn("Volume M5: 1.50x", detail)
+            self.assertIn("Volume M15: 1.50x", detail)
+            self.assertNotIn("survente", detail)
+        finally:
+            if old is None:
+                ab.DERNIERS.pop("BTC", None)
+            else:
+                ab.DERNIERS["BTC"] = old
+
+    def test_english_fast_channel_uses_learn_more_button(self):
+        state = {
+            "canaux_marche": {"BTC": "-100123"},
+            "fast_detail_en": {"BTC": "BTC detail"},
+        }
+        with mock.patch.object(ab, "LANG_EN", {"-100123"}), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'), \
+             mock.patch.object(ab, "_envoi_sur", return_value={"ok": True}) as send:
+            result = ab._telegram_envoyer_fast_channel(state, "-100123", "BTC alert", {"BTC"})
+        self.assertTrue(result["ok"])
+        keyboard = __import__("json").loads(send.call_args.kwargs["reply_markup"])
+        self.assertEqual(keyboard["inline_keyboard"][0][0]["text"], "🧠 Learn more BTC")
+
     def test_indicator_reversal_watch_is_routed_as_non_entry_market_alert(self):
         item = ab._evenement_fast_vers_telegram({}, {
             "market": "GOLD",
