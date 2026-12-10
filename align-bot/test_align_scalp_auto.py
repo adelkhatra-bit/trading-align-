@@ -183,7 +183,7 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
         self.assertIn("SIGNAL SCALP CONFIRMÉ", fr)
-        self.assertIn("hors plan Pine M15", fr)
+        self.assertIn("Hors plan Pine M15", fr)
         self.assertIn("SCALP SIGNAL CONFIRMED", en)
         self.assertIn("Separate from Pine M15", en)
         self.assertNotIn("AUTOMATIQUE", fr)
