@@ -4772,10 +4772,10 @@ def telegram(methode, **params):
     # Les alertes automatiques M1/M3/M5 sont informatives et distinctes des plans officiels Pine.
     if methode == "sendMessage" and resultat.get("ok") is True:
         texte_plan = str(params.get("text") or "").casefold()
-        scalp_informatif = (
-            "indépendant m1/m3/m5" in texte_plan
-            or "independent m1/m3/m5" in texte_plan
-        )
+        scalp_informatif = any(marker in texte_plan for marker in (
+            "indépendant m1/m3/m5", "independent m1/m3/m5",
+            "signal scalp", "scalp signal",
+        ))
         entree_presente = any(marker in texte_plan for marker in (
             "entrée", "entry", "sniper", "déclencheur validé", "trigger confirmed",
             "j'entre maintenant", "i enter now",
@@ -6089,16 +6089,16 @@ def _texte_scalp_auto(market, result, anglais=False):
             f"🎯 ENTRY INDICATIVE : {px(result['entry'])}",
             f"🛑 STOP-LOSS : {px(result['sl'])}",
             f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
-            "✅ M1 RETEST CONFIRMED • M3/M5 ALIGNED",
-            "ℹ️ Independent M1/M3/M5 scalp signal • separate from Pine M15 • No broker order sent.",
+            "✅ SCALP SIGNAL CONFIRMED • M1 RETEST • M3/M5 ALIGNED",
+            "ℹ️ Separate from Pine M15 plan • No broker order sent.",
         ]
     return [
         f"{icon} {market} - {direction}",
         f"🎯 ENTRÉE INDICATIVE : {px(result['entry'])}",
         f"🛑 STOP-LOSS : {px(result['sl'])}",
         f"💰 TP1 : {px(result['tp1'])} • 🏁 TP2 : {px(result['tp2'])}",
-        "✅ RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES",
-        "ℹ️ Signal indépendant M1/M3/M5 • hors plan Pine M15 • aucun ordre broker envoyé.",
+        "✅ SIGNAL SCALP CONFIRMÉ • RETEST M1 • M3/M5 ALIGNÉES",
+        "ℹ️ Hors plan Pine M15 • aucun ordre broker envoyé.",
     ]
 
 
