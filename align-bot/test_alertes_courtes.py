@@ -362,7 +362,7 @@ class EvenementsPine(unittest.TestCase):
             self.assertFalse(watch[0]["pine_confirmed"])
             message = "\\n".join(ab.texte_pine({}, watch[0]))
             self.assertIn("PRÉALERTE MTF", message)
-            self.assertIn("aucun Entry/SL/TP", message)
+            self.assertIn("Aucun prix d'entrée, stop ou objectif", message)
             self.assertNotIn("Entry :", message)
             second = self.r(require_tv_bridge=True, bull=11, tv_indicator_mtf={"available": True, "snapshots": snapshots})
             self.assertEqual(self.lance(etat, "BTC", second, self.NOW + 60), [])
