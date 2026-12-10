@@ -25,7 +25,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
-    def test_candidate_setup_is_routed_as_watch_only_without_entry_levels(self):
+    def test_candidate_setup_shows_fresh_indicative_levels_without_authorizing_entry(self):
         event = {
             "market": "BTC",
             "state": "SETUP",
@@ -34,17 +34,25 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             "feed_source": "TradingView M3",
             "plan": SimpleNamespace(
                 direction="LONG", candidate_only=True, candidate_score=65,
+                fresh_now=True, bridge_snapshot_fresh=True, strategy_valid=True,
+                geometry_valid=True, has_levels=True, confirmed=False,
+                strategy="SCALPING", entry_timeframe="M1",
+                entry=100.0, entry_low=99.0, entry_high=101.0,
+                sl=95.0, tp1=110.0, tp2=115.0,
             ),
         }
         item = ab._evenement_fast_vers_telegram({}, event)
         fr = "\n".join(item[1])
         en = "\n".join(item[2])
         self.assertTrue(item[4])
-        self.assertIn("Plan candidat Pine", fr)
-        self.assertIn("validation MTF incomplète", fr)
-        self.assertIn("Pine candidate plan", en)
+        self.assertIn("NIVEAUX INDICATIFS", fr)
+        self.assertIn("PLAN INDICATIF NON CONFIRMÉ", fr)
+        self.assertIn("Entry envisagée : 100.00", fr)
+        self.assertIn("SL : 95.00", fr)
+        self.assertIn("TP1 : 110.00", fr)
+        self.assertIn("INDICATIVE LEVELS", en)
         self.assertFalse(ab.est_entree(fr))
-        self.assertFalse(ab.contient_niveaux(fr))
+        self.assertTrue(ab.contient_niveaux(fr))
         message = ab.Msg(fr)
         message.marches = frozenset(item[0])
         message.fast_layer = item[4]
