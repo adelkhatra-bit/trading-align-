@@ -49,7 +49,7 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
         r = {"dirs": [1] * 11, "rsis": [70] * 11,
              "tv_indicator_mtf": {"available": False}}
         text = ab.texte_unite_timeframe("BTC", "M5", r)
-        self.assertIn("Bridge TradingView indisponible", text)
+        self.assertIn("Données TradingView indisponibles", text)
         self.assertNotIn("HAUSSIER", text)
 
     def test_english_timeframe_view_and_keyboard_do_not_mix_french_labels(self):
@@ -105,7 +105,7 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
             {"dirs": [1] * 11, "rsis": [99] * 11,
              "tv_indicator_mtf": {"available": False}},
         )
-        self.assertIn("Bridge TradingView indisponible", text)
+        self.assertIn("Données TradingView indisponibles", text)
         self.assertNotIn("HAUSSIER", text)
         self.assertNotIn("RSI 99", text)
 
