@@ -371,5 +371,27 @@ class BridgeMtfWatchTests(unittest.TestCase):
 
 
 
+    def test_diffuser_evenements_retries_failed_send_then_deduplicates_success(self):
+        state = {"canaux_marche": {"BTC": "-100BTC"}}
+        message = [
+            "🟡 SURVEILLANCE MTF — BTC • PAS D'ENTRÉE",
+            "⛔ AUCUNE ENTRÉE — plan Pine M15 non confirmé.",
+        ]
+        attempts = []
+        def send(state, cid, text, markets):
+            attempts.append((cid, text))
+            return {"ok": False} if len(attempts) == 1 else {"ok": True}
+        with (
+            patch.object(ab, "destinataires_message", return_value=["-100BTC"]),
+            patch.object(ab, "_telegram_envoyer_fast_channel", side_effect=send),
+        ):
+            ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
+            ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
+            ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(attempts[0], attempts[1])
+
+
+
 if __name__ == "__main__":
     unittest.main()
