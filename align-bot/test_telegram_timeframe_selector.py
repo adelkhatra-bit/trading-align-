@@ -30,9 +30,11 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
         text = ab.texte_unite_timeframe("GOLD", "W1", {"tv_indicator_mtf": self.snapshot()})
         self.assertIn("1 semaine", text)
         self.assertIn("TradingView", text)
-        self.assertIn("BAISSIER", text)
-        self.assertIn("RSI : 42.0", text)
-        self.assertIn("plan Entry / SL / TP reste", text)
+        self.assertIn("Dernière bougie terminée : BAISSE", text)
+        self.assertIn("Clôture de la bougie", text)
+        self.assertIn("alerte d'entrée distincte", text)
+        self.assertNotIn("RSI", text)
+        self.assertNotIn("Entry / SL / TP", text)
 
     def test_stale_snapshot_is_fail_closed_without_local_fallback(self):
         r = {"dirs": [1] * 11, "rsis": [70] * 11,
@@ -53,8 +55,9 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
     def test_english_timeframe_view_and_keyboard_do_not_mix_french_labels(self):
         text = ab.texte_unite_timeframe("BTC", "W1", {"tv_indicator_mtf": self.snapshot()}, anglais=True)
         self.assertIn("1 week", text)
-        self.assertIn("BEARISH", text)
-        self.assertIn("Last price", text)
+        self.assertIn("DOWN", text)
+        self.assertIn("Last recorded price", text)
+        self.assertNotIn("RSI", text)
         keyboard = json.loads(ab.clavier_timeframes("BTC", anglais=True))["inline_keyboard"]
         labels = [b["text"] for row in keyboard for b in row]
         self.assertIn("1 day", labels)
@@ -70,13 +73,12 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
             "tv_indicator_mtf": self.snapshot(),
         }
         text = ab.texte_timeframes("BTC", r)
-        self.assertIn("TOUTES LES UNITÉS", text)
-        self.assertIn("Source : TradingView · Pine v25", text)
-        self.assertIn("3 min : HAUSSIER", text)
-        self.assertIn("1 semaine : BAISSIER", text)
-        self.assertIn("RSI 62", text)
-        self.assertIn("RSI 42", text)
-        self.assertNotIn("RSI 99", text)
+        self.assertIn("TOUTES LES DURÉES", text)
+        self.assertIn("Source : TradingView", text)
+        self.assertIn("3 min : HAUSSE", text)
+        self.assertIn("1 semaine : BAISSE", text)
+        self.assertIn("dernière bougie clôturée", text)
+        self.assertNotIn("RSI", text)
 
     def test_all_timeframes_summary_fails_closed_for_missing_or_stale_snapshots(self):
         r = {
@@ -91,12 +93,11 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
             },
         }
         text = ab.texte_timeframes("BTC", r)
-        self.assertIn("3 min : périmé", text)
-        self.assertIn("1 min : snapshot absent", text)
-        self.assertIn("1 semaine : BAISSIER", text)
-        self.assertNotIn("HAUSSIER", text)
-        self.assertNotIn("RSI 99", text)
-        self.assertNotIn("RSI 70", text)
+        self.assertIn("3 min : donnée trop ancienne", text)
+        self.assertIn("1 min : donnée absente", text)
+        self.assertIn("1 semaine : BAISSE", text)
+        self.assertNotIn("HAUSSE", text)
+        self.assertNotIn("RSI", text)
 
     def test_all_timeframes_summary_does_not_fallback_when_bridge_unavailable(self):
         text = ab.texte_timeframes(
@@ -111,12 +112,14 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
     def test_english_all_timeframes_summary_is_translated(self):
         text = ab.texte_timeframes("BTC", {"tv_indicator_mtf": self.snapshot()}, anglais=True)
         self.assertIn("ALL TIMEFRAMES", text)
-        self.assertIn("BULLISH", text)
-        self.assertIn("main trend", text)
+        self.assertIn("UP", text)
+        self.assertIn("broader market direction", text)
         self.assertIn("1 week", text)
-        self.assertNotIn("TOUTES LES UNITÉS", text)
-        self.assertNotIn("HAUSSIER", text)
+        self.assertNotIn("TOUTES LES DURÉES", text)
+        self.assertNotIn("HAUSSE", text)
         self.assertNotIn("1 semaine", text)
+        self.assertNotIn("RSI", text)
+
     def test_tfview_callback_routes_market_and_timeframe_and_returns_selector(self):
         update = {"update_id": 99801, "callback_query": {
             "id": "tfview-btc-m3", "data": "tfview:BTC:M3",
@@ -131,7 +134,7 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
              patch.object(ab, "telegram"):
             ab.traiter({}, set(), [update])
         self.assertIn("3 min", send.call_args.kwargs["text"])
-        self.assertIn("HAUSSIER", send.call_args.kwargs["text"])
+        self.assertIn("HAUSSE", send.call_args.kwargs["text"])
         keyboard = json.loads(send.call_args.kwargs["reply_markup"])["inline_keyboard"]
         callbacks = [b.get("callback_data") for row in keyboard for b in row]
         self.assertIn("tfview:BTC:W1", callbacks)
@@ -146,11 +149,11 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
         with patch.dict(ab.DERNIERS, {}, clear=True), \
              patch.object(ab, "autorise", return_value=True), \
              patch.object(ab, "analyse_marche", return_value=r), \
-             patch.object(ab, "texte_timeframes", return_value="TOUTES LES UNITÉS"), \
+             patch.object(ab, "texte_timeframes", return_value="TOUTES LES DURÉES"), \
              patch.object(ab, "_envoi_sur") as send, \
              patch.object(ab, "telegram"):
             ab.traiter({}, set(), [update])
-        self.assertEqual(send.call_args.kwargs["text"], "TOUTES LES UNITÉS")
+        self.assertEqual(send.call_args.kwargs["text"], "TOUTES LES DURÉES")
         keyboard = json.loads(send.call_args.kwargs["reply_markup"])["inline_keyboard"]
         callbacks = [b.get("callback_data") for row in keyboard for b in row]
         self.assertIn("tfview:GOLD:M15", callbacks)
