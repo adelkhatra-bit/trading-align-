@@ -14358,7 +14358,16 @@ _MOTS_TRADING = re.compile(r"\b(SHORT|LONG|ENTRÉE|ENTRY|SL|TP\d?|STOP|POSITION|
 def avec_risque(texte):
     """Règle d'Adel (15/11) : tout message qui parle de trading rappelle le risque, en français ET en anglais."""
     t = str(texte or "")
-    if not t or "not financial advice. do your own research" in t.lower() or not _MOTS_TRADING.search(t):
+    tl = t.casefold()
+    rappel_deja_present = any(
+        libelle in tl for libelle in (
+            "not financial advice",
+            "pas un conseil financier",
+            "pas un conseil en investissement",
+            "pas un conseil de placement",
+        )
+    )
+    if not t or rappel_deja_present or not _MOTS_TRADING.search(t):
         return texte
     # Signal scalp compact : les niveaux et la consigne sont déjà au premier plan.
     # Garder le rappel de risque bilingue sans repousser les informations d'entrée sous un pavé.
