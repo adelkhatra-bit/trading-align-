@@ -13159,15 +13159,18 @@ def diffuser_evenements(etat, chats, evts):
             if destinataire:
                 marches_par_cid.setdefault(str(destinataire), set()).update(cibles)
 
-    # Une alerte identique doit être livrée à tous ses destinataires lors de son premier envoi,
-    # puis bloquée au cycle suivant. La décision est donc mémorisée une fois par texte pendant
-    # cette diffusion, pas recalculée par destinataire.
-    anti_repetition_cycle = {}
-    def est_doublon_dans_ce_cycle(texte):
-        empreinte = hashlib.sha1(str(texte).encode("utf-8")).hexdigest()
-        if empreinte not in anti_repetition_cycle:
-            anti_repetition_cycle[empreinte] = doublon_message(etat, str(texte))
-        return anti_repetition_cycle[empreinte]
+    def envoyer_evenement_si_nouveau(cid, texte, scope, envoyer):
+        # Déduplication propre à chaque destination : un premier message identique est livré
+        # au canal et au privé ; les copies suivantes sont bloquées pour chaque destination.
+        if doublon_message(etat, texte, enregistrer=False, scope=str(cid)):
+            print("TELEGRAM_DEDUP_BLOCKED scope=" + scope, flush=True)
+            return None
+        resultat = envoyer()
+        # Ne mémoriser que les envois acceptés par Telegram. En cas d'échec, la prochaine
+        # boucle peut réessayer cette destination sans bloquer les autres destinataires.
+        if isinstance(resultat, dict) and resultat.get("ok") is True:
+            doublon_message(etat, texte, enregistrer=True, scope=str(cid))
+        return resultat
 
     for cid in sorted(set().union(*dest_evt) if dest_evt else set()):
         choix = etat.get("marches_par_chat", {}).get(str(cid))
@@ -13197,11 +13200,11 @@ def diffuser_evenements(etat, chats, evts):
                 )
                 (blocs_fast if est_canal_fast else blocs).append(lignes)
         if blocs_fast:
-            texte_fast = "\\n".join(regrouper_alertes(blocs_fast))
-            if est_doublon_dans_ce_cycle(texte_fast):
-                print("TELEGRAM_DEDUP_BLOCKED scope=fast", flush=True)
-            else:
-                _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
+            texte_fast = "\n".join(regrouper_alertes(blocs_fast))
+            envoyer_evenement_si_nouveau(
+                cid, texte_fast, "fast",
+                lambda: _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
+            )
         for lignes, scalp_markets in blocs_scalp:
             # Chaque setup garde toutes ses lignes : ne pas le comprimer avec les alertes de contexte.
             # Les signaux scalp ont leur propre clé de bougie M1 et leur cooldown ; les entrées Pine
@@ -13211,10 +13214,10 @@ def diffuser_evenements(etat, chats, evts):
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())
-            if est_doublon_dans_ce_cycle(texte):
-                print("TELEGRAM_DEDUP_BLOCKED scope=market", flush=True)
-            else:
-                _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
+            envoyer_evenement_si_nouveau(
+                cid, texte, "market",
+                lambda: _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
+            )
 
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
@@ -16644,7 +16647,7 @@ def _memes_nombres(a, b):
         return False
     return all(abs(x - y) <= (0.0005 * max(abs(x), abs(y)) if max(abs(x), abs(y)) >= 1000 else 2.0) for x, y in zip(a, b))
 
-def doublon_message(etat, texte, t=None, enregistrer=True):
+def doublon_message(etat, texte, t=None, enregistrer=True, scope=None):
     """Filet commun d'anti-répétition (une seule boucle d'envoi). True = même message, mêmes informations, déjà envoyé il y a moins de ANTI_REPETITION_S.
     Un message dont les chiffres ont vraiment changé (nouvelle zone, nouveau niveau, nouvelle décision) passe toujours : c'est une information nouvelle.
     Le cours du moment n'en est pas une : une carte identique dont seul le prix a bougé reste un doublon."""
@@ -16655,7 +16658,8 @@ def doublon_message(etat, texte, t=None, enregistrer=True):
     for k in [k for k, v in mem.items() if t - v["t"] > 2 * ANTI_REPETITION_S]:
         mem.pop(k, None)
     modele, nombres = _forme_message(texte)
-    cle = hashlib.sha1(modele.encode()).hexdigest()[:16]
+    cle_source = (str(scope) + "\x1f" if scope is not None else "") + modele
+    cle = hashlib.sha1(cle_source.encode("utf-8")).hexdigest()[:16]
     vu = mem.get(cle)
     if vu and t - vu["t"] <= ANTI_REPETITION_S and _memes_nombres(vu["n"], nombres):
         return True
