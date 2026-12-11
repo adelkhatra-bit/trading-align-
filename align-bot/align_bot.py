@@ -13751,7 +13751,7 @@ def _fast_store_detail(etat, market, state, event):
         else:
             lines.extend([
                 "Ce comptage décrit les dernières bougies terminées, pas le mouvement du prix en direct.",
-                "Le comptage ne donne pas, à lui seul, le sens du prix en direct. Une hausse momentanée peut coexister avec des clôtures précédentes orientées à la baisse.",
+                "Cette lecture ne donne pas, à elle seule, le sens du prix en direct. Une hausse momentanée peut coexister avec des clôtures précédentes orientées à la baisse.",
                 "C'est une surveillance, pas une consigne d'achat ou de vente. Attendre le plan M15, la zone et le déclencheur confirmé.",
             ])
             lines_en.extend([
@@ -13851,7 +13851,7 @@ def _evenement_fast_vers_telegram(etat, event):
 
         if state == "REVERSAL_WATCH":
             fr = [
-                f"🔄 ALIGN FAST — {market} : REBOND OU CORRECTION À SURVEILLER",
+                f"🔄 {market} MOUVEMENT COURT TERME À SURVEILLER • {str(event.get('anticipation') or direction).upper()}",
                 f"💵 Prix observé ({feed}) : {price_text}",
                 f"📈 Mouvement court terme : le prix part à la {recent_fr}.",
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
@@ -13864,7 +13864,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 "⛔ Aucune entrée maintenant. Attendre une confirmation claire du plan et le retour du prix au bon niveau.",
             ]
             en = [
-                f"🔄 ALIGN FAST — {market}: BOUNCE OR PULLBACK TO WATCH",
+                f"🔄 {market} SHORT-TERM MOVE TO WATCH • {str(event.get('anticipation') or direction).upper()}",
                 f"💵 Observed price ({feed}): {price_text}",
                 f"📈 Short-term move: price is moving {recent_en}.",
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
@@ -13884,7 +13884,7 @@ def _evenement_fast_vers_telegram(etat, event):
             m3_en = _sens_simple_en(event.get("m3_direction"))
             m5_en = _sens_simple_en(event.get("m5_direction"))
             fr = [
-                f"👀 ALIGN FAST — {market} : MOUVEMENT À SURVEILLER",
+                f"👀 {market} MOUVEMENT COURT TERME À SURVEILLER",
                 f"💵 Prix observé ({feed}) : {price_text}",
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
                 f"Les dernières bougies terminées : 1 minute {m1_fr}, 3 minutes {m3_fr}, 5 minutes {m5_fr}.",
@@ -13893,7 +13893,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 "⛔ Aucune entrée maintenant : attendre la confirmation du plan et le bon niveau de prix.",
             ]
             en = [
-                f"👀 ALIGN FAST — {market}: MOVE TO WATCH",
+                f"👀 {market} SHORT-TERM MOVE TO WATCH",
                 f"💵 Observed price ({feed}): {price_text}",
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
                 f"Latest completed candles: 1 minute {m1_en}, 3 minutes {m3_en}, 5 minutes {m5_en}.",
@@ -13952,14 +13952,14 @@ def _evenement_fast_vers_telegram(etat, event):
             plan_en = "🧭 No complete 15-minute plan is confirmed yet. No buy or sell entry is authorized."
 
         fr = [
-            f"⚡ ALIGN FAST — {market} : AGITATION DU MARCHÉ",
+            f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
             f"💵 Prix observé ({event.get('feed_source') or 'flux de prix'}) : {price_text}",
             f"📈 Mouvement en cours : {impulse_fr}.",
             plan_fr,
             "⏳ Surveillance uniquement : attendre le plan confirmé, le retour dans la zone et la bougie de déclenchement. Aucune entrée maintenant.",
         ]
         en = [
-            f"⚡ ALIGN FAST — {market}: MARKET ACTIVITY",
+            f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
             f"💵 Observed price ({event.get('feed_source') or 'price feed'}): {price_text}",
             f"📈 Current move: {impulse_en}.",
             plan_en,
@@ -14076,7 +14076,7 @@ def _evenement_fast_vers_telegram(etat, event):
         scenario_fr = _scenario_fr(direction)
         scenario_en = _scenario_en(direction)
         fr = [
-            f"🟡 ALIGN FAST — {market} : PRÉPARATION À SURVEILLER",
+            f"🟡 ALIGN FAST — {market} PRÉALERTE • SURVEILLANCE",
             f"💵 Prix observé ({feed}) : {price_text}",
             f"📍 Le prix se rapproche d'une zone possible pour le scénario de {scenario_fr}.",
             "Le scénario n'est pas confirmé : le plan de référence sur 15 minutes doit d'abord être validé.",
@@ -14116,14 +14116,14 @@ def _evenement_fast_vers_telegram(etat, event):
         scenario_fr = _scenario_fr(direction)
         scenario_en = _scenario_en(direction)
         fr = [
-            f"🟠 ALIGN FAST — {market} : CORRECTION À SURVEILLER",
+            f"🟠 ALIGN FAST — {market} RETRACEMENT M1/M3 • CORRECTION À SURVEILLER",
             f"💵 Prix observé ({feed}) : {price_text}",
             f"Le prix corrige à court terme contre le scénario de {scenario_fr} défini sur 15 minutes.",
             "Attendre que le prix reparte dans le sens du scénario avant tout signal.",
             "⛔ Ce n'est pas une entrée. Aucun ordre réel n'est envoyé.",
         ]
         en = [
-            f"🟠 ALIGN FAST — {market}: PULLBACK TO WATCH",
+            f"🟠 ALIGN FAST — {market} M1/M3 PULLBACK TO WATCH",
             f"💵 Observed price ({feed}): {price_text}",
             f"Price is pulling back against the {scenario_en} scenario defined over 15 minutes.",
             "Wait for price to resume the scenario direction before any signal.",
@@ -14152,14 +14152,14 @@ def _evenement_fast_vers_telegram(etat, event):
         scenario_fr = _scenario_fr(direction)
         scenario_en = _scenario_en(direction)
         fr = [
-            f"🟣 ALIGN FAST — {market} : PLUSIEURS BOUGIES VONT DANS LE MÊME SENS",
+            f"🟣 ALIGN FAST — {market} CONFLUENCE M1/M3/M5",
             f"💵 Prix observé ({feed}) : {price_text}",
             "Les bougies terminées de 1, 3 et 5 minutes montrent une orientation commune.",
             f"Scénario surveillé : {scenario_fr}.",
             "⛔ Cela reste une alerte de surveillance : attendre la confirmation du plan sur 15 minutes et du déclencheur final.",
         ]
         en = [
-            f"🟣 ALIGN FAST — {market}: SHORT-TERM CANDLES AGREE",
+            f"🟣 ALIGN FAST — {market} M1/M3/M5 CONFLUENCE",
             f"💵 Observed price ({feed}): {price_text}",
             "The completed 1-, 3- and 5-minute candles point in the same direction.",
             f"Scenario being watched: {scenario_en}.",
@@ -14169,7 +14169,7 @@ def _evenement_fast_vers_telegram(etat, event):
         fr = [
             f"⏳ ALIGN FAST — {market} : ANCIENNE ZONE PÉRIMÉE",
             f"💵 Prix observé ({feed}) : {price_text}",
-            "L'ancienne zone n'est plus valable : ses niveaux sont masqués.",
+            "L'ancienne zone n'est plus valable : niveaux masqués.",
             "ALIGN attend un nouveau plan actualisé sur 15 minutes.",
             "⛔ Aucune entrée autorisée tant que ce nouveau plan n'est pas prêt.",
         ]
