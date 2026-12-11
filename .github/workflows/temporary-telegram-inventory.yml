@@ -1,0 +1,133 @@
+name: ALIGN one-time encrypted Telegram inventory
+
+on:
+  push:
+    branches:
+      - fix/align-telegram-plain-language-mtf-close-20261210
+    paths:
+      - .github/workflows/temporary-telegram-inventory.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: align-bot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: align-bot
+      - name: Restore last saved bot state (read-only)
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: align-bot/state.json
+          key: telegram-inventory-once-${{ github.run_id }}
+          restore-keys: align-etat-
+      - name: Build anonymized journal and encrypted content bundle
+        env:
+          CACHE_MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: |
+          test -s state.json || { echo 'INVENTORY_STATE_NOT_FOUND'; exit 1; }
+          cat > /tmp/align-audit-public.pem <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlUQT2q+q4723BMvVHJg2
+          FfToS/mME5BLQlMmqpYT3H3JjaimQZ4OM+XHxBm7vDJONn5mhth/EV43R2egG8uz
+          ORju+qcZDmcoQP95KYyEALIOI2NjXmknIpH/GuLEBJoVQfjcGdBLslRY+U+bqqml
+          SmUcZ5bgEMGO0PQUIucL2qriJWLjs7vLBoKG2LklH2DBXBgWx38c1/Y1FCWmmfd4
+          t1G9bPMcRtB8IiZyWqKZsw2ETlqdEhnenOgXaGW1lS3r7fk6AFrFl7cdDToVTF66
+          gCt0IGThiuWGrzPXuJpV7BI2JxqwjUJPP2xO1ny6ltrHRiSHmmp3ucxSzPFf2SzC
+          /wIDAQAB
+          -----END PUBLIC KEY-----
+          PEM
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const source = JSON.parse(fs.readFileSync('state.json', 'utf8'));
+          const outgoing = (source.journal_telegram || []).filter(x =>
+            x && x.direction === 'sortant' && x.text && x.type !== 'editMessageText'
+          );
+          const counts = new Map();
+          for (const x of outgoing) {
+            const id = String(x.chat_id ?? 'UNKNOWN');
+            counts.set(id, (counts.get(id) || 0) + 1);
+          }
+          const vipId = String(source.canal || '');
+          const marketIds = new Map();
+          for (const [market, idValue] of Object.entries(source.canaux_marche || {})) {
+            if (!idValue) continue;
+            const id = String(idValue);
+            if (!marketIds.has(id)) marketIds.set(id, []);
+            marketIds.get(id).push(String(market).toUpperCase());
+          }
+          const aliases = new Map();
+          if (vipId) aliases.set(vipId, 'CANAL VIP');
+          for (const [id, markets] of marketIds.entries())
+            aliases.set(id, 'CANAL MARCHÉ ' + markets.sort().join('/'));
+          const privateIds = [...counts.entries()]
+            .filter(([id]) => !aliases.has(id))
+            .sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+          let n = 0;
+          for (const [id] of privateIds) aliases.set(id, 'DISCUSSION PRIVÉE #' + (++n));
+          const safeChannelMap = {};
+          for (const [market, idValue] of Object.entries(source.canaux_marche || {}))
+            if (idValue) safeChannelMap[String(market).toUpperCase()] = aliases.get(String(idValue));
+          const safePreferences = {};
+          for (const [id, value] of Object.entries(source.marches_par_chat || {}))
+            if (aliases.has(String(id))) safePreferences[aliases.get(String(id))] = value;
+          const safeState = {
+            journal_telegram: outgoing.map(x => ({
+              direction: 'sortant',
+              chat_id: aliases.get(String(x.chat_id ?? 'UNKNOWN')) || 'DESTINATION INCONNUE',
+              timestamp: Number(x.timestamp || 0),
+              type: String(x.type || 'sendMessage'),
+              text: String(x.text)
+            })),
+            canal: vipId ? 'CANAL VIP' : '',
+            canaux_marche: safeChannelMap,
+            marches_par_chat: safePreferences
+          };
+          fs.writeFileSync('state.json', JSON.stringify(safeState), 'utf8');
+          const plain = Buffer.from(JSON.stringify({
+            cache_key: process.env.CACHE_MATCHED_KEY || 'NONE',
+            destination_labels: [...new Set(safeState.journal_telegram.map(x => x.chat_id))],
+            outgoing_message_count: safeState.journal_telegram.length,
+            journal_telegram: safeState.journal_telegram,
+            canal: safeState.canal,
+            canaux_marche: safeState.canaux_marche,
+            marches_par_chat: safeState.marches_par_chat
+          }), 'utf8');
+          const aesKey = crypto.randomBytes(32);
+          const iv = crypto.randomBytes(12);
+          const cipher = crypto.createCipheriv('aes-256-gcm', aesKey, iv);
+          const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+          const tag = cipher.getAuthTag();
+          const publicKey = fs.readFileSync('/tmp/align-audit-public.pem', 'utf8');
+          const wrappedKey = crypto.publicEncrypt({
+            key: publicKey,
+            padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+            oaepHash: 'sha256'
+          }, aesKey);
+          fs.writeFileSync('align_telegram_inventory.enc.json', JSON.stringify({
+            version: 1,
+            algorithm: 'RSA-OAEP-SHA256 + AES-256-GCM',
+            key: wrappedKey.toString('base64'),
+            iv: iv.toString('base64'),
+            tag: tag.toString('base64'),
+            data: ciphertext.toString('base64')
+          }), 'utf8');
+          console.log('INVENTORY_ENCRYPTED_MESSAGES=' + safeState.journal_telegram.length);
+          console.log('INVENTORY_DESTINATIONS=' + safeState.journal_telegram.reduce((s,x) => (s.add(x.chat_id), s), new Set()).size);
+          console.log('INVENTORY_CACHE_KEY=' + (process.env.CACHE_MATCHED_KEY || 'NONE'));
+          NODE
+          python3 audit_messages.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: align-telegram-inventory-encrypted
+          path: align-bot/align_telegram_inventory.enc.json
+          retention-days: 1

@@ -25,7 +25,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         ab.FAST_LAYER_THREAD = None
         ab.FAST_LAYER_STOP.clear()
 
-    def test_indicator_watch_explains_m15_rsi_and_real_volume_ratio(self):
+    def test_indicator_watch_explains_market_activity_without_rsi_jargon(self):
         now = int(__import__("time").time())
         old = ab.DERNIERS.get("BTC")
         def bars(seconds):
@@ -46,19 +46,41 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
             })
             detail = state["fast_detail"]["BTC"]
             message = "\n".join(item[1])
-            self.assertIn("Vol M5 1.50x", message)
-            self.assertIn("M15 1.50x", message)
-            self.assertIn("Biais M15 : SHORT", detail)
-            self.assertIn("RSI M15 : 48.0/100", detail)
-            self.assertIn("Volume M5 : 1.50x", detail)
-            self.assertIn("Volume M15 : 1.50x", detail)
-            self.assertIn("source test feed", detail)
-            self.assertIn("valide seul une entrée", detail)
+            self.assertIn("Activité des échanges", message)
+            self.assertIn("50 % plus élevée que d'habitude", message)
+            self.assertIn("Contexte sur 15 minutes : SHORT (baisse)", detail)
+            self.assertNotIn("RSI", message)
+            self.assertNotIn("RSI", detail)
+            self.assertIn("Activité des échanges sur 5 minutes : 50 % plus élevée que d'habitude", detail)
+            self.assertIn("Activité des échanges sur 15 minutes : 50 % plus élevée que d'habitude", detail)
+            self.assertIn("Source : test feed", detail)
+            self.assertIn("ne donne pas, à elle seule, le sens", detail)
         finally:
             if old is None:
                 ab.DERNIERS.pop("BTC", None)
             else:
                 ab.DERNIERS["BTC"] = old
+
+
+    def test_reversal_watch_explains_short_term_move_against_15min_context(self):
+        state = {}
+        item = ab._evenement_fast_vers_telegram(state, {
+            "market": "GOLD", "state": "REVERSAL_WATCH", "price": 3785.87,
+            "feed_source": "TradingView M3", "indicator_direction": "SHORT",
+            "anticipation": "SHORT", "m1_direction": -1, "m3_direction": -1,
+            "m5_direction": 0, "m15_direction": 1,
+            "rsi_1m": 45.0, "rsi_3m": 47.0, "rsi_5m": 50.0, "rsi_15m": 58.0,
+        })
+        detail = state["fast_detail"]["GOLD"]
+        message = "\n".join(item[1])
+        self.assertIn("mouvement court terme", message.lower())
+        self.assertIn("contexte sur 15 minutes : long (hausse)", detail.lower())
+        self.assertIn("simple rebond ou une correction", detail.lower())
+        self.assertIn("ce n'est pas encore un retournement confirmé", detail.lower())
+        self.assertNotIn("RSI", message)
+        self.assertNotIn("RSI", detail)
+        self.assertIn("ne pas entrer", detail.lower())
+
 
     def test_fast_channel_adds_savoir_plus_button_for_current_market_detail(self):
         state = {
@@ -94,11 +116,12 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
                 "rsi_state": "NORMAL", "volume_state": "OK",
             })
             detail = state["fast_detail_en"]["BTC"]
-            self.assertIn("M15 bias: SHORT", detail)
-            self.assertIn("RSI M15: 48.0/100", detail)
-            self.assertIn("Volume M5: 1.50x", detail)
-            self.assertIn("Volume M15: 1.50x", detail)
-            self.assertNotIn("survente", detail)
+            self.assertIn("15-minute context: SHORT (down)", detail)
+            self.assertNotIn("RSI", detail)
+            self.assertNotIn("1.50x", detail)
+            self.assertIn("Trading activity over 5 minutes: 50% higher than usual", detail)
+            self.assertIn("Trading activity over 15 minutes: 50% higher than usual", detail)
+            self.assertIn("Source: test feed", detail)
         finally:
             if old is None:
                 ab.DERNIERS.pop("BTC", None)
@@ -141,11 +164,12 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         en = "\n".join(item[2])
         self.assertEqual(item[0], {"GOLD"})
         self.assertTrue(item[4])
-        self.assertIn("GOLD RETOURNEMENT EN FORMATION • HAUSSIER", fr)
+        self.assertIn("GOLD MOUVEMENT COURT TERME À SURVEILLER • HAUSSIER", fr)
         self.assertIn("M1 LONG", fr)
         self.assertIn("M5 SHORT", fr)
-        self.assertIn("RSI M1/M3/M5/M15", fr)
-        self.assertIn("REVERSAL FORMING", en)
+        self.assertIn("MOUVEMENT COURT TERME À SURVEILLER", fr)
+        self.assertNotIn("RSI", fr)
+        self.assertIn("SHORT-TERM MOVE TO WATCH", en)
         self.assertFalse(ab.est_entree(fr))
         self.assertFalse(ab.contient_niveaux(fr))
 
@@ -170,7 +194,7 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         fr = "\n".join(item[1])
         self.assertEqual(item[0], {"BTC"})
         self.assertTrue(item[4])
-        self.assertIn("CONFLUENCE MICRO EN FORMATION", fr)
+        self.assertIn("MOUVEMENT COURT TERME À SURVEILLER", fr)
         self.assertIn("M1 SHORT", fr)
         self.assertIn("M3 SHORT", fr)
         self.assertIn("M15 SHORT", fr)
@@ -486,7 +510,8 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertFalse(item[4])
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
-        self.assertIn("SIGNAL D’ENTRÉE CONFIRMÉ — SCALPING APRÈS RETRACEMENT", fr)
+        self.assertIn("ENTRÉE PINE VALIDÉE — SCALPING APRÈS RETRACEMENT — LONGUE 🟢", fr)
+        self.assertIn("PINE ENTRY CONFIRMED — SCALP AFTER PULLBACK — LONG 🟢", en)
         self.assertIn("reprise M1/M3", fr)
         self.assertIn("aucune exécution broker automatique", fr)
         self.assertIn("no broker order is sent", en)

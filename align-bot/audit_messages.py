@@ -22,6 +22,8 @@ print(f"AUDIT période {(max(ts) - min(ts)) / 3600:.1f} h")
 chats = {}
 for x in sortants:
     chats.setdefault(str(x.get("chat_id")), []).append(x)
+fin_journal_ts = max(float(x.get("timestamp", 0) or 0) for x in sortants)
+fin_journal_dt = datetime.datetime.fromtimestamp(fin_journal_ts, ab.PARIS)
 for i, (cid, lst) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1]))[:6], 1):
     print(f"AUDIT chat#{i} messages={len(lst)}")
 
@@ -50,36 +52,105 @@ print(f"AUDIT plus gros chat : {len(lst)} messages • même titre <1 h après :
 for k, n in parttl.most_common(18):
     print(f"TITRE {n:3d} x (supprimés {supprimes.get(k, 0):3d}) {k}")
 
-# ── Routage par compte : chaque conversation reçoit-elle seulement les marchés qu'elle a cochés ? ──
-print("ROUTAGE (marchés cochés par conversation vs marchés des messages reçus)")
+# ── Inventaire exhaustif et anonymisé des destinations ──
+print("DESTINATIONS (toutes les conversations du journal ; aucun identifiant Telegram affiché)")
 choix = etat.get("marches_par_chat", {})
-canal = str(etat.get("canal") or "")
-for i, (cid, lst) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1]))[:6], 1):
+canal_vip = str(etat.get("canal") or "")
+canaux_marche = etat.get("canaux_marche") or {}
+destinations_marche = {}
+for marche, destination in canaux_marche.items():
+    if destination:
+        destinations_marche.setdefault(str(destination), []).append(str(marche).upper())
+
+
+def nom_destination(cid, index):
+    if cid == canal_vip:
+        return "CANAL VIP"
+    marches = sorted(destinations_marche.get(str(cid), []))
+    if marches:
+        return "CANAL MARCHÉ " + "/".join(marches)
+    return f"DISCUSSION PRIVÉE #{index}"
+
+
+hors_choix_total = 0
+nasdaq_total = 0
+nasdaq_latest = None
+hors_choix_latest = None
+
+for i, (cid, messages_chat) in enumerate(sorted(chats.items(), key=lambda z: -len(z[1])), 1):
     brut = choix.get(cid)
     coches = sorted(ab._vers_ensemble(brut)) if brut is not None else None
-    cpt, hors, sans, tit_hors = collections.Counter(), 0, 0, collections.Counter()
-    tit_sans, ages = collections.Counter(), []
-    fin_t = max(float(y.get("timestamp", 0)) for y in lst)
-    for x in lst:
-        ens = ab.marches_du_message(x["text"])
+    par_marche = collections.Counter()
+    hors, sans = 0, 0
+    titres_hors, titres_sans = collections.Counter(), collections.Counter()
+    derniers_hors = {}
+    fin_t = max(float(y.get("timestamp", 0) or 0) for y in messages_chat)
+    titres = collections.Counter()
+    derniere_par_titre = {}
+    memoire_dedup = {}
+    repetitions_moins_1h = 0
+    supprimables = 0
+
+    for item in sorted(messages_chat, key=lambda x: float(x.get("timestamp", 0) or 0)):
+        texte = item["text"]
+        timestamp = float(item.get("timestamp", 0) or 0)
+        nom_titre = titre(texte)
+        titres[nom_titre] += 1
+        if nom_titre in derniere_par_titre and 0 <= timestamp - derniere_par_titre[nom_titre] <= 3600:
+            repetitions_moins_1h += 1
+        derniere_par_titre[nom_titre] = timestamp
+        if ab.doublon_message(memoire_dedup, texte, timestamp):
+            supprimables += 1
+
+        ens = ab.marches_du_message(texte)
         if not ens:
             sans += 1
-            tit_sans[titre(x["text"])] += 1
+            titres_sans[nom_titre] += 1
             continue
-        for m in ens:
-            cpt[m] += 1
+        for marche in ens:
+            par_marche[marche] += 1
+        if "NASDAQ" in ens:
+            nasdaq_total += 1
+            if nasdaq_latest is None or timestamp > nasdaq_latest:
+                nasdaq_latest = timestamp
         if coches is not None and not (ens & set(coches)):
             hors += 1
-            tit_hors[titre(x["text"])] += 1
-            ages.append(round((fin_t - float(x.get("timestamp", 0))) / 3600, 1))
-    nom = "CANAL VIP" if cid == canal else f"chat#{i}"
-    print(f"ROUTAGE {nom} coches={coches if coches is not None else 'jamais choisi (tout)'} messages={len(lst)} par_marche={dict(cpt)} sans_marche={sans} HORS_CHOIX={hors}")
-    for k, n in tit_hors.most_common(5):
-        print(f"ROUTAGE   hors choix {n:3d} x {k}")
-    if ages:
-        print(f"ROUTAGE   âge des messages hors choix (h avant le dernier message) : {sorted(ages)}")
-    for k, n in tit_sans.most_common(8):
-        print(f"ROUTAGE   sans marché {n:3d} x {k}")
+            hors_choix_total += 1
+            titres_hors[nom_titre] += 1
+            derniers_hors[nom_titre] = max(timestamp, derniers_hors.get(nom_titre, 0))
+            if hors_choix_latest is None or timestamp > hors_choix_latest:
+                hors_choix_latest = timestamp
+
+    destination = nom_destination(cid, i)
+    preference = coches if coches is not None else "non renseigné / tout"
+    print(
+        f"DESTINATION {destination} messages={len(messages_chat)} "
+        f"marchés={dict(par_marche)} préférences={preference} sans_marché={sans} "
+        f"HORS_CHOIX={hors} même_titre_<1h={repetitions_moins_1h} "
+        f"anti_répétition_simule={supprimables}"
+    )
+    for nom_titre, nombre in titres.most_common(6):
+        print(f"DESTINATION   TITRE {nombre:3d} x {nom_titre}")
+    for nom_titre, nombre in titres_hors.most_common(4):
+        vu = datetime.datetime.fromtimestamp(derniers_hors[nom_titre], ab.PARIS).strftime("%d/%m %H:%M")
+        age_h = max(0.0, (fin_journal_ts - derniers_hors[nom_titre]) / 3600)
+        print(f"DESTINATION   HORS_CHOIX {nombre:3d} x dernier={vu} Paris âge={age_h:.1f} h {nom_titre}")
+    for nom_titre, nombre in titres_sans.most_common(4):
+        print(f"DESTINATION   SANS_MARCHÉ {nombre:3d} x {nom_titre}")
+
+print(f"DESTINATIONS_TOTAL={len(chats)}")
+print(f"DESTINATIONS_MESSAGES={sum(len(x) for x in chats.values())}")
+print(f"HORS_CHOIX_TOTAL={hors_choix_total}")
+print(f"NASDAQ_TAGGED_TOTAL={nasdaq_total}")
+print(f"JOURNAL_DERNIER_MESSAGE={fin_journal_dt.strftime('%d/%m/%Y %H:%M')} Paris")
+if nasdaq_latest is not None:
+    nasdaq_dt = datetime.datetime.fromtimestamp(nasdaq_latest, ab.PARIS)
+    nasdaq_age_h = max(0.0, (fin_journal_ts - nasdaq_latest) / 3600)
+    print(f"NASDAQ_DERNIER_MESSAGE={nasdaq_dt.strftime('%d/%m/%Y %H:%M')} Paris âge={nasdaq_age_h:.1f} h")
+if hors_choix_latest is not None:
+    hors_dt = datetime.datetime.fromtimestamp(hors_choix_latest, ab.PARIS)
+    hors_age_h = max(0.0, (fin_journal_ts - hors_choix_latest) / 3600)
+    print(f"HORS_CHOIX_DERNIER_MESSAGE={hors_dt.strftime('%d/%m/%Y %H:%M')} Paris âge={hors_age_h:.1f} h")
 
 # ── Exemples réels (un par type de titre, messages du bot uniquement) pour relire la forme ──
 if "--exemples" in sys.argv and os.environ.get("AUDIT_TEXTE_OK") == "oui":
