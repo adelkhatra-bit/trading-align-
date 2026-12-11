@@ -13158,6 +13158,17 @@ def diffuser_evenements(etat, chats, evts):
         for destinataire in destinataires_evt:
             if destinataire:
                 marches_par_cid.setdefault(str(destinataire), set()).update(cibles)
+
+    # Une alerte identique doit être livrée à tous ses destinataires lors de son premier envoi,
+    # puis bloquée au cycle suivant. La décision est donc mémorisée une fois par texte pendant
+    # cette diffusion, pas recalculée par destinataire.
+    anti_repetition_cycle = {}
+    def est_doublon_dans_ce_cycle(texte):
+        empreinte = hashlib.sha1(str(texte).encode("utf-8")).hexdigest()
+        if empreinte not in anti_repetition_cycle:
+            anti_repetition_cycle[empreinte] = doublon_message(etat, str(texte))
+        return anti_repetition_cycle[empreinte]
+
     for cid in sorted(set().union(*dest_evt) if dest_evt else set()):
         choix = etat.get("marches_par_chat", {}).get(str(cid))
         choisis = marches_choisis(etat, cid) if (choix is not None and cid != canal) else None
@@ -13187,7 +13198,7 @@ def diffuser_evenements(etat, chats, evts):
                 (blocs_fast if est_canal_fast else blocs).append(lignes)
         if blocs_fast:
             texte_fast = "\\n".join(regrouper_alertes(blocs_fast))
-            if doublon_message(etat, texte_fast):
+            if est_doublon_dans_ce_cycle(texte_fast):
                 print("TELEGRAM_DEDUP_BLOCKED scope=fast", flush=True)
             else:
                 _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
@@ -13200,7 +13211,7 @@ def diffuser_evenements(etat, chats, evts):
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())
-            if doublon_message(etat, texte):
+            if est_doublon_dans_ce_cycle(texte):
                 print("TELEGRAM_DEDUP_BLOCKED scope=market", flush=True)
             else:
                 _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
