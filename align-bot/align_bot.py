@@ -18495,13 +18495,13 @@ _ECRAN_T = [0.0]
 ECRAN_TITRES = {
     "pression": ("🟠 PRESSION VENDEUSE EN HAUSSE — le prix se resserre vers le bas", "🟢 PRESSION ACHETEUSE EN HAUSSE — le prix se resserre vers le haut"),
     "manip": ("🔴 REJET CONTRE LA TENDANCE — le prix repart vers le bas", "🟢 REJET CONTRE LA TENDANCE — le prix repart vers le haut"),
-    "casse": ("🔴 TENTATIVE DE CASSURE DU DERNIER PLUS BAS", "🟢 TENTATIVE DE CASSURE DU DERNIER PLUS HAUT"),
+    "casse": ("🔴 LE PRIX PASSE SOUS LE DERNIER PLUS BAS — À CONFIRMER", "🟢 LE PRIX PASSE AU-DESSUS DU DERNIER PLUS HAUT — À CONFIRMER"),
     "acc": ("🔴 LE MOUVEMENT S'ACCÉLÈRE vers le bas", "🟢 LE MOUVEMENT S'ACCÉLÈRE vers le haut"),
     "volume": ("📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE", "📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE"),
     "annonce": ("✅ CLÔTURE 15 MINUTES : BAISSE CONFIRMÉE 🔴", "✅ CLÔTURE 15 MINUTES : HAUSSE CONFIRMÉE 🟢"),
-    "rebond": ("↩️ REJET du niveau {l} : le prix repart vers le bas 🔴", "↩️ REBOND sur le niveau {l} : le prix repart vers le haut 🟢"),
+    "rebond": ("↩️ LE PRIX TOUCHE {l} PUIS REPART VERS LE BAS 🔴", "↩️ LE PRIX TOUCHE {l} PUIS REPART VERS LE HAUT 🟢"),
     "ligne": ("📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🔴", "📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🟢"),
-    "zone": ("📍 LE PRIX APPROCHE DU SUPPORT (bas de zone) 🔴", "📍 LE PRIX APPROCHE DE LA RÉSISTANCE (haut de zone) 🟢"),
+    "zone": ("📍 LE PRIX APPROCHE DU BAS DE SA ZONE RÉCENTE 🔴", "📍 LE PRIX APPROCHE DU HAUT DE SA ZONE RÉCENTE 🟢"),
     "respire": ("😮‍💨 LA BAISSE N'EST PAS CONFIRMÉE — le marché ralentit", "😮‍💨 LA HAUSSE N'EST PAS CONFIRMÉE — le marché ralentit"),
     "feinte": ("↩️ MOUVEMENT OPPOSÉ À LA TENDANCE — possible repli haussier", "↩️ MOUVEMENT OPPOSÉ À LA TENDANCE — possible repli baissier"),
 }
@@ -18513,15 +18513,15 @@ ECRAN_CONSEIL = {
     "ENTRÉE": "🧘 Le prix revient vers la zone prévue.\n⏳ Un simple contact ne suffit pas : attendre la clôture de la bougie de validation.",
 }
 ECRAN_POURQUOI = {
-    "pression": "🕯 Pourquoi : les dernières bougies rétrécissent et le prix approche d'un niveau extrême récent. Cela montre une phase d'attente, pas une direction certaine.",
+    "pression": "🕯 Pourquoi : les dernières bougies rétrécissent et le prix se rapproche d'un haut ou bas récent. Le marché hésite ; aucune direction n'est encore certaine.",
     "manip": "🕯 Pourquoi : le prix a été poussé brusquement puis est revenu. Cela peut être un rejet du niveau ; aucune manipulation volontaire n'est prouvée.",
-    "casse": "🕯 Pourquoi : le prix dépasse le plus haut ou le plus bas récent. Attendre la clôture de 15 minutes pour vérifier si la cassure tient.",
+    "casse": "🕯 Pourquoi : le prix dépasse le dernier haut ou bas observé. Attendre la fin de la bougie de 15 minutes pour vérifier si le mouvement tient.",
     "acc": "🕯 Pourquoi : le mouvement récent est nettement plus ample que d'habitude et pousse dans un sens.",
     "volume": "🕯 Pourquoi : l'activité des échanges est environ 2,5 fois supérieure à sa moyenne récente. Cela ne donne pas, à elle seule, la direction du prix.",
     "annonce": "🕯 La bougie de 15 minutes est terminée et confirme le mouvement observé.",
-    "rebond": "🕯 Pourquoi : le prix a touché le niveau puis la bougie de 15 minutes a clôturé en s'en éloignant. Ce niveau a provoqué une réaction.",
+    "rebond": "🕯 Pourquoi : le prix a touché le niveau puis s'en est éloigné à la clôture de 15 minutes. Cela montre une réaction, pas encore une entrée.",
     "ligne": "🕯 Pourquoi : le prix approche d'un niveau important du plan. Ce repère mérite attention, mais ne déclenche pas une entrée à lui seul.",
-    "zone": "🕯 Pourquoi : le prix approche du haut ou du bas de sa zone récente. La clôture de 15 minutes aidera à distinguer un rejet d'une cassure.",
+    "zone": "🕯 Pourquoi : le prix approche du haut ou du bas de sa zone récente. La clôture de 15 minutes montrera s'il repart ou s'il dépasse cette zone.",
     "respire": "🕯 La clôture de 15 minutes n'a pas confirmé le mouvement. Le plan ne change pas ; attendre la prochaine vérification.",
     "feinte": "🕯 Pourquoi : trois bougies récentes évoluent contre la tendance de fond. Cela peut être un repli temporaire, pas un retournement confirmé.",
 }
@@ -18635,7 +18635,7 @@ def texte_ecran(m, typ, d, minutes, r, cle, ligne=""):
     tr = (cle or {}).get("trade")
     if tr and tr.get("d") in (1, -1):
         lignes.append(f"📌 Position ALIGN en cours : {'🟢 LONG' if tr['d'] == 1 else '🔴 SHORT'}"
-                      + (" ✅ dans le même sens" if tr["d"] == d else " ⚠️ mouvement contre la position : le SL protège"))
+                      + (" ✅ dans le même sens" if tr["d"] == d else " ⚠️ mouvement contre la position : le niveau de protection la protège"))
     else:
         lignes.append("🙅 Ce n'est pas un signal d'entrée : attendre la confirmation distincte d'ALIGN")
     lignes.append("🔔 Prix d'entrée, protection (stop) et objectifs : dans le bot, après validation")
