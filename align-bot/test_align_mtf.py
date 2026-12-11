@@ -820,13 +820,13 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertEqual([align_bot.TRAD.get(b["text"], b["text"]) for b in fr_buttons], [b["text"] for b in en_buttons])
         self.assertEqual([b["text"] for b in en_buttons], [
             "❓ Why this decision?", "🧠 Learn more", "🎯 Levels / prices",
-            "⏱ All timeframes", "🗂 Message history", "🧑‍🏫 Coach: warn me ", "🎙 Live commentator coach"
+            "⏱ Chart intervals", "🗂 Message history", "🧑‍🏫 Coach: warn me ", "🎙 Live commentator coach"
         ])
 
     def test_all_static_telegram_inline_button_labels_have_english_translations(self):
         labels = [
             "🧑‍🏫 Coach : préviens-moi", "❓ Pourquoi cette décision ?",
-            "📊 Analyse complète", "🧠 En savoir plus", "🎯 Niveaux / prix", "⏱ Toutes les unités",
+            "📊 Analyse complète", "🧠 En savoir plus", "🎯 Niveaux / prix", "⏱ Durées du graphique",
             "🗂 Historique des messages", "🟢 Je suis rentré",
             "🧑‍🏫 Coach : préviens-moi ", "📍 Ma position • SL / TP",
             "🗂 Historique", "🔔 Suivre le prochain setup",
@@ -1085,7 +1085,7 @@ class AlignMtfRulesTest(unittest.TestCase):
         labels = [button["text"] for row in keyboard for button in row]
         callbacks = [button.get("callback_data") for row in keyboard for button in row if button.get("callback_data")]
         self.assertTrue({"❓ Pourquoi cette décision ?", "🧠 En savoir plus", "🎯 Niveaux / prix",
-                         "⏱ Toutes les unités", "🗂 Historique des messages",
+                         "⏱ Durées du graphique", "🗂 Historique des messages",
                          "🧑‍🏫 Coach : préviens-moi "}.issubset(set(labels)))
         self.assertTrue({"why:GOLD", "details:GOLD", "levels:GOLD", "timeframes:GOLD",
                          "history:GOLD", "auto:GOLD"}.issubset(set(callbacks)))
@@ -1908,12 +1908,12 @@ class AlignMtfRulesTest(unittest.TestCase):
         for label in ("1 min", "3 min", "5 min", "10 min", "15 min", "30 min",
                       "45 min", "1 h", "2 h", "4 h", "1 jour", "1 semaine"):
             self.assertIn(label, message)
-        self.assertIn("4 h : tendance principale", message)
-        self.assertIn("1 h : confirme ou contredit", message)
-        self.assertIn("5 min : timing", message)
-        self.assertIn("RSI 68", message)
+        self.assertIn("4 heures : donne la tendance de fond", message)
+        self.assertIn("1 heure : vérifie si cette tendance tient toujours", message)
+        self.assertIn("5 minutes : confirme le trading dans la journée", message)
         self.assertIn("Plan Pine : DAY", message)
-        self.assertNotIn("RSI 99", message)
+        self.assertNotIn("RSI", message)
+        self.assertNotIn("score 99", message)
 
     def test_all_timeframe_callback_remains_available_without_cluttering_default_analysis(self):
         import json
