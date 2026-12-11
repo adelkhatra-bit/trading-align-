@@ -13768,8 +13768,10 @@ def _fast_store_detail(etat, market, state, event):
     elif state == "MARKET_ACTIVE":
         lines.append("Le marché bouge fortement. Cela ne signifie pas qu'une entrée est disponible.")
         lines.append("Attendre un plan M15 confirmé, le retour dans la zone et la clôture du déclencheur.")
+        lines.append("Aucun ordre broker n'est envoyé automatiquement.")
         lines_en.append("The market is moving sharply. This does not mean an entry is available.")
         lines_en.append("Wait for a confirmed M15 plan, a return to the zone and the trigger candle close.")
+        lines_en.append("No broker order is sent automatically.")
     elif state in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE"}:
         lines.append("Cette notification sert à surveiller une situation ; elle ne demande pas d'acheter ou de vendre.")
         lines.append("La clôture de la bougie, le niveau de prix, la fraîcheur du plan et les contrôles finaux doivent encore être cohérents.")
@@ -15165,8 +15167,16 @@ def coach_actif(etat, cid, marche):
 _NIVEAU_RE = re.compile(r"(\bentry\b|\bentr[ée]e\b|\bSL\b|\bTP ?\d?\b|\bstop(?:\s*loss)?\b|\btake\s*profit\b|\bobjectif\b)[^\n]*\d", re.I)
 
 def contient_niveaux(texte):
-    """Vrai si le message donne un niveau de prix d'entrée, de SL ou de TP."""
-    return bool(_NIVEAU_RE.search(str(texte or "")))
+    """Vrai si le message donne un niveau Entry/SL/TP chiffré, pas si le texte dit simplement « aucune entrée »."""
+    valeur = str(texte or "")
+    valeur = re.sub(
+        r"\b(?:aucun[e]?\s+entrée\s+(?:n['’]est\s+)?autorisée?|"
+        r"pas\s+d['’]entrée|ne\s+pas\s+entrer|no\s+entry|not\s+an\s+entry|do\s+not\s+enter)\b",
+        " ",
+        valeur,
+        flags=re.I,
+    )
+    return bool(_NIVEAU_RE.search(valeur))
 
 
 def destinataires_message(etat, chats, texte):
