@@ -18493,9 +18493,9 @@ def live_agenda(etat, maintenant):
 # dans la chaîne du marché : quoi, pourquoi, quand (clôture 15 min), où regarder. Le plan précis reste dans le bot.
 _ECRAN_T = [0.0]
 ECRAN_TITRES = {
-    "pression": ("🟠 PRESSION EN HAUSSE — le prix se resserre vers le bas", "🟠 PRESSION EN HAUSSE — le prix se resserre vers le haut"),
+    "pression": ("🟠 PRESSION VENDEUSE EN HAUSSE — le prix se resserre vers le bas", "🟢 PRESSION ACHETEUSE EN HAUSSE — le prix se resserre vers le haut"),
     "manip": ("🔴 REJET CONTRE LA TENDANCE — le prix repart vers le bas", "🟢 REJET CONTRE LA TENDANCE — le prix repart vers le haut"),
-    "casse": ("🔴 CASSURE DU DERNIER PLUS BAS", "🟢 CASSURE DU DERNIER PLUS HAUT"),
+    "casse": ("🔴 TENTATIVE DE CASSURE DU DERNIER PLUS BAS", "🟢 TENTATIVE DE CASSURE DU DERNIER PLUS HAUT"),
     "acc": ("🔴 LE MOUVEMENT S'ACCÉLÈRE vers le bas", "🟢 LE MOUVEMENT S'ACCÉLÈRE vers le haut"),
     "volume": ("📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE", "📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE"),
     "annonce": ("✅ CLÔTURE 15 MINUTES : BAISSE CONFIRMÉE 🔴", "✅ CLÔTURE 15 MINUTES : HAUSSE CONFIRMÉE 🟢"),
@@ -18503,7 +18503,7 @@ ECRAN_TITRES = {
     "ligne": ("📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🔴", "📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🟢"),
     "zone": ("📍 LE PRIX APPROCHE DU SUPPORT (bas de zone) 🔴", "📍 LE PRIX APPROCHE DE LA RÉSISTANCE (haut de zone) 🟢"),
     "respire": ("😮‍💨 LA BAISSE N'EST PAS CONFIRMÉE — le marché ralentit", "😮‍💨 LA HAUSSE N'EST PAS CONFIRMÉE — le marché ralentit"),
-    "feinte": ("↩️ MOUVEMENT OPOSÉ À LA TENDANCE — possible repli haussier", "↩️ MOUVEMENT OPOSÉ À LA TENDANCE — possible repli baissier"),
+    "feinte": ("↩️ MOUVEMENT OPPOSÉ À LA TENDANCE — possible repli haussier", "↩️ MOUVEMENT OPPOSÉ À LA TENDANCE — possible repli baissier"),
 }
 ECRAN_LIGNES = {"TP1": "l'objectif 1", "TP2": "l'objectif 2", "SL": "le niveau de protection", "ENTRÉE": "le prix d'entrée"}
 ECRAN_CONSEIL = {
@@ -18514,7 +18514,7 @@ ECRAN_CONSEIL = {
 }
 ECRAN_POURQUOI = {
     "pression": "🕯 Pourquoi : les dernières bougies rétrécissent et le prix approche d'un niveau extrême récent. Cela montre une phase d'attente, pas une direction certaine.",
-    "manip": "🕯 Pourquoi : une bougie a montré un grand écart puis le prix est revenu. Cela peut être un rejet du niveau, pas une manipulation prouvée.",
+    "manip": "🕯 Pourquoi : le prix a été poussé brusquement puis est revenu. Cela peut être un rejet du niveau ; aucune manipulation volontaire n'est prouvée.",
     "casse": "🕯 Pourquoi : le prix dépasse le plus haut ou le plus bas récent. Attendre la clôture de 15 minutes pour vérifier si la cassure tient.",
     "acc": "🕯 Pourquoi : le mouvement récent est nettement plus ample que d'habitude et pousse dans un sens.",
     "volume": "🕯 Pourquoi : l'activité des échanges est environ 2,5 fois supérieure à sa moyenne récente. Cela ne donne pas, à elle seule, la direction du prix.",
@@ -18526,8 +18526,8 @@ ECRAN_POURQUOI = {
     "feinte": "🕯 Pourquoi : trois bougies récentes évoluent contre la tendance de fond. Cela peut être un repli temporaire, pas un retournement confirmé.",
 }
 ECRAN_FEINTE = {
-    -1: "🙅 Ne poursuis pas le rebond : la tendance reste à la baisse tant que le dernier plus haut 15 minutes tient.\n🧘 Si tu es en position vendeuse, garde le niveau de protection prévu ; n'improvise pas.",
-    1: "🙅 Ne vends pas dans la précipitation : la tendance reste à la hausse tant que le dernier plus bas 15 minutes tient.\n🧘 Si tu es en position acheteuse, garde le niveau de protection prévu ; n'improvise pas.",
+    -1: "🙅 Ne poursuis pas le rebond : la tendance reste à la baisse tant que le dernier plus haut 15 minutes tient.\n🧘 Si tu as vendu (SHORT), garde le niveau de protection prévu ; n'improvise pas.",
+    1: "🙅 Ne vends pas dans la précipitation : la tendance reste à la hausse tant que le dernier plus bas 15 minutes tient.\n🧘 Si tu as acheté (LONG), garde le niveau de protection prévu ; n'improvise pas.",
 }
 
 def ecran_signal_frais(etat):
