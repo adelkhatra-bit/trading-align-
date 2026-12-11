@@ -5933,9 +5933,9 @@ def compacter_ia(t):
 def avis_ia(etat, m, r, cle, anglais=False):
     r["macro_data"] = macro_confluence(etat, m, r)
     consigne = (
-        "Give a concise, decision-ready desk brief in English: current move (rising/falling/ranging/rebound/pullback), H4/H1 bias, M15 structure and intended direction, M5 entry trigger, volume context on M5/M15/H1/H4 including source provenance and relative spike/weakness when available (never treat GOLD proxy volume as actual XAUUSD spot volume), exact planned entry/SL/TP only from supplied live plan, distance from current price to entry, indicative minutes based on observed 5m candle ranges, and what to do now. If the target is far, say plainly whether it is worth waiting and give the indicative check-back window; never tell the user to wait for hours when the supplied distance/range data show otherwise. Label the time estimate as mechanical and uncertain, never a promise. If 'position_ouverte' is supplied, comment on that open trade (direction, entry, SL, TP, what to do now) instead of looking for an entry. With no open position and no fresh entry plan, say NO VALID ENTRY PRICE and do not invent one. Mention the next blocking candle close only as the next review, not an entry time. No broker, macro filler, generic warnings, or indicator dump. Never override ALIGN's internal verdict. FORMAT: at most 6 short lines, one fact per line, each line starts with an emoji then 'Label: value' (e.g. '📈 Move: falling'), max 12 words per line, no paragraph, no conclusion sentence."
+        "Write for a beginner in plain English. Never assume the reader knows trading. Explain the current move separately from the broader trend. Use full durations such as 1 minute, 5 minutes, 15 minutes and 1 hour; do not use unexplained abbreviations or indicator names. Describe trading activity as higher, lower or close to usual, with its source; never give a raw volume ratio or call GOLD proxy activity actual spot volume. Give exact entry price, protective stop and targets 1 and 2 only from the supplied fresh plan. Explain why the bot is waiting and what the next candle close will check; a review time is not a promised entry time. If the target is far, say whether waiting is worthwhile and give only an indicative check-back window based on observed 5-minute ranges. If 'position_ouverte' is supplied, explain that existing position (LONG means buy, SHORT means sell), its entry, protection and targets; do not search for another entry. Without an open position and a fresh plan, say that no confirmed entry is available. Never invent levels, override ALIGN's verdict, promise a result, or send a broker order. FORMAT: at most 6 short lines, one fact per line, each starts with an emoji and a clear label, max 12 words per line, no paragraph, no conclusion."
         if anglais else
-        "Fais un briefing de trading court et directement exploitable : mouvement actuel (hausse, baisse, range, rebond ou retracement), biais H4/H1, structure M15 et direction visée, déclencheur d'entrée M5, lecture des volumes M5/M15/H1/H4 avec provenance et comparaison à la moyenne lorsqu'elle est disponible (ne jamais présenter le volume proxy GOLD comme le volume réel du spot XAUUSD), prix d'entrée/SL/TP exacts uniquement s'ils viennent d'un plan actif et frais, distance entre prix actuel et entrée, estimation indicative en minutes fondée sur les amplitudes réellement observées des bougies 5 min, puis quoi faire maintenant. Si l'entrée est loin, dis clairement si cela vaut la peine d'attendre et dans combien de temps revenir vérifier ; ne demande pas d'attendre des heures si la distance et le rythme observé indiquent le contraire. Présente le délai comme une projection mécanique incertaine, jamais comme une promesse. Si « position_ouverte » est fournie, commente cette position (sens, entrée, SL, TP, que faire maintenant) au lieu de chercher une entrée. Sans position ouverte ni plan d'entrée frais, écris AUCUN PRIX D'ENTRÉE VALIDE et n'invente rien. La prochaine clôture de l'unité bloquante est une réévaluation, pas une heure d'entrée. Aucun broker, remplissage macro, avertissement générique ou catalogue d'indicateurs. Ne contredis jamais le verdict interne. FORMAT : 6 lignes courtes au maximum, une seule info par ligne, chaque ligne commence par un emoji puis « Intitulé : valeur » (ex. « 📈 Mouvement : baisse »), 12 mots maximum par ligne, aucun paragraphe, aucune phrase de conclusion."
+        "Écris pour un débutant, en français courant. Ne suppose pas qu'il connaît le trading. Distingue clairement le mouvement du prix maintenant et la tendance de fond. Écris les durées en toutes lettres : 1 minute, 5 minutes, 15 minutes et 1 heure ; évite les sigles et noms d'indicateurs non expliqués. Décris l'activité des échanges comme plus élevée, plus faible ou proche de l'habitude, avec sa source ; ne donne pas de ratio brut et ne présente jamais le volume proxy GOLD comme le volume réel du spot. Donne le prix d'entrée prévu, la protection (stop) et les objectifs 1 et 2 uniquement s'ils viennent d'un plan actif et frais. Explique précisément pourquoi le bot attend et ce que vérifiera la prochaine clôture ; une heure de vérification n'est pas une heure d'entrée promise. Si le prix est loin de la zone, dis s'il vaut la peine d'attendre et donne un délai indicatif fondé sur les amplitudes observées des bougies de 5 minutes. Si « position_ouverte » est fournie, explique cette position (LONG = achat, SHORT = vente), son prix d'entrée, sa protection et ses objectifs ; ne cherche pas une autre entrée. Sans position ouverte ni plan frais, dis qu'aucune entrée confirmée n'est disponible. N'invente jamais de niveau, ne contredis pas le verdict ALIGN, ne promets aucun résultat et ne déclenche aucun ordre broker. FORMAT : 6 lignes courtes au maximum, une seule information par ligne, chaque ligne commence par un emoji et un intitulé clair, 12 mots maximum par ligne, aucun paragraphe, aucune conclusion."
     )
     langue_cache = "en" if anglais else "fr"
     donnees = donnees_ia(m, r, cle)
@@ -6621,6 +6621,40 @@ def texte_unite_timeframe(m, tf, r, anglais=False):
         "ℹ️ Lecture seule : le plan Entry / SL / TP reste celui de Pine M15.",
     ])
 
+def _unite_en_clair(unite, anglais=False):
+    """Traduit une unité de graphique en durée compréhensible pour un débutant."""
+    key = str(unite or "").strip().upper()
+    fr = {
+        "M1": "1 minute", "M3": "3 minutes", "M5": "5 minutes",
+        "M10": "10 minutes", "M15": "15 minutes", "M30": "30 minutes",
+        "M45": "45 minutes", "H1": "1 heure", "H2": "2 heures",
+        "H4": "4 heures", "D1": "1 jour", "W1": "1 semaine",
+    }
+    en = {
+        "M1": "1 minute", "M3": "3 minutes", "M5": "5 minutes",
+        "M10": "10 minutes", "M15": "15 minutes", "M30": "30 minutes",
+        "M45": "45 minutes", "H1": "1 hour", "H2": "2 hours",
+        "H4": "4 hours", "D1": "1 day", "W1": "1 week",
+    }
+    return (en if anglais else fr).get(key, str(unite or "durée non précisée"))
+
+
+def _strategie_en_clair(strategie, anglais=False):
+    """Traduit le nom interne de stratégie sans modifier la règle de trading."""
+    key = str(strategie or "").strip().upper()
+    fr = {
+        "SCALP": "scalping rapide", "SCALPING": "scalping rapide",
+        "DAY": "trading dans la journée", "INTRADAY": "trading dans la journée",
+        "SWING": "position sur plusieurs jours", "POSITION": "position de plus longue durée",
+    }
+    en = {
+        "SCALP": "short-term scalping", "SCALPING": "short-term scalping",
+        "DAY": "intraday trading", "INTRADAY": "intraday trading",
+        "SWING": "multi-day swing trading", "POSITION": "longer-term position",
+    }
+    return (en if anglais else fr).get(key, str(strategie or "stratégie non précisée"))
+
+
 def texte_pourquoi(m, r, cle):
     """Explication courte : Pine v25 est l'autorité en bridge obligatoire."""
     trade = (cle or {}).get("trade")
@@ -6630,40 +6664,43 @@ def texte_pourquoi(m, r, cle):
             f"❓ POURQUOI ALIGN ? — {m}",
             "━━━━━━━━━━━━━━━━━━━━",
             "📍 POSITION DÉJÀ OUVERTE",
-            f"Direction de la position mémorisée : {sens}",
-            "Entrée, SL et objectifs restent ceux enregistrés dans cette position.",
-            "Aucune nouvelle direction ni aucun niveau local ne remplace le plan Pine v25.",
-            "➡️ ACTION : suivre les alertes de gestion de cette position.",
+            f"Sens de la position : {('LONG (achat)' if trade.get('d') == 1 else 'SHORT (vente)')}",
+            "Le prix d'entrée, la protection (stop) et les objectifs restent inchangés.",
+            "Cette carte suit la position existante ; elle ne propose pas une nouvelle entrée.",
+            "➡️ ACTION : suivre les prochaines mises à jour de cette position.",
             "ℹ️ Aucun ordre n'est envoyé au broker."
         ])
     if r.get("require_tv_bridge") and not trade:
         plan = plan_indicateur(r)
         if not plan.get("available"):
-            reason = plan.get("verdict") or plan.get("reason") or (r.get("tv_indicator_mtf") or {}).get("reason") or "Plan Pine v25 indisponible"
             return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                              "⏳ DIVERGENCE DES SOURCES — ATTENTE",
-                              f"Motif Pine v25 : {reason}",
-                              "Les lectures locales ne remplacent pas le plan TradingView canonique.",
-                              "➡️ ACTION : attendre un snapshot Pine v25 frais. Aucun Entry/SL/TP local n'est publié.",
+                              "⏳ PLAN INDISPONIBLE — PAS D'ENTRÉE",
+                              "Le bot n'a pas reçu un plan complet et à jour sur 15 minutes.",
+                              "Sans ce plan, il ne peut pas donner un prix d'entrée fiable.",
+                              "➡️ ACTION : attendre la mise à jour des données TradingView.",
                               "ℹ️ Aucun ordre n'est envoyé au broker."])
         if plan.get("confirmed") is not True:
             return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                              "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-                              f"Motif Pine v25 : {plan.get('verdict') or 'confirmation MTF manquante'}",
-                              "Les clôtures requises ne sont pas toutes confirmées par Pine v25.",
-                              "Aucun sens de trade ni niveau Entry/SL/TP n'est autorisé.",
-                              "➡️ ACTION : attendre la confirmation MTF TradingView.",
+                              "⏳ PLAN 15 MINUTES EN ATTENTE — PAS D'ENTRÉE",
+                              "Les bougies nécessaires ne sont pas toutes terminées et confirmées.",
+                              "Le bot n'autorise donc ni achat ni vente pour le moment.",
+                              "➡️ ACTION : attendre le message qui confirme le plan principal.",
                               "ℹ️ Aucun ordre n'est envoyé au broker."])
-        decision = ("Déclencheur Pine confirmé et prix TradingView dans la zone ; filtres de sécurité ALIGN encore applicables."
-                    if plan.get("triggered") and plan.get("price_in_zone") else
-                    "Déclencheur Pine confirmé, mais attendre le retour dans la zone M15."
-                    if plan.get("triggered") else
-                    "Plan Pine confirmé ; attendre la clôture de l'unité de validation.")
+        sens = "LONG (achat)" if plan["direction"] == 1 else "SHORT (vente)"
+        validation = _unite_en_clair(plan.get("entry_timeframe"))
+        strategie = _strategie_en_clair(plan.get("strategy"))
+        if plan.get("triggered") and plan.get("price_in_zone"):
+            decision = "La bougie de validation est terminée et le prix est dans la zone prévue. Le contrôle final reste nécessaire."
+        elif plan.get("triggered"):
+            decision = "La bougie de validation est terminée, mais le prix est hors zone. Attendre son retour dans la zone."
+        else:
+            decision = f"Le plan est confirmé. La bougie de {validation} doit encore se terminer."
         return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                          f"Direction Pine : {'LONG' if plan['direction'] == 1 else 'SHORT'}",
-                          f"Plan M15 confirmé • validation {plan['entry_timeframe']} ({plan['strategy']})",
+                          f"Direction du plan : {sens}",
+                          f"Plan principal confirmé sur 15 minutes • mode : {strategie}",
+                          f"Prochaine vérification : clôture de la bougie de {validation}.",
                           decision,
-                          "Les niveaux proviennent uniquement de Pine v25 / ROBOT V12.",
+                          "La clôture seule ne suffit pas : le prix doit aussi être dans la bonne zone.",
                           "ℹ️ Aucun ordre n'est envoyé au broker."])
     titre, raison = verdict(r, cle)
     maj, n_ok = alignement(r)
@@ -6683,8 +6720,8 @@ def texte_pourquoi(m, r, cle):
         f"❓ POURQUOI ALIGN ? — {m}",
         "━━━━━━━━━━━━━━━━━━━━",
         f"🚦 {autorisation}",
-        f"🧭 Direction à surveiller : {direction}",
-        f"📡 Confirmation 1 h + 4 h : {n_ok}/2",
+        f"🧭 Sens à surveiller : {('LONG (achat)' if maj == 1 else 'SHORT (vente)' if maj == -1 else direction)}",
+        f"📡 Tendance vérifiée sur 1 heure et 4 heures : {n_ok}/2",
         "━━━━━━━━━━━━━━━━━━━━",
         "⛔ MOTIF",
         str(raison or "Aucun motif supplémentaire disponible."),
