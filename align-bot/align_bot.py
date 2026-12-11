@@ -18493,41 +18493,41 @@ def live_agenda(etat, maintenant):
 # dans la chaîne du marché : quoi, pourquoi, quand (clôture 15 min), où regarder. Le plan précis reste dans le bot.
 _ECRAN_T = [0.0]
 ECRAN_TITRES = {
-    "pression": ("🔴 GROSSE DISTRIBUTION EN VUE", "🟢 ÇA VA PÉTER EN L'AIR"),
-    "manip": ("🔴 MANIPULATION : les gros piègent les acheteurs", "🟢 MANIPULATION : les gros piègent les vendeurs"),
-    "casse": ("🔴 ÇA CASSE : dernier plus bas cassé", "🟢 ÇA CASSE : dernier plus haut cassé"),
-    "acc": ("🔴 ÇA ACCÉLÈRE vers le bas", "🟢 ÇA ACCÉLÈRE vers le haut"),
-    "volume": ("🐋 GROS VOLUME : les baleines bougent", "🐋 GROS VOLUME : les baleines bougent"),
-    "annonce": ("✅ ANNONCÉ : ça a coulé 🔴", "✅ ANNONCÉ : ça a décollé 🟢"),
-    "rebond": ("↩️ REJET sur {l} : touchée puis le prix repart vers le bas 🔴", "↩️ REBOND sur {l} : touchée puis le prix repart vers le haut 🟢"),
-    "ligne": ("📍 Le prix arrive sur {l} (par le haut) 🔴", "📍 Le prix arrive sur {l} (par le bas) 🟢"),
-    "zone": ("📍 Le prix est sur le BAS de sa zone (support) 🔴", "📍 Le prix est sur le HAUT de sa zone (résistance) 🟢"),
-    "respire": ("😮‍💨 Pas de distribution finalement : le marché respire", "😮‍💨 Pas d'envolée finalement : le marché respire"),
-    "feinte": ("🪤 FEINTE : le prix REMONTE contre la tendance baissière", "🪤 FEINTE : le prix RECULE contre la tendance haussière"),
+    "pression": ("🟠 PRESSION EN HAUSSE — le prix se resserre vers le bas", "🟠 PRESSION EN HAUSSE — le prix se resserre vers le haut"),
+    "manip": ("🔴 REJET CONTRE LA TENDANCE — le prix repart vers le bas", "🟢 REJET CONTRE LA TENDANCE — le prix repart vers le haut"),
+    "casse": ("🔴 CASSURE DU DERNIER PLUS BAS", "🟢 CASSURE DU DERNIER PLUS HAUT"),
+    "acc": ("🔴 LE MOUVEMENT S'ACCÉLÈRE vers le bas", "🟢 LE MOUVEMENT S'ACCÉLÈRE vers le haut"),
+    "volume": ("📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE", "📊 ACTIVITÉ DES ÉCHANGES TRÈS ÉLEVÉE"),
+    "annonce": ("✅ CLÔTURE 15 MINUTES : BAISSE CONFIRMÉE 🔴", "✅ CLÔTURE 15 MINUTES : HAUSSE CONFIRMÉE 🟢"),
+    "rebond": ("↩️ REJET du niveau {l} : le prix repart vers le bas 🔴", "↩️ REBOND sur le niveau {l} : le prix repart vers le haut 🟢"),
+    "ligne": ("📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🔴", "📍 LE PRIX APPROCHE DU NIVEAU CLÉ {l} 🟢"),
+    "zone": ("📍 LE PRIX APPROCHE DU SUPPORT (bas de zone) 🔴", "📍 LE PRIX APPROCHE DE LA RÉSISTANCE (haut de zone) 🟢"),
+    "respire": ("😮‍💨 LA BAISSE N'EST PAS CONFIRMÉE — le marché ralentit", "😮‍💨 LA HAUSSE N'EST PAS CONFIRMÉE — le marché ralentit"),
+    "feinte": ("↩️ MOUVEMENT OPOSÉ À LA TENDANCE — possible repli haussier", "↩️ MOUVEMENT OPOSÉ À LA TENDANCE — possible repli baissier"),
 }
-ECRAN_LIGNES = {"TP1": "le TP1 (ligne bleue)", "TP2": "le TP2 (ligne bleue)", "SL": "le SL (ligne rouge)", "ENTRÉE": "l'étiquette ENTRÉE"}
+ECRAN_LIGNES = {"TP1": "l'objectif 1", "TP2": "l'objectif 2", "SL": "le niveau de protection", "ENTRÉE": "le prix d'entrée"}
 ECRAN_CONSEIL = {
-    "TP1": "🧘 Pas de panique : un rebond sur le TP est NORMAL, les gros encaissent là\n🛡 En position ? Gains en partie pris + SL à l'entrée (BE) = zéro risque",
-    "TP2": "🧘 Objectif final : le marché souffle souvent ici\n💰 En position ? C'est le moment d'encaisser",
-    "SL": "🧘 Pas de panique : le SL est là pour ça, c'est lui qui décide, pas l'émotion\n🙅 Ne déplace JAMAIS ton SL plus loin",
-    "ENTRÉE": "🧘 Le prix revient sur la zone d'entrée : c'est le retest, souvent normal\n⏳ On attend la clôture 15 min, pas une mèche",
+    "TP1": "🧘 Un retour du prix après le premier objectif est fréquent.\n🛡 Si tu es en position, suis ton plan de protection et ne l'élargis pas.",
+    "TP2": "🧘 Le deuxième objectif est la cible finale prévue.\n💰 Si tu es en position, applique ton plan de sortie.",
+    "SL": "🧘 Le stop est le niveau prévu pour limiter la perte.\n🙅 Ne l'éloigne jamais davantage du prix.",
+    "ENTRÉE": "🧘 Le prix revient vers la zone prévue.\n⏳ Un simple contact ne suffit pas : attendre la clôture de la bougie de validation.",
 }
 ECRAN_POURQUOI = {
-    "pression": "🕯 Pourquoi : les bougies se compressent et le prix colle à son dernier extrême → la pression monte",
-    "manip": "🕯 Pourquoi : grosse mèche CONTRE la tendance → un piège avant la vraie direction",
-    "casse": "🕯 Pourquoi : la bougie passe au-delà du dernier extrême des 20 dernières bougies",
-    "acc": "🕯 Pourquoi : une bougie bien plus grosse que la moyenne, dans un seul sens",
-    "volume": "🕯 Pourquoi : volume 2,5× plus fort que la moyenne → quelque chose se prépare",
-    "annonce": "🕯 La clôture 15 min a confirmé ce que l'écran annonçait",
-    "rebond": "🕯 Pourquoi : la bougie 15 min a touché la ligne puis a CLÔTURÉ loin d'elle → les acheteurs / vendeurs défendent ce niveau",
-    "ligne": "🕯 Pourquoi : le prix est collé à une ligne du plan ALIGN → c'est là que le marché décide",
-    "zone": "🕯 Pourquoi : le prix touche l'extrême de ses 20 dernières bougies → rebond ou cassure, la clôture 15 min tranche",
-    "respire": "🕯 La clôture 15 min n'a pas confirmé le mouvement → pas de panique, le plan ne change pas, on attend la prochaine",
-    "feinte": "🕯 Pourquoi : 3 bougies repartent contre la tendance, souvent un retour pour chercher de la liquidité avant de reprendre le vrai sens",
+    "pression": "🕯 Pourquoi : les dernières bougies rétrécissent et le prix approche d'un niveau extrême récent. Cela montre une phase d'attente, pas une direction certaine.",
+    "manip": "🕯 Pourquoi : une bougie a montré un grand écart puis le prix est revenu. Cela peut être un rejet du niveau, pas une manipulation prouvée.",
+    "casse": "🕯 Pourquoi : le prix dépasse le plus haut ou le plus bas récent. Attendre la clôture de 15 minutes pour vérifier si la cassure tient.",
+    "acc": "🕯 Pourquoi : le mouvement récent est nettement plus ample que d'habitude et pousse dans un sens.",
+    "volume": "🕯 Pourquoi : l'activité des échanges est environ 2,5 fois supérieure à sa moyenne récente. Cela ne donne pas, à elle seule, la direction du prix.",
+    "annonce": "🕯 La bougie de 15 minutes est terminée et confirme le mouvement observé.",
+    "rebond": "🕯 Pourquoi : le prix a touché le niveau puis la bougie de 15 minutes a clôturé en s'en éloignant. Ce niveau a provoqué une réaction.",
+    "ligne": "🕯 Pourquoi : le prix approche d'un niveau important du plan. Ce repère mérite attention, mais ne déclenche pas une entrée à lui seul.",
+    "zone": "🕯 Pourquoi : le prix approche du haut ou du bas de sa zone récente. La clôture de 15 minutes aidera à distinguer un rejet d'une cassure.",
+    "respire": "🕯 La clôture de 15 minutes n'a pas confirmé le mouvement. Le plan ne change pas ; attendre la prochaine vérification.",
+    "feinte": "🕯 Pourquoi : trois bougies récentes évoluent contre la tendance de fond. Cela peut être un repli temporaire, pas un retournement confirmé.",
 }
 ECRAN_FEINTE = {
-    -1: "🙅 Ne cours pas après ce rebond : la tendance reste baissière tant que le dernier plus haut 15 min tient\n🧘 En SHORT ? C'est le retrace attendu, le SL est là pour ça, pas de panique",
-    1: "🙅 Ne vends pas ce repli dans la panique : la tendance reste haussière tant que le dernier plus bas 15 min tient\n🧘 En LONG ? C'est le retrace attendu, le SL est là pour ça, pas de panique",
+    -1: "🙅 Ne poursuis pas le rebond : la tendance reste à la baisse tant que le dernier plus haut 15 minutes tient.\n🧘 Si tu es en position vendeuse, garde le niveau de protection prévu ; n'improvise pas.",
+    1: "🙅 Ne vends pas dans la précipitation : la tendance reste à la hausse tant que le dernier plus bas 15 minutes tient.\n🧘 Si tu es en position acheteuse, garde le niveau de protection prévu ; n'improvise pas.",
 }
 
 def ecran_signal_frais(etat):
@@ -18611,7 +18611,7 @@ def texte_ecran(m, typ, d, minutes, r, cle, ligne=""):
     if typ == "feinte":
         lignes.append(ECRAN_FEINTE[d])
     if typ not in ("annonce", "rebond", "ligne", "respire"):
-        lignes.append(f"⏳ Verdict à la clôture 15 min : dans {max(1, int(minutes or 1))} min")
+        lignes.append(f"⏳ Prochaine vérification : clôture de 15 minutes dans {max(1, int(minutes or 1))} min")
     lignes.append(ECRAN_POURQUOI[typ])
     try:
         p = r["m1"][-1]["c"]
@@ -18630,15 +18630,15 @@ def texte_ecran(m, typ, d, minutes, r, cle, ligne=""):
     # v7.2 (demande d'Adel, 15/11) : le marché explose CONTRE la tendance → vrai coach : tentable, mais déconseillé ; on attend le retrace dans le sens du marché
     tend = (r or {}).get("confirme")
     if tend in (1, -1) and d in (1, -1) and d != tend and typ not in ("respire", "rebond", "feinte"):
-        lignes += [f"🧭 Contre-tendance : un {'🟢 LONG' if d == 1 else '🔴 SHORT'} est tentable, mais on le DÉCONSEILLE",
-                   f"⏳ Mieux vaut attendre le retrace et viser un {'🔴 SHORT' if tend == -1 else '🟢 LONG'} dans le sens du marché"]
+        lignes += [f"🧭 Le mouvement actuel va contre la tendance : {'achat' if d == 1 else 'vente'} risqué à ce stade",
+                   f"⏳ Mieux vaut attendre le repli puis chercher un {'🔴 SHORT (vente)' if tend == -1 else '🟢 LONG (achat)'} dans le sens de la tendance"]
     tr = (cle or {}).get("trade")
     if tr and tr.get("d") in (1, -1):
         lignes.append(f"📌 Position ALIGN en cours : {'🟢 LONG' if tr['d'] == 1 else '🔴 SHORT'}"
                       + (" ✅ dans le même sens" if tr["d"] == d else " ⚠️ mouvement contre la position : le SL protège"))
     else:
-        lignes.append("🙅 Ce n'est pas une entrée : on attend la confirmation du bot")
-    lignes.append("🔔 Entrée, SL et TP précis : dans le bot, au bon moment")
+        lignes.append("🙅 Ce n'est pas un signal d'entrée : attendre la confirmation distincte d'ALIGN")
+    lignes.append("🔔 Prix d'entrée, protection (stop) et objectifs : dans le bot, après validation")
     return "\n".join(lignes)
 
 def ecran_vers_telegram(etat):
