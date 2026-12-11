@@ -13188,20 +13188,20 @@ def diffuser_evenements(etat, chats, evts):
         if blocs_fast:
             texte_fast = "\\n".join(regrouper_alertes(blocs_fast))
             if doublon_message(etat, texte_fast):
-                print("anti-répétition : ALIGN FAST identique ignoré —", texte_fast.splitlines()[0][:80], flush=True)
+                print("TELEGRAM_DEDUP_BLOCKED scope=fast", flush=True)
             else:
                 _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
         for lignes, scalp_markets in blocs_scalp:
             # Chaque setup garde toutes ses lignes : ne pas le comprimer avec les alertes de contexte.
             # Les signaux scalp ont leur propre clé de bougie M1 et leur cooldown ; les entrées Pine
             # restent exemptées du filtre commun pour ne jamais masquer un changement de position.
-            texte_scalp = "\\n".join(lignes)
+            texte_scalp = "\n".join(lignes)
             _telegram_envoyer_scalp_signal(etat, cid, texte_scalp, scalp_markets)
         if blocs:
-            texte = "\\n".join(regrouper_alertes(blocs))
+            texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())
             if doublon_message(etat, texte):
-                print("anti-répétition : message de marché identique ignoré —", texte.splitlines()[0][:80], flush=True)
+                print("TELEGRAM_DEDUP_BLOCKED scope=market", flush=True)
             else:
                 _telegram_envoyer_coach_prealerte(etat, cid, texte, marches_dest)
 
