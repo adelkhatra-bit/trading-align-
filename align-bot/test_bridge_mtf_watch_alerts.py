@@ -347,5 +347,31 @@ class BridgeMtfWatchTests(unittest.TestCase):
 
 
 
+    def test_diffuser_evenements_delivers_first_copy_to_all_destinations_then_suppresses_next_cycle(self):
+        state = {
+            "canal": "-100VIP",
+            "canaux_marche": {"BTC": "-100BTC"},
+        }
+        message = [
+            "👀 ALIGN FAST — BTC • PAS D'ENTRÉE",
+            "🧭 Dernières bougies terminées : baisse sur 8/12 unités.",
+            "⏳ Surveillance seulement : attendre le plan M15.",
+        ]
+        delivered = []
+        with (
+            patch.object(ab, "destinataires_message", return_value=["-100BTC", "123456"]),
+            patch.object(ab, "_telegram_envoyer_fast_channel",
+                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text))),
+            patch.object(ab, "_telegram_envoyer_coach_prealerte",
+                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text))),
+        ):
+            ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
+            self.assertEqual({cid for cid, _ in delivered}, {"-100BTC", "123456"})
+            self.assertEqual(len(delivered), 2)
+            ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
+        self.assertEqual(len(delivered), 2)
+
+
+
 if __name__ == "__main__":
     unittest.main()
