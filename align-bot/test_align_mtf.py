@@ -1993,6 +1993,7 @@ class AlignMtfRulesTest(unittest.TestCase):
 
 
     def test_why_card_english_explains_wait_without_trading_jargon(self):
+        from unittest.mock import patch
         r = {"dirs": [0] * 11, "confirme": -1, "m1": [candle(1, c=73665.2)]}
         r["dirs"][7] = r["dirs"][9] = -1
         with patch.object(align_bot, "verdict", return_value=("🔴🔴 N'ENTRE PAS", "Zone Daily/Weekly extrême.")):
