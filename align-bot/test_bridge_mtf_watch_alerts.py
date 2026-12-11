@@ -307,7 +307,7 @@ class BridgeMtfWatchTests(unittest.TestCase):
         with (
             patch.object(ab, "destinataires_message", return_value=["-100BTC"]),
             patch.object(ab, "_telegram_envoyer_fast_channel",
-                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets)))),
+                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets))) or {"ok": True}),
         ):
             ab.diffuser_evenements(state, set(), [({"BTC"}, watch, watch, None, True)])
             ab.diffuser_evenements(state, set(), [({"BTC"}, watch, watch, None, True)])
@@ -335,7 +335,7 @@ class BridgeMtfWatchTests(unittest.TestCase):
         with (
             patch.object(ab, "destinataires_message", return_value=["-100GOLD"]),
             patch.object(ab, "_telegram_envoyer_coach_prealerte",
-                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets)))),
+                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets))) or {"ok": True}),
         ):
             ab.diffuser_evenements(state, set(), [({"GOLD"}, first, first)])
             ab.diffuser_evenements(state, set(), [({"GOLD"}, first, first)])
@@ -344,8 +344,6 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertIn("3990.00–4010.00", sent[0][1])
         self.assertIn("3992.00–4012.00", sent[1][1])
         self.assertEqual(sent[0][2], {"GOLD"})
-
-
 
     def test_diffuser_evenements_delivers_first_copy_to_all_destinations_then_suppresses_next_cycle(self):
         state = {
@@ -361,9 +359,9 @@ class BridgeMtfWatchTests(unittest.TestCase):
         with (
             patch.object(ab, "destinataires_message", return_value=["-100BTC", "123456"]),
             patch.object(ab, "_telegram_envoyer_fast_channel",
-                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text))),
+                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text)) or {"ok": True}),
             patch.object(ab, "_telegram_envoyer_coach_prealerte",
-                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text))),
+                         side_effect=lambda state, cid, text, markets: delivered.append((cid, text)) or {"ok": True}),
         ):
             ab.diffuser_evenements(state, set(), [({"BTC"}, message, message, None, True)])
             self.assertEqual({cid for cid, _ in delivered}, {"-100BTC", "123456"})
