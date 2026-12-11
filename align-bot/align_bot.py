@@ -13831,6 +13831,15 @@ def _evenement_fast_vers_telegram(etat, event):
                 return "no clear direction"
             return "unavailable"
 
+        def _sens_code(value):
+            return "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRE" if value == 0 else "—"
+
+        micro_closed = (
+            f"M1 {_sens_code(event.get('m1_direction'))} (1 min) • "
+            f"M3 {_sens_code(event.get('m3_direction'))} (3 min) • "
+            f"M5 {_sens_code(event.get('m5_direction'))} (5 min) • "
+            f"M15 {_sens_code(m15_direction)} (15 min)"
+        )
         m15_fr = _sens_simple(m15_direction)
         m15_en = _sens_simple_en(m15_direction)
         recent_fr = str(event.get("anticipation") or direction).upper()
@@ -13855,6 +13864,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"💵 Prix observé ({feed}) : {price_text}",
                 f"📈 Mouvement court terme : le prix part à la {recent_fr}.",
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
+                f"📊 Clôtures récentes : {micro_closed}.",
                 (
                     f"Le mouvement à court terme va à l'inverse de la tendance sur 15 minutes : "
                     "cela peut être une simple correction ou un rebond, pas encore un retournement confirmé."
@@ -13868,6 +13878,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"💵 Observed price ({feed}): {price_text}",
                 f"📈 Short-term move: price is moving {recent_en}.",
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
+                f"📊 Recent closes: {micro_closed}.",
                 (
                     "The short-term move is going against the 15-minute direction: "
                     "this may be a simple pullback or bounce, not a confirmed reversal yet."
@@ -13887,6 +13898,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 {market} MOUVEMENT COURT TERME À SURVEILLER",
                 f"💵 Prix observé ({feed}) : {price_text}",
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
+                f"📊 Clôtures récentes : {micro_closed}.",
                 f"Les dernières bougies terminées : 1 minute {m1_fr}, 3 minutes {m3_fr}, 5 minutes {m5_fr}.",
                 "Les bougies de 1 et 3 minutes donnent un premier indice ; celle de 5 minutes doit encore confirmer.",
                 f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)}.",
@@ -13896,6 +13908,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"👀 {market} SHORT-TERM MOVE TO WATCH",
                 f"💵 Observed price ({feed}): {price_text}",
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
+                f"📊 Recent closes: {micro_closed}.",
                 f"Latest completed candles: 1 minute {m1_en}, 3 minutes {m3_en}, 5 minutes {m5_en}.",
                 "The 1- and 3-minute candles give an early clue; the 5-minute candle still needs to confirm.",
                 f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, True)}.",
@@ -13907,19 +13920,27 @@ def _evenement_fast_vers_telegram(etat, event):
         plan = event.get("plan")
         impulse = str(event.get("impulse_direction") or "INDECIS").upper()
         impulse_fr = {
-            "HAUSSIER": "le prix monte rapidement",
-            "BAISSIER": "le prix baisse rapidement",
-            "INDECIS": "le prix bouge fortement sans direction claire",
-        }.get(impulse, "le prix bouge fortement sans direction claire")
+            "HAUSSIER": "IMPULSION HAUSSIÈRE RAPIDE — le prix monte rapidement",
+            "BAISSIER": "IMPULSION BAISSIÈRE RAPIDE — le prix baisse rapidement",
+            "INDECIS": "FORTE AGITATION — le prix bouge sans direction claire",
+        }.get(impulse, "FORTE AGITATION — le prix bouge sans direction claire")
         impulse_en = {
-            "HAUSSIER": "price is moving up quickly",
-            "BAISSIER": "price is moving down quickly",
-            "INDECIS": "price is moving sharply without a clear direction",
-        }.get(impulse, "price is moving sharply without a clear direction")
+            "HAUSSIER": "BULLISH IMPULSE — price is moving up quickly",
+            "BAISSIER": "BEARISH IMPULSE — price is moving down quickly",
+            "INDECIS": "HIGH ACTIVITY — price is moving sharply without a clear direction",
+        }.get(impulse, "HIGH ACTIVITY — price is moving sharply without a clear direction")
         try:
             price_text = f"{float(event.get('price')):,.2f}"
         except (TypeError, ValueError):
             price_text = "—"
+        try:
+            activity_window_s = max(1.0, float(event.get("activity_window_s") or 60))
+            activity_range_pct = float(event.get("activity_range_pct"))
+            net_change_pct = float(event.get("net_change_pct"))
+            range_text = f"{activity_range_pct:.3f}%".replace(".", ",")
+            net_text = f"{net_change_pct:+.3f}%".replace(".", ",")
+        except (TypeError, ValueError, OverflowError):
+            activity_window_s, range_text, net_text = 60.0, "—", "—"
 
         if (plan is not None and getattr(plan, "fresh_now", False)
                 and getattr(plan, "confirmed", False) and getattr(plan, "has_levels", False)):
@@ -13954,6 +13975,7 @@ def _evenement_fast_vers_telegram(etat, event):
         fr = [
             f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
             f"💵 Prix observé ({event.get('feed_source') or 'flux de prix'}) : {price_text}",
+            f"📊 Amplitude sur {activity_window_s:.0f} s : {range_text} • variation nette : {net_text}.",
             f"📈 Mouvement en cours : {impulse_fr}.",
             plan_fr,
             "⏳ Surveillance uniquement : attendre le plan confirmé, le retour dans la zone et la bougie de déclenchement. Aucune entrée maintenant.",
@@ -13961,6 +13983,7 @@ def _evenement_fast_vers_telegram(etat, event):
         en = [
             f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
             f"💵 Observed price ({event.get('feed_source') or 'price feed'}): {price_text}",
+            f"📊 Range over {activity_window_s:.0f}s: {range_text} • net change: {net_text}.",
             f"📈 Current move: {impulse_en}.",
             plan_en,
             "⏳ Watch only: wait for the confirmed plan, the return to the zone and the trigger candle. No entry now.",
@@ -14120,14 +14143,14 @@ def _evenement_fast_vers_telegram(etat, event):
             f"💵 Prix observé ({feed}) : {price_text}",
             f"Le prix corrige à court terme contre le scénario de {scenario_fr} défini sur 15 minutes.",
             "Attendre que le prix reparte dans le sens du scénario avant tout signal.",
-            "⛔ Ce n'est pas une entrée. Aucun ordre réel n'est envoyé.",
+            "⛔ Ce n'est pas une entrée. Aucun ordre broker n'est envoyé.",
         ]
         en = [
             f"🟠 ALIGN FAST — {market} M1/M3 PULLBACK TO WATCH",
             f"💵 Observed price ({feed}): {price_text}",
             f"Price is pulling back against the {scenario_en} scenario defined over 15 minutes.",
             "Wait for price to resume the scenario direction before any signal.",
-            "⛔ This is not an entry. No real order is sent.",
+            "⛔ This is not an entry. No broker order is sent.",
         ]
     elif state == "LINE_TOUCH":
         plan = event.get("plan")
