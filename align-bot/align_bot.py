@@ -13681,7 +13681,7 @@ def _fast_rsi_detail(label, value):
 
 
 def _fast_store_detail(etat, market, state, event):
-    """Prépare « Savoir plus » en langage courant, sans afficher les indicateurs internes."""
+    """Enregistre le détail du bouton Savoir plus sans jargon d'indicateur."""
     if not isinstance(etat, dict):
         return
     plan = event.get("plan")
@@ -13692,12 +13692,122 @@ def _fast_store_detail(etat, market, state, event):
         "HAUSSIER": "LONG (hausse)", "BAISSIER": "SHORT (baisse)",
         "INDECIS": "indécise",
     }.get(direction, direction)
-    lines = [f"🧠 COMPRENDRE L'ALERTE — {market}", f"Direction surveillée : {direction_fr}."]
+    direction_en = {
+        "LONG": "LONG (up)", "SHORT": "SHORT (down)",
+        "HAUSSIER": "LONG (up)", "BAISSIER": "SHORT (down)",
+        "INDECIS": "unclear",
+    }.get(direction, direction)
+    lines = [
+        f"🧠 COMPRENDRE L'ALERTE — {market}",
+        f"Direction surveillée : {direction_fr}.",
+    ]
+    lines_en = [
+        f"🧠 UNDERSTAND THIS ALERT — {market}",
+        f"Direction being watched: {direction_en}.",
+    ]
     if price is not None:
         try:
             lines.append(f"Dernier prix observé : {float(price):,.2f}.")
+            lines_en.append(f"Latest observed price: {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
+
+    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+        m15_value = event.get("m15_direction")
+        m15_fr = "LONG (hausse)" if m15_value == 1 else "SHORT (baisse)" if m15_value == -1 else "sans direction nette" if m15_value == 0 else "indisponible"
+        m15_en = "LONG (up)" if m15_value == 1 else "SHORT (down)" if m15_value == -1 else "no clear direction" if m15_value == 0 else "unavailable"
+        def _label_fr(value):
+            return "hausse" if value == 1 else "baisse" if value == -1 else "sans direction nette" if value == 0 else "indisponible"
+        def _label_en(value):
+            return "up" if value == 1 else "down" if value == -1 else "no clear direction" if value == 0 else "unavailable"
+        lines.append(f"Contexte sur 15 minutes : {m15_fr}.")
+        lines.append(
+            "Dernières bougies terminées : "
+            f"1 minute {_label_fr(event.get('m1_direction'))}, "
+            f"3 minutes {_label_fr(event.get('m3_direction'))}, "
+            f"5 minutes {_label_fr(event.get('m5_direction'))}."
+        )
+        lines_en.append(f"15-minute context: {m15_en}.")
+        lines_en.append(
+            "Latest completed candles: "
+            f"1 minute {_label_en(event.get('m1_direction'))}, "
+            f"3 minutes {_label_en(event.get('m3_direction'))}, "
+            f"5 minutes {_label_en(event.get('m5_direction'))}."
+        )
+        if state == "REVERSAL_WATCH":
+            recent = str(event.get("anticipation") or direction).upper()
+            recent_fr = {"LONG": "hausse", "HAUSSIER": "hausse", "SHORT": "baisse", "BAISSIER": "baisse"}.get(recent, "sens indéterminé")
+            recent_en = {"LONG": "up", "HAUSSIER": "up", "SHORT": "down", "BAISSIER": "down"}.get(recent, "unclear")
+            lines.extend([
+                f"Mouvement court terme : le prix évolue à la {recent_fr}, contre le contexte sur 15 minutes.",
+                "Cela peut être un simple rebond ou une correction ; ce n'est pas encore un retournement confirmé.",
+                "Ne pas entrer sur cette alerte. Attendre la confirmation du plan et le retour du prix dans la zone.",
+            ])
+            lines_en.extend([
+                f"Short-term move: price is moving {recent_en}, against the 15-minute context.",
+                "This may be a simple bounce or pullback; it is not a confirmed reversal yet.",
+                "Do not enter from this alert. Wait for the plan confirmation and for price to return to the zone.",
+            ])
+        else:
+            lines.extend([
+                "Ce comptage décrit les dernières bougies terminées, pas le mouvement du prix en direct.",
+                "Le comptage ne donne pas, à lui seul, le sens du prix en direct. Une hausse momentanée peut coexister avec des clôtures précédentes orientées à la baisse.",
+                "C'est une surveillance, pas une consigne d'achat ou de vente. Attendre le plan M15, la zone et le déclencheur confirmé.",
+            ])
+            lines_en.extend([
+                "This count describes the latest completed candles, not the live price move.",
+                "The count alone does not tell you which way price is moving right now. A live rise can coexist with earlier candles that closed lower.",
+                "This is a watch alert, not an instruction to buy or sell. Wait for the M15 plan, the zone and the confirmed trigger.",
+            ])
+        lines.append(_fast_volume_plain(market, "M5", "b5", 300))
+        lines.append(_fast_volume_plain(market, "M15", "b15", 900))
+        lines.append("Le volume décrit l'intensité des échanges ; il ne valide pas, à lui seul, une entrée.")
+        lines_en.append(_fast_volume_plain(market, "M5", "b5", 300, True))
+        lines_en.append(_fast_volume_plain(market, "M15", "b15", 900, True))
+        lines_en.append("Trading activity describes how busy the market is; it does not confirm an entry by itself.")
+    elif state == "MARKET_ACTIVE":
+        lines.append("Le marché bouge fortement. Cela ne signifie pas qu'une entrée est disponible.")
+        lines.append("Attendre un plan M15 confirmé, le retour dans la zone et la clôture du déclencheur.")
+        lines_en.append("The market is moving sharply. This does not mean an entry is available.")
+        lines_en.append("Wait for a confirmed M15 plan, a return to the zone and the trigger candle close.")
+    elif state in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE"}:
+        lines.append("Cette notification sert à surveiller une situation ; elle ne demande pas d'acheter ou de vendre.")
+        lines.append("La clôture de la bougie, le niveau de prix, la fraîcheur du plan et les contrôles finaux doivent encore être cohérents.")
+        lines_en.append("This notification is for monitoring only; it is not an instruction to buy or sell.")
+        lines_en.append("The candle close, price level, plan freshness and final checks must still agree.")
+    elif state == "ENTRY_READY":
+        lines.append("Le message principal porte le sens et les niveaux validés par le plan Pine et les contrôles existants.")
+        lines.append("Aucun ordre broker n'est envoyé automatiquement.")
+        lines_en.append("The main message contains the direction and levels validated by the Pine plan and existing checks.")
+        lines_en.append("No broker order is sent automatically.")
+    else:
+        lines.append("Alerte de surveillance ALIGN FAST. Vérifier le message principal avant toute décision.")
+        lines_en.append("ALIGN FAST watch alert. Read the main message before making any decision.")
+
+    etat.setdefault("fast_detail", {})[market] = "\n".join(lines)
+    etat.setdefault("fast_detail_en", {})[market] = "\n".join(lines_en)
+
+
+def _evenement_fast_vers_telegram(etat, event):
+    """Transforme un événement rapide en message lisible, puis le confie au routeur Telegram commun."""
+    if not isinstance(etat, dict) or not isinstance(event, dict):
+        return None
+    market = str(event.get("market") or "").upper()
+    state = str(event.get("state") or "")
+    allowed_states = {
+        "PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH",
+        "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY",
+        "INDICATOR_WATCH", "REVERSAL_WATCH",
+    }
+    if market not in MARCHES or state not in allowed_states:
+        return None
+    if state == "SCALP_READY":
+        fr, en = event.get("fr"), event.get("en")
+        if not isinstance(fr, list) or not isinstance(en, list) or not fr or not en:
+            return None
+        return ({market}, fr, en, None, False)
+    _fast_store_detail(etat, market, state, event)
+    plan = event.get("plan")
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
         feed = str(event.get("feed_source") or "flux externe")
         direction = str(event.get("indicator_direction") or "INDECIS").upper()
@@ -13743,7 +13853,7 @@ def _fast_store_detail(etat, market, state, event):
             fr = [
                 f"🔄 ALIGN FAST — {market} : REBOND OU CORRECTION À SURVEILLER",
                 f"💵 Prix observé ({feed}) : {price_text}",
-                f"📈 Mouvement récent : le prix part à la {recent_fr}.",
+                f"📈 Mouvement court terme : le prix part à la {recent_fr}.",
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
                 (
                     f"Le mouvement à court terme va à l'inverse de la tendance sur 15 minutes : "
@@ -13756,7 +13866,7 @@ def _fast_store_detail(etat, market, state, event):
             en = [
                 f"🔄 ALIGN FAST — {market}: BOUNCE OR PULLBACK TO WATCH",
                 f"💵 Observed price ({feed}): {price_text}",
-                f"📈 Recent move: price is moving {recent_en}.",
+                f"📈 Short-term move: price is moving {recent_en}.",
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
                 (
                     "The short-term move is going against the 15-minute direction: "
@@ -13779,6 +13889,7 @@ def _fast_store_detail(etat, market, state, event):
                 f"🧭 Tendance observée sur 15 minutes : {m15_fr}.",
                 f"Les dernières bougies terminées : 1 minute {m1_fr}, 3 minutes {m3_fr}, 5 minutes {m5_fr}.",
                 "Les bougies de 1 et 3 minutes donnent un premier indice ; celle de 5 minutes doit encore confirmer.",
+                f"📊 Activité des échanges : {_fast_volume_compact_plain(market, 'M5', 'b5', 300)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900)}.",
                 "⛔ Aucune entrée maintenant : attendre la confirmation du plan et le bon niveau de prix.",
             ]
             en = [
@@ -13787,6 +13898,7 @@ def _fast_store_detail(etat, market, state, event):
                 f"🧭 Direction seen over 15 minutes: {m15_en}.",
                 f"Latest completed candles: 1 minute {m1_en}, 3 minutes {m3_en}, 5 minutes {m5_en}.",
                 "The 1- and 3-minute candles give an early clue; the 5-minute candle still needs to confirm.",
+                f"📊 Trading activity: {_fast_volume_compact_plain(market, 'M5', 'b5', 300, True)} • {_fast_volume_compact_plain(market, 'M15', 'b15', 900, True)}.",
                 "⛔ No entry now: wait for the plan to be confirmed and for price to reach the correct level.",
             ]
         return ({market}, fr, en, None, True)
@@ -14025,7 +14137,7 @@ def _fast_store_detail(etat, market, state, event):
         fr = [
             f"🔵 ALIGN FAST — {market} : LE PRIX TOUCHE LE NIVEAU SURVEILLÉ",
             f"💵 Prix observé ({feed}) : {price_text}",
-            f"Le contact est observé sur une bougie de {duration}, dans la zone prévue.",
+            f"Contact TradingView confirmé sur une bougie de {duration}, dans la zone prévue.",
             f"Scénario surveillé : {_scenario_fr(direction)}.",
             "⛔ Ce contact seul ne valide pas une entrée : attendre la clôture et les contrôles finaux.",
         ]
