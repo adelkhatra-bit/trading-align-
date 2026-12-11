@@ -3137,7 +3137,7 @@ TRAD.update({
     "❓ Pourquoi cette décision ?": "❓ Why this decision?",
     "📊 Analyse complète": "📊 Full analysis", "🧠 En savoir plus": "🧠 Learn more",
     "🎯 Niveaux / prix": "🎯 Levels / prices",
-    "⏱ Toutes les unités": "⏱ All timeframes",
+    "⏱ Durées du graphique": "⏱ Chart intervals",
     "🗂 Historique des messages": "🗂 Message history",
     "🟢 Je suis rentré": "🟢 I'm in",
     "🧑‍🏫 Coach : préviens-moi ": "🧑‍🏫 Coach: warn me ",
@@ -6014,7 +6014,7 @@ def markup_analyse(etat, m, r, cid=None):
         ],
         [
             {"text": "🎯 Niveaux / prix", "callback_data": f"levels:{m}"},
-            {"text": "⏱ Toutes les unités", "callback_data": f"timeframes:{m}"},
+            {"text": "⏱ Durées du graphique", "callback_data": f"timeframes:{m}"},
         ],
     ])
     actions = [
@@ -6346,7 +6346,7 @@ def _demarrer_scanner_scalp_test(etat):
 def markup_position(m):
     return json.dumps({"inline_keyboard": [
         [{"text": "📍 Ma position • SL / TP", "callback_data": f"position:{m}"},
-         {"text": "⏱ Toutes les unités", "callback_data": f"timeframes:{m}"}],
+         {"text": "⏱ Durées du graphique", "callback_data": f"timeframes:{m}"}],
         [{"text": "🚪 Je suis sorti", "callback_data": f"out:{m}"}],
         [{"text": "🗂 Historique des messages", "callback_data": f"history:{m}"}],
         [{"text": "⏸ Arrêter mon bot", "callback_data": "botoff:x"}]
