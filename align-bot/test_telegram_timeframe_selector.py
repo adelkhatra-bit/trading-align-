@@ -41,9 +41,9 @@ class TelegramTimeframeSelectorTests(unittest.TestCase):
              "tv_indicator_mtf": {"available": True,
                                   "snapshots": {"M3": {"fresh": False, "direction": "BULLISH", "rsi": 70}}}}
         text = ab.texte_unite_timeframe("BTC", "M3", r)
-        self.assertIn("périmé", text)
-        self.assertNotIn("HAUSSIER", text)
-        self.assertNotIn("RSI : 70", text)
+        self.assertIn("Donnée trop ancienne", text)
+        self.assertNotIn("HAUSSE", text)
+        self.assertNotIn("RSI", text)
 
     def test_unavailable_bridge_does_not_substitute_local_reading(self):
         r = {"dirs": [1] * 11, "rsis": [70] * 11,
