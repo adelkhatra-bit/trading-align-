@@ -6414,55 +6414,103 @@ def texte_position(m, r, cle, cid):
 UT_VISION = (("1m", 0), ("3m", 1), ("5m", 2), ("15m", 4), ("1h", 7), ("4h", 9), ("D", 10))
 
 def texte_vision(m, r, cle, anglais=False):
-    """Vue de niveaux ; en bridge obligatoire, seuls les niveaux Pine v25 confirmés sont autorisés."""
+    """Vue lisible des niveaux ; le plan TradingView reste la seule source autorisée."""
     r = r or {}
     if r.get("require_tv_bridge"):
         plan = plan_indicateur(r)
         tv_price = prix_tradingview_actif(r)
         title = f"📊 {'ALIGN VISION' if anglais else 'VISION ALIGN'} — {ICONE.get(m, '')} {m}"
         if not plan.get("available"):
-            reason = plan.get("reason") or (r.get("tv_indicator_mtf") or {}).get("reason") or "TradingView snapshot unavailable"
             if anglais:
-                return "\n".join([title, "⏳ SOURCE DIVERGENCE — WAIT", f"Pine v25 plan unavailable: {reason}",
-                                   "No local direction or Entry/SL/TP levels are substituted."])
-            return "\n".join([title, "⏳ DIVERGENCE DES SOURCES — ATTENTE", f"Plan Pine v25 indisponible : {reason}",
-                               "Aucune direction locale ni aucun niveau Entry/SL/TP ne remplace Pine."])
+                return "\n".join([
+                    title,
+                    "⏳ TRADINGVIEW DATA UNAVAILABLE — NO ENTRY",
+                    "The bot has no complete, up-to-date plan for the 15-minute chart.",
+                    "No entry price, protective stop or target is available yet.",
+                ])
+            return "\n".join([
+                title,
+                "⏳ DONNÉES TRADINGVIEW INDISPONIBLES — PAS D'ENTRÉE",
+                "Le bot n'a pas encore de plan complet et à jour sur 15 minutes.",
+                "Aucun prix d'entrée, niveau de protection ou objectif fiable n'est disponible.",
+            ])
         if plan.get("confirmed") is not True:
             if anglais:
-                return "\n".join([title, "⏳ PINE MTF CONFIRMATION PENDING",
-                                   "The M15 Pine setup is not MTF-confirmed. No Entry/SL/TP levels are shown."])
-            return "\n".join([title, "⏳ CONFIRMATION MTF PINE EN ATTENTE",
-                               "La configuration M15 n'est pas confirmée MTF. Aucun niveau Entry/SL/TP n'est affiché."])
-        direction = "LONG ⬆️" if plan["direction"] == 1 else "SHORT ⬇️"
-        lines = [title, "📡 Source: TradingView · Pine v25" if anglais else "📡 Source : TradingView · Pine v25",
-                 f"🧭 Direction: {direction}" if anglais else f"🧭 Direction : {direction}",
-                 "Plan timeframe: M15" if anglais else "Unité du plan : M15",
-                 (f"Validation timeframe: {plan['entry_timeframe']} ({plan['strategy']})" if anglais else
-                  f"Unité de validation : {plan['entry_timeframe']} ({plan['strategy']})"),
-                 f"Entry: {px(plan['entry'])} • SL: {px(plan['sl'])} • TP1: {px(plan['tp1'])}" if anglais else
-                  f"Entrée : {px(plan['entry'])} • SL : {px(plan['sl'])} • TP1 : {px(plan['tp1'])}",
-                 (f"TP2: {px(plan['tp2'])}" if anglais else f"TP2 : {px(plan['tp2'])}")
-                 if plan.get("tp2") is not None else ("TP2: not supplied by bridge" if anglais else "TP2 : non fourni par le bridge"),
-                 (f"Entry zone: {px(plan['zone_low'])} → {px(plan['zone_high'])} • Decision: {px(plan['decision'])}" if anglais else
-                  f"Zone d'entrée : {px(plan['zone_low'])} → {px(plan['zone_high'])} • Décision : {px(plan['decision'])}"),
-                 "Pine MTF close: CONFIRMED" if anglais else "Clôture MTF Pine : CONFIRMÉE",
-                 ("Closed-candle trigger: VALIDATED" if plan.get("triggered") else "Closed-candle trigger: WAITING") if anglais else
-                 ("Déclencheur clôturé : VALIDÉ" if plan.get("triggered") else "Déclencheur clôturé : EN ATTENTE")]
+                return "\n".join([
+                    title,
+                    "⏳ 15-MINUTE PLAN NOT CONFIRMED — NO ENTRY",
+                    "The required candles have not all closed and confirmed the plan.",
+                    "The bot is not authorizing a buy or a sell yet.",
+                ])
+            return "\n".join([
+                title,
+                "⏳ PLAN 15 MINUTES NON CONFIRMÉ — PAS D'ENTRÉE",
+                "Les bougies nécessaires n'ont pas toutes clôturé et confirmé le plan.",
+                "Le bot n'autorise ni achat ni vente pour le moment.",
+            ])
+
+        direction = "LONG (buy)" if plan["direction"] == 1 else "SHORT (sell)"
+        direction_fr = "LONG (achat)" if plan["direction"] == 1 else "SHORT (vente)"
+        trigger_duration = _unite_en_clair(plan.get("entry_timeframe"), anglais=anglais)
+        strategy_label = _strategie_en_clair(plan.get("strategy"), anglais=anglais)
+        lines = [
+            title,
+            "📡 Plan source: TradingView" if anglais else "📡 Plan source : TradingView",
+            f"🧭 Plan direction: {direction}" if anglais else f"🧭 Sens du plan : {direction_fr}",
+            "Reference plan: 15 minutes" if anglais else "Plan de référence : 15 minutes",
+            f"Trading style: {strategy_label}" if anglais else f"Style de trading : {strategy_label}",
+            f"Next candle to check: {trigger_duration}" if anglais else f"Prochaine bougie à vérifier : {trigger_duration}",
+            f"Planned entry price: {px(plan['entry'])}" if anglais else f"Prix d'entrée prévu : {px(plan['entry'])}",
+            f"Protective stop: {px(plan['sl'])}" if anglais else f"Protection (stop) : {px(plan['sl'])}",
+            f"Target 1: {px(plan['tp1'])}" if anglais else f"Objectif 1 : {px(plan['tp1'])}",
+        ]
+        if plan.get("tp2") is not None:
+            lines.append(f"Target 2: {px(plan['tp2'])}" if anglais else f"Objectif 2 : {px(plan['tp2'])}")
+        else:
+            lines.append("Target 2: not supplied by TradingView" if anglais else "Objectif 2 : non fourni par TradingView")
+        lines.append(
+            (f"Expected price zone: {px(plan['zone_low'])} → {px(plan['zone_high'])}"
+             if anglais else f"Zone de prix attendue : {px(plan['zone_low'])} → {px(plan['zone_high'])}")
+        )
+        lines.append(
+            "Validation candle closed: YES" if anglais and plan.get("triggered")
+            else "Validation candle closed: NOT YET" if anglais
+            else "Bougie de validation clôturée : OUI" if plan.get("triggered")
+            else "Bougie de validation clôturée : PAS ENCORE"
+        )
         if tv_price:
             age = tv_price.get("ageMs")
-            age_text = f" · updated {max(0, int(float(age) / 1000))} s" if anglais and isinstance(age, (int, float)) else (
-                f" · actualisé il y a {max(0, int(float(age) / 1000))} s" if isinstance(age, (int, float)) else "")
-            lines.append((f"📡 TradingView price {tv_price['timeframe']}: {px(tv_price['price'])}{age_text}" if anglais else
-                          f"📡 Prix TradingView {tv_price['timeframe']} : {px(tv_price['price'])}{age_text}"))
+            age_text = ""
+            if isinstance(age, (int, float)) and math.isfinite(float(age)):
+                age_text = (f" · updated {max(0, int(float(age) / 1000))} seconds ago" if anglais
+                            else f" · actualisé il y a {max(0, int(float(age) / 1000))} secondes")
+            lines.append(
+                (f"📡 Current TradingView price: {px(tv_price['price'])}{age_text}" if anglais
+                 else f"📡 Prix TradingView actuel : {px(tv_price['price'])}{age_text}")
+            )
         if plan.get("triggered") and not plan.get("price_in_zone"):
-            lines.append("Wait for TradingView price to return to the M15 zone. No market entry." if anglais else
-                         "Attendre le retour du prix TradingView dans la zone M15. Aucune entrée au marché.")
+            lines.append(
+                "The validation candle is closed, but price is outside the planned zone. Wait for price to return; do not enter at market."
+                if anglais else
+                "La bougie de validation est terminée, mais le prix est hors zone. Attendre son retour ; ne pas entrer au marché."
+            )
         elif plan.get("triggered") and plan.get("price_in_zone"):
-            lines.append("Pine trigger and price zone validated; final ALIGN safety filters still apply." if anglais else
-                         "Déclencheur Pine et zone de prix validés ; les filtres de sécurité ALIGN restent applicables.")
+            lines.append(
+                "The candle and price zone are confirmed. The final ALIGN safety check still has to pass."
+                if anglais else
+                "La bougie et la zone de prix sont validées. Le dernier contrôle de sécurité ALIGN doit encore passer."
+            )
         else:
-            lines.append("A confirmed plan is not yet an entry: wait for the validation close." if anglais else
-                         "Un plan confirmé n'est pas encore une entrée : attendre la clôture de validation.")
+            lines.append(
+                "The plan is confirmed, but the validation candle must still close. A plan alone is not an entry."
+                if anglais else
+                "Le plan est confirmé, mais la bougie de validation doit encore clôturer. Un plan seul n'est pas une entrée."
+            )
+        lines.append(
+            "Only a separate LONG/SHORT entry alert confirms an entry. No broker order is sent automatically."
+            if anglais else
+            "Seule une alerte distincte ENTRÉE LONGUE / ENTRÉE SHORT confirme l'entrée. Aucun ordre broker n'est envoyé automatiquement."
+        )
         return "\n".join(lines)
 
     dirs = r.get("dirs") or []
@@ -6494,58 +6542,71 @@ def texte_vision(m, r, cle, anglais=False):
                   else "🔔 Pas encore d'entrée confirmée : je te préviens à la clôture de confirmation")
     return "\n".join(lignes)
 def texte_timeframes(m, r, anglais=False):
-    """Résumé des 12 snapshots Pine v25 ; aucune substitution par les lectures locales."""
+    """Résumé lisible des douze durées TradingView : dernière bougie clôturée, sans jargon d'indicateur."""
     bridge = (r or {}).get("tv_indicator_mtf") or {}
-    titre = f"⏱ ALL TIMEFRAMES — {ICONE.get(m, '')} {m}" if anglais else f"⏱ TOUTES LES UNITÉS — {ICONE.get(m, '')} {m}"
+    title = f"⏱ ALL TIMEFRAMES — {ICONE.get(m, '')} {m}" if anglais else f"⏱ TOUTES LES DURÉES — {ICONE.get(m, '')} {m}"
     if bridge.get("available") is not True:
         if anglais:
-            return titre + "\n📡 TradingView bridge unavailable.\nNo local timeframe estimate is substituted."
-        return titre + "\n📡 Bridge TradingView indisponible.\nAucune lecture locale de remplacement."
+            return "\n".join([title, "📡 TradingView data unavailable.", "No local estimate is substituted."])
+        return "\n".join([title, "📡 Données TradingView indisponibles.", "Aucune estimation locale ne les remplace."])
+
     snapshots = bridge.get("snapshots") or {}
     labels = dict(TELEGRAM_TF_VIEWS)
     if anglais:
         labels.update({"D1": "1 day", "W1": "1 week"})
-    lignes = [titre, "📡 Source: TradingView · Pine v25" if anglais else "📡 Source : TradingView · Pine v25", ""]
+    lines = [
+        title,
+        "📡 Source: TradingView" if anglais else "📡 Source : TradingView",
+        "Sens de la dernière bougie clôturée :" if not anglais else "Direction of the latest completed candle:",
+    ]
     for tf, _ in TELEGRAM_TF_VIEWS:
         label = labels[tf]
         snap = snapshots.get(tf)
         if not isinstance(snap, dict) or not snap:
-            status = "snapshot missing" if anglais else "snapshot absent"
-            lignes.append(f"⏳ {label}: {status}" if anglais else f"⏳ {label} : {status}")
+            status = "snapshot missing" if anglais else "donnée absente"
+            lines.append(f"⏳ {label}: {status}" if anglais else f"⏳ {label} : {status}")
             continue
         if snap.get("fresh") is not True:
-            status = "stale — wait for a new snapshot" if anglais else "périmé — attendre un nouveau snapshot"
-            lignes.append(f"⏳ {label}: {status}" if anglais else f"⏳ {label} : {status}")
+            status = "out of date — waiting for an update" if anglais else "donnée trop ancienne — attente d'une mise à jour"
+            lines.append(f"⏳ {label}: {status}" if anglais else f"⏳ {label} : {status}")
             continue
         direction = _direction_tv(snap.get("direction"))
         if anglais:
-            sens = "BULLISH ⬆️" if direction == 1 else "BEARISH ⬇️" if direction == -1 else "NEUTRAL ➖" if direction == 0 else "UNAVAILABLE"
+            sense = "UP ⬆️" if direction == 1 else "DOWN ⬇️" if direction == -1 else "SIDEWAYS ➖" if direction == 0 else "UNAVAILABLE"
         else:
-            sens = "HAUSSIER ⬆️" if direction == 1 else "BAISSIER ⬇️" if direction == -1 else "NEUTRE ➖" if direction == 0 else "INDISPONIBLE"
-        try:
-            valeur = float(snap.get("rsi"))
-            rsi_txt = f"{valeur:.0f}" if math.isfinite(valeur) else "—"
-        except (TypeError, ValueError):
-            rsi_txt = "—"
-        lignes.append(f"{label}: {sens} — RSI {rsi_txt}" if anglais else f"{label} : {sens} — RSI {rsi_txt}")
-    active_tf = str(bridge.get("activeTimeframe") or "").upper()
-    active_snap = snapshots.get(active_tf) or {}
+            sense = "HAUSSE ⬆️" if direction == 1 else "BAISSE ⬇️" if direction == -1 else "STABLE ➖" if direction == 0 else "INDISPONIBLE"
+        lines.append(f"{label}: {sense}" if anglais else f"{label} : {sense}")
+
     robot = (snapshots.get("M15") or {}).get("robotV12") or {}
-    strategie = str(robot.get("strategy") or "").upper()
-    if strategie:
-        lignes.append("")
-        lignes.append(f"🏷 Pine plan: {strategie}" if anglais else f"🏷 Plan Pine : {strategie}")
+    strategy = str(robot.get("strategy") or "").upper()
+    if strategy:
+        lines.append("")
+        lines.append(
+            f"Trading style: {_strategie_en_clair(strategy, anglais=True)}" if anglais
+            else f"Style de trading : {_strategie_en_clair(strategy)}"
+        )
     if anglais:
-        lignes += ["", "🏔 4 h: main trend", "🔁 1 h: confirms or contradicts 4 h",
-                   "👀 15 min: preparation and breakout", "🎯 5 min: entry timing (closed candle required)",
-                   "⚖️ SCALP: 1h + 15m + 5m + 1m — DAY: 4h + 1h + 15m + 5m — SWING: D/W + 4h + 1h",
-                   "⚠️ One timeframe alone never authorizes an entry."]
+        lines += [
+            "",
+            "4 hours: broader market direction",
+            "1 hour: checks whether the broader direction still holds",
+            "15 minutes: main trading plan",
+            "5 minutes: intraday confirmation; 1 minute: fast scalping check",
+            "A candle closing in one direction does not authorize an entry by itself.",
+            "The price zone and the separate ALIGN entry confirmation are still required.",
+        ]
     else:
-        lignes += ["", "🏔 4 h : tendance principale", "🔁 1 h : confirme ou contredit la 4 h",
-                   "👀 15 min : préparation et cassure", "🎯 5 min : timing de l'entrée (clôture obligatoire)",
-                   "⚖️ SCALP : 1h + 15m + 5m + 1m — DAY : 4h + 1h + 15m + 5m — SWING : D/W + 4h + 1h",
-                   "⚠️ Une unité seule n'autorise jamais une entrée."]
-    return "\n".join(lignes)
+        lines += [
+            "",
+            "4 heures : donne la tendance de fond",
+            "1 heure : vérifie si cette tendance tient toujours",
+            "15 minutes : porte le plan principal",
+            "5 minutes : confirme le trading dans la journée ; 1 minute : vérification du scalping rapide",
+            "Une bougie qui clôture dans un sens n'autorise pas une entrée à elle seule.",
+            "La zone de prix et l'alerte d'entrée ALIGN restent obligatoires.",
+        ]
+    return "\n".join(lines)
+
 
 def clavier_timeframes(m, anglais=False):
     """Sélecteur de lecture seule des 12 snapshots MTF TradingView."""
@@ -6560,65 +6621,63 @@ def clavier_timeframes(m, anglais=False):
 
 
 def texte_unite_timeframe(m, tf, r, anglais=False):
-    """Affiche exclusivement le snapshot Pine v25 frais de l'UT choisie."""
+    """Affiche la dernière bougie TradingView clôturée, avec une explication sans indicateur technique."""
     labels = dict(TELEGRAM_TF_VIEWS)
     if anglais:
         labels.update({"D1": "1 day", "W1": "1 week"})
     label = labels.get(tf)
     if not label:
-        return "⚠️ Unknown timeframe. Choose one from the menu." if anglais else "⚠️ Unité de temps inconnue. Choisis une unité dans le menu."
+        return "⚠️ Unknown timeframe. Choose one from the menu." if anglais else "⚠️ Durée inconnue. Choisis une durée dans le menu."
     bridge = (r or {}).get("tv_indicator_mtf") or {}
     if bridge.get("available") is not True:
         if anglais:
-            return f"📡 {m} · {label}\nTradingView bridge unavailable.\nNo indicator data available for this timeframe."
-        return (f"📡 {m} · {label}\nBridge TradingView indisponible.\n"
-                "Aucune donnée d'indicateur exploitable pour cette unité.")
+            return f"📡 {m} · {label}\nTradingView data unavailable.\nNo local estimate is substituted."
+        return f"📡 {m} · {label}\nDonnées TradingView indisponibles.\nAucune estimation locale ne les remplace."
     snap = (bridge.get("snapshots") or {}).get(tf) or {}
     if not snap:
         if anglais:
-            return f"⏳ {m} · {label}\nTradingView snapshot missing.\nI will not replace it with a local estimate."
-        return (f"⏳ {m} · {label}\nSnapshot TradingView absent.\n"
-                "Je ne remplace pas cette donnée par une estimation locale.")
+            return f"⏳ {m} · {label}\nTradingView data missing.\nWait for a new completed candle."
+        return f"⏳ {m} · {label}\nDonnée TradingView absente.\nAttendre une nouvelle bougie terminée."
     if snap.get("fresh") is not True:
         if anglais:
-            return f"⏳ {m} · {label}\nTradingView snapshot is stale.\nWait for a new confirmed candle close."
-        return (f"⏳ {m} · {label}\nSnapshot TradingView périmé.\n"
-                "Attendre une nouvelle clôture confirmée.")
+            return f"⏳ {m} · {label}\nData is out of date.\nWait for a new completed candle."
+        return f"⏳ {m} · {label}\nDonnée trop ancienne.\nAttendre une nouvelle bougie terminée."
     direction = _direction_tv(snap.get("direction"))
-    sens = (("BULLISH ⬆️" if direction == 1 else "BEARISH ⬇️" if direction == -1 else "NEUTRAL ➖" if direction == 0 else "UNAVAILABLE")
-            if anglais else ("HAUSSIER ⬆️" if direction == 1 else "BAISSIER ⬇️" if direction == -1 else "NEUTRE ➖" if direction == 0 else "INDISPONIBLE"))
-    try:
-        rsi = float(snap.get("rsi"))
-        rsi_txt = f"{rsi:.1f}" if math.isfinite(rsi) else "—"
-    except (TypeError, ValueError):
-        rsi_txt = "—"
+    sense = (
+        "UP ⬆️" if direction == 1 else "DOWN ⬇️" if direction == -1
+        else "SIDEWAYS ➖" if direction == 0 else "UNAVAILABLE"
+    ) if anglais else (
+        "HAUSSE ⬆️" if direction == 1 else "BAISSE ⬇️" if direction == -1
+        else "STABLE ➖" if direction == 0 else "INDISPONIBLE"
+    )
     try:
         price = float(snap.get("price"))
-        price_txt = px(price) if math.isfinite(price) and price > 0 else "—"
+        price_text = px(price) if math.isfinite(price) and price > 0 else "—"
     except (TypeError, ValueError):
-        price_txt = "—"
+        price_text = "—"
     try:
         bar_time = int(snap.get("bar_time"))
-        close_txt = datetime.datetime.fromtimestamp(bar_time / 1000, tz=PARIS).strftime("%d/%m %H:%M")
+        close_text = datetime.datetime.fromtimestamp(bar_time / 1000, tz=PARIS).strftime("%d/%m %H:%M")
     except (TypeError, ValueError, OverflowError, OSError):
-        close_txt = "—"
+        close_text = "—"
     if anglais:
         return "\n".join([
-            f"📊 {m} — {label}", "📡 Source: TradingView · Pine v25",
-            f"🧭 Direction: {sens}", f"📈 RSI: {rsi_txt}",
-            f"💵 Last price: {price_txt}", f"🕯 Reference candle: {close_txt}",
-            "━━━━━━━━━━━━━━━━━━━━",
-            "ℹ️ Read-only view: Entry / SL / TP remain on the Pine M15 plan.",
+            f"📊 {m} — {label}",
+            "📡 Source: TradingView",
+            f"🧭 Last completed candle: {sense}",
+            f"💵 Last recorded price: {price_text}",
+            f"🕯 Candle close: {close_text}",
+            "This is the direction of a completed candle, not a live entry signal.",
+            "Wait for the main plan, the right price zone and a separate entry confirmation.",
         ])
     return "\n".join([
         f"📊 {m} — {label}",
-        "📡 Source : TradingView · Pine v25",
-        f"🧭 Direction : {sens}",
-        f"📈 RSI : {rsi_txt}",
-        f"💵 Dernier prix : {price_txt}",
-        f"🕯 Bougie de référence : {close_txt}",
-        "━━━━━━━━━━━━━━━━━━━━",
-        "ℹ️ Lecture seule : le plan Entry / SL / TP reste celui de Pine M15.",
+        "📡 Source : TradingView",
+        f"🧭 Dernière bougie terminée : {sense}",
+        f"💵 Dernier prix enregistré : {price_text}",
+        f"🕯 Clôture de la bougie : {close_text}",
+        "Cette direction décrit une bougie terminée, pas un signal d'entrée en direct.",
+        "Attendre le plan principal, la bonne zone de prix et une alerte d'entrée distincte.",
     ])
 
 def _unite_en_clair(unite, anglais=False):
