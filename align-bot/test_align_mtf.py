@@ -1340,14 +1340,26 @@ class AlignMtfRulesTest(unittest.TestCase):
             "confirme": 0,
             "b5": []
         }
-        with patch.object(align_bot, "ia", return_value=""), \
-             patch.object(align_bot, "strategie_mtf", return_value=["Tendance 4h", "Confirmation 1h"]), \
-             patch.object(align_bot, "verdict", return_value=("ATTENDRE", "Pas de confirmation")):
-            message = align_bot.avis_ia({}, "GOLD", r, {})
-        self.assertIn("L'avis ALIGN (analyse interne)", message)
-        self.assertIn("Tendance 4h", message)
-        self.assertIn("ATTENDRE", message)
-        self.assertNotIn("L'avis de l'IA ALIGN", message)
+        for english in (False, True):
+            with (
+                patch.object(align_bot, "ia", return_value=""),
+                patch.object(align_bot, "strategie_mtf", side_effect=AssertionError("technical fallback must not be used")),
+                patch.object(align_bot, "verdict", return_value=("ATTENDRE", "Pas de confirmation")),
+            ):
+                message = align_bot.avis_ia({}, "GOLD", r, {}, anglais=english)
+            if english:
+                self.assertIn("🧠 ALIGN internal analysis", message)
+                self.assertIn("DO NOT ENTER", message)
+                self.assertIn("The required candles have not confirmed", message)
+                self.assertNotIn("L'avis ALIGN", message)
+            else:
+                self.assertIn("L'avis ALIGN (analyse interne)", message)
+                self.assertIn("NE PAS ENTRER", message)
+                self.assertIn("Les bougies nécessaires ne confirment pas", message)
+                self.assertNotIn("Tendance 4h", message)
+            self.assertNotIn("RSI", message)
+            self.assertNotIn("Tendance 4h", message)
+            self.assertNotIn("1h", message)
 
     def test_internal_ai_fallback_is_explicit_when_all_external_providers_fail(self):
         from unittest.mock import patch
@@ -1974,8 +1986,25 @@ class AlignMtfRulesTest(unittest.TestCase):
             align_bot.traiter({}, set(), [update])
         self.assertIn("NE PAS ENTRER", send.call_args.kwargs["text"])
         self.assertIn("Sens à surveiller : SHORT (vente)", send.call_args.kwargs["text"])
-        self.assertIn("Zone Daily/Weekly extrême", send.call_args.kwargs["text"])
+        self.assertIn("Le prix approche d'une limite observée sur les derniers jours ou semaines.", send.call_args.kwargs["text"])
+        self.assertNotIn("Daily/Weekly", send.call_args.kwargs["text"])
+        self.assertNotIn("RSI", send.call_args.kwargs["text"])
         self.assertIn("details:BTC", send.call_args.kwargs["reply_markup"])
+
+
+    def test_why_card_english_explains_wait_without_trading_jargon(self):
+        r = {"dirs": [0] * 11, "confirme": -1, "m1": [candle(1, c=73665.2)]}
+        r["dirs"][7] = r["dirs"][9] = -1
+        with patch.object(align_bot, "verdict", return_value=("🔴🔴 N'ENTRE PAS", "Zone Daily/Weekly extrême.")):
+            message = align_bot.texte_pourquoi("BTC", r, {}, anglais=True)
+        self.assertIn("WHY ALIGN?", message)
+        self.assertIn("DO NOT ENTER", message)
+        self.assertIn("SHORT (sell)", message)
+        self.assertIn("WHY THE BOT IS WAITING", message)
+        self.assertIn("Price is near an extreme seen over recent days or weeks", message)
+        self.assertNotIn("Daily/Weekly", message)
+        self.assertNotIn("ATTENDRE", message)
+        self.assertNotIn("RSI", message)
 
     def test_callback_from_group_is_rejected_before_any_action(self):
         from unittest.mock import patch
