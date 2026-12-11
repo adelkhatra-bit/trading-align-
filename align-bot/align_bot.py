@@ -11805,7 +11805,7 @@ def texte_pine(etat, ev, anglais=False):
         )
         if anglais:
             out = [
-                f"🟡 MTF WATCH — SURVEILLANCE — {ev.get('m')} • NO ENTRY",
+                "🟡 MTF WATCH — SURVEILLANCE • NO ENTRY",
                 "⛔ NO ENTRY — the Pine M15 plan is not confirmed.",
                 "No entry price, protective stop or target is available until the 15-minute plan is confirmed.",
                 f"🧭 Latest closed candles: {bias_word} on {ev.get('n', 0)}/{ev.get('tf_total', 0)} timeframes.",
@@ -11826,7 +11826,7 @@ def texte_pine(etat, ev, anglais=False):
             ])
         else:
             out = [
-                f"🟡 PRÉALERTE MTF — SURVEILLANCE — {ev.get('m')} • PAS D'ENTRÉE",
+                "🟡 PRÉALERTE MTF — SURVEILLANCE • PAS D'ENTRÉE",
                 "⛔ AUCUNE ENTRÉE — plan principal sur 15 minutes non confirmé.",
                 "Aucun prix d'entrée, stop ou objectif n'est fourni tant que le plan M15 n'est pas confirmé.",
                 f"🧭 Dernières bougies clôturées : {bias_word.lower()} sur {ev.get('n', 0)}/{ev.get('tf_total', 0)} unités.",
@@ -11850,7 +11850,7 @@ def texte_pine(etat, ev, anglais=False):
     elif ev.get("plan_confirmation_event") is True:
         if anglais:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} • M15 PLAN CONFIRMED • NOT AN ENTRY YET",
+                "🟡 M15 PLAN CONFIRMED • NOT AN ENTRY YET",
                 f"🧭 Confirmed plan direction: {direction_label}.",
                 f"🕯 Waiting for the {trigger_tf_en} trigger candle to close.",
                 "⛔ No entry yet. A separate LONG/SHORT entry alert is sent only if the close, zone, fresh data and ROBOT V12 checks all pass.",
@@ -11865,7 +11865,7 @@ def texte_pine(etat, ev, anglais=False):
             ]
         else:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} • PLAN M15 CONFIRMÉ • PAS ENCORE D'ENTRÉE",
+                "🟡 PLAN M15 CONFIRMÉ • PAS ENCORE D'ENTRÉE",
                 f"🧭 Sens du plan confirmé : {direction_label}.",
                 f"🕯 ALIGN attend maintenant la clôture de la bougie déclencheuse {trigger_tf_fr}.",
                 "⛔ Aucune entrée pour l'instant. Le signal LONG/SHORT sera envoyé séparément uniquement si la clôture, la zone, les données fraîches et les contrôles ROBOT V12 sont tous validés.",
