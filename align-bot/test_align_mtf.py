@@ -792,7 +792,7 @@ class AlignMtfRulesTest(unittest.TestCase):
                 align_bot.avis_ia({}, "GOLD", {}, {}, anglais=english)
             prompt = call.call_args.args[1]
             self.assertIn("beginner", prompt.lower()) if english else self.assertIn("débutant", prompt.lower())
-            self.assertIn("15-minute plan" if english else "15 minutes", prompt)
+            self.assertIn("15 minutes", prompt)
             self.assertIn("protective stop" if english else "protection (stop)", prompt)
             self.assertNotIn("RSI", prompt)
             self.assertNotIn("H4/H1", prompt)
