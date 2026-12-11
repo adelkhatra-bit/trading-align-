@@ -291,5 +291,61 @@ class BridgeMtfWatchTests(unittest.TestCase):
 
 
 
+    def test_diffuser_evenements_blocks_identical_fast_watch_but_keeps_new_phase(self):
+        state = {"canaux_marche": {"BTC": "-100BTC"}}
+        watch = [
+            "🟡 SURVEILLANCE MTF — BTC • PAS D'ENTRÉE",
+            "⛔ AUCUNE ENTRÉE — plan Pine M15 non confirmé.",
+            "🧭 Dernières bougies clôturées : baisse sur 8/12 unités.",
+        ]
+        setup = [
+            "🟠 ALIGN FAST — BTC SETUP",
+            "⛔ AUCUNE ENTRÉE — déclencheur non confirmé.",
+            "🧭 Zone Pine M15 approchée.",
+        ]
+        sent = []
+        with (
+            patch.object(ab, "destinataires_message", return_value=["-100BTC"]),
+            patch.object(ab, "_telegram_envoyer_fast_channel",
+                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets)))),
+        ):
+            ab.diffuser_evenements(state, set(), [({"BTC"}, watch, watch, None, True)])
+            ab.diffuser_evenements(state, set(), [({"BTC"}, watch, watch, None, True)])
+            ab.diffuser_evenements(state, set(), [({"BTC"}, setup, setup, None, True)])
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[0][0], "-100BTC")
+        self.assertEqual(sent[0][2], {"BTC"})
+        self.assertIn("SURVEILLANCE MTF", sent[0][1])
+        self.assertIn("BTC SETUP", sent[1][1])
+        self.assertFalse(ab.est_entree("\\n".join(watch)))
+
+    def test_diffuser_evenements_blocks_identical_market_context_but_keeps_changed_levels(self):
+        state = {"canaux_marche": {"GOLD": "-100GOLD"}}
+        first = [
+            "🥇 GOLD",
+            "📍 Zone d'attente 3990.00–4010.00",
+            "⏳ Attendre la clôture M5.",
+        ]
+        changed = [
+            "🥇 GOLD",
+            "📍 Zone d'attente 3992.00–4012.00",
+            "⏳ Attendre la clôture M5.",
+        ]
+        sent = []
+        with (
+            patch.object(ab, "destinataires_message", return_value=["-100GOLD"]),
+            patch.object(ab, "_telegram_envoyer_coach_prealerte",
+                         side_effect=lambda state, cid, text, markets: sent.append((cid, text, set(markets)))),
+        ):
+            ab.diffuser_evenements(state, set(), [({"GOLD"}, first, first)])
+            ab.diffuser_evenements(state, set(), [({"GOLD"}, first, first)])
+            ab.diffuser_evenements(state, set(), [({"GOLD"}, changed, changed)])
+        self.assertEqual(len(sent), 2)
+        self.assertIn("3990.00–4010.00", sent[0][1])
+        self.assertIn("3992.00–4012.00", sent[1][1])
+        self.assertEqual(sent[0][2], {"GOLD"})
+
+
+
 if __name__ == "__main__":
     unittest.main()
