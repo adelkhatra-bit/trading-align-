@@ -10,10 +10,10 @@ class EcranVersTelegram(unittest.TestCase):
 
     def test_message_detaille_couleur_et_sans_plan(self):
         t = ab.texte_ecran("BTC", "pression", -1, 7, self.r(), {})
-        self.assertIn("🔴 GROSSE DISTRIBUTION", t)
+        self.assertIn("PRESSION VENDEUSE EN HAUSSE", t)
         self.assertIn("dans 7 min", t)
         self.assertIn("Dernier plus bas 15 min", t)
-        self.assertIn("pas une entrée", t.lower().replace("ce n'est ", ""))
+        self.assertIn("pas un signal d'entrée", t.lower())
         self.assertNotIn("Telegram", t)
 
     def test_publie_dans_la_chaine_une_fois(self):
@@ -27,7 +27,7 @@ class EcranVersTelegram(unittest.TestCase):
             ab.ecran_vers_telegram(etat)
         self.assertEqual(len(envois), 1)
         self.assertEqual(envois[0][0], -5)
-        self.assertIn("🟢 MANIPULATION", envois[0][1])
+        self.assertIn("🟢 REJET CONTRE LA TENDANCE", envois[0][1])
         self.assertIn("En savoir plus", envois[0][1])
         self.assertIn("Dernier plus haut", etat["ecran_detail"]["BTC"])
 
@@ -61,7 +61,7 @@ class RebondSurLigne(unittest.TestCase):
         r = {"m1": [{"c": 95.5}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}
         t = ab.texte_ecran("BTC", "rebond", 1, 0, r, {}, "TP1")
         self.assertIn("REBOND sur le TP1", t)
-        self.assertIn("Pas de panique", t)
+        self.assertIn("Un retour du prix après le premier objectif est fréquent", t)
         self.assertIsNone(ab.texte_ecran("BTC", "rebond", 1, 0, r, {}, "XYZ"))
 
 
@@ -111,14 +111,15 @@ class UneAnnonceParQuart(unittest.TestCase):
     def test_respire_rassure(self):
         r = {"m1": [{"c": 95.5}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}
         t = ab.texte_ecran("BTC", "respire", -1, 0, r, {})
-        self.assertIn("le marché respire", t)
-        self.assertIn("pas de panique", t)
+        self.assertIn("le marché ralentit", t)
+        self.assertIn("La clôture de 15 minutes n'a pas confirmé le mouvement", t)
 
 
 class Feinte(unittest.TestCase):
     def test_feinte_explique_le_piege(self):
         r = {"m1": [{"c": 95.5}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}
         t = ab.texte_ecran("BTC", "feinte", -1, 6, r, {})
-        self.assertIn("FEINTE", t)
-        self.assertIn("Ne cours pas après ce rebond", t)
+        self.assertIn("MOUVEMENT OPPOSÉ À LA TENDANCE", t)
+        self.assertIn("Ne poursuis pas le rebond", t)
+        self.assertIn("repli temporaire", t)
         self.assertIn("dans 6 min", t)
