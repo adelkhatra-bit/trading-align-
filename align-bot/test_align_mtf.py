@@ -780,6 +780,24 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertIn("Gold is neutral", message)
         self.assertIn("English", call.call_args.args[1])
 
+
+    def test_ai_explanation_prompt_is_plain_language_for_beginners(self):
+        for english in (False, True):
+            with (
+                patch.object(align_bot, "macro_confluence", return_value={"disponible": False}),
+                patch.object(align_bot, "donnees_ia", return_value={"market": "GOLD"}),
+                patch.object(align_bot, "ia", return_value="A clear explanation." if english else "Une explication claire.") as call,
+            ):
+                align_bot.avis_ia({}, "GOLD", {}, {}, anglais=english)
+            prompt = call.call_args.args[1]
+            self.assertIn("beginner", prompt.lower()) if english else self.assertIn("débutant", prompt.lower())
+            self.assertIn("15-minute plan" if english else "15 minutes", prompt)
+            self.assertIn("protective stop" if english else "protection (stop)", prompt)
+            self.assertNotIn("RSI", prompt)
+            self.assertNotIn("H4/H1", prompt)
+            self.assertNotIn("M15", prompt)
+
+
     def test_ai_response_cache_is_separated_by_subscriber_language(self):
         from unittest.mock import patch
         for english, expected in ((False, "_fr_"), (True, "_en_")):
@@ -2982,17 +3000,17 @@ class TestTradingViewReportRegression(unittest.TestCase):
         pending = self._confirmed_or_waiting_pine_plan(False)
         with patch.object(align_bot, "plan_indicateur", return_value=pending):
             message = align_bot.texte_vision("BTC", r, {}, anglais=False)
-        self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", message)
+        self.assertIn("PLAN 15 MINUTES NON CONFIRMÉ — PAS D'ENTRÉE", message)
         self.assertNotIn("Entrée :", message)
         self.assertNotIn("SL :", message)
         self.assertNotIn("TP1 :", message)
         confirmed = self._confirmed_or_waiting_pine_plan(True)
         with patch.object(align_bot, "plan_indicateur", return_value=confirmed):
             message = align_bot.texte_vision("BTC", r, {}, anglais=True)
-        self.assertIn("TradingView · Pine v25", message)
-        self.assertIn("Entry: 100", message)
-        self.assertIn("SL: 98", message)
-        self.assertIn("TP1: 104", message)
+        self.assertIn("Plan source: TradingView", message)
+        self.assertIn("Planned entry price: 100", message)
+        self.assertIn("Protective stop: 98", message)
+        self.assertIn("Target 1: 104", message)
 
     def test_required_bridge_why_view_never_calls_local_verdict(self):
         from unittest.mock import patch
@@ -3001,8 +3019,9 @@ class TestTradingViewReportRegression(unittest.TestCase):
         with patch.object(align_bot, "plan_indicateur", return_value=pending), \
              patch.object(align_bot, "verdict", side_effect=AssertionError("local verdict must not be used")):
             message = align_bot.texte_pourquoi("GOLD", r, {})
-        self.assertIn("CONFIRMATION MTF PINE EN ATTENTE", message)
-        self.assertIn("Aucun sens de trade ni niveau Entry/SL/TP n'est autorisé.", message)
+        self.assertIn("PLAN 15 MINUTES EN ATTENTE — PAS D'ENTRÉE", message)
+        self.assertIn("Le bot n'autorise donc ni achat ni vente", message)
+        self.assertNotIn("Entry/SL/TP", message)
         self.assertNotIn("Direction à surveiller", message)
 
     def test_required_bridge_why_view_keeps_open_trade_and_never_calls_local_verdict(self):
@@ -3013,7 +3032,7 @@ class TestTradingViewReportRegression(unittest.TestCase):
             message = align_bot.texte_pourquoi("GOLD", r, state)
         self.assertIn("POSITION DÉJÀ OUVERTE", message)
         self.assertIn("Direction de la position mémorisée : SHORT", message)
-        self.assertIn("Entrée, SL et objectifs restent ceux enregistrés", message)
+        self.assertIn("Le prix d'entrée, la protection (stop) et les objectifs restent inchangés", message)
         self.assertGreater(message.count("\n"), 4)
         self.assertNotIn("\\n", message)
         self.assertNotIn("biais local", message.lower())
@@ -5027,7 +5046,8 @@ class TradingViewPositionLifecycleTests(unittest.TestCase):
             return_value={"available": False, "reason": "plan incomplet", "verdict": reason},
         ):
             message = align_bot.texte_pourquoi("BTC", {"require_tv_bridge": True}, {})
-        self.assertIn(f"Motif Pine v25 : {reason}", message)
+        self.assertIn("Le bot n'a pas reçu un plan complet et à jour sur 15 minutes", message)
+        self.assertNotIn("plan incomplet", message)
 
     def test_market_overview_surfaces_pine_verdict_instead_of_generic_wait(self):
         now = int(align_bot.time.time())
