@@ -782,6 +782,7 @@ class AlignMtfRulesTest(unittest.TestCase):
 
 
     def test_ai_explanation_prompt_is_plain_language_for_beginners(self):
+        from unittest.mock import patch
         for english in (False, True):
             with (
                 patch.object(align_bot, "macro_confluence", return_value={"disponible": False}),
@@ -1911,9 +1912,9 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertIn("4 heures : donne la tendance de fond", message)
         self.assertIn("1 heure : vérifie si cette tendance tient toujours", message)
         self.assertIn("5 minutes : confirme le trading dans la journée", message)
-        self.assertIn("Plan Pine : DAY", message)
+        self.assertIn("Style de trading : trading dans la journée", message)
         self.assertNotIn("RSI", message)
-        self.assertNotIn("score 99", message)
+        self.assertNotIn("99", message)
 
     def test_all_timeframe_callback_remains_available_without_cluttering_default_analysis(self):
         import json
@@ -1942,7 +1943,7 @@ class AlignMtfRulesTest(unittest.TestCase):
             patch.object(align_bot, "telegram"),
         ):
             align_bot.traiter({}, set(), [update])
-        self.assertIn("TOUTES LES UNITÉS", send.call_args.kwargs["text"])
+        self.assertIn("TOUTES LES DURÉES", send.call_args.kwargs["text"])
         self.assertIn("45 min", send.call_args.kwargs["text"])
 
     def test_default_analysis_keyboard_is_compact_and_keeps_follow_action(self):
@@ -1972,7 +1973,7 @@ class AlignMtfRulesTest(unittest.TestCase):
         ):
             align_bot.traiter({}, set(), [update])
         self.assertIn("NE PAS ENTRER", send.call_args.kwargs["text"])
-        self.assertIn("Direction à surveiller : SHORT", send.call_args.kwargs["text"])
+        self.assertIn("Sens à surveiller : SHORT (vente)", send.call_args.kwargs["text"])
         self.assertIn("Zone Daily/Weekly extrême", send.call_args.kwargs["text"])
         self.assertIn("details:BTC", send.call_args.kwargs["reply_markup"])
 
@@ -3031,7 +3032,7 @@ class TestTradingViewReportRegression(unittest.TestCase):
         with patch.object(align_bot, "verdict", side_effect=AssertionError("local verdict must not be used")):
             message = align_bot.texte_pourquoi("GOLD", r, state)
         self.assertIn("POSITION DÉJÀ OUVERTE", message)
-        self.assertIn("Direction de la position mémorisée : SHORT", message)
+        self.assertIn("Sens de la position : SHORT (vente)", message)
         self.assertIn("Le prix d'entrée, la protection (stop) et les objectifs restent inchangés", message)
         self.assertGreater(message.count("\n"), 4)
         self.assertNotIn("\\n", message)
