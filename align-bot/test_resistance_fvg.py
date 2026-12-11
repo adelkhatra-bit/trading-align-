@@ -68,7 +68,8 @@ class CoachContreTendance(unittest.TestCase):
             t = ab.texte_ecran("BTC", typ, 1, 5, r, {})
             if t is None:
                 continue
-            self.assertIn("DÉCONSEILLE", t)
+            self.assertIn("achat risqué à ce stade", t)
+            self.assertIn("attendre le repli", t)
             self.assertIn("🔴 SHORT", t)
 
     def test_dans_le_sens_rien_de_plus(self):
