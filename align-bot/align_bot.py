@@ -5956,11 +5956,9 @@ def avis_ia(etat, m, r, cle, anglais=False):
         if etat.get("ia_dernier_statut") == "CONNECTED" and fournisseur:
             print(f"AI_OPINION_PROVIDER={fournisseur}/{modele or ''}", flush=True)
         return f"{titre}\n{t}{ligne_sources(etat, cle_c)}"
-    # Toutes les IA en panne : l'analyse interne du bot répond (jamais de silence)
-    titre, raison = verdict(r, cle)
-    if anglais:
-        return "🧠 ALIGN internal analysis\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
-    return "🧠 L'avis ALIGN (analyse interne)\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
+    # Toutes les IA en panne : même explication claire que le bouton « Pourquoi ? ».
+    titre_secours = "🧠 ALIGN internal analysis" if anglais else "🧠 L'avis ALIGN (analyse interne)"
+    return titre_secours + "\n" + texte_pourquoi(m, r, cle, anglais=anglais)
 
 def url_tradingview(m, timeframe):
     """Ouvre le bon instrument et la bonne unité ; ne pilote pas le graphique déjà ouvert."""
@@ -6714,81 +6712,194 @@ def _strategie_en_clair(strategie, anglais=False):
     return (en if anglais else fr).get(key, str(strategie or "stratégie non précisée"))
 
 
-def texte_pourquoi(m, r, cle):
-    """Explication courte : Pine v25 est l'autorité en bridge obligatoire."""
+def _raison_en_clair(raison, anglais=False):
+    """Traduit les motifs internes de l'attente en langage courant."""
+    raw = str(raison or "").strip().lower()
+    mappings = (
+        (("zone daily/weekly extrême", "zone extreme d/w", "daily/weekly extreme zone"),
+         ("Le prix approche d'une limite observée sur les derniers jours ou semaines.",
+          "Price is near an extreme seen over recent days or weeks.")),
+        (("4h est neutre", "4 h est neutre", "4h neutral"),
+         ("La tendance observée sur 4 heures n'est pas nette.",
+          "The trend over 4 hours is not clear.")),
+        (("1h non confirmé", "1 h non confirmé", "1h not confirmed"),
+         ("La bougie d'une heure n'a pas encore confirmé la direction.",
+          "The 1-hour candle has not confirmed the direction yet.")),
+        (("news proche", "annonce proche", "upcoming news"),
+         ("Une annonce économique importante est proche.",
+          "An important economic announcement is approaching.")),
+        (("hors zone", "pas encore dans la zone", "outside the zone"),
+         ("Le prix n'est pas encore dans la zone prévue.",
+          "Price is not in the planned area yet.")),
+        (("trop tard", "déjà parti", "already moved"),
+         ("Le mouvement est déjà avancé : ne cours pas après le prix.",
+          "The move is already extended: do not chase the price.")),
+        (("alignement", "unités", "timeframes"),
+         ("Les durées observées ne sont pas assez d'accord entre elles.",
+          "The observed chart intervals do not agree strongly enough.")),
+        (("stop trop", "risque trop", "stop too far"),
+         ("Le niveau de protection serait trop éloigné.",
+          "The protective stop would be too far away.")),
+        (("rejet", "mèche", "rejection"),
+         ("Le bot attend une réaction plus nette du prix sur ce niveau.",
+          "The bot is waiting for a clearer price reaction at this level.")),
+        (("pas de confirmation", "confirmation manquante", "not confirmed"),
+         ("Les bougies nécessaires ne confirment pas encore la même direction.",
+          "The required candles have not confirmed the same direction yet.")),
+    )
+    for needles, values in mappings:
+        if any(needle in raw for needle in needles):
+            return values[1 if anglais else 0]
+    return (
+        "Le bot attend une confirmation supplémentaire avant d'autoriser une entrée."
+        if not anglais else
+        "The bot is waiting for further confirmation before allowing an entry."
+    )
+
+
+def texte_pourquoi(m, r, cle, anglais=False):
+    """Explication en langage courant ; Pine reste l'autorité lorsque le bridge est obligatoire."""
+    r = r or {}
     trade = (cle or {}).get("trade")
-    if r.get("require_tv_bridge") and trade:
-        sens = "LONG" if trade.get("d") == 1 else "SHORT"
+    if trade:
+        direction = "LONG (buy)" if trade.get("d") == 1 else "SHORT (sell)"
+        direction_fr = "LONG (achat)" if trade.get("d") == 1 else "SHORT (vente)"
+        if anglais:
+            return "\n".join([
+                f"❓ WHY ALIGN? — {m}",
+                "📍 POSITION ALREADY OPEN",
+                f"Position direction: {direction}.",
+                "The entry price, protective stop and targets remain unchanged.",
+                "This card follows the existing position; it does not suggest a new entry.",
+                "➡️ ACTION: follow the next position updates.",
+                "ℹ️ No broker order is sent.",
+            ])
         return "\n".join([
             f"❓ POURQUOI ALIGN ? — {m}",
-            "━━━━━━━━━━━━━━━━━━━━",
             "📍 POSITION DÉJÀ OUVERTE",
-            f"Sens de la position : {('LONG (achat)' if trade.get('d') == 1 else 'SHORT (vente)')}",
+            f"Sens de la position : {direction_fr}.",
             "Le prix d'entrée, la protection (stop) et les objectifs restent inchangés.",
             "Cette carte suit la position existante ; elle ne propose pas une nouvelle entrée.",
             "➡️ ACTION : suivre les prochaines mises à jour de cette position.",
-            "ℹ️ Aucun ordre n'est envoyé au broker."
+            "ℹ️ Aucun ordre n'est envoyé au broker.",
         ])
-    if r.get("require_tv_bridge") and not trade:
+
+    if r.get("require_tv_bridge"):
         plan = plan_indicateur(r)
         if not plan.get("available"):
-            return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                              "⏳ PLAN INDISPONIBLE — PAS D'ENTRÉE",
-                              "Le bot n'a pas reçu un plan complet et à jour sur 15 minutes.",
-                              "Sans ce plan, il ne peut pas donner un prix d'entrée fiable.",
-                              "➡️ ACTION : attendre la mise à jour des données TradingView.",
-                              "ℹ️ Aucun ordre n'est envoyé au broker."])
+            if anglais:
+                return "\n".join([
+                    f"❓ WHY ALIGN? — {m}",
+                    "⏳ NO PLAN AVAILABLE — NO ENTRY",
+                    "The bot has not received a complete, up-to-date plan for the 15-minute chart.",
+                    "Without that plan, it cannot provide a reliable entry price.",
+                    "➡️ ACTION: wait for a fresh TradingView update.",
+                    "ℹ️ No broker order is sent.",
+                ])
+            return "\n".join([
+                f"❓ POURQUOI ALIGN ? — {m}",
+                "⏳ PLAN INDISPONIBLE — PAS D'ENTRÉE",
+                "Le bot n'a pas reçu un plan complet et à jour sur 15 minutes.",
+                "Sans ce plan, il ne peut pas donner un prix d'entrée fiable.",
+                "➡️ ACTION : attendre la mise à jour des données TradingView.",
+                "ℹ️ Aucun ordre n'est envoyé au broker.",
+            ])
         if plan.get("confirmed") is not True:
-            return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                              "⏳ PLAN 15 MINUTES EN ATTENTE — PAS D'ENTRÉE",
-                              "Les bougies nécessaires ne sont pas toutes terminées et confirmées.",
-                              "Le bot n'autorise donc ni achat ni vente pour le moment.",
-                              "➡️ ACTION : attendre le message qui confirme le plan principal.",
-                              "ℹ️ Aucun ordre n'est envoyé au broker."])
-        sens = "LONG (achat)" if plan["direction"] == 1 else "SHORT (vente)"
-        validation = _unite_en_clair(plan.get("entry_timeframe"))
-        strategie = _strategie_en_clair(plan.get("strategy"))
+            if anglais:
+                return "\n".join([
+                    f"❓ WHY ALIGN? — {m}",
+                    "⏳ 15-MINUTE PLAN PENDING — NO ENTRY",
+                    "The required candles have not all closed and confirmed the plan.",
+                    "ALIGN is not authorizing a buy or a sell yet.",
+                    "➡️ ACTION: wait for a separate message confirming the main plan.",
+                    "ℹ️ No broker order is sent.",
+                ])
+            return "\n".join([
+                f"❓ POURQUOI ALIGN ? — {m}",
+                "⏳ PLAN 15 MINUTES EN ATTENTE — PAS D'ENTRÉE",
+                "Les bougies nécessaires ne sont pas toutes terminées et confirmées.",
+                "Le bot n'autorise donc ni achat ni vente pour le moment.",
+                "➡️ ACTION : attendre le message qui confirme le plan principal.",
+                "ℹ️ Aucun ordre n'est envoyé au broker.",
+            ])
+
+        direction = "LONG (buy)" if plan["direction"] == 1 else "SHORT (sell)"
+        direction_fr = "LONG (achat)" if plan["direction"] == 1 else "SHORT (vente)"
+        validation = _unite_en_clair(plan.get("entry_timeframe"), anglais=anglais)
+        strategie = _strategie_en_clair(plan.get("strategy"), anglais=anglais)
         if plan.get("triggered") and plan.get("price_in_zone"):
-            decision = "La bougie de validation est terminée et le prix est dans la zone prévue. Le contrôle final reste nécessaire."
+            decision_fr = "La bougie de validation est terminée et le prix est dans la zone prévue. Le contrôle final reste nécessaire."
+            decision_en = "The validation candle has closed and price is in the planned area. The final check is still required."
         elif plan.get("triggered"):
-            decision = "La bougie de validation est terminée, mais le prix est hors zone. Attendre son retour dans la zone."
+            decision_fr = "La bougie de validation est terminée, mais le prix est hors zone. Attendre son retour dans la zone."
+            decision_en = "The validation candle has closed, but price is outside the planned area. Wait for it to return."
         else:
-            decision = f"Le plan est confirmé. La bougie de {validation} doit encore se terminer."
-        return "\n".join([f"❓ POURQUOI ALIGN ? — {m}", "━━━━━━━━━━━━━━━━━━━━",
-                          f"Direction du plan : {sens}",
-                          f"Plan principal confirmé sur 15 minutes • mode : {strategie}",
-                          f"Prochaine vérification : clôture de la bougie de {validation}.",
-                          decision,
-                          "La clôture seule ne suffit pas : le prix doit aussi être dans la bonne zone.",
-                          "ℹ️ Aucun ordre n'est envoyé au broker."])
-    titre, raison = verdict(r, cle)
-    maj, n_ok = alignement(r)
-    direction = "LONG ⬆️" if maj == 1 else "SHORT ⬇️" if maj == -1 else direction_attente(r)
-    tr = (cle or {}).get("trade")
-    if tr:
-        autorisation = "POSITION DÉJÀ OUVERTE"
-    elif titre.startswith("🟢 TU PEUX ENTRER"):
-        autorisation = "ENTRÉE AUTORISÉE PAR ALIGN"
-    elif titre.startswith("⛔ TROP TARD"):
-        autorisation = "NE PAS ENTRER — MOUVEMENT DÉJÀ PARTI"
-    elif titre.startswith("🟡 PATIENCE"):
-        autorisation = "ATTENDRE — PAS ENCORE D'AUTORISATION"
+            decision_fr = f"Le plan est confirmé. La bougie de {validation} doit encore se terminer."
+            decision_en = f"The plan is confirmed. The {validation} candle still needs to close."
+        if anglais:
+            return "\n".join([
+                f"❓ WHY ALIGN? — {m}",
+                f"🧭 Plan direction: {direction}.",
+                f"Main plan confirmed on 15 minutes • style: {strategie}.",
+                f"Next check: the {validation} candle must close.",
+                decision_en,
+                "A candle close alone is not enough: price must also be in the planned area.",
+                "ℹ️ No broker order is sent.",
+            ])
+        return "\n".join([
+            f"❓ POURQUOI ALIGN ? — {m}",
+            f"🧭 Sens du plan : {direction_fr}.",
+            f"Plan principal confirmé sur 15 minutes • style : {strategie}.",
+            f"Prochaine vérification : clôture de la bougie de {validation}.",
+            decision_fr,
+            "La clôture seule ne suffit pas : le prix doit aussi être dans la bonne zone.",
+            "ℹ️ Aucun ordre n'est envoyé au broker.",
+        ])
+
+    title, reason = verdict(r, cle)
+    direction, count = alignement(r)
+    if direction == 1:
+        sens_fr, sens_en = "LONG (achat)", "LONG (buy)"
+    elif direction == -1:
+        sens_fr, sens_en = "SHORT (vente)", "SHORT (sell)"
     else:
-        autorisation = "NE PAS ENTRER"
+        sens_fr, sens_en = "pas de direction nette", "no clear direction"
+
+    if title.startswith("🟢 TU PEUX ENTRER"):
+        status_fr, status_en = "ENTRÉE VALIDÉE PAR ALIGN", "ENTRY CHECK PASSED BY ALIGN"
+    elif title.startswith("⛔ TROP TARD"):
+        status_fr, status_en = "NE PAS ENTRER — mouvement déjà avancé", "DO NOT ENTER — move already extended"
+    elif title.startswith("🟡 PATIENCE"):
+        status_fr, status_en = "ATTENDRE — pas encore d'autorisation", "WAIT — no entry approval yet"
+    else:
+        status_fr, status_en = "NE PAS ENTRER", "DO NOT ENTER"
+
+    reason_fr = _raison_en_clair(reason, anglais=False)
+    reason_en = _raison_en_clair(reason, anglais=True)
+    if anglais:
+        return "\n".join([
+            f"❓ WHY ALIGN? — {m}",
+            f"🚦 {status_en}",
+            f"🧭 Direction being watched: {sens_en}.",
+            f"📡 Trend check over 1 hour and 4 hours: {count}/2.",
+            "⛔ WHY THE BOT IS WAITING",
+            reason_en,
+            "➡️ ACTION: wait for a separate ALIGN confirmation. A direction alone is not an entry.",
+            "ℹ️ No broker order is sent.",
+        ])
     return "\n".join([
         f"❓ POURQUOI ALIGN ? — {m}",
-        "━━━━━━━━━━━━━━━━━━━━",
-        f"🚦 {autorisation}",
-        f"🧭 Sens à surveiller : {('LONG (achat)' if maj == 1 else 'SHORT (vente)' if maj == -1 else direction)}",
-        f"📡 Tendance vérifiée sur 1 heure et 4 heures : {n_ok}/2",
-        "━━━━━━━━━━━━━━━━━━━━",
-        "⛔ MOTIF",
-        str(raison or "Aucun motif supplémentaire disponible."),
-        "━━━━━━━━━━━━━━━━━━━━",
-        "➡️ ACTION",
-        "Attendre une nouvelle validation explicite d'ALIGN. Le biais LONG/SHORT n'est pas, à lui seul, un ordre d'entrée.",
-        "ℹ️ Aucun ordre n'est envoyé au broker."
+        f"🚦 {status_fr}",
+        f"🧭 Sens à surveiller : {sens_fr}.",
+        f"📡 Tendance vérifiée sur 1 heure et 4 heures : {count}/2.",
+        "⛔ POURQUOI LE BOT ATTEND",
+        reason_fr,
+        "➡️ ACTION : attendre une confirmation distincte d'ALIGN. Une direction seule n'est pas une entrée.",
+        "ℹ️ Aucun ordre n'est envoyé au broker.",
     ])
+
+
+
 def news_courte(news):
     """Une seule ligne d'actualité dans la carte : la prochaine annonce, ou rien d'important d'ici 4 h."""
     lignes = [re.sub(r"^[^\wÀ-ÿ]+", "", x).strip() for x in str(news).split("\n") if x.strip()]
@@ -10623,7 +10734,7 @@ def traiter(etat, chats, updates):
                     _envoi_sur(qui, text=texte_position(mk, r_detail, cle_detail, qui),
                                reply_markup=markup_position(mk))
                 elif choix == "why":
-                    _envoi_sur(qui, text=texte_pourquoi(mk, r_detail, cle_detail),
+                    _envoi_sur(qui, text=texte_pourquoi(mk, r_detail, cle_detail, anglais=str(qui) in LANG_EN),
                                reply_markup=json.dumps({"inline_keyboard": [[{"text": "🧠 En savoir plus", "callback_data": f"details:{mk}"},
                                                                              {"text": "🎯 Niveaux / prix", "callback_data": f"levels:{mk}"}],
                                                                             [{"text": "↩️ Retour à l'analyse", "callback_data": f"resume:{mk}"}]]}))
