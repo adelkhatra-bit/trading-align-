@@ -13969,7 +13969,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 plan_fr = f"🧭 Scénario de {scenario_fr} en préparation. Les validations ne sont pas terminées : ne pas entrer maintenant."
                 plan_en = f"🧭 The {scenario_en} scenario is being prepared. Checks are not complete: do not enter now."
         else:
-            plan_fr = "🧭 Aucun plan complet n'est confirmé sur 15 minutes pour le moment. Aucun achat ni vente n'est autorisé."
+            plan_fr = "🧭 Aucun niveau d'entrée n'est disponible : aucun plan complet n'est confirmé sur 15 minutes. Aucun achat ni vente n'est autorisé."
             plan_en = "🧭 No complete 15-minute plan is confirmed yet. No buy or sell entry is authorized."
 
         fr = [
@@ -13978,7 +13978,7 @@ def _evenement_fast_vers_telegram(etat, event):
             f"📊 Amplitude sur {activity_window_s:.0f} s : {range_text} • variation nette : {net_text}.",
             f"📈 Mouvement en cours : {impulse_fr}.",
             plan_fr,
-            "⏳ Surveillance uniquement : attendre le plan confirmé, le retour dans la zone et la bougie de déclenchement. Aucune entrée maintenant.",
+            "⏳ Surveillance uniquement : attendre le plan confirmé, le retour dans la zone et la bougie de déclenchement. Aucune entrée autorisée.",
         ]
         en = [
             f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
@@ -14106,7 +14106,7 @@ def _evenement_fast_vers_telegram(etat, event):
             "⛔ Ne pas acheter ni vendre sur cette alerte. Attendre un message d'entrée confirmé.",
         ]
         en = [
-            f"🟡 ALIGN FAST — {market}: SETUP TO WATCH",
+            f"🟡 ALIGN FAST — {market}: PRE-ALERT • SETUP TO WATCH",
             f"💵 Observed price ({feed}): {price_text}",
             f"📍 Price is approaching a possible zone for the {scenario_en} scenario.",
             "The scenario is not confirmed: the main 15-minute plan must be validated first.",
@@ -14179,14 +14179,14 @@ def _evenement_fast_vers_telegram(etat, event):
             f"💵 Prix observé ({feed}) : {price_text}",
             "Les bougies terminées de 1, 3 et 5 minutes montrent une orientation commune.",
             f"Scénario surveillé : {scenario_fr}.",
-            "⛔ Cela reste une alerte de surveillance : attendre la confirmation du plan sur 15 minutes et du déclencheur final.",
+            "⛔ Aucune entrée autorisée. Cela reste une alerte de surveillance : attendre la confirmation du plan sur 15 minutes et du déclencheur final.",
         ]
         en = [
             f"🟣 ALIGN FAST — {market} M1/M3/M5 CONFLUENCE",
             f"💵 Observed price ({feed}): {price_text}",
             "The completed 1-, 3- and 5-minute candles point in the same direction.",
             f"Scenario being watched: {scenario_en}.",
-            "⛔ This is still a watch alert: wait for the 15-minute plan and final trigger to confirm.",
+            "⛔ No entry authorized. This is still a watch alert: wait for the 15-minute plan and final trigger to confirm.",
         ]
     else:
         fr = [
