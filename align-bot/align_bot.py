@@ -18955,10 +18955,19 @@ def boucle_polling_telegram(etat, chats):
 
         # Un seul lot en vol. Si le worker s'arrête avant le traitement/sauvegarde,
         # aucun nouvel offset n'est envoyé à Telegram et les updates seront redélivrées.
+        dernier_id = max(int(u.get("update_id", 0) or 0) for u in updates)
         while not TELEGRAM_POLL_STOP.is_set():
             if TELEGRAM_BATCH_PROCESSED.wait(0.25):
-                offset = int(etat.get("offset", offset) or offset)
-                break
+                nouvel_offset = int(etat.get("offset", offset) or offset)
+                if nouvel_offset > dernier_id:
+                    offset = nouvel_offset
+                    break
+                # Confirmation arrivée avant le traitement réel du lot (le lot est arrivé pendant
+                # un tour déjà en cours) : redemander le même offset renverrait le même lot à
+                # Telegram et chaque message recevrait deux réponses. On réarme et on attend.
+                print(f"TELEGRAM_BATCH_CONFIRMATION_PREMATUREE offset={nouvel_offset} dernier_id={dernier_id}", flush=True)
+                TELEGRAM_BATCH_PROCESSED.clear()
+                TELEGRAM_BATCH_PENDING.set()
         if not TELEGRAM_BATCH_PROCESSED.is_set():
             break
 
