@@ -3838,6 +3838,61 @@ def validite_cloture(r, unite="15m"):
     except Exception:
         return f"clôture {unite.replace('m', ' min')}"
 
+def _sens_message(texte):
+    """LONG / SHORT lu dans le message (le premier qui apparaît), sinon ""."""
+    m = re.search(r"\b(LONG|SHORT|ACHAT|VENTE|BUY|SELL)\b", str(texte).upper())
+    if not m:
+        return ""
+    return {"ACHAT": "LONG", "BUY": "LONG", "VENTE": "SHORT", "SELL": "SHORT"}.get(m.group(1), m.group(1))
+
+
+def titre_notification(texte, anglais=False):
+    """Ligne-titre de 2-3 mots placée en tête des messages de signal : c'est ce que montre la notification.
+    Renvoie None pour tout ce qui n'est pas un message de marché (menus, réponses), qui reste inchangé."""
+    if not isinstance(texte, str) or not texte.strip():
+        return None
+    tete = "\n".join(texte.split("\n")[:6]).upper()
+    marche = next((m for m in MARCHES if re.search(r"\b" + m + r"\b", tete)), None)
+    if not marche:
+        return None
+    sens = _sens_message(tete)
+    fleche = {"LONG": "🟢", "SHORT": "🔴"}.get(sens, "")
+    def t(icone, fr, en):
+        return f"{icone} {marche} — {en if anglais else fr}".strip()
+    if "TP ATTEINT" in tete or "TP1 TOUCHÉ" in tete:
+        return t("🎯", "TP ATTEINT", "TP HIT")
+    if "STOP TOUCHÉ" in tete or "SL TOUCHÉ" in tete:
+        return t("🛑", "STOP TOUCHÉ", "STOP HIT")
+    if "SCALPING AUTOMATIQUE" in tete:
+        return t("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip())
+    if "PRÉALERTE" in tete:
+        return t("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip())
+    if "N'ENTRE PAS" in tete or "NE PAS RENTRER" in tete:
+        return t("⛔", "N'ENTRE PAS", "DON'T ENTER")
+    if est_entree(texte):
+        return t(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip())
+    if " SETUP" in tete:
+        return t("🟠", f"ZONE PROCHE {sens}".strip(), f"ZONE NEAR {sens}".strip())
+    if "FORTE AGITATION" in tete:
+        sens_mvt = "↑" if "HAUSSIÈRE" in tete else "↓" if "BAISSIÈRE" in tete else ""
+        return t("⚡", f"ÇA BOUGE FORT {sens_mvt}".strip(), f"BIG MOVE {sens_mvt}".strip())
+    if "EN DIRECT DU LIVE" in tete:
+        lignes = [l.strip() for l in texte.split("\n")[1:6] if l.strip() and not set(l.strip()) <= set("━")]
+        quoi = re.split(r"[:,]", lignes[0])[0].strip().upper() if lignes else "LIVE"
+        return t("📺", quoi[:28], quoi[:28])
+    if "ATTENTE" in tete or "ATTENDRE" in tete:
+        return t("⏳", "ATTENDRE", "WAIT")
+    return None
+
+
+def avec_titre_notification(texte, anglais=False):
+    """Ajoute la ligne-titre en tête (une seule fois : idempotent)."""
+    titre = titre_notification(texte, anglais)
+    if not titre or texte.lstrip().startswith(titre):
+        return texte
+    return titre + "\n" + texte
+
+
 def mise_en_forme(t):
     """Tous les messages rangés pareil pour mobile : titre en haut, puis une info par ligne « intitulé : valeur »."""
     if not isinstance(t, str) or not t:
@@ -4708,6 +4763,9 @@ def telegram(methode, **params):
         for k in ("text", "caption"):
             if k in params:
                 params[k] = colonne_mobile(mise_en_forme(params[k]))
+                if methode in ("sendMessage", "sendPhoto"):
+                    # Ce que montre la notification : 2-3 mots qui disent quoi faire, sans ouvrir le message.
+                    params[k] = avec_titre_notification(params[k], str(params.get("chat_id")) in LANG_EN)
         if TELEGRAM_HTML and "parse_mode" not in params and any(k in params for k in ("text", "caption")):
             for k in ("text", "caption"):
                 if k in params:
