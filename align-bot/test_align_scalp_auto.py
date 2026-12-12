@@ -183,10 +183,12 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         self.assertTrue(ab.est_entree(fr))
         self.assertTrue(ab.contient_niveaux(fr))
         self.assertIn("POINT D'ENTRÉE", fr)
-        self.assertIn("indépendant M1/M3/M5", fr)
+        self.assertIn("Indépendant M1/M3/M5", fr)
+        self.assertIn("pas un plan Pine officiel", fr)
         self.assertIn("Stop loss (SL)", fr)
         self.assertIn("Aucun ordre n'est passé", fr)
         self.assertIn("ENTRY POINT", en)
+        self.assertIn("not an official Pine plan", en)
         self.assertIn("No order is placed", en)
         # Format novice : l'action est la première ligne, le SL est explicite, une info par ligne.
         lines_fr = fr.split("\n")
