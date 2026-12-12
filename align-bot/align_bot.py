@@ -6056,33 +6056,30 @@ def _texte_scalp_auto(market, result, anglais=False):
     icon = "🟢" if direction == "LONG" else "🔴"
     trigger = datetime.datetime.fromtimestamp(float(result["trigger_time"]), PARIS).strftime("%H:%M:%S")
     source = (result.get("source_labels") or {}).get(market, "flux de marché")
-    # Format novice : une information par ligne, colonne mobile ≤ 26 (colonne_mobile), action en tête.
     if anglais:
         return [
             f"{icon} {market} - {direction}",
-            f"🚦 ENTRY POINT {direction}",
-            "ℹ️ Info only, not an order. Independent M1/M3/M5 signal.",
-            f"🕯 Trigger: {trigger}",
-            f"🎯 Entry: {px(result['entry'])}",
-            f"🛑 Stop loss (SL): {px(result['sl'])}",
-            f"💰 TP1: {px(result['tp1'])} (2× risk)",
-            f"🏁 TP2: {px(result['tp2'])} (3× risk)",
+            "⚡ AUTOMATIC SCALPING — M1 RETEST CONFIRMED • M3/M5 ALIGNED",
             f"📡 Source: {source}",
-            "👉 Check the live price before you decide.",
-            "⛔ No order is placed for you.",
+            f"🎯 Indicative Entry: {px(result['entry'])}",
+            f"🛑 Indicative SL: {px(result['sl'])}",
+            f"💰 TP1: {px(result['tp1'])} • R/R 1:2",
+            f"🏁 TP2: {px(result['tp2'])} • R/R 1:3",
+            f"🕯 Closed M1 trigger: {trigger} • M1/M3/M5 aligned",
+            "ℹ️ Independent M1/M3/M5 information signal; not an official Pine v25/ROBOT V12 plan.",
+            "⛔ No broker order is sent automatically. Verify the live price before any decision.",
         ]
     return [
         f"{icon} {market} - {direction}",
-        f"🚦 POINT D'ENTRÉE {direction}",
-        "ℹ️ Info seulement, pas un ordre. Signal indépendant M1/M3/M5.",
-        f"🕯 Déclencheur : {trigger}",
-        f"🎯 Entrée : {px(result['entry'])}",
-        f"🛑 Stop loss (SL) : {px(result['sl'])}",
-        f"💰 TP1 : {px(result['tp1'])} (2× le risque)",
-        f"🏁 TP2 : {px(result['tp2'])} (3× le risque)",
+        "⚡ SCALPING AUTOMATIQUE — RETEST M1 CONFIRMÉ • M3/M5 ALIGNÉES",
         f"📡 Source : {source}",
-        "👉 Vérifie le prix avant de décider.",
-        "⛔ Aucun ordre n'est passé pour toi.",
+        f"🎯 Entry indicative : {px(result['entry'])}",
+        f"🛑 SL indicatif : {px(result['sl'])}",
+        f"💰 TP1 : {px(result['tp1'])} • R/R 1:2",
+        f"🏁 TP2 : {px(result['tp2'])} • R/R 1:3",
+        f"🕯 Déclencheur M1 clôturé : {trigger} • M1/M3/M5 alignées",
+        "ℹ️ Signal informatif indépendant M1/M3/M5 ; ce n'est pas un plan officiel Pine v25/ROBOT V12.",
+        "⛔ Aucun ordre broker n'est envoyé automatiquement. Vérifier le prix live avant toute décision.",
     ]
 
 
