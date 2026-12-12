@@ -492,3 +492,19 @@ class StatutOperationnel(unittest.TestCase):
     def test_ia_jamais_sollicitee_n_est_pas_une_alerte(self):
         e = self.etat(); e.pop("ia_dernier_statut"); e.pop("ia_dernier_fournisseur")
         self.assertIn("pas encore sollicitée", self.statut(e))
+
+
+class ScalpPasDeDoublon(unittest.TestCase):
+    """Régression : le même signal scalping (même prix) ne doit pas partir deux fois."""
+    TXT = "🔴 BTC - SHORT\n━━━━━━━━━━━━━━━\n⚡ SCALPING AUTOMATIQUE — RETEST M1 CONFIRMÉ\n📡 Source : Kraken XBTUSD\n🎯 Entry indicative : 47649"
+
+    def test_meme_scalp_deux_fois_bloque_la_seconde(self):
+        e = {}
+        self.assertFalse(ab.doublon_message(e, self.TXT, 1000.0))
+        self.assertTrue(ab.doublon_message(e, self.TXT, 1005.0))
+
+    def test_entree_pine_reste_exemptee(self):
+        e = {}
+        pine = "🟢🟢🟢 J'ENTRE MAINTENANT — GOLD\nEntrée 3995.2"
+        self.assertFalse(ab.doublon_message(e, pine, 1000.0))
+        self.assertFalse(ab.doublon_message(e, pine, 1005.0))
