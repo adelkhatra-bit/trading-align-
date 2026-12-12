@@ -48,3 +48,16 @@ class BoutonRentrePrealerte(unittest.TestCase):
     def test_message_sans_position_n_a_pas_le_bouton(self):
         boutons = ab.boutons_canal({"bot": "align_mtf_adel_bot"}, "🌐 Bienvenue sur ALIGN")
         self.assertNotIn("Je prends cette position", boutons)
+
+
+class BoutonRentreChaineMarche(unittest.TestCase):
+    """Régression : pré-alerte dans la chaîne du marché (ALIGN BTC Commentateur) porte « Je prends cette position »."""
+
+    def test_prealerte_chaine_marche_a_le_bouton(self):
+        etat = {"canal": "-100", "canaux_marche": {"BTC": "-200"}, "bot": "align_mtf_adel_bot"}
+        envois = []
+        with mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: envois.append(kw)), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+            ab._telegram_envoyer_fast_channel(etat, "-200", "🟡 ALIGN FAST — BTC PRÉALERTE M1/M3/M5 • SHORT", {"BTC"})
+        self.assertTrue(envois)
+        self.assertIn("Je prends cette position", envois[0].get("reply_markup", ""))

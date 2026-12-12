@@ -4217,9 +4217,15 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
             for market in sorted(marches)
             if isinstance(details, dict) and details.get(market)
         ]
+        # Pré-alerte ou point d'entrée dans la chaîne du marché : bouton « Je prends » pour que le coach suive le trade.
+        if any(k in texte for k in ("PRÉALERTE", "SETUP", "ENTRÉE", "ENTRY")) and marches:
+            rows.insert(0, [{"text": "📍 Je prends cette position", "url": f"https://t.me/{etat.get('bot') or 'align_mtf_adel_bot'}?start=rentre"}])
+            keyboard["inline_keyboard"] = rows
         if more_buttons:
             rows.insert(0, more_buttons)
             keyboard["inline_keyboard"] = rows
+            return _envoi_sur(cid, text=texte, reply_markup=json.dumps(keyboard, ensure_ascii=False))
+        if rows:
             return _envoi_sur(cid, text=texte, reply_markup=json.dumps(keyboard, ensure_ascii=False))
         return _envoi_sur(cid, text=texte)
     finally:
