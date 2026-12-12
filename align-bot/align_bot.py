@@ -5253,7 +5253,9 @@ def boutons_canal(etat, texte):
     position = m and (est_entree(texte) or any(k in texte for k in ("TP1", "TP2", "BE", "STOP", "Stop", "SL", "parti")))
     # Chaîne VIP épurée : Telegram n'autorise pas le bouton bleu « Menu » ni le clavier dans une chaîne.
     # → 1 seul bouton sous chaque message : il ouvre le bot, où le VIP retrouve le MÊME menu que le gratuit.
-    if position and est_entree(texte):
+    # Pré-alerte ou point d'entrée : même bouton « Je prends cette position » pour que le coach suive le trade en direct (SL, TP, encouragements).
+    pre_alerte = any(k in texte for k in ("PRÉALERTE", "SETUP"))
+    if position and (est_entree(texte) or pre_alerte):
         lignes.append([{"text": "📍 Je prends cette position", "url": lien("rentre")}])
         lignes.append([{"text": "🙅 Pas rentré cette fois", "url": lien("pasrentre")}])
     # Le raccourci de menu ALIGN est volontairement retiré des messages de chaîne.
@@ -6086,6 +6088,18 @@ def _texte_scalp_auto(market, result, anglais=False):
     ]
 
 
+def scalp_auto_accord_pine(market, direction_label):
+    """True seulement si le plan Pine M15 est confirmé ET dans le même sens que le scalping (LONG/SHORT).
+    Pas de plan Pine confirmé = False : le scalping reste silencieux (fail closed)."""
+    try:
+        plan = plan_indicateur(DERNIERS.get(market) or {})
+    except Exception:
+        return False
+    if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
+        return False
+    sens_pine = {1: "LONG", -1: "SHORT"}.get(plan.get("direction"), "")
+    return bool(sens_pine) and str(direction_label or "").upper() == sens_pine
+
 def _cycle_scanner_scalp_auto(etat, now=None):
     """Surveille BTC/GOLD automatiquement et place les signaux M1/M3/M5 dans le routeur Telegram principal."""
     now = time.time() if now is None else float(now)
@@ -6161,12 +6175,20 @@ def _cycle_scanner_scalp_auto(etat, now=None):
             if signal_key == last_signal_key or now - last_signal_at < SCALP_AUTO_SIGNAL_COOLDOWN_S:
                 continue
 
+            # Pas de coupure : le scalping reste publié, mais quand il ne concorde pas avec le plan Pine M15 confirmé
+            # (ou qu'il n'y en a pas), le message le dit clairement, pour éviter deux sens contradictoires.
+            aligne_pine = scalp_auto_accord_pine(market, direction)
+            fr_txt = _texte_scalp_auto(market, result, anglais=False)
+            en_txt = _texte_scalp_auto(market, result, anglais=True)
+            if not aligne_pine:
+                fr_txt += "\n⚠️ Pas d'accord avec le plan Pine M15 confirmé : information seulement, aucune entrée validée par Pine."
+                en_txt += "\n⚠️ Not aligned with the confirmed Pine M15 plan: information only, no entry validated by Pine."
             event = {
                 "market": market,
                 "state": "SCALP_READY",
                 "signal_key": signal_key,
-                "fr": _texte_scalp_auto(market, result, anglais=False),
-                "en": _texte_scalp_auto(market, result, anglais=True),
+                "fr": fr_txt,
+                "en": en_txt,
             }
             # Persister l'événement avant mise en file : un redémarrage du worker ne doit pas le perdre.
             with CHRONO_LOCK:
