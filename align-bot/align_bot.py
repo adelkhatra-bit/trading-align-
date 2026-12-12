@@ -9924,8 +9924,10 @@ def journal_trade(etat, m, tr, sortie, motif, gain):
 
 def texte_journal(etat, gagnantes=True, n=10):
     """Dernières positions du bot, gagnantes ou perdantes (une ligne par position, pips + %)."""
-    j = [x for x in (etat.get("journal_trades") or []) if (x["g"] > 0) == gagnantes][-n:]
-    tous = etat.get("journal_trades") or []
+    # Seuls les marchés actifs (BTC, GOLD) sont affichés et comptés : les anciennes positions NASDAQ restent
+    # dans l'historique mais ne doivent plus apparaître dans Gagnantes / Perdantes ni dans le bilan.
+    tous = [x for x in (etat.get("journal_trades") or []) if x.get("m") in MARCHES]
+    j = [x for x in tous if (x["g"] > 0) == gagnantes][-n:]
     w = sum(1 for x in tous if x["g"] > 0)
     tete = ["🏆 POSITIONS GAGNANTES" if gagnantes else "❌ POSITIONS PERDANTES", "━━━━━━━━━━━━━━━"]
     if not j:
