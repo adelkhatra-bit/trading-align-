@@ -11761,7 +11761,7 @@ def texte_pine(etat, ev, anglais=False):
             out.extend(ev.get("tf_lines_en") or [])
         else:
             out = [
-                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
+                f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • tendance locale {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)}) — pas un signal Pine",
                 "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
             ]
             out.extend(ev.get("tf_lines") or [])
