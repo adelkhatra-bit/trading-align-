@@ -72,7 +72,10 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         kwargs = send.call_args.kwargs
         keyboard = __import__("json").loads(kwargs["reply_markup"])
         self.assertEqual(keyboard["inline_keyboard"][0][0]["text"], "🧠 Savoir plus BTC")
-        self.assertTrue(keyboard["inline_keyboard"][0][0]["url"].endswith("?start=ecran_btc"))
+        url = keyboard["inline_keyboard"][0][0]["url"]
+        self.assertIn("?start=ecran_btc_", url)
+        numero = url.rsplit("_", 1)[1]
+        self.assertEqual(state["details_msg"][numero]["fr"], "Détail BTC")   # le bouton ouvre le détail de CE message
 
     def test_english_fast_detail_and_button_stay_in_english(self):
         now = int(__import__("time").time())

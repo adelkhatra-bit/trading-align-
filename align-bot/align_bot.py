@@ -4297,6 +4297,29 @@ def _telegram_position_attendue(texte):
     return est_entree(str(texte or "")) or "POSITION ALIGN DÉTECTÉE" in str(texte or "")
 
 
+DETAILS_MSG_MAX = 300
+
+
+def memoriser_detail(etat, marche, fr, en=None):
+    """Garde le détail d'UN message (« Savoir plus ») sous un numéro court : le bouton de ce message
+    ouvre ce détail-là, et non le dernier événement du marché. Renvoie le numéro (base 36)."""
+    if not fr:
+        return ""
+    n = int(etat.get("details_seq", 0) or 0) + 1
+    etat["details_seq"] = n
+    cle = format(n, "x")
+    store = etat.setdefault("details_msg", {})
+    store[cle] = {"m": str(marche).upper(), "fr": str(fr), "en": str(en or ""), "t": int(time.time())}
+    for vieux in sorted(store, key=lambda k: int(k, 16))[:-DETAILS_MSG_MAX]:
+        store.pop(vieux, None)
+    return cle
+
+
+def lien_savoir_plus(marche, cle=""):
+    """Lien du bouton « Savoir plus » : ecran_btc_<numéro> (64 caractères max côté Telegram)."""
+    return BOT_LIEN + "?start=ecran_" + str(marche).lower() + (("_" + cle) if cle else "")
+
+
 def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
     """Autorise ALIGN FAST dans la chaîne du marché, ou VIP si aucune chaîne marché n'existe."""
     cid = str(cid)
@@ -4325,7 +4348,9 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         details = (etat.get("fast_detail_en") if english else etat.get("fast_detail")) or {}
         button_prefix = "🧠 Learn more" if english else "🧠 Savoir plus"
         more_buttons = [
-            {"text": f"{button_prefix} {market}", "url": BOT_LIEN + "?start=ecran_" + market.lower()}
+            {"text": f"{button_prefix} {market}",
+             "url": lien_savoir_plus(market, memoriser_detail(etat, market, (etat.get("fast_detail") or {}).get(market),
+                                                             (etat.get("fast_detail_en") or {}).get(market)))}
             for market in sorted(marches)
             if isinstance(details, dict) and details.get(market)
         ]
@@ -10954,12 +10979,18 @@ def traiter(etat, chats, updates):
                     etat.setdefault("prospects", []).append(cid); refuser(etat, cid)
                 inscrire_auto(etat, cid, charge[5:].upper())
                 continue
-            if charge.startswith("ecran_") and charge[6:].upper() in MARCHES:
-                # « 🧠 En savoir plus » d'un événement vu sur l'écran du live : le détail complet, en privé
-                details_fast = etat.get("fast_detail_en") if str(cid) in LANG_EN else etat.get("fast_detail")
-                det = ((details_fast or {}).get(charge[6:].upper())
-                       or (etat.get("fast_detail") or {}).get(charge[6:].upper())
-                       or (etat.get("ecran_detail") or {}).get(charge[6:].upper()))
+            morceaux = charge.split("_")
+            if charge.startswith("ecran_") and len(morceaux) >= 2 and morceaux[1].upper() in MARCHES:
+                # « 🧠 Savoir plus » : le détail du message CLIQUÉ (numéro dans le lien) ; liens anciens : dernier détail du marché.
+                mk_detail = morceaux[1].upper()
+                fiche = (etat.get("details_msg") or {}).get(morceaux[2]) if len(morceaux) > 2 else None
+                if fiche and fiche.get("m") == mk_detail:
+                    det = (fiche.get("en") if str(cid) in LANG_EN and fiche.get("en") else fiche.get("fr"))
+                else:
+                    details_fast = etat.get("fast_detail_en") if str(cid) in LANG_EN else etat.get("fast_detail")
+                    det = ((details_fast or {}).get(mk_detail)
+                           or (etat.get("fast_detail") or {}).get(mk_detail)
+                           or (etat.get("ecran_detail") or {}).get(mk_detail))
                 _envoi_sur(cid, text=det or "🎬 Pas d'événement récent sur ce marché\n🔔 Je te préviens dès que l'écran s'agite",
                            reply_markup=boutons_menu_rapide(etat))
                 continue
@@ -18518,7 +18549,7 @@ def ecran_vers_telegram(etat):
         if doublon_message(etat, court):
             continue
         kb = json.loads(boutons_chaine_marche(etat) or '{"inline_keyboard": []}')
-        kb.setdefault("inline_keyboard", []).insert(0, [{"text": "🧠 En savoir plus", "url": BOT_LIEN + "?start=ecran_" + m.lower()}])
+        kb.setdefault("inline_keyboard", []).insert(0, [{"text": "🧠 En savoir plus", "url": lien_savoir_plus(m, memoriser_detail(etat, m, txt))}])
         _telegram_envoyer_commentaire_canal(etat, m, canal, court, reply_markup=json.dumps(kb), disable_notification="false")  # AVEC son : l'écran intrigue, le téléphone donne la réponse
 
 def promo_apres_tp(etat, m, now=None):
