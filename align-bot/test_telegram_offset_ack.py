@@ -170,3 +170,60 @@ class TelegramOffsetAcknowledgementTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfirmationPrematureeSansDoublon(unittest.TestCase):
+    """Régression doublons : un lot confirmé avant d'être traité ne doit pas être redemandé à Telegram."""
+
+    def setUp(self):
+        ab.TELEGRAM_POLL_STOP.clear()
+        ab.TELEGRAM_BATCH_PENDING.clear()
+        ab.TELEGRAM_BATCH_PROCESSED.clear()
+        while not ab.TELEGRAM_UPDATES.empty():
+            ab.TELEGRAM_UPDATES.get_nowait()
+
+    def tearDown(self):
+        ab.TELEGRAM_POLL_STOP.clear()
+        ab.TELEGRAM_BATCH_PENDING.clear()
+        ab.TELEGRAM_BATCH_PROCESSED.clear()
+        while not ab.TELEGRAM_UPDATES.empty():
+            ab.TELEGRAM_UPDATES.get_nowait()
+
+    def test_confirmation_avant_traitement_ne_redemande_pas_le_lot(self):
+        state = {"offset": 77}
+        calls = []
+        second_poll = threading.Event()
+
+        def fake_telegram(method, **params):
+            if method != "getUpdates":
+                return {"ok": True}
+            calls.append(params.get("offset"))
+            if len(calls) == 1:
+                return {"result": [{"update_id": 77, "message": {"message_id": 1, "text": "📡 Mes marchés",
+                                                                  "chat": {"id": 42, "type": "private"}}}]}
+            second_poll.set()
+            ab.TELEGRAM_POLL_STOP.set()
+            return {"result": []}
+
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "telegram", side_effect=fake_telegram), \
+             patch.object(ab, "renvoyer_clavier_sur_interaction"), \
+             patch.object(ab, "_traiter_lecture_rapide", return_value=False):
+            poller = threading.Thread(target=ab.boucle_polling_telegram, args=(state, set()))
+            poller.start()
+            self.assertTrue(ab.TELEGRAM_BATCH_PENDING.wait(2))
+
+            # Le tour principal confirme alors que l'update 77 n'est pas encore traité (offset inchangé).
+            ab.confirmer_batch_telegram_persiste()
+            self.assertFalse(second_poll.wait(0.8))
+            self.assertEqual(calls, [77])          # pas de seconde lecture du même lot
+            self.assertTrue(ab.TELEGRAM_BATCH_PENDING.is_set())
+
+            # Le tour suivant traite réellement l'update puis confirme.
+            ab.TELEGRAM_UPDATES.get_nowait()
+            state["offset"] = 78
+            ab.confirmer_batch_telegram_persiste()
+            self.assertTrue(second_poll.wait(2))
+            poller.join(2)
+
+        self.assertEqual(calls, [77, 78])
