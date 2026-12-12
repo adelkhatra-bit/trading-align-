@@ -1,83 +1,106 @@
-"""La 1re ligne (celle de la notification) dit en 2-3 mots quoi faire ; les menus restent inchangés."""
+"""Notification sur 2 lignes : ligne 1 = emoji + 2-3 mots ; ligne 2 = marché · quoi faire. Menus inchangés."""
 import os, sys, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import align_bot as ab
 
-SEP = "━━━━━━━━━━━━━━━"
+S = "━━━━━━━━━━━━━━━"
+T = ab.titre_notification
 
 
-class TitreNotification(unittest.TestCase):
-    def test_prealerte(self):
-        t = f"BTC\n{SEP}\nALIGN FAST — BTC\nPRÉALERTE M1/M3/M5\ntendance locale SHORT (2/3) — pas un signal Pine"
-        self.assertEqual(ab.titre_notification(t), "🟡 BTC — PRÉALERTE SHORT")
+class Entrees(unittest.TestCase):
+    def test_entrees_btc_et_gold(self):
+        for m in ("BTC", "GOLD"):
+            for sens, icone in (("SHORT", "🔴"), ("LONG", "🟢")):
+                t = f"🎯 ENTRÉE PINE VALIDÉE — DAY 🟠 {m} : {sens} 47662.98 • zone 47600–47700"
+                self.assertEqual(T(t), f"{icone} ENTRÉE {sens}\n{m} · entre maintenant")
+                self.assertEqual(T(f"{icone} {m} - {sens}\n📌 Entrée 47662"), f"{icone} ENTRÉE {sens}\n{m} · entre maintenant")
 
-    def test_setup(self):
-        t = f"🟠 ALIGN FAST — BTC SETUP\n{SEP}\n💵 Prix TradingView M15 : 47,749.93\n📍 Zone Pine M15 proche ou atteinte\n🧭 Sens surveillé : LONG"
-        self.assertEqual(ab.titre_notification(t), "🟠 BTC — ZONE PROCHE LONG")
+    def test_vente_achat_et_statuts(self):
+        self.assertEqual(T("🎯 ENTRÉE PINE VALIDÉE — DAY 🥇 GOLD : VENTE 2650.5"), "🔴 ENTRÉE SHORT\nGOLD · entre maintenant")
+        self.assertEqual(T(f"🥇 GOLD\n{S}\n⌛ TROP TARD"), "⌛ TROP TARD\nGOLD · attends le suivant")
+        self.assertEqual(T(f"🟠 BTC\n{S}\n🧭 Biais LONG\n✅ ENTRÉE OK"), "🟢 ENTRÉE LONG\nBTC · entre maintenant")
+        self.assertEqual(T("🙅 JE N'ENTRE PAS — BTC"), "⛔ N'ENTRE PAS\nBTC · attends le suivant")
 
-    def test_agitation_et_live(self):
-        self.assertEqual(ab.titre_notification(f"ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{SEP}\nIMPULSION HAUSSIÈRE RAPIDE"),
-                         "⚡ BTC — ÇA BOUGE FORT ↑")
-        self.assertEqual(ab.titre_notification(f"EN DIRECT DU LIVE — BTC\n{SEP}\nÇA CASSE : dernier plus haut cassé"),
-                         "📺 BTC — ÇA CASSE")
 
-    def test_resultats_et_attente(self):
-        self.assertEqual(ab.titre_notification("🏁 CLÔTURE CONFIRMÉE — TP ATTEINT — 🟠 BTC\n🟢 LONG"), "🎯 BTC — TP ATTEINT")
-        self.assertEqual(ab.titre_notification(f"POURQUOI ALIGN ? — GOLD\n{SEP}\nDIVERGENCE DES SOURCES\n— ATTENTE"), "⏳ GOLD — ATTENDRE")
+class Preparation(unittest.TestCase):
+    def test_prealerte_zone_attente(self):
+        self.assertEqual(T(f"BTC\n{S}\nPRÉALERTE M1/M3/M5\ntendance locale SHORT (2/3)"), "🟡 PRÉALERTE SHORT\nBTC · prépare-toi")
+        self.assertEqual(T(f"🟠 ALIGN FAST — BTC SETUP\n{S}\n💵 Prix TradingView M15 : 47,749.93\n🧭 Sens surveillé : LONG"),
+                         "🟠 ZONE ATTEINTE\nBTC · surveille le LONG")
+        self.assertEqual(T(f"POURQUOI ALIGN ? — GOLD\n{S}\nDIVERGENCE DES SOURCES\n— ATTENTE"), "⏳ ATTENTE\nGOLD · rien à faire")
 
+    def test_mouvements(self):
+        self.assertEqual(T("👀 ALIGN FAST — BTC CONFLUENCE MICRO EN FORMATION • HAUSSIER"), "⬆️ ÇA MONTE\nBTC · attends la zone")
+        self.assertEqual(T("👀 ALIGN FAST — GOLD CONFLUENCE MICRO EN FORMATION • BAISSIER"), "⬇️ ÇA BAISSE\nGOLD · attends la zone")
+        self.assertEqual(T(f"ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\nIMPULSION HAUSSIÈRE RAPIDE"), "⬆️ ÇA MONTE FORT\nBTC · attends la zone")
+        self.assertEqual(T("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER"), "🔄 RETOURNEMENT ↓\nGOLD · attends la confirmation")
+        self.assertEqual(T(f"🎙 GROSSE MÈCHE HAUTE — PRESSION VENDEUSE POSSIBLE\n{S}\nBTC : 47811,29"), "🕯 MÈCHE HAUTE\nBTC · prudence si LONG")
+        self.assertEqual(T(f"EN DIRECT DU LIVE — BTC\n{S}\nÇA CASSE : dernier plus haut cassé"), "📺 ÇA CASSE\nBTC · en direct")
+
+
+class Resultats(unittest.TestCase):
+    def test_tp_stop_bilan(self):
+        self.assertEqual(T("🏁 CLÔTURE CONFIRMÉE — TP ATTEINT — 🟠 BTC\n🟢 LONG"), "🎯 TP ATTEINT\nBTC · SL à l'entrée")
+        self.assertEqual(T("😤 STOP TOUCHÉ — BTC"), "🛑 STOP TOUCHÉ\nBTC · position fermée")
+        self.assertEqual(T(f"🎙 COACH COMMENTATEUR\n👁 EN DIRECT\n{S}\n📊 BILAN 15 MIN\nBTC (prix actuel) : 47801"),
+                         "🎙 BILAN 15 MIN\nBTC · point du marché")
+
+
+class News(unittest.TestCase):
+    def test_news_dollar_sessions(self):
+        self.assertEqual(T("📰 NEWS USA DANS 1 H — CPI"), "📰 NEWS BIENTÔT\npas de nouvelle position")
+        self.assertEqual(T("🚨 NEWS DE DERNIÈRE MINUTE\nUS House"), "🚨 NEWS URGENTE\nprudence, ça peut bouger")
+        self.assertEqual(T("💵 DOLLAR EN FORTE BAISSE"), "💵 DOLLAR EN BAISSE\nfavorable au GOLD")
+        self.assertEqual(T("🌙 FERMETURE DU GOLD DANS 40 MIN — GOLD"), "🌙 GOLD FERME\nbientôt · sécurise")
+        self.assertEqual(T("📰 RÉACTION À LA NEWS — GOLD"), "📰 RÉACTION NEWS\nGOLD · le point après la news")
+
+
+class Divers(unittest.TestCase):
     def test_anglais(self):
-        t = f"BTC\n{SEP}\nALIGN FAST — BTC\nPRÉALERTE M1/M3/M5\ntendance locale LONG"
-        self.assertEqual(ab.titre_notification(t, anglais=True), "🟡 BTC — PRE-ALERT LONG")
+        self.assertEqual(T(f"BTC\n{S}\nPRÉALERTE M1/M3/M5\ntendance locale LONG", anglais=True), "🟡 PRE-ALERT LONG\nBTC · get ready")
 
-    def test_menu_inchange(self):
-        menu = f"MES MARCHÉS\n{SEP}\nTouche pour cocher / décocher\nCochés en ce moment : BTC + GOLD"
-        self.assertIsNone(ab.titre_notification(menu))
-        self.assertEqual(ab.avec_titre_notification(menu), menu)
+    def test_secours(self):
+        self.assertEqual(T("🧲 NIVEAU CLÉ — BTC\n📍 Le prix approche le plus haut d'hier"), "ℹ️ NIVEAU CLÉ\nBTC · détail dans le message")
 
-    def test_idempotent(self):
-        t = f"BTC\n{SEP}\nPRÉALERTE M1/M3/M5\ntendance locale SHORT"
+    def test_menus_intacts(self):
+        for menu in (f"MES MARCHÉS\n{S}\nTouche pour cocher\nCochés en ce moment : BTC + GOLD",
+                     f"🏆 POSITIONS GAGNANTES\n{S}\nBTC SHORT +13 pips",
+                     "📸 Envoie la capture de ton gain\nUne image seulement"):
+            self.assertIsNone(T(menu))
+            self.assertEqual(ab.avec_titre_notification(menu), menu)
+
+    def test_idempotent_et_premieres_lignes(self):
+        t = f"BTC\n{S}\nPRÉALERTE M1/M3/M5\ntendance locale SHORT"
         une = ab.avec_titre_notification(t)
         self.assertEqual(ab.avec_titre_notification(une), une)
-        self.assertTrue(une.startswith("🟡 BTC — PRÉALERTE SHORT\n"))
+        self.assertEqual(une.split("\n")[:2], ["🟡 PRÉALERTE SHORT", "BTC · prépare-toi"])
 
 
 if __name__ == "__main__":
     unittest.main()
 
 
-class TitreEntrees(unittest.TestCase):
-    def test_entrees_btc_et_gold(self):
-        for m in ("BTC", "GOLD"):
-            for sens, icone in (("SHORT", "🔴"), ("LONG", "🟢")):
-                t = f"🎯 ENTRÉE PINE VALIDÉE — DAY 🟠 {m} : {sens} 47662.98 • zone 47600–47700\n🛑 SL Pine 47750"
-                self.assertEqual(ab.titre_notification(t), f"{icone} {m} — ENTRÉE {sens}")
-                self.assertEqual(ab.titre_notification(f"{icone} {m} - {sens}\n📌 Entrée 47662"), f"{icone} {m} — ENTRÉE {sens}")
+class EnvoiReel(unittest.TestCase):
+    """Le message réellement envoyé à Telegram commence par les 2 lignes de notification, sans séparateur entre elles."""
 
-    def test_vente_achat(self):
-        t = "🎯 ENTRÉE PINE VALIDÉE — DAY 🥇 GOLD : VENTE 2650.5 • zone 2648–2652"
-        self.assertEqual(ab.titre_notification(t), "🔴 GOLD — ENTRÉE SHORT")
+    def _envoyer(self, texte, chat="-200"):
+        from unittest import mock
+        captures = []
+        def fake_http(url, data=None, **kw):
+            import urllib.parse
+            captures.append(dict(urllib.parse.parse_qsl(data.decode())))
+            return {"ok": True, "result": {"message_id": 1}}
+        with mock.patch.object(ab, "http_json", side_effect=fake_http), \
+             mock.patch.object(ab, "TOKEN", "t"), \
+             mock.patch.object(ab, "chaine_silencieuse", return_value=False), \
+             mock.patch.object(ab, "boutons_auto_chaine", return_value=None):
+            ab.telegram("sendMessage", chat_id=chat, text=texte)
+        return captures[-1]["text"]
 
-
-class TitresNewsEtSecours(unittest.TestCase):
-    def test_news_et_sessions(self):
-        self.assertEqual(ab.titre_notification("📰 NEWS USA DANS 1 H — CPI\n🛑 Pas de nouvelle position"), "📰 NEWS BIENTÔT")
-        self.assertEqual(ab.titre_notification("🚨 NEWS DE DERNIÈRE MINUTE\nUS House approves"), "🚨 NEWS URGENTE")
-        self.assertEqual(ab.titre_notification("🌙 FERMETURE DU GOLD DANS 40 MIN — GOLD\nPas de nouvelle position"), "🌙 GOLD FERME BIENTÔT")
-        self.assertEqual(ab.titre_notification("📰 RÉACTION À LA NEWS — GOLD"), "📰 GOLD — RÉACTION NEWS")
-
-    def test_secours_message_de_marche(self):
-        self.assertEqual(ab.titre_notification("🧲 NIVEAU CLÉ — BTC\n📍 Le prix approche le plus haut d'hier"), "ℹ️ BTC — NIVEAU CLÉ")
-
-    def test_menus_intacts(self):
-        for menu in ("🏆 POSITIONS GAGNANTES\n━━━━━━━━━━━━━━━\nBTC SHORT +13 pips",
-                     "MES MARCHÉS\n━━━━━━━━━━━━━━━\nTouche pour cocher\nCochés en ce moment : BTC + GOLD",
-                     "📸 Envoie la capture de ton gain\nUne image seulement"):
-            self.assertIsNone(ab.titre_notification(menu))
-
-
-class TitresStatuts(unittest.TestCase):
-    def test_statuts_deux_mots(self):
-        self.assertEqual(ab.titre_notification("🟠 BTC\n━━━━━━━━━━━━━━━\n🧭 Biais LONG\n✅ ENTRÉE OK"), "🟢 BTC — ENTRÉE OK LONG")
-        self.assertEqual(ab.titre_notification("🥇 GOLD\n━━━━━━━━━━━━━━━\n⌛ TROP TARD"), "⌛ GOLD — TROP TARD")
-        self.assertEqual(ab.titre_notification("😴 RIEN N'A BOUGÉ — 🥇 GOLD 3730,84\n━━━━━━━━━━━━━━━\nPetites unités : neutres"),
-                         "ℹ️ GOLD — RIEN N'A BOUGÉ")
+    def test_setup_deux_lignes_en_tete(self):
+        t = (f"🟠 ALIGN FAST — BTC SETUP\n{S}\n💵 Prix TradingView M15 : 47,749.93\n📍 Zone Pine M15 proche ou atteinte\n"
+             "🧭 Sens surveillé : LONG\n⏳ Déclencheur non confirmé : aucune entrée autorisée.")
+        envoye = self._envoyer(t)
+        lignes = envoye.split("\n")
+        self.assertIn("🟠 ZONE ATTEINTE", lignes[0])
+        self.assertEqual(lignes[1], "BTC · surveille le LONG")

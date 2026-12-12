@@ -3847,102 +3847,105 @@ def _sens_message(texte):
 
 
 def titre_notification(texte, anglais=False):
-    """Ligne-titre de 2-3 mots placée en tête des messages de signal : c'est ce que montre la notification.
+    """Deux lignes en tête des messages de marché : c'est ce que montre la notification.
+    Ligne 1 : un emoji + 2-3 mots (ce qui se passe). Ligne 2 : marché · quoi faire (sans emoji).
     Renvoie None pour tout ce qui n'est pas un message de marché (menus, réponses), qui reste inchangé."""
     if not isinstance(texte, str) or not texte.strip():
         return None
     tete = "\n".join(texte.split("\n")[:6]).upper()
-    marche = next((m for m in MARCHES if re.search(r"\b" + m + r"\b", tete)), None)
-    pre = f"{marche} — " if marche else ""
-    # News, dollar, sessions : valables même sans marché nommé.
-    news = (
-        (("NEWS DE DERNIÈRE MINUTE", "NEWS URGENTE"), "🚨", "NEWS URGENTE", "BREAKING NEWS"),
-        (("RÉACTION À LA NEWS", "NEWS REACTION", "COMPTE RENDU APRÈS NEWS"), "📰", "RÉACTION NEWS", "NEWS REACTION"),
-        (("NEWS TOMBÉE",), "📰", "NEWS TOMBÉE", "NEWS OUT"),
-        (("NEWS < 15 MIN", "NEWS DANS", "NEWS IN", "NEWS USA DANS", "US NEWS IN"), "📰", "NEWS BIENTÔT", "NEWS SOON"),
-        (("NEWS USA DU JOUR",), "📰", "NEWS DU JOUR", "TODAY'S NEWS"),
-        (("DOLLAR EN FORTE BAISSE", "DOLLAR FALLING HARD"), "💵", "DOLLAR ↓ FORT", "DOLLAR ↓ HARD"),
-        (("DOLLAR EN FORTE HAUSSE", "DOLLAR RISING HARD"), "💵", "DOLLAR ↑ FORT", "DOLLAR ↑ HARD"),
-        (("FERMETURE DU GOLD", "GOLD CLOSES IN"), "🌙", "GOLD FERME BIENTÔT", "GOLD CLOSING SOON"),
-        (("MARCHÉ BIENTÔT FERMÉ", "MARKET CLOSING SOON"), "🌙", "FERMETURE BIENTÔT", "CLOSING SOON"),
-    )
     premiere = texte.split("\n", 1)[0].upper()
-    for cles, icone, fr, en in news:
-        if any(k in premiere for k in cles):
-            if marche and fr.startswith(marche):
-                return f"{icone} {en if anglais else fr}"
-            return f"{icone} {pre}{en if anglais else fr}"
-    if not marche:
-        return None
+    marche = next((m for m in MARCHES if re.search(r"\b" + m + r"\b", tete)), None)
     sens = _sens_message(tete)
     fleche = {"LONG": "🟢", "SHORT": "🔴"}.get(sens, "")
-    def t(icone, fr, en):
-        return f"{icone} {marche} — {en if anglais else fr}".strip()
+
+    def deux(icone, fr1, en1, fr2, en2, avec_marche=True):
+        l1 = f"{icone} {en1 if anglais else fr1}".strip()
+        action = en2 if anglais else fr2
+        l2 = f"{marche} · {action}" if (marche and avec_marche) else action
+        return l1 + "\n" + l2
+
+    # News, dollar, sessions : valables même sans marché nommé.
+    news = (
+        (("NEWS DE DERNIÈRE MINUTE", "NEWS URGENTE"), "🚨", "NEWS URGENTE", "BREAKING NEWS", "prudence, ça peut bouger", "careful, it can move fast"),
+        (("RÉACTION À LA NEWS", "NEWS REACTION", "COMPTE RENDU APRÈS NEWS"), "📰", "RÉACTION NEWS", "NEWS REACTION", "le point après la news", "recap after the news"),
+        (("NEWS TOMBÉE",), "📰", "NEWS TOMBÉE", "NEWS OUT", "attends que ça se calme", "wait for things to settle"),
+        (("NEWS < 15 MIN", "NEWS DANS", "NEWS IN", "NEWS USA DANS", "US NEWS IN"), "📰", "NEWS BIENTÔT", "NEWS SOON", "pas de nouvelle position", "no new position"),
+        (("NEWS USA DU JOUR",), "📰", "NEWS DU JOUR", "TODAY'S NEWS", "programme de la journée", "today's schedule"),
+        (("DOLLAR EN FORTE BAISSE", "DOLLAR FALLING HARD"), "💵", "DOLLAR EN BAISSE", "DOLLAR FALLING", "favorable au GOLD", "supportive for GOLD"),
+        (("DOLLAR EN FORTE HAUSSE", "DOLLAR RISING HARD"), "💵", "DOLLAR EN HAUSSE", "DOLLAR RISING", "pression sur le GOLD", "pressure on GOLD"),
+        (("FERMETURE DU GOLD", "GOLD CLOSES IN"), "🌙", "GOLD FERME", "GOLD CLOSING", "bientôt · sécurise", "soon · secure it"),
+        (("MARCHÉ BIENTÔT FERMÉ", "MARKET CLOSING SOON"), "🌙", "FERMETURE BIENTÔT", "CLOSING SOON", "sécurise tes positions", "secure your positions"),
+    )
+    for cles, icone, fr1, en1, fr2, en2 in news:
+        if any(k in premiere for k in cles):
+            return deux(icone, fr1, en1, fr2, en2, avec_marche=not fr1.startswith("GOLD"))
+    if not marche:
+        return None
     if "TP ATTEINT" in tete or "TP1 TOUCHÉ" in tete:
-        return t("🎯", "TP ATTEINT", "TP HIT")
+        return deux("🎯", "TP ATTEINT", "TP HIT", "SL à l'entrée", "SL to entry")
     if "STOP TOUCHÉ" in tete or "SL TOUCHÉ" in tete:
-        return t("🛑", "STOP TOUCHÉ", "STOP HIT")
+        return deux("🛑", "STOP TOUCHÉ", "STOP HIT", "position fermée", "position closed")
     if "COACH COMMENTATEUR" in tete and "BILAN" in tete:
-        return t("🎙", "BILAN 15 MIN", "15-MIN RECAP")
+        return deux("🎙", "BILAN 15 MIN", "15-MIN RECAP", "point du marché", "market check")
     if "CONFLUENCE MICRO" in tete or "MICRO CONFLUENCE" in tete:
         if "BAISSIER" in tete:
-            return t("👀", "BAISSE EN FORMATION", "DOWNTREND FORMING")
+            return deux("⬇️", "ÇA BAISSE", "GOING DOWN", "attends la zone", "wait for the zone")
         if "HAUSSIER" in tete:
-            return t("👀", "HAUSSE EN FORMATION", "UPTREND FORMING")
-        return t("👀", "CONFLUENCE EN FORMATION", "CONFLUENCE FORMING")
+            return deux("⬆️", "ÇA MONTE", "GOING UP", "attends la zone", "wait for the zone")
+        return deux("👀", "ÇA SE PRÉPARE", "SETTING UP", "attends la zone", "wait for the zone")
     if "RETOURNEMENT EN FORMATION" in tete or "REVERSAL FORMING" in tete:
         sens_r = "↑" if ("HAUSSIER" in tete or sens == "LONG") else "↓" if ("BAISSIER" in tete or sens == "SHORT") else ""
-        return t("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip())
+        return deux("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip(), "attends la confirmation", "wait for confirmation")
     if "MÈCHE HAUTE" in tete:
-        return t("🕯", "MÈCHE HAUTE", "UPPER WICK")
+        return deux("🕯", "MÈCHE HAUTE", "UPPER WICK", "prudence si LONG", "careful if LONG")
     if "MÈCHE BASSE" in tete:
-        return t("🕯", "MÈCHE BASSE", "LOWER WICK")
+        return deux("🕯", "MÈCHE BASSE", "LOWER WICK", "prudence si SHORT", "careful if SHORT")
     if "MANIPULATION" in tete:
-        return t("🌀", "MANIPULATION", "MANIPULATION")
+        return deux("🌀", "MANIPULATION", "MANIPULATION", "ne te fais pas piéger", "don't get trapped")
     if "EXPLICATION" in tete:
-        return t("🧠", "EXPLICATION", "EXPLANATION")
+        return deux("🧠", "EXPLICATION", "EXPLANATION", "le pourquoi du signal", "why this signal")
     if "SCALPING AUTOMATIQUE" in tete:
-        return t("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip())
+        return deux("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip(), "info seulement", "info only")
     if "PRÉALERTE" in tete:
-        return t("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip())
+        return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
     if "TROP TARD" in tete:
-        return t("⌛", "TROP TARD", "TOO LATE")
+        return deux("⌛", "TROP TARD", "TOO LATE", "attends le suivant", "wait for the next one")
     if "EXÉCUTION MANUELLE" in tete:
-        return t("✋", "EXÉCUTION MANUELLE", "MANUAL EXECUTION")
-    if "ENTRÉE OK" in tete:
-        return t(fleche or "✅", f"ENTRÉE OK {sens}".strip(), f"ENTRY OK {sens}".strip())
+        return deux("✋", "EXÉCUTION MANUELLE", "MANUAL EXECUTION", "place l'ordre toi-même", "place the order yourself")
+    if "ENTRÉE OK" in tete or est_entree(texte):
+        return deux(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip(), "entre maintenant", "enter now")
     if "N'ENTRE PAS" in tete or "NE PAS RENTRER" in tete:
-        return t("⛔", "N'ENTRE PAS", "DON'T ENTER")
-    if est_entree(texte):
-        return t(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip())
+        return deux("⛔", "N'ENTRE PAS", "DON'T ENTER", "attends le suivant", "wait for the next one")
     if " SETUP" in tete:
-        return t("🟠", f"ZONE PROCHE {sens}".strip(), f"ZONE NEAR {sens}".strip())
+        return deux("🟠", "ZONE ATTEINTE", "ZONE REACHED", f"surveille le {sens}".strip() if sens else "surveille",
+                    f"watch the {sens}".strip() if sens else "watch")
     if "FORTE AGITATION" in tete:
-        sens_mvt = "↑" if "HAUSSIÈRE" in tete else "↓" if "BAISSIÈRE" in tete else ""
-        return t("⚡", f"ÇA BOUGE FORT {sens_mvt}".strip(), f"BIG MOVE {sens_mvt}".strip())
+        if "HAUSSIÈRE" in tete:
+            return deux("⬆️", "ÇA MONTE FORT", "SHARP RISE", "attends la zone", "wait for the zone")
+        if "BAISSIÈRE" in tete:
+            return deux("⬇️", "ÇA BAISSE FORT", "SHARP DROP", "attends la zone", "wait for the zone")
+        return deux("⚡", "ÇA BOUGE FORT", "BIG MOVE", "attends la zone", "wait for the zone")
     if "EN DIRECT DU LIVE" in tete:
         lignes = [l.strip() for l in texte.split("\n")[1:6] if l.strip() and not set(l.strip()) <= set("━")]
         quoi = re.split(r"[:,]", lignes[0])[0].strip().upper() if lignes else "LIVE"
-        return t("📺", quoi[:28], quoi[:28])
+        quoi = re.sub(r"^[^\wÀ-ÿ]+", "", quoi)[:28]
+        return deux("📺", quoi, quoi, "en direct", "live")
     if "ATTENTE" in tete or "ATTENDRE" in tete:
-        return t("⏳", "ATTENDRE", "WAIT")
-    # Filet de sécurité : tout autre message de marché reçoit les premiers mots utiles de son en-tête,
-    # pour que la notification dise toujours quelque chose sans ouvrir le message.
+        return deux("⏳", "ATTENTE", "WAIT", "rien à faire", "nothing to do")
+    # Filet de sécurité : tout autre message dont la 1re ligne nomme le marché reçoit ses premiers mots utiles.
     if not re.search(r"\b" + marche + r"\b", premiere):
         return None      # menus et réponses : le marché n'est pas dans le titre, on ne touche à rien
-    entete = next((l for l in texte.split("\n") if re.search(r"[A-Za-zÀ-ÿ]{3}", l)), "")
-    entete = re.sub(r"ALIGN FAST|ALIGN|EN DIRECT|\b" + marche + r"\b", " ", entete, flags=re.I)
-    mots = re.findall(r"[A-Za-zÀ-ÿ'’]+(?:[-][A-Za-zÀ-ÿ]+)?", entete)
-    mots = [m for m in mots if len(m) > 1 or m.upper() in ("À",)]
+    entete = re.sub(r"ALIGN FAST|ALIGN|EN DIRECT|\b" + marche + r"\b", " ", texte.split("\n", 1)[0], flags=re.I)
+    mots = [m for m in re.findall(r"[A-Za-zÀ-ÿ'’]+(?:[-][A-Za-zÀ-ÿ]+)?", entete) if len(m) > 1]
     if not mots:
         return None
-    return t("ℹ️", " ".join(mots[:3]).upper(), " ".join(mots[:3]).upper())
+    return deux("ℹ️", " ".join(mots[:3]).upper(), " ".join(mots[:3]).upper(), "détail dans le message", "details inside")
 
 
 def avec_titre_notification(texte, anglais=False):
     """Ajoute la ligne-titre en tête (une seule fois : idempotent)."""
     titre = titre_notification(texte, anglais)
-    if not titre or texte.lstrip().startswith(titre):
+    if not titre or texte.lstrip().startswith(titre.split("\n", 1)[0]):
         return texte
     return titre + "\n" + texte
 
@@ -4814,16 +4817,31 @@ def telegram(methode, **params):
         if kb_:
             params["reply_markup"] = kb_
     if methode in ("sendMessage", "editMessageText", "sendPhoto"):      # traduit d'abord, rangé ensuite
+        # Ce que montre la notification (2 lignes) : calculé sur le message d'origine, posé tout en haut
+        # APRÈS la mise en page, pour qu'aucun séparateur ne s'intercale entre les deux lignes.
+        titres_notif = {}
+        if methode in ("sendMessage", "sendPhoto"):
+            for k in ("text", "caption"):
+                if k in params:
+                    tn = titre_notification(params[k], str(params.get("chat_id")) in LANG_EN)
+                    if tn and not str(params[k]).lstrip().startswith(tn.split("\n", 1)[0]):
+                        titres_notif[k] = tn
         for k in ("text", "caption"):
             if k in params:
                 params[k] = colonne_mobile(mise_en_forme(params[k]))
-                if methode in ("sendMessage", "sendPhoto"):
-                    # Ce que montre la notification : 2-3 mots qui disent quoi faire, sans ouvrir le message.
-                    params[k] = avec_titre_notification(params[k], str(params.get("chat_id")) in LANG_EN)
-        if TELEGRAM_HTML and "parse_mode" not in params and any(k in params for k in ("text", "caption")):
+        html_ = TELEGRAM_HTML and "parse_mode" not in params and any(k in params for k in ("text", "caption"))
+        if html_:
             for k in ("text", "caption"):
                 if k in params:
                     params[k] = rendu_html(params[k])
+        for k, tn in titres_notif.items():
+            l1, _, l2 = tn.partition("\n")
+            if html_:
+                esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                params[k] = f"<b>{esc(l1)}</b>\n{esc(l2)}\n" + params[k]
+            else:
+                params[k] = tn + "\n" + params[k]
+        if html_:
             if "text" in params:
                 params["text"] = repli_voir_plus(params["text"])
             params["parse_mode"] = "HTML"
