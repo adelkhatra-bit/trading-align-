@@ -10066,7 +10066,16 @@ def traiter(etat, chats, updates):
     TELEGRAM_PULL_CONTEXT.chat_id = None
     TELEGRAM_PULL_CONTEXT.private = False
     TELEGRAM_PULL_CONTEXT.callback_action = None
+    vus = etat.setdefault("updates_vus", [])
     for u in updates:
+        uid = u.get("update_id")
+        # Un même update Telegram redélivré (redémarrage, relecture) ne doit jamais produire deux réponses.
+        if uid is not None and uid in vus:
+            print(f"TELEGRAM_UPDATE_DEJA_TRAITE update_id={uid}", flush=True)
+            continue
+        if uid is not None:
+            vus.append(uid)
+            del vus[:-500]
         etat["offset"] = u["update_id"] + 1
         message_recu = (u.get("message") or u.get("edited_message") or
                         u.get("channel_post") or u.get("edited_channel_post") or {})
