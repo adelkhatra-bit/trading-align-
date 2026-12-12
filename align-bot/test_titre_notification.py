@@ -56,3 +56,28 @@ class TitreEntrees(unittest.TestCase):
     def test_vente_achat(self):
         t = "🎯 ENTRÉE PINE VALIDÉE — DAY 🥇 GOLD : VENTE 2650.5 • zone 2648–2652"
         self.assertEqual(ab.titre_notification(t), "🔴 GOLD — ENTRÉE SHORT")
+
+
+class TitresNewsEtSecours(unittest.TestCase):
+    def test_news_et_sessions(self):
+        self.assertEqual(ab.titre_notification("📰 NEWS USA DANS 1 H — CPI\n🛑 Pas de nouvelle position"), "📰 NEWS BIENTÔT")
+        self.assertEqual(ab.titre_notification("🚨 NEWS DE DERNIÈRE MINUTE\nUS House approves"), "🚨 NEWS URGENTE")
+        self.assertEqual(ab.titre_notification("🌙 FERMETURE DU GOLD DANS 40 MIN — GOLD\nPas de nouvelle position"), "🌙 GOLD FERME BIENTÔT")
+        self.assertEqual(ab.titre_notification("📰 RÉACTION À LA NEWS — GOLD"), "📰 GOLD — RÉACTION NEWS")
+
+    def test_secours_message_de_marche(self):
+        self.assertEqual(ab.titre_notification("🧲 NIVEAU CLÉ — BTC\n📍 Le prix approche le plus haut d'hier"), "ℹ️ BTC — NIVEAU CLÉ")
+
+    def test_menus_intacts(self):
+        for menu in ("🏆 POSITIONS GAGNANTES\n━━━━━━━━━━━━━━━\nBTC SHORT +13 pips",
+                     "MES MARCHÉS\n━━━━━━━━━━━━━━━\nTouche pour cocher\nCochés en ce moment : BTC + GOLD",
+                     "📸 Envoie la capture de ton gain\nUne image seulement"):
+            self.assertIsNone(ab.titre_notification(menu))
+
+
+class TitresStatuts(unittest.TestCase):
+    def test_statuts_deux_mots(self):
+        self.assertEqual(ab.titre_notification("🟠 BTC\n━━━━━━━━━━━━━━━\n🧭 Biais LONG\n✅ ENTRÉE OK"), "🟢 BTC — ENTRÉE OK LONG")
+        self.assertEqual(ab.titre_notification("🥇 GOLD\n━━━━━━━━━━━━━━━\n⌛ TROP TARD"), "⌛ GOLD — TROP TARD")
+        self.assertEqual(ab.titre_notification("😴 RIEN N'A BOUGÉ — 🥇 GOLD 3730,84\n━━━━━━━━━━━━━━━\nPetites unités : neutres"),
+                         "ℹ️ GOLD — RIEN N'A BOUGÉ")
