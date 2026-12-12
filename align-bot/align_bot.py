@@ -36,6 +36,8 @@ SCALP_AUTO_LAST_ERROR = {}
 SCALP_AUTO_QUEUE_LOCK = threading.Lock()
 SCALP_AUTO_QUEUED = set()  # clés uniquement en mémoire ; les pending_signal restent persistés dans state.json
 SCALP_AUTO_SIGNAL_COOLDOWN_S = max(60.0, float(os.environ.get("ALIGN_SCALP_AUTO_SIGNAL_COOLDOWN_S", "900")))
+# Le scanner M1/M3/M5 n'a pas de plan Pine v25 : il reste désactivé côté public par défaut (fail closed).
+SCALP_AUTO_PUBLIC_ENABLED = os.environ.get("ALIGN_SCALP_AUTO_PUBLIC", "0").strip() == "1"
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
 TELEGRAM_BATCH_PENDING = threading.Event()
 TELEGRAM_BATCH_PROCESSED = threading.Event()
@@ -19656,7 +19658,10 @@ def main():
     if TOKEN:
         _demarrer_detecteur_rapide()
         _demarrer_scanner_scalp_test(etat)  # diagnostic manuel propriétaire conservé
-        _demarrer_scanner_scalp_auto(etat)   # recherche M1/M3/M5 automatique pour les marchés actifs
+        if SCALP_AUTO_PUBLIC_ENABLED:
+            _demarrer_scanner_scalp_auto(etat)   # recherche M1/M3/M5 automatique (désactivée côté public par défaut)
+        else:
+            print("ALIGN_SCALP_AUTO_DISABLED reason=no_pine_plan_public_gate", flush=True)
 
     debut = time.time()
     while not SHUTDOWN_REQUESTED.is_set():
