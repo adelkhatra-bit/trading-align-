@@ -25,16 +25,16 @@ class ConfluenceRepetee(unittest.TestCase):
         self.assertFalse(ab.doublon_message(e, conf("57/55/55/49", "47,797.17", micro="M1 LONG • M3 LONG • M5 LONG • M15 LONG"), t=1300))
 
     def test_titres(self):
-        self.assertEqual(ab.titre_notification(conf("1/2/3/4", "47,797.17")), "👀 BTC — HAUSSE EN FORMATION")
-        self.assertEqual(ab.titre_notification(conf("1/2/3/4", "47,797.17", d="BAISSIER")), "👀 BTC — BAISSE EN FORMATION")
+        self.assertEqual(ab.titre_notification(conf("1/2/3/4", "47,797.17")), "⬆️ ÇA MONTE\nBTC · attends la zone")
+        self.assertEqual(ab.titre_notification(conf("1/2/3/4", "47,797.17", d="BAISSIER")), "⬇️ ÇA BAISSE\nBTC · attends la zone")
         self.assertEqual(ab.titre_notification("🎙 COACH COMMENTATEUR\n👁 EN DIRECT\n━━━━━━━━━━━━━━━\n📊 BILAN 15 MIN\nBTC (prix actuel) : 47801,31"),
-                         "🎙 BTC — BILAN 15 MIN")
+                         "🎙 BILAN 15 MIN\nBTC · point du marché")
         self.assertEqual(ab.titre_notification("🎙 GROSSE MÈCHE HAUTE — PRESSION VENDEUSE POSSIBLE\n━━━━━━━━━━━━━━━\nBTC : 47811,29"),
-                         "🕯 BTC — MÈCHE HAUTE")
+                         "🕯 MÈCHE HAUTE\nBTC · prudence si LONG")
         self.assertEqual(ab.titre_notification("🧠 ALIGN FAST — EXPLICATION BTC\n━━━━━━━━━━━━━━━\nÉvénement : MARKET_ACTIVE"),
-                         "🧠 BTC — EXPLICATION")
+                         "🧠 EXPLICATION\nBTC · le pourquoi du signal")
         self.assertEqual(ab.titre_notification("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER\n💵 Prix TradingView M15 : 2,650.10"),
-                         "🔄 GOLD — RETOURNEMENT ↓")
+                         "🔄 RETOURNEMENT ↓\nGOLD · attends la confirmation")
 
 
 if __name__ == "__main__":
