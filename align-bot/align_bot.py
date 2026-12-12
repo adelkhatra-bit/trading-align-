@@ -3906,7 +3906,15 @@ def titre_notification(texte, anglais=False):
         return deux("🧠", "EXPLICATION", "EXPLANATION", "le pourquoi du signal", "why this signal")
     if "SCALPING AUTOMATIQUE" in tete:
         return deux("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip(), "info seulement", "info only")
-    if "PRÉALERTE" in tete:
+    if "FORTE AGITATION" in tete:
+        # Avant PRÉALERTE : la carte d'agitation contient « Préalerte uniquement » et « Candidat Pine LONG »,
+        # ce qui donnait un titre « PRÉALERTE LONG » sur une impulsion baissière.
+        if "HAUSSIÈRE" in tete:
+            return deux("⬆️", "ÇA MONTE FORT", "SHARP RISE", "attends la zone", "wait for the zone")
+        if "BAISSIÈRE" in tete:
+            return deux("⬇️", "ÇA BAISSE FORT", "SHARP DROP", "attends la zone", "wait for the zone")
+        return deux("⚡", "ÇA BOUGE FORT", "BIG MOVE", "attends la zone", "wait for the zone")
+    if re.search(r"PRÉALERTE(?! UNIQUEMENT| INDICATEURS)", tete):
         return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
     if "TROP TARD" in tete:
         return deux("⌛", "TROP TARD", "TOO LATE", "attends le suivant", "wait for the next one")
@@ -3919,12 +3927,6 @@ def titre_notification(texte, anglais=False):
     if " SETUP" in tete:
         return deux("🟠", "ZONE ATTEINTE", "ZONE REACHED", f"surveille le {sens}".strip() if sens else "surveille",
                     f"watch the {sens}".strip() if sens else "watch")
-    if "FORTE AGITATION" in tete:
-        if "HAUSSIÈRE" in tete:
-            return deux("⬆️", "ÇA MONTE FORT", "SHARP RISE", "attends la zone", "wait for the zone")
-        if "BAISSIÈRE" in tete:
-            return deux("⬇️", "ÇA BAISSE FORT", "SHARP DROP", "attends la zone", "wait for the zone")
-        return deux("⚡", "ÇA BOUGE FORT", "BIG MOVE", "attends la zone", "wait for the zone")
     if "EN DIRECT DU LIVE" in tete:
         lignes = [l.strip() for l in texte.split("\n")[1:6] if l.strip() and not set(l.strip()) <= set("━")]
         quoi = re.split(r"[:,]", lignes[0])[0].strip().upper() if lignes else "LIVE"

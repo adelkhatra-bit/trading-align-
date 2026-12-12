@@ -104,3 +104,11 @@ class EnvoiReel(unittest.TestCase):
         lignes = envoye.split("\n")
         self.assertIn("🟠 ZONE ATTEINTE", lignes[0])
         self.assertEqual(lignes[1], "BTC · surveille le LONG")
+
+
+class AgitationPasPrealerte(unittest.TestCase):
+    def test_agitation_baissiere_avec_candidat_long(self):
+        t = (f"⚡ ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\n📉 IMPULSION BAISSIÈRE RAPIDE\n"
+             "💵 Bybit BTCUSDT : 47,967.90\n📏 amplitude 60 s : 0,100%\n🧭 Candidat Pine LONG : validation MTF incomplète.\n"
+             "🟡 Préalerte uniquement : surveillance zone/reprise")
+        self.assertEqual(T(t), "⬇️ ÇA BAISSE FORT\nBTC · attends la zone")
