@@ -3853,6 +3853,25 @@ def titre_notification(texte, anglais=False):
         return None
     tete = "\n".join(texte.split("\n")[:6]).upper()
     marche = next((m for m in MARCHES if re.search(r"\b" + m + r"\b", tete)), None)
+    pre = f"{marche} — " if marche else ""
+    # News, dollar, sessions : valables même sans marché nommé.
+    news = (
+        (("NEWS DE DERNIÈRE MINUTE", "NEWS URGENTE"), "🚨", "NEWS URGENTE", "BREAKING NEWS"),
+        (("RÉACTION À LA NEWS", "NEWS REACTION", "COMPTE RENDU APRÈS NEWS"), "📰", "RÉACTION NEWS", "NEWS REACTION"),
+        (("NEWS TOMBÉE",), "📰", "NEWS TOMBÉE", "NEWS OUT"),
+        (("NEWS < 15 MIN", "NEWS DANS", "NEWS IN", "NEWS USA DANS", "US NEWS IN"), "📰", "NEWS BIENTÔT", "NEWS SOON"),
+        (("NEWS USA DU JOUR",), "📰", "NEWS DU JOUR", "TODAY'S NEWS"),
+        (("DOLLAR EN FORTE BAISSE", "DOLLAR FALLING HARD"), "💵", "DOLLAR ↓ FORT", "DOLLAR ↓ HARD"),
+        (("DOLLAR EN FORTE HAUSSE", "DOLLAR RISING HARD"), "💵", "DOLLAR ↑ FORT", "DOLLAR ↑ HARD"),
+        (("FERMETURE DU GOLD", "GOLD CLOSES IN"), "🌙", "GOLD FERME BIENTÔT", "GOLD CLOSING SOON"),
+        (("MARCHÉ BIENTÔT FERMÉ", "MARKET CLOSING SOON"), "🌙", "FERMETURE BIENTÔT", "CLOSING SOON"),
+    )
+    premiere = texte.split("\n", 1)[0].upper()
+    for cles, icone, fr, en in news:
+        if any(k in premiere for k in cles):
+            if marche and fr.startswith(marche):
+                return f"{icone} {en if anglais else fr}"
+            return f"{icone} {pre}{en if anglais else fr}"
     if not marche:
         return None
     sens = _sens_message(tete)
@@ -3863,10 +3882,35 @@ def titre_notification(texte, anglais=False):
         return t("🎯", "TP ATTEINT", "TP HIT")
     if "STOP TOUCHÉ" in tete or "SL TOUCHÉ" in tete:
         return t("🛑", "STOP TOUCHÉ", "STOP HIT")
+    if "COACH COMMENTATEUR" in tete and "BILAN" in tete:
+        return t("🎙", "BILAN 15 MIN", "15-MIN RECAP")
+    if "CONFLUENCE MICRO" in tete or "MICRO CONFLUENCE" in tete:
+        if "BAISSIER" in tete:
+            return t("👀", "BAISSE EN FORMATION", "DOWNTREND FORMING")
+        if "HAUSSIER" in tete:
+            return t("👀", "HAUSSE EN FORMATION", "UPTREND FORMING")
+        return t("👀", "CONFLUENCE EN FORMATION", "CONFLUENCE FORMING")
+    if "RETOURNEMENT EN FORMATION" in tete or "REVERSAL FORMING" in tete:
+        sens_r = "↑" if ("HAUSSIER" in tete or sens == "LONG") else "↓" if ("BAISSIER" in tete or sens == "SHORT") else ""
+        return t("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip())
+    if "MÈCHE HAUTE" in tete:
+        return t("🕯", "MÈCHE HAUTE", "UPPER WICK")
+    if "MÈCHE BASSE" in tete:
+        return t("🕯", "MÈCHE BASSE", "LOWER WICK")
+    if "MANIPULATION" in tete:
+        return t("🌀", "MANIPULATION", "MANIPULATION")
+    if "EXPLICATION" in tete:
+        return t("🧠", "EXPLICATION", "EXPLANATION")
     if "SCALPING AUTOMATIQUE" in tete:
         return t("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip())
     if "PRÉALERTE" in tete:
         return t("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip())
+    if "TROP TARD" in tete:
+        return t("⌛", "TROP TARD", "TOO LATE")
+    if "EXÉCUTION MANUELLE" in tete:
+        return t("✋", "EXÉCUTION MANUELLE", "MANUAL EXECUTION")
+    if "ENTRÉE OK" in tete:
+        return t(fleche or "✅", f"ENTRÉE OK {sens}".strip(), f"ENTRY OK {sens}".strip())
     if "N'ENTRE PAS" in tete or "NE PAS RENTRER" in tete:
         return t("⛔", "N'ENTRE PAS", "DON'T ENTER")
     if est_entree(texte):
@@ -3882,7 +3926,17 @@ def titre_notification(texte, anglais=False):
         return t("📺", quoi[:28], quoi[:28])
     if "ATTENTE" in tete or "ATTENDRE" in tete:
         return t("⏳", "ATTENDRE", "WAIT")
-    return None
+    # Filet de sécurité : tout autre message de marché reçoit les premiers mots utiles de son en-tête,
+    # pour que la notification dise toujours quelque chose sans ouvrir le message.
+    if not re.search(r"\b" + marche + r"\b", premiere):
+        return None      # menus et réponses : le marché n'est pas dans le titre, on ne touche à rien
+    entete = next((l for l in texte.split("\n") if re.search(r"[A-Za-zÀ-ÿ]{3}", l)), "")
+    entete = re.sub(r"ALIGN FAST|ALIGN|EN DIRECT|\b" + marche + r"\b", " ", entete, flags=re.I)
+    mots = re.findall(r"[A-Za-zÀ-ÿ'’]+(?:[-][A-Za-zÀ-ÿ]+)?", entete)
+    mots = [m for m in mots if len(m) > 1 or m.upper() in ("À",)]
+    if not mots:
+        return None
+    return t("ℹ️", " ".join(mots[:3]).upper(), " ".join(mots[:3]).upper())
 
 
 def avec_titre_notification(texte, anglais=False):
@@ -16468,8 +16522,14 @@ def _forme_message(texte):
     """(modèle, nombres) : le modèle est le texte sans ses chiffres (heures comprises) ; les nombres servent à juger si l'information a changé.
     Les lignes de cours du moment ne comptent pas, sauf leurs niveaux de zone : le cours qui bouge n'est pas une information."""
     t = re.sub(r"\b\d{1,2}[:h]\d{2}\b", "HH:MM", texte)
+    # « Prix TradingView M15 » / « M3 » : l'unité qui a fourni le dernier cours n'est pas une information nouvelle.
+    t = re.sub(r"(TradingView) M\d+\b", r"\1 M#", t)
     nombres = []
     for ligne in t.split("\n"):
+        # Lectures du moment (RSI, volumes) : comme le cours, elles bougent à chaque minute sans être une info nouvelle.
+        # L'état (« RSI NORMAL », « SURACHAT »…) reste dans le modèle : un changement d'état passe toujours.
+        if re.match(r"RSI M\d+(?:/M\d+)+\s*:", re.sub(r"^\W+", "", ligne)):
+            continue
         if _COURS_DU_MOMENT_RE.match(re.sub(r"^\W+", "", ligne)):
             if not re.search(r"[→–]", ligne):
                 continue
