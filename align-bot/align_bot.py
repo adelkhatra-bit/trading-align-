@@ -6061,8 +6061,7 @@ def _texte_scalp_auto(market, result, anglais=False):
         return [
             f"{icon} {market} - {direction}",
             f"🚦 ENTRY POINT {direction}",
-            "ℹ️ Independent M1/M3/M5",
-            "Simulated levels, not an official Pine plan.",
+            "ℹ️ Info only, not an order. Independent M1/M3/M5 signal.",
             f"🕯 Trigger: {trigger}",
             f"🎯 Entry: {px(result['entry'])}",
             f"🛑 Stop loss (SL): {px(result['sl'])}",
@@ -6075,8 +6074,7 @@ def _texte_scalp_auto(market, result, anglais=False):
     return [
         f"{icon} {market} - {direction}",
         f"🚦 POINT D'ENTRÉE {direction}",
-        "ℹ️ Indépendant M1/M3/M5",
-        "Niveaux simulés, pas un plan Pine officiel.",
+        "ℹ️ Info seulement, pas un ordre. Signal indépendant M1/M3/M5.",
         f"🕯 Déclencheur : {trigger}",
         f"🎯 Entrée : {px(result['entry'])}",
         f"🛑 Stop loss (SL) : {px(result['sl'])}",
