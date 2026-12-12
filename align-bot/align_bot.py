@@ -16388,7 +16388,17 @@ ANTI_REPETITION_EXEMPTS = ("J'ENTRE MAINTENANT", "TP1 TOUCHÉ", "TP2 TOUCHÉ", "
                            "FERMÉ", "L'IA ALIGN", "leçon de l'IA", "DOLLAR")
 
 # « 4215,30 » (écriture de px()) et « 4215.30 » sont une seule valeur : sans cela, les centimes étaient comparés comme un nombre à part.
-_NOMBRE_RE = re.compile(r"(?<![\w.])\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|(?<![\w.])\d+(?:[.,]\d+)?")
+# Ordre important : « 47,749.93 » (milliers à virgule + décimales à point, format TradingView) doit être lu
+# comme UN nombre, sinon « .93 » reste dans le modèle et chaque carte dont seul le cours change passe pour nouvelle.
+_NOMBRE_RE = re.compile(r"(?<![\w.,])\d{1,3}(?:,\d{3})+\.\d+(?!\d)|(?<![\w.])\d{1,3}(?: \d{3})+(?:[.,]\d+)?(?!\d)|(?<![\w.])\d+(?:[.,]\d+)?")
+
+
+def _nombre_float(x):
+    """« 47,749.93 » → 47749.93 ; « 47 749,93 » → 47749.93 ; « 0,102 » → 0.102."""
+    x = x.replace(" ", "")
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+\.\d+", x):
+        return float(x.replace(",", ""))
+    return float(x.replace(",", "."))
 # Cours du moment : « 💹 Prix actuel », « 📡 Prix TradingView M5 : … (actualisé il y a 12 s) », « 📏 Prix à 9,4 de la zone », « 💰 Prix : … ».
 # Il bouge à chaque tour : ni sa valeur ni son âge ne rendent un message nouveau.
 _COURS_DU_MOMENT_RE = re.compile(r"Prix(?:\s+(?:actuel|local|TradingView)\b[^:\n]*)?\s*(?::|\d|à\s*\d|encore\b)")
@@ -16406,7 +16416,7 @@ def _forme_message(texte):
             if not re.search(r"[→–]", ligne):
                 continue
             ligne = _COURS_DANS_LIGNE_DE_ZONE_RE.sub(" ", ligne)
-        nombres += [float(x.replace(" ", "").replace(",", ".")) for x in _NOMBRE_RE.findall(ligne)]
+        nombres += [_nombre_float(x) for x in _NOMBRE_RE.findall(ligne)]
     modele = re.sub(r"\s+", " ", _NOMBRE_RE.sub("#", t)).strip()
     return modele, nombres
 
