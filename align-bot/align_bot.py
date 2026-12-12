@@ -16339,6 +16339,7 @@ def manip_txt(cle, d, r):
 ANTI_REPETITION_S = 3 * 3600           # même message (mêmes informations) : une seule fois pendant 3 h
 # Les alertes macro ordinaires sont dédupliquées ; seuls les événements d'exécution et états critiques
 # restent hors filtre pour ne jamais masquer une entrée, une sortie ou une protection de position.
+SCALP_ANTI_REPETITION_S = 30 * 60        # scalping automatique : même signal (même prix) une seule fois pendant 30 min
 ANTI_REPETITION_EXEMPTS = ("J'ENTRE MAINTENANT", "TP1 TOUCHÉ", "TP2 TOUCHÉ", "TP3 TOUCHÉ", "TP4 TOUCHÉ", "TP5 TOUCHÉ", "OBJECTIF FINAL", "STOP TOUCHÉ", "SORTIE AU STOP", "METS-TOI À BE",
                            "sorti à BE", "SORTI À BE", "OBJECTIFS REMIS", "ENTRÉE ENCORE POSSIBLE", "TROP TARD POUR ENTRER", "FERMETURE",
                            "FERMÉ", "L'IA ALIGN", "leçon de l'IA", "DOLLAR")
@@ -16376,8 +16377,14 @@ def doublon_message(etat, texte, t=None, enregistrer=True):
     """Filet commun d'anti-répétition (une seule boucle d'envoi). True = même message, mêmes informations, déjà envoyé il y a moins de ANTI_REPETITION_S.
     Un message dont les chiffres ont vraiment changé (nouvelle zone, nouveau niveau, nouvelle décision) passe toujours : c'est une information nouvelle.
     Le cours du moment n'en est pas une : une carte identique dont seul le prix a bougé reste un doublon."""
-    if est_entree(texte) or any(k in texte for k in ANTI_REPETITION_EXEMPTS):
+    if any(k in texte for k in ANTI_REPETITION_EXEMPTS):
         return False
+    # Le scalping automatique est classé « entrée », mais ce n'est pas un plan Pine : il ne doit pas
+    # contourner l'anti-répétition (sinon le même signal part 2 à 3 fois). Les entrées Pine restent exemptées.
+    scalp = "SCALPING AUTOMATIQUE" in texte
+    if est_entree(texte) and not scalp:
+        return False
+    fenetre = SCALP_ANTI_REPETITION_S if scalp else ANTI_REPETITION_S
     t = time.time() if t is None else t
     mem = etat.setdefault("anti_rep", {})
     for k in [k for k, v in mem.items() if t - v["t"] > 2 * ANTI_REPETITION_S]:
@@ -16385,7 +16392,7 @@ def doublon_message(etat, texte, t=None, enregistrer=True):
     modele, nombres = _forme_message(texte)
     cle = hashlib.sha1(modele.encode()).hexdigest()[:16]
     vu = mem.get(cle)
-    if vu and t - vu["t"] <= ANTI_REPETITION_S and _memes_nombres(vu["n"], nombres):
+    if vu and t - vu["t"] <= fenetre and _memes_nombres(vu["n"], nombres):
         return True
     if enregistrer:
         mem[cle] = {"t": t, "n": nombres}
