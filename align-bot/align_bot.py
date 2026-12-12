@@ -13007,6 +13007,12 @@ def diffuser_evenements(etat, chats, evts):
     canal = str(etat.get("canal") or "")
     canaux_marche = etat.get("canaux_marche") or {}
     for marches, fr, en, _mk, fast_layer in evts:
+        # Scalping automatique : ce chemin (ticks) ne passait jamais par l'anti-répétition.
+        # Même signal (même prix) déjà diffusé dans la fenêtre → on n'envoie pas une 2e fois.
+        if fast_layer and "SCALPING AUTOMATIQUE" in "\n".join(fr) and doublon_message(etat, "\n".join(fr)):
+            print("anti-répétition scalping : message identique ignoré sur le chemin ticks", flush=True)
+            dest_evt.append(set()); marches_evt.append(set())
+            continue
         # Une session est globale dans le calendrier, mais son alerte privée reste
         # limitée aux marchés explicitement concernés par cette session.
         libelle = _mk[0] if isinstance(_mk, (tuple, list)) and _mk else (_mk or "")
