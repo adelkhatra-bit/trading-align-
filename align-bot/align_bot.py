@@ -13009,8 +13009,9 @@ def diffuser_evenements(etat, chats, evts):
     for marches, fr, en, _mk, fast_layer in evts:
         # Scalping automatique : ce chemin (ticks) ne passait jamais par l'anti-répétition.
         # Même signal (même prix) déjà diffusé dans la fenêtre → on n'envoie pas une 2e fois.
-        if fast_layer and "SCALPING AUTOMATIQUE" in "\n".join(fr) and doublon_message(etat, "\n".join(fr)):
-            print("anti-répétition scalping : message identique ignoré sur le chemin ticks", flush=True)
+        # Tous les messages « chemin ticks » (scalping, agitation FAST…) passent par le même filet : même texte + mêmes chiffres = doublon.
+        if fast_layer and doublon_message(etat, "\n".join(fr)):
+            print("anti-répétition ticks : message identique ignoré", flush=True)
             dest_evt.append(set()); marches_evt.append(set())
             continue
         # Une session est globale dans le calendrier, mais son alerte privée reste
@@ -18330,6 +18331,10 @@ def ecran_vers_telegram(etat):
         # Chaîne : l'info en 4 lignes + bouton « 🧠 En savoir plus » qui ouvre le détail complet (pourquoi, où regarder) dans le bot
         etat.setdefault("ecran_detail", {})[m] = txt
         court = "\n".join(txt.split("\n")[:3] + ["🧠 Pourquoi, où regarder : bouton En savoir plus 👇"])
+        # _LIVE_DERNIER est en mémoire : il repart à zéro à chaque passage du bot (toutes les 6 h), d'où les doublons.
+        # On contrôle donc aussi dans l'état persistant (anti_rep) avant d'envoyer.
+        if doublon_message(etat, court):
+            continue
         kb = json.loads(boutons_chaine_marche(etat) or '{"inline_keyboard": []}')
         kb.setdefault("inline_keyboard", []).insert(0, [{"text": "🧠 En savoir plus", "url": BOT_LIEN + "?start=ecran_" + m.lower()}])
         _telegram_envoyer_commentaire_canal(etat, m, canal, court, reply_markup=json.dumps(kb), disable_notification="false")  # AVEC son : l'écran intrigue, le téléphone donne la réponse
