@@ -13616,6 +13616,49 @@ def _fast_rsi_detail(label, value):
     return f"RSI {label} : {number:.1f}/100 • {reading}."
 
 
+_FAST_VU_EN_CLAIR = {
+    "INDICATOR_WATCH": ("Préalerte : les petites bougies suivent la tendance 15 min", "Pre-alert: the small candles follow the 15-min trend"),
+    "REVERSAL_WATCH": ("Retournement possible, pas confirmé", "Possible reversal, not confirmed"),
+    "MARKET_ACTIVE": ("Le marché bouge fort", "The market is moving fast"),
+}
+
+
+def _fast_en_clair(state, direction, event):
+    """Les 3 premières lignes de « Savoir plus » (FR, EN) : ce qu'on voit, le sens, le message d'entrée à attendre.
+    Texte court et sans code interne ; aucune information de trading n'est ajoutée (ni niveau, ni ordre)."""
+    vu_fr, vu_en = _FAST_VU_EN_CLAIR.get(state, ("Alerte de veille", "Watch alert"))
+    if state == "MARKET_ACTIVE":
+        impulsion = str(event.get("impulse_direction") or "").upper()
+        if impulsion in {"HAUSSIER", "LONG"}:
+            sens_fr, sens_en = "Mouvement : le prix monte vite.", "Move: price is rising fast."
+        elif impulsion in {"BAISSIER", "SHORT"}:
+            sens_fr, sens_en = "Mouvement : le prix baisse vite.", "Move: price is dropping fast."
+        else:
+            sens_fr, sens_en = "Mouvement : le prix bouge fort, sans sens clair.", "Move: price is moving sharply, no clear direction."
+    elif direction in {"HAUSSIER", "LONG"}:
+        sens_fr, sens_en = "Sens surveillé : LONG (hausse).", "Direction watched: LONG (up)."
+    elif direction in {"BAISSIER", "SHORT"}:
+        sens_fr, sens_en = "Sens surveillé : SHORT (baisse).", "Direction watched: SHORT (down)."
+    else:
+        sens_fr, sens_en = "Sens surveillé : pas encore clair.", "Direction watched: not clear yet."
+    # Le sens n'est annoncé dans le message à attendre que pour la préalerte simple (pas pour un retournement ni une agitation).
+    if state == "INDICATOR_WATCH" and direction in {"HAUSSIER", "LONG", "BAISSIER", "SHORT"}:
+        sens_msg = "LONG" if direction in {"HAUSSIER", "LONG"} else "SHORT"
+        attente_fr, attente_en = f"ENTRÉE {sens_msg}", f"ENTRY {sens_msg}"
+    else:
+        attente_fr, attente_en = "ENTRÉE LONG » ou « ENTRÉE SHORT", "ENTRY LONG » or « ENTRY SHORT"
+    return (
+        [f"👀 Ce que je vois : {vu_fr}", f"🧭 {sens_fr}"],
+        [f"👀 What I see: {vu_en}", f"🧭 {sens_en}"],
+        (f"⛔ Ce n'est PAS une entrée : aucun niveau, aucun ordre.",
+         "⏳ J'attends : le plan Pine 15 min (zone + bougie de validation).",
+         f"✋ À faire : rien. Attends le message « {attente_fr} »."),
+        ("⛔ This is NOT an entry: no levels, no order.",
+         "⏳ Waiting for: the Pine 15-min plan (zone + confirmation candle).",
+         f"✋ What to do: nothing. Wait for the « {attente_en} » message."),
+    )
+
+
 def _fast_store_detail(etat, market, state, event):
     """Prépare le contenu du bouton Savoir plus, sans écraser le détail du live."""
     if not isinstance(etat, dict):
@@ -13623,86 +13666,92 @@ def _fast_store_detail(etat, market, state, event):
     plan = event.get("plan")
     price = event.get("price")
     direction = str(event.get("indicator_direction") or getattr(plan, "direction", "") or "INDECIS").upper()
-    lines = [f"🧠 ALIGN FAST — EXPLICATION {market}", f"Événement : {state}", f"Sens observé/surveillé : {direction}"]
+    vu_fr, vu_en, pas_entree_fr, pas_entree_en = _fast_en_clair(state, direction, event)
+    lines = [f"🧠 ALIGN FAST — EXPLICATION {market}"] + vu_fr
     if price is not None:
         try:
-            lines.append(f"Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
+            lines.append(f"💵 Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
         m15_value = event.get("m15_direction")
         m15 = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRE"
         label = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRE" if value == 0 else "indisponible"
-        lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
-        lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
         if state == "REVERSAL_WATCH":
             anticipation = str(event.get("anticipation") or direction).upper()
-            lines.append(f"Pourquoi : le voyant Pine annonce {anticipation} contre le biais M15 {m15}. M1 et au moins deux micro-unités doivent soutenir ce nouveau sens ; une unité fraîche opposée empêche de considérer le retournement comme confirmé.")
+            anticipation = {"HAUSSIER": "LONG (hausse)", "LONG": "LONG (hausse)", "BAISSIER": "SHORT (baisse)", "SHORT": "SHORT (baisse)"}.get(anticipation, anticipation)
+            lines.append(f"❓ Pourquoi : Pine annonce un retournement vers {anticipation}. La bougie 1 min et au moins deux autres petites bougies vont déjà dans ce sens ; la tendance 15 min est {m15}.")
         else:
-            lines.append("Pourquoi : les clôtures M1 et M3 rejoignent le biais M15 ; M5 reste un filtre. Cela signale une confluence précoce, pas un ordre d'entrée.")
-        lines.extend([
+            lines.append("❓ Pourquoi : les bougies 1 min et 3 min vont dans le sens de la tendance 15 min ; la 5 min doit encore confirmer.")
+        lines.extend(pas_entree_fr)
+        lines.append("")
+        lines.append("🔎 Détails (pour aller plus loin)")
+        lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
+        lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        lines.extend(x for x in (
             _fast_rsi_detail("M1", event.get("rsi_1m")),
             _fast_rsi_detail("M3", event.get("rsi_3m")),
             _fast_rsi_detail("M5", event.get("rsi_5m")),
             _fast_rsi_detail("M15", event.get("rsi_15m")),
-            f"État RSI global Pine : {str(event.get('rsi_state') or 'INDISPONIBLE').upper()}.",
-            f"État volume Pine : {str(event.get('volume_state') or 'INDISPONIBLE').upper()} (Pine transmet ici un état de disponibilité, pas un ratio numérique).",
             _fast_volume_detail(market, "M5", "b5", 300),
             _fast_volume_detail(market, "M15", "b15", 900),
-            "À retenir : RSI et volume évaluent le contexte ; aucun des deux ne valide seul une entrée.",
-            "Attendre la zone Pine M15, le déclencheur de l'unité de validation et un plan frais.",
-        ])
+        ) if "indisponible" not in x)   # une donnée absente n'apporte rien : on ne l'affiche pas
+        lines.append("À retenir : RSI et volume évaluent le contexte ; aucun des deux ne valide seul une entrée.")
     else:
+        if state == "MARKET_ACTIVE":
+            lines.append("❓ Pourquoi : le prix a bougé plus vite que d'habitude ; sans plan Pine confirmé, ce n'est pas un signal.")
         lines.append("Cette alerte est une veille. Elle ne constitue pas une entrée immédiate.")
         if plan is not None:
             lines.append("Plan Pine : " + ("frais" if getattr(plan, "fresh_now", False) else "périmé ou non confirmé") + " • niveaux visibles uniquement si le plan complet reste frais.")
             if getattr(plan, "fresh_now", False) and getattr(plan, "geometry_valid", False) and getattr(plan, "has_levels", False):
                 tp2 = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
                 lines.append(f"Entry indicative {plan.entry:,.2f} • SL {plan.sl:,.2f} • TP1 {plan.tp1:,.2f} • TP2 {tp2}.")
+        if state == "MARKET_ACTIVE":
+            lines.extend(pas_entree_fr[1:])   # « j'attends le plan » + « à faire » ; pas de ligne « aucun niveau » (un plan frais peut en avoir)
         lines.append("Aucun ordre broker n'est envoyé automatiquement.")
     etat.setdefault("fast_detail", {})[market] = "\n".join(lines)
 
     direction_en = "LONG" if direction in {"HAUSSIER", "LONG"} else "SHORT" if direction in {"BAISSIER", "SHORT"} else direction
-    lines_en = [
-        f"🧠 ALIGN FAST — {market} EXPLANATION",
-        f"Event: {state}",
-        f"Observed / monitored direction: {direction_en}",
-    ]
+    lines_en = [f"🧠 ALIGN FAST — {market} EXPLANATION"] + vu_en
     if price is not None:
         try:
-            lines_en.append(f"Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
+            lines_en.append(f"💵 Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
         m15_en = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRAL"
         label_en = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRAL" if value == 0 else "unavailable"
-        lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
-        lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
         if state == "REVERSAL_WATCH":
             anticipation_en = str(event.get("anticipation") or direction_en).upper()
-            anticipation_en = {"HAUSSIER": "LONG", "BAISSIER": "SHORT"}.get(anticipation_en, anticipation_en)
-            lines_en.append(f"Why: Pine signals a possible {anticipation_en} reversal against the M15 {m15_en} bias. M1 and at least two micro timeframes must support the new direction; a fresh opposing timeframe prevents confirmation.")
+            anticipation_en = {"HAUSSIER": "LONG (up)", "LONG": "LONG (up)", "BAISSIER": "SHORT (down)", "SHORT": "SHORT (down)"}.get(anticipation_en, anticipation_en)
+            lines_en.append(f"❓ Why: Pine signals a reversal toward {anticipation_en}. The 1-min candle and at least two other small candles already go that way; the 15-min trend is {m15_en}.")
         else:
-            lines_en.append("Why: closed M1 and M3 candles align with the M15 bias; M5 remains a confirmation filter. This is early confluence, not an entry.")
-        lines_en.extend([
+            lines_en.append("❓ Why: the 1-min and 3-min candles go the same way as the 15-min trend; the 5-min still has to confirm.")
+        lines_en.extend(pas_entree_en)
+        lines_en.append("")
+        lines_en.append("🔎 Details (to go further)")
+        lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
+        lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        lines_en.extend(x for x in (
             _fast_rsi_detail_en("M1", event.get("rsi_1m")),
             _fast_rsi_detail_en("M3", event.get("rsi_3m")),
             _fast_rsi_detail_en("M5", event.get("rsi_5m")),
             _fast_rsi_detail_en("M15", event.get("rsi_15m")),
-            f"Pine RSI state: {str(event.get('rsi_state') or 'UNAVAILABLE').upper()}.",
-            f"Pine volume state: {str(event.get('volume_state') or 'UNAVAILABLE').upper()} (Pine provides availability here, not a numeric volume ratio).",
             _fast_volume_detail_en(market, "M5", "b5", 300),
             _fast_volume_detail_en(market, "M15", "b15", 900),
-            "RSI and volume describe context; neither confirms an entry on its own.",
-            "Wait for the Pine M15 zone, the required trigger-timeframe confirmation, and a fresh plan.",
-        ])
+        ) if "unavailable" not in x)   # missing data adds nothing: not shown
+        lines_en.append("RSI and volume describe context; neither confirms an entry on its own.")
     else:
+        if state == "MARKET_ACTIVE":
+            lines_en.append("❓ Why: price moved faster than usual; without a confirmed Pine plan this is not a signal.")
         lines_en.append("This is a watch alert, not an immediate entry.")
         if plan is not None:
             lines_en.append("Pine plan: " + ("fresh" if getattr(plan, "fresh_now", False) else "stale or unconfirmed") + " • levels are shown only while the complete plan remains fresh.")
             if getattr(plan, "fresh_now", False) and getattr(plan, "geometry_valid", False) and getattr(plan, "has_levels", False):
                 tp2_en = f"{plan.tp2:,.2f}" if plan.tp2 is not None else "—"
                 lines_en.append(f"Indicative Entry {plan.entry:,.2f} • SL {plan.sl:,.2f} • TP1 {plan.tp1:,.2f} • TP2 {tp2_en}.")
+        if state == "MARKET_ACTIVE":
+            lines_en.extend(pas_entree_en[1:])
         lines_en.append("No broker order is sent automatically.")
     etat.setdefault("fast_detail_en", {})[market] = "\n".join(lines_en)
 
