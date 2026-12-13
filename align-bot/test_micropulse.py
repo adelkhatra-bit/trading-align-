@@ -209,6 +209,60 @@ class DecisionTests(unittest.TestCase):
         self.assertLessEqual(len(m["vus"]), mp.VUS_MAX)
 
 
+class ContexteZonesTests(unittest.TestCase):
+    @staticmethod
+    def _faux(table):
+        vide = (None, None, None, None, None, None, 20.0, 47905.0)
+        return lambda bars: table.get(bars[0]["k"], vide)
+
+    def _ctx(self, table, r=None, **evt_extra):
+        r = {"prix": 47905.0, "b4h": [{"k": "H4"}], "b1h": [{"k": "H1"}], "b15": [{"k": "M15"}], "b5": [{"k": "M5"}]} if r is None else r
+        with mock.patch.object(ab, "structure_fvg", side_effect=self._faux(table)):
+            return ab.contexte_zones_micropulse(r, normalise(**evt_extra))
+
+    def test_la_plus_grosse_fvg_qui_contient_l_entree_gagne(self):
+        table = {"H4": (None, None, 47930.0, 47880.0, None, None, 80.0, 0), "H1": (47920.0, 47890.0, None, None, None, None, 30.0, 0)}
+        self.assertEqual(self._ctx(table)["fvg"], {"ut": "H4", "bas": 47880.0, "haut": 47930.0})
+
+    def test_fvg_qui_ne_contient_pas_l_entree_est_ignoree(self):
+        table = {"H4": (None, None, 47990.0, 47950.0, None, None, 80.0, 0)}
+        self.assertIsNone(self._ctx(table))
+
+    def test_obstacle_entre_entree_et_tp_seulement_et_le_plus_proche(self):
+        table = {"M15": (None, None, None, None, 47935.0, 47000.0, 20.0, 0), "M5": (None, None, None, None, 47915.0, 47000.0, 10.0, 0)}
+        self.assertEqual(self._ctx(table)["obstacle"], {"ut": "M5", "niveau": 47915.0})
+        hors = {"M15": (None, None, None, None, 48500.0, 47000.0, 20.0, 0)}      # plus haut au-delà du TP : pas un obstacle
+        self.assertIsNone(self._ctx(hors))
+
+    def test_short_utilise_le_dernier_plus_bas(self):
+        table = {"M15": (None, None, None, None, 48500.0, 47890.0, 20.0, 0)}
+        ctx = self._ctx(table, event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)
+        self.assertEqual(ctx["obstacle"], {"ut": "M15", "niveau": 47890.0})
+
+    def test_donnees_absentes_perimees_ou_sortie_donnent_none(self):
+        self.assertIsNone(ab.contexte_zones_micropulse(None, normalise()))
+        self.assertIsNone(ab.contexte_zones_micropulse({}, normalise()))
+        self.assertIsNone(ab.contexte_zones_micropulse({"prix": 47905.0, "b4h": []}, normalise()))
+        table = {"H4": (None, None, 47930.0, 47880.0, None, None, 80.0, 0)}
+        loin = {"prix": 50000.0, "b4h": [{"k": "H4"}]}                          # données du bot à plus de 1 % de l'ENTRY
+        self.assertIsNone(self._ctx(table, r=loin))
+        sortie = normalise(event="SORTIE_LONG", entry=None, sl=None, tp=None)
+        self.assertIsNone(ab.contexte_zones_micropulse({"prix": 47905.0, "b4h": [{"k": "H4"}]}, sortie))
+
+    def test_erreur_de_calcul_ne_fait_pas_perdre_le_scalp(self):
+        with mock.patch.object(ab, "structure_fvg", side_effect=RuntimeError("boom")):
+            self.assertIsNone(ab.contexte_zones_micropulse({"prix": 47905.0, "b4h": [{}], "b15": [{}]}, normalise()))
+
+    def test_vraies_bougies_fvg_haussiere_contenant_l_entree(self):
+        """Sans simulation : une FVG verte non comblée (47 880 → 47 930) sur 20 bougies H4 contient l'ENTRY 47 903."""
+        barres = [{"t": i, "o": 47870.0, "h": 47880.0, "l": 47860.0, "c": 47870.0} for i in range(20)]
+        barres += [{"t": 20, "o": 47880.0, "h": 47975.0, "l": 47878.0, "c": 47970.0},
+                   {"t": 21, "o": 47970.0, "h": 47980.0, "l": 47930.0, "c": 47975.0}]
+        barres += [{"t": 22 + i, "o": 47975.0, "h": 47985.0, "l": 47965.0, "c": 47975.0} for i in range(6)]
+        ctx = ab.contexte_zones_micropulse({"prix": 47905.0, "b4h": barres}, normalise())
+        self.assertEqual((ctx["fvg"]["ut"], ctx["fvg"]["bas"], ctx["fvg"]["haut"]), ("H4", 47880.0, 47930.0))
+
+
 class TelegramTests(unittest.TestCase):
     CANAUX = {"BTC": "-100123", "GOLD": "-100456"}
 
@@ -309,6 +363,68 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual(bouton["text"], "🧠 Savoir plus BTC")
         fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
         self.assertIn("Micropulse dit que le scalp LONG", fiche["fr"])
+
+    # ── Contexte de zone (13 déc. : « Avertir seulement ») : un scalp en FVG est annoncé tel quel, avec un avertissement ──
+    @staticmethod
+    def _r_zone(**extra):
+        r = {"prix": 47905.0, "b4h": [{"k": "H4"}], "b1h": [{"k": "H1"}], "b15": [{"k": "M15"}], "b5": [{"k": "M5"}]}
+        r.update(extra)
+        return r
+
+    @staticmethod
+    def _faux_structure(table):
+        sans_zone = (None, None, None, None, None, None, 20.0, 47905.0)
+        return lambda bars: table.get(bars[0]["k"], sans_zone)
+
+    def test_entree_dans_une_fvg_h4_avertit_sans_rien_cacher(self):
+        table = {"H4": (None, None, 47930.0, 47880.0, 48100.0, 47500.0, 80.0, 47905.0),
+                 "M15": (None, None, None, None, 47925.0, 47850.0, 20.0, 47905.0)}
+        with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
+             mock.patch.dict(ab.DERNIERS, {"BTC": self._r_zone()}, clear=False):
+            n, envois, etat = self._lance({"BTC": [normalise()]})
+        self.assertEqual(n, 1)
+        texte = self._plat(envois[0])
+        self.assertIn("⚠️ Dans une FVG H4", texte)
+        for attendu in ("🟢 ENTRÉE LONG", "ENTRY : 47,903.03", "SL : 47,885.25", "TP : 47,940.96", "📡 Micropulse"):
+            self.assertIn(attendu, texte)                       # le signal n'est ni filtré ni modifié
+        visible = envois[0]["text"].split("<blockquote")[0]
+        self.assertEqual(len([l for l in visible.split("\n") if l.strip() and "━" not in l]), 8)     # 7 lignes + l'avertissement
+        self.assertIn("📡 Micropulse", visible)                                                    # l'étiquette de source reste visible
+        self.assertFalse(ab.est_entree("\n".join(mp.lignes_message(normalise()))))
+        bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
+        fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
+        self.assertIn("FVG H4 (47,880.00 – 47,930.00)", fiche["fr"])
+        self.assertIn("🚧 Obstacle avant ton TP : plus haut M15 à 47,925.00", fiche["fr"])
+        self.assertIn("ni un signal ni un niveau d'entrée", fiche["fr"])
+        self.assertIn("inside the H4 FVG (47,880.00 – 47,930.00)", fiche["en"])
+        self.assertIn("Obstacle before your TP: M15 swing high at 47,925.00", fiche["en"])
+
+    def test_sans_donnees_de_zone_le_message_est_identique(self):
+        n_ref, envois_ref, _ = self._lance({"BTC": [normalise()]})
+        with mock.patch.dict(ab.DERNIERS, {"BTC": {"prix": 47905.0}}, clear=False):
+            n, envois, _ = self._lance({"BTC": [normalise()]})
+        self.assertEqual((n, envois[0]["text"]), (n_ref, envois_ref[0]["text"]))
+        self.assertNotIn("FVG", envois[0]["text"])
+
+    def test_zone_d_un_autre_marche_n_est_jamais_utilisee(self):
+        table = {"H4": (None, None, 47930.0, 47880.0, None, None, 80.0, 47905.0)}
+        with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
+             mock.patch.dict(ab.DERNIERS, {"GOLD": self._r_zone()}, clear=False):
+            n, envois, _ = self._lance({"BTC": [normalise()]})
+        self.assertNotIn("FVG", envois[0]["text"])               # les bougies GOLD ne servent jamais au scalp BTC
+
+    def test_chaine_anglaise_avertit_aussi(self):
+        table = {"H1": (47930.0, 47880.0, None, None, None, None, 30.0, 47905.0)}
+        with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
+             mock.patch.dict(ab.DERNIERS, {"BTC": self._r_zone()}, clear=False):
+            n, envois, _ = self._lance({"BTC": [normalise()]}, english=("-100123",))
+        self.assertIn("⚠️ Inside an H1 FVG", self._plat(envois[0]))
+
+    def test_sortie_n_a_pas_d_avertissement_de_zone(self):
+        evt = dict(normalise(recu_ms=T0 + 15_000, event="SORTIE_LONG", entry=None, sl=None, tp=None,
+                             bar_time="2026-12-13T18:03:00Z"),
+                   contexte={"fvg": {"ut": "H4", "bas": 1.0, "haut": 2.0}, "obstacle": None})
+        self.assertNotIn("FVG", "\n".join(mp.lignes_message(evt)))
 
     def test_gold_isole_de_btc(self):
         gold = normalise(tickerid="FOREXCOM:XAUUSD", event="ENTRY_SHORT", entry=2400, sl=2410, tp=2380, close=2400)

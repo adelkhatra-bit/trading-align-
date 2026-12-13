@@ -211,6 +211,37 @@ def _risque_gain_rr(evt):
     return risque, gain, (gain / risque if risque > 0 else 0.0)
 
 
+def _ligne_zone(evt, anglais):
+    """UNE ligne d'avertissement quand l'ENTRY est dans une zone FVG (contexte indicatif calculé par le bot ; jamais bloquant)."""
+    fvg = (evt.get("contexte") or {}).get("fvg") if evt["type"] == "ENTRY" else None
+    if not fvg:
+        return None
+    return f"⚠️ Inside an {fvg['ut']} FVG" if anglais else f"⚠️ Dans une FVG {fvg['ut']}"
+
+
+def _lignes_contexte_detail(evt, anglais):
+    """Lignes de contexte ajoutées dans « Savoir plus » (FVG contenant l'ENTRY, obstacle avant le TP). Vide sans contexte."""
+    ctx = evt.get("contexte") or {}
+    lignes = []
+    fvg, obstacle = ctx.get("fvg"), ctx.get("obstacle")
+    if fvg:
+        bornes = f"{_prix(fvg['bas'])} – {_prix(fvg['haut'])}"
+        lignes.append(
+            f"📦 The ENTRY is inside the {fvg['ut']} FVG ({bornes}): a range zone, price often comes back and bounces there. "
+            "A 1-minute scalp has little edge in it." if anglais else
+            f"📦 L'ENTRY est dans la FVG {fvg['ut']} ({bornes}) : zone de range, le prix y revient souvent et y rebondit. "
+            "Un scalp M1 y a peu d'avantage.")
+    if obstacle:
+        cote_en, cote_fr = ("high", "plus haut") if evt["sens"] == "LONG" else ("low", "plus bas")
+        lignes.append(
+            f"🚧 Obstacle before your TP: {obstacle['ut']} swing {cote_en} at {_prix(obstacle['niveau'])}." if anglais else
+            f"🚧 Obstacle avant ton TP : {cote_fr} {obstacle['ut']} à {_prix(obstacle['niveau'])}.")
+    if lignes:
+        lignes.append("ℹ️ Context estimated by the bot: it is neither a signal nor an entry level." if anglais else
+                      "ℹ️ Contexte estimé par le bot : ce n'est ni un signal ni un niveau d'entrée.")
+    return lignes
+
+
 def lignes_message(evt, anglais=False):
     """Message ÉPURÉ : titre en couleur (ENTRÉE/SORTIE + sens), « SCALP · marché », puis ENTRY / SL / TP en
     majuscules, le R:R et l'étiquette courte « Micropulse » (la source, jamais « ALIGN »). Tout le reste (« pas le plan ALIGN », risque, explications) est dans `detail_message`
@@ -220,9 +251,11 @@ def lignes_message(evt, anglais=False):
     if evt["type"] == "SORTIE":
         return [titre, source, "Close the scalp." if anglais else "Clôture ton scalp.", f"📡 {etiquette}"]
     _, _, rr = _risque_gain_rr(evt)
+    zone = _ligne_zone(evt, anglais)
     return [
         titre,
         source,
+        *([zone] if zone else []),
         f"🎯 ENTRY : {_prix(evt['entry'])}",
         f"🛑 SL : {_prix(evt['sl'])}",
         f"💰 TP : {_prix(evt['tp'])}",
@@ -253,6 +286,7 @@ def detail_message(evt, anglais=False):
         return "\n".join([
             f"🧠 {source}", "━━━━━━━━━━━━━━━",
             "⚠️ Not the ALIGN plan: this is the M1 (1-minute) signal of the Micropulse indicator.",
+            *_lignes_contexte_detail(evt, True),
             "🔥 High risk: a very short trade, the price moves fast.",
             f"⚖️ Risk {risque:,.2f} pts for {gain:,.2f} pts targeted (R:R 1:{rr:.1f}).",
             "✋ Nothing is executed for you: you place the order yourself.",
@@ -261,6 +295,7 @@ def detail_message(evt, anglais=False):
     return "\n".join([
         f"🧠 {source}", "━━━━━━━━━━━━━━━",
         "⚠️ Pas le plan ALIGN : c'est le signal M1 (bougie 1 minute) de l'indicateur Micropulse.",
+        *_lignes_contexte_detail(evt, False),
         "🔥 Risque élevé : trade très court, le prix bouge vite.",
         f"⚖️ Risque {risque:,.2f} pts pour {gain:,.2f} pts visés (R:R 1:{rr:.1f}).",
         "✋ Rien n'est exécuté à ta place : tu places l'ordre toi-même.",
