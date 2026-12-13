@@ -7,6 +7,7 @@ minAlign = input.int(8, "UT alignées mini (sur 11)", minval=1, maxval=11, group
 minSqz   = input.int(4, "UT comprimées mini = SURCHARGE", minval=1, maxval=11, group=grpS)
 margeAtr = input.float(0.5, "Proximité d'une zone (x ATR)", step=0.1, group=grpS)
 gainMin  = input.float(1.5, "Gain minimum du TP1 (x le risque)", options=[1.0, 1.5, 2.0, 3.0], group=grpS)
+scoreMin = input.int(75, "Score minimum d'entrée (sur 100)", minval=60, maxval=95, step=5, group=grpS, tooltip="Seuil pour qu'un plan soit CONFIRMÉ et envoyé au bot. Plus bas = plus d'entrées mais plus de risque. 75 = réglage d'origine. Réglable séparément sur le graphique BTC et sur le graphique Gold.")
 grpP = "Technique"
 lenFast = input.int(20, "EMA rapide", group=grpP)
 lenSlow = input.int(50, "EMA lente", group=grpP)
@@ -637,13 +638,13 @@ planClosedMtfOkUi = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Ferm
 m1DataReady = not na(planPriceM1) and not na(latestClosedM1Time) and timenow - latestClosedM1Time <= 90000
 planTargetReachedUi = (dirFig == 1 ? planPriceM1 >= tp1 : dirFig == -1 ? planPriceM1 <= tp1 : false) or tp1Ok
 planEntryPassedUi = dirFig == 1 ? planPriceM1 > zHaut and not planTargetReachedUi : dirFig == -1 ? planPriceM1 < zBas and not planTargetReachedUi : false
-planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= 75 and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
+planConfirmedUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and bridgePlanGeometryOk and planRiskRewardOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and etatS == "CONFIRMÉ" and scoreV >= scoreMin and planClosedMtfOkUi and not planTargetReachedUi and not planEntryPassedUi
 planPreviewUi = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and planRiskRewardOk and scoreV >= 60 and not na(ent) and not na(sl) and not na(tp1) and not na(tp2) and not planTargetReachedUi
 planAffUi = planFigeOn and not m1StopPlanInvalidated and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
 planPendingUi = planAffUi and not planConfirmedUi and not planTargetReachedUi
 planDrawUi = planAffUi or planTargetReachedUi
 // Décision unique du tableau de bord et du bridge : mêmes gardes que le statut (plan figé, TP1, zone dépassée, invalidation, accord live).
-decisionS = m1StopPlanInvalidated ? "PLAN INVALIDÉ : aucune entrée sur ce plan" : planTargetReachedUi ? "TP1 ATTEINT : ne pas entrer sur ce plan" : planEntryPassedUi ? "ZONE D'ENTRÉE DÉPASSÉE : attendre un retour dans la zone" : strat == "" ? "AUCUNE ENTRÉE" : dirFig == 0 ? "AUCUNE ENTRÉE : aucun plan figé pour l'instant" : planConfirmedUi ? "PLAN VALIDÉ : attendre le déclencheur" : planPreviewUi ? "PLAN ANTICIPÉ : non validé MTF" : dirPlan != dirFig or strat != stratFig ? "À SURVEILLER : le biais actuel ne confirme pas le plan figé" : not planRiskRewardOk ? "AUCUNE ENTRÉE : risque ou gain/risque insuffisant" : scoreV < 60 ? "AUCUNE ENTRÉE : configuration insuffisante" : etatS != "CONFIRMÉ" ? "À SURVEILLER : confirmation manquante" : scoreV >= 75 ? "INTÉRESSANT : attendre les conditions finales" : "À SURVEILLER : confirmation manquante"
+decisionS = m1StopPlanInvalidated ? "PLAN INVALIDÉ : aucune entrée sur ce plan" : planTargetReachedUi ? "TP1 ATTEINT : ne pas entrer sur ce plan" : planEntryPassedUi ? "ZONE D'ENTRÉE DÉPASSÉE : attendre un retour dans la zone" : strat == "" ? "AUCUNE ENTRÉE" : dirFig == 0 ? "AUCUNE ENTRÉE : aucun plan figé pour l'instant" : planConfirmedUi ? "PLAN VALIDÉ : attendre le déclencheur" : planPreviewUi ? "PLAN ANTICIPÉ : non validé MTF" : dirPlan != dirFig or strat != stratFig ? "À SURVEILLER : le biais actuel ne confirme pas le plan figé" : not planRiskRewardOk ? "AUCUNE ENTRÉE : risque ou gain/risque insuffisant" : scoreV < 60 ? "AUCUNE ENTRÉE : configuration insuffisante" : etatS != "CONFIRMÉ" ? "À SURVEILLER : confirmation manquante" : scoreV >= scoreMin ? "INTÉRESSANT : attendre les conditions finales" : "À SURVEILLER : confirmation manquante"
 
 
 // ═════════ SIGNAUX ═════════
@@ -925,7 +926,7 @@ if barstate.islast
 // Le bridge ne publie LONG/SHORT que si le plan complet est confirmé.
 bridgePlanValid = m1DataReady and not m1StopPlanInvalidated and dirPlan != 0 and strat != "" and dirPlan == dirFig and strat == stratFig and not planGeometryMismatch and bridgePlanGeometryOk and not na(ent) and not na(sl) and not na(tp1) and not na(tp2)
 bridgeClosedMtfOk = stratFig == "SWING" ? (nz(dDFermee) == dirFig and nz(d60Fermee) == dirFig and nz(d240Fermee) != -dirFig and nz(dWFermee) != -dirFig) : stratFig == "DAY" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig) : stratFig == "SCALPING" ? (nz(d15Fermee) == dirFig and nz(d5Fermee) == dirFig and nz(d3Fermee) == dirFig and nz(d1Fermee) == dirFig) : false
-bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= 75 and bridgeClosedMtfOk and not planTargetReachedUi and not planEntryPassedUi
+bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= scoreMin and bridgeClosedMtfOk and not planTargetReachedUi and not planEntryPassedUi
 bridgeSignal = bridgeConfirmed ? (dirFig == 1 ? "LONG" : "SHORT") : "WAIT"
 bridgeZone = zoneHaut ? "SUPPORT" : zoneBas ? "RESISTANCE" : "PLAN"
 // Routage canonique : un graphique BTC ne peut publier que BTCUSD, un graphique Gold que XAUUSD.

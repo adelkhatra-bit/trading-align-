@@ -53,7 +53,7 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("ENTRÉE ANTICIPÉE — NON VALIDÉE MTF", self.source)
         bridge_line = next(line for line in self.source.splitlines() if line.startswith("bridgeConfirmed = "))
         self.assertIn('etatS == "CONFIRMÉ"', bridge_line)
-        self.assertIn("scoreV >= 75", bridge_line)
+        self.assertIn("scoreV >= scoreMin", bridge_line)
         self.assertNotIn("planPreviewUi", bridge_line)
         self.assertNotIn("if voirPlan and dirPlan != 0", self.source)
         self.assertIn("voirTP2 and tp1Ok and voirPlan and planTargetReachedUi", self.source)

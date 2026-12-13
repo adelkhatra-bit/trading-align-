@@ -42,7 +42,7 @@ class TradingViewHoverTooltipContract(unittest.TestCase):
         self.assertIn("planPreviewUi", v25)
         self.assertIn("planConfirmedUi", v25)
         self.assertIn("bridgeConfirmed = bridgePlanValid", v25)
-        self.assertIn("scoreV >= 75", v25)
+        self.assertIn("scoreV >= scoreMin", v25)
 
 
 if __name__ == "__main__":

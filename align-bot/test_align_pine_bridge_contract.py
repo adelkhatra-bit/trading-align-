@@ -147,7 +147,7 @@ class CanonicalPineBridgeContractTests(unittest.TestCase):
             self.source,
         )
         self.assertIn(
-            'bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= 75 and bridgeClosedMtfOk',
+            'bridgeConfirmed = bridgePlanValid and planRiskRewardOk and etatS == "CONFIRMÉ" and scoreV >= scoreMin and bridgeClosedMtfOk',
             self.source,
         )
         export_block = self.source.split(EXPORT_MARKER, 1)[1]
