@@ -4713,11 +4713,15 @@ def _telegram_sortant_autorise(methode, params):
     )
     # Les niveaux indicatifs sont autorisés uniquement dans la chaîne du marché,
     # avec leur double libellé explicite ; ils ne deviennent jamais une entrée privée.
+    # La consigne standard « Attendre ENTRY READY… » fait partie du message indicatif lui-même : elle ne doit pas le faire
+    # rejeter (avant, ce garde-fou bloquait tous les messages portant des niveaux). Un VRAI « ENTRY READY » ailleurs reste interdit.
+    consignes_indicatives = ("⛔ Attendre ENTRY READY", "⛔ Wait for ENTRY READY")
+    texte_sans_consigne = "\n".join(l for l in texte.split("\n") if not l.strip().startswith(consignes_indicatives))
     niveaux_indicatifs = (
         ("NIVEAUX INDICATIFS" in texte or "INDICATIVE LEVELS" in texte)
         and ("PLAN INDICATIF NON CONFIRMÉ" in texte or "PLAN M15 CONFIRMÉ" in texte
              or "INDICATIVE PLAN" in texte or "M15 PLAN CONFIRMED" in texte)
-        and "ENTRY READY" not in texte.upper()
+        and "ENTRY READY" not in texte_sans_consigne.upper()
         and not est_entree(texte)
     )
     if (method == "sendMessage" and cid and cid == fast_chat
@@ -4949,7 +4953,9 @@ def telegram(methode, **params):
             else:
                 params[k] = tn + "\n" + params[k]
         if html_:
-            if "text" in params:
+            # Un message qui porte des niveaux indicatifs (Entry envisagée / SL / TP) reste entièrement visible :
+            # c'est justement ce que l'abonné attend, il ne doit pas être caché derrière « voir plus ».
+            if "text" in params and not porte_niveaux_indicatifs([params["text"]]):
                 params["text"] = repli_voir_plus(params["text"])
             params["parse_mode"] = "HTML"
     chat_id = params.get("chat_id")
@@ -12193,8 +12199,19 @@ def texte_pine(etat, ev, anglais=False):
         out.extend((ev.get("tf_lines_en") if anglais else ev.get("tf_lines")) or [])
     return out
 
-def regrouper_alertes(blocs):
-    """Regroupe les alertes en préservant les en-têtes marché et les titres des événements."""
+_MARQUEURS_NIVEAUX_INDICATIFS = ("NIVEAUX INDICATIFS", "INDICATIVE LEVELS")
+
+
+def porte_niveaux_indicatifs(bloc):
+    """Vrai pour un bloc ALIGN FAST qui porte le plan indicatif NON confirmé (Entry envisagée / SL / TP, issus du plan candidat Pine)."""
+    return any(any(m in str(l).upper() for m in _MARQUEURS_NIVEAUX_INDICATIFS) for l in (bloc or ()))
+
+
+def regrouper_alertes(blocs, garder_niveaux_indicatifs=False):
+    """Regroupe les alertes en préservant les en-têtes marché et les titres des événements.
+    garder_niveaux_indicatifs=True (chaîne du marché uniquement) : un bloc seul qui porte des niveaux indicatifs n'est pas raccourci ;
+    avant, les lignes « plan candidat » et « NIVEAUX INDICATIFS » du détecteur rapide n'arrivaient jamais sur Telegram (12 lignes → 4).
+    Les envois privés gardent la coupe d'origine : ils n'ont jamais le droit de porter des niveaux."""
     marqueurs_marche = {"🟠 BTC", "🥇 GOLD"}
 
     def est_entete(bloc):
@@ -12220,6 +12237,8 @@ def regrouper_alertes(blocs):
         return []
     if len(blocs) == 1:
         bloc = blocs[0]
+        if garder_niveaux_indicatifs and porte_niveaux_indicatifs(bloc):
+            return list(bloc)
         limite = 9 if contient_alignement(bloc) else (5 if est_entete(bloc) else 4)
         return bloc[:limite]
 
@@ -13418,8 +13437,12 @@ def diffuser_evenements(etat, chats, evts):
                 )
                 (blocs_fast if est_canal_fast else blocs).append(lignes)
         if blocs_fast:
-            texte_fast = "\n".join(regrouper_alertes(blocs_fast))
-            _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
+            # Un bloc avec niveaux indicatifs part seul et entier ; les autres restent regroupés comme avant.
+            sans_niveaux = [b for b in blocs_fast if not porte_niveaux_indicatifs(b)]
+            groupes_fast = [[b] for b in blocs_fast if porte_niveaux_indicatifs(b)] + ([sans_niveaux] if sans_niveaux else [])
+            for groupe_fast in groupes_fast:
+                texte_fast = "\n".join(regrouper_alertes(groupe_fast, garder_niveaux_indicatifs=True))
+                _telegram_envoyer_fast_channel(etat, cid, texte_fast, fast_markets_by_cid.get(str(cid), set()))
         if blocs:
             texte = "\n".join(regrouper_alertes(blocs))
             marches_dest = marches_par_cid.get(str(cid), set())

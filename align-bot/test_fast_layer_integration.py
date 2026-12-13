@@ -571,5 +571,154 @@ class FastLayerTelegramIntegrationTests(unittest.TestCase):
         self.assertIsNone(ab._evenement_fast_vers_telegram({}, event))
 
 
+class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
+    """Le plan candidat Pine (Entry envisagée / SL / TP, NON confirmé) est fabriqué sur 12 lignes par le détecteur rapide ;
+    une étape d'envoi le coupait à 4 lignes, donc l'abonné ne voyait jamais les niveaux. Ces tests suivent le VRAI chemin d'envoi."""
+
+    CANAUX = {"BTC": "-100123", "GOLD": "-100456"}
+
+    @staticmethod
+    def _plan(direction="SHORT", **extra):
+        base = dict(
+            direction=direction, candidate_only=True, candidate_score=49,
+            fresh_now=True, bridge_snapshot_fresh=True, strategy_valid=True,
+            geometry_valid=True, has_levels=True, confirmed=False,
+            strategy="SCALPING", entry_timeframe="M1",
+            entry=47857.18, entry_low=47840.0, entry_high=47880.0,
+            sl=48068.39, tp1=47514.98, tp2=47400.0,
+        )
+        base.update(extra)
+        return SimpleNamespace(**base)
+
+    def _evenement(self, market="BTC", state="SETUP", price=47850.99, plan=None):
+        return ab._evenement_fast_vers_telegram({}, {
+            "market": market, "state": state, "price": price, "distance_pct": 0.0,
+            "feed_source": "TradingView M15", "plan": plan if plan is not None else self._plan(),
+        })
+
+    def _diffuse(self, evts, english=(), state_extra=None):
+        etat = {"canaux_marche": dict(self.CANAUX), "canal": ""}
+        etat.update(state_extra or {})
+        envois = []
+
+        def faux_http(url, data=None, *args, **kwargs):
+            envois.append(dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(data.decode())))
+            return {"ok": True, "result": {"message_id": len(envois)}}
+
+        with mock.patch.object(ab, "http_json", side_effect=faux_http), \
+             mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \
+             mock.patch.object(ab, "DERNIER_ETAT", etat), \
+             mock.patch.object(ab, "TOKEN", "test-token"), \
+             mock.patch.object(ab, "TELEGRAM_HTML", True), \
+             mock.patch.object(ab, "LANG_EN", set(english)), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+            ab.diffuser_evenements(etat, set(), evts)
+        return envois
+
+    def test_regroupement_garde_le_bloc_entier_seulement_sur_la_chaine(self):
+        item = self._evenement()
+        fr = item[1]
+        self.assertEqual(len(fr), 12)
+        self.assertEqual(ab.regrouper_alertes([fr], garder_niveaux_indicatifs=True), fr)
+        # Envois privés : coupe d'origine, aucun niveau ne peut y passer.
+        coupe = "\n".join(ab.regrouper_alertes([fr]))
+        self.assertEqual(len(coupe.splitlines()), 4)
+        self.assertFalse(ab.contient_niveaux(coupe))
+        # Sans niveaux indicatifs : rien ne change (4 lignes maximum).
+        sans = self._evenement(plan=self._plan(fresh_now=False))
+        self.assertEqual(len(ab.regrouper_alertes([sans[1]], garder_niveaux_indicatifs=True)), 4)
+
+    def test_le_message_complet_arrive_dans_la_chaine_btc_seulement(self):
+        envois = self._diffuse([self._evenement()])
+        self.assertEqual([e["chat_id"] for e in envois], ["-100123"])
+        texte = envois[0]["text"]
+        for attendu in ("NIVEAUX INDICATIFS", "Entry envisagée", "47,857.18", "48,068.39",
+                        "47,514.98", "47,400.00", "PLAN INDICATIF NON", "Plan candidat Pine", "49/100"):
+            self.assertIn(attendu, texte)
+        self.assertNotIn("<blockquote", texte)      # visible, pas caché derrière « voir plus »
+        self.assertNotIn("NASDAQ", texte.upper())
+
+    def test_gold_ne_recoit_jamais_les_niveaux_du_btc(self):
+        envois = self._diffuse([self._evenement(market="BTC")])
+        self.assertNotIn("-100456", [e["chat_id"] for e in envois])
+        envois = self._diffuse([self._evenement(
+            market="GOLD", price=4001.5,
+            plan=self._plan(entry=4003.0, entry_low=3999.0, entry_high=4006.0, sl=4015.0, tp1=3985.0, tp2=3970.0))])
+        self.assertEqual([e["chat_id"] for e in envois], ["-100456"])
+        self.assertIn("4,003.00", envois[0]["text"])
+        self.assertNotIn("47,857", envois[0]["text"])
+
+    def test_chaine_anglaise_recoit_les_niveaux_en_anglais(self):
+        envois = self._diffuse([self._evenement()], english={"-100123"})
+        texte = envois[0]["text"]
+        self.assertIn("INDICATIVE LEVELS", texte)
+        self.assertIn("47,857.18", texte)
+        self.assertNotIn("NIVEAUX INDICATIFS", texte)
+
+    def test_niveaux_non_confirmes_jamais_presentes_comme_une_entree(self):
+        envois = self._diffuse([self._evenement()])
+        texte = " ".join(envois[0]["text"].replace("<b>", "").replace("</b>", "").split())   # la mise en page coupe les lignes
+        self.assertFalse(ab.est_entree(texte))
+        self.assertIn("PLAN INDICATIF NON CONFIRMÉ", texte)
+        self.assertIn("ce n'est PAS une entrée immédiate", texte)
+
+    def test_plan_perime_ou_non_frais_ne_montre_aucun_niveau(self):
+        for extra in ({"fresh_now": False}, {"bridge_snapshot_fresh": False}, {"geometry_valid": False}, {"has_levels": False}):
+            with self.subTest(extra):
+                envois = self._diffuse([self._evenement(plan=self._plan(**extra))])
+                for e in envois:
+                    self.assertNotIn("Entry envisagée", e["text"])
+                    self.assertNotIn("47,857.18", e["text"])
+
+    def test_deux_evenements_meme_cycle_ne_perdent_pas_les_niveaux(self):
+        agitation = ab._evenement_fast_vers_telegram({}, {
+            "market": "BTC", "state": "MARKET_ACTIVE", "price": 47700.0, "feed_source": "Bybit BTCUSDT",
+            "activity_window_s": 60, "activity_range_pct": 0.2, "net_change_pct": -0.15,
+            "impulse_direction": "BAISSIER", "plan": None,
+        })
+        envois = self._diffuse([agitation, self._evenement()])
+        avec_niveaux = [e for e in envois if "NIVEAUX INDICATIFS" in e["text"]]
+        self.assertEqual(len(avec_niveaux), 1)
+        self.assertIn("48,068.39", avec_niveaux[0]["text"])
+        self.assertTrue(any("FORTE AGITATION" in e["text"] or "ÇA BAISSE" in e["text"] for e in envois))
+        self.assertTrue(all(e["chat_id"] == "-100123" for e in envois))
+
+    def test_garde_fou_accepte_la_consigne_mais_refuse_un_vrai_entry_ready(self):
+        etat = {"canaux_marche": dict(self.CANAUX), "canal": ""}
+        fr = "\n".join(self._evenement()[1])
+        self.assertIn("Attendre ENTRY READY", fr)
+        faux_entry_ready = fr.replace("🟠 ALIGN FAST — BTC SETUP", "🟢 ALIGN FAST — BTC ENTRY READY")
+        contexte = ab.TELEGRAM_PULL_CONTEXT
+        anciens = (getattr(contexte, "fast_layer_channel_chat_id", None), getattr(contexte, "fast_layer_channel_markets", None))
+        contexte.fast_layer_channel_chat_id = "-100123"
+        contexte.fast_layer_channel_markets = frozenset({"BTC"})
+        try:
+            with mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), mock.patch.object(ab, "DERNIER_ETAT", etat):
+                self.assertTrue(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "-100123", "text": fr}))
+                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "-100123", "text": faux_entry_ready}))
+                # Chaîne GOLD, chat privé : jamais de niveaux BTC.
+                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "-100456", "text": fr}))
+                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "424242", "text": fr}))
+        finally:
+            contexte.fast_layer_channel_chat_id, contexte.fast_layer_channel_markets = anciens
+
+    def test_message_long_sans_niveaux_garde_le_repli_voir_plus(self):
+        envois = []
+
+        def faux_http(url, data=None, *args, **kwargs):
+            envois.append(dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(data.decode())))
+            return {"ok": True, "result": {"message_id": 1}}
+
+        longue = "\n".join(["🟠 ALIGN FAST — BTC SETUP"] + [f"ℹ️ ligne d'information numéro {k}" for k in range(1, 14)])
+        with mock.patch.object(ab, "http_json", side_effect=faux_http), \
+             mock.patch.object(ab, "TELEGRAM_PULL_MODE", False), \
+             mock.patch.object(ab, "TELEGRAM_HTML", True), \
+             mock.patch.object(ab, "LANG_EN", set()), \
+             mock.patch.object(ab, "DERNIER_ETAT", {}), \
+             mock.patch.object(ab, "TOKEN", "test-token"):
+            ab.telegram("sendMessage", chat_id="-100123", text=longue)
+        self.assertIn("<blockquote expandable>", envois[0]["text"])
+
+
 if __name__ == "__main__":
     unittest.main()
