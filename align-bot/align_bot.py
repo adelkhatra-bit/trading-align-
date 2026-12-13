@@ -4478,6 +4478,56 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
 
 
+MICROPULSE_ZONES_UT = (("H4", "b4h"), ("H1", "b1h"), ("M15", "b15"))     # du plus gros au plus petit : on signale la plus grosse FVG
+MICROPULSE_OBSTACLES_UT = (("M15", "b15"), ("M5", "b5"))
+MICROPULSE_ECART_DONNEES = 0.01                                           # données du bot ignorées si elles s'écartent de plus de 1 % de l'ENTRY
+
+
+def contexte_zones_micropulse(r, evt):
+    """Contexte INFORMATIF d'une ENTRY Micropulse (demande d'Adel, 13 déc. : « avertir seulement »). Jamais bloquant, jamais un niveau ALIGN.
+
+    - fvg : la plus grosse FVG non comblée (H4 > H1 > M15, même calcul que l'indicateur : `structure_fvg`) qui contient l'ENTRY ;
+    - obstacle : dernier plus haut (LONG) / plus bas (SHORT) M15 ou M5 situé ENTRE l'ENTRY et le TP (le plus proche de l'ENTRY).
+    Données absentes, trop courtes ou éloignées du prix de l'ENTRY : None (le message reste identique, rien n'est inventé)."""
+    if not isinstance(r, dict) or not isinstance(evt, dict) or evt.get("type") != "ENTRY":
+        return None
+    try:
+        entree, tp, sens = float(evt["entry"]), float(evt["tp"]), evt["sens"]
+        prix = float(r.get("prix"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (entree > 0 and prix > 0) or abs(entree - prix) / entree > MICROPULSE_ECART_DONNEES:
+        return None
+    fvg, obstacles = None, []
+    for ut, cle in MICROPULSE_ZONES_UT:
+        try:
+            st = structure_fvg(r.get(cle) or [])
+        except Exception:
+            st = None
+        if not st:
+            continue
+        rTop, rBot, gTop, gBot = st[:4]
+        if fvg is None:
+            for haut, bas in ((rTop, rBot), (gTop, gBot)):
+                if haut is not None and bas is not None and bas <= entree <= haut:
+                    fvg = {"ut": ut, "bas": float(bas), "haut": float(haut)}
+                    break
+    for ut, cle in MICROPULSE_OBSTACLES_UT:
+        try:
+            st = structure_fvg(r.get(cle) or [])
+        except Exception:
+            st = None
+        if not st:
+            continue
+        niveau = st[4] if sens == "LONG" else st[5]          # dernier plus haut / dernier plus bas
+        if niveau is not None and ((entree < niveau < tp) if sens == "LONG" else (tp < niveau < entree)):
+            obstacles.append({"ut": ut, "niveau": float(niveau)})
+    obstacle = min(obstacles, key=lambda o: abs(o["niveau"] - entree)) if obstacles else None
+    if fvg is None and obstacle is None:
+        return None
+    return {"fvg": fvg, "obstacle": obstacle}
+
+
 def _micropulse_clavier(etat, cid, marche, evt):
     """Boutons sous un message Micropulse : « 🧠 Savoir plus <marché> » tout en haut (le « pas le plan ALIGN », le risque et
     les explications y sont rangés), puis le menu habituel de la chaîne. Même mécanisme que « Savoir plus » d'ALIGN FAST."""
@@ -4592,6 +4642,13 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
                 elif raison not in ("doublon",):
                     print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={raison}", flush=True)
                 continue
+            try:
+                contexte = contexte_zones_micropulse(DERNIERS.get(marche), evt)
+            except Exception as ex:      # le contexte est un plus : jamais de scalp perdu à cause de lui
+                print("ALIGN_MICROPULSE_CONTEXTE_ERREUR", type(ex).__name__, flush=True)
+                contexte = None
+            if contexte:
+                evt = dict(evt, contexte=contexte)
             lignes = align_micropulse.lignes_message(evt, anglais=canal in LANG_EN)
             resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(lignes), marche, evt)
             if isinstance(resultat, dict) and resultat.get("ok") is True:
@@ -5150,7 +5207,9 @@ def telegram(methode, **params):
             # Un message qui porte des niveaux indicatifs (Entry envisagée / SL / TP) reste entièrement visible :
             # c'est justement ce que l'abonné attend, il ne doit pas être caché derrière « voir plus ».
             if "text" in params and not porte_niveaux_indicatifs([params["text"]]):
-                params["text"] = repli_voir_plus(params["text"])
+                # Scalp Micropulse avec avertissement de zone : une ligne de plus, pour que « 📡 Micropulse » reste visible.
+                lignes_visibles = LIGNES_VISIBLES + (1 if (getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None) or {}).get("contexte") else 0)
+                params["text"] = repli_voir_plus(params["text"], lignes_visibles)
             params["parse_mode"] = "HTML"
     chat_id = params.get("chat_id")
     # Sans chat (getUpdates, setMyName…) : blocage PAR MÉTHODE. Un 429 de plusieurs heures sur setMyName
