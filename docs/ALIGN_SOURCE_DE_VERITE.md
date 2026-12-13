@@ -159,6 +159,7 @@ Douze fichiers YAML ont été relevés dans `.github/workflows` :
 | `align-bot-rollover.yml` | ALIGN worker rollover | `workflow_dispatch` |
 | `align-bot-validation.yml` | ALIGN MTF validation | `workflow_call`, push filtré, PR vers main |
 | `align-bot.yml` | ALIGN MTF BOT (signaux BTC + Gold Telegram) | calendrier toutes les 6 h, `workflow_dispatch` |
+| `align-bot-relance-auto.yml` | ALIGN relance automatique après fusion | push sur `main` filtré sur le code du bot (hors tests et `.md`), attente de 3 min puis `workflow_dispatch` de `align-bot.yml` en « Run long » ; l'ancien worker passe la main de lui-même (`surveiller_releve`) |
 | `align-fast-healthcheck.yml` | ALIGN FAST HEALTHCHECK (Telegram + IA + TradingView) | `workflow_dispatch` |
 | `align-mailbox-secrets.yml` | ALIGN boîte aux lettres — pose du jeton de lecture | `workflow_dispatch`, push filtré |
 | `align-workflow-watchdog.yml` | ALIGN Workflow Watchdog | `workflow_run: completed`, `workflow_dispatch` |
