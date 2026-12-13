@@ -4483,13 +4483,16 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
 MICROPULSE_ZONES_UT = (("H4", "b4h"), ("H1", "b1h"), ("M15", "b15"))     # du plus gros au plus petit : on signale la plus grosse FVG
 MICROPULSE_OBSTACLES_UT = (("M15", "b15"), ("M5", "b5"))
 MICROPULSE_ECART_DONNEES = 0.01                                           # données du bot ignorées si elles s'écartent de plus de 1 % de l'ENTRY
+MICROPULSE_RANGE_UT = ("M15", "b15")     # range de référence : plus haut / plus bas M15 (même calcul que l'indicateur)
+MICROPULSE_RANGE_MIN_PCT = 0.001           # range M15 plus étroit que 0,1 % du prix : trop petit pour être lu
 
 
 def contexte_zones_micropulse(r, evt):
     """Contexte INFORMATIF d'une ENTRY Micropulse (demande d'Adel, 13 déc. : « avertir seulement »). Jamais bloquant, jamais un niveau ALIGN.
 
     - fvg : la plus grosse FVG non comblée (H4 > H1 > M15, même calcul que l'indicateur : `structure_fvg`) qui contient l'ENTRY ;
-    - obstacle : dernier plus haut (LONG) / plus bas (SHORT) M15 ou M5 situé ENTRE l'ENTRY et le TP (le plus proche de l'ENTRY).
+    - obstacle : dernier plus haut (LONG) / plus bas (SHORT) M15 ou M5 situé ENTRE l'ENTRY et le TP (le plus proche de l'ENTRY) ;
+    - range : position de l'ENTRY (0-100 %) entre le dernier plus bas et le dernier plus haut M15.
     Données absentes, trop courtes ou éloignées du prix de l'ENTRY : None (le message reste identique, rien n'est inventé)."""
     if not isinstance(r, dict) or not isinstance(evt, dict) or evt.get("type") != "ENTRY":
         return None
@@ -4525,9 +4528,21 @@ def contexte_zones_micropulse(r, evt):
         if niveau is not None and ((entree < niveau < tp) if sens == "LONG" else (tp < niveau < entree)):
             obstacles.append({"ut": ut, "niveau": float(niveau)})
     obstacle = min(obstacles, key=lambda o: abs(o["niveau"] - entree)) if obstacles else None
-    if fvg is None and obstacle is None:
+    # Position de l'ENTRY dans le range M15 (dernier plus bas -> dernier plus haut) : 0 % = bas, 100 % = haut.
+    # Hors du range (cassure) ou range trop étroit : rien (on ne devine pas).
+    rng = None
+    try:
+        st = structure_fvg(r.get(MICROPULSE_RANGE_UT[1]) or [])
+    except Exception:
+        st = None
+    if st and st[4] is not None and st[5] is not None:
+        haut, bas = float(st[4]), float(st[5])
+        if (math.isfinite(haut) and math.isfinite(bas) and bas > 0 and haut > bas
+                and (haut - bas) / entree >= MICROPULSE_RANGE_MIN_PCT and bas <= entree <= haut):
+            rng = {"ut": MICROPULSE_RANGE_UT[0], "bas": bas, "haut": haut, "pct": (entree - bas) / (haut - bas) * 100.0}
+    if fvg is None and obstacle is None and rng is None:
         return None
-    return {"fvg": fvg, "obstacle": obstacle}
+    return {"fvg": fvg, "obstacle": obstacle, "range": rng}
 
 
 def _micropulse_clavier(etat, cid, marche, evt):
@@ -5210,7 +5225,8 @@ def telegram(methode, **params):
             # c'est justement ce que l'abonné attend, il ne doit pas être caché derrière « voir plus ».
             if "text" in params and not porte_niveaux_indicatifs([params["text"]]):
                 # Scalp Micropulse avec avertissement de zone : une ligne de plus, pour que « 📡 Micropulse » reste visible.
-                lignes_visibles = LIGNES_VISIBLES + (1 if (getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None) or {}).get("contexte") else 0)
+                _ctx_mp = (getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None) or {}).get("contexte") or {}
+                lignes_visibles = LIGNES_VISIBLES + (max(int(bool(_ctx_mp.get("fvg"))) + int(bool(_ctx_mp.get("range"))), 1) if _ctx_mp else 0)
                 params["text"] = repli_voir_plus(params["text"], lignes_visibles)
             params["parse_mode"] = "HTML"
     chat_id = params.get("chat_id")
