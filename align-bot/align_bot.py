@@ -9672,7 +9672,6 @@ def repondre(etat, cid, oui, mk=None):
     noter(etat, cid, m, pos, sortie, "🚪 Sortie manuelle")
 
 ATTENTE_RENTRE_MAX_S = int(os.environ.get("ALIGN_ATTENTE_RENTRE_MAX_S", "3600"))
-ATTENTE_RENTRE_ESSAIS_MAX = 5          # livraisons ratées (Telegram occupé…) avant d'abandonner le clic
 
 
 def _lecture_prealerte(texte, marche=None):
@@ -9745,11 +9744,11 @@ def _livraison_confirmee(resultat):
     return isinstance(resultat, dict) and resultat.get("ok") is True and not resultat.get("blocked_by_pull_mode")
 
 
-def rattacher_rentres_en_attente(m, tr, etat=None):
+def rattacher_rentres_en_attente(m, tr):
     """Un plan Pine est confirmé : les membres déjà « rentrés » dans le même sens sont suivis tout de suite.
     Envoi hors du contexte du clic : chaque message passe par une autorisation bornée à ce membre et à ce marché.
-    Le suivi ne s'ouvre que si Telegram a livré le message : sinon le clic reste en attente et on réessaie."""
-    etat = etat if isinstance(etat, dict) else _ETAT_COURANT.get("etat")
+    Le suivi ne reste ouvert que si Telegram a livré le message d'activation : jamais de suivi invisible."""
+    etat = _ETAT_COURANT.get("etat")
     attente = ((etat or {}).get("rentre_attente") or {}).get(m)
     if not attente or not isinstance(tr, dict):
         return
@@ -9758,17 +9757,14 @@ def rattacher_rentres_en_attente(m, tr, etat=None):
         try:
             if maintenant - int(rec.get("t") or 0) > ATTENTE_RENTRE_MAX_S:
                 continue                                   # périmé : prévenu par expirer_rentres_en_attente
-            if float(rec.get("prochain") or 0) > maintenant:
-                continue                                   # nouvel essai de livraison pas encore dû
+            if cid in (tr.get("qui") or {}):
+                attente.pop(cid, None)                     # déjà suivi (clic direct) : on ne touche pas à sa position
+                continue
             if rec.get("d") != tr.get("d"):
                 _telegram_envoyer_rentre_differe(etat, cid, m, (
                     f"⚠️ {ICONE.get(m, '')} {m} : le plan confirmé va dans l'autre sens ({SENS[tr['d']]}).\n"
                     "🙅 Je ne te suis pas : ton clic était dans l'autre sens."), rec)
                 attente.pop(cid, None)
-                continue
-            restant = _telegram_cooldown_restant(cid, maintenant)
-            if restant > 0:                                # Telegram impose une pause à ce membre : on réessaie après
-                rec["prochain"] = maintenant + int(restant + 0.999)
                 continue
             e = rec.get("prix") or tr.get("tv_price") or tr["e"]
             alerte = alerte_latence_entree(tr, e)
@@ -9779,6 +9775,7 @@ def rattacher_rentres_en_attente(m, tr, etat=None):
             position = {"e": e, "sl": tr["sl"], "tp1": tr["tp1"], "d": tr["d"], "t": maintenant,
                         "declare_avant_plan": True, "t_declare": rec.get("t"), "strat": tr.get("strat")}
             tr.setdefault("qui", {})[cid] = position
+            attente.pop(cid, None)
             resultat = _telegram_envoyer_commentaire_coach_prive(
                 etat, cid, m, (
                     f"👊 SUIVI PERSONNEL ACTIVÉ — {ICONE.get(m, '')} {m}\n{SENS[tr['d']]}\n"
@@ -9790,33 +9787,15 @@ def rattacher_rentres_en_attente(m, tr, etat=None):
                     "🤖 Coach actif jusqu'à la clôture du plan (SL, TP2 ou sortie manuelle)."
                     + (f"\n{alerte}" if alerte else "")),
                 trade=tr, position=position, reply_markup=markup_position(m))
-            if _livraison_confirmee(resultat):
-                attente.pop(cid, None)
-                live_suivi(etat, cid, m)
+            if not _livraison_confirmee(resultat):
+                if tr["qui"].get(cid) is position:
+                    tr["qui"].pop(cid, None)               # message non livré (bot coupé, silence, 429…) : pas de suivi invisible
+                print(f"RENTRE_ATTENTE_NON_LIVRE {m} {cid} (suivi non ouvert : message d'activation non livré)", flush=True)
                 continue
-            tr["qui"].pop(cid, None)                       # message non livré : jamais de suivi invisible
-            if isinstance(resultat, dict) and resultat.get("blocked_by_pull_mode"):
-                attente.pop(cid, None)                     # bot coupé / silence : choix du membre, on n'insiste pas
-                print(f"RENTRE_ATTENTE_BLOQUE {m} (suivi non ouvert : envoi non autorisé)", flush=True)
-                continue
-            rec["essais"] = int(rec.get("essais") or 0) + 1
-            if rec["essais"] >= ATTENTE_RENTRE_ESSAIS_MAX:
-                attente.pop(cid, None)
-                print(f"RENTRE_ATTENTE_ABANDON {m} {cid} (message non livré après {rec['essais']} essais)", flush=True)
-                continue
-            rec["prochain"] = maintenant + min(300, 15 * 2 ** rec["essais"])
-            print(f"RENTRE_ATTENTE_NON_LIVRE {m} {cid} (nouvel essai dans {rec['prochain'] - maintenant}s)", flush=True)
+            live_suivi(etat, cid, m)
         except Exception as ex:                            # un membre en erreur ne doit jamais bloquer l'entrée des autres
             attente.pop(cid, None)
             print(f"RENTRE_ATTENTE_ERREUR {m} {cid} {ex}", flush=True)
-
-
-def reessayer_rentres_en_attente(etat):
-    """Suivi non livré (Telegram occupé ou erreur) : nouvel essai tant que le plan est actif et que le clic n'est pas périmé."""
-    for m, attente in list((etat.get("rentre_attente") or {}).items()):
-        tr = (etat.get(m) or {}).get("trade")
-        if isinstance(tr, dict) and any(isinstance(r, dict) and r.get("essais") for r in attente.values()):
-            rattacher_rentres_en_attente(m, tr, etat)
 
 
 def expirer_rentres_en_attente(etat, now=None):
@@ -20254,7 +20233,6 @@ def un_tour(etat, chats):
         traiter_file_telegram(etat, limite=20)
         traiter_file_live(etat, limite=30)
         expirer_rentres_en_attente(etat)
-        reessayer_rentres_en_attente(etat)
         if SHUTDOWN_REQUESTED.is_set():
             return
         creneau_ = creneau_notif()

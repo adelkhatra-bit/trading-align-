@@ -251,7 +251,7 @@ class OuverturePlanPineTests(unittest.TestCase):
 
 
 class LivraisonSuiviTests(unittest.TestCase):
-    """Le suivi personnel ne s'ouvre que si Telegram a livré le message d'activation (429, ok=False, envoi bloqué)."""
+    """Le suivi personnel ne reste ouvert que si Telegram a livré le message d'activation (429, ok=False, envoi bloqué)."""
 
     def setUp(self):
         self.resultats = []                       # file des réponses simulées de _envoi_sur
@@ -269,89 +269,61 @@ class LivraisonSuiviTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        self.addCleanup(lambda: ab.TELEGRAM_RETRY_UNTIL.pop("101", None))
         self.rec = {"d": -1, "t": int(time.time()), "prix": 47995.0}
         self.etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": self.rec}}}
         self.tr = _trade(-1)
         self.etat["BTC"]["trade"] = self.tr
 
     def _rattacher(self):
-        ab.rattacher_rentres_en_attente("BTC", self.tr, self.etat)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": self.etat}):
+            ab.rattacher_rentres_en_attente("BTC", self.tr)
 
-    def _assert_non_suivi_clic_garde(self, essais=1):
+    def _assert_pas_de_suivi(self):
         self.assertEqual(self.tr["qui"], {})
-        self.assertIs(self.etat["rentre_attente"]["BTC"].get("101"), self.rec)
-        self.assertEqual(self.rec["essais"], essais)
-        self.assertGreater(self.rec["prochain"], time.time())
+        self.assertEqual(self.etat["rentre_attente"]["BTC"], {})
         ab.live_suivi.assert_not_called()
 
-    def test_envoi_perdu_429_n_ouvre_pas_le_suivi_et_garde_le_clic(self):
+    def test_envoi_perdu_429_n_ouvre_pas_le_suivi(self):
         self.resultats = [None]                   # _envoi_sur attrape l'exception 429 et rend None
         self._rattacher()
-        self._assert_non_suivi_clic_garde()
+        self._assert_pas_de_suivi()
 
     def test_reponse_telegram_ok_false_n_ouvre_pas_le_suivi(self):
         self.resultats = [{"ok": False, "description": "Bad Gateway"}]
         self._rattacher()
-        self._assert_non_suivi_clic_garde()
+        self._assert_pas_de_suivi()
 
-    def test_envoi_bloque_abandonne_le_clic_sans_suivi_invisible(self):
+    def test_envoi_bloque_n_ouvre_pas_de_suivi_invisible(self):
         self.resultats = [{"ok": False, "blocked_by_pull_mode": True}]
         self._rattacher()
-        self.assertEqual(self.tr["qui"], {})
-        self.assertEqual(self.etat["rentre_attente"]["BTC"], {})
-        ab.live_suivi.assert_not_called()
+        self._assert_pas_de_suivi()
 
-    def test_pas_de_nouvel_essai_avant_l_heure(self):
-        self.resultats = [None]
+    def test_livraison_confirmee_ouvre_le_suivi(self):
+        self.resultats = [{"ok": True, "result": {"message_id": 7}}]
         self._rattacher()
-        ab.reessayer_rentres_en_attente(self.etat)
-        ab.reessayer_rentres_en_attente(self.etat)
-        self.assertEqual(len(self.envois), 1)
-
-    def test_nouvel_essai_livre_ouvre_le_suivi_une_seule_fois(self):
-        self.resultats = [None, {"ok": True}]
-        self._rattacher()
-        self.rec["prochain"] = 0                  # le délai d'attente est écoulé
-        ab.reessayer_rentres_en_attente(self.etat)
-        ab.reessayer_rentres_en_attente(self.etat)
-        self.assertEqual(len(self.envois), 2)
         self.assertIn("101", self.tr["qui"])
         self.assertEqual(self.etat["rentre_attente"]["BTC"], {})
         ab.live_suivi.assert_called_once_with(self.etat, "101", "BTC")
 
-    def test_abandon_apres_le_maximum_d_essais(self):
-        self.rec["essais"] = ab.ATTENTE_RENTRE_ESSAIS_MAX - 1
+    def test_echec_d_un_membre_ne_touche_pas_au_suivi_des_autres(self):
+        autre = {"e": 47990.0, "sl": 48300.0, "tp1": 47700.0, "d": -1, "t": int(time.time())}
+        self.tr["qui"]["202"] = autre
+        self.etat["rentre_attente"]["BTC"]["303"] = {"d": -1, "t": int(time.time()), "prix": 47996.0}
+        self.resultats = [None, {"ok": True}]
+        self._rattacher()
+        self.assertEqual(sorted(self.tr["qui"]), ["202", "303"])
+        self.assertIs(self.tr["qui"]["202"], autre)
+        self.assertEqual(self.etat["rentre_attente"]["BTC"], {})
+
+    def test_membre_deja_suivi_par_clic_direct_garde_sa_position(self):
+        deja = {"e": 47980.0, "sl": 48300.0, "tp1": 47700.0, "d": -1, "t": int(time.time())}
+        self.tr["qui"]["101"] = deja
         self.resultats = [None]
         self._rattacher()
+        self.assertIs(self.tr["qui"]["101"], deja)
         self.assertEqual(self.etat["rentre_attente"]["BTC"], {})
-        self.assertEqual(self.tr["qui"], {})
-
-    def test_pause_telegram_du_membre_differe_sans_envoyer(self):
-        ab.TELEGRAM_RETRY_UNTIL["101"] = time.time() + 60
-        self._rattacher()
-        self.assertEqual(self.envois, [])
-        self.assertIs(self.etat["rentre_attente"]["BTC"].get("101"), self.rec)
-        self.assertGreater(self.rec["prochain"], time.time())
-        self.assertEqual(self.tr["qui"], {})
-
-    def test_reessai_ignore_un_clic_sans_echec_de_livraison(self):
-        ab.reessayer_rentres_en_attente(self.etat)
-        self.assertEqual(self.envois, [])
-        self.assertIs(self.etat["rentre_attente"]["BTC"].get("101"), self.rec)
-
-    def test_reessai_sans_plan_actif_ne_fait_rien(self):
-        self.rec["essais"] = 1
-        self.etat["BTC"].pop("trade")
-        ab.reessayer_rentres_en_attente(self.etat)
-        self.assertEqual(self.envois, [])
-
-    def test_clic_perime_pendant_les_essais_n_est_plus_suivi(self):
-        self.rec["essais"] = 1
-        self.rec["t"] = int(time.time()) - ab.ATTENTE_RENTRE_MAX_S - 5
-        ab.reessayer_rentres_en_attente(self.etat)
-        self.assertEqual(self.envois, [])
-        self.assertEqual(self.tr["qui"], {})
+        self.assertEqual(self.envois, [])             # rien à envoyer : il est déjà suivi
+        ab.live_suivi.assert_not_called()
 
 
 class AlertesFastRealistesTests(unittest.TestCase):
@@ -430,26 +402,15 @@ class EnvoiDifferePolitiqueTests(unittest.TestCase):
         self.assertIn("101", tr["qui"])
         ab.live_suivi.assert_called_once()
 
-    def test_429_telegram_n_ouvre_pas_le_suivi_puis_le_reessai_livre(self):
+    def test_429_telegram_n_ouvre_pas_de_suivi_invisible(self):
         etat = {"rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": 47995.0}}}}
         tr = _trade(-1)
         etat["BTC"] = {"trade": tr}
         ab.telegram.side_effect = RuntimeError("HTTP Error 429: Too Many Requests: retry after 3")
-        with mock.patch.object(ab, "DERNIER_ETAT", etat), mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
-            ab.rattacher_rentres_en_attente("BTC", tr)
-            self.assertEqual(tr["qui"], {})
-            rec = etat["rentre_attente"]["BTC"]["101"]
-            self.assertEqual(rec["essais"], 1)
-            ab.live_suivi.assert_not_called()
-            ab.telegram.side_effect = lambda methode, **params: (
-                self.envois.append((str(params.get("chat_id")), params.get("text"),
-                                    ab._telegram_sortant_autorise(methode, params))) or {"ok": True})
-            rec["prochain"] = 0
-            ab.reessayer_rentres_en_attente(etat)
-        self.assertIn("101", tr["qui"])
+        self._lancer(etat, tr, lambda: ab.rattacher_rentres_en_attente("BTC", tr))
+        self.assertEqual(tr["qui"], {})
         self.assertEqual(etat["rentre_attente"]["BTC"], {})
-        ab.live_suivi.assert_called_once()
-        self.assertEqual([ok for _, _, ok in self.envois], [True])
+        ab.live_suivi.assert_not_called()
 
     def test_membre_qui_a_coupe_le_bot_n_est_pas_suivi_en_silence(self):
         etat = {"bot_off": ["101"], "rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": 47995.0}}}}
