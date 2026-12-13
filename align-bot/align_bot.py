@@ -12039,7 +12039,8 @@ def texte_pine(etat, ev, anglais=False):
                 f"🧭 Biais local : {bias} ({bull} haussières / {bear} baissières / {neutral} neutres)",
                 "⏳ Direction non confirmée : attendre une clôture ; la compression seule n'est pas un signal d'entrée.",
             ]
-    if ev.get("kind") in {"align_haut", "align_bas"}:
+    # La préalerte « bridge_watch » ajoute déjà ces lignes plus haut : ne pas les répéter.
+    if ev.get("kind") in {"align_haut", "align_bas"} and not bridge_watch:
         out.extend((ev.get("tf_lines_en") if anglais else ev.get("tf_lines")) or [])
     return out
 
