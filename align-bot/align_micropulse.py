@@ -3,7 +3,7 @@
 
 Micropulse Simple est un indicateur TradingView indépendant (ligne blanche = entrée, rouge = SL, verte = TP).
 Décision d'Adel (13 déc. 2026) : ses signaux arrivent sur la chaîne Telegram de LEUR marché, avec leurs
-propres niveaux, étiquetés « Micropulse (pas ALIGN) ». Ce module ne touche JAMAIS :
+propres niveaux, étiquetés « Micropulse » (le « pas ALIGN » est derrière le bouton « Savoir plus »). Ce module ne touche JAMAIS :
   - BridgeStore (plan canonique Pine v25 / ROBOT V12) ;
   - le coach, « Je prends cette position », les positions virtuelles ALIGN ;
   - les décisions d'entrée ALIGN.
@@ -188,29 +188,81 @@ def _prix(x):
     return f"{x:,.2f}"
 
 
-ETIQUETTE_FR = "Micropulse (pas ALIGN)"
-ETIQUETTE_EN = "Micropulse (not ALIGN)"
+# Étiquette COURTE visible dans le message (« Micropulse » = le nom de l'indicateur). L'explication « ce n'est pas le plan ALIGN »
+# n'encombre plus le message : elle est derrière le bouton « 🧠 Savoir plus » (demande d'Adel, 13 déc. : épuré, simple, efficace).
+# La garde d'envoi (`_telegram_sortant_autorise`) exige cette étiquette : un message sans elle n'est jamais publié.
+ETIQUETTE_FR = "Micropulse"
+ETIQUETTE_EN = "Micropulse"
+
+
+def _titre_et_source(evt, anglais):
+    """Deux premières lignes : couleur + action (ENTRÉE / SORTIE + sens), puis « SCALP · marché »."""
+    marche, sens = evt["marche"], evt["sens"]
+    if evt["type"] == "SORTIE":
+        titre = f"🏁 {'EXIT' if anglais else 'SORTIE'} {sens}"
+    else:
+        titre = f"{'🟢' if sens == 'LONG' else '🔴'} {'ENTRY' if anglais else 'ENTRÉE'} {sens}"
+    return titre, f"⚡ SCALP · {marche}"
+
+
+def _risque_gain_rr(evt):
+    risque = abs(evt["entry"] - evt["sl"])
+    gain = abs(evt["tp"] - evt["entry"])
+    return risque, gain, (gain / risque if risque > 0 else 0.0)
 
 
 def lignes_message(evt, anglais=False):
-    """Message court : titre (sens) / marché · source, puis les niveaux. Jamais présenté comme un plan ALIGN."""
-    marche, sens = evt["marche"], evt["sens"]
+    """Message ÉPURÉ : titre en couleur (ENTRÉE/SORTIE + sens), « SCALP · marché », puis ENTRY / SL / TP en
+    majuscules, le R:R et l'étiquette courte « Micropulse » (la source, jamais « ALIGN »). Tout le reste (« pas le plan ALIGN », risque, explications) est dans `detail_message`
+    (bouton « Savoir plus »). Jamais présenté comme un plan ALIGN."""
+    titre, source = _titre_et_source(evt, anglais)
     etiquette = ETIQUETTE_EN if anglais else ETIQUETTE_FR
     if evt["type"] == "SORTIE":
-        return [
-            f"🏁 {'SCALP EXIT' if anglais else 'SORTIE SCALP'} {sens}",
-            f"{marche} · {etiquette}",
-            "Micropulse says: close the scalp." if anglais else "Micropulse dit : clôture le scalp.",
-        ]
-    risque = abs(evt["entry"] - evt["sl"])
-    rr = abs(evt["tp"] - evt["entry"]) / risque if risque > 0 else 0.0
+        return [titre, source, "Close the scalp." if anglais else "Clôture ton scalp.", f"📡 {etiquette}"]
+    _, _, rr = _risque_gain_rr(evt)
     return [
-        f"⚡ SCALP {sens}",
-        f"{marche} · {etiquette}",
-        f"🎯 Entry {_prix(evt['entry'])}",
-        f"🛡 SL {_prix(evt['sl'])}",
-        f"🏁 TP {_prix(evt['tp'])}",
+        titre,
+        source,
+        f"🎯 ENTRY : {_prix(evt['entry'])}",
+        f"🛑 SL : {_prix(evt['sl'])}",
+        f"💰 TP : {_prix(evt['tp'])}",
         f"⚖️ R:R 1:{rr:.1f}",
-        ("⚠️ M1 scalp from the Micropulse indicator, not the ALIGN plan. High risk."
-         if anglais else "⚠️ Scalp M1 de l'indicateur Micropulse, pas le plan ALIGN. Risque élevé."),
+        f"📡 {etiquette}",
     ]
+
+
+def detail_message(evt, anglais=False):
+    """Texte du bouton « 🧠 Savoir plus » : ce qui n'a pas sa place dans le message épuré. Aucun niveau ajouté ici
+    (ceux du message restent la seule référence) ; rien n'est fabriqué : seules les valeurs reçues servent aux calculs."""
+    marche = evt["marche"]
+    source = f"SCALP · {marche} · {ETIQUETTE_EN if anglais else ETIQUETTE_FR}"
+    if evt["type"] == "SORTIE":
+        if anglais:
+            return "\n".join([
+                f"🧠 {source}", "━━━━━━━━━━━━━━━",
+                f"🏁 Micropulse says the {evt['sens']} scalp on {marche} is over.",
+                "⚠️ This is not the ALIGN plan: it is the M1 signal of the Micropulse indicator.",
+                "✋ Nothing is closed for you: you close your own trade."])
+        return "\n".join([
+            f"🧠 {source}", "━━━━━━━━━━━━━━━",
+            f"🏁 Micropulse dit que le scalp {evt['sens']} sur {marche} est terminé.",
+            "⚠️ Ce n'est pas le plan ALIGN : c'est le signal M1 de l'indicateur Micropulse.",
+            "✋ Rien n'est fermé à ta place : tu clôtures toi-même ta position."])
+    risque, gain, rr = _risque_gain_rr(evt)
+    if anglais:
+        return "\n".join([
+            f"🧠 {source}", "━━━━━━━━━━━━━━━",
+            "⚠️ Not the ALIGN plan: this is the M1 (1-minute) signal of the Micropulse indicator.",
+            "🔥 High risk: a very short trade, the price moves fast.",
+            f"⚖️ Risk {risque:,.2f} pts for {gain:,.2f} pts targeted (R:R 1:{rr:.1f}).",
+            "✋ Nothing is executed for you: you place the order yourself.",
+            "⏱ If the price has already moved far from ENTRY, do not chase it.",
+            "🏁 An EXIT message tells you when Micropulse says to close the scalp."])
+    return "\n".join([
+        f"🧠 {source}", "━━━━━━━━━━━━━━━",
+        "⚠️ Pas le plan ALIGN : c'est le signal M1 (bougie 1 minute) de l'indicateur Micropulse.",
+        "🔥 Risque élevé : trade très court, le prix bouge vite.",
+        f"⚖️ Risque {risque:,.2f} pts pour {gain:,.2f} pts visés (R:R 1:{rr:.1f}).",
+        "✋ Rien n'est exécuté à ta place : tu places l'ordre toi-même.",
+        "⏱ Si le prix est déjà loin de l'ENTRY, ne cours pas après.",
+        "🏁 Un message SORTIE te prévient quand Micropulse dit de clôturer le scalp."])

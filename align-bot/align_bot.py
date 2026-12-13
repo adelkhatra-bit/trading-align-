@@ -4146,7 +4146,7 @@ def _majuscule(l):
     lettres = [c for c in l if c.isalpha()]
     return len(lettres) >= 5 and sum(c.isupper() for c in lettres) / len(lettres) >= 0.8
 
-NIVEAUX_GRAS = ("🎯 Entrée", "🛑 Stop", "🛑 SL", "💰 TP", "· Résistance", "· Support", "🎯 Entry")
+NIVEAUX_GRAS = ("🎯 Entrée", "🛑 Stop", "🛑 SL", "💰 TP", "· Résistance", "· Support", "🎯 Entry", "🎯 ENTRY")
 
 LIGNES_VISIBLES = 8   # règle d'Adel : 8 lignes visibles, la suite repliée derrière « voir plus » (comme Instagram / WhatsApp)
 
@@ -4478,6 +4478,20 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
 
 
+def _micropulse_clavier(etat, cid, marche, evt):
+    """Boutons sous un message Micropulse : « 🧠 Savoir plus <marché> » tout en haut (le « pas le plan ALIGN », le risque et
+    les explications y sont rangés), puis le menu habituel de la chaîne. Même mécanisme que « Savoir plus » d'ALIGN FAST."""
+    anglais = str(cid) in LANG_EN
+    cle = memoriser_detail(etat, marche, align_micropulse.detail_message(evt, False), align_micropulse.detail_message(evt, True))
+    try:
+        rangees = list((json.loads(boutons_chaine_marche(etat) or "{}") or {}).get("inline_keyboard") or [])
+    except (TypeError, ValueError):
+        rangees = []
+    prefixe = "🧠 Learn more" if anglais else "🧠 Savoir plus"
+    rangees.insert(0, [{"text": f"{prefixe} {marche}", "url": lien_savoir_plus(marche, cle)}])
+    return json.dumps({"inline_keyboard": rangees}, ensure_ascii=False)
+
+
 def _telegram_envoyer_micropulse(etat, cid, texte, marche, evt=None):
     """Envoie un message Micropulse dans la chaîne de SON marché uniquement (aucun repli, aucun bouton ALIGN)."""
     cid, marche = str(cid), str(marche).upper()
@@ -4494,6 +4508,8 @@ def _telegram_envoyer_micropulse(etat, cid, texte, marche, evt=None):
     TELEGRAM_PULL_CONTEXT.micropulse_market = marche
     TELEGRAM_PULL_CONTEXT.micropulse_evt = dict(evt) if isinstance(evt, dict) else None
     try:
+        if isinstance(evt, dict) and evt.get("marche") == marche:
+            return _envoi_sur(cid, text=texte, reply_markup=_micropulse_clavier(etat, cid, marche, evt))
         return _envoi_sur(cid, text=texte)
     finally:
         TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = ancien_chat
@@ -4892,13 +4908,14 @@ def _telegram_sortant_autorise(methode, params):
             and (not contient_niveaux(texte) or niveaux_indicatifs)):
         return True
     # Micropulse (scalp M1, source SÉPARÉE d'ALIGN, voulue par Adel le 13 déc.) : uniquement la chaîne de SON marché, avec
-    # l'étiquette explicite « Micropulse (pas ALIGN) » ; jamais une entrée ALIGN (ni coach, ni « Je prends », ni ENTRY READY).
+    # l'étiquette courte « Micropulse » (le « pas ALIGN » est derrière « Savoir plus ») ; jamais une entrée ALIGN (ni coach, ni « Je prends », ni ENTRY READY).
     micro_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", "") or "")
     micro_marche = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", "") or "").upper()
     if (method == "sendMessage" and cid and cid == micro_chat and micro_marche in MARCHES
             and str((etat.get("canaux_marche") or {}).get(micro_marche) or "") == cid
             and (align_micropulse.ETIQUETTE_FR in texte or align_micropulse.ETIQUETTE_EN in texte)
-            and (micro_marche + " ·") in texte
+            and re.search(r"\b" + micro_marche + r"\b", texte)
+            and not any(re.search(r"\b" + m_ + r"\b", texte) for m_ in MARCHES if m_ != micro_marche)
             and "ENTRY READY" not in texte.upper() and not est_entree(texte)
             and "POSITION ALIGN" not in texte.upper()):
         return True
