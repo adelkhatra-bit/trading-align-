@@ -3846,6 +3846,11 @@ def _sens_message(texte):
     return {"ACHAT": "LONG", "BUY": "LONG", "VENTE": "SHORT", "SELL": "SHORT"}.get(m.group(1), m.group(1))
 
 
+# Entrée Pine validée dont le détecteur local (sniper) confirme le même sens : mêmes niveaux Entry/SL/TP que « ENTRÉE PINE VALIDÉE »
+# (événement « sniper » de evenements_pine). Marqueurs lus dans les gabarits FR et EN, en majuscules comme `tete`.
+_MARQUEURS_ENTREE_SNIPER = ("SNIPER VALIDÉ", "DÉCLENCHEUR SNIPER", "MOTIFS M1/M3 CONFIRMÉS",
+                            "SNIPER CONFIRMED", "SNIPER TRIGGER VALIDATED", "CONFIRMED M1/M3 PATTERNS")
+
 def titre_notification(texte, anglais=False):
     """Deux lignes en tête des messages de marché : c'est ce que montre la notification.
     Ligne 1 : un emoji + 2-3 mots (ce qui se passe). Ligne 2 : marché · quoi faire (sans emoji).
@@ -3885,6 +3890,14 @@ def titre_notification(texte, anglais=False):
         return deux("🎯", "TP ATTEINT", "TP HIT", "SL à l'entrée", "SL to entry")
     if "STOP TOUCHÉ" in tete or "SL TOUCHÉ" in tete:
         return deux("🛑", "STOP TOUCHÉ", "STOP HIT", "position fermée", "position closed")
+    # Demande d'Adel : le PREMIER mot d'une notification d'entrée est « ENTRÉE », suivi de LONG ou SHORT, puis ce qui change.
+    # Avant : « ENTRÉE ENCORE POSSIBLE » devenait « ℹ️ LONG ENTRÉE ENCORE » et « SNIPER VALIDÉ » (la vraie entrée avec SL/TP)
+    # n'avait aucun titre : la notification n'affichait que « 🔴 BTC ». Ces deux cas passent AVANT les cartes « mèche » & co,
+    # car la détection d'une entrée sniper peut citer un rejet de mèche.
+    if "ENTRÉE ENCORE POSSIBLE" in tete or "ENTRY STILL POSSIBLE" in tete:
+        return deux(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip(), "encore possible", "still possible")
+    if any(marqueur in tete for marqueur in _MARQUEURS_ENTREE_SNIPER):
+        return deux(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip(), "entre maintenant", "enter now")
     if "COACH COMMENTATEUR" in tete and "BILAN" in tete:
         bougie = ("bougie en hausse", "candle up") if "BOUGIE EN HAUSSE" in texte.upper() else \
                  ("bougie en baisse", "candle down") if "BOUGIE EN BAISSE" in texte.upper() else \
@@ -3909,6 +3922,11 @@ def titre_notification(texte, anglais=False):
         return deux("🧠", "EXPLICATION", "EXPLANATION", "le pourquoi du signal", "why this signal")
     if "SCALPING AUTOMATIQUE" in tete:
         return deux("⚡", f"SCALPING {sens}".strip(), f"SCALPING {sens}".strip(), "info seulement", "info only")
+    if any(k in tete for k in ("BAISSE EN COURS", "HAUSSE EN COURS", "DROP UNDER WAY", "RISE UNDER WAY")):
+        # Alerte « cassure » (cassure_en_cours) : elle dit ce qui se passe et répète que ce n'est PAS une entrée.
+        baisse = "BAISSE EN COURS" in tete or "DROP UNDER WAY" in tete
+        return deux("📉" if baisse else "📈", "BAISSE EN COURS" if baisse else "HAUSSE EN COURS",
+                    "DROP UNDER WAY" if baisse else "RISE UNDER WAY", "pas une entrée", "not an entry")
     if "FORTE AGITATION" in tete:
         # Avant PRÉALERTE : la carte d'agitation contient « Préalerte uniquement » et « Candidat Pine LONG »,
         # ce qui donnait un titre « PRÉALERTE LONG » sur une impulsion baissière.
@@ -11498,6 +11516,8 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
     "pre_impulsion": (("🟡 ATTENTE {fleche} — pas encore confirmé",),),   # une seule ligne : en attente, pas encore confirmé, jamais un ordre
     "impulsion": (("🚀 {ic} {m} : impulsion {fleche}", "🕯 Bougie 15 min x{ratio} l'ATR"), ("💥 {ic} {m} : mouvement fort {fleche}", "😮 Grosse bougie 15 min (x{ratio})"),
                   ("⚡ {ic} {m} : pulsion {fleche}", "🧘 Ne cours pas après, attends le repli")),
+    # Un seul gabarit : message court, toujours dans le même ordre (info principale, puis le repère, puis « pas une entrée »).
+    "cassure": (("{pic} {mot} — {m} {cloture}", "🕯 Clôture 15 min {repere} des 3 dernières heures", "⏳ Pas une entrée • {attente} • aucun niveau"),),
     "ret_conf": (("✅ {ic} {m} : RETOURNEMENT CONFIRMÉ {sens}", "🎯 {strat}"), ("🔁 {ic} {m} : le retournement est validé ({sens})", "🎯 Profil {strat}"),
                  ("🏁 {ic} {m} : retournement confirmé, direction {sens}", "🧭 {strat}")),
     "ret_cancel": (("⛔ {ic} {m} : SL cassé à la clôture", "↩ Retournement en cours, j'attends 15 min / 1h"), ("🛑 {ic} {m} : le stop du plan est franchi", "🔄 Je guette la confirmation 15 min / 1h"),
@@ -11523,6 +11543,7 @@ _PINE_TEXTES_EN = {
     "pre_impulsion": (("🟡 WAIT {fleche} — not confirmed yet",),),   # one plain line: waiting, not confirmed yet, never an order
     "impulsion": (("🚀 {ic} {m}: impulse {fleche}", "🕯 15 min candle x{ratio} the ATR"), ("💥 {ic} {m}: strong move {fleche}", "😮 Big 15 min candle (x{ratio})"),
                   ("⚡ {ic} {m}: surge {fleche}", "🧘 Don't chase it, wait for the pullback")),
+    "cassure": (("{pic} {mot_en} — {m} {cloture}", "🕯 15 min close {repere_en} of the last 3 hours", "⏳ Not an entry • {attente_en} • no levels"),),
     "ret_conf": (("✅ {ic} {m}: REVERSAL CONFIRMED {sens}", "🎯 {strat}"), ("🔁 {ic} {m}: the reversal is validated ({sens})", "🎯 Profile {strat}"),
                  ("🏁 {ic} {m}: reversal confirmed, direction {sens}", "🧭 {strat}")),
     "ret_cancel": (("⛔ {ic} {m}: SL broken at the close", "↩ Reversal in progress, waiting for 15 min / 1h"), ("🛑 {ic} {m}: the plan's stop is crossed", "🔄 Watching for the 15 min / 1h confirmation"),
@@ -11536,7 +11557,7 @@ _PINE_TEXTES_EN = {
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
-_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "pre_impulsion": 3, "impulsion": 4, "surcharge": 5, "relache": 6, "align_haut": 7, "align_bas": 8}
+_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "pre_impulsion": 3, "impulsion": 4, "cassure": 4, "surcharge": 5, "relache": 6, "align_haut": 7, "align_bas": 8}
 
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
@@ -11696,6 +11717,44 @@ def pre_impulsion_m1(r, mem, now):
         return None
 
 
+CASSURE_FENETRE = 12        # bougies 15 min qui précèdent la bougie clôturée = 3 h
+CASSURE_DELAI_S = 10800     # au plus une alerte par sens et par marché toutes les 3 h (une baisse qui continue n'en refait pas une à chaque bougie)
+CASSURE_FRAICHEUR_S = 600   # seulement dans les 10 min qui suivent la clôture : jamais de message périmé après un redémarrage
+
+def cassure_en_cours(b15, now):
+    """« BAISSE EN COURS » / « HAUSSE EN COURS » : la dernière bougie 15 min CLÔTURÉE ferme sous le plus bas (ou au-dessus du plus haut)
+    des 12 bougies précédentes. Message d'information seulement : aucun niveau, jamais une entrée (une simple cassure se retourne
+    dans environ un cas sur deux ; l'entrée reste réservée au plan Pine v25 confirmé). Renvoie None, ou {t, d, champs} pour le gabarit.
+    La bougie clôturée est trouvée par l'HEURE (ouverture + 15 min ≤ maintenant), jamais par sa position : Kraken (BTC) ne livre pas
+    la bougie en formation alors que d'autres sources la livrent, et un indice fixe décalerait l'alerte d'une bougie (ou la raterait)."""
+    try:
+        k = len(b15) - 1
+        while k >= 0 and float(b15[k]["t"]) + 900 > now:
+            k -= 1
+        if k < CASSURE_FENETRE:
+            return None
+        x, avant = b15[k], b15[k - CASSURE_FENETRE:k]
+        t0, cloture = float(x["t"]), float(x["c"])
+        bas, haut = min(float(c["l"]) for c in avant), max(float(c["h"]) for c in avant)
+        debut = float(avant[0]["t"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (t0, cloture, bas, haut, debut)):
+        return None
+    if abs((t0 - debut) - CASSURE_FENETRE * 900) > 1 or not 0 <= now - (t0 + 900) <= CASSURE_FRAICHEUR_S:
+        return None            # bougies manquantes dans la fenêtre, ou clôture trop ancienne : on ne devine rien
+    if cloture < bas:
+        return {"t": x["t"], "d": -1, "champs": dict(
+            pic="📉", mot="BAISSE EN COURS", mot_en="DROP UNDER WAY", cloture=px(cloture),
+            repere="sous le plus bas", repere_en="below the low",
+            attente="j'attends un rebond", attente_en="waiting for a bounce")}
+    if cloture > haut:
+        return {"t": x["t"], "d": 1, "champs": dict(
+            pic="📈", mot="HAUSSE EN COURS", mot_en="RISE UNDER WAY", cloture=px(cloture),
+            repere="au-dessus du plus haut", repere_en="above the high",
+            attente="j'attends un repli", attente_en="waiting for a pullback")}
+    return None
+
 def evenements_pine(etat, m, r, cle, now):
     """Évènements de l'indicateur au moment où ils arrivent : chacun une seule fois (fronts montants mémorisés par marché)."""
     if m not in MARCHES:
@@ -11799,6 +11858,14 @@ def evenements_pine(etat, m, r, cle, now):
         if rng >= 1.5 * atr_ and abs(x["c"] - x["o"]) >= 0.6 * rng and mem.get("imp_t") != x["t"]:
             mem["imp_t"] = x["t"]
             ev.append(dict(kind="impulsion", **base, fleche=("⬆️ HAUSSIER 🟢" if x["c"] > x["o"] else "⬇️ BAISSIER 🔴"), ratio=str(round(rng / atr_, 1)).replace(".", ",")))
+    cassure = cassure_en_cours(b15, now) if not cle.get("trade") else None
+    if cassure and mem.get("cas_t") != cassure["t"]:
+        mem["cas_t"] = cassure["t"]                    # une seule évaluation par bougie 15 min clôturée
+        vus = mem.setdefault("cas_ts", {})
+        if now - vus.get(str(cassure["d"]), 0) >= CASSURE_DELAI_S:
+            vus[str(cassure["d"])] = now
+            if mem.get("imp_t") != cassure["t"]:       # la même bougie vient d'être annoncée « impulsion » : pas deux messages pour une bougie
+                ev.append(dict(kind="cassure", **{**base, "d": cassure["d"]}, **cassure["champs"]))
     rd, rc = int(r.get("ret_dir") or 0), bool(r.get("ret_conf"))
     if rd and rc and not mem.get("rc"):
         ev.append(dict(kind="ret_conf", **base, sens="LONG" if rd == 1 else "SHORT", strat=r.get("strat") or "—"))
