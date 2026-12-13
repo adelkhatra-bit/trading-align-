@@ -67,12 +67,16 @@ export function nettoyerMicropulse(payload) {
   const symbol = symbolFromTicker(payload.tickerid);
   if (!symbol) return null;
   const propre = { source: MICRO_SOURCE, event, symbol, tickerid: String(payload.tickerid).slice(0, 64) };
+  // Micropulse est un scalp M1 : toute autre unité de temps (ou une unité absente) est refusée, jamais étiquetée « SCALP ».
+  if (String(payload.interval ?? "").trim() !== "1") return null;
   for (const cle of ["entry", "sl", "tp", "close"]) {
-    const n = Number(payload[cle]);
-    if (payload[cle] !== null && payload[cle] !== undefined && payload[cle] !== "" && Number.isFinite(n)) propre[cle] = n;
+    const v = payload[cle];
+    // Type contrôlé AVANT toute conversion : Number(true) vaudrait 1 et ferait passer un niveau booléen.
+    const nombre = typeof v === "number" ? v : (typeof v === "string" && v.trim() !== "" ? Number(v) : NaN);
+    if (Number.isFinite(nombre)) propre[cle] = nombre;
   }
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
-  propre.interval = String(payload.interval || "").slice(0, 8);
+  propre.interval = "1";
   return propre;
 }
 

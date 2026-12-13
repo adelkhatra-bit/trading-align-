@@ -63,6 +63,14 @@ ok(s === 200 && b.symbol === "XAUUSD", "Micropulse GOLD classé par le graphique
 [s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(b.events.length === 1, "le « symbol » libre du message est ignoré : seul le graphique compte");
 [s, b] = await call("POST", "/ingest/tradingview", micro({ event: "SORTIE_LONG", entry: null, sl: null, tp: null }), TV); ok(s === 200, "SORTIE sans niveaux acceptée");
 [s, b] = await call("GET", "/micropulse?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 2 && b.events[0].receivedAt <= b.events[1].receivedAt, "un emplacement par événement, du plus ancien au plus récent");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ interval: "5" }), TV); ok(s === 400 && b.error === "invalid_micropulse_event", "unité de temps M5 refusée (Micropulse = scalp M1)");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ interval: "1M" }), TV); ok(s === 400, "« 1M » (mensuel) refusé : seul « 1 » est une minute");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ interval: undefined }), TV); ok(s === 400, "unité de temps absente refusée");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ tickerid: "FOREXCOM:XAUUSD", event: "ENTRY_SHORT", entry: true, sl: 0.9, tp: 1.1, close: true }), TV);
+ok(s === 200, "message à niveaux booléens reçu (nettoyé, jamais converti en 1)");
+[s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH);
+const dernier = b.events.map((e) => e.payload).filter((p) => p.event === "ENTRY_SHORT").pop();
+ok(dernier && !("entry" in dernier) && !("close" in dernier) && dernier.sl === 0.9, "niveaux booléens supprimés avant toute conversion (le bot refusera : niveaux absents)");
 
 [s, b] = await call("OPTIONS", "/show/state", undefined, { origin: "https://adelkhatra-bit.github.io" });
 ok(s === 200 && b.ok, "prévol CORS de la scène autorisé");

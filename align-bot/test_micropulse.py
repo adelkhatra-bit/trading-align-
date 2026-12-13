@@ -54,6 +54,10 @@ class ValidationTests(unittest.TestCase):
             "short avec geometrie de long": dict(event="ENTRY_SHORT"),
             "entree loin du cours": dict(close=40000.0),
             "cours absent": dict(close=None),
+            "unite M5": dict(interval="5"),
+            "unite mensuelle": dict(interval="1M"),
+            "unite absente": dict(interval=None),
+            "niveau booleen": dict(entry=True, sl=0.9, tp=1.1, close=True),
             "long deja au-dela du TP": dict(close=47945.0),
             "long deja sous le SL": dict(close=47880.0),
             "short deja sous le TP": dict(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, close=47880.0),
@@ -329,6 +333,20 @@ class TelegramTests(unittest.TestCase):
         n, envois = self._reprise(etat, T0 / 1000 + 400)         # > 3 min : le prix a bougé
         self.assertEqual((n, envois, etat["telegram_outbox"]), (0, [], []))
         self.assertNotIn("BTC|LONG", (etat.get("micropulse") or {}).get("positions", {}))
+
+    def test_sortie_pendant_la_mise_en_file_annule_l_entree_en_attente(self):
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        etat = {}
+        self._lance_429(etat)
+        self.assertEqual(len(etat["telegram_outbox"]), 1)
+        sortie = normalise(recu_ms=T0 + 10_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:02:00Z")
+        n, envois, _ = self._lance({"BTC": [sortie]}, etat=etat, maintenant=T0 / 1000 + 12)
+        self.assertEqual((n, envois), (0, []))
+        self.assertEqual(etat["telegram_outbox"], [])             # l'entrée en attente est annulée : jamais livrée après sa sortie
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        self.assertEqual(self._reprise(etat, T0 / 1000 + 20), (0, []))
+        n2, envois2, _ = self._lance({"BTC": [sortie]}, etat=etat, maintenant=T0 / 1000 + 25)   # et la sortie n'est pas rejouée
+        self.assertEqual((n2, envois2), (0, []))
 
     def test_pas_de_chaine_marche_pas_de_repli(self):
         n, envois, _ = self._lance({"BTC": [normalise()]}, canaux={})

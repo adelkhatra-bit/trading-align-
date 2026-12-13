@@ -69,6 +69,9 @@ def normaliser(payload, recu_ms):
     marche = marche_depuis_ticker(payload.get("tickerid"))
     if marche is None:
         return None, "marche_inconnu"
+    interval = payload.get("interval")
+    if isinstance(interval, bool) or str(interval if interval is not None else "").strip() != "1":
+        return None, "unite_de_temps_non_m1"      # Micropulse = scalp M1 uniquement
     type_, sens = evenement.split("_", 1)
     bar = str(payload.get("bar_time") or "").strip()[:40]
     evt = {

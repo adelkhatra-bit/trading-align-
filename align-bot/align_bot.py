@@ -4501,6 +4501,24 @@ def _telegram_envoyer_micropulse(etat, cid, texte, marche, evt=None):
         TELEGRAM_PULL_CONTEXT.micropulse_evt = ancien_evt
 
 
+def _micropulse_annuler_entree_en_file(etat, marche, sens):
+    """Une SORTIE arrive alors que l'ENTRÉE correspondante attend encore dans la file Telegram (429) : on annule l'entrée
+    en attente. Elle ne sera jamais livrée après sa propre sortie : l'utilisateur n'a ni l'une ni l'autre (aucune alerte orpheline)."""
+    file = etat.get("telegram_outbox")
+    if not isinstance(file, list):
+        return False
+    def _meme_entree(x):
+        micro = x.get("micropulse") if isinstance(x, dict) else None
+        evt = micro.get("evt") if isinstance(micro, dict) else None
+        return (isinstance(evt, dict) and evt.get("type") == "ENTRY"
+                and evt.get("marche") == marche and evt.get("sens") == sens and micro.get("marche") == marche)
+    restantes = [x for x in file if not _meme_entree(x)]
+    if len(restantes) == len(file):
+        return False
+    file[:] = restantes
+    return True
+
+
 MICROPULSE_SONDE_S = 5.0
 _MICROPULSE_DERNIERE_SONDE = {"t": 0.0}
 
@@ -4553,7 +4571,9 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
-                if raison not in ("doublon",):
+                if raison == "sortie_sans_entree" and _micropulse_annuler_entree_en_file(etat, marche, evt["sens"]):
+                    print(f"ALIGN_MICROPULSE_ENTREE_ANNULEE marche={marche} sens={evt['sens']} (sortie reçue avant la reprise Telegram)", flush=True)
+                elif raison not in ("doublon",):
                     print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={raison}", flush=True)
                 continue
             lignes = align_micropulse.lignes_message(evt, anglais=canal in LANG_EN)
