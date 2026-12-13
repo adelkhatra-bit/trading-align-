@@ -2837,7 +2837,7 @@ TRAD = {
 "5️⃣ 🏁 TP2 : on laisse courir, je te guide": "5️⃣ 🏁 TP2: we let it run, I'll guide you", "5️⃣ 🏁 TP2 :": "5️⃣ 🏁 TP2:",
 "💡 TP1 touché → SL à BE": "💡 TP1 hit → SL to BE", "💡 BE : je te dis quand": "💡 BE: I'll tell you when", "(bougie 15 min clôturée bien au-dessus de l'entrée)": "(15 min candle closed well above the entry)", "(bougie 15 min clôturée bien en dessous de l'entrée)": "(15 min candle closed well below the entry)", "(regarde en vue": "(look at the chart", "(vue": "(chart",
 "📍 Repère prix": "📍 Price guide", "📍 Repère prix : SL ≈": "📍 Price guide: SL ≈",
-"📍 Repère prix   ≈": "📍 Price guide   ≈", "PRIX ACTUEL": "CURRENT PRICE", "ENTRÉE haut": "ENTRY top", "ENTRÉE bas": "ENTRY bottom", "ENTRÉE": "ENTRY",
+"📍 Repère prix   ≈": "📍 Price guide   ≈", "PRIX ACTUEL": "CURRENT PRICE", "🧠 Savoir plus": "🧠 Learn more", "ENTRÉE haut": "ENTRY top", "ENTRÉE bas": "ENTRY bottom", "ENTRÉE": "ENTRY",
 "Risque": "Risk", "Gain   ": "Reward ",
 "ℹ️ Ma position perso • pas un conseil • risque de perte": "ℹ️ My personal position • not advice • risk of loss",
 "📐 Zone = Fibonacci 50 → 78,6 % +": "📐 Zone = Fibonacci 50 → 78.6 % +",
@@ -14910,6 +14910,83 @@ def boutons(m):
         {"text": "✅ J'ai exécuté le plan — suivre ma position", "callback_data": f"in:{m}"}
     ]]})
 
+def limite_entree_encore_possible(tr):
+    """Dernier prix où l'on peut ENCORE entrer : 25 % du trajet vers TP1, sans sortir de la zone Pine (même règle que statut_position)."""
+    d, e, t1 = tr["d"], float(tr["e"]), float(tr.get("tp1") or tr["e"])
+    lim = e + d * 0.25 * abs(t1 - e)
+    try:
+        bas, haut = sorted((float(tr["za"]), float(tr["zb"])))
+        lim = min(lim, haut) if d == 1 else max(lim, bas)
+    except (KeyError, TypeError, ValueError):
+        pass
+    return lim if d * (lim - e) >= 0 else e
+
+
+def detail_entree(m, tr, prix=None, rappel=False, signal=None, signal_en=None):
+    """Texte du bouton « 🧠 Savoir plus » d'une ENTRÉE (ou de son rappel) : pourquoi, jusqu'où on peut encore entrer, ce qui annule le plan.
+    Retourne (français, anglais). Une information par ligne, sans jargon."""
+    d, e, sl, t1 = tr["d"], float(tr["e"]), float(tr["sl"]), float(tr.get("tp1") or tr["e"])
+    t2 = tr.get("tp2")
+    sens, sens_en = ("LONG", "LONG") if d == 1 else ("SHORT", "SHORT")
+    ic = ICONE.get(m, "")
+    risque = max(abs(e - sl), 1e-9)
+    rr = abs(t1 - e) / risque
+    lim = limite_entree_encore_possible(tr)
+    try:
+        bas, haut = sorted((float(tr["za"]), float(tr["zb"])))
+        zone = (px(bas), px(haut))
+    except (KeyError, TypeError, ValueError):
+        zone = None
+    tp = px(t1) + (f" / {px(t2)}" if t2 is not None and tp2_affichable(d, t1, t2) else "")
+    fr = [f"🧠 {ic} {m} {sens} : POURQUOI " + ("TU PEUX ENCORE ENTRER" if rappel else "ENTRER"), ""]
+    en = [f"🧠 {ic} {m} {sens_en}: WHY " + ("YOU CAN STILL ENTER" if rappel else "ENTER"), ""]
+    if rappel and prix is not None:
+        prix = float(prix)
+        fait = 100 * d * (prix - e) / max(abs(t1 - e), 1e-9)
+        fr += [f"🕯 Prix actuel : {px(prix)}", f"📏 Trajet déjà fait vers TP1 : {max(fait, 0):.0f} % (limite 25 %)"]
+        en += [f"🕯 Current price: {px(prix)}", f"📏 Distance to TP1 already covered: {max(fait, 0):.0f}% (limit 25%)"]
+        if d * (t1 - prix) > 0 and d * (prix - sl) > 0:
+            rr_now = abs(t1 - prix) / max(abs(prix - sl), 1e-9)
+            fr.append(f"⚖️ R:R si tu entres maintenant : 1:{rr_now:.1f}".replace(".", ","))
+            en.append(f"⚖️ R:R if you enter now: 1:{rr_now:.1f}")
+        fr += ["✅ Le prix n'a pas touché le SL et reste près de l'entrée : le plan tient toujours", ""]
+        en += ["✅ Price has not hit the SL and is still near the entry: the plan still holds", ""]
+    else:
+        raison = signal or "le prix est revenu dans la zone Pine puis une bougie a clôturé dans le bon sens"
+        fr += [f"✅ Pourquoi maintenant : {raison}", f"✅ Sens : {sens}", ""]
+        en += [f"✅ Why now: {signal_en or 'price came back into the entry zone, then a candle closed the right way'}",
+               f"✅ Direction: {sens_en}", ""]
+    fr += [f"📍 Entrée : {px(e)}"] + ([f"🟩 Zone d'entrée : {zone[0]} → {zone[1]}"] if zone else []) + [
+        f"🛑 SL : {px(sl)} (s'il est touché, le scénario est faux : tu sors)", f"💰 Objectifs : {tp}", f"⚖️ R:R du plan : 1:{rr:.1f}".replace(".", ","), "",
+        f"🟢 Tu peux encore entrer jusqu'à {px(lim)} (25 % du trajet vers TP1, dans la zone)",
+        "⛔ Au-delà : TROP TARD, attends le prochain signal. Ne cours pas après le prix",
+        "🙅 N'entre pas si une annonce (news) arrive ou si le SL est déjà touché",
+        "✋ Signal Telegram seulement : tu places l'ordre toi-même, aucune exécution automatique"]
+    en += [f"📍 Entry: {px(e)}"] + ([f"🟩 Entry zone: {zone[0]} → {zone[1]}"] if zone else []) + [
+        f"🛑 SL: {px(sl)} (if hit, the scenario is wrong: you exit)", f"💰 Targets: {tp}", f"⚖️ Plan R:R: 1:{rr:.1f}", "",
+        f"🟢 You can still enter up to {px(lim)} (25% of the way to TP1, inside the zone)",
+        "⛔ Beyond that: TOO LATE, wait for the next signal. Do not chase the price",
+        "🙅 Do not enter if news is coming or the SL is already hit",
+        "✋ Telegram signal only: you place the order yourself, no automatic execution"]
+    return "\n".join(fr), "\n".join(en)
+
+
+def boutons_entree(m, tr, prix=None, rappel=False, signal=None):
+    """Boutons d'une ENTRÉE : « 🧠 Savoir plus » (pourquoi, jusqu'où on peut encore entrer) + suivi de position.
+    Ne bloque jamais l'envoi : en cas de souci, retombe sur les boutons simples."""
+    base = json.loads(boutons(m))
+    try:
+        etat = _ETAT_COURANT.get("etat")
+        if isinstance(etat, dict):
+            fr, en = detail_entree(m, tr, prix=prix, rappel=rappel, signal=signal)
+            numero = memoriser_detail(etat, m, fr, en)
+            if numero:
+                base["inline_keyboard"].insert(0, [{"text": f"🧠 Savoir plus {m}", "url": lien_savoir_plus(m, numero)}])
+    except Exception as ex:
+        print("SAVOIR_PLUS_ENTREE_ERREUR", type(ex).__name__, flush=True)
+    return json.dumps(base, ensure_ascii=False)
+
+
 def barre_pct(pct, n=10):
     pct = max(0, min(100, pct)); plein = round(pct / 100 * n)
     return "▓" * plein + "░" * (n - plein) + f" {pct:.0f}%"
@@ -17134,7 +17211,7 @@ def agent(m, r, cle, ferme):
                 m, r, cle, "signal", tr=tr,
                 validite=validite_cloture(r, plan_tv["entry_timeframe"].lower()),
                 signal=f"Retest zone verte + clôture {plan_tv['entry_timeframe']} Pine M15"
-            ) + ferme, boutons(m)
+            ) + ferme, boutons_entree(m, tr, signal=f"le prix est revenu dans la zone verte Pine, puis une bougie {plan_tv['entry_timeframe']} a clôturé dans le bon sens (plan M15)")
         ))
         return out
 
@@ -17204,7 +17281,8 @@ def agent(m, r, cle, ferme):
                 return out
             cle["trade"] = tr; cle["prep"] = False; cle["attente_rsi"] = False; cle["parti"] = False; cle.pop("ordre", None)
             out.append((carte_coach(m, r, cle, "signal", tr=tr, validite=validite_cloture(r, "5m"),
-                                signal=f"Cassure 5 min {'au-dessus' if d == 1 else 'sous'} {px(pc['niveau'])}") + ferme, boutons(m)))
+                                signal=f"Cassure 5 min {'au-dessus' if d == 1 else 'sous'} {px(pc['niveau'])}") + ferme,
+                        boutons_entree(m, tr, signal=f"une bougie 5 min a clôturé {'au-dessus' if d == 1 else 'sous'} {px(pc['niveau'])} (cassure confirmée)")))
             return out
         # Le prix approche du niveau de cassure : on l'annonce AVANT (1 fois par niveau)
         if len(r["b5"]) >= 22 and not r.get("annonce"):
@@ -17419,7 +17497,8 @@ def agent(m, r, cle, ferme):
                 pct_conf = round(100 * score / len(checks))
                 ctx = " + ".join([t for t, ok in checks if ok and not t.startswith(("Pas de news", "Gain / risque"))][:3])
                 out.append((carte_coach(m, r, cle, "signal", tr=tr, validite=validite_cloture(r, "15m"),
-                                        signal=f"{raison} + {ctx}" if ctx and raison not in ctx else (ctx or raison)) + ferme, boutons(m)))
+                                        signal=f"{raison} + {ctx}" if ctx and raison not in ctx else (ctx or raison)) + ferme,
+                            boutons_entree(m, tr, signal=f"{raison} + {ctx}" if ctx and raison not in ctx else (ctx or raison))))
             elif not cle.get("attente_rsi"):
                 cle["attente_rsi"] = True
                 if r["t"] - cle.get("recalc_t", 0) >= 1800:
@@ -17526,8 +17605,10 @@ def agent(m, r, cle, ferme):
                     niv_ = [(f"🛑 SL : {px(sl)}", sl), (f"🎯 Entrée : {px(e)}{vue_}", e), (f"💰 TP1 : {px(t1)}", t1)]
                     if t2 is not None and d * (t2 - t1) > 0:
                         niv_.append((f"🏁 TP2 : {px(t2)}", t2))
-                    lignes_ = [f"🕯 Prix actuel {px(p)} : encore près de l'entrée du bot ({px(e)})", ""] + [x for x, _ in sorted(niv_, key=lambda z: -z[1])]   # ordre du graphique
-                    out.append((cs_(m, "ENTRÉE ENCORE POSSIBLE", lignes_, "Entrer (bouton de suivi)", r), boutons(m)))
+                    lignes_ = [f"🕯 Prix actuel {px(p)} : encore près de l'entrée du bot ({px(e)})",
+                               f"✅ Le plan tient : SL non touché, tu peux encore entrer jusqu'à {px(limite_entree_encore_possible(tr))}",
+                               "🧠 Pourquoi : bouton « Savoir plus »", ""] + [x for x, _ in sorted(niv_, key=lambda z: -z[1])]   # ordre du graphique
+                    out.append((cs_(m, "ENTRÉE ENCORE POSSIBLE", lignes_, "Entrer (bouton de suivi)", r), boutons_entree(m, tr, prix=p, rappel=True)))
         elif not tr.get("tard"):
             tr["tard"] = True
             # Le bot reste en position jusqu'au TP ou au SL (son bilan compte toutes ses positions)
@@ -19498,6 +19579,20 @@ def question_quotidienne(etat, chats, now=None, creneau=None):
 
 
 
+def _avec_savoir_plus(kb_canal, clavier):
+    """Reprend la ligne « 🧠 Savoir plus » d'un clavier d'entrée et la pose en haut des boutons de la chaîne VIP."""
+    try:
+        ligne = next((l for l in json.loads(clavier or "{}").get("inline_keyboard", [])
+                      if any(str(b.get("text", "")).startswith("🧠 Savoir plus") for b in l)), None)
+        if not ligne:
+            return kb_canal
+        kb = json.loads(kb_canal)
+        kb.setdefault("inline_keyboard", []).insert(0, ligne)
+        return json.dumps(kb, ensure_ascii=False)
+    except Exception:
+        return kb_canal
+
+
 def _envoyer_envois_telegram(etat, chats, envois):
     """Publie les signaux calculés sans attendre les tâches secondaires du live."""
     if TOKEN:
@@ -19535,7 +19630,7 @@ def _envoyer_envois_telegram(etat, chats, envois):
                     elif cid == etat.get("canal"):
                         # Chaîne VIP : pas de clavier possible dans une chaîne → boutons sous le message (ils ouvrent le bot)
                         txt = avec_risque(texte).replace("\n\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.", "")
-                        telegram("sendMessage", chat_id=cid, text=txt, reply_markup=boutons_canal(etat, texte))
+                        telegram("sendMessage", chat_id=cid, text=txt, reply_markup=_avec_savoir_plus(boutons_canal(etat, texte), clavier))
                     elif clavier:
                         telegram("sendMessage", chat_id=cid, text=texte_cid, reply_markup=clavier)
                     else:
