@@ -133,5 +133,62 @@ class RienD_Autre(unittest.TestCase):
                             ab.colonne_mobile("Prix TradingView M3 : 47,764.05 et la suite", titre=True))
 
 
+class CarteAgitationEnClair(unittest.TestCase):
+    """« ÇA MONTE/BAISSE FORT » : phrases courtes, pas de jargon, rien de coupé au milieu ; les garde-fous restent affichés."""
+
+    def _item(self, impulse, net, plan=None):
+        ev = {"market": "BTC", "state": "MARKET_ACTIVE", "price": 48043.6, "feed_source": "Bybit BTCUSDT",
+              "activity_window_s": 60, "activity_range_pct": 0.100, "net_change_pct": net,
+              "impulse_direction": impulse, "sample_count": 24, "plan": plan}
+        return ab._evenement_fast_vers_telegram({}, ev)
+
+    def _envoye(self, impulse, net, plan=None, idx=1):
+        item = self._item(impulse, net, plan)
+        return envoie("\n".join(ab.regrouper_alertes([item[idx]])))
+
+    def test_sans_jargon_et_lignes_courtes(self):
+        for impulse, net in (("HAUSSIER", 0.091), ("BAISSIER", -0.096), ("INDECIS", 0.01)):
+            with self.subTest(impulse):
+                sortie = self._envoye(impulse, net)
+                for mot in ("inventé", "Entry/SL/TP", "Préalerte uniquement", "surveillance", "ALIGN FAST"):
+                    self.assertNotIn(mot, sortie)
+                propre = sortie.replace("<b>", "").replace("</b>", "").replace("<blockquote expandable>", "").replace("</blockquote>", "")
+                self.assertLessEqual(max(len(l) for l in propre.split("\n")), 30, propre)
+                # garde-fous toujours visibles
+                self.assertIn("Pas de plan confirmé", propre)
+                self.assertIn("aucun niveau d'entrée", propre)
+                self.assertIn("Pas une entrée", propre)
+                self.assertIn("aucun ordre broker", propre)
+                self.assertIn("en 60 s", propre)
+                self.assertIn("amplitude 0,100%", propre)
+
+    def test_sens_inconnu_ne_repete_pas_le_titre(self):
+        sortie = self._envoye("INDECIS", 0.01)
+        self.assertEqual(sortie.split("\n")[0], "<b>⚡ ÇA BOUGE FORT</b>")
+        self.assertEqual(sortie.count("AGITATION"), 0)
+        self.assertIn("SENS NON CONFIRMÉ", sortie)
+
+    def test_anglais(self):
+        en = "\n".join(self._item("HAUSSIER", 0.091)[2])
+        for mot in ("fabricated", "Watch alert only"):
+            self.assertNotIn(mot, en)
+        self.assertIn("No confirmed plan", en)
+        self.assertIn("Not an entry", en)
+        self.assertIn("no broker order", en)
+        self.assertIn("MARKET HIGH ACTIVITY", en)
+
+    def test_plan_confirme_et_contre_plan(self):
+        from types import SimpleNamespace as NS
+        plan = NS(fresh_now=True, confirmed=True, has_levels=True, direction="LONG", candidate_only=False)
+        contre = "\n".join(self._item("BAISSIER", -0.09, plan)[1])
+        self.assertIn("Contre le plan LONG", contre)
+        self.assertIn("attends la reprise", contre)
+        dans = "\n".join(self._item("HAUSSIER", 0.09, plan)[1])
+        self.assertIn("Plan LONG confirmé", dans)
+        self.assertNotIn("Contre le plan", dans)
+        cand = NS(fresh_now=False, confirmed=False, has_levels=False, direction="SHORT", candidate_only=True)
+        self.assertIn("Plan SHORT en préparation", "\n".join(self._item("BAISSIER", -0.09, cand)[1]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13723,13 +13723,13 @@ def _evenement_fast_vers_telegram(etat, event):
         impulse_fr = {
             "HAUSSIER": "IMPULSION HAUSSIÈRE RAPIDE",
             "BAISSIER": "IMPULSION BAISSIÈRE RAPIDE",
-            "INDECIS": "FORTE AGITATION • SENS NON CONFIRMÉ",
-        }.get(impulse, "FORTE AGITATION • SENS NON CONFIRMÉ")
+            "INDECIS": "SENS NON CONFIRMÉ",
+        }.get(impulse, "SENS NON CONFIRMÉ")
         impulse_en = {
             "HAUSSIER": "FAST BULLISH IMPULSE",
             "BAISSIER": "FAST BEARISH IMPULSE",
-            "INDECIS": "HIGH VOLATILITY • DIRECTION UNCONFIRMED",
-        }.get(impulse, "HIGH VOLATILITY • DIRECTION UNCONFIRMED")
+            "INDECIS": "DIRECTION UNCONFIRMED",
+        }.get(impulse, "DIRECTION UNCONFIRMED")
         try:
             price_text = f"{float(event.get('price')):,.2f}"
         except (TypeError, ValueError):
@@ -13747,30 +13747,30 @@ def _evenement_fast_vers_telegram(etat, event):
                 and getattr(plan, "confirmed", False) and getattr(plan, "has_levels", False)):
             plan_direction = str(getattr(plan, "direction", "") or "").upper()
             if (plan_direction == "LONG" and impulse == "BAISSIER") or (plan_direction == "SHORT" and impulse == "HAUSSIER"):
-                plan_fr = f"🧭 Le mouvement rapide va contre le plan M15 {plan_direction} : retracement possible, reprise à confirmer."
-                plan_en = f"🧭 The fast move opposes the M15 {plan_direction} plan: possible pullback, resumption still needs confirmation."
+                plan_fr = f"🧭 Contre le plan {plan_direction} • repli possible, attends la reprise"
+                plan_en = f"🧭 Against the {plan_direction} plan • pullback possible, wait for the resumption"
             else:
-                plan_fr = f"🧭 Plan M15 {plan_direction} confirmé ; attendre le contact de zone et le déclencheur."
-                plan_en = f"🧭 M15 {plan_direction} plan confirmed; wait for zone contact and its trigger."
+                plan_fr = f"🧭 Plan {plan_direction} confirmé • attends la zone, puis le déclencheur"
+                plan_en = f"🧭 {plan_direction} plan confirmed • wait for the zone, then the trigger"
         elif plan is not None and getattr(plan, "candidate_only", False):
             plan_direction = str(getattr(plan, "direction", "") or "").upper()
-            plan_fr = f"🧭 Candidat Pine {plan_direction or 'sans sens'} : validation MTF incomplète."
-            plan_en = f"🧭 Pine {plan_direction or 'directionless'} candidate: MTF validation incomplete."
+            plan_fr = f"🧭 Plan {plan_direction} en préparation • pas encore validé" if plan_direction else "🧭 Plan en préparation • pas encore validé"
+            plan_en = f"🧭 {plan_direction} plan being prepared • not validated yet" if plan_direction else "🧭 Plan being prepared • not validated yet"
         else:
-            plan_fr = "🧭 Aucun plan M15 complet confirmé à cet instant : aucun niveau d'entrée n'est inventé."
-            plan_en = "🧭 No complete confirmed M15 plan at this time: no entry levels are fabricated."
+            plan_fr = "🧭 Pas de plan confirmé • aucun niveau d'entrée"
+            plan_en = "🧭 No confirmed plan • no entry levels"
 
         fr = [
             f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
-            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • amplitude {window_s:.0f} s : {range_text} • net : {net_text}",
+            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • {net_text} en {window_s:.0f} s • amplitude {range_text}",
             plan_fr,
-            "⏳ Préalerte uniquement : surveillance zone/reprise • aucun Entry/SL/TP inventé, aucun ordre broker.",
+            "⏳ Pas une entrée • j'attends la zone • aucun ordre broker",
         ]
         en = [
             f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
-            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • range {window_s:.0f}s: {range_text} • net: {net_text}",
+            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • {net_text} in {window_s:.0f}s • range {range_text}",
             plan_en,
-            "⏳ Watch alert only: monitoring zone/resumption • no fabricated Entry/SL/TP, no broker order.",
+            "⏳ Not an entry • waiting for the zone • no broker order",
         ]
         plan_fr_levels, plan_en_levels = _lignes_plan_indicatif(plan)
         fr.extend(plan_fr_levels)
