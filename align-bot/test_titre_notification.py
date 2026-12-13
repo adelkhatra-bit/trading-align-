@@ -119,3 +119,22 @@ class AgitationPasPrealerte(unittest.TestCase):
              "💵 Bybit BTCUSDT : 47,967.90\n📏 amplitude 60 s : 0,100%\n🧭 Candidat Pine LONG : validation MTF incomplète.\n"
              "🟡 Préalerte uniquement : surveillance zone/reprise")
         self.assertEqual(T(t), "⬇️ ÇA BAISSE FORT\nBTC · attends la zone")
+
+
+class PrealerteSansPlan(unittest.TestCase):
+    """Préalerte « tendance locale » (plan Pine M15 non confirmé) : aucun plan ni zone → « attends le plan », pas « prépare-toi »."""
+    FR = ("₿ BTC\n🟡 ALIGN FAST — BTC PRÉALERTE MTF • tendance locale LONG (8/12) — pas un signal Pine\n"
+          "⏳ Pas encore un signal : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée. Attends.")
+
+    def test_sans_plan_confirme(self):
+        self.assertEqual(T(self.FR), "🟡 PRÉALERTE LONG\nBTC · attends le plan")
+        self.assertEqual(T(self.FR, anglais=True), "🟡 PRE-ALERT LONG\nBTC · wait for the plan")
+
+    def test_gold_et_court_terme(self):
+        t = self.FR.replace("BTC", "GOLD").replace("PRÉALERTE MTF", "PRÉALERTE M1/M3/M5").replace("LONG", "SHORT")
+        self.assertEqual(T(t), "🟡 PRÉALERTE SHORT\nGOLD · attends le plan")
+
+    def test_approche_de_zone_garde_prepare_toi(self):
+        t = (f"🟡 ALIGN FAST — BTC PRÉALERTE\n💵 Prix TradingView M15 : 47,749.93\n"
+             "📍 Approche de la zone Pine M15 • distance 0.120%\n🧭 Sens surveillé : LONG\n⏳ Signal non validé : attendre la confirmation Pine.")
+        self.assertEqual(T(t), "🟡 PRÉALERTE LONG\nBTC · prépare-toi")

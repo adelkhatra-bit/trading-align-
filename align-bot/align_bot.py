@@ -3918,6 +3918,10 @@ def titre_notification(texte, anglais=False):
             return deux("⬇️", "ÇA BAISSE FORT", "SHARP DROP", "attends la zone", "wait for the zone")
         return deux("⚡", "ÇA BOUGE FORT", "BIG MOVE", "attends la zone", "wait for the zone")
     if re.search(r"PRÉALERTE(?! UNIQUEMENT| INDICATEURS)", tete):
+        if "PLAN PINE M15 NON CONFIRMÉ" in tete:
+            # Préalerte « tendance locale » : aucun plan, aucune zone, aucun prix cible → « prépare-toi » laissait croire
+            # qu'une entrée approche alors que le prix peut être bien au-delà d'un repli attendu. On dit ce qui est vrai.
+            return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "attends le plan", "wait for the plan")
         return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
     if "TROP TARD" in tete:
         return deux("⌛", "TROP TARD", "TOO LATE", "attends le suivant", "wait for the next one")
