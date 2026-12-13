@@ -27,6 +27,7 @@ Le bridge sur 4100 démarre dans le même runner GitHub que le BOT. Il est éph�
 | `POST /ingest/tradingview` | TradingView, depuis l'une des quatre IP officielles autorisées | Reçoit le JSON des alertes ; aucun jeton dans l'URL |
 | `POST /ingest/<ALIGN_TV_INGEST_TOKEN>` | Envoi manuel ou tests autorisés | Route à jeton, pas l'URL webhook de production TradingView |
 | `GET /mailbox?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit, pour le symbole, le dernier payload de **chaque timeframe** (`payloads`) ; `payload` reste le plus récent (compatibilité). Idem pour `XAUUSD` |
+| `GET /micropulse?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit les événements de la source séparée `MICROPULSE_SIMPLE` (scalp M1), boîte `MICRO:<symbole>` distincte des boîtes ALIGN ; le marché vient du `tickerid`. Jamais servi par `/mailbox` |
 | `GET /health` | Contrôle technique | Retourne l'identité et l'état du Worker, sans exposer de secret |
 | `GET /show/publish?message=<JSON>` | Page ALIGN LIVE, origine GitHub Pages autorisée | Publie une paire de répliques Thomas/Leïla ; validation stricte et cadence minimale |
 | `GET /show/state` | Page ALIGN LIVE et userscript TradingView | Lit la dernière paire, l'état du bouton vocal et le dernier événement de voix |

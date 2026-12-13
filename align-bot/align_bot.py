@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
 import align_scalp_test
+import align_micropulse
 try:
     import auto_trade, topstep_trade          # robots d'ordres FundedNext (MetaApi) et Topstep (mode test par défaut)
 except Exception as _ex:                      # un robot absent ne doit jamais arrêter le bot
@@ -4447,6 +4448,91 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
 
 
+def _telegram_envoyer_micropulse(etat, cid, texte, marche):
+    """Envoie un message Micropulse dans la chaîne de SON marché uniquement (aucun repli, aucun bouton ALIGN)."""
+    cid, marche = str(cid), str(marche).upper()
+    if marche not in MARCHES or str((etat.get("canaux_marche") or {}).get(marche) or "") != cid:
+        return {"ok": False, "blocked_by_micropulse_scope": True}
+    # Ceinture et bretelles : un message Micropulse ne ressemble JAMAIS à une entrée/position ALIGN (même si le gabarit régressait).
+    if (est_entree(texte) or _telegram_position_attendue(texte) or "ENTRY READY" in texte.upper()
+            or "POSITION ALIGN" in texte.upper()):
+        return {"ok": False, "blocked_by_micropulse_alin_like": True}
+    ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", None)
+    ancien_marche = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", None)
+    TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = cid
+    TELEGRAM_PULL_CONTEXT.micropulse_market = marche
+    try:
+        return _envoi_sur(cid, text=texte)
+    finally:
+        TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = ancien_chat
+        TELEGRAM_PULL_CONTEXT.micropulse_market = ancien_marche
+
+
+MICROPULSE_SONDE_S = 5.0
+_MICROPULSE_DERNIERE_SONDE = {"t": 0.0}
+
+
+def lire_micropulse(marche):
+    """Événements Micropulse frais d'UN marché, lus sur le bridge local du runner. Vide si non configuré ou indisponible."""
+    if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
+        return []
+    symbole = align_micropulse.SYMBOLE_MARCHE.get(marche)
+    if not symbole:
+        return []
+    req = urllib.request.Request(
+        ALIGN_TV_API_URL + "/bridge/micropulse?symbol=" + urllib.parse.quote(symbole),
+        headers={"Authorization": "Bearer " + ALIGN_TV_READ_TOKEN, "User-Agent": "ALIGN-MTF-BOT"})
+    try:
+        with urllib.request.urlopen(req, timeout=4) as reponse:
+            corps = json.loads(reponse.read().decode("utf-8"))
+    except Exception as ex:
+        print("ALIGN_MICROPULSE_LECTURE_ECHEC", type(ex).__name__, flush=True)
+        return []
+    if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
+        return []
+    return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+
+
+def diffuser_micropulse(etat, now=None, lecteur=None):
+    """Annonce les signaux Micropulse (source séparée d'ALIGN) dans la chaîne de leur marché. Retourne le nombre envoyé.
+
+    Jamais de repli sur une autre chaîne, jamais de bouton « Je prends », rien dans le coach ni les positions ALIGN.
+    Marqué « vu » avant l'envoi : zéro doublon. GOLD fermé (CME) : rien d'annoncé."""
+    maintenant = time.time() if now is None else now
+    if lecteur is None:
+        if maintenant - _MICROPULSE_DERNIERE_SONDE["t"] < MICROPULSE_SONDE_S:
+            return 0
+        _MICROPULSE_DERNIERE_SONDE["t"] = maintenant
+    lecteur = lecteur or lire_micropulse
+    memoire = etat.setdefault("micropulse", {})
+    envoyes = 0
+    for marche in MARCHES:
+        canal = str((etat.get("canaux_marche") or {}).get(marche) or "")
+        if not canal:
+            continue
+        if marche != "BTC" and not cme_ouvert(int(maintenant)):
+            continue
+        for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
+            if evt.get("marche") != marche:      # défense en profondeur : jamais l'évènement d'un autre marché
+                continue
+            try:
+                envoyer, raison = align_micropulse.decider(memoire, evt, int(maintenant * 1000))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not envoyer:
+                if raison not in ("doublon",):
+                    print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={raison}", flush=True)
+                continue
+            lignes = align_micropulse.lignes_message(evt, anglais=canal in LANG_EN)
+            resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(lignes), marche)
+            if isinstance(resultat, dict) and resultat.get("ok") is True:
+                envoyes += 1
+                print(f"ALIGN_MICROPULSE_ENVOYE marche={marche} type={evt['type']} sens={evt['sens']}", flush=True)
+            else:
+                print(f"ALIGN_MICROPULSE_ENVOI_ECHEC marche={marche}", flush=True)
+    return envoyes
+
+
 def _telegram_envoyer_coach_prealerte(etat, cid, texte, marches):
     """Envoie une pré-alerte sans niveaux uniquement au coach privé qui a opté pour ce marché."""
     cid = str(cid)
@@ -4750,6 +4836,17 @@ def _telegram_sortant_autorise(methode, params):
             and any(f"ALIGN FAST — {m}" in texte for m in fast_markets)
             and not _telegram_position_attendue(texte)
             and (not contient_niveaux(texte) or niveaux_indicatifs)):
+        return True
+    # Micropulse (scalp M1, source SÉPARÉE d'ALIGN, voulue par Adel le 13 déc.) : uniquement la chaîne de SON marché, avec
+    # l'étiquette explicite « Micropulse (pas ALIGN) » ; jamais une entrée ALIGN (ni coach, ni « Je prends », ni ENTRY READY).
+    micro_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", "") or "")
+    micro_marche = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", "") or "").upper()
+    if (method == "sendMessage" and cid and cid == micro_chat and micro_marche in MARCHES
+            and str((etat.get("canaux_marche") or {}).get(micro_marche) or "") == cid
+            and (align_micropulse.ETIQUETTE_FR in texte or align_micropulse.ETIQUETTE_EN in texte)
+            and (micro_marche + " ·") in texte
+            and "ENTRY READY" not in texte.upper() and not est_entree(texte)
+            and "POSITION ALIGN" not in texte.upper()):
         return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
@@ -20785,6 +20882,11 @@ def main():
             traiter_file_telegram(etat, limite=10)
             traiter_file_live(etat, limite=10)
             diffuser_evenements_fast_en_attente(etat, chats)
+            try:
+                if TOKEN:
+                    diffuser_micropulse(etat)
+            except Exception as ex:   # Micropulse ne doit jamais casser le tour principal
+                print("ALIGN_MICROPULSE_ERREUR", type(ex).__name__, flush=True)
             for marche, derniere in list(DERNIERS.items()):
                 try:
                     maj_chronos(etat, marche, derniere)

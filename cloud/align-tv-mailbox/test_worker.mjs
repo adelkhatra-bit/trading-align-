@@ -38,6 +38,32 @@ ok(s === 200 && b.payload.price === 64000, "boîte BTC non polluée");
 [s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"NAS100","price":27000}');
 ok(s === 400 && b.error === "unsupported_symbol", "symbole NASDAQ refusé explicitement");
 
+// ── MICROPULSE_SIMPLE : source séparée, jamais mélangée aux boîtes ALIGN ──────────────────────────────
+const TV = { "cf-connecting-ip": "52.89.214.238" };
+const AUTH = { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN };
+const micro = (o) => JSON.stringify({ source: "MICROPULSE_SIMPLE", event: "ENTRY_LONG", tickerid: "COINBASE:BTCUSD", bar_time: "2026-12-13T18:00:00Z",
+  interval: "1", close: 47900, entry: 47903.03, sl: 47885.25, tp: 47940.96, ...o });
+[s, b] = await call("GET", "/health"); ok(b.sources.includes("MICROPULSE_SIMPLE") && b.source === "ALIGN_MTF_PRO_V25", "health annonce la 2e source sans changer la source ALIGN");
+[s, b] = await call("POST", "/ingest/tradingview", micro({}), TV); ok(s === 200 && b.symbol === "BTCUSD" && b.event === "ENTRY_LONG", "Micropulse BTC accepté depuis une IP TradingView");
+[s] = await call("POST", "/ingest/tradingview", micro({}), { "cf-connecting-ip": "1.2.3.4" }); ok(s === 401, "Micropulse refusé hors IP TradingView");
+[s, b] = await call("GET", "/micropulse?symbol=BTCUSD"); ok(s === 401, "lecture Micropulse refusée sans jeton");
+[s, b] = await call("GET", "/micropulse?symbol=BTCUSD", undefined, AUTH);
+ok(s === 200 && b.events.length === 1 && b.events[0].payload.entry === 47903.03 && b.events[0].payload.symbol === "BTCUSD" && b.events[0].receivedAt > 0, "lecture Micropulse BTC");
+[s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(s === 200 && b.events.length === 0, "boîte GOLD vide : pas de fuite BTC → GOLD");
+[s, b] = await call("GET", "/micropulse?symbol=NAS100", undefined, AUTH); ok(s === 400 && b.error === "unsupported_symbol", "NASDAQ refusé sur /micropulse");
+[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, AUTH); ok(s === 200 && b.payload.price === 64000 && !JSON.stringify(b).includes("MICROPULSE"), "boîte ALIGN BTC intacte (aucun Micropulse dedans)");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ tickerid: "FOREXCOM:XAUUSD", event: "ENTRY_SHORT", entry: 2400, sl: 2410, tp: 2380, close: 2400 }), TV);
+ok(s === 200 && b.symbol === "XAUUSD", "Micropulse GOLD classé par le graphique réel");
+[s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(b.events.length === 1 && b.events[0].payload.event === "ENTRY_SHORT", "lecture Micropulse GOLD");
+[s, b] = await call("GET", "/micropulse?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 1 && b.events[0].payload.event === "ENTRY_LONG", "BTC non pollué par GOLD");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ tickerid: "FX:NAS100" }), TV); ok(s === 400 && b.error === "invalid_micropulse_event", "marché inconnu (NAS100) refusé");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ tickerid: "X:BTCXAU" }), TV); ok(s === 400, "ticker ambigu BTC+XAU refusé");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ event: "ENTRY_MAYBE" }), TV); ok(s === 400, "événement inconnu refusé");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ symbol: "XAUUSD" }), TV);
+[s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(b.events.length === 1, "le « symbol » libre du message est ignoré : seul le graphique compte");
+[s, b] = await call("POST", "/ingest/tradingview", micro({ event: "SORTIE_LONG", entry: null, sl: null, tp: null }), TV); ok(s === 200, "SORTIE sans niveaux acceptée");
+[s, b] = await call("GET", "/micropulse?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 2 && b.events[0].receivedAt <= b.events[1].receivedAt, "un emplacement par événement, du plus ancien au plus récent");
+
 [s, b] = await call("OPTIONS", "/show/state", undefined, { origin: "https://adelkhatra-bit.github.io" });
 ok(s === 200 && b.ok, "prévol CORS de la scène autorisé");
 const invalidShow = { type: "ALIGN_SHOW", action: "PAIR", ts: Date.now(), startAt: Date.now() + 5000,

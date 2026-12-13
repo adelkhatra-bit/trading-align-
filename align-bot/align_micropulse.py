@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""ALIGN — source MICROPULSE (scalp M1), SÉPARÉE du plan canonique Pine v25.
+
+Micropulse Simple est un indicateur TradingView indépendant (ligne blanche = entrée, rouge = SL, verte = TP).
+Décision d'Adel (13 déc. 2026) : ses signaux arrivent sur la chaîne Telegram de LEUR marché, avec leurs
+propres niveaux, étiquetés « Micropulse (pas ALIGN) ». Ce module ne touche JAMAIS :
+  - BridgeStore (plan canonique Pine v25 / ROBOT V12) ;
+  - le coach, « Je prends cette position », les positions virtuelles ALIGN ;
+  - les décisions d'entrée ALIGN.
+Il valide un message TradingView (source MICROPULSE_SIMPLE), garde les derniers événements par marché
+(BTC ≠ GOLD, jamais mélangés) et décide s'il faut les annoncer (anti-doublon, anti-rafale, sortie seulement
+après une entrée annoncée). Fail-closed : un champ manquant, un niveau incohérent ou un message trop vieux
+n'est jamais annoncé, et aucun niveau n'est jamais fabriqué ici.
+"""
+from __future__ import annotations
+
+import math
+import threading
+import time
+from collections import deque
+
+SOURCE = "MICROPULSE_SIMPLE"
+EVENEMENTS = ("ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT")
+
+# Au-delà, un scalp M1 est périmé : le prix a déjà bougé, on n'annonce rien.
+MAX_AGE_MS = 180_000
+# Écart maximal toléré entre le niveau d'entrée et le dernier cours reçu dans le même message.
+ECART_MAX_ENTREE_COURS = 0.01
+GARDER_PAR_MARCHE = 20
+
+# Anti-rafale (secondes) : même marché + même sens.
+INTERVALLE_MIN_S = 300
+# Une position scalp annoncée sans sortie reçue est oubliée au bout de ce délai (aucun message).
+POSITION_MAX_S = 3600
+VUS_MAX = 200
+
+# Même règle que le Worker et le bridge : le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
+MARQUEURS_MARCHE = {"BTC": ("BTC", "XBT"), "GOLD": ("XAU", "GOLD")}
+SYMBOLE_MARCHE = {"BTC": "BTCUSD", "GOLD": "XAUUSD"}
+
+
+def marche_depuis_ticker(tickerid):
+    """« BINANCE:BTCUSDT » → BTC ; « FOREXCOM:XAUUSD » → GOLD ; ambigu ou inconnu → None."""
+    ticker = str(tickerid or "").strip()[:64].upper().split(":")[-1]
+    if not ticker:
+        return None
+    trouves = [m for m, marqueurs in MARQUEURS_MARCHE.items() if any(k in ticker for k in marqueurs)]
+    return trouves[0] if len(trouves) == 1 else None
+
+
+def _nombre(valeur):
+    """Nombre fini strictement positif, sinon None (« NaN », texte, booléen : refusés)."""
+    if isinstance(valeur, bool):
+        return None
+    try:
+        x = float(valeur)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) and x > 0 else None
+
+
+def normaliser(payload, recu_ms):
+    """Message TradingView → événement propre, ou (None, raison). Jamais de niveau inventé."""
+    if not isinstance(payload, dict) or payload.get("source") != SOURCE:
+        return None, "source_inconnue"
+    evenement = str(payload.get("event") or "").strip().upper()
+    if evenement not in EVENEMENTS:
+        return None, "evenement_inconnu"
+    marche = marche_depuis_ticker(payload.get("tickerid"))
+    if marche is None:
+        return None, "marche_inconnu"
+    type_, sens = evenement.split("_", 1)
+    bar = str(payload.get("bar_time") or "").strip()[:40]
+    evt = {
+        "id": "|".join((marche, evenement, bar or str(int(recu_ms // 60000)))),
+        "marche": marche,
+        "symbole": SYMBOLE_MARCHE[marche],
+        "type": "ENTRY" if type_ == "ENTRY" else "SORTIE",
+        "sens": sens,
+        "recu_ms": int(recu_ms),
+    }
+    if evt["type"] == "ENTRY":
+        entry, sl, tp = (_nombre(payload.get(k)) for k in ("entry", "sl", "tp"))
+        if entry is None or sl is None or tp is None:
+            return None, "niveaux_absents"
+        bonne_geometrie = (sl < entry < tp) if sens == "LONG" else (tp < entry < sl)
+        if not bonne_geometrie:
+            return None, "geometrie_invalide"
+        cours = _nombre(payload.get("close"))
+        if cours is not None and abs(entry - cours) / cours > ECART_MAX_ENTREE_COURS:
+            return None, "entree_loin_du_cours"
+        evt.update({"entry": entry, "sl": sl, "tp": tp})
+    return evt, None
+
+
+def _recu_ms(payload, maintenant_ms):
+    """Heure de réception côté Worker (ajoutée par le relais) ; à défaut, maintenant."""
+    valeur = payload.get("_received_ms") if isinstance(payload, dict) else None
+    if isinstance(valeur, (int, float)) and not isinstance(valeur, bool) and 0 < valeur <= maintenant_ms + 5000:
+        return int(valeur)
+    return int(maintenant_ms)
+
+
+class MicropulseStore:
+    """Derniers événements Micropulse par marché, en mémoire du runner (aucun mélange BTC/GOLD)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._evenements = {m: deque(maxlen=GARDER_PAR_MARCHE) for m in MARQUEURS_MARCHE}
+
+    def ingest(self, payload, now_ms=None):
+        maintenant = int(now_ms if now_ms is not None else time.time() * 1000)
+        evt, erreur = normaliser(payload, _recu_ms(payload, maintenant))
+        if erreur:
+            return 422, {"ok": False, "error": erreur}
+        with self._lock:
+            file = self._evenements[evt["marche"]]
+            if any(e["id"] == evt["id"] for e in file):
+                return 200, {"ok": True, "duplicate": True, "id": evt["id"]}
+            file.append(evt)
+        return 200, {"ok": True, "duplicate": False, "id": evt["id"]}
+
+    def read(self, symbole, now_ms=None):
+        """Événements encore frais d'UN marché, du plus ancien au plus récent."""
+        maintenant = int(now_ms if now_ms is not None else time.time() * 1000)
+        marche = marche_depuis_ticker(symbole)
+        if marche is None:
+            return 400, {"ok": False, "error": "unsupported_symbol"}
+        with self._lock:
+            frais = [dict(e) for e in self._evenements[marche] if 0 <= maintenant - e["recu_ms"] <= MAX_AGE_MS]
+        return 200, {"ok": True, "market": marche, "events": frais}
+
+
+def decider(memoire, evt, now_ms):
+    """Faut-il annoncer cet événement ? Retourne (envoyer, raison) et met la mémoire à jour.
+
+    Mémoire (dans l'état du bot, donc conservée d'un run à l'autre) :
+      vus : ids déjà traités (jamais renvoyés) ; derniers : « MARCHE|SENS » → dernière annonce (s) ;
+      positions : MARCHE → scalp annoncé et pas encore clôturé.
+    Un événement est marqué « vu » AVANT l'envoi : zéro doublon, même si l'envoi échoue (priorité d'Adel).
+    """
+    vus = memoire.setdefault("vus", [])
+    if evt["id"] in vus:
+        return False, "doublon"
+    vus.append(evt["id"])
+    del vus[:-VUS_MAX]
+    if now_ms - evt["recu_ms"] > MAX_AGE_MS:
+        return False, "trop_ancien"
+    positions = memoire.setdefault("positions", {})
+    derniers = memoire.setdefault("derniers", {})
+    marche, sens, maintenant_s = evt["marche"], evt["sens"], now_ms / 1000.0
+    position = positions.get(marche)
+    if isinstance(position, dict) and maintenant_s - float(position.get("t", 0)) > POSITION_MAX_S:
+        positions.pop(marche, None)
+        position = None
+    if evt["type"] == "SORTIE":
+        if not isinstance(position, dict) or position.get("sens") != sens:
+            return False, "sortie_sans_entree"
+        positions.pop(marche, None)
+        return True, "sortie"
+    if isinstance(position, dict) and position.get("sens") == sens:
+        return False, "deja_en_position"
+    cle = marche + "|" + sens
+    if maintenant_s - float(derniers.get(cle, 0)) < INTERVALLE_MIN_S:
+        return False, "trop_proche"
+    derniers[cle] = maintenant_s
+    positions[marche] = {"sens": sens, "entry": evt["entry"], "sl": evt["sl"], "tp": evt["tp"], "t": maintenant_s}
+    return True, "entree"
+
+
+def _prix(x):
+    return f"{x:,.2f}"
+
+
+ETIQUETTE_FR = "Micropulse (pas ALIGN)"
+ETIQUETTE_EN = "Micropulse (not ALIGN)"
+
+
+def lignes_message(evt, anglais=False):
+    """Message court : titre (sens) / marché · source, puis les niveaux. Jamais présenté comme un plan ALIGN."""
+    marche, sens = evt["marche"], evt["sens"]
+    etiquette = ETIQUETTE_EN if anglais else ETIQUETTE_FR
+    if evt["type"] == "SORTIE":
+        return [
+            f"🏁 {'SCALP EXIT' if anglais else 'SORTIE SCALP'} {sens}",
+            f"{marche} · {etiquette}",
+            "Micropulse says: close the scalp." if anglais else "Micropulse dit : clôture le scalp.",
+        ]
+    risque = abs(evt["entry"] - evt["sl"])
+    rr = abs(evt["tp"] - evt["entry"]) / risque if risque > 0 else 0.0
+    return [
+        f"⚡ SCALP {sens}",
+        f"{marche} · {etiquette}",
+        f"🎯 Entry {_prix(evt['entry'])}",
+        f"🛡 SL {_prix(evt['sl'])}",
+        f"🏁 TP {_prix(evt['tp'])}",
+        f"⚖️ R:R 1:{rr:.1f}",
+        ("⚠️ M1 scalp from the Micropulse indicator, not the ALIGN plan. High risk."
+         if anglais else "⚠️ Scalp M1 de l'indicateur Micropulse, pas le plan ALIGN. Risque élevé."),
+    ]

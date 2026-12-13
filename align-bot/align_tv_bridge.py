@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+import align_micropulse  # source MICROPULSE_SIMPLE : boîte séparée, sans lien avec BridgeStore
+
 SOURCE = "ALIGN_MTF_PRO_V25"
 ALLOWED_SYMBOLS = {"BTCUSD", "XAUUSD"}
 # Le symbole exporté par Pine est déduit du ticker du graphique ; le bridge vérifie
@@ -866,7 +868,10 @@ class BridgeStore:
         }
 
 
-def make_handler(store: BridgeStore):
+def make_handler(store: BridgeStore, micro=None):
+    # Source MICROPULSE_SIMPLE : boîte séparée, jamais mélangée au plan canonique Pine v25 (BridgeStore).
+    micro = micro if micro is not None else align_micropulse.MicropulseStore()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "ALIGN-TV-Bridge/1.0"
 
@@ -896,6 +901,16 @@ def make_handler(store: BridgeStore):
                 status, payload = store.read(symbol)
                 self._send(status, payload)
                 return
+            if parsed.path == "/bridge/micropulse":
+                auth = self.headers.get("Authorization", "")
+                supplied = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+                if not supplied or not hmac.compare_digest(supplied.encode(), store.read_token.encode()):
+                    self._send(401, {"ok": False, "error": "unauthorized"})
+                    return
+                symbol = (parse_qs(parsed.query).get("symbol") or [""])[0]
+                status, payload = micro.read(symbol)
+                self._send(status, payload)
+                return
             self._send(404, {"ok": False, "error": "not_found"})
 
         def do_POST(self):  # noqa: N802
@@ -919,6 +934,13 @@ def make_handler(store: BridgeStore):
                 # Existing human-readable Pine alert() messages share the alert stream.
                 # Ignore them without logging their contents; only the JSON marker is ingested.
                 self._send(202, {"ok": True, "ignored": True, "reason": "non_json_alert"})
+                return
+            if isinstance(payload, dict) and payload.get("source") == align_micropulse.SOURCE:
+                if not hmac.compare_digest(parts[1].encode(), store.ingest_token.encode()):
+                    self._send(401, {"ok": False, "error": "unauthorized"})
+                    return
+                status, result = micro.ingest(payload)
+                self._send(status, result)
                 return
             status, result = store.ingest(payload, parts[1])
             self._send(status, result)

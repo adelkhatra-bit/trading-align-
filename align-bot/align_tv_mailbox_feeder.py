@@ -123,6 +123,40 @@ def relay_once(fetch_mailbox, ingest, symbols=SYMBOLS, now_ms=None):
     return results
 
 
+def relay_micropulse_once(fetch_micro, ingest, symbols=SYMBOLS):
+    """Relaie les événements MICROPULSE_SIMPLE (source séparée du plan ALIGN) vers la boîte locale du bridge.
+
+    N'influence JAMAIS le relais ALIGN ni son verdict : une panne Micropulse ne marque pas le relais en échec.
+    Le bridge dédoublonne (même id = ignoré), donc renvoyer un événement encore frais à chaque cycle est sans effet.
+    Retourne {symbole: statut}.
+    """
+    results = {}
+    for symbol in symbols:
+        try:
+            box = fetch_micro(symbol)
+        except Exception as exc:
+            results[symbol] = "mailbox_error:" + type(exc).__name__
+            continue
+        if not isinstance(box, dict) or box.get("_http_status", 200) != 200 or not box.get("ok"):
+            results[symbol] = "mailbox_http_" + str((box or {}).get("_http_status")) if isinstance(box, dict) else "invalid"
+            continue
+        statuts = []
+        for item in box.get("events") or []:
+            payload = item.get("payload") if isinstance(item, dict) else None
+            if not isinstance(payload, dict):
+                continue
+            message = dict(payload)
+            message["_received_ms"] = item.get("receivedAt")
+            try:
+                status, body = ingest(message)
+            except Exception as exc:
+                statuts.append("ingest_error:" + type(exc).__name__)
+                continue
+            statuts.append("ok" if status == 200 else "rejected:" + str((body or {}).get("error", status)))
+        results[symbol] = "empty" if not statuts else next((x for x in statuts if x != "ok"), "ok")
+    return results
+
+
 # « empty » = boîte vide ; « stale_skipped » = messages trop anciens pour le bridge. Ni l'un ni l'autre n'est une panne du relais.
 STATUTS_SANS_PANNE = ("ok", "empty", "stale_skipped")
 
@@ -173,11 +207,22 @@ def main():
         return _http_json(local_url + "/ingest/" + local_ingest, method="POST",
                           data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
 
+    def fetch_micro(symbol):
+        status, body = _http_json(mailbox_url + "/micropulse?symbol=" + symbol,
+                                  headers={"Authorization": "Bearer " + mailbox_token})
+        body = body if isinstance(body, dict) else {}
+        body["_http_status"] = status
+        return body
+
     interval = float(os.environ.get("ALIGN_TV_RELAY_INTERVAL", "10"))
     once = "--once" in sys.argv
     while True:
         results = relay_once(fetch, ingest)
-        print(json.dumps({"relay": results}), flush=True)
+        try:
+            micro = relay_micropulse_once(fetch_micro, ingest)
+        except Exception as exc:  # jamais d'impact sur le relais ALIGN
+            micro = {"error": type(exc).__name__}
+        print(json.dumps({"relay": results, "micropulse": micro}), flush=True)
         if once:
             return 1 if relay_failed(results) else 0
         time.sleep(interval)
