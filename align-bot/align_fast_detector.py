@@ -88,6 +88,9 @@ MARKET_ACTIVITY_MIN_TICKS: int = int(os.environ.get("FAST_MARKET_ACTIVITY_MIN_TI
 MARKET_ACTIVITY_MIN_COVERAGE_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_MIN_COVERAGE_S", "8"))
 MARKET_ACTIVITY_COOLDOWN_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_COOLDOWN_S", "180"))
 MARKET_ACTIVITY_RESET_RATIO: float = float(os.environ.get("FAST_MARKET_ACTIVITY_RESET_RATIO", "0.55"))
+# Un sens (haussier / baissier) n'est annoncé que si le mouvement est surtout à sens unique : la variation nette doit
+# représenter au moins cette part de l'amplitude. Sinon « forte agitation, sens non confirmé » (plus de va-et-vient).
+MARKET_ACTIVITY_DIRECTION_MIN_SHARE: float = float(os.environ.get("FAST_MARKET_ACTIVITY_DIRECTION_SHARE", "0.5"))
 MARKET_ACTIVITY_THRESHOLDS_PCT = {
     "BTCUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_BTC_RANGE_PCT", "0.10")),
     "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_RANGE_PCT", "0.06")),
@@ -587,9 +590,10 @@ def _record_market_activity(state: MarketState, price: float, now: Optional[floa
 
     net_change_pct = (ticks[-1][1] - reference) / reference * 100.0
     direction_threshold = MARKET_ACTIVITY_DIRECTION_MIN_PCT.get(state.symbol, 0.0)
-    if net_change_pct >= direction_threshold:
+    sens_unique = abs(net_change_pct) >= range_pct * MARKET_ACTIVITY_DIRECTION_MIN_SHARE
+    if net_change_pct >= direction_threshold and sens_unique:
         direction = "HAUSSIER"
-    elif net_change_pct <= -direction_threshold:
+    elif net_change_pct <= -direction_threshold and sens_unique:
         direction = "BAISSIER"
     else:
         direction = "INDECIS"
