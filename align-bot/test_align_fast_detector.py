@@ -1168,6 +1168,83 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(len(events), 2)
         self.assertEqual(events[-1]["impulse_direction"], "BAISSIER")
 
+    def _activity_patches(self, cooldown):
+        return (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", cooldown),
+            mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"BTCUSD": 0.10}),
+            mock.patch.dict(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT, {"BTCUSD": 0.03}),
+        )
+
+    def _first_episode(self, state, start):
+        for step, price in enumerate([100.00, 100.00, 100.00, 100.00, 100.00, 100.12]):
+            detector._record_market_activity(state, price, now=start + step * 3.0)
+
+    def test_market_activity_announces_a_big_spike_while_the_market_never_calms_down(self):
+        # Régression : après une alerte, un marché agité (amplitude 0,07 % par minute : jamais « calme »)
+        # gardait le verrou d'épisode et un saut de +0,45 % n'était jamais annoncé.
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        p = self._activity_patches(30.0)
+        with p[0], p[1], p[2], p[3], p[4]:
+            self._first_episode(state, 2000.0)
+            self.assertEqual(len(events), 1)
+            for step in range(60):                       # 3 minutes d'agitation sous le seuil, au-dessus du réarmement
+                detector._record_market_activity(
+                    state, 100.00 if step % 2 == 0 else 100.07, now=2018.0 + step * 3.0)
+            self.assertTrue(state.market_activity_active)
+            self.assertEqual(len(events), 1)
+            for step, price in enumerate([100.07, 100.10, 100.20, 100.32, 100.40, 100.45]):
+                detector._record_market_activity(state, price, now=2203.0 + step * 4.0)
+
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[-1]["impulse_direction"], "HAUSSIER")
+        self.assertGreaterEqual(events[-1]["activity_range_pct"], 0.20)
+
+    def test_market_activity_does_not_flood_moderate_agitation_while_locked(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        p = self._activity_patches(30.0)
+        with p[0], p[1], p[2], p[3], p[4]:
+            self._first_episode(state, 3000.0)
+            for step in range(100):                      # 5 minutes à 0,12 % par minute : au-dessus du seuil, sous 2× le seuil
+                detector._record_market_activity(
+                    state, 100.00 if step % 2 == 0 else 100.12, now=3018.0 + step * 3.0)
+
+        self.assertEqual(len(events), 1)
+        self.assertTrue(state.market_activity_active)
+
+    def test_market_activity_escalation_still_respects_the_cooldown(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        p = self._activity_patches(60.0)
+        with p[0], p[1], p[2], p[3], p[4]:
+            self._first_episode(state, 4000.0)           # annoncé à t=4015
+            for step, price in enumerate([100.15, 100.25, 100.35, 100.40, 100.40]):
+                detector._record_market_activity(state, price, now=4018.0 + step * 3.0)
+            self.assertEqual(len(events), 1)             # saut fort, mais cooldown de 60 s non écoulé
+            detector._record_market_activity(state, 100.38, now=4076.0)
+
+        self.assertEqual(len(events), 2)                 # le choc est annoncé dès que le cooldown le permet
+
+    def test_market_activity_resets_the_announced_range_after_a_real_calm(self):
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        events = []
+        state.on_event = events.append
+        p = self._activity_patches(0.0)
+        with p[0], p[1], p[2], p[3], p[4]:
+            self._first_episode(state, 5000.0)
+            self.assertGreater(state.market_activity_announced_range_pct, 0.0)
+            for step in range(8):                        # calme complet : la fenêtre glissante ne bouge plus
+                detector._record_market_activity(state, 100.12, now=5080.0 + step * 3.0)
+
+        self.assertFalse(state.market_activity_active)
+        self.assertEqual(state.market_activity_announced_range_pct, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

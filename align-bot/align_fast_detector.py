@@ -88,6 +88,11 @@ MARKET_ACTIVITY_MIN_TICKS: int = int(os.environ.get("FAST_MARKET_ACTIVITY_MIN_TI
 MARKET_ACTIVITY_MIN_COVERAGE_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_MIN_COVERAGE_S", "8"))
 MARKET_ACTIVITY_COOLDOWN_S: float = float(os.environ.get("FAST_MARKET_ACTIVITY_COOLDOWN_S", "180"))
 MARKET_ACTIVITY_RESET_RATIO: float = float(os.environ.get("FAST_MARKET_ACTIVITY_RESET_RATIO", "0.55"))
+# Marché agité qui ne revient jamais au calme : le verrou d'épisode ne doit pas masquer un choc bien plus fort.
+# Un nouveau choc est annoncé s'il atteint ESCALATION_RATIO × le seuil ET dépasse d'au moins ESCALATION_STEP
+# l'amplitude déjà annoncée (le même choc n'est jamais répété) ; le cooldown reste appliqué.
+MARKET_ACTIVITY_ESCALATION_RATIO: float = float(os.environ.get("FAST_MARKET_ACTIVITY_ESCALATION_RATIO", "2.0"))
+MARKET_ACTIVITY_ESCALATION_STEP: float = float(os.environ.get("FAST_MARKET_ACTIVITY_ESCALATION_STEP", "1.25"))
 # Un sens (haussier / baissier) n'est annoncé que si le mouvement est surtout à sens unique : la variation nette doit
 # représenter au moins cette part de l'amplitude. Sinon « forte agitation, sens non confirmé » (plus de va-et-vient).
 MARKET_ACTIVITY_DIRECTION_MIN_SHARE: float = float(os.environ.get("FAST_MARKET_ACTIVITY_DIRECTION_SHARE", "0.5"))
@@ -276,6 +281,7 @@ class MarketState:
     recent_ticks: deque = field(default_factory=deque)
     market_activity_active: bool = False
     last_market_activity_at: float = 0.0
+    market_activity_announced_range_pct: float = 0.0
     # Suivi de confirmation ENTRY READY
     in_zone_since: Optional[float] = None
     # Mémoire d'un retracement propre à un plan M15, distincte du déclencheur Pine.
@@ -579,9 +585,18 @@ def _record_market_activity(state: MarketState, price: float, now: Optional[floa
     # Réarme seulement après un vrai retour au calme dans la fenêtre glissante.
     if range_pct < threshold * MARKET_ACTIVITY_RESET_RATIO:
         state.market_activity_active = False
+        state.market_activity_announced_range_pct = 0.0
         return False
-    if range_pct < threshold or state.market_activity_active:
+    if range_pct < threshold:
         return False
+    if state.market_activity_active:
+        # Épisode déjà verrouillé (marché agité, jamais revenu au calme) : seul un choc nettement plus fort passe.
+        escalation = max(
+            threshold * MARKET_ACTIVITY_ESCALATION_RATIO,
+            state.market_activity_announced_range_pct * MARKET_ACTIVITY_ESCALATION_STEP,
+        )
+        if range_pct < escalation:
+            return False
 
     # Verrouiller l'épisode avant le cooldown évite de répéter le même choc à chaque tick.
     state.market_activity_active = True
@@ -599,6 +614,7 @@ def _record_market_activity(state: MarketState, price: float, now: Optional[floa
         direction = "INDECIS"
 
     state.last_market_activity_at = now
+    state.market_activity_announced_range_pct = range_pct
     event = {
         "market": state.label,
         "symbol": state.symbol,
