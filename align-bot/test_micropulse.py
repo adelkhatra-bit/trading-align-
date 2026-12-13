@@ -241,17 +241,84 @@ class TelegramTests(unittest.TestCase):
         n, envois, _ = self._lance({"BTC": [normalise()]})
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
         texte = self._plat(envois[0])
-        for attendu in ("SCALP LONG", "Micropulse (pas ALIGN)", "47,903.03", "47,885.25", "47,940.96", "R:R 1:2.1"):
+        for attendu in ("🟢 ENTRÉE LONG", "SCALP · BTC", "📡 Micropulse", "ENTRY : 47,903.03", "SL : 47,885.25", "TP : 47,940.96", "R:R 1:2.1"):
             self.assertIn(attendu, texte)
         self.assertNotIn("ENTRY READY", texte.upper())
         self.assertNotIn("Je prends cette position", json.dumps(envois[0]))
+
+    def test_message_epure_et_savoir_plus_au_dessus(self):
+        """Demande d'Adel (13 déc.) : épuré, simple, efficace ; ENTRY / SL / TP en majuscules (gras) ; le reste derrière « Savoir plus »."""
+        n, envois, etat = self._lance({"BTC": [normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)]})
+        self.assertEqual(n, 1)
+        texte = self._plat(envois[0])
+        self.assertIn("🔴 ENTRÉE SHORT", texte)
+        for banni in ("pas ALIGN", "pas le plan", "Risque élevé", "Scalp M1"):
+            self.assertNotIn(banni, texte)             # l'explication n'encombre plus le message
+        self.assertNotIn("ALIGN", texte)
+        visible = envois[0]["text"].split("<blockquote")[0]       # le rappel de risque obligatoire est replié, pas visible
+        self.assertEqual(len([l for l in visible.split("\n") if l.strip() and "━" not in l]), 7)
+        self.assertRegex(envois[0]["text"], r"<b>🎯 ENTRY :</b> <b>47,903\.03</b>")
+        self.assertRegex(envois[0]["text"], r"<b>🛑 SL :</b> <b>47,940\.96</b>")
+        self.assertRegex(envois[0]["text"], r"<b>💰 TP :</b> <b>47,885\.25</b>")
+        clavier = json.loads(envois[0]["reply_markup"])["inline_keyboard"]
+        bouton = clavier[0][0]                         # « Savoir plus » est le bouton du HAUT
+        self.assertEqual(bouton["text"], "🧠 Savoir plus BTC")
+        cle = bouton["url"].rsplit("_", 1)[1]
+        fiche = etat["details_msg"][cle]
+        self.assertEqual(fiche["m"], "BTC")
+        self.assertIn("Pas le plan ALIGN", fiche["fr"])
+        self.assertIn("Risque élevé", fiche["fr"])
+        self.assertIn("Not the ALIGN plan", fiche["en"])
+        self.assertNotIn("Je prends cette position", json.dumps(envois[0]))
+        # Le titre « ENTRÉE SHORT » du scalp n'est PAS une entrée ALIGN : ni son, ni coach, ni position suivie.
+        lignes = mp.lignes_message(normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25))
+        brut = "\n".join(lignes)
+        self.assertFalse(ab.est_entree(brut))
+        self.assertFalse(ab._telegram_position_attendue(brut))
+        self.assertIsNone(ab.titre_notification(brut))
+        self.assertEqual(envois[0].get("disable_notification"), "true")
+
+    def test_clic_savoir_plus_ouvre_le_detail_du_scalp_clique(self):
+        """Le bouton ouvre le détail de CE scalp (et pas celui d'un autre) : « pas le plan ALIGN », risque, ce qu'il faut faire."""
+        etat = {}
+        n, envois, etat = self._lance({"BTC": [normalise()]}, etat=etat)
+        url = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]["url"]
+        self.assertLessEqual(len(url.split("?start=")[1]), 64)          # limite Telegram du paramètre start
+        reponses = []
+        upd = {"update_id": 9001, "message": {"message_id": 1, "text": "/start " + url.split("?start=", 1)[1],
+                                              "chat": {"id": 42, "type": "private"}, "from": {"id": 42}}}
+        with mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: reponses.append(kw)), \
+             mock.patch.object(ab, "journal_ajouter"):
+            try:
+                ab.traiter(etat, {"42"}, [upd])
+            except Exception:
+                pass
+        self.assertTrue(reponses)
+        self.assertIn("Pas le plan ALIGN", reponses[0]["text"])
+        self.assertIn("Risque élevé", reponses[0]["text"])
+        self.assertIn("tu places l'ordre toi-même", reponses[0]["text"])
+
+    def test_savoir_plus_de_la_sortie(self):
+        etat = {}
+        self._lance({"BTC": [normalise()]}, etat=etat)
+        sortie = normalise(recu_ms=T0 + 15_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:03:00Z")
+        n, envois, etat = self._lance({"BTC": [sortie]}, etat=etat, maintenant=T0 / 1000 + 20)
+        self.assertEqual(n, 1)
+        self.assertTrue(self._plat(envois[0]).startswith("🏁 SORTIE LONG"))
+        bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
+        self.assertEqual(bouton["text"], "🧠 Savoir plus BTC")
+        fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
+        self.assertIn("Micropulse dit que le scalp LONG", fiche["fr"])
 
     def test_gold_isole_de_btc(self):
         gold = normalise(tickerid="FOREXCOM:XAUUSD", event="ENTRY_SHORT", entry=2400, sl=2410, tp=2380, close=2400)
         n, envois, _ = self._lance({"GOLD": [gold]})
         self.assertEqual([e["chat_id"] for e in envois], ["-100456"])
         self.assertIn("GOLD", self._plat(envois[0]))
-        self.assertIn("SCALP SHORT", self._plat(envois[0]))
+        self.assertIn("🔴 ENTRÉE SHORT", self._plat(envois[0]))
+        self.assertIn("SCALP · GOLD", self._plat(envois[0]))
+        self.assertIn("📡 Micropulse", self._plat(envois[0]))
+        self.assertEqual(json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]["text"], "🧠 Savoir plus GOLD")
 
     def test_un_evenement_btc_ne_part_jamais_dans_la_chaine_gold(self):
         # Même si le lecteur renvoie par erreur un évènement BTC pour GOLD : il est refusé (marché ≠ marché du lecteur).
@@ -284,7 +351,7 @@ class TelegramTests(unittest.TestCase):
         n, envois, _ = self._lance({"BTC": [normalise(), short, sortie_long]}, etat=etat, maintenant=T0 / 1000 + 15)
         self.assertEqual(n, 3)
         titres = [self._plat(e) for e in envois]
-        self.assertIn("SCALP LONG", titres[0]); self.assertIn("SCALP SHORT", titres[1]); self.assertIn("SORTIE SCALP LONG", titres[2])
+        self.assertIn("🟢 ENTRÉE LONG", titres[0]); self.assertIn("🔴 ENTRÉE SHORT", titres[1]); self.assertIn("🏁 SORTIE LONG", titres[2])
 
     def _lance_429(self, etat):
         """Premier envoi refusé par Telegram (429) : le message part dans la file de reprise."""
@@ -320,7 +387,8 @@ class TelegramTests(unittest.TestCase):
         ab.TELEGRAM_RETRY_UNTIL.clear()
         n, envois = self._reprise(etat, T0 / 1000 + 20)          # 15 s après : encore frais
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
-        self.assertIn("SCALP LONG", self._plat(envois[0]))
+        self.assertIn("ENTRÉE LONG", self._plat(envois[0]))
+        self.assertIn("Savoir plus BTC", envois[0]["reply_markup"])       # le bouton survit à la mise en file (429)
         self.assertIn("BTC|LONG", etat["micropulse"]["positions"])   # livrée : le scalp est ouvert, sa sortie sera annoncée
         for champ in ("micropulse_channel_chat_id", "micropulse_market", "micropulse_evt"):
             self.assertIsNone(getattr(ab.TELEGRAM_PULL_CONTEXT, champ, None))   # contexte restauré
@@ -360,8 +428,13 @@ class TelegramTests(unittest.TestCase):
     def test_chaine_anglaise(self):
         n, envois, _ = self._lance({"BTC": [normalise()]}, english={"-100123"})
         texte = self._plat(envois[0])
-        self.assertIn("Micropulse (not ALIGN)", texte)
-        self.assertNotIn("pas ALIGN", texte)
+        self.assertIn("🟢 ENTRY LONG", texte)
+        self.assertIn("SCALP · BTC", texte)
+        self.assertIn("📡 Micropulse", texte)
+        self.assertNotIn("ENTRÉE", texte)
+        self.assertNotIn("ALIGN", texte)
+        bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
+        self.assertEqual(bouton["text"], "🧠 Learn more BTC")
 
     def test_zero_doublon_entre_deux_passages(self):
         etat = {}
@@ -379,7 +452,7 @@ class TelegramTests(unittest.TestCase):
         sortie2 = normalise(recu_ms=T0 + 15_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:04:00Z")
         n1, envois, _ = self._lance({"BTC": [sortie2]}, etat=etat, maintenant=T0 / 1000 + 20)
         self.assertEqual(n1, 1)
-        self.assertIn("SORTIE SCALP LONG", self._plat(envois[0]))
+        self.assertIn("🏁 SORTIE LONG", self._plat(envois[0]))
 
     def test_envoi_hors_chaine_du_marche_refuse(self):
         etat = {"canaux_marche": dict(self.CANAUX), "canal": ""}
@@ -409,9 +482,9 @@ class TelegramTests(unittest.TestCase):
                 base = "\n".join(mp.lignes_message(normalise()))
                 params = lambda t: {"chat_id": "-100123", "text": t}
                 self.assertTrue(ab._telegram_sortant_autorise("sendMessage", params(base)))
-                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", params(base.replace("Micropulse (pas ALIGN)", "ALIGN"))))
+                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", params(base.replace("Micropulse", "ALIGN"))))
                 self.assertFalse(ab._telegram_sortant_autorise("sendMessage", params(base + "\nENTRY READY")))
-                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", params(base.replace("BTC ·", "GOLD ·"))))
+                self.assertFalse(ab._telegram_sortant_autorise("sendMessage", params(base.replace("· BTC", "· GOLD"))))
                 self.assertFalse(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "-100456", "text": base}))
             finally:
                 ctx.micropulse_channel_chat_id, ctx.micropulse_market = None, None
