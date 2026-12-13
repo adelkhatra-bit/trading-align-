@@ -73,7 +73,7 @@ TELEGRAM_CALLBACK_HANDLER_PREFIXES = (
     "livemkt", "markets", "marketsmenu", "menulive", "next", "niveau",
     "offrir", "out", "plateforme", "position", "present", "previous", "pub", "quiet",
     "rawdetails", "refus", "resume", "retirer", "results", "searchpos", "scalpwatch", "scalpstop",
-    "son", "tfview", "timeframes", "trade", "tvoffre", "tvok", "vuegratuit", "why", "animlive",
+    "son", "tfview", "timeframes", "trade", "tvoffre", "tvok", "vuegratuit", "why", "animlive", "reglage",
 )
 
 
@@ -8000,6 +8000,7 @@ def menu_bot(etat, cid):
                                                            [{"text": "🔔 Son pièce", "callback_data": "son:piece"}],
                                                            [bouton_plateforme(etat, cid)]]
                                        + ([[{"text": "🏦 PLATEFORMES EXTERNES : EN PAUSE", "callback_data": "autoadm:menu"}],
+                                           [{"text": "⚙️ Réglages", "callback_data": "reglage:BTC|voir"}],
                                            [{"text": "👁 Tester la version gratuite", "callback_data": "vuegratuit:on"}]] if str(cid) in {str(x) for x in proprio(etat)} else [])}))
 
 def regler_bot(etat, cid, on):
@@ -10509,6 +10510,16 @@ def traiter(etat, chats, updates):
                 except Exception:
                     pass
                 _envoi_sur(qui, text=texte_compte_finance())
+                continue
+            if choix == "reglage":                     # ⚙️ Réglages : propriétaire seulement
+                try:
+                    telegram("answerCallbackQuery", callback_query_id=cb["id"], text="✅ Enregistré")
+                except Exception:
+                    pass
+                if str(qui) in {str(x) for x in proprio(etat)}:
+                    if not mk.endswith("|voir"):
+                        appliquer_reglage(etat, mk)
+                    menu_reglages(etat, qui, mk.split("|", 1)[0].upper())
                 continue
             if choix == "autoadm" and str(qui) in {str(x) for x in proprio(etat)}:   # boutons ADMIN du trading automatique (propriétaire seulement)
                 try:
@@ -16707,6 +16718,140 @@ def suivre_apres_sl(out, m, r, cle, hi, lo):
                f"📚 {len(ap['hist'])} cas appris sur {m}")
 
 
+# ═════════ RÉGLAGES DU PROPRIÉTAIRE (⚙️ Réglages, super admin Telegram) ═════════
+# Les réglages ne peuvent que DURCIR : le plan Pine reste le seul juge d'une entrée ; un réglage peut seulement
+# en refuser une. Valeurs par défaut = comportement d'origine (rien ne change tant qu'Adel n'y touche pas).
+REGLAGES_STRATEGIES = ("SCALPING", "DAY", "SWING")
+REGLAGES_RR = (2.0, 2.5, 3.0)
+REGLAGES_MAX_JOUR = (0, 1, 2, 3, 5)          # 0 = illimité
+REGLAGES_PAUSE_SL = (0, 2, 3)                # 0 = jamais ; sinon pause du marché après N SL d'affilée
+REGLAGES_PAUSE_DUREE_S = 2 * 3600
+
+
+def reglages_marche(etat, m):
+    """Réglages d'un marché (copie complétée par les valeurs par défaut)."""
+    base = {"strategies": list(REGLAGES_STRATEGIES), "sens": "LES2", "rr": RR_MIN_ENTREE, "max_jour": 0, "pause_sl": 0}
+    perso = ((etat or {}).get("reglages") or {}).get(m) or {}
+    base.update({k: v for k, v in perso.items() if k in base})
+    return base
+
+
+def _jour_paris(t=None):
+    return time.strftime("%Y-%m-%d", time.gmtime((t or time.time()) + 3600))
+
+
+def reglage_refuse(etat, m, tr, t=None):
+    """Motif court si les réglages refusent cette entrée, sinon "" (et l'entrée est comptée pour la limite du jour)."""
+    if not isinstance(etat, dict):
+        return ""
+    t = t or time.time()
+    rg = reglages_marche(etat, m)
+    strat = str(tr.get("strat") or tr.get("strategie") or "").upper()
+    if strat and strat in REGLAGES_STRATEGIES and strat not in rg["strategies"]:
+        return f"stratégie {strat} désactivée"
+    d = tr.get("d")
+    if rg["sens"] == "LONG" and d == -1:
+        return "SHORT désactivé"
+    if rg["sens"] == "SHORT" and d == 1:
+        return "LONG désactivé"
+    rr = tr.get("rr")
+    try:
+        if rr is not None and float(rr) + 1e-9 < float(rg["rr"]):
+            return f"gain/risque 1:{float(rr):.1f} sous le minimum 1:{float(rg['rr']):g}"
+    except (TypeError, ValueError):
+        pass
+    suivi = etat.setdefault("reglages_suivi", {}).setdefault(m, {})
+    if float(suivi.get("pause_jusqua", 0) or 0) > t:
+        return "marché en pause après une série de SL"
+    if rg["max_jour"]:
+        if suivi.get("jour") != _jour_paris(t):
+            suivi["jour"], suivi["n"] = _jour_paris(t), 0
+        if int(suivi.get("n", 0)) >= int(rg["max_jour"]):
+            return f"limite de {rg['max_jour']} entrée(s) par jour atteinte"
+    if suivi.get("jour") != _jour_paris(t):
+        suivi["jour"], suivi["n"] = _jour_paris(t), 0
+    suivi["n"] = int(suivi.get("n", 0)) + 1
+    return ""
+
+
+def reglage_noter_cloture(etat, m, gain, t=None):
+    """Après une clôture : compte les SL d'affilée et met le marché en pause si le réglage le demande."""
+    if not isinstance(etat, dict):
+        return
+    t = t or time.time()
+    suivi = etat.setdefault("reglages_suivi", {}).setdefault(m, {})
+    suivi["sl_suite"] = 0 if gain > 0 else int(suivi.get("sl_suite", 0)) + 1
+    n = int(reglages_marche(etat, m)["pause_sl"] or 0)
+    if n and suivi["sl_suite"] >= n:
+        suivi["pause_jusqua"] = t + REGLAGES_PAUSE_DUREE_S
+        suivi["sl_suite"] = 0
+
+
+def _suivant(valeurs, actuelle):
+    vals = list(valeurs)
+    try:
+        return vals[(vals.index(actuelle) + 1) % len(vals)]
+    except ValueError:
+        return vals[0]
+
+
+def appliquer_reglage(etat, action):
+    """« BTC|strat|SWING », « GOLD|sens », « BTC|rr », « BTC|max », « BTC|pause », « BTC|reset »."""
+    morceaux = str(action).split("|")
+    m = morceaux[0].upper()
+    if m not in MARCHES or len(morceaux) < 2:
+        return
+    rg = reglages_marche(etat, m)
+    quoi = morceaux[1]
+    if quoi == "strat" and len(morceaux) > 2 and morceaux[2] in REGLAGES_STRATEGIES:
+        st = list(rg["strategies"])
+        if morceaux[2] in st:
+            if len(st) > 1:            # au moins une stratégie reste active
+                st.remove(morceaux[2])
+        else:
+            st.append(morceaux[2])
+        rg["strategies"] = [x for x in REGLAGES_STRATEGIES if x in st]
+    elif quoi == "sens":
+        rg["sens"] = _suivant(("LES2", "LONG", "SHORT"), rg["sens"])
+    elif quoi == "rr":
+        rg["rr"] = _suivant(REGLAGES_RR, float(rg["rr"]))
+    elif quoi == "max":
+        rg["max_jour"] = _suivant(REGLAGES_MAX_JOUR, int(rg["max_jour"]))
+    elif quoi == "pause":
+        rg["pause_sl"] = _suivant(REGLAGES_PAUSE_SL, int(rg["pause_sl"]))
+    elif quoi == "reset":
+        (etat.setdefault("reglages", {})).pop(m, None)
+        return
+    etat.setdefault("reglages", {})[m] = rg
+
+
+def menu_reglages(etat, cid, m="BTC"):
+    """Panneau ⚙️ Réglages (propriétaire seulement)."""
+    m = m if m in MARCHES else next(iter(MARCHES))
+    rg = reglages_marche(etat, m)
+    suivi = (etat.get("reglages_suivi") or {}).get(m) or {}
+    pause = float(suivi.get("pause_jusqua", 0) or 0) > time.time()
+    sens_txt = {"LES2": "LONG + SHORT", "LONG": "LONG seulement", "SHORT": "SHORT seulement"}[rg["sens"]]
+    texte = (f"⚙️ RÉGLAGES\n{ICONE.get(m, '')} {m} · positions Telegram\n━━━━━━━━━━━━━━━\n"
+             f"🧭 Stratégies : {', '.join(rg['strategies'])}\n"
+             f"↕️ Sens : {sens_txt}\n"
+             f"⚖️ Gain/risque minimum : 1:{float(rg['rr']):g}\n"
+             f"🔢 Entrées max par jour : {rg['max_jour'] or 'illimité'}\n"
+             f"🧘 Pause après SL d'affilée : {('après ' + str(rg['pause_sl']) + ' SL (2 h)') if rg['pause_sl'] else 'jamais'}"
+             + ("\n⏸ En pause en ce moment" if pause else "")
+             + "\n━━━━━━━━━━━━━━━\n🎯 Score minimum d'entrée : dans TradingView (roue dentée de l'indicateur, groupe Signaux)\n"
+             "🛡 Ces réglages ne font que durcir : le plan Pine reste le seul juge d'une entrée.")
+    def b(txt, act):
+        return {"text": txt, "callback_data": f"reglage:{m}|{act}"}
+    lignes = [[{"text": ("✅ " if x == m else "") + f"{ICONE.get(x, '')} {x}", "callback_data": f"reglage:{x}|voir"} for x in MARCHES]]
+    lignes.append([b(("✅ " if s_ in rg["strategies"] else "⬜ ") + s_, f"strat|{s_}") for s_ in REGLAGES_STRATEGIES])
+    lignes.append([b(f"↕️ Sens : {sens_txt}", "sens")])
+    lignes.append([b(f"⚖️ Gain/risque : 1:{float(rg['rr']):g}", "rr"), b(f"🔢 Max/jour : {rg['max_jour'] or '∞'}", "max")])
+    lignes.append([b(f"🧘 Pause : {('après ' + str(rg['pause_sl']) + ' SL') if rg['pause_sl'] else 'jamais'}", "pause")])
+    lignes.append([b("↩️ Réglages d'origine", "reset")])
+    _envoi_sur(cid, text=texte, reply_markup=json.dumps({"inline_keyboard": lignes}, ensure_ascii=False))
+
+
 def agent(m, r, cle, ferme):
     """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
     if m not in MARCHES:
@@ -16970,6 +17115,13 @@ def agent(m, r, cle, ferme):
             cle.pop("ordre", None)
             out.append(f"🧠 {ICONE.get(m, '')} {m} : déclencheur Pine valide mais filtré par la mémoire de risque ({w_}/{n_} gagnés).")
             return out
+        motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
+        if motif_rg:
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            print(f"REGLAGE_FILTRE {m} {motif_rg}", flush=True)
+            out.append(f"⚙️ {ICONE.get(m, '')} {m} : entrée filtrée par les réglages ({motif_rg})\n⛔ Aucune entrée publiée.")
+            return out
         cle["trade"] = tr
         cle["prep"] = False
         cle["attente_rsi"] = False
@@ -17041,6 +17193,13 @@ def agent(m, r, cle, ferme):
             non, n_, w_ = memoire_refuse(tr["profil"])
             if non:
                 out.append(f"🧠 {ICONE.get(m, '')} {m} : cassure vue, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
+                return out
+            motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
+            if motif_rg:
+                cle["prep"] = False
+                cle.pop("ordre", None)
+                print(f"REGLAGE_FILTRE {m} {motif_rg}", flush=True)
+                out.append(f"⚙️ {ICONE.get(m, '')} {m} : entrée filtrée par les réglages ({motif_rg})\n⛔ Aucune entrée publiée.")
                 return out
             cle["trade"] = tr; cle["prep"] = False; cle["attente_rsi"] = False; cle["parti"] = False; cle.pop("ordre", None)
             out.append((carte_coach(m, r, cle, "signal", tr=tr, validite=validite_cloture(r, "5m"),
@@ -17236,6 +17395,13 @@ def agent(m, r, cle, ferme):
                 if non:
                     cle["prep"] = False; cle.pop("ordre", None)
                     out.append(f"🧠 {ICONE.get(m, '')} {m} : prix dans la zone, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
+                    return out
+                motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
+                if motif_rg:
+                    cle["prep"] = False
+                    cle.pop("ordre", None)
+                    print(f"REGLAGE_FILTRE {m} {motif_rg}", flush=True)
+                    out.append(f"⚙️ {ICONE.get(m, '')} {m} : entrée filtrée par les réglages ({motif_rg})\n⛔ Aucune entrée publiée.")
                     return out
                 cle["trade"] = tr; cle["prep"] = False; cle["attente_rsi"] = False; cle.pop("ordre", None)
                 niveau = "Fibonacci" not in o["src"] or "+" in o["src"]   # confluence avec un niveau 15m / 1h / 4h ou l'EMA
@@ -19590,6 +19756,7 @@ def un_tour(etat, chats):
                 except Exception as ex:
                     print("bilan team", ex)
                 cle["dernier"] = round(gain, 2)
+                reglage_noter_cloture(etat, nom_marche, gain)
                 apprendre(etat, trf, gain)
                 journal_trade(etat, nom_marche, trf, sortie, motif, gain)
                 publier_resultat(etat, nom_marche, trf, sortie, motif, gain)
