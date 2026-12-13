@@ -232,7 +232,7 @@ class ContexteZonesTests(unittest.TestCase):
         table = {"M15": (None, None, None, None, 47935.0, 47000.0, 20.0, 0), "M5": (None, None, None, None, 47915.0, 47000.0, 10.0, 0)}
         self.assertEqual(self._ctx(table)["obstacle"], {"ut": "M5", "niveau": 47915.0})
         hors = {"M15": (None, None, None, None, 48500.0, 47000.0, 20.0, 0)}      # plus haut au-delà du TP : pas un obstacle
-        self.assertIsNone(self._ctx(hors))
+        self.assertIsNone((self._ctx(hors) or {}).get("obstacle"))
 
     def test_short_utilise_le_dernier_plus_bas(self):
         table = {"M15": (None, None, None, None, 48500.0, 47890.0, 20.0, 0)}
@@ -261,6 +261,78 @@ class ContexteZonesTests(unittest.TestCase):
         barres += [{"t": 22 + i, "o": 47975.0, "h": 47985.0, "l": 47965.0, "c": 47975.0} for i in range(6)]
         ctx = ab.contexte_zones_micropulse({"prix": 47905.0, "b4h": barres}, normalise())
         self.assertEqual((ctx["fvg"]["ut"], ctx["fvg"]["bas"], ctx["fvg"]["haut"]), ("H4", 47880.0, 47930.0))
+
+
+class PositionRangeTests(unittest.TestCase):
+    """Position de l'ENTRY dans le range M15 (dernier plus bas -> dernier plus haut) : information seulement."""
+
+    @staticmethod
+    def _ctx(haut, bas, **evt_extra):
+        table = {"M15": (None, None, None, None, haut, bas, 20.0, 0)}
+        vide = (None, None, None, None, None, None, 20.0, 0)
+        r = {"prix": 47905.0, "b15": [{"k": "M15"}], "b5": [{"k": "M5"}]}
+        with mock.patch.object(ab, "structure_fvg", side_effect=lambda bars: table.get(bars[0]["k"], vide)):
+            return ab.contexte_zones_micropulse(r, normalise(**evt_extra))
+
+    def _evt(self, haut, bas, **evt_extra):
+        evt = normalise(**evt_extra)
+        evt["contexte"] = self._ctx(haut, bas, **evt_extra)
+        return evt
+
+    def test_pourcentage_dans_le_range_m15(self):
+        rng = self._ctx(48000.0, 47800.0)["range"]            # ENTRY 47 903,03 : (47903,03-47800)/200
+        self.assertEqual((rng["ut"], rng["bas"], rng["haut"]), ("M15", 47800.0, 48000.0))
+        self.assertAlmostEqual(rng["pct"], 51.515, places=2)
+
+    def test_hors_range_ou_range_trop_etroit_ou_incoherent_ne_donne_rien(self):
+        for nom, (haut, bas) in {"cassure haussiere": (47890.0, 47800.0), "cassure baissiere": (48100.0, 47910.0),
+                                 "range minuscule": (47910.0, 47900.0), "bornes inversees": (47800.0, 48000.0),
+                                 "bas nul": (48000.0, 0.0)}.items():
+            with self.subTest(nom):
+                self.assertIsNone((self._ctx(haut, bas) or {}).get("range"))
+
+    def test_long_en_haut_du_range_est_signale_comme_defavorable(self):
+        evt = self._evt(47910.0, 47850.0)                      # (47903,03-47850)/60 = 88 %
+        self.assertEqual(mp.lignes_message(evt)[2], "⚠️ Haut du range (88 %)")
+        self.assertEqual(mp.lignes_message(evt, True)[2], "⚠️ Top of range (88 %)")
+
+    def test_long_en_bas_du_range_est_favorable_et_short_en_haut_aussi(self):
+        evt = self._evt(48100.0, 47900.0)                      # 1,5 % -> bas
+        self.assertEqual(mp.lignes_message(evt)[2], "✅ Bas du range (2 %)")
+        short = self._evt(47910.0, 47850.0, event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)
+        self.assertEqual(mp.lignes_message(short)[2], "✅ Haut du range (88 %)")
+        short_bas = self._evt(48100.0, 47900.0, event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)
+        self.assertEqual(mp.lignes_message(short_bas)[2], "⚠️ Bas du range (2 %)")
+
+    def test_milieu_du_range_est_neutre(self):
+        evt = self._evt(48000.0, 47800.0)
+        self.assertEqual(mp.lignes_message(evt)[2], "➖ Milieu du range (52 %)")
+
+    def test_sans_range_le_message_est_identique_a_avant(self):
+        evt = normalise()
+        self.assertEqual(len(mp.lignes_message(evt)), 7)
+        self.assertFalse(any("range" in ligne.lower() for ligne in mp.lignes_message(evt)))
+        sortie = normalise(event="SORTIE_LONG", entry=None, sl=None, tp=None)
+        sortie["contexte"] = {"range": {"ut": "M15", "bas": 47800.0, "haut": 48000.0, "pct": 50.0}}
+        self.assertFalse(any("range" in ligne.lower() for ligne in mp.lignes_message(sortie)))
+
+    def test_le_detail_explique_la_place_restante_sans_ajouter_de_niveau(self):
+        defavorable = self._evt(47910.0, 47850.0)
+        fr = mp.detail_message(defavorable)
+        self.assertIn("Range M15 47,850.00 – 47,910.00", fr)
+        self.assertIn("contre le bord : seulement 6.97 pts jusqu'au haut du range", fr)
+        self.assertIn("miettes", fr)
+        en = mp.detail_message(defavorable, True)
+        self.assertIn("against the edge: only 6.97 pts to the range high", en)
+        favorable = self._evt(48100.0, 47900.0)
+        self.assertIn("196.97 pts de place jusqu'au haut du range", mp.detail_message(favorable))
+        milieu = mp.detail_message(self._evt(48000.0, 47800.0))
+        self.assertIn("zone d'indécision", milieu)
+        self.assertIn("ni un signal ni un niveau d'entrée", milieu)
+
+    def test_range_seul_ne_cache_rien_et_ne_ressemble_pas_a_une_entree_align(self):
+        evt = self._evt(47910.0, 47850.0)
+        self.assertFalse(ab.est_entree("\n".join(mp.lignes_message(evt))))
 
 
 class TelegramTests(unittest.TestCase):
@@ -388,7 +460,8 @@ class TelegramTests(unittest.TestCase):
         for attendu in ("🟢 ENTRÉE LONG", "ENTRY : 47,903.03", "SL : 47,885.25", "TP : 47,940.96", "📡 Micropulse"):
             self.assertIn(attendu, texte)                       # le signal n'est ni filtré ni modifié
         visible = envois[0]["text"].split("<blockquote")[0]
-        self.assertEqual(len([l for l in visible.split("\n") if l.strip() and "━" not in l]), 8)     # 7 lignes + l'avertissement
+        self.assertEqual(len([l for l in visible.split("\n") if l.strip() and "━" not in l]), 9)     # 7 lignes + l'avertissement + le range
+        self.assertIn("⚠️ Haut du range (71 %)", visible)                                          # LONG à 71 % du range M15 : contre le bord
         self.assertIn("📡 Micropulse", visible)                                                    # l'étiquette de source reste visible
         self.assertFalse(ab.est_entree("\n".join(mp.lignes_message(normalise()))))
         bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
@@ -398,6 +471,22 @@ class TelegramTests(unittest.TestCase):
         self.assertIn("ni un signal ni un niveau d'entrée", fiche["fr"])
         self.assertIn("inside the H4 FVG (47,880.00 – 47,930.00)", fiche["en"])
         self.assertIn("Obstacle before your TP: M15 swing high at 47,925.00", fiche["en"])
+
+    def test_range_seul_est_visible_sur_la_chaine_et_garde_l_etiquette_micropulse(self):
+        table = {"M15": (None, None, None, None, 47910.0, 47850.0, 20.0, 47905.0)}
+        with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
+             mock.patch.dict(ab.DERNIERS, {"BTC": self._r_zone()}, clear=False):
+            n, envois, etat = self._lance({"BTC": [normalise()]})
+            _n, envois_en, _e = self._lance({"BTC": [normalise()]}, english=("-100123",))
+        self.assertEqual(n, 1)
+        visible = envois[0]["text"].split("<blockquote")[0]
+        self.assertIn("⚠️ Haut du range (88 %)", visible)
+        self.assertIn("📡 Micropulse", visible)
+        self.assertNotIn("FVG", envois[0]["text"])
+        self.assertIn("⚠️ Top of range (88 %)", envois_en[0]["text"])
+        bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
+        fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
+        self.assertIn("jusqu'au haut du range", fiche["fr"])
 
     def test_sans_donnees_de_zone_le_message_est_identique(self):
         n_ref, envois_ref, _ = self._lance({"BTC": [normalise()]})

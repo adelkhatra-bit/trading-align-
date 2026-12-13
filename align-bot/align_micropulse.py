@@ -219,6 +219,44 @@ def _ligne_zone(evt, anglais):
     return f"⚠️ Inside an {fvg['ut']} FVG" if anglais else f"⚠️ Dans une FVG {fvg['ut']}"
 
 
+RANGE_BAS_PCT = 33.0     # en dessous : bas du range ; au-dessus de RANGE_HAUT_PCT : haut du range ; entre les deux : milieu
+RANGE_HAUT_PCT = 67.0
+
+
+def _position_range(evt):
+    """(lieu, favorable, pct, room, rng) pour une ENTRY dont le contexte porte le range M15, sinon None.
+    lieu = "bas" / "milieu" / "haut" ; favorable = True (LONG en bas / SHORT en haut), False (LONG en haut / SHORT en bas), None (milieu).
+    room = distance de l'ENTRY jusqu'au bord du range dans le sens du scalp. Information seulement : jamais bloquant."""
+    if evt.get("type") != "ENTRY":
+        return None
+    rng = (evt.get("contexte") or {}).get("range")
+    try:
+        pct = float(rng["pct"])
+        bas, haut = float(rng["bas"]), float(rng["haut"])
+        entry = float(evt["entry"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (0.0 <= pct <= 100.0 and 0 < bas < haut):
+        return None
+    lieu = "bas" if pct <= RANGE_BAS_PCT else "haut" if pct >= RANGE_HAUT_PCT else "milieu"
+    long = evt.get("sens") == "LONG"
+    favorable = None if lieu == "milieu" else ((lieu == "bas") == long)
+    room = (haut - entry) if long else (entry - bas)
+    return lieu, favorable, pct, max(room, 0.0), rng
+
+
+def _ligne_range(evt, anglais):
+    """UNE ligne : où l'ENTRY se situe dans le range M15 (✅ bords favorables, ⚠️ bords défavorables, ➖ milieu)."""
+    pos = _position_range(evt)
+    if pos is None:
+        return None
+    lieu, favorable, pct, _room, _rng = pos
+    icone = "➖" if favorable is None else "✅" if favorable else "⚠️"
+    nom = {"bas": ("Bas du range", "Bottom of range"), "haut": ("Haut du range", "Top of range"),
+           "milieu": ("Milieu du range", "Mid range")}[lieu][1 if anglais else 0]
+    return f"{icone} {nom} ({pct:.0f} %)"
+
+
 def _lignes_contexte_detail(evt, anglais):
     """Lignes de contexte ajoutées dans « Savoir plus » (FVG contenant l'ENTRY, obstacle avant le TP). Vide sans contexte."""
     ctx = evt.get("contexte") or {}
@@ -236,6 +274,28 @@ def _lignes_contexte_detail(evt, anglais):
         lignes.append(
             f"🚧 Obstacle before your TP: {obstacle['ut']} swing {cote_en} at {_prix(obstacle['niveau'])}." if anglais else
             f"🚧 Obstacle avant ton TP : {cote_fr} {obstacle['ut']} à {_prix(obstacle['niveau'])}.")
+    pos = _position_range(evt)
+    if pos is not None:
+        lieu, favorable, pct, room, rng = pos
+        bornes = f"{_prix(rng['bas'])} – {_prix(rng['haut'])}"
+        bord_en, bord_fr = ("high", "haut") if evt["sens"] == "LONG" else ("low", "bas")
+        place = f"{_prix(room)} pts"
+        if favorable is None:
+            lignes.append(
+                f"📏 M15 range {bornes}: the ENTRY is in the middle ({pct:.0f} %), an indecision zone. Scalps are better at the edges." if anglais else
+                f"📏 Range M15 {bornes} : l'ENTRY est au milieu ({pct:.0f} %), zone d'indécision. Les scalps sont meilleurs sur les bords.")
+        elif favorable:
+            lignes.append(
+                f"📏 M15 range {bornes}: the {evt['sens']} is taken from the {'bottom' if lieu == 'bas' else 'top'} ({pct:.0f} %): "
+                f"{place} of room to the range {bord_en}, a wider move is possible." if anglais else
+                f"📏 Range M15 {bornes} : le {evt['sens']} part du {lieu} du range ({pct:.0f} %) : {place} de place jusqu'au {bord_fr} du range, "
+                "un mouvement plus large est possible.")
+        else:
+            lignes.append(
+                f"📏 M15 range {bornes}: the {evt['sens']} is taken from the {'bottom' if lieu == 'bas' else 'top'} ({pct:.0f} %), "
+                f"against the edge: only {place} to the range {bord_en}, so a short scalp is often crumbs." if anglais else
+                f"📏 Range M15 {bornes} : le {evt['sens']} part du {lieu} du range ({pct:.0f} %), contre le bord : seulement {place} "
+                f"jusqu'au {bord_fr} du range, un scalp court donne souvent des miettes.")
     if lignes:
         lignes.append("ℹ️ Context estimated by the bot: it is neither a signal nor an entry level." if anglais else
                       "ℹ️ Contexte estimé par le bot : ce n'est ni un signal ni un niveau d'entrée.")
@@ -252,10 +312,12 @@ def lignes_message(evt, anglais=False):
         return [titre, source, "Close the scalp." if anglais else "Clôture ton scalp.", f"📡 {etiquette}"]
     _, _, rr = _risque_gain_rr(evt)
     zone = _ligne_zone(evt, anglais)
+    place = _ligne_range(evt, anglais)
     return [
         titre,
         source,
         *([zone] if zone else []),
+        *([place] if place else []),
         f"🎯 ENTRY : {_prix(evt['entry'])}",
         f"🛑 SL : {_prix(evt['sl'])}",
         f"💰 TP : {_prix(evt['tp'])}",
