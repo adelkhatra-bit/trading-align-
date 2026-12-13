@@ -87,7 +87,9 @@ def normaliser(payload, recu_ms):
         if not bonne_geometrie:
             return None, "geometrie_invalide"
         cours = _nombre(payload.get("close"))
-        if cours is not None and abs(entry - cours) / cours > ECART_MAX_ENTREE_COURS:
+        if cours is None:                      # sans cotation, impossible de vérifier que l'entrée est encore près du marché
+            return None, "cours_absent"
+        if abs(entry - cours) / cours > ECART_MAX_ENTREE_COURS:
             return None, "entree_loin_du_cours"
         evt.update({"entry": entry, "sl": sl, "tp": tp})
     return evt, None
@@ -136,7 +138,7 @@ def decider(memoire, evt, now_ms):
 
     Mémoire (dans l'état du bot, donc conservée d'un run à l'autre) :
       vus : ids déjà traités (jamais renvoyés) ; derniers : « MARCHE|SENS » → dernière annonce (s) ;
-      positions : MARCHE → scalp annoncé et pas encore clôturé.
+      positions : « MARCHE|SENS » → scalp annoncé (livré) et pas encore clôturé.
     Un événement est marqué « vu » AVANT l'envoi : zéro doublon, même si l'envoi échoue (priorité d'Adel).
     """
     vus = memoire.setdefault("vus", [])
@@ -149,23 +151,32 @@ def decider(memoire, evt, now_ms):
     positions = memoire.setdefault("positions", {})
     derniers = memoire.setdefault("derniers", {})
     marche, sens, maintenant_s = evt["marche"], evt["sens"], now_ms / 1000.0
-    position = positions.get(marche)
+    cle = marche + "|" + sens          # un scalp LONG et un scalp SHORT ne s'écrasent jamais : chaque sortie retrouve SON entrée
+    position = positions.get(cle)
     if isinstance(position, dict) and maintenant_s - float(position.get("t", 0)) > POSITION_MAX_S:
-        positions.pop(marche, None)
+        positions.pop(cle, None)
         position = None
     if evt["type"] == "SORTIE":
-        if not isinstance(position, dict) or position.get("sens") != sens:
+        if not isinstance(position, dict):
             return False, "sortie_sans_entree"
-        positions.pop(marche, None)
+        positions.pop(cle, None)
         return True, "sortie"
-    if isinstance(position, dict) and position.get("sens") == sens:
+    if isinstance(position, dict):
         return False, "deja_en_position"
-    cle = marche + "|" + sens
     if maintenant_s - float(derniers.get(cle, 0)) < INTERVALLE_MIN_S:
         return False, "trop_proche"
-    derniers[cle] = maintenant_s
-    positions[marche] = {"sens": sens, "entry": evt["entry"], "sl": evt["sl"], "tp": evt["tp"], "t": maintenant_s}
     return True, "entree"
+
+
+def valider_envoi(memoire, evt, now_ms):
+    """À appeler APRÈS la livraison Telegram d'une ENTRÉE : seulement alors le scalp devient « ouvert » (sa sortie sera annoncée)
+    et l'anti-rafale démarre. Une entrée jamais livrée n'ouvre rien : pas de sortie orpheline."""
+    if evt.get("type") != "ENTRY":
+        return
+    cle = evt["marche"] + "|" + evt["sens"]
+    maintenant_s = now_ms / 1000.0
+    memoire.setdefault("derniers", {})[cle] = maintenant_s
+    memoire.setdefault("positions", {})[cle] = {"entry": evt["entry"], "sl": evt["sl"], "tp": evt["tp"], "t": maintenant_s}
 
 
 def _prix(x):

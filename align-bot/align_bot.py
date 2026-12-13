@@ -4527,6 +4527,7 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
             resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(lignes), marche)
             if isinstance(resultat, dict) and resultat.get("ok") is True:
                 envoyes += 1
+                align_micropulse.valider_envoi(memoire, evt, int(maintenant * 1000))   # le scalp n'est « ouvert » qu'une fois livré
                 print(f"ALIGN_MICROPULSE_ENVOYE marche={marche} type={evt['type']} sens={evt['sens']}", flush=True)
             else:
                 print(f"ALIGN_MICROPULSE_ENVOI_ECHEC marche={marche}", flush=True)

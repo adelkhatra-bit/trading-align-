@@ -53,6 +53,8 @@ class ValidationTests(unittest.TestCase):
             "long avec TP sous l'entree": dict(tp=47800.0),
             "short avec geometrie de long": dict(event="ENTRY_SHORT"),
             "entree loin du cours": dict(close=40000.0),
+            "cours absent": dict(close=None),
+            "cours invalide": dict(close="abc"),
         }
         for nom, extra in cas.items():
             with self.subTest(nom):
@@ -142,12 +144,34 @@ class DecisionTests(unittest.TestCase):
         m = {}
         e1 = normalise()
         self.assertEqual(mp.decider(m, e1, T0 + 1000), (True, "entree"))
+        mp.valider_envoi(m, e1, T0 + 1000)          # livrée sur Telegram
         self.assertEqual(mp.decider(m, e1, T0 + 2000), (False, "doublon"))
         e2 = normalise(bar_time="2026-12-13T18:01:00Z")
         self.assertEqual(mp.decider(m, e2, T0 + 60_000), (False, "deja_en_position"))
         s1 = normalise(recu_ms=T0 + 5 * 60_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:05:00Z")
         self.assertEqual(mp.decider(m, s1, T0 + 5 * 60_000 + 1000), (True, "sortie"))
-        self.assertNotIn("BTC", m["positions"])
+        self.assertNotIn("BTC|LONG", m["positions"])
+
+    def test_entree_non_livree_n_ouvre_aucune_position(self):
+        m = {}
+        e1 = normalise()
+        self.assertEqual(mp.decider(m, e1, T0 + 1000), (True, "entree"))     # envoi tenté... et refusé : valider_envoi jamais appelé
+        sortie = normalise(recu_ms=T0 + 60_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:01:00Z")
+        self.assertEqual(mp.decider(m, sortie, T0 + 61_000), (False, "sortie_sans_entree"))   # pas de sortie orpheline
+        self.assertEqual(mp.decider(m, e1, T0 + 2000), (False, "doublon"))                    # mais zéro renvoi de l'entrée
+
+    def test_entree_inverse_ne_ecrase_pas_le_scalp_ouvert(self):
+        m = {}
+        long_ = normalise()
+        mp.decider(m, long_, T0 + 1000); mp.valider_envoi(m, long_, T0 + 1000)
+        short = normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, bar_time="2026-12-13T18:02:00Z",
+                          recu_ms=T0 + 120_000)
+        self.assertEqual(mp.decider(m, short, T0 + 121_000), (True, "entree"))
+        mp.valider_envoi(m, short, T0 + 121_000)
+        sortie_long = normalise(recu_ms=T0 + 200_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:04:00Z")
+        self.assertEqual(mp.decider(m, sortie_long, T0 + 201_000), (True, "sortie"))        # la sortie du LONG est bien annoncée
+        sortie_short = normalise(recu_ms=T0 + 260_000, event="SORTIE_SHORT", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:05:00Z")
+        self.assertEqual(mp.decider(m, sortie_short, T0 + 261_000), (True, "sortie"))
 
     def test_sortie_sans_entree_annoncee_est_ignoree(self):
         s = normalise(event="SORTIE_SHORT", entry=None, sl=None, tp=None)
@@ -157,14 +181,16 @@ class DecisionTests(unittest.TestCase):
         vieux = normalise()
         self.assertEqual(mp.decider({}, vieux, T0 + mp.MAX_AGE_MS + 1), (False, "trop_ancien"))
         m = {}
-        mp.decider(m, normalise(), T0 + 1000)
+        premiere = normalise()
+        mp.decider(m, premiere, T0 + 1000); mp.valider_envoi(m, premiere, T0 + 1000)
         m["positions"].clear()   # sortie manquée : on garde l'anti-rafale
-        proche = normalise(bar_time="2026-12-13T18:02:00Z")
-        self.assertEqual(mp.decider(m, proche, T0 + 120_000), (False, "trop_proche"))
+        proche = normalise(bar_time="2026-12-13T18:02:00Z", recu_ms=T0 + 120_000)
+        self.assertEqual(mp.decider(m, proche, T0 + 121_000), (False, "trop_proche"))
 
     def test_marches_independants(self):
         m = {}
-        self.assertTrue(mp.decider(m, normalise(), T0 + 1000)[0])
+        btc = normalise()
+        self.assertTrue(mp.decider(m, btc, T0 + 1000)[0]); mp.valider_envoi(m, btc, T0 + 1000)
         gold = normalise(tickerid="FOREXCOM:XAUUSD", entry=2400, sl=2390, tp=2420, close=2400)
         self.assertTrue(mp.decider(m, gold, T0 + 1000)[0])
 
@@ -178,14 +204,14 @@ class DecisionTests(unittest.TestCase):
 class TelegramTests(unittest.TestCase):
     CANAUX = {"BTC": "-100123", "GOLD": "-100456"}
 
-    def _lance(self, evts_par_marche, english=(), canaux=None, maintenant=None, gold_ouvert=True, etat=None):
+    def _lance(self, evts_par_marche, english=(), canaux=None, maintenant=None, gold_ouvert=True, etat=None, livre=True):
         etat = etat if etat is not None else {}
         etat.update({"canaux_marche": dict(self.CANAUX if canaux is None else canaux), "canal": "", "details_msg": {}})
         envois = []
 
         def faux_http(url, data=None, *args, **kwargs):
             envois.append(dict(urllib.parse.parse_qsl(data.decode())))
-            return {"ok": True, "result": {"message_id": len(envois)}}
+            return {"ok": True, "result": {"message_id": len(envois)}} if livre else {"ok": False, "description": "boom"}
 
         lecteur = lambda marche: evts_par_marche.get(marche, [])
         with mock.patch.object(ab, "http_json", side_effect=faux_http), \
@@ -234,6 +260,23 @@ class TelegramTests(unittest.TestCase):
              mock.patch.object(ab, "LANG_EN", set()), mock.patch.object(ab, "cme_ouvert", return_value=True):
             n = ab.diffuser_micropulse(etat, now=T0 / 1000 + 5, lecteur=lambda m: [normalise()] if m == "BTC" else [])
         self.assertEqual(n, 0)
+
+    def test_entree_refusee_par_telegram_pas_de_sortie_orpheline(self):
+        etat = {}
+        n, _, _ = self._lance({"BTC": [normalise()]}, etat=etat, livre=False)
+        self.assertEqual(n, 0)
+        sortie = normalise(recu_ms=T0 + 15_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:03:00Z")
+        n2, envois, _ = self._lance({"BTC": [sortie]}, etat=etat, maintenant=T0 / 1000 + 20)
+        self.assertEqual((n2, envois), (0, []))
+
+    def test_entree_inverse_ne_fait_pas_perdre_la_sortie_du_long(self):
+        etat = {}
+        short = normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, bar_time="2026-12-13T18:01:00Z", recu_ms=T0 + 6_000)
+        sortie_long = normalise(recu_ms=T0 + 12_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:02:00Z")
+        n, envois, _ = self._lance({"BTC": [normalise(), short, sortie_long]}, etat=etat, maintenant=T0 / 1000 + 15)
+        self.assertEqual(n, 3)
+        titres = [self._plat(e) for e in envois]
+        self.assertIn("SCALP LONG", titres[0]); self.assertIn("SCALP SHORT", titres[1]); self.assertIn("SORTIE SCALP LONG", titres[2])
 
     def test_pas_de_chaine_marche_pas_de_repli(self):
         n, envois, _ = self._lance({"BTC": [normalise()]}, canaux={})

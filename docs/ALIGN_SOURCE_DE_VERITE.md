@@ -59,9 +59,9 @@ TradingView · Micropulse (ENTRY/SORTIE LONG/SHORT) → Worker · POST /ingest/t
 ```
 
 - Le marché vient du graphique réel (`tickerid`), jamais d'un libellé libre ; BTC et GOLD ne se mélangent jamais ; aucun repli sur une autre chaîne.
-- Les niveaux sont ceux de Micropulse, tels que reçus (aucun niveau fabriqué) ; géométrie, fraîcheur (3 min) et cohérence avec le cours sont vérifiées, sinon rien n'est annoncé (fail-closed).
+- Les niveaux sont ceux de Micropulse, tels que reçus (aucun niveau fabriqué) ; géométrie, fraîcheur (3 min), cours présent et écart entrée/cours ≤ 1 % sont vérifiés, sinon rien n'est annoncé (fail-closed).
 - Le message est toujours étiqueté « Micropulse (pas ALIGN) ». Il n'est jamais une entrée ALIGN, n'ouvre aucune position suivie par le coach et ne porte pas le bouton « Je prends cette position ».
-- Zéro doublon : événement marqué « vu » avant l'envoi ; anti-rafale 5 min par marché et sens ; une SORTIE n'est annoncée que si l'entrée correspondante l'a été.
+- Zéro doublon : événement marqué « vu » avant l'envoi ; anti-rafale 5 min par marché et sens ; une SORTIE n'est annoncée que si l'entrée de MÊME sens a été livrée sur Telegram (une entrée refusée n'ouvre rien ; LONG et SHORT ne s'écrasent jamais).
 - Retour arrière : retirer l'alerte Micropulse dans TradingView (plus aucun message), ou revenir sur la PR.
 
 ### Canal de présentation ALIGN LIVE (séparé des décisions)
