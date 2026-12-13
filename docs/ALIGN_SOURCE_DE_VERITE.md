@@ -46,6 +46,27 @@ Le script compagnon `ALIGN_MTF_PRO_v24.pine` peut rester chargé sur le graphiqu
 
 Le bridge Python est éphémère dans le runner du workflow : **4100 n'est pas un service permanent du PC** et ne doit pas être exposé par un tunnel public. Le Worker ne remplace pas le bridge : il transporte et conserve le JSON brut. Le feeder le transmet sans compléter ni réécrire ses champs ; `BridgeStore` dans `align_tv_bridge.py` est l'unique validateur MTF.
 
+### Source séparée MICROPULSE_SIMPLE (décision du propriétaire, 13/12/2026)
+
+Micropulse Simple (scalp M1 : ligne blanche = entrée, rouge = SL, verte = TP) est un indicateur TradingView **indépendant**. Ses alertes suivent un chemin **parallèle** qui ne touche ni `BridgeStore`, ni le plan canonique Pine v25, ni ROBOT V12, ni le coach, ni « Je prends cette position » :
+
+```
+TradingView · Micropulse (ENTRY/SORTIE LONG/SHORT) → Worker · POST /ingest/tradingview (source MICROPULSE_SIMPLE)
+  → Durable Object « MICRO:<symbole> » (boîte distincte des boîtes ALIGN)
+  → `align_tv_mailbox_feeder.py` · GET /micropulse (jamais compté dans le verdict du relais ALIGN)
+  → `align_tv_bridge.py` · MicropulseStore (align_micropulse.py), GET /bridge/micropulse
+  → `align_bot.py` · diffuser_micropulse → chaîne Telegram de SON marché uniquement
+```
+
+- Le marché vient du graphique réel (`tickerid`), jamais d'un libellé libre ; BTC et GOLD ne se mélangent jamais ; aucun repli sur une autre chaîne.
+- Les niveaux sont ceux de Micropulse, tels que reçus (aucun niveau fabriqué) ; géométrie, fraîcheur (3 min), cours présent et écart entrée/cours ≤ 1 % sont vérifiés, sinon rien n'est annoncé (fail-closed).
+- Le message est toujours étiqueté « Micropulse (pas ALIGN) ». Il n'est jamais une entrée ALIGN, n'ouvre aucune position suivie par le coach et ne porte pas le bouton « Je prends cette position ».
+- Zéro doublon : événement marqué « vu » avant l'envoi ; anti-rafale 5 min par marché et sens ; une SORTIE n'est annoncée que si l'entrée de MÊME sens a été livrée sur Telegram (une entrée refusée n'ouvre rien ; LONG et SHORT ne s'écrasent jamais).
+- Micropulse = scalp M1 uniquement : toute unité de temps autre que « 1 » est refusée (Worker et bot) ; un niveau booléen ou non numérique est supprimé avant toute conversion.
+- Mise en file Telegram (429) : l'entrée garde son autorisation Micropulse à la reprise, n'est plus livrée après 3 min (prix périmé), n'ouvre le scalp qu'une fois livrée et est annulée si sa SORTIE arrive avant la reprise.
+- Limite connue : le relais Micropulse vit avec le relais « boîte aux lettres » du workflow (pont local, mode par défaut). Si `ALIGN_TV_API_URL` pointe vers un pont EXTERNE, le feeder n'est pas lancé et la source Micropulse reste simplement inactive (aucun message, aucune erreur) : le pont externe devrait relayer `/micropulse` lui-même.
+- Retour arrière : retirer l'alerte Micropulse dans TradingView (plus aucun message), ou revenir sur la PR.
+
 ### Canal de présentation ALIGN LIVE (séparé des décisions)
 
 La scène `docs/live/index.html` lit uniquement le résumé public `live-data/live.json`, publié par le BOT à partir du bridge TradingView/Pine v25. Le duo Thomas/Leïla ne lit aucun prix ni niveau Entry/SL/TP et ne décide d'aucun signal.
