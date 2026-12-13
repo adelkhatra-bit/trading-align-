@@ -91,6 +91,8 @@ def normaliser(payload, recu_ms):
             return None, "cours_absent"
         if abs(entry - cours) / cours > ECART_MAX_ENTREE_COURS:
             return None, "entree_loin_du_cours"
+        if not ((sl < cours < tp) if sens == "LONG" else (tp < cours < sl)):
+            return None, "cours_hors_sl_tp"    # le cours a déjà franchi le SL ou l'objectif : scalp périmé, rien n'est annoncé
         evt.update({"entry": entry, "sl": sl, "tp": tp})
     return evt, None
 

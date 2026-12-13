@@ -62,6 +62,8 @@ TradingView · Micropulse (ENTRY/SORTIE LONG/SHORT) → Worker · POST /ingest/t
 - Les niveaux sont ceux de Micropulse, tels que reçus (aucun niveau fabriqué) ; géométrie, fraîcheur (3 min), cours présent et écart entrée/cours ≤ 1 % sont vérifiés, sinon rien n'est annoncé (fail-closed).
 - Le message est toujours étiqueté « Micropulse (pas ALIGN) ». Il n'est jamais une entrée ALIGN, n'ouvre aucune position suivie par le coach et ne porte pas le bouton « Je prends cette position ».
 - Zéro doublon : événement marqué « vu » avant l'envoi ; anti-rafale 5 min par marché et sens ; une SORTIE n'est annoncée que si l'entrée de MÊME sens a été livrée sur Telegram (une entrée refusée n'ouvre rien ; LONG et SHORT ne s'écrasent jamais).
+- Mise en file Telegram (429) : l'entrée garde son autorisation Micropulse à la reprise, n'est plus livrée après 3 min (prix périmé) et n'ouvre le scalp qu'une fois livrée.
+- Limite connue : le relais Micropulse vit avec le relais « boîte aux lettres » du workflow (pont local, mode par défaut). Si `ALIGN_TV_API_URL` pointe vers un pont EXTERNE, le feeder n'est pas lancé et la source Micropulse reste simplement inactive (aucun message, aucune erreur) : le pont externe devrait relayer `/micropulse` lui-même.
 - Retour arrière : retirer l'alerte Micropulse dans TradingView (plus aucun message), ou revenir sur la PR.
 
 ### Canal de présentation ALIGN LIVE (séparé des décisions)

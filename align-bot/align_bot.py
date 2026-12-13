@@ -4279,6 +4279,11 @@ def _telegram_file_ajouter(params):
     annonce_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", "") or "")
     annonce_texte = str(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", "") or "")
     annonce_programmee = bool(annonce_chat == cid and annonce_texte and annonce_texte == str(params.get("text") or ""))
+    micro_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", "") or "")
+    micro_marche = str(getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", "") or "").upper()
+    micro_evt = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None)
+    micropulse = ({"marche": micro_marche, "evt": dict(micro_evt) if isinstance(micro_evt, dict) else None}
+                  if micro_chat == cid and micro_marche in MARCHES else None)
     file.append({
         "key": cle, "chat_id": cid, "method": "sendMessage", "params": dict(params),
         "tries": 0, "next_t": float(TELEGRAM_RETRY_UNTIL.get(cid, 0)),
@@ -4286,6 +4291,7 @@ def _telegram_file_ajouter(params):
         "coach_prealert_markets": prealerte_marches,
         "news_urgente": news_urgente,
         "annonce_programmee": annonce_programmee,
+        "micropulse": micropulse,
     })
     print(f"TELEGRAM_OUTBOX_QUEUED chat={cid} pending={len(file)}", flush=True)
     return True
@@ -4304,6 +4310,14 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
         if restant > 0:
             item["next_t"] = maintenant + restant
             continue
+        micro = item.get("micropulse") if isinstance(item.get("micropulse"), dict) else None
+        micro_evt = (micro or {}).get("evt") if isinstance((micro or {}).get("evt"), dict) else None
+        if (micro_evt and micro_evt.get("type") == "ENTRY"
+                and maintenant * 1000 - int(micro_evt.get("recu_ms") or 0) > align_micropulse.MAX_AGE_MS):
+            # Un scalp M1 annoncé trop tard est trompeur (le prix a bougé) : jamais livré après 3 min. Une SORTIE reste livrée.
+            file.remove(item)
+            print(f"TELEGRAM_OUTBOX_DROP chat={cid} reason=micropulse_perime", flush=True)
+            continue
         try:
             # Une réponse privée mise en attente après un 429 est rejouée dans SON contexte privé :
             # sans cela, le mode pull la bloque (elle n'est plus « la réponse en cours »).
@@ -4315,7 +4329,15 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                 getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None),
             )
+            if micro and str(micro.get("marche") or "").upper() in MARCHES:
+                # Micropulse mis en attente après un 429 : même autorisation que pour l'envoi initial (sa chaîne, son marché).
+                TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = cid
+                TELEGRAM_PULL_CONTEXT.micropulse_market = str(micro["marche"]).upper()
+                TELEGRAM_PULL_CONTEXT.micropulse_evt = micro_evt
             if item.get("prive"):
                 TELEGRAM_PULL_CONTEXT.chat_id, TELEGRAM_PULL_CONTEXT.private = cid, True
             prealerte_marches = item.get("coach_prealert_markets") or []
@@ -4342,6 +4364,9 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                     TELEGRAM_PULL_CONTEXT.news_chat_id,
                     TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id,
                     TELEGRAM_PULL_CONTEXT.annonce_programmee_texte,
+                    TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id,
+                    TELEGRAM_PULL_CONTEXT.micropulse_market,
+                    TELEGRAM_PULL_CONTEXT.micropulse_evt,
                 ) = prec
             if isinstance(res_, dict) and res_.get("blocked_by_pull_mode"):
                 file.remove(item)
@@ -4366,6 +4391,11 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
         else:
             file.remove(item)
             envoyes += 1
+            if micro_evt:
+                try:
+                    align_micropulse.valider_envoi(etat.setdefault("micropulse", {}), micro_evt, int(maintenant * 1000))
+                except (KeyError, TypeError, ValueError):
+                    pass
             print(f"TELEGRAM_OUTBOX_SENT chat={cid} remaining={len(file)}", flush=True)
     return envoyes
 
@@ -4448,7 +4478,7 @@ def _telegram_envoyer_fast_channel(etat, cid, texte, marches):
         TELEGRAM_PULL_CONTEXT.fast_layer_channel_markets = anciennes_marches
 
 
-def _telegram_envoyer_micropulse(etat, cid, texte, marche):
+def _telegram_envoyer_micropulse(etat, cid, texte, marche, evt=None):
     """Envoie un message Micropulse dans la chaîne de SON marché uniquement (aucun repli, aucun bouton ALIGN)."""
     cid, marche = str(cid), str(marche).upper()
     if marche not in MARCHES or str((etat.get("canaux_marche") or {}).get(marche) or "") != cid:
@@ -4459,13 +4489,16 @@ def _telegram_envoyer_micropulse(etat, cid, texte, marche):
         return {"ok": False, "blocked_by_micropulse_alin_like": True}
     ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", None)
     ancien_marche = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", None)
+    ancien_evt = getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None)
     TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = cid
     TELEGRAM_PULL_CONTEXT.micropulse_market = marche
+    TELEGRAM_PULL_CONTEXT.micropulse_evt = dict(evt) if isinstance(evt, dict) else None
     try:
         return _envoi_sur(cid, text=texte)
     finally:
         TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id = ancien_chat
         TELEGRAM_PULL_CONTEXT.micropulse_market = ancien_marche
+        TELEGRAM_PULL_CONTEXT.micropulse_evt = ancien_evt
 
 
 MICROPULSE_SONDE_S = 5.0
@@ -4524,7 +4557,7 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
                     print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={raison}", flush=True)
                 continue
             lignes = align_micropulse.lignes_message(evt, anglais=canal in LANG_EN)
-            resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(lignes), marche)
+            resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(lignes), marche, evt)
             if isinstance(resultat, dict) and resultat.get("ok") is True:
                 envoyes += 1
                 align_micropulse.valider_envoi(memoire, evt, int(maintenant * 1000))   # le scalp n'est « ouvert » qu'une fois livré

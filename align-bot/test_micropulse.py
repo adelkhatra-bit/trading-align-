@@ -54,6 +54,10 @@ class ValidationTests(unittest.TestCase):
             "short avec geometrie de long": dict(event="ENTRY_SHORT"),
             "entree loin du cours": dict(close=40000.0),
             "cours absent": dict(close=None),
+            "long deja au-dela du TP": dict(close=47945.0),
+            "long deja sous le SL": dict(close=47880.0),
+            "short deja sous le TP": dict(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, close=47880.0),
+            "short deja au-dessus du SL": dict(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, close=47945.0),
             "cours invalide": dict(close="abc"),
         }
         for nom, extra in cas.items():
@@ -277,6 +281,54 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual(n, 3)
         titres = [self._plat(e) for e in envois]
         self.assertIn("SCALP LONG", titres[0]); self.assertIn("SCALP SHORT", titres[1]); self.assertIn("SORTIE SCALP LONG", titres[2])
+
+    def _lance_429(self, etat):
+        """Premier envoi refusé par Telegram (429) : le message part dans la file de reprise."""
+        def faux_429(url, data=None, *a, **k):
+            raise Exception("HTTP Error 429: Too Many Requests: retry after 30")
+        etat.update({"canaux_marche": dict(self.CANAUX), "canal": "", "details_msg": {}})
+        with mock.patch.object(ab, "http_json", side_effect=faux_429), \
+             mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}), \
+             mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
+             mock.patch.object(ab, "TOKEN", "test-token"), mock.patch.object(ab, "TELEGRAM_HTML", True), \
+             mock.patch.object(ab, "LANG_EN", set()), mock.patch.object(ab, "cme_ouvert", return_value=True), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+            return ab.diffuser_micropulse(etat, now=T0 / 1000 + 5, lecteur=lambda m: [normalise()] if m == "BTC" else [])
+
+    def _reprise(self, etat, maintenant):
+        envois = []
+        def faux_ok(url, data=None, *a, **k):
+            envois.append(dict(urllib.parse.parse_qsl(data.decode())))
+            return {"ok": True, "result": {"message_id": 1}}
+        with mock.patch.object(ab, "http_json", side_effect=faux_ok), \
+             mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
+             mock.patch.object(ab, "TOKEN", "test-token"), mock.patch.object(ab, "TELEGRAM_HTML", True), \
+             mock.patch.object(ab, "LANG_EN", set()):
+            n = ab.traiter_file_telegram(etat, maintenant=maintenant)
+        return n, envois
+
+    def test_entree_mise_en_file_par_un_429_est_livree_puis_ouvre_le_scalp(self):
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        etat = {}
+        self.assertEqual(self._lance_429(etat), 0)
+        self.assertEqual(len(etat["telegram_outbox"]), 1)
+        self.assertEqual(etat["telegram_outbox"][0]["micropulse"]["marche"], "BTC")
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        n, envois = self._reprise(etat, T0 / 1000 + 20)          # 15 s après : encore frais
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
+        self.assertIn("SCALP LONG", self._plat(envois[0]))
+        self.assertIn("BTC|LONG", etat["micropulse"]["positions"])   # livrée : le scalp est ouvert, sa sortie sera annoncée
+        for champ in ("micropulse_channel_chat_id", "micropulse_market", "micropulse_evt"):
+            self.assertIsNone(getattr(ab.TELEGRAM_PULL_CONTEXT, champ, None))   # contexte restauré
+
+    def test_entree_en_file_trop_vieille_n_est_jamais_livree(self):
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        etat = {}
+        self._lance_429(etat)
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        n, envois = self._reprise(etat, T0 / 1000 + 400)         # > 3 min : le prix a bougé
+        self.assertEqual((n, envois, etat["telegram_outbox"]), (0, [], []))
+        self.assertNotIn("BTC|LONG", (etat.get("micropulse") or {}).get("positions", {}))
 
     def test_pas_de_chaine_marche_pas_de_repli(self):
         n, envois, _ = self._lance({"BTC": [normalise()]}, canaux={})
