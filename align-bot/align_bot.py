@@ -3886,7 +3886,10 @@ def titre_notification(texte, anglais=False):
     if "STOP TOUCHÉ" in tete or "SL TOUCHÉ" in tete:
         return deux("🛑", "STOP TOUCHÉ", "STOP HIT", "position fermée", "position closed")
     if "COACH COMMENTATEUR" in tete and "BILAN" in tete:
-        return deux("🎙", "BILAN 15 MIN", "15-MIN RECAP", "point du marché", "market check")
+        bougie = ("bougie en hausse", "candle up") if "BOUGIE EN HAUSSE" in texte.upper() else \
+                 ("bougie en baisse", "candle down") if "BOUGIE EN BAISSE" in texte.upper() else \
+                 ("bougie à plat", "flat candle") if "BOUGIE À PLAT" in texte.upper() else ("point du marché", "market check")
+        return deux("🎙", "BILAN 15 MIN", "15-MIN RECAP", bougie[0], bougie[1])
     if "CONFLUENCE MICRO" in tete or "MICRO CONFLUENCE" in tete:
         if "BAISSIER" in tete:
             return deux("⬇️", "ÇA BAISSE", "GOING DOWN", "attends la zone", "wait for the zone")
@@ -3942,6 +3945,44 @@ def titre_notification(texte, anglais=False):
     if not mots:
         return None
     return deux("ℹ️", " ".join(mots[:3]).upper(), " ".join(mots[:3]).upper(), "détail dans le message", "details inside")
+
+
+_ENTETE_ALIGN = re.compile(r"^[^\w]*ALIGN(?:\s+FAST)?\s*[—–-]\s*(?P<reste>.*)$", re.I)
+_ENTETE_COACH = re.compile(r"^(?:COACH COMMENTATEUR|LIVE COMMENTATOR|EN DIRECT|LIVE|BILAN 15 MIN|15-MINUTE SUMMARY)$", re.I)
+_ENTETE_REDONDANT = re.compile(
+    r"^(?:MARCHÉ EN FORTE AGITATION|MARKET HIGH ACTIVITY|CONFLUENCE MICRO EN FORMATION|MICRO CONFLUENCE FORMING|SETUP"
+    r"|PRÉALERTE(?: M1/M3/M5| MTF)?|PRE-ALERT(?: M1/M3/M5| MTF)?|RETOURNEMENT EN FORMATION|REVERSAL FORMING|EXPLICATION|EXPLANATION)$", re.I)
+
+def sans_entete_redondant(texte, titre):
+    """Retire, SOUS le titre de notification, ce qu'il répète déjà : le nom du marché seul (« BTC ») et l'en-tête « ALIGN FAST — BTC … ».
+    Demande d'Adel : la notification = 2 lignes claires, puis l'info tout de suite. Une info qui n'est pas dans le titre est gardée
+    (sans la marque). Rien n'est retiré hors du haut du message ; sans en-tête à retirer, le texte est rendu tel quel."""
+    lignes = str(texte).split("\n")
+    mots_titre = set(re.findall(r"[\w/]+", str(titre).upper()))
+    bilan = bool(mots_titre & {"BILAN", "RECAP"})       # BILAN 15 MIN du coach : « COACH COMMENTATEUR / EN DIRECT / BILAN » répètent le titre et le canal
+    gardees, i, touche = [], 0, False
+    while i < len(lignes):
+        l = lignes[i].strip()
+        if not l or set(l) <= set("━─- "):
+            i += 1
+            continue
+        sans_ = re.sub(r"^[^\w]+", "", l).strip()
+        if sans_.upper() in MARCHES or (bilan and _ENTETE_COACH.match(sans_)):
+            touche = True
+            i += 1
+            continue
+        m = _ENTETE_ALIGN.match(l)
+        if not m:
+            break
+        touche = True
+        i += 1
+        reste = re.sub(r"\b(?:" + "|".join(MARCHES) + r")\b", " ", m.group("reste"), flags=re.I)
+        reste = re.sub(r"\s{2,}", " ", reste).strip(" —–-•·")
+        if reste and not _ENTETE_REDONDANT.match(reste) and not set(re.findall(r"[\w/]+", reste.upper())) <= mots_titre:
+            gardees.append(reste)
+    if not touche:
+        return texte
+    return "\n".join(gardees + lignes[i:])
 
 
 def avec_titre_notification(texte, anglais=False):
@@ -4036,13 +4077,14 @@ def _largeur(t):
 LARGEUR_MAX = 26     # largeur réelle d'une bulle Telegram sur iPhone : on ne coupe que si ça dépasse vraiment
 
 
-def colonne_mobile(t):
-    """Coupe proprement toute ligne plus large que « 🎙 COACH COMMENTATEUR » : la suite passe à la ligne, mots entiers."""
+def colonne_mobile(t, titre=True):
+    """Coupe proprement toute ligne plus large que « 🎙 COACH COMMENTATEUR » : la suite passe à la ligne, mots entiers.
+    titre=False : la 1re ligne n'est plus un titre exempté (le titre de notification est posé après, au-dessus)."""
     if not isinstance(t, str) or not t:
         return t
     out = []
     for k_, l in enumerate(t.split("\n")):
-        if k_ == 0 or _largeur(l) <= LARGEUR_MAX or "http" in l or "t.me/" in l or set(l) <= set("━─- "):
+        if (k_ == 0 and titre) or _largeur(l) <= LARGEUR_MAX or "http" in l or "t.me/" in l or set(l) <= set("━─- "):
             out.append(l)
             continue
         mots, cur = [], ""
@@ -4092,9 +4134,10 @@ def repli_voir_plus(t, n=LIGNES_VISIBLES):
         return t
     return "\n".join(haut) + "\n<blockquote expandable>" + "\n".join(bas) + "</blockquote>"
 
-def rendu_html(t):
+def rendu_html(t, titre=True):
     """Design Telegram (parse_mode HTML) : titre en gras + séparateur, sections MAJUSCULES en gras
-    entre séparateurs, intitulés en gras, unités en monospace (fond gris), notes ℹ️ en italique."""
+    entre séparateurs, intitulés en gras, unités en monospace (fond gris), notes ℹ️ en italique.
+    titre=False : la 1re ligne n'est pas un titre (le titre de notification est posé au-dessus, après coup)."""
     if not isinstance(t, str) or not t.strip():
         return t
     esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -4109,7 +4152,7 @@ def rendu_html(t):
             continue
         if re.fullmatch(r"[━─➖=\-]{6,}", l):
             sep(); continue
-        if k == 0:
+        if k == 0 and titre:
             out.append(f"<b>{esc(l)}</b>"); out.append(SEPARATEUR); continue
         if l.startswith(("ℹ️", "Aucun ordre", "⚠️ Cette zone est un repère")):
             out.append(f"<i>{esc(l)}</i>"); continue
@@ -4853,14 +4896,19 @@ def telegram(methode, **params):
                     tn = titre_notification(params[k], str(params.get("chat_id")) in LANG_EN)
                     if tn and not str(params[k]).lstrip().startswith(tn.split("\n", 1)[0]):
                         titres_notif[k] = tn
+        sobres_ = set()                  # clés dont l'en-tête répété a été retiré : leur 1re ligne n'est plus un titre
         for k in ("text", "caption"):
             if k in params:
-                params[k] = colonne_mobile(mise_en_forme(params[k]))
+                forme_ = mise_en_forme(params[k])
+                sobre_ = sans_entete_redondant(forme_, titres_notif[k]) if k in titres_notif else forme_
+                if sobre_ != forme_:
+                    sobres_.add(k)
+                params[k] = colonne_mobile(sobre_, titre=(k not in sobres_))
         html_ = TELEGRAM_HTML and "parse_mode" not in params and any(k in params for k in ("text", "caption"))
         if html_:
             for k in ("text", "caption"):
                 if k in params:
-                    params[k] = rendu_html(params[k])
+                    params[k] = rendu_html(params[k], titre=(k not in sobres_))
         for k, tn in titres_notif.items():
             l1, _, l2 = tn.partition("\n")
             if html_:
