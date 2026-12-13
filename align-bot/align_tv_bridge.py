@@ -125,6 +125,43 @@ def _write_trigger_stale_diagnostic(symbol, now_ms, age_ms, threshold_ms, entry_
 
 
 
+ZONE_WATCH_VERDICT_EXCLUS = ("INVALIDÉ", "TP1 ATTEINT", "RISQUE OU GAIN/RISQUE INSUFFISANT", "AUCUN PLAN")
+
+
+def _zone_watch_plan(entry, sl, tp1, tp2, zone_low, zone_high, decision, price, verdict_text):
+    """Zone M15 à surveiller (veille seule) ou None. Le sens est déduit de la géométrie du plan Pine.
+    La sortie ne contient JAMAIS Entry/SL/TP : c'est une information « où attendre », pas un plan.
+    Fail-closed : plan invalidé, TP1 atteint, risque/gain insuffisant, prix hors plan ou géométrie incohérente -> None."""
+    values = (entry, sl, tp1, tp2, zone_low, zone_high, decision, price)
+    if None in values or min(values) <= 0:
+        return None
+    if any(marker in str(verdict_text or "").upper() for marker in ZONE_WATCH_VERDICT_EXCLUS):
+        return None
+    if sl < entry < tp1 < tp2:
+        direction = 1
+    elif tp2 < tp1 < entry < sl:
+        direction = -1
+    else:
+        return None
+    risk = abs(entry - sl)
+    tol = risk * 0.001
+    if not (zone_low < decision < zone_high and zone_low <= entry <= zone_high):
+        return None
+    if direction == 1:
+        if zone_low < sl + 0.25 * risk - tol or not sl < price < tp1:
+            return None
+    else:
+        if zone_high > sl - 0.25 * risk + tol or not tp1 < price < sl:
+            return None
+    return {
+        "direction": "LONG" if direction == 1 else "SHORT",
+        "entryZoneLow": zone_low,
+        "entryZoneHigh": zone_high,
+        "planTimeframe": "M15",
+        "confirmed": False,
+    }
+
+
 def _finite_number(value):
     try:
         number = float(value)
@@ -539,6 +576,15 @@ class BridgeStore:
                 "entryTriggered": False,
             }
 
+        # Veille « zone seule » : un plan M15 valide mais sans score >= 60 (ex. retournement non confirmé) n'a pas
+        # de candidatePlan. On publie alors UNIQUEMENT la zone et le sens (pas d'Entry/SL/TP) pour dire « où attendre ».
+        zone_watch = None
+        if expected_entry_tf is not None and entry_timeframe == expected_entry_tf and plan_timeframe == "M15":
+            zone_watch = _zone_watch_plan(
+                candidate_entry, candidate_sl, candidate_tp1, candidate_tp2,
+                entry_zone_low, entry_zone_high, entry_decision, price, verdict_text,
+            )
+
         if plan_timeframe != "M15":
             return 400, {"ok": False, "error": "unsupported_plan_timeframe"}
         # Sans stratégie alignée, le Pine envoie entryTimeframe « UNSUPPORTED » : ce n'est pas un plan.
@@ -700,6 +746,7 @@ class BridgeStore:
             "entryBarLow": entry_bar_low,
             "entryBarClose": entry_bar_close,
             "entryTriggered": entry_triggered,
+            "zoneWatch": zone_watch,
         })
         source_iso = _iso_utc(source_timestamp)
         # Keep one independent ROBOT V12 plan per chart timeframe. A payload from

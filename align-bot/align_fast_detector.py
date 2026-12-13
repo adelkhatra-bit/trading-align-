@@ -163,6 +163,11 @@ class Plan:
     rsi_3m: Optional[float] = None
     rsi_5m: Optional[float] = None
     rsi_15m: Optional[float] = None
+    # Zone M15 « veille » (information seule, jamais Entry/SL/TP) : publiée par le bridge quand le plan Pine
+    # est valide mais non confirmé et sans candidat. Absente de la signature des événements (anti-doublon).
+    watch_zone_low: Optional[float] = None
+    watch_zone_high: Optional[float] = None
+    watch_direction: Optional[str] = None
     macro_bull: Optional[float] = None
     macro_bear: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
@@ -206,6 +211,18 @@ class Plan:
     @property
     def fresh_now(self) -> bool:
         return self.fresh and self.age_s <= PLAN_FRESH_MAX_AGE_S
+
+    @property
+    def watch_zone_now(self) -> bool:
+        """Zone M15 de veille exploitable maintenant : snapshot frais, âge borné, sens et bornes valides.
+        Information « où attendre » uniquement : n'ouvre aucune entrée et n'expose ni Entry, ni SL, ni TP."""
+        return bool(
+            self.bridge_snapshot_fresh
+            and self.age_s <= PLAN_FRESH_MAX_AGE_S
+            and self.watch_direction in {"LONG", "SHORT"}
+            and self.watch_zone_low is not None and self.watch_zone_high is not None
+            and 0 < self.watch_zone_low < self.watch_zone_high
+        )
 
     @property
     def has_levels(self) -> bool:
@@ -491,6 +508,19 @@ def _fetch_plan(symbol: str) -> Plan:
     # L'entrée finale exige en plus un flux actif TradingView frais (active_feed_fresh).
     canon_fresh = snapshot_fresh and strategy_ok and geometry_ok
 
+    # Zone M15 « veille » : seulement si le snapshot est frais et la stratégie cohérente (fail-closed).
+    watch_low = watch_high = None
+    watch_direction = None
+    zone_watch = robot.get("zoneWatch")
+    if isinstance(zone_watch, dict) and snapshot_fresh and strategy_ok:
+        w_low, w_high = _float(zone_watch.get("entryZoneLow")), _float(zone_watch.get("entryZoneHigh"))
+        w_dir = str(zone_watch.get("direction") or "").upper()
+        if (w_low is not None and w_high is not None and 0 < w_low < w_high
+                and w_dir in {"LONG", "SHORT"}
+                and str(zone_watch.get("planTimeframe") or "").upper() == "M15"
+                and zone_watch.get("confirmed") is False):
+            watch_low, watch_high, watch_direction = w_low, w_high, w_dir
+
     return Plan(
         symbol=symbol,
         fresh=canon_fresh,
@@ -534,6 +564,9 @@ def _fetch_plan(symbol: str) -> Plan:
         rsi_3m=_float(micro_snapshots["M3"].get("rsi")),
         rsi_5m=_float(robot.get("rsi_5m")),
         rsi_15m=_float(robot.get("rsi_15m")),
+        watch_zone_low=watch_low,
+        watch_zone_high=watch_high,
+        watch_direction=watch_direction,
         macro_bull=_float(robot.get("macro_bull")),
         macro_bear=_float(robot.get("macro_bear")),
         fetched_at=fetched_at,

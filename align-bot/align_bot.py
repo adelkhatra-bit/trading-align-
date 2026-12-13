@@ -14106,6 +14106,26 @@ def ligne_ou_attendre(plan, direction=None, anglais=False):
     return f"📍 Où attendre (plan Pine {sens}{statut}) : zone 15 min {px(z['bas'])} → {px(z['haut'])} — le prix {verbe}. Pas une entrée."
 
 
+def ligne_zone_m15_veille(plan, anglais=False):
+    """UNE ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » quand le plan Pine est valide mais non confirmé
+    (donc sans niveaux d'entrée). La zone vient du bridge (Pine), jamais calculée ici ; ni Entry, ni SL, ni TP.
+    Texte identique d'un tick à l'autre (pas de prix courant) : anti-doublon. None si la zone n'est pas exploitable (fail-closed)."""
+    if plan is None or getattr(plan, "watch_zone_now", False) is not True:
+        return None
+    try:
+        bas, haut = float(plan.watch_zone_low), float(plan.watch_zone_high)
+    except (AttributeError, TypeError, ValueError):
+        return None
+    if not (math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut):
+        return None
+    sens = str(getattr(plan, "watch_direction", "") or "").upper()
+    if sens not in {"LONG", "SHORT"}:
+        return None
+    if anglais:
+        return f"📍 M15 zone: {px(bas)} → {px(haut)} • {sens} plan unconfirmed"
+    return f"📍 Zone M15 : {px(bas)} → {px(haut)} • plan {sens} non confirmé"
+
+
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
     """Bloc « Comment entrer » du « Savoir plus » : quelle vue, quelle bougie attendre, quand le bot dit ENTRÉE.
     Reprend les règles réelles du bot (zone M15 touchée + clôture de l'unité de validation 1 min / 5 min / 1 h selon le profil,
@@ -14296,6 +14316,8 @@ def _fast_store_detail(etat, market, state, event):
         plan_d, source_plan = _plan_fast_pour_ligne(event)
         sens_alerte = _sens_entier(direction)
         ou = ligne_ou_attendre(plan_d, sens_alerte)
+        if not ou and plan_d is None:
+            ou = ligne_zone_m15_veille(plan)
         if ou:
             lines.append(ou)
         lines.append("")
@@ -14345,6 +14367,8 @@ def _fast_store_detail(etat, market, state, event):
             lines_en.append("❓ Why: the 1-min and 3-min candles go the same way as the 15-min trend; the 5-min still has to confirm.")
         lines_en.extend(pas_entree_en)
         ou_en = ligne_ou_attendre(plan_d, sens_alerte, True)
+        if not ou_en and plan_d is None:
+            ou_en = ligne_zone_m15_veille(plan, True)
         if ou_en:
             lines_en.append(ou_en)
         lines_en.append("")
@@ -14460,6 +14484,14 @@ def _evenement_fast_vers_telegram(etat, event):
             fr.append(_ou_fr)
         if _ou_en:
             en.append(_ou_en)
+        if _plan_d is None:
+            # Plan Pine non confirmé (pas de niveaux) : on montre seulement la ZONE M15, jamais Entry/SL/TP.
+            # Insérée en 3e ligne : tout ce qui suit la 4e ligne est coupé à l'envoi.
+            _zone_fr = ligne_zone_m15_veille(event.get("plan"))
+            _zone_en = ligne_zone_m15_veille(event.get("plan"), True)
+            if _zone_fr and _zone_en:
+                fr.insert(2, _zone_fr)
+                en.insert(2, _zone_en)
         return ({market}, fr, en, None, True)
 
     if state == "MARKET_ACTIVE":
@@ -14504,6 +14536,12 @@ def _evenement_fast_vers_telegram(etat, event):
         else:
             plan_fr = "🧭 Pas de plan confirmé • aucun niveau d'entrée"
             plan_en = "🧭 No confirmed plan • no entry levels"
+            # Plan Pine valide mais non confirmé : on montre seulement la ZONE M15 (jamais Entry/SL/TP). Elle remplace la
+            # ligne « pas de plan » pour rester dans les 4 lignes visibles (une 5e ligne serait coupée à l'envoi).
+            _zone_fr = ligne_zone_m15_veille(plan)
+            _zone_en = ligne_zone_m15_veille(plan, True)
+            if _zone_fr and _zone_en:
+                plan_fr, plan_en = _zone_fr, _zone_en
 
         fr = [
             f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",

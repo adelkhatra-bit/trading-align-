@@ -46,6 +46,13 @@ Le script compagnon `ALIGN_MTF_PRO_v24.pine` peut rester chargé sur le graphiqu
 
 Le bridge Python est éphémère dans le runner du workflow : **4100 n'est pas un service permanent du PC** et ne doit pas être exposé par un tunnel public. Le Worker ne remplace pas le bridge : il transporte et conserve le JSON brut. Le feeder le transmet sans compléter ni réécrire ses champs ; `BridgeStore` dans `align_tv_bridge.py` est l'unique validateur MTF.
 
+### Zone M15 « veille » (décision du propriétaire, 13/12/2026)
+
+- Quand le plan Pine M15 est valide mais NON confirmé et sans plan candidat (score < 60, retournement non confirmé…), le bridge publie `robotV12.zoneWatch` : uniquement la zone d'entrée (`entryZoneLow/High`), le sens déduit de la géométrie du plan Pine et `confirmed: false`. Jamais Entry, SL ni TP.
+- Fail-closed : aucune zone si le plan est invalidé, TP1 atteint, risque/gain insuffisant, prix hors plan (sous le SL ou au-delà du TP1), géométrie incohérente ou unité de validation incohérente avec la stratégie. Aucun seuil de confirmation n'est modifié.
+- Le détecteur rapide ne la lit que si le snapshot M15 est frais et son âge borné (`Plan.watch_zone_now`) ; elle n'entre pas dans la signature des événements (pas de doublon).
+- Telegram : une ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » (FR/EN) remplace « Pas de plan confirmé » dans la carte « ÇA MONTE/BAISSE FORT », est insérée en 3e ligne de la préalerte et figure dans « Savoir plus ». Texte identique d'un tick à l'autre ; BTC et GOLD restent séparés.
+
 ### Source séparée MICROPULSE_SIMPLE (décision du propriétaire, 13/12/2026)
 
 Micropulse Simple (scalp M1 : ligne blanche = entrée, rouge = SL, verte = TP) est un indicateur TradingView **indépendant**. Ses alertes suivent un chemin **parallèle** qui ne touche ni `BridgeStore`, ni le plan canonique Pine v25, ni ROBOT V12, ni le coach, ni « Je prends cette position » :
