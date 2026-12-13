@@ -11842,6 +11842,11 @@ def evenements_pine(etat, m, r, cle, now):
                               align_scope=align_scope, threshold=align_seuil,
                               pine_confirmed=bool(bridge_required and plan_tv_confirme),
                               bridge_watch=bool(bridge_required and align_available and not plan_tv_confirme))
+            if align_base["bridge_watch"]:
+                # Zone et stratégie : uniquement celles du plan Pine v25 (jamais calculées ici), et seulement dans le même sens que la préalerte.
+                align_base.update(
+                    ou_attendre=ligne_ou_attendre(plan_tv, align_d), ou_attendre_en=ligne_ou_attendre(plan_tv, align_d, True),
+                    strategie=lignes_strategie_entree(plan_tv, align_d), strategie_en=lignes_strategie_entree(plan_tv, align_d, True))
             if franchit_haut:
                 ev.append(dict(kind="align_haut", **align_base, etat_seuil="atteint ✅", etat_seuil_court="Seuil atteint")); mem["t_align"] = now
             elif franchit_bas:
@@ -12100,6 +12105,8 @@ def texte_pine(etat, ev, anglais=False):
                 f"🟡 ALIGN FAST — {ev.get('m')} {('M1/M3/M5 WATCH' if ev.get('align_scope') == 'MICRO' else 'MTF WATCH')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
                 "⏳ Not a signal yet: Pine M15 plan not confirmed; no Entry/SL/TP and no entry is authorized. Wait.",
             ]
+            if ev.get("ou_attendre_en"):
+                out.append(ev["ou_attendre_en"])
             # The last tf_lines_en line repeats this notice: do not show it twice.
             _tf = list(ev.get("tf_lines_en") or [])
             if _tf and _tf[-1].startswith(("⏳ M1/M3/M5 watch only", "⏳ MTF watch only")):
@@ -12110,6 +12117,8 @@ def texte_pine(etat, ev, anglais=False):
                 f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • tendance locale {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)}) — pas un signal Pine",
                 "⏳ Pas encore un signal : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée. Attends.",
             ]
+            if ev.get("ou_attendre"):
+                out.append(ev["ou_attendre"])
             # La dernière ligne de tf_lines répète ce constat : ne pas l'afficher deux fois.
             _tf = list(ev.get("tf_lines") or [])
             if _tf and _tf[-1].startswith(("⏳ Préalerte M1/M3/M5 uniquement", "⏳ Préalerte MTF uniquement")):
@@ -13616,6 +13625,131 @@ def _fast_rsi_detail(label, value):
     return f"RSI {label} : {number:.1f}/100 • {reading}."
 
 
+_TF_PAR_STRATEGIE = {"SCALPING": "M1", "DAY": "M5", "SWING": "H1"}   # même contrat que align_tv_bridge.py / plan_indicateur()
+_PROFIL_CLAIR = {"SCALPING": ("SCALP (court terme)", "SCALP (short term)"), "DAY": ("INTRADAY", "INTRADAY"),
+                 "SWING": ("SWING", "SWING")}
+_UNITE_CLAIRE = {"M1": "1 min", "M5": "5 min", "H1": "1 h"}
+
+
+def zone_pine_a_attendre(plan, direction=None):
+    """Zone d'entrée du plan Pine v25 canonique — seulement si le plan est valide, frais et cohérent (sinon None : fail closed).
+    plan = dict de plan_indicateur() (ou équivalent) ; direction = 1 / -1 pour exiger le même sens que l'alerte.
+    Jamais de zone calculée par le bot : on ne fait que relayer celle de l'indicateur."""
+    if not isinstance(plan, dict) or plan.get("available") is not True:
+        return None
+    try:
+        d = int(plan.get("direction"))
+        bas, haut, prix = float(plan.get("zone_low")), float(plan.get("zone_high")), float(plan.get("price"))
+    except (TypeError, ValueError):
+        return None
+    if d not in (-1, 1) or not all(math.isfinite(x) and x > 0 for x in (bas, haut, prix)) or not bas < haut:
+        return None
+    if direction in (-1, 1) and direction != d:
+        return None
+    strategie = str(plan.get("strategy") or "").upper()
+    ut = str(plan.get("entry_timeframe") or "").upper()
+    if _TF_PAR_STRATEGIE.get(strategie) != ut:
+        return None
+    try:
+        decision = float(plan.get("decision"))
+    except (TypeError, ValueError):
+        decision = None
+    if decision is not None and not (math.isfinite(decision) and bas < decision < haut):
+        decision = None
+    return dict(d=d, bas=bas, haut=haut, prix=prix, decision=decision, strategie=strategie, ut=ut,
+                confirme=plan.get("confirmed") is True)
+
+
+def ligne_ou_attendre(plan, direction=None, anglais=False):
+    """UNE ligne pour le message de préalerte : où le prix doit venir (zone Pine 15 min). Rien si la zone n'est pas valide.
+    Pas de prix courant dans la ligne : le texte reste identique d'un tick à l'autre (anti-doublon)."""
+    z = zone_pine_a_attendre(plan, direction)
+    if z is None:
+        return None
+    sens = "LONG" if z["d"] == 1 else "SHORT"
+    if anglais:
+        verbe = ("must rise to test it" if z["prix"] < z["bas"] else "must drop to test it" if z["prix"] > z["haut"]
+                 else "is in the zone: wait for the confirmation candle")
+        statut = "" if z["confirme"] else ", not confirmed"
+        return f"📍 Where to wait (Pine {sens} plan{statut}): 15-min zone {px(z['bas'])} → {px(z['haut'])} — price {verbe}. Not an entry."
+    verbe = ("doit remonter la tester" if z["prix"] < z["bas"] else "doit redescendre la tester" if z["prix"] > z["haut"]
+             else "est dans la zone : attends la bougie de validation")
+    statut = "" if z["confirme"] else ", non confirmé"
+    return f"📍 Où attendre (plan Pine {sens}{statut}) : zone 15 min {px(z['bas'])} → {px(z['haut'])} — le prix {verbe}. Pas une entrée."
+
+
+def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
+    """Bloc « Comment entrer » du « Savoir plus » : quelle vue, quelle bougie attendre, quand le bot dit ENTRÉE.
+    Reprend les règles réelles du bot (zone M15 touchée + clôture de l'unité de validation 1 min / 5 min / 1 h selon le profil,
+    dans le bon sens). La 3 min n'est jamais un déclencheur. Sans plan valide : version générique, sans aucun niveau."""
+    z = zone_pine_a_attendre(plan, direction)
+    if z is None:
+        if anglais:
+            return ["🎯 How to enter (strategy)",
+                    "1️⃣ Open your chart on 15 min: the Pine plan (entry zone) is not available right now.",
+                    "2️⃣ Wait for it to appear: the bot will tell you « 📍 Where to wait » with the zone.",
+                    "3️⃣ Then switch to the 1-min (scalp), 5-min (intraday) or 1-hour (swing) view: the bot will say which one.",
+                    "4️⃣ Wait for that candle to CLOSE, then for the « ENTRY LONG » or « ENTRY SHORT » message. Not before.",
+                    "ℹ️ The 3-min view is context only: it never triggers the entry."]
+        return ["🎯 Comment entrer (stratégie)",
+                "1️⃣ Mets ton graphique en 15 min : le plan Pine (zone d'entrée) n'est pas disponible pour le moment.",
+                "2️⃣ Attends qu'il apparaisse : le bot te dira « 📍 Où attendre » avec la zone.",
+                "3️⃣ Passe ensuite en vue 1 min (scalp), 5 min (intraday) ou 1 h (swing) : le bot dira laquelle.",
+                "4️⃣ Attends la clôture de cette bougie, puis le message « ENTRÉE LONG » ou « ENTRÉE SHORT ». Pas avant.",
+                "ℹ️ La 3 min sert de contexte : elle ne déclenche jamais l'entrée."]
+    sens = "LONG" if z["d"] == 1 else "SHORT"
+    unite = _UNITE_CLAIRE[z["ut"]]
+    profil_fr, profil_en = _PROFIL_CLAIR[z["strategie"]]
+    if z["prix"] < z["bas"]:
+        ecart_fr, ecart_en = f"{px(z['bas'] - z['prix'])} points sous la zone", f"{px(z['bas'] - z['prix'])} points below the zone"
+    elif z["prix"] > z["haut"]:
+        ecart_fr, ecart_en = f"{px(z['prix'] - z['haut'])} points au-dessus de la zone", f"{px(z['prix'] - z['haut'])} points above the zone"
+    else:
+        ecart_fr, ecart_en = "dans la zone", "inside the zone"
+    cote_fr = "sous" if z["d"] == -1 else "au-dessus de"
+    cote_en = "below" if z["d"] == -1 else "above"
+    if anglais:
+        cloture = (f"closes {cote_en} {px(z['decision'])}" if z["decision"] is not None else f"closes in the {sens} direction")
+        lignes = ["🎯 How to enter (strategy)",
+                  f"1️⃣ Open your chart on 15 min: the zone is {px(z['bas'])} → {px(z['haut'])}.",
+                  f"2️⃣ Wait for price to come and test it (now {px(z['prix'])}, {ecart_en} • source {source_prix}).",
+                  f"3️⃣ Switch to the {unite} view ({profil_en}): this is the confirmation timeframe.",
+                  f"4️⃣ Wait for the CLOSE of a {unite} candle that touched the zone and {cloture}. A wick alone does not count.",
+                  f"5️⃣ If everything checks out, the bot sends « ENTRY {sens} » with entry, SL and targets. Do not enter before that message.",
+                  "ℹ️ The 3-min view is context only: it never triggers the entry."]
+        if not z["confirme"]:
+            lignes.insert(1, "⚠️ The plan is not confirmed yet: the zone can still move.")
+        return lignes
+    cloture = (f"ferme {cote_fr} {px(z['decision'])}" if z["decision"] is not None else f"ferme dans le sens {sens}")
+    lignes = ["🎯 Comment entrer (stratégie)",
+              f"1️⃣ Mets ton graphique en 15 min : la zone est {px(z['bas'])} → {px(z['haut'])}.",
+              f"2️⃣ Attends que le prix vienne la tester (il est à {px(z['prix'])}, {ecart_fr} • source {source_prix}).",
+              f"3️⃣ Passe en vue {unite} ({profil_fr}) : c'est l'unité de validation.",
+              f"4️⃣ Attends la CLÔTURE d'une bougie {unite} qui a touché la zone et {cloture}. Une mèche seule ne compte pas.",
+              f"5️⃣ Si tout est validé, le bot envoie « ENTRÉE {sens} » avec entrée, SL et objectifs. N'entre pas avant ce message.",
+              "ℹ️ La 3 min sert de contexte : elle ne déclenche jamais l'entrée."]
+    if not z["confirme"]:
+        lignes.insert(1, "⚠️ Plan pas encore confirmé : la zone peut encore bouger.")
+    return lignes
+
+
+def _plan_dict_detecteur(plan, prix):
+    """Adapte le plan du détecteur rapide au format de plan_indicateur() ; None si inexploitable (le plan reste celui de Pine)."""
+    if plan is None or not (getattr(plan, "fresh", False) and getattr(plan, "geometry_valid", False)
+                            and getattr(plan, "strategy_valid", False)):
+        return None
+    sens = {"LONG": 1, "SHORT": -1}.get(str(getattr(plan, "direction", "") or "").upper())
+    return dict(available=True, direction=sens, zone_low=plan.zone_low(), zone_high=plan.zone_high(), price=prix,
+                strategy=getattr(plan, "strategy", ""), entry_timeframe=getattr(plan, "entry_timeframe", ""),
+                confirmed=bool(getattr(plan, "confirmed", False)), decision=None)
+
+
+def _sens_entier(texte):
+    """« HAUSSIER/LONG » -> 1 ; « BAISSIER/SHORT » -> -1 ; sinon None."""
+    texte = str(texte or "").upper()
+    return 1 if texte in {"HAUSSIER", "LONG"} else -1 if texte in {"BAISSIER", "SHORT"} else None
+
+
 _FAST_VU_EN_CLAIR = {
     "INDICATOR_WATCH": ("Préalerte : les petites bougies suivent la tendance 15 min", "Pre-alert: the small candles follow the 15-min trend"),
     "REVERSAL_WATCH": ("Retournement possible, pas confirmé", "Possible reversal, not confirmed"),
@@ -13650,13 +13784,60 @@ def _fast_en_clair(state, direction, event):
     return (
         [f"👀 Ce que je vois : {vu_fr}", f"🧭 {sens_fr}"],
         [f"👀 What I see: {vu_en}", f"🧭 {sens_en}"],
-        (f"⛔ Ce n'est PAS une entrée : aucun niveau, aucun ordre.",
+        ("⛔ Ce n'est PAS une entrée : pas d'Entry/SL/TP, aucun ordre.",
          "⏳ J'attends : le plan Pine 15 min (zone + bougie de validation).",
          f"✋ À faire : rien. Attends le message « {attente_fr} »."),
-        ("⛔ This is NOT an entry: no levels, no order.",
+        ("⛔ This is NOT an entry: no Entry/SL/TP, no order.",
          "⏳ Waiting for: the Pine 15-min plan (zone + confirmation candle).",
          f"✋ What to do: nothing. Wait for the « {attente_en} » message."),
     )
+
+
+def _plan_fast_pour_ligne(event):
+    """(plan au format plan_indicateur, source du prix) pour le plan du détecteur rapide ; prix TradingView de préférence."""
+    plan = event.get("plan")
+    try:
+        tv = float(getattr(plan, "tv_price", None))
+        tv_ok = math.isfinite(tv) and tv > 0
+    except (TypeError, ValueError):
+        tv_ok = False
+    if tv_ok:
+        return _plan_dict_detecteur(plan, tv), "TradingView"
+    try:
+        prix = float(event.get("price"))
+    except (TypeError, ValueError):
+        prix = None
+    return _plan_dict_detecteur(plan, prix), str(event.get("feed_source") or "flux externe")
+
+
+def _fast_store_detail_prealerte_mtf(etat, market, ev):
+    """« Savoir plus » de la préalerte MTF / M1-M3-M5 (plan Pine non confirmé).
+    Sans lui, le bouton ouvrait le dernier détail d'un AUTRE évènement du marché. Aucune zone n'est calculée ici : elle vient du plan Pine."""
+    if not isinstance(etat, dict):
+        return
+    d = ev.get("d")
+    micro = ev.get("align_scope") == "MICRO"
+    n, total = ev.get("n", 0), ev.get("tf_total", 0)
+    sens_fr = "LONG (hausse)" if d == 1 else "SHORT (baisse)" if d == -1 else "pas encore clair"
+    sens_en = "LONG (up)" if d == 1 else "SHORT (down)" if d == -1 else "not clear yet"
+    fr = [f"🧠 ALIGN FAST — EXPLICATION {market}",
+          f"👀 Ce que je vois : Préalerte {'1 min / 3 min / 5 min' if micro else 'multi-unités de temps'}",
+          f"🧭 Sens surveillé : {sens_fr} ({n}/{total} unités).",
+          "❓ Pourquoi : les unités de temps TradingView vont dans ce sens, mais le plan Pine 15 min n'est pas confirmé.",
+          "⛔ Ce n'est PAS une entrée : pas d'Entry/SL/TP, aucun ordre."]
+    en = [f"🧠 ALIGN FAST — {market} EXPLANATION",
+          f"👀 What I see: {'1-min / 3-min / 5-min' if micro else 'multi-timeframe'} pre-alert",
+          f"🧭 Direction watched: {sens_en} ({n}/{total} timeframes).",
+          "❓ Why: the TradingView timeframes point that way, but the Pine 15-min plan is not confirmed.",
+          "⛔ This is NOT an entry: no Entry/SL/TP, no order."]
+    if ev.get("ou_attendre"):
+        fr.append(ev["ou_attendre"])
+    if ev.get("ou_attendre_en"):
+        en.append(ev["ou_attendre_en"])
+    fr += [""] + list(ev.get("strategie") or lignes_strategie_entree(None))
+    en += [""] + list(ev.get("strategie_en") or lignes_strategie_entree(None, anglais=True))
+    etat.setdefault("fast_detail", {})[market] = "\n".join(fr)
+    etat.setdefault("fast_detail_en", {})[market] = "\n".join(en)
 
 
 def _fast_store_detail(etat, market, state, event):
@@ -13684,6 +13865,13 @@ def _fast_store_detail(etat, market, state, event):
         else:
             lines.append("❓ Pourquoi : les bougies 1 min et 3 min vont dans le sens de la tendance 15 min ; la 5 min doit encore confirmer.")
         lines.extend(pas_entree_fr)
+        plan_d, source_plan = _plan_fast_pour_ligne(event)
+        sens_alerte = _sens_entier(direction)
+        ou = ligne_ou_attendre(plan_d, sens_alerte)
+        if ou:
+            lines.append(ou)
+        lines.append("")
+        lines.extend(lignes_strategie_entree(plan_d, sens_alerte, source_prix=source_plan))
         lines.append("")
         lines.append("🔎 Détails (pour aller plus loin)")
         lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
@@ -13728,6 +13916,11 @@ def _fast_store_detail(etat, market, state, event):
         else:
             lines_en.append("❓ Why: the 1-min and 3-min candles go the same way as the 15-min trend; the 5-min still has to confirm.")
         lines_en.extend(pas_entree_en)
+        ou_en = ligne_ou_attendre(plan_d, sens_alerte, True)
+        if ou_en:
+            lines_en.append(ou_en)
+        lines_en.append("")
+        lines_en.extend(lignes_strategie_entree(plan_d, sens_alerte, True, source_plan))
         lines_en.append("")
         lines_en.append("🔎 Details (to go further)")
         lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
@@ -13831,6 +14024,14 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
             ]
+        # « Où attendre » : zone du plan Pine v25 (jamais calculée ici), seulement si valide et dans le même sens que l'alerte.
+        _plan_d, _src = _plan_fast_pour_ligne(event)
+        _ou_fr = ligne_ou_attendre(_plan_d, _sens_entier(direction))
+        _ou_en = ligne_ou_attendre(_plan_d, _sens_entier(direction), True)
+        if _ou_fr:
+            fr.append(_ou_fr)
+        if _ou_en:
+            en.append(_ou_en)
         return ({market}, fr, en, None, True)
 
     if state == "MARKET_ACTIVE":
@@ -14196,6 +14397,10 @@ def alertes_courtes(etat, chats, derniers, now=None):
             texte_fr = texte_pine(etat, ev)
             texte_en = texte_pine(etat, ev, True)
             if ev.get("bridge_watch") is True:
+                try:
+                    _fast_store_detail_prealerte_mtf(etat, m, ev)
+                except Exception as ex:   # le détail ne doit jamais bloquer l'envoi de la préalerte
+                    print("SAVOIR_PLUS_PREALERTE_ERREUR", type(ex).__name__, flush=True)
                 evts.append(({m}, texte_fr, texte_en, None, True))
             else:
                 evts.append(({m}, texte_fr, texte_en))
