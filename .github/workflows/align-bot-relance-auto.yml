@@ -1,0 +1,56 @@
+name: ALIGN relance automatique après fusion
+
+# Demande d'Adel (13/12) : plus jamais de relance manuelle du bot après une fusion.
+# Quand une fusion sur main change le CODE du bot, ce workflow lance le worker de production
+# (align-bot.yml, « Run long »). L'ancien worker détecte le nouveau run en file d'attente et
+# s'arrête lui-même en sauvegardant sa mémoire (aucune annulation forcée, aucun doublon).
+# Pour arrêter ce comportement : désactiver ce workflow dans l'onglet Actions (ou supprimer le fichier).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "align-bot/**"
+      - "!align-bot/test_*.py"
+      - "!align-bot/**/*.md"
+      - ".github/workflows/align-bot.yml"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  # Plusieurs fusions de suite : seule la dernière relance (les précédentes sont annulées pendant l'attente).
+  group: align-bot-relance-auto
+  cancel-in-progress: true
+
+jobs:
+  relance:
+    if: github.repository == 'adelkhatra-bit/trading-align-'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Attendre 3 minutes (regrouper plusieurs fusions rapprochées)
+        run: sleep 180
+
+      - name: Relancer le bot si ce commit est toujours le dernier de main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PUSHED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          LATEST="$(gh api "repos/${REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$LATEST" != "$PUSHED_SHA" ]; then
+            echo "Un commit plus récent existe sur main (${LATEST}) : sa propre relance s'en charge."
+            exit 0
+          fi
+          # Déjà un worker (en cours ou en file) sur exactement ce commit : ne rien relancer.
+          DEJA="$(gh api "repos/${REPOSITORY}/actions/workflows/align-bot.yml/runs?branch=main&per_page=20" \
+            --jq "[.workflow_runs[] | select(.head_sha == \"${PUSHED_SHA}\" and (.status == \"queued\" or .status == \"in_progress\" or .status == \"waiting\" or .status == \"pending\" or .status == \"requested\"))] | length")"
+          if [ "$DEJA" != "0" ]; then
+            echo "Un worker tourne ou attend déjà sur ${PUSHED_SHA} : rien à relancer."
+            exit 0
+          fi
+          gh workflow run align-bot.yml --repo "$REPOSITORY" --ref main -f duree_longue=true
+          echo "Bot relancé (Run long) sur ${PUSHED_SHA}. L'ancien worker passe la main en sauvegardant sa mémoire."
