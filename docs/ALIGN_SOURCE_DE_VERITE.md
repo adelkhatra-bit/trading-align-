@@ -109,6 +109,7 @@ Règle : quand `ALIGN_REQUIRE_TV_BRIDGE=1`, **aucun repli** sur des niveaux calc
 
 - Le **plan** (Entry / SL / TP1 / TP2) est calculé sur **M15 clôturé**.
 - Le **déclencheur** dépend de la stratégie : SCALPING = M1, DAY = M5, SWING = H1.
+- **Suivi en direct après un TP** (bridge Pine obligatoire) : quand le dernier TP est touché, le coach ne calcule aucun niveau local. Il lit le plan Pine M15 frais, confirmé et de même sens ; si ce plan donne un TP1/TP2 au moins 25 % plus loin que le TP touché, il annonce « Nouveau SL » (au TP précédent) et le TP suivant (jamais plus de 5 TP). Plan absent, périmé, opposé ou sans niveau plus loin : le coach conclut « OBJECTIF FINAL ATTEINT » comme avant. Hors bridge, le calcul local historique est inchangé.
 - Un même timeframe ne doit avoir **qu'une seule** direction dans un message.
   Correctif en PR #1131 : le tableau v25 affiche les directions des 11 dernières bougies clôturées
   et indique séparément le sens de la bougie en formation. Les 12 directions du payload bridge,

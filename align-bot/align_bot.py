@@ -3611,6 +3611,8 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "Pine v25 indisponible": "Pine v25 unavailable",
     "Nouvelle direction": "New direction",
     "📡 Prix TradingView": "📡 TradingView price",
+    "🧭 Niveau pris dans le plan Pine M15 (rien d'inventé)": "🧭 Level taken from the Pine M15 plan (nothing invented)",
+    "Déplace ton SL et ton TP (niveaux ci-dessus)": "Move your SL and your TP (levels above)",
 })
 _CLES = sorted(TRAD, key=len, reverse=True)
 
@@ -17691,6 +17693,34 @@ def menu_reglages(etat, cid, m="BTC"):
     _envoi_sur(cid, text=texte, reply_markup=json.dumps({"inline_keyboard": lignes}, ensure_ascii=False))
 
 
+def extension_tp_pine(r, d, e, t2):
+    """Prochain TP après un TP touché, en mode Pine obligatoire (le bot n'invente jamais un niveau).
+
+    Le niveau vient UNIQUEMENT du plan M15 Pine v25 frais et confirmé, de même sens que la position, et il doit être
+    strictement plus loin que le TP touché (d'au moins 25 % de la distance entrée → TP touché : filtre anti-bruit, ce n'est
+    pas un niveau). Plan absent, périmé, opposé, non confirmé ou sans niveau plus loin : None (fail-closed, le coach
+    conclut alors comme avant : « objectif final atteint »). Retourne le niveau le plus proche parmi tp1 / tp2 du plan."""
+    try:
+        plan = plan_indicateur(r)
+    except Exception as ex:
+        print("extension_tp_pine", type(ex).__name__, flush=True)
+        return None
+    if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
+        return None
+    if plan.get("direction") != d:
+        return None
+    marge = 0.25 * abs(float(t2) - float(e))
+    niveaux = []
+    for cle_ in ("tp1", "tp2"):
+        try:
+            v = float(plan.get(cle_))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(v) and v > 0 and d * (v - float(t2)) >= marge:
+            niveaux.append(v)
+    return min(niveaux, key=lambda v: d * v) if niveaux else None
+
+
 def agent(m, r, cle, ferme):
     """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
     if m not in MARCHES:
@@ -18393,16 +18423,27 @@ def agent(m, r, cle, ferme):
             out.append(approche_tp(m, r, d, t2, f"TP{n_tp}"))
             return out
         if touche_t2:
-            # Déplacement du TP : tendance 4h toujours dans le bon sens et RSI 15m pas en excès → on vise plus loin (jusqu'au TP5)
-            suivants = sorted([z for z in r["grosses"] if d * (z[0] - t2) >= r["atr"]], key=lambda z: d * z[0])
-            excès = (r["r15"] >= 70) if d == 1 else (r["r15"] <= 30)
-            if not require_tv and r["dirs"][9] == d and not excès and suivants and n_tp < 5:
+            # Déplacement du TP : on vise plus loin (jusqu'au TP5). Hors bridge : tendance 4h toujours dans le bon sens et RSI 15m
+            # pas en excès. Bridge Pine obligatoire : le niveau suivant vient UNIQUEMENT du plan Pine M15 frais et confirmé.
+            suivant_tp, source_pine = None, False
+            if require_tv:
+                suivant_tp = extension_tp_pine(r, d, e, t2) if n_tp < 5 else None
+                source_pine = suivant_tp is not None
+            else:
+                suivants = sorted([z for z in r["grosses"] if d * (z[0] - t2) >= r["atr"]], key=lambda z: d * z[0])
+                excès = (r["r15"] >= 70) if d == 1 else (r["r15"] <= 30)
+                if r["dirs"][9] == d and not excès and suivants and n_tp < 5:
+                    suivant_tp = suivants[0][0]
+            if suivant_tp is not None:
                 prec = tr.get("tp_prec", t1)
-                tr["etendu"] = True; tr["sl"] = prec; tr["tp_prec"] = t2; tr["tp2"] = suivants[0][0]; tr["n_tp"] = n_tp + 1
-                out.append(cs_(m, f"TP{n_tp} TOUCHÉ", [f"💰 TP{n_tp} : {px(t2)} ✅", f"🏆 {n_tp} TP touchés sur ce trade",
-                                                     f"🛑 Nouveau SL : {px(tr['sl'])} (au TP{n_tp - 1})",
-                                                     f"🎯 TP{n_tp + 1} : {px(suivants[0][0])}", "🚀 La tendance continue, on laisse courir"],
-                               "Rester en position (tendance continue)", r))
+                tr["etendu"] = True; tr["sl"] = prec; tr["tp_prec"] = t2; tr["tp2"] = suivant_tp; tr["n_tp"] = n_tp + 1
+                lignes_tp = [f"💰 TP{n_tp} : {px(t2)} ✅", f"🏆 {n_tp} TP touchés sur ce trade",
+                             f"🛑 Nouveau SL : {px(tr['sl'])} (au TP{n_tp - 1})",
+                             f"🎯 TP{n_tp + 1} : {px(suivant_tp)}", "🚀 La tendance continue, on laisse courir"]
+                if source_pine:
+                    lignes_tp.append("🧭 Niveau pris dans le plan Pine M15 (rien d'inventé)")
+                out.append(cs_(m, f"TP{n_tp} TOUCHÉ", lignes_tp,
+                               "Déplace ton SL et ton TP (niveaux ci-dessus)" if source_pine else "Rester en position (tendance continue)", r))
                 return out
             out.append(cs_(m, f"TP{n_tp} TOUCHÉ · OBJECTIF FINAL ATTEINT", [f"🔵 TP{n_tp} (ligne bleue) : {px(t2)} ✅", f"🏆 {n_tp} TP touchés sur ce trade", "🥳🎆 Jackpot ! Encaisse et souris"], "Trade terminé", r, "attente"))
             cle["fin"] = [tr, t2, f"🏆 Objectif final ({n_tp} TP)"]
