@@ -11574,11 +11574,12 @@ def resume_alignement_tradingview(r, plan, anglais=False):
             lines.append("⏳ MTF watch only: Pine M15 plan is not confirmed; no Entry/SL/TP and no entry authorized.")
     else:
         lines = [
-            f"🟢 UT favorables au {sens} ({len(favorables)}/{total}) : {', '.join(favorables) or 'aucune'}",
-            f"🔴 UT contraires (pression {oppose}) ({len(contraires)}) : {', '.join(contraires) or 'aucune'}",
-            f"➖ UT neutres ({len(neutres)}) : {', '.join(neutres) or 'aucune'}",
-            f"⏳ UT absentes ou périmées ({len(indisponibles)}) : {', '.join(indisponibles) or 'aucune'}",
+            f"🟢 Pour le {sens} ({len(favorables)}/{total}) : {', '.join(favorables) or 'aucune'}",
+            f"🔴 Contre (pression {oppose}) : {', '.join(contraires) or 'aucune'}",
+            f"➖ Neutres : {', '.join(neutres) or 'aucune'}",
         ]
+        if indisponibles:
+            lines.append(f"⏳ Sans donnée récente : {', '.join(indisponibles)}")
         if plan_confirmed:
             strategy = str(plan.get("strategy") or "—").upper()
             trigger_tf = str(plan.get("entry_timeframe") or "—").upper()
@@ -11966,15 +11967,23 @@ def texte_pine(etat, ev, anglais=False):
         if anglais:
             out = [
                 f"🟡 ALIGN FAST — {ev.get('m')} {('M1/M3/M5 WATCH' if ev.get('align_scope') == 'MICRO' else 'MTF WATCH')} • {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)})",
-                "⏳ Pine M15 plan not confirmed. No Entry/SL/TP; no entry is authorized.",
+                "⏳ Not a signal yet: Pine M15 plan not confirmed; no Entry/SL/TP and no entry is authorized. Wait.",
             ]
-            out.extend(ev.get("tf_lines_en") or [])
+            # The last tf_lines_en line repeats this notice: do not show it twice.
+            _tf = list(ev.get("tf_lines_en") or [])
+            if _tf and _tf[-1].startswith(("⏳ M1/M3/M5 watch only", "⏳ MTF watch only")):
+                _tf = _tf[:-1]
+            out.extend(_tf)
         else:
             out = [
                 f"🟡 ALIGN FAST — {ev.get('m')} PRÉALERTE {('M1/M3/M5' if ev.get('align_scope') == 'MICRO' else 'MTF')} • tendance locale {sens} ({ev.get('n', 0)}/{ev.get('tf_total', 0)}) — pas un signal Pine",
-                "⏳ Plan Pine M15 non confirmé. Aucun Entry/SL/TP ; aucune entrée autorisée.",
+                "⏳ Pas encore un signal : plan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée. Attends.",
             ]
-            out.extend(ev.get("tf_lines") or [])
+            # La dernière ligne de tf_lines répète ce constat : ne pas l'afficher deux fois.
+            _tf = list(ev.get("tf_lines") or [])
+            if _tf and _tf[-1].startswith(("⏳ Préalerte M1/M3/M5 uniquement", "⏳ Préalerte MTF uniquement")):
+                _tf = _tf[:-1]
+            out.extend(_tf)
     if ev.get("kind") in ("sniper", "pine_entry") and ev.get("aligne"):
         if anglais:
             out.append(f"🧭 Alignment {ev.get('n_aligne', 0)}/11: {ev['aligne']} • {ev.get('duree_en', '')}")

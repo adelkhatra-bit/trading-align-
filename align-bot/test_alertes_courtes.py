@@ -321,17 +321,17 @@ class EvenementsPine(unittest.TestCase):
         message = "\n".join(ab.texte_pine({}, events[0]))
         self.assertIn("LONG à surveiller (plan Pine M15 confirmé)", message)
         self.assertIn("8/12", message)
-        self.assertIn("UT favorables au LONG (8/12)", message)
+        self.assertIn("Pour le LONG (8/12)", message)
         self.assertIn("1 min", message)
-        self.assertIn("UT contraires", message)
-        self.assertIn("UT neutres", message)
-        self.assertIn("UT absentes ou périmées", message)
+        self.assertIn("Contre (pression SHORT)", message)
+        self.assertIn("Neutres :", message)
+        self.assertIn("Sans donnée récente : W1", message)
         self.assertIn("attendre la clôture M5", message)
         self.assertNotIn("entrée autorisée", message.lower())
         english = "\n".join(ab.texte_pine({}, events[0], True))
         self.assertIn("Against LONG / SHORT pressure", english)
         self.assertIn("1 min", english)
-        self.assertNotIn("UT favorables", english)
+        self.assertNotIn("Pour le LONG", english)
 
     def test_grouped_alerts_keep_the_alignment_timeframe_breakdown(self):
         ev = {"kind": "align_haut", "m": "BTC", "ic": "₿", "d": 1, "n": 8,

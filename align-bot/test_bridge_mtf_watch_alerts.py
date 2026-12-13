@@ -98,6 +98,9 @@ class BridgeMtfWatchTests(unittest.TestCase):
         self.assertEqual(watch[0]["threshold"], 2)
         text = "\\n".join(ab.texte_pine({}, watch[0]))
         self.assertIn("ALIGN FAST — BTC PRÉALERTE M1/M3/M5", text)
+        # Phrase claire, une seule fois : « Pas encore un signal … Attends. »
+        self.assertEqual(sum("Pas encore un signal" in ligne for ligne in ab.texte_pine({}, watch[0])), 1)
+        self.assertNotIn("Préalerte M1/M3/M5 uniquement", text)
         # Aucune ligne de la préalerte n'est répétée (bug : le bloc UT apparaissait deux fois).
         lignes = ab.texte_pine({}, watch[0])
         for ligne in lignes:
