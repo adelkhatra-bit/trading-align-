@@ -4493,6 +4493,21 @@ def _telegram_envoyer_commentaire_coach_prive(etat, cid, m, texte, *, trade=None
             setattr(TELEGRAM_PULL_CONTEXT, attr, value)
 
 
+def _telegram_envoyer_rentre_differe(etat, cid, m, texte, enregistrement, **kwargs):
+    """Autorisation bornée d'un avis différé à un membre qui a cliqué « Je prends cette position » avant le plan confirmé :
+    uniquement ce membre, le marché exact, tant que son clic est encore enregistré, et jamais de niveau Entry/SL/TP."""
+    cles = ("rentre_differe_chat_id", "rentre_differe_market", "rentre_differe_record")
+    anciens = {k: getattr(TELEGRAM_PULL_CONTEXT, k, None) for k in cles}
+    TELEGRAM_PULL_CONTEXT.rentre_differe_chat_id = str(cid or "")
+    TELEGRAM_PULL_CONTEXT.rentre_differe_market = str(m or "").upper()
+    TELEGRAM_PULL_CONTEXT.rentre_differe_record = enregistrement
+    try:
+        return _envoi_sur(cid, text=texte, **kwargs)
+    finally:
+        for k, v in anciens.items():
+            setattr(TELEGRAM_PULL_CONTEXT, k, v)
+
+
 def _telegram_envoyer_veille_cloture(etat, cid, m, texte, **kwargs):
     """Autorisation temporaire d'une clôture UT uniquement pour l'abonné qui l'a explicitement demandée."""
     ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "veille_cloture_chat_id", None)
@@ -4772,6 +4787,17 @@ def _telegram_sortant_autorise(methode, params):
             and coach_market in MARCHES and isinstance(coach_info, dict)
             and bot_on(etat, cid) and cid not in coach_quiet
             and (_telegram_position_attendue(texte) or not contient_niveaux(texte) or coach_position_summary)):
+        return True
+    # Clic « rentré » retenu avant le plan confirmé : avis différé (sens contraire, périmé, trop tard) au seul membre
+    # qui a cliqué, pour le marché exact, tant que son clic est encore enregistré ; jamais de niveau Entry/SL/TP.
+    rd_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "rentre_differe_chat_id", "") or "")
+    rd_marche = str(getattr(TELEGRAM_PULL_CONTEXT, "rentre_differe_market", "") or "").upper()
+    rd_record = getattr(TELEGRAM_PULL_CONTEXT, "rentre_differe_record", None)
+    if (methode == "sendMessage" and cid.isdecimal() and cid == rd_chat and rd_marche in MARCHES
+            and isinstance(rd_record, dict)
+            and ((etat.get("rentre_attente") or {}).get(rd_marche) or {}).get(cid) is rd_record
+            and bot_on(etat, cid) and cid not in coach_quiet
+            and not _telegram_position_attendue(texte) and not contient_niveaux(texte)):
         return True
     # Clôture d'UT : uniquement pour un abonné qui suit explicitement ce marché.
     veille_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "veille_cloture_chat_id", "") or "")
@@ -5500,7 +5526,7 @@ def boutons_canal(etat, texte):
     pre_alerte = any(k in texte for k in ("PRÉALERTE", "SETUP"))
     if position and (est_entree(texte) or pre_alerte):
         lignes.append([{"text": "📍 Je prends cette position", "url": lien(payload_rentre(texte, m))}])
-        lignes.append([{"text": "🙅 Pas rentré cette fois", "url": lien("pasrentre")}])
+        lignes.append([{"text": "🙅 Pas rentré cette fois", "url": lien(payload_pas_rentre(texte, m))}])
     # Le raccourci de menu ALIGN est volontairement retiré des messages de chaîne.
     return json.dumps({"inline_keyboard": lignes})
 
@@ -9648,16 +9674,36 @@ def repondre(etat, cid, oui, mk=None):
 ATTENTE_RENTRE_MAX_S = int(os.environ.get("ALIGN_ATTENTE_RENTRE_MAX_S", "3600"))
 
 
-def payload_rentre(texte, marche=None):
-    """Lien « Je prends cette position » : marché + sens de la pré-alerte, pour retenir un clic fait avant le plan confirmé."""
-    premiere = str(texte or "").split("\n")[0].upper()
-    if "ENTRÉE" in premiere or "ENTRY" in premiere or not ("PRÉALERTE" in premiere or "SETUP" in premiere):
-        return "rentre"                                  # entrée confirmée (plan ouvert) ou message sans sens clair : lien d'avant
-    long_, short_ = "LONG" in premiere, "SHORT" in premiere
+def _lecture_prealerte(texte, marche=None):
+    """Marché et sens d'une PRÉALERTE / d'un SETUP (jamais d'une entrée) : (marché, "long"|"short") ou None.
+    Le sens est lu sur la 1re ligne, sinon sur la seule ligne « Sens surveillé » / « Direction watched » des alertes FAST."""
+    lignes = str(texte or "").split("\n")
+    premiere = lignes[0].upper()
+    if "ENTRÉE" in premiere or "ENTRY" in premiere:
+        return None
+    if not any(k in premiere for k in ("PRÉALERTE", "PRÉ-ALERTE", "PRE-ALERT", "SETUP")):
+        return None
+    cible = premiere
+    if "LONG" not in cible and "SHORT" not in cible:
+        cible = next((ligne.upper() for ligne in lignes[1:]
+                      if "SENS SURVEILLÉ" in ligne.upper() or "DIRECTION WATCHED" in ligne.upper()), "")
+    long_, short_ = "LONG" in cible, "SHORT" in cible
     mk = marche if marche in MARCHES else next((x for x in MARCHES if x in premiere), "")
     if long_ == short_ or not mk:
-        return "rentre"
-    return f"rentre_{mk.lower()}_{'long' if long_ else 'short'}"
+        return None
+    return mk, ("long" if long_ else "short")
+
+
+def payload_rentre(texte, marche=None):
+    """Lien « Je prends cette position » : marché + sens de la pré-alerte, pour retenir un clic fait avant le plan confirmé."""
+    lecture = _lecture_prealerte(texte, marche)
+    return f"rentre_{lecture[0].lower()}_{lecture[1]}" if lecture else "rentre"   # sinon : lien d'avant
+
+
+def payload_pas_rentre(texte, marche=None):
+    """Lien « Pas rentré » : sur une pré-alerte, il porte le marché pour n'effacer que le clic de ce marché."""
+    lecture = _lecture_prealerte(texte, marche)
+    return f"pasrentre_{lecture[0].lower()}" if lecture else "pasrentre"
 
 
 def rentre_en_attente(etat, cid, charge):
@@ -9694,39 +9740,51 @@ def rentre_en_attente(etat, cid, charge):
 
 
 def rattacher_rentres_en_attente(m, tr):
-    """Un plan Pine est confirmé : les membres déjà « rentrés » dans le même sens sont suivis tout de suite."""
+    """Un plan Pine est confirmé : les membres déjà « rentrés » dans le même sens sont suivis tout de suite.
+    Envoi hors du contexte du clic : chaque message passe par une autorisation bornée à ce membre et à ce marché."""
     etat = _ETAT_COURANT.get("etat")
     attente = ((etat or {}).get("rentre_attente") or {}).get(m)
     if not attente or not isinstance(tr, dict):
         return
     maintenant = int(time.time())
     for cid, rec in list(attente.items()):
-        attente.pop(cid, None)
         try:
             if maintenant - int(rec.get("t") or 0) > ATTENTE_RENTRE_MAX_S:
                 continue                                   # périmé : prévenu par expirer_rentres_en_attente
             if rec.get("d") != tr.get("d"):
-                _envoi_sur(cid, text=(f"⚠️ {ICONE.get(m, '')} {m} : le plan confirmé va dans l'autre sens ({SENS[tr['d']]}).\n"
-                                      "🙅 Je ne te suis pas : ton clic était dans l'autre sens."))
+                _telegram_envoyer_rentre_differe(etat, cid, m, (
+                    f"⚠️ {ICONE.get(m, '')} {m} : le plan confirmé va dans l'autre sens ({SENS[tr['d']]}).\n"
+                    "🙅 Je ne te suis pas : ton clic était dans l'autre sens."), rec)
+                attente.pop(cid, None)
                 continue
             e = rec.get("prix") or tr.get("tv_price") or tr["e"]
             alerte = alerte_latence_entree(tr, e)
             if alerte.startswith("⛔"):
-                _envoi_sur(cid, text=f"{ICONE.get(m, '')} {m}\n{alerte}")
+                _telegram_envoyer_rentre_differe(etat, cid, m, f"{ICONE.get(m, '')} {m}\n{alerte}", rec)
+                attente.pop(cid, None)
                 continue
-            tr.setdefault("qui", {})[cid] = {"e": e, "sl": tr["sl"], "tp1": tr["tp1"], "d": tr["d"], "t": maintenant,
-                                             "declare_avant_plan": True, "t_declare": rec.get("t"), "strat": tr.get("strat")}
+            position = {"e": e, "sl": tr["sl"], "tp1": tr["tp1"], "d": tr["d"], "t": maintenant,
+                        "declare_avant_plan": True, "t_declare": rec.get("t"), "strat": tr.get("strat")}
+            tr.setdefault("qui", {})[cid] = position
+            attente.pop(cid, None)
+            resultat = _telegram_envoyer_commentaire_coach_prive(
+                etat, cid, m, (
+                    f"👊 SUIVI PERSONNEL ACTIVÉ — {ICONE.get(m, '')} {m}\n{SENS[tr['d']]}\n"
+                    f"📌 Entrée de suivi   {px(e)}\n"
+                    f"🛑 Stop   {px(tr['sl'])}\n"
+                    f"💰 TP1   {px(tr['tp1'])}\n"
+                    "━━━━━━━━━━━━\n"
+                    "✅ Le plan Pine est confirmé dans ton sens : tu étais déjà rentré, je te suis.\n"
+                    "🤖 Coach actif jusqu'à la clôture du plan (SL, TP2 ou sortie manuelle)."
+                    + (f"\n{alerte}" if alerte else "")),
+                trade=tr, position=position, reply_markup=markup_position(m))
+            if isinstance(resultat, dict) and resultat.get("blocked_by_pull_mode"):
+                tr["qui"].pop(cid, None)                   # message non livrable (bot coupé / silence) : pas de suivi invisible
+                print(f"RENTRE_ATTENTE_BLOQUE {m} (suivi non ouvert : envoi non autorisé)", flush=True)
+                continue
             live_suivi(etat, cid, m)
-            _envoi_sur(cid, reply_markup=markup_position(m), text=(
-                f"👊 SUIVI PERSONNEL ACTIVÉ — {ICONE.get(m, '')} {m}\n{SENS[tr['d']]}\n"
-                f"📌 Entrée de suivi   {px(e)}\n"
-                f"🛑 Stop   {px(tr['sl'])}\n"
-                f"💰 TP1   {px(tr['tp1'])}\n"
-                "━━━━━━━━━━━━\n"
-                "✅ Le plan Pine est confirmé dans ton sens : tu étais déjà rentré, je te suis.\n"
-                "🤖 Coach actif jusqu'à la clôture du plan (SL, TP2 ou sortie manuelle)."
-                + (f"\n{alerte}" if alerte else "")))
         except Exception as ex:                            # un membre en erreur ne doit jamais bloquer l'entrée des autres
+            attente.pop(cid, None)
             print(f"RENTRE_ATTENTE_ERREUR {m} {cid} {ex}", flush=True)
 
 
@@ -9737,12 +9795,14 @@ def expirer_rentres_en_attente(etat, now=None):
         for cid, rec in list(attente.items()):
             if now - int(rec.get("t") or 0) <= ATTENTE_RENTRE_MAX_S:
                 continue
-            attente.pop(cid, None)
             try:
-                _envoi_sur(cid, text=(f"⌛ {ICONE.get(m, '')} {m} : le plan Pine n'a pas été confirmé dans ton sens.\n"
-                                      "🙅 Je ne te suis pas. Reclique « Je prends cette position » sur la prochaine pré-alerte ou entrée."))
+                _telegram_envoyer_rentre_differe(etat, cid, m, (
+                    f"⌛ {ICONE.get(m, '')} {m} : le plan Pine n'a pas été confirmé dans ton sens.\n"
+                    "🙅 Je ne te suis pas. Reclique « Je prends cette position » sur la prochaine pré-alerte ou entrée."), rec)
             except Exception as ex:
                 print(f"RENTRE_EXPIRE_ERREUR {m} {cid} {ex}", flush=True)
+            finally:
+                attente.pop(cid, None)
 
 
 def cloturer_abonnes(etat, m, tr, sortie, motif):
@@ -9775,6 +9835,9 @@ def _traiter_payload_start_direct(etat, cid, charge):
         return True
     if charge == "pasrentre":
         pas_rentre(etat, cid)
+        return True
+    if charge.startswith("pasrentre_"):
+        pas_rentre(etat, cid, charge.split("_", 1)[1].upper())
         return True
     if charge == "present":
         live_present(etat, cid)
@@ -19523,10 +19586,11 @@ def live_present(etat, cid):
         _envoi_sur(cid, text="⏳ Déjà envoyé ! Tu pourras renvoyer ton prénom dans quelques minutes 😉")
 
 
-def pas_rentre(etat, cid):
-    """v8.7 (demande d'Adel) : un membre n'est pas rentré → on le rassure en privé et l'écran du live le dit (prénom seulement)."""
-    for attente in (etat.get("rentre_attente") or {}).values():
-        attente.pop(str(cid), None)
+def pas_rentre(etat, cid, marche=None):
+    """v8.7 (demande d'Adel) : un membre n'est pas rentré → on le rassure en privé et l'écran du live le dit (prénom seulement).
+    Le clic « rentré » retenu n'est effacé que pour le marché du lien : un clic de l'autre marché reste intact."""
+    if marche in MARCHES:
+        ((etat.get("rentre_attente") or {}).get(marche) or {}).pop(str(cid), None)
     p = (etat.get("prenoms", {}).get(str(cid)) or "Un membre").split(" ")[0][:16]
     _envoi_sur(cid, text=("😉 Pas grave, " + p + " !\n🔔 Reste connecté : active la cloche du live et de Telegram\n"
                           "🍿 Regarde le spectacle, la prochaine position arrive\n🙏 Partage le live avec un ami 😄"))
