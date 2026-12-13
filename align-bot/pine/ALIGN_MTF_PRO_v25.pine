@@ -7,7 +7,7 @@ minAlign = input.int(8, "UT alignées mini (sur 11)", minval=1, maxval=11, group
 minSqz   = input.int(4, "UT comprimées mini = SURCHARGE", minval=1, maxval=11, group=grpS)
 margeAtr = input.float(0.5, "Proximité d'une zone (x ATR)", step=0.1, group=grpS)
 gainMin  = input.float(1.5, "Gain minimum du TP1 (x le risque)", options=[1.0, 1.5, 2.0, 3.0], group=grpS)
-scoreMin = input.int(75, "Score minimum d'entrée (sur 100)", minval=60, maxval=95, step=5, group=grpS, tooltip="Seuil pour qu'un plan soit CONFIRMÉ et envoyé au bot. Plus bas = plus d'entrées mais plus de risque. 75 = réglage d'origine. Réglable séparément sur le graphique BTC et sur le graphique Gold.")
+scoreMin = input.int(75, "Score minimum d'entrée (sur 100)", minval=75, maxval=90, step=5, group=grpS, tooltip="Seuil pour qu'un plan soit CONFIRMÉ et envoyé au bot. 75 = réglage d'origine (minimum). Plus haut = moins d'entrées mais plus sûres. 90 = maximum (DAY et SCALPING plafonnent à 90). Réglable séparément sur le graphique BTC et sur le graphique Gold. ⚠️ Après un changement, recréer l'alerte du graphique : une alerte garde l'ancien réglage.")
 grpP = "Technique"
 lenFast = input.int(20, "EMA rapide", group=grpP)
 lenSlow = input.int(50, "EMA lente", group=grpP)
