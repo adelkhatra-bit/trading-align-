@@ -4314,9 +4314,10 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
             continue
         micro = item.get("micropulse") if isinstance(item.get("micropulse"), dict) else None
         micro_evt = (micro or {}).get("evt") if isinstance((micro or {}).get("evt"), dict) else None
-        if (micro_evt and micro_evt.get("type") == "ENTRY"
-                and maintenant * 1000 - int(micro_evt.get("recu_ms") or 0) > align_micropulse.MAX_AGE_MS):
-            # Un scalp M1 annoncé trop tard est trompeur (le prix a bougé) : jamais livré après 3 min. Une SORTIE reste livrée.
+        age_max_ms = {"ENTRY": align_micropulse.MAX_AGE_MS, "BE": align_micropulse.BE_MAX_AGE_MS}.get((micro_evt or {}).get("type"))
+        if micro_evt and age_max_ms and maintenant * 1000 - int(micro_evt.get("recu_ms") or 0) > age_max_ms:
+            # Un scalp M1 annoncé trop tard est trompeur (le prix a bougé) : jamais livré après 3 min ; un conseil BE, après 90 s.
+            # Une SORTIE reste livrée.
             file.remove(item)
             print(f"TELEGRAM_OUTBOX_DROP chat={cid} reason=micropulse_perime", flush=True)
             continue
@@ -4584,16 +4585,17 @@ def _telegram_envoyer_micropulse(etat, cid, texte, marche, evt=None):
         TELEGRAM_PULL_CONTEXT.micropulse_evt = ancien_evt
 
 
-def _micropulse_annuler_entree_en_file(etat, marche, sens):
+def _micropulse_annuler_entree_en_file(etat, marche, sens, types=("ENTRY",)):
     """Une SORTIE arrive alors que l'ENTRÉE correspondante attend encore dans la file Telegram (429) : on annule l'entrée
-    en attente. Elle ne sera jamais livrée après sa propre sortie : l'utilisateur n'a ni l'une ni l'autre (aucune alerte orpheline)."""
+    en attente. Elle ne sera jamais livrée après sa propre sortie : l'utilisateur n'a ni l'une ni l'autre (aucune alerte orpheline).
+    `types=("BE",)` : un conseil « SL à BE » encore en file n'a plus de sens quand la SORTIE du même scalp arrive."""
     file = etat.get("telegram_outbox")
     if not isinstance(file, list):
         return False
     def _meme_entree(x):
         micro = x.get("micropulse") if isinstance(x, dict) else None
         evt = micro.get("evt") if isinstance(micro, dict) else None
-        return (isinstance(evt, dict) and evt.get("type") == "ENTRY"
+        return (isinstance(evt, dict) and evt.get("type") in types
                 and evt.get("marche") == marche and evt.get("sens") == sens and micro.get("marche") == marche)
     restantes = [x for x in file if not _meme_entree(x)]
     if len(restantes) == len(file):
@@ -4627,6 +4629,46 @@ def lire_micropulse(marche):
     return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
 
 
+MICROPULSE_PRIX_MAX_AGE_S = 60.0
+
+
+def prix_suivi_micropulse(marche, maintenant):
+    """Prix TradingView FRAIS d'UN marché pour le suivi virtuel d'un scalp Micropulse, sinon None (fail-closed : jamais le prix d'un
+    autre marché, jamais un prix local, jamais un prix périmé). L'analyse et le snapshot doivent avoir moins de `MICROPULSE_PRIX_MAX_AGE_S`."""
+    r = DERNIERS.get(marche)
+    if not isinstance(r, dict):
+        return None
+    try:
+        age_analyse = maintenant - float(r.get("t"))
+    except (TypeError, ValueError):
+        return None
+    if not (-5.0 <= age_analyse <= MICROPULSE_PRIX_MAX_AGE_S):
+        return None
+    tv = prix_tradingview_actif(r, int(maintenant * 1000))
+    if not tv:
+        return None
+    age_ms = tv.get("ageMs")
+    if not isinstance(age_ms, (int, float)) or isinstance(age_ms, bool) or not (0 <= age_ms <= MICROPULSE_PRIX_MAX_AGE_S * 1000):
+        return None
+    return tv.get("price")
+
+
+def _micropulse_verdict_sortie(memoire, marche, evt, position, prix, maintenant):
+    """Verdict VIRTUEL d'une SORTIE (gain / stop / BE / autre) + carnet Micropulse du marché. Sans suivi ni cours : l'évènement est
+    rendu tel quel (aucun verdict inventé). Jamais bloquant : une erreur de calcul ne fait pas perdre la SORTIE."""
+    if not isinstance(position, dict):
+        return evt
+    try:
+        res = align_micropulse.resultat_sortie(position, evt.get("cours") or prix)
+        if res is None:
+            return evt
+        align_micropulse.enregistrer_resultat(memoire, marche, evt["sens"], res, bool(position.get("be")), maintenant)
+        return dict(evt, resultat=res, bilan=align_micropulse.bilan(memoire, marche, maintenant))
+    except (KeyError, TypeError, ValueError) as ex:
+        print("ALIGN_MICROPULSE_VERDICT_ERREUR", type(ex).__name__, flush=True)
+        return evt
+
+
 def diffuser_micropulse(etat, now=None, lecteur=None):
     """Annonce les signaux Micropulse (source séparée d'ALIGN) dans la chaîne de leur marché. Retourne le nombre envoyé.
 
@@ -4646,9 +4688,17 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
             continue
         if marche != "BTC" and not cme_ouvert(int(maintenant)):
             continue
+        # Suivi virtuel : prix TradingView frais de CE marché (None = rien ne bouge). TP/SL touchés AVANT de lire les SORTIE.
+        prix = prix_suivi_micropulse(marche, maintenant)
+        if prix is not None:
+            align_micropulse.suivre_prix(memoire, marche, prix, maintenant, annoncer_be=False)
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:      # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            position_avant = None
+            if evt.get("type") == "SORTIE":      # `decider` ferme la position : on garde son suivi pour le verdict
+                position_avant = (memoire.get("positions") or {}).get(marche + "|" + str(evt.get("sens")))
+                position_avant = dict(position_avant) if isinstance(position_avant, dict) else None
             try:
                 envoyer, raison = align_micropulse.decider(memoire, evt, int(maintenant * 1000))
             except (KeyError, TypeError, ValueError):
@@ -4659,6 +4709,9 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
                 elif raison not in ("doublon",):
                     print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={raison}", flush=True)
                 continue
+            if raison == "sortie":
+                _micropulse_annuler_entree_en_file(etat, marche, evt["sens"], ("BE",))   # un conseil BE en file n'a plus de sens
+                evt = _micropulse_verdict_sortie(memoire, marche, evt, position_avant, prix, maintenant)
             try:
                 contexte = contexte_zones_micropulse(DERNIERS.get(marche), evt)
             except Exception as ex:      # le contexte est un plus : jamais de scalp perdu à cause de lui
@@ -4674,6 +4727,16 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
                 print(f"ALIGN_MICROPULSE_ENVOYE marche={marche} type={evt['type']} sens={evt['sens']}", flush=True)
             else:
                 print(f"ALIGN_MICROPULSE_ENVOI_ECHEC marche={marche}", flush=True)
+        # Conseil « SL à BE » (un seul par scalp, marqué avant l'envoi) : après les évènements, pour qu'une SORTIE du même passage
+        # ferme le scalp sans conseil inutile juste avant.
+        for be_evt in (align_micropulse.suivre_prix(memoire, marche, prix, maintenant) if prix is not None else []):
+            resultat = _telegram_envoyer_micropulse(etat, canal, "\n".join(align_micropulse.lignes_message(be_evt, anglais=canal in LANG_EN)),
+                                                    marche, be_evt)
+            if isinstance(resultat, dict) and resultat.get("ok") is True:
+                envoyes += 1
+                print(f"ALIGN_MICROPULSE_ENVOYE marche={marche} type=BE sens={be_evt['sens']}", flush=True)
+            else:
+                print(f"ALIGN_MICROPULSE_ENVOI_ECHEC marche={marche} type=BE", flush=True)
     return envoyes
 
 

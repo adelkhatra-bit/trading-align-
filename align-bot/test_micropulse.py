@@ -338,7 +338,7 @@ class PositionRangeTests(unittest.TestCase):
 class TelegramTests(unittest.TestCase):
     CANAUX = {"BTC": "-100123", "GOLD": "-100456"}
 
-    def _lance(self, evts_par_marche, english=(), canaux=None, maintenant=None, gold_ouvert=True, etat=None, livre=True):
+    def _lance(self, evts_par_marche, english=(), canaux=None, maintenant=None, gold_ouvert=True, etat=None, livre=True, derniers=None):
         etat = etat if etat is not None else {}
         etat.update({"canaux_marche": dict(self.CANAUX if canaux is None else canaux), "canal": "", "details_msg": {}})
         envois = []
@@ -348,7 +348,8 @@ class TelegramTests(unittest.TestCase):
             return {"ok": True, "result": {"message_id": len(envois)}} if livre else {"ok": False, "description": "boom"}
 
         lecteur = lambda marche: evts_par_marche.get(marche, [])
-        with mock.patch.object(ab, "http_json", side_effect=faux_http), \
+        patch_derniers = mock.patch.object(ab, "DERNIERS", derniers) if derniers is not None else mock.patch.object(ab, "TOKEN", "test-token")
+        with patch_derniers, mock.patch.object(ab, "http_json", side_effect=faux_http), \
              mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), \
              mock.patch.object(ab, "DERNIER_ETAT", etat), \
              mock.patch.object(ab, "TOKEN", "test-token"), \
@@ -702,6 +703,328 @@ class TelegramTests(unittest.TestCase):
             self.assertEqual(ab.lire_micropulse("BTC"), [])
         with mock.patch.object(ab, "ALIGN_TV_API_URL", "http://127.0.0.1:1"), mock.patch.object(ab, "ALIGN_TV_READ_TOKEN", READ):
             self.assertEqual(ab.lire_micropulse("BTC"), [])   # bridge injoignable : vide, jamais d'exception
+
+
+def r_prix(prix, t, age_ms=1000, marche_tf="M1"):
+    """Analyse minimale d'un marché avec un snapshot TradingView v25 frais (c'est ce que lit le suivi virtuel du scalp)."""
+    return {"t": t, "tv_indicator_mtf": {"available": True, "activeTimeframe": marche_tf, "activeTimeframeFresh": True,
+                                         "activeTimeframeAgeMs": age_ms, "snapshots": {marche_tf: {"fresh": True, "price": prix}}}}
+
+
+def position(**extra):
+    base = {"entry": 47903.03, "sl": 47885.25, "tp": 47940.96, "t": T0 / 1000, "be": False, "touch": None}
+    base.update(extra)
+    return base
+
+
+class SuiviMoteurTests(unittest.TestCase):
+    """Moteur pur du suivi virtuel (13 déc. : BE à mi-chemin, gain/stop à la SORTIE, carnet Micropulse séparé)."""
+    NOW = T0 / 1000 + 10
+
+    def test_be_a_mi_chemin_long_une_seule_fois(self):
+        m = {"positions": {"BTC|LONG": position()}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47915.0, self.NOW), [])                  # 32 % : trop tôt
+        annonces = mp.suivre_prix(m, "BTC", 47922.5, self.NOW)                              # ≥ 50 % de 37.93 pts
+        self.assertEqual([(a["type"], a["sens"], a["marche"], a["entry"]) for a in annonces], [("BE", "LONG", "BTC", 47903.03)])
+        self.assertTrue(m["positions"]["BTC|LONG"]["be"])
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47930.0, self.NOW + 5), [])              # jamais deux conseils pour le même scalp
+
+    def test_be_a_mi_chemin_short(self):
+        m = {"positions": {"BTC|SHORT": position(entry=47903.03, sl=47940.96, tp=47885.25)}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47900.0, self.NOW), [])
+        self.assertEqual(len(mp.suivre_prix(m, "BTC", 47894.0, self.NOW)), 1)
+
+    def test_scalp_annonce_a_l_instant_n_est_pas_juge_dans_la_meme_seconde(self):
+        m = {"positions": {"BTC|LONG": position(t=self.NOW)}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47945.0, self.NOW + 0.5), [])
+        self.assertIsNone(m["positions"]["BTC|LONG"]["touch"])
+        self.assertEqual(len(mp.suivre_prix({"positions": {"BTC|LONG": position(t=self.NOW)}}, "BTC", 47930.0, self.NOW + 1.5)), 1)
+
+    def test_be_non_annonce_en_mode_lecture(self):
+        m = {"positions": {"BTC|LONG": position()}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47930.0, self.NOW, annoncer_be=False), [])
+        self.assertFalse(m["positions"]["BTC|LONG"]["be"])
+
+    def test_tp_ou_sl_touche_est_memorise_et_le_premier_gagne(self):
+        m = {"positions": {"BTC|LONG": position()}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47945.0, self.NOW), [])                  # objectif atteint : pas de conseil BE inutile
+        self.assertEqual(m["positions"]["BTC|LONG"]["touch"], "TP")
+        mp.suivre_prix(m, "BTC", 47880.0, self.NOW + 5)                                     # puis le prix s'effondre : le TP reste acquis
+        self.assertEqual(m["positions"]["BTC|LONG"]["touch"], "TP")
+        m2 = {"positions": {"BTC|LONG": position()}}
+        mp.suivre_prix(m2, "BTC", 47880.0, self.NOW)
+        self.assertEqual(m2["positions"]["BTC|LONG"]["touch"], "SL")
+        self.assertEqual(mp.suivre_prix(m2, "BTC", 47923.0, self.NOW + 5), [])             # stop déjà touché : plus de conseil BE
+
+    def test_retour_a_l_entree_apres_be_compte_sorti_a_be(self):
+        m = {"positions": {"BTC|LONG": position()}}
+        mp.suivre_prix(m, "BTC", 47923.0, self.NOW)
+        mp.suivre_prix(m, "BTC", 47903.0, self.NOW + 5)
+        self.assertEqual(m["positions"]["BTC|LONG"]["touch"], "BE")
+        self.assertEqual(mp.resultat_sortie(m["positions"]["BTC|LONG"], 47890.0), {"issue": "BE", "pts": 0.0})
+
+    def test_sans_prix_valide_rien_ne_bouge(self):
+        m = {"positions": {"BTC|LONG": position()}}
+        for mauvais in (None, "x", float("nan"), 0, -5, True):
+            self.assertEqual(mp.suivre_prix(m, "BTC", mauvais, self.NOW), [])
+        self.assertEqual(m["positions"]["BTC|LONG"], position())
+
+    def test_marche_isole_et_position_perimee_ignoree(self):
+        m = {"positions": {"BTC|LONG": position(), "GOLD|LONG": position(entry=2400.0, sl=2390.0, tp=2420.0)}}
+        self.assertEqual(mp.suivre_prix(m, "BTC", 47945.0, self.NOW), [])
+        self.assertEqual(m["positions"]["BTC|LONG"]["touch"], "TP")
+        self.assertIsNone(m["positions"]["GOLD|LONG"]["touch"])                              # le prix BTC ne touche jamais le GOLD
+        vieille = {"positions": {"BTC|LONG": position(t=T0 / 1000 - mp.POSITION_MAX_S - 1)}}
+        mp.suivre_prix(vieille, "BTC", 47945.0, self.NOW)
+        self.assertIsNone(vieille["positions"]["BTC|LONG"]["touch"])
+
+    def test_resultat_sortie_priorites_et_fail_closed(self):
+        self.assertEqual(mp.resultat_sortie(position(touch="TP"), None), {"issue": "TP", "pts": 37.93 if False else abs(47940.96 - 47903.03)})
+        self.assertEqual(mp.resultat_sortie(position(touch="SL"), 47950.0)["issue"], "SL")           # le stop vu prime sur le cours final
+        self.assertEqual(mp.resultat_sortie(position(), 47945.0)["issue"], "TP")
+        self.assertEqual(mp.resultat_sortie(position(), 47880.0), {"issue": "SL", "pts": -abs(47903.03 - 47885.25)})
+        res = mp.resultat_sortie(position(), 47910.0)
+        self.assertEqual(res["issue"], "AUTRE"); self.assertAlmostEqual(res["pts"], 6.97, places=2)
+        self.assertEqual(mp.resultat_sortie(position(be=True), 47900.0), {"issue": "BE", "pts": 0.0})
+        self.assertIsNone(mp.resultat_sortie(position(), None))                                      # ni suivi ni cours : jamais de verdict inventé
+        self.assertIsNone(mp.resultat_sortie(None, 47910.0))
+        courts = mp.resultat_sortie(position(entry=47903.03, sl=47940.96, tp=47885.25), 47890.0)       # SHORT : le prix baisse = gain
+        self.assertEqual(courts["issue"], "AUTRE"); self.assertGreater(courts["pts"], 0)
+
+    def test_carnet_et_bilan_par_marche_sur_24h_borne(self):
+        m = {}
+        mp.enregistrer_resultat(m, "BTC", "LONG", {"issue": "TP", "pts": 37.93}, True, self.NOW)
+        mp.enregistrer_resultat(m, "BTC", "SHORT", {"issue": "SL", "pts": -17.78}, False, self.NOW + 60)
+        mp.enregistrer_resultat(m, "GOLD", "LONG", {"issue": "TP", "pts": 20.0}, False, self.NOW + 90)
+        mp.enregistrer_resultat(m, "BTC", "LONG", {"issue": "BE", "pts": 0.0}, True, self.NOW - mp.BILAN_FENETRE_S - 10)   # hors fenêtre
+        b = mp.bilan(m, "BTC", self.NOW + 120)
+        self.assertEqual((b["n"], b["tp"], b["sl"], b["be"], b["autre"], b["be_conseilles"]), (2, 1, 1, 0, 0, 1))
+        self.assertAlmostEqual(b["pts"], 20.15, places=2)
+        g = mp.bilan(m, "GOLD", self.NOW + 120)
+        self.assertEqual((g["n"], g["tp"], g["pts"]), (1, 1, 20.0))                                   # jamais d'addition BTC + GOLD
+        for i in range(mp.JOURNAL_MAX + 40):
+            mp.enregistrer_resultat(m, "BTC", "LONG", {"issue": "AUTRE", "pts": 1.0}, False, self.NOW + 200)
+        self.assertEqual(len(m["journal"]), mp.JOURNAL_MAX)
+
+    def test_formats_de_points(self):
+        self.assertEqual((mp._pts(29.24), mp._pts(-14.44), mp._pts(0.0), mp._pts(0.04), mp._pts(1234.56)),
+                         ("+29.2", "−14.4", "0", "0", "+1,234.6"))
+
+
+class SuiviScalpTelegramTests(unittest.TestCase):
+    """Suivi virtuel branché sur Telegram : conseil BE, verdict gain/stop à la SORTIE, bilan dans « Savoir plus »."""
+    CANAUX = TelegramTests.CANAUX
+    _lance = TelegramTests._lance
+    _plat = staticmethod(TelegramTests._plat)
+    _lance_429 = TelegramTests._lance_429
+    _reprise = TelegramTests._reprise
+    N0 = T0 / 1000 + 5            # instant de l'ENTRÉE annoncée
+
+    def _entree(self, etat, **extra):
+        n, envois, _ = self._lance({"BTC": [normalise(**extra)]}, etat=etat, maintenant=self.N0,
+                                   derniers={"BTC": r_prix(47903.0, self.N0 - 1)})
+        self.assertEqual(n, 1)
+        return envois[0]
+
+    def _suivre(self, etat, prix, plus, evts=(), **kw):
+        now = self.N0 + plus
+        return self._lance({"BTC": list(evts)}, etat=etat, maintenant=now, derniers={"BTC": r_prix(prix, now - 1)}, **kw)
+
+    def _sortie(self, plus, **extra):
+        base = dict(recu_ms=T0 + int(plus * 1000), event="SORTIE_LONG", entry=None, sl=None, tp=None,
+                    bar_time=f"2026-12-13T18:{int(plus) // 60 + 3:02d}:00Z")
+        base.update(extra)
+        return normalise(**base)
+
+    def test_conseil_be_long_envoye_une_seule_fois_et_bien_forme(self):
+        etat = {}
+        self._entree(etat)
+        self.assertEqual(self._suivre(etat, 47915.0, 10)[:2], (0, []))                   # 32 % du chemin : rien
+        n, envois, _ = self._suivre(etat, 47923.0, 20)                                    # ≥ 50 % : un conseil BE
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
+        texte = self._plat(envois[0])
+        for attendu in ("🛡 BE LONG", "SCALP · BTC", "Mets ton SL au prix d'entrée (47,903.03).", "Laisse courir jusqu'à la SORTIE.", "📡 Micropulse"):
+            self.assertIn(attendu, texte)
+        for banni in ("ALIGN", "ENTRY READY", "Je prends cette position"):
+            self.assertNotIn(banni, json.dumps(envois[0], ensure_ascii=False))
+        brut = "\n".join(mp.lignes_message(next(iter([dict(id="x", marche="BTC", symbole="BTCUSD", type="BE", sens="LONG", recu_ms=T0,
+                                                           entry=47903.03, sl=47885.25, tp=47940.96)]))))
+        self.assertFalse(ab.est_entree(brut)); self.assertFalse(ab._telegram_position_attendue(brut)); self.assertIsNone(ab.titre_notification(brut))
+        self.assertEqual(envois[0].get("disable_notification"), "true")                    # discret, comme l'ENTRÉE
+        bouton = json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]
+        self.assertEqual(bouton["text"], "🧠 Savoir plus BTC")
+        fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
+        self.assertIn("moitié du chemin", fiche["fr"]); self.assertIn("Rien n'est modifié à ta place", fiche["fr"])
+        self.assertIn("half of the way", fiche["en"])
+        self.assertEqual(self._suivre(etat, 47932.0, 30)[:2], (0, []))                   # jamais deux fois pour le même scalp
+        self.assertEqual(self._suivre(etat, 47932.0, 40)[:2], (0, []))
+
+    def test_conseil_be_short_et_chaine_anglaise(self):
+        etat = {}
+        n, envois, _ = self._lance({"BTC": [normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)]}, etat=etat,
+                                   maintenant=self.N0, english={"-100123"}, derniers={"BTC": r_prix(47903.0, self.N0 - 1)})
+        self.assertEqual(n, 1)
+        n, envois, _ = self._suivre(etat, 47893.0, 20, english={"-100123"})
+        self.assertEqual(n, 1)
+        texte = self._plat(envois[0])
+        for attendu in ("🛡 BE SHORT", "Move your SL to the entry price (47,903.03).", "Let it run until the EXIT.", "📡 Micropulse"):
+            self.assertIn(attendu, texte)
+        self.assertNotIn("Mets ton SL", texte)
+
+    def test_objectif_atteint_pas_de_conseil_puis_sortie_dit_gain(self):
+        etat = {}
+        self._entree(etat)
+        self.assertEqual(self._suivre(etat, 47945.0, 10)[:2], (0, []))                   # TP atteint : le conseil BE n'a plus d'objet
+        n, envois, etat = self._suivre(etat, 47925.0, 30, evts=[self._sortie(25)])         # le prix est ensuite redescendu
+        self.assertEqual(n, 1)
+        texte = self._plat(envois[0])
+        self.assertTrue(texte.startswith("🏁 SORTIE LONG"))
+        self.assertIn("✅ Objectif atteint +37.9 pts", texte)
+        self.assertIn("Clôture ton scalp.", texte); self.assertIn("📡 Micropulse", texte)
+        fiche = etat["details_msg"][json.loads(envois[0]["reply_markup"])["inline_keyboard"][0][0]["url"].rsplit("_", 1)[1]]
+        self.assertIn("objectif (TP) a été atteint", fiche["fr"])
+        self.assertIn("📊 Bilan Micropulse BTC (24 h) : ✅ 1 objectif · ❌ 0 stop · 🛡 0 BE · ↔ 0 autre · net +37.9 pts (1 scalps", fiche["fr"])
+        self.assertIn("Séparé des résultats ALIGN", fiche["fr"]); self.assertIn("Separate from the ALIGN results", fiche["en"])
+        self.assertEqual(len(etat["micropulse"]["journal"]), 1)
+        self.assertNotIn("journal_trades", etat)                                         # le carnet ALIGN n'est jamais touché
+
+    def test_sortie_dit_stop_touche(self):
+        etat = {}
+        self._entree(etat)
+        self._suivre(etat, 47880.0, 10)
+        n, envois, _ = self._suivre(etat, 47890.0, 30, evts=[self._sortie(25)])
+        self.assertIn("❌ Stop touché −17.8 pts", self._plat(envois[0]))
+
+    def test_sortie_apres_be_et_retour_a_l_entree_dit_sorti_a_be(self):
+        etat = {}
+        self._entree(etat)
+        self.assertEqual(self._suivre(etat, 47923.0, 10)[0], 1)                          # conseil BE
+        self.assertEqual(self._suivre(etat, 47902.0, 20)[:2], (0, []))                   # le prix revient à l'entrée : zéro message de plus
+        n, envois, etat = self._suivre(etat, 47890.0, 40, evts=[self._sortie(35)])
+        self.assertIn("🛡 Sorti à BE · 0 pt", self._plat(envois[0]))
+        self.assertEqual(etat["micropulse"]["journal"][-1]["i"], "BE")
+        self.assertTrue(etat["micropulse"]["journal"][-1]["be"])
+
+    def test_sortie_juge_la_cloture_de_sortie_sans_suivi(self):
+        etat = {}
+        self._entree(etat)
+        n, envois, _ = self._lance({"BTC": [self._sortie(30, close=47925.0)]}, etat=etat, maintenant=self.N0 + 32)   # aucun prix TradingView
+        self.assertIn("↔ Sortie +22.0 pts", self._plat(envois[0]))
+
+    def test_sans_aucun_prix_la_sortie_reste_identique_a_avant(self):
+        etat = {}
+        self._entree(etat)
+        n, envois, etat = self._lance({"BTC": [self._sortie(30, close=None)]}, etat=etat, maintenant=self.N0 + 32)
+        self.assertEqual(mp.lignes_message(self._sortie(30, close=None)), ["🏁 SORTIE LONG", "⚡ SCALP · BTC", "Clôture ton scalp.", "📡 Micropulse"])
+        texte = self._plat(envois[0])                                                    # rien de plus que d'habitude dans le message envoyé
+        self.assertTrue(texte.startswith("🏁 SORTIE LONG ━━━━━━━━━━━━━━━ ⚡ SCALP · BTC Clôture ton scalp. 📡 Micropulse"))
+        for verdict in ("Objectif", "Stop touché", "Sorti à BE", "Sortie +", "Sortie −"):
+            self.assertNotIn(verdict, texte)
+        self.assertNotIn("journal", etat["micropulse"])                                 # aucun verdict inventé, rien dans le carnet
+
+    def test_sortie_anglaise(self):
+        etat = {}
+        self._entree(etat)
+        self._suivre(etat, 47945.0, 10)
+        n, envois, _ = self._suivre(etat, 47930.0, 30, evts=[self._sortie(25)], english={"-100123"})
+        texte = self._plat(envois[0])
+        self.assertIn("🏁 EXIT LONG", texte); self.assertIn("✅ Target hit +37.9 pts", texte); self.assertIn("Close the scalp.", texte)
+
+    def test_prix_perime_ou_absent_ne_declenche_rien(self):
+        etat = {}
+        self._entree(etat)
+        now = self.N0 + 20
+        cas = {
+            "snapshot trop vieux": r_prix(47930.0, now - 1, age_ms=120_000),
+            "analyse trop ancienne": r_prix(47930.0, now - 120),
+            "snapshot non frais": {"t": now - 1, "tv_indicator_mtf": {"available": True, "activeTimeframe": "M1", "activeTimeframeAgeMs": 1000,
+                                                                       "snapshots": {"M1": {"fresh": False, "price": 47930.0}}}},
+            "age inconnu": {"t": now - 1, "tv_indicator_mtf": {"available": True, "activeTimeframe": "M1", "activeTimeframeFresh": True,
+                                                                "snapshots": {"M1": {"fresh": True, "price": 47930.0}}}},
+        }
+        for nom, r in cas.items():
+            with self.subTest(nom):
+                n, envois, _ = self._lance({"BTC": []}, etat=etat, maintenant=now, derniers={"BTC": r})
+                self.assertEqual((n, envois), (0, []))
+        with self.subTest("autre marche"):
+            n, envois, _ = self._lance({"BTC": []}, etat=etat, maintenant=now, derniers={"GOLD": r_prix(47930.0, now - 1)})
+            self.assertEqual((n, envois), (0, []))
+        self.assertFalse(etat["micropulse"]["positions"]["BTC|LONG"]["be"])
+
+    def test_conseil_non_livre_n_est_jamais_renvoye(self):
+        etat = {}
+        self._entree(etat)
+        n, tentatives, _ = self._suivre(etat, 47923.0, 10, livre=False)                  # Telegram refuse : marqué « fait » quand même
+        self.assertEqual((n, len(tentatives)), (0, 1))
+        self.assertEqual(self._suivre(etat, 47925.0, 20)[:2], (0, []))                   # zéro doublon, même après un échec
+
+    def test_gold_et_btc_ne_se_melangent_pas(self):
+        etat = {}
+        gold = normalise(tickerid="FOREXCOM:XAUUSD", entry=2400, sl=2390, tp=2420, close=2400)
+        n, _, _ = self._lance({"BTC": [normalise()], "GOLD": [gold]}, etat=etat, maintenant=self.N0,
+                              derniers={"BTC": r_prix(47903.0, self.N0 - 1), "GOLD": r_prix(2400.0, self.N0 - 1)})
+        self.assertEqual(n, 2)
+        # Le GOLD monte à mi-chemin (2410) pendant que le BTC reste à l'entrée : seul le GOLD reçoit un conseil, dans SA chaîne.
+        now = self.N0 + 20
+        n, envois, _ = self._lance({}, etat=etat, maintenant=now,
+                                   derniers={"BTC": r_prix(47903.0, now - 1), "GOLD": r_prix(2410.0, now - 1)})
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
+        texte = self._plat(envois[0])
+        self.assertIn("🛡 BE LONG", texte); self.assertIn("SCALP · GOLD", texte); self.assertNotIn("BTC", texte)
+        self.assertFalse(etat["micropulse"]["positions"]["BTC|LONG"]["be"])
+
+    def test_entree_tardive_deja_loin_n_est_pas_jugee_dans_son_propre_passage(self):
+        etat = {}
+        n, envois, _ = self._lance({"BTC": [normalise()]}, etat=etat, maintenant=self.N0,
+                                   derniers={"BTC": r_prix(47935.0, self.N0 - 1)})          # le prix a déjà fait 85 % du chemin
+        self.assertEqual(n, 1)                                                              # seule l'ENTRÉE part : pas de BE collé derrière
+        self.assertIn("ENTRÉE LONG", self._plat(envois[0]))
+        self.assertIsNone(etat["micropulse"]["positions"]["BTC|LONG"]["touch"])
+
+    def test_sortie_dans_le_meme_passage_ferme_sans_conseil_be(self):
+        etat = {}
+        self._entree(etat)
+        n, envois, _ = self._suivre(etat, 47923.0, 20, evts=[self._sortie(18)])            # prix ≥ 50 % ET sortie reçue ensemble
+        self.assertEqual(n, 1)
+        self.assertTrue(self._plat(envois[0]).startswith("🏁 SORTIE LONG"))
+        self.assertNotIn("BTC|LONG", etat["micropulse"]["positions"])
+
+    # ── Conseil BE pris dans la file Telegram (429) ──
+    def _be_en_file(self, etat):
+        """ENTRÉE livrée, puis le conseil BE refusé par Telegram (429) : il part dans la file de reprise."""
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        self._entree(etat)
+        def faux_429(url, data=None, *a, **k):
+            raise Exception("HTTP Error 429: Too Many Requests: retry after 30")
+        now = self.N0 + 20
+        with mock.patch.object(ab, "http_json", side_effect=faux_429), mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}), \
+             mock.patch.object(ab, "TELEGRAM_PULL_MODE", True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
+             mock.patch.object(ab, "TOKEN", "test-token"), mock.patch.object(ab, "TELEGRAM_HTML", True), \
+             mock.patch.object(ab, "LANG_EN", set()), mock.patch.object(ab, "cme_ouvert", return_value=True), \
+             mock.patch.object(ab, "DERNIERS", {"BTC": r_prix(47923.0, now - 1)}), \
+             mock.patch.object(ab, "boutons_chaine_marche", return_value='{"inline_keyboard": []}'):
+            ab.diffuser_micropulse(etat, now=now, lecteur=lambda m: [])
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+
+    def test_conseil_be_en_file_est_livre_s_il_est_frais(self):
+        etat = {}
+        self._be_en_file(etat)
+        self.assertEqual([x["micropulse"]["evt"]["type"] for x in etat["telegram_outbox"]], ["BE"])
+        n, envois = self._reprise(etat, self.N0 + 40)                                      # 20 s après : encore frais
+        self.assertEqual(n, 1); self.assertIn("🛡 BE LONG", self._plat(envois[0]))
+
+    def test_conseil_be_en_file_trop_vieux_jamais_livre(self):
+        etat = {}
+        self._be_en_file(etat)
+        n, envois = self._reprise(etat, self.N0 + 20 + mp.BE_MAX_AGE_MS / 1000 + 5)        # le prix a changé : plus de conseil
+        self.assertEqual((n, envois, etat["telegram_outbox"]), (0, [], []))
+
+    def test_sortie_annule_le_conseil_be_en_file(self):
+        etat = {}
+        self._be_en_file(etat)
+        n, envois, _ = self._suivre(etat, 47930.0, 25, evts=[self._sortie(24)])
+        self.assertEqual(n, 1); self.assertTrue(self._plat(envois[0]).startswith("🏁 SORTIE LONG"))
+        self.assertEqual([x for x in etat["telegram_outbox"] if x["micropulse"]["evt"]["type"] == "BE"], [])
 
 
 if __name__ == "__main__":

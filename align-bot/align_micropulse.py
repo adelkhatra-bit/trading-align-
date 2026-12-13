@@ -34,6 +34,15 @@ INTERVALLE_MIN_S = 300
 POSITION_MAX_S = 3600
 VUS_MAX = 200
 
+# Suivi VIRTUEL du scalp (demande d'Adel, 13 déc. : « on comptabilise les TP touchés, les déplacements de SL… »). Aucun ordre réel :
+# le bot suit le scalp annoncé avec le prix TradingView frais, conseille « SL à BE » à mi-chemin du TP, annonce gain/stop à la SORTIE
+# et tient un carnet Micropulse SÉPARÉ des résultats ALIGN (source distincte, jamais mélangée à `journal_trades`).
+BE_PROGRES = 0.5          # part du chemin ENTRY → TP à partir de laquelle on conseille de mettre le SL à BE (une seule fois par scalp)
+BE_MAX_AGE_MS = 90_000    # un conseil BE en attente (429 Telegram) plus vieux que ça n'est plus livré : le prix a changé
+SUIVI_DELAI_S = 1.0       # un scalp qui vient d'être annoncé n'est jugé qu'au passage suivant (jamais TP/BE dans la même seconde)
+JOURNAL_MAX = 300
+BILAN_FENETRE_S = 86_400  # le bilan montré dans « Savoir plus » couvre les 24 dernières heures, marché par marché
+
 # Même règle que le Worker et le bridge : le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
 MARQUEURS_MARCHE = {"BTC": ("BTC", "XBT"), "GOLD": ("XAU", "GOLD")}
 SYMBOLE_MARCHE = {"BTC": "BTCUSD", "GOLD": "XAUUSD"}
@@ -97,6 +106,10 @@ def normaliser(payload, recu_ms):
         if not ((sl < cours < tp) if sens == "LONG" else (tp < cours < sl)):
             return None, "cours_hors_sl_tp"    # le cours a déjà franchi le SL ou l'objectif : scalp périmé, rien n'est annoncé
         evt.update({"entry": entry, "sl": sl, "tp": tp})
+    else:
+        cours = _nombre(payload.get("close"))   # clôture de la bougie de sortie, si l'alerte la porte (sert au verdict gain/stop)
+        if cours is not None:
+            evt["cours"] = cours
     return evt, None
 
 
@@ -181,11 +194,148 @@ def valider_envoi(memoire, evt, now_ms):
     cle = evt["marche"] + "|" + evt["sens"]
     maintenant_s = now_ms / 1000.0
     memoire.setdefault("derniers", {})[cle] = maintenant_s
-    memoire.setdefault("positions", {})[cle] = {"entry": evt["entry"], "sl": evt["sl"], "tp": evt["tp"], "t": maintenant_s}
+    memoire.setdefault("positions", {})[cle] = {"entry": evt["entry"], "sl": evt["sl"], "tp": evt["tp"], "t": maintenant_s,
+                                                "be": False, "touch": None}
+
+
+def suivre_prix(memoire, marche, prix, now_s, annoncer_be=True):
+    """Suivi VIRTUEL des scalps ouverts d'UN marché avec un prix TradingView frais (aucun ordre réel, jamais d'autre marché).
+
+    - TP / SL touchés : mémorisés (le premier touché gagne) pour que la SORTIE dise gain ou stop ;
+    - « BE » : quand le prix a fait `BE_PROGRES` du chemin ENTRY → TP, UN seul conseil par scalp « mets ton SL au prix d'entrée » ;
+      ensuite, si le prix revient à l'entrée, le scalp est compté « sorti à BE » (0 pt), pas comme un stop ;
+    - prix absent / invalide : rien ne bouge (fail-closed, aucun verdict inventé).
+    Le conseil est marqué « fait » AVANT son envoi : zéro doublon. Retourne la liste des évènements « BE » à annoncer."""
+    cours = _nombre(prix)
+    positions = memoire.get("positions")
+    if cours is None or not isinstance(positions, dict):
+        return []
+    annonces = []
+    for sens in ("LONG", "SHORT"):
+        position = positions.get(marche + "|" + sens)
+        if not isinstance(position, dict) or position.get("touch"):
+            continue
+        try:
+            entree, sl, tp = float(position["entry"]), float(position["sl"]), float(position["tp"])
+            ouverte_s = float(position.get("t", 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if now_s - ouverte_s > POSITION_MAX_S or now_s - ouverte_s < SUIVI_DELAI_S:
+            continue                                   # périmée (`decider` la purgera) ou annoncée à l'instant (jugée au passage suivant)
+        long = sens == "LONG"
+        if (cours >= tp) if long else (cours <= tp):
+            position["touch"] = "TP"
+        elif (cours <= sl) if long else (cours >= sl):
+            position["touch"] = "SL"
+        elif position.get("be"):
+            if (cours <= entree) if long else (cours >= entree):
+                position["touch"] = "BE"               # le SL avait été remonté à l'entrée : le scalp sort à zéro
+        elif annoncer_be and tp != entree and (cours - entree) / (tp - entree) >= BE_PROGRES:
+            position["be"] = True
+            annonces.append({"id": f"{marche}|BE|{sens}|{int(ouverte_s)}", "marche": marche, "symbole": SYMBOLE_MARCHE[marche],
+                             "type": "BE", "sens": sens, "recu_ms": int(now_s * 1000), "entry": entree, "sl": sl, "tp": tp})
+    return annonces
+
+
+def resultat_sortie(position, cours):
+    """Verdict VIRTUEL d'un scalp qui se termine : {"issue": "TP"|"SL"|"BE"|"AUTRE", "pts": gain(+)/perte(−)} ou None sans verdict possible.
+    Un TP/SL/BE vu pendant le suivi prime ; sinon on juge au cours de sortie (clôture de la SORTIE, à défaut prix TradingView frais).
+    Ni suivi ni cours : None (jamais de verdict inventé)."""
+    if not isinstance(position, dict):
+        return None
+    try:
+        entree, sl, tp = float(position["entry"]), float(position["sl"]), float(position["tp"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    cible, risque = abs(tp - entree), abs(entree - sl)
+    touche = position.get("touch")
+    if touche == "TP":
+        return {"issue": "TP", "pts": cible}
+    if touche == "SL":
+        return {"issue": "SL", "pts": -risque}
+    if touche == "BE":
+        return {"issue": "BE", "pts": 0.0}
+    prix = _nombre(cours)
+    if prix is None:
+        return None
+    mouvement = (prix - entree) if tp > entree else (entree - prix)
+    if mouvement >= cible:
+        return {"issue": "TP", "pts": cible}
+    if mouvement <= -risque:
+        return {"issue": "SL", "pts": -risque}
+    if position.get("be") and mouvement <= 0:
+        return {"issue": "BE", "pts": 0.0}
+    return {"issue": "AUTRE", "pts": mouvement}
+
+
+def enregistrer_resultat(memoire, marche, sens, resultat, be_conseille, now_s):
+    """Ajoute un scalp terminé au carnet Micropulse (séparé des résultats ALIGN, borné)."""
+    journal = memoire.setdefault("journal", [])
+    journal.append({"m": marche, "s": sens, "i": resultat["issue"], "pts": round(float(resultat["pts"]), 2),
+                    "be": bool(be_conseille), "t": int(now_s)})
+    del journal[:-JOURNAL_MAX]
+
+
+def bilan(memoire, marche, now_s, fenetre_s=BILAN_FENETRE_S):
+    """Comptage des scalps terminés d'UN marché sur la fenêtre (BTC et GOLD ne se mélangent jamais : points = unités du marché)."""
+    lignes = [x for x in (memoire.get("journal") or [])
+              if isinstance(x, dict) and x.get("m") == marche and 0 <= now_s - float(x.get("t", 0)) <= fenetre_s]
+    compte = lambda issue: sum(1 for x in lignes if x.get("i") == issue)
+    return {"n": len(lignes), "tp": compte("TP"), "sl": compte("SL"), "be": compte("BE"), "autre": compte("AUTRE"),
+            "be_conseilles": sum(1 for x in lignes if x.get("be")), "pts": round(sum(float(x.get("pts", 0)) for x in lignes), 2)}
 
 
 def _prix(x):
     return f"{x:,.2f}"
+
+
+def _pts(x):
+    """Points avec signe (« +29.2 », « −14.4 », « 0 ») ; une décimale : le GOLD bouge de quelques points seulement."""
+    if abs(x) < 0.05:
+        return "0"
+    return f"{'+' if x > 0 else '−'}{abs(x):,.1f}"
+
+
+def _ligne_verdict(evt, anglais):
+    """UNE ligne de verdict sur la SORTIE (✅ objectif / ❌ stop / 🛡 BE / ↔ autre) quand le bot a pu suivre le scalp ; sinon rien."""
+    res = evt.get("resultat") if evt.get("type") == "SORTIE" else None
+    if not isinstance(res, dict) or res.get("issue") not in ("TP", "SL", "BE", "AUTRE"):
+        return None
+    pts = _pts(float(res.get("pts", 0)))
+    texte_fr = {"TP": f"✅ Objectif atteint {pts} pts", "SL": f"❌ Stop touché {pts} pts",
+                "BE": "🛡 Sorti à BE · 0 pt", "AUTRE": f"↔ Sortie {pts} pts"}
+    texte_en = {"TP": f"✅ Target hit {pts} pts", "SL": f"❌ Stop hit {pts} pts",
+                "BE": "🛡 Closed at BE · 0 pts", "AUTRE": f"↔ Exit {pts} pts"}
+    return (texte_en if anglais else texte_fr)[res["issue"]]
+
+
+def _lignes_bilan_detail(evt, anglais):
+    """Lignes « Savoir plus » de la SORTIE : explication du verdict + bilan Micropulse du marché (24 h). Vide sans verdict."""
+    res, b = evt.get("resultat"), evt.get("bilan")
+    if evt.get("type") != "SORTIE" or not isinstance(res, dict) or not isinstance(b, dict):
+        return []
+    pts = _pts(float(res.get("pts", 0)))
+    explication = {
+        "TP": (f"✅ Your target (TP) was reached during this scalp: {pts} pts.",
+               f"✅ Ton objectif (TP) a été atteint pendant ce scalp : {pts} pts."),
+        "SL": (f"❌ The stop (SL) was touched during this scalp: {pts} pts.",
+               f"❌ Le stop (SL) a été touché pendant ce scalp : {pts} pts."),
+        "BE": ("🛡 The price came back to the entry after the BE advice: the scalp ends at 0.",
+               "🛡 Le prix est revenu à l'entrée après le conseil BE : le scalp se termine à 0."),
+        "AUTRE": (f"↔ Neither target nor stop was touched: the scalp ends at {pts} pts.",
+                  f"↔ Ni l'objectif ni le stop n'ont été touchés : le scalp se termine à {pts} pts."),
+    }[res["issue"]][0 if anglais else 1]
+    net = _pts(float(b.get("pts", 0)))
+    marche = evt["marche"]
+    if anglais:
+        return [explication,
+                f"📊 Micropulse {marche} record (24 h): ✅ {b['tp']} target · ❌ {b['sl']} stop · 🛡 {b['be']} BE · ↔ {b['autre']} other "
+                f"· net {net} pts ({b['n']} scalps, BE advice sent {b['be_conseilles']}×).",
+                "ℹ️ Counted virtually from the TradingView price: no real order, no fees or slippage. Separate from the ALIGN results."]
+    return [explication,
+            f"📊 Bilan Micropulse {marche} (24 h) : ✅ {b['tp']} objectif · ❌ {b['sl']} stop · 🛡 {b['be']} BE · ↔ {b['autre']} autre "
+            f"· net {net} pts ({b['n']} scalps, conseil BE donné {b['be_conseilles']}×).",
+            "ℹ️ Compté en virtuel d'après le prix TradingView : aucun ordre réel, ni frais ni glissement. Séparé des résultats ALIGN."]
 
 
 # Étiquette COURTE visible dans le message (« Micropulse » = le nom de l'indicateur). L'explication « ce n'est pas le plan ALIGN »
@@ -200,6 +350,8 @@ def _titre_et_source(evt, anglais):
     marche, sens = evt["marche"], evt["sens"]
     if evt["type"] == "SORTIE":
         titre = f"🏁 {'EXIT' if anglais else 'SORTIE'} {sens}"
+    elif evt["type"] == "BE":
+        titre = f"🛡 BE {sens}"
     else:
         titre = f"{'🟢' if sens == 'LONG' else '🔴'} {'ENTRY' if anglais else 'ENTRÉE'} {sens}"
     return titre, f"⚡ SCALP · {marche}"
@@ -309,7 +461,14 @@ def lignes_message(evt, anglais=False):
     titre, source = _titre_et_source(evt, anglais)
     etiquette = ETIQUETTE_EN if anglais else ETIQUETTE_FR
     if evt["type"] == "SORTIE":
-        return [titre, source, "Close the scalp." if anglais else "Clôture ton scalp.", f"📡 {etiquette}"]
+        verdict = _ligne_verdict(evt, anglais)
+        return [titre, source, *([verdict] if verdict else []), "Close the scalp." if anglais else "Clôture ton scalp.", f"📡 {etiquette}"]
+    if evt["type"] == "BE":
+        niveau = _prix(evt["entry"])
+        return [titre, source,
+                f"Move your SL to the entry price ({niveau})." if anglais else f"Mets ton SL au prix d'entrée ({niveau}).",
+                "Let it run until the EXIT." if anglais else "Laisse courir jusqu'à la SORTIE.",
+                f"📡 {etiquette}"]
     _, _, rr = _risque_gain_rr(evt)
     zone = _ligne_zone(evt, anglais)
     place = _ligne_range(evt, anglais)
@@ -331,16 +490,34 @@ def detail_message(evt, anglais=False):
     (ceux du message restent la seule référence) ; rien n'est fabriqué : seules les valeurs reçues servent aux calculs."""
     marche = evt["marche"]
     source = f"SCALP · {marche} · {ETIQUETTE_EN if anglais else ETIQUETTE_FR}"
+    if evt["type"] == "BE":
+        if anglais:
+            return "\n".join([
+                f"🧠 {source}", "━━━━━━━━━━━━━━━",
+                f"🛡 The price has covered half of the way from your ENTRY to your TP on the {evt['sens']} scalp.",
+                "✅ Move your SL to the entry price: if the price comes back, you leave at 0 instead of losing.",
+                "🏁 Keep the scalp until the Micropulse EXIT message.",
+                "✋ Nothing is changed for you: you move your own SL.",
+                "⚠️ Not the ALIGN plan: this is the M1 signal of the Micropulse indicator."])
+        return "\n".join([
+            f"🧠 {source}", "━━━━━━━━━━━━━━━",
+            f"🛡 Le prix a fait la moitié du chemin entre ton ENTRY et ton TP sur le scalp {evt['sens']}.",
+            "✅ Mets ton SL au prix d'entrée : si le prix revient, tu sors à 0 au lieu de perdre.",
+            "🏁 Garde le scalp jusqu'au message SORTIE de Micropulse.",
+            "✋ Rien n'est modifié à ta place : tu déplaces toi-même ton SL.",
+            "⚠️ Pas le plan ALIGN : c'est le signal M1 de l'indicateur Micropulse."])
     if evt["type"] == "SORTIE":
         if anglais:
             return "\n".join([
                 f"🧠 {source}", "━━━━━━━━━━━━━━━",
                 f"🏁 Micropulse says the {evt['sens']} scalp on {marche} is over.",
+                *_lignes_bilan_detail(evt, True),
                 "⚠️ This is not the ALIGN plan: it is the M1 signal of the Micropulse indicator.",
                 "✋ Nothing is closed for you: you close your own trade."])
         return "\n".join([
             f"🧠 {source}", "━━━━━━━━━━━━━━━",
             f"🏁 Micropulse dit que le scalp {evt['sens']} sur {marche} est terminé.",
+            *_lignes_bilan_detail(evt, False),
             "⚠️ Ce n'est pas le plan ALIGN : c'est le signal M1 de l'indicateur Micropulse.",
             "✋ Rien n'est fermé à ta place : tu clôtures toi-même ta position."])
     risque, gain, rr = _risque_gain_rr(evt)
