@@ -1,0 +1,255 @@
+"""« Je suis rentré » cliqué sur une pré-alerte : le clic est retenu et le coach suit dès que le plan Pine est confirmé."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import align_bot as ab
+
+
+def _trade(d=-1):
+    # SHORT : entrée 48 000, SL 48 300, TP1 47 700
+    return {"d": d, "e": 48000.0, "sl": 48300.0 if d == -1 else 47700.0, "tp1": 47700.0 if d == -1 else 48300.0,
+            "tp2": 47400.0 if d == -1 else 48600.0, "qui": {}, "fini": False, "tv_price": 47990.0, "strat": "SWING"}
+
+
+class PayloadRentreTests(unittest.TestCase):
+    def test_prealerte_short_btc_porte_marche_et_sens(self):
+        self.assertEqual(ab.payload_rentre("PRÉALERTE SHORT BTC · attends le plan\nsuite"), "rentre_btc_short")
+
+    def test_prealerte_long_gold_porte_marche_et_sens(self):
+        self.assertEqual(ab.payload_rentre("🟡 PRÉALERTE LONG GOLD · prépare-toi"), "rentre_gold_long")
+
+    def test_ancien_format_de_prealerte_reste_reconnu(self):
+        self.assertEqual(ab.payload_rentre("🟡 ALIGN FAST — BTC PRÉALERTE M1/M3/M5 • SHORT (2/3)"), "rentre_btc_short")
+
+    def test_entree_ou_message_ambigu_garde_le_lien_d_avant(self):
+        self.assertEqual(ab.payload_rentre("🟢 BTC - LONG\nJ'ENTRE MAINTENANT"), "rentre")
+        self.assertEqual(ab.payload_rentre("ENTRÉE SHORT BTC"), "rentre")
+        self.assertEqual(ab.payload_rentre("PRÉALERTE LONG SHORT BTC"), "rentre")
+        self.assertEqual(ab.payload_rentre("PRÉALERTE SHORT"), "rentre")
+
+    def test_marche_force_utilise_quand_le_titre_ne_le_dit_pas(self):
+        self.assertEqual(ab.payload_rentre("PRÉALERTE SHORT · attends", "GOLD"), "rentre_gold_short")
+
+    def test_bouton_de_chaine_utilise_le_lien_avec_sens(self):
+        texte = "🟡 PRÉALERTE SHORT BTC · attends le plan\nPlan Pine M15 non confirmé ; aucun Entry/SL/TP et aucune entrée autorisée."
+        boutons = [b for row in json.loads(ab.boutons_canal({"bot": "align_mtf_adel_bot"}, texte))["inline_keyboard"] for b in row]
+        prends = next(b for b in boutons if b["text"] == "📍 Je prends cette position")
+        self.assertTrue(prends["url"].endswith("?start=rentre_btc_short"))
+
+
+class RentreEnAttenteTests(unittest.TestCase):
+    def setUp(self):
+        self.envois = []
+        patches = [
+            mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: self.envois.append((str(cid), kw))),
+            mock.patch.object(ab, "live_suivi"),
+            mock.patch.object(ab, "markup_position", return_value="{}"),
+            mock.patch.object(ab, "DERNIERS", {"BTC": {"require_tv_bridge": True}}),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_clic_sans_plan_confirme_est_retenu_sans_inventer_de_niveau(self):
+        etat = {"BTC": {}}
+        with mock.patch.object(ab, "prix_tradingview_actif", return_value={"price": 47861.4}):
+            ab.rentre_en_attente(etat, "101", "rentre_btc_short")
+        rec = etat["rentre_attente"]["BTC"]["101"]
+        self.assertEqual((rec["d"], rec["prix"]), (-1, 47861.4))
+        texte = self.envois[-1][1]["text"]
+        self.assertIn("NOTÉ", texte)
+        self.assertIn("n'invente ni SL ni TP", texte)
+        self.assertNotIn("Aucun signal d'entrée confirmé", texte)
+        self.assertNotIn("Stop", texte)
+
+    def test_prix_tradingview_indisponible_n_est_pas_remplace_par_un_prix_local(self):
+        etat = {"BTC": {}}
+        with mock.patch.object(ab, "prix_tradingview_actif", return_value=None):
+            ab.rentre_en_attente(etat, "101", "rentre_btc_long")
+        self.assertIsNone(etat["rentre_attente"]["BTC"]["101"]["prix"])
+
+    def test_plan_deja_confirme_dans_le_meme_sens_demarre_le_suivi_tout_de_suite(self):
+        etat = {"BTC": {"trade": _trade(-1)}}
+        with mock.patch.object(ab, "prix_tradingview_actif", return_value={"price": 47990.0}):
+            ab.rentre_en_attente(etat, "101", "rentre_btc_short")
+        self.assertIn("101", etat["BTC"]["trade"]["qui"])
+        self.assertIn("SUIVI PERSONNEL ACTIVÉ", self.envois[-1][1]["text"])
+        self.assertNotIn("rentre_attente", etat)
+
+    def test_plan_deja_confirme_dans_l_autre_sens_ne_suit_pas(self):
+        etat = {"BTC": {"trade": _trade(-1)}}
+        ab.rentre_en_attente(etat, "101", "rentre_btc_long")
+        self.assertEqual(etat["BTC"]["trade"]["qui"], {})
+        self.assertIn("autre sens", self.envois[-1][1]["text"])
+
+    def test_lien_ancien_ou_incomplet_garde_le_comportement_d_avant(self):
+        etat = {"BTC": {}}
+        ab.rentre_en_attente(etat, "101", "rentre_btc")
+        self.assertIn("Aucun signal d'entrée confirmé", self.envois[-1][1]["text"])
+        self.assertNotIn("rentre_attente", etat)
+
+    def test_plan_confirme_dans_le_meme_sens_rattache_le_membre_avec_les_niveaux_du_plan(self):
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": 47995.0}}}}
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        pos = tr["qui"]["101"]
+        self.assertEqual((pos["e"], pos["sl"], pos["tp1"], pos["d"]), (47995.0, 48300.0, 47700.0, -1))
+        self.assertTrue(pos["declare_avant_plan"])
+        self.assertEqual(etat["rentre_attente"]["BTC"], {})
+        texte = self.envois[-1][1]["text"]
+        self.assertIn("SUIVI PERSONNEL ACTIVÉ", texte)
+        self.assertIn("tu étais déjà rentré", texte)
+        ab.live_suivi.assert_called_once_with(etat, "101", "BTC")
+
+    def test_sans_prix_au_clic_on_utilise_le_prix_tradingview_du_plan_jamais_un_prix_local(self):
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": None}}}}
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(tr["qui"]["101"]["e"], 47990.0)
+
+    def test_plan_dans_l_autre_sens_ne_rattache_personne_et_previent(self):
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": {"d": 1, "t": int(time.time()), "prix": 47995.0}}}}
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(tr["qui"], {})
+        self.assertIn("autre sens", self.envois[-1][1]["text"])
+        self.assertEqual(etat["rentre_attente"]["BTC"], {})
+
+    def test_clic_perime_n_est_pas_rattache(self):
+        vieux = int(time.time()) - ab.ATTENTE_RENTRE_MAX_S - 5
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": {"d": -1, "t": vieux, "prix": 47995.0}}}}
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(tr["qui"], {})
+
+    def test_prix_deja_colle_au_stop_ne_lance_pas_un_suivi_perdant(self):
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": 48290.0}}}}
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(tr["qui"], {})
+        self.assertIn("collé au stop", self.envois[-1][1]["text"])
+
+    def test_un_membre_en_erreur_ne_bloque_pas_les_autres(self):
+        maintenant = int(time.time())
+        etat = {"BTC": {}, "rentre_attente": {"BTC": {
+            "101": {"d": -1, "t": maintenant, "prix": 47995.0},
+            "102": {"d": -1, "t": maintenant, "prix": 47996.0}}}}
+        tr = _trade(-1)
+        vrai = ab.alerte_latence_entree
+        def capricieux(t, prix):
+            if prix == 47995.0:
+                raise RuntimeError("boom")
+            return vrai(t, prix)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}), mock.patch.object(ab, "alerte_latence_entree", side_effect=capricieux):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(list(tr["qui"]), ["102"])
+
+    def test_aucun_clic_en_attente_ne_change_rien(self):
+        tr = _trade(-1)
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": {"BTC": {}}}):
+            ab.rattacher_rentres_en_attente("BTC", tr)
+        self.assertEqual(tr["qui"], {})
+        self.assertEqual(self.envois, [])
+
+    def test_expiration_previent_une_fois_puis_oublie(self):
+        vieux = int(time.time()) - ab.ATTENTE_RENTRE_MAX_S - 5
+        etat = {"rentre_attente": {"BTC": {"101": {"d": -1, "t": vieux, "prix": None},
+                                            "102": {"d": -1, "t": int(time.time()), "prix": None}}}}
+        ab.expirer_rentres_en_attente(etat)
+        ab.expirer_rentres_en_attente(etat)
+        self.assertEqual(list(etat["rentre_attente"]["BTC"]), ["102"])
+        self.assertEqual(len(self.envois), 1)
+        self.assertEqual(self.envois[0][0], "101")
+        self.assertIn("pas été confirmé", self.envois[0][1]["text"])
+
+    def test_pas_rentre_oublie_le_clic_en_attente(self):
+        etat = {"rentre_attente": {"BTC": {"101": {"d": -1, "t": int(time.time()), "prix": None}}}}
+        with mock.patch.object(ab, "ecran_membre_libre", return_value=False):
+            ab.pas_rentre(etat, "101")
+        self.assertEqual(etat["rentre_attente"]["BTC"], {})
+
+
+class OuverturePlanPineTests(unittest.TestCase):
+    """Chemin réel : le plan Pine confirmé s'ouvre dans agent() et rattache les membres déjà « rentrés » dans ce sens."""
+
+    def _marche(self):
+        import test_align_mtf
+        return test_align_mtf.PineOnlyEntryGateTests("test_required_bridge_uses_exact_pine_levels_once_per_closed_entry_bar")._market()
+
+    def _ouvrir(self, attente):
+        r = self._marche()
+        r["require_tv_bridge"] = True
+        r["tv_indicator_mtf"]["snapshots"]["M15"]["robotV12"]["entryTriggered"] = True
+        etat = {"rentre_attente": {"BTC": attente}}
+        state = {"t1m": 0}
+        envois = []
+        with mock.patch.dict(ab._ETAT_COURANT, {"etat": etat}), \
+             mock.patch.object(ab, "plan_cassure", side_effect=AssertionError("repli local")), \
+             mock.patch.object(ab, "point_entree", side_effect=AssertionError("repli local")), \
+             mock.patch.object(ab, "pause_entree_marche", return_value=None), \
+             mock.patch.object(ab, "bloque_dw", return_value=False), \
+             mock.patch.object(ab, "profil_trade", return_value={"mode": "DAY"}), \
+             mock.patch.object(ab, "memoire_refuse", return_value=(False, 0, 0)), \
+             mock.patch.object(ab, "carte_coach", return_value="PINE_SIGNAL"), \
+             mock.patch.object(ab, "strategie_trade", return_value={"strat": "SWING"}), \
+             mock.patch.object(ab, "live_suivi"), \
+             mock.patch.object(ab, "markup_position", return_value="{}"), \
+             mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **kw: envois.append((str(cid), kw))):
+            ab.agent("BTC", r, state, "")
+        return etat, state, envois
+
+    def test_membre_rentre_dans_le_meme_sens_est_suivi_avec_les_niveaux_exacts_du_plan_pine(self):
+        etat, state, envois = self._ouvrir({"101": {"d": 1, "t": int(time.time()), "prix": 100.5}})
+        pos = state["trade"]["qui"]["101"]
+        self.assertEqual((pos["e"], pos["sl"], pos["tp1"], pos["d"]), (100.5, 95.0, 110.0, 1))
+        self.assertTrue(pos["declare_avant_plan"])
+        self.assertEqual(etat["rentre_attente"]["BTC"], {})
+        self.assertIn("SUIVI PERSONNEL ACTIVÉ", envois[-1][1]["text"])
+
+    def test_membre_rentre_dans_l_autre_sens_n_est_pas_suivi(self):
+        etat, state, envois = self._ouvrir({"101": {"d": -1, "t": int(time.time()), "prix": 100.5}})
+        self.assertEqual(state["trade"].get("qui", {}), {})
+        self.assertIn("autre sens", envois[-1][1]["text"])
+
+
+class LienProfondTests(unittest.TestCase):
+    def _update(self, texte):
+        return {"update_id": 7001, "message": {"message_id": 1, "text": texte, "chat": {"id": 101, "type": "private"},
+                                               "from": {"id": 101, "first_name": "Test"}}}
+
+    def test_membre_autorise_qui_clique_la_prealerte_est_retenu(self):
+        etat = {"BTC": {}}
+        with mock.patch.object(ab, "autorise", return_value=True), \
+             mock.patch.object(ab, "DERNIERS", {"BTC": {"require_tv_bridge": True}}), \
+             mock.patch.object(ab, "prix_tradingview_actif", return_value={"price": 47861.4}), \
+             mock.patch.object(ab, "_envoi_sur") as envoi, \
+             mock.patch.object(ab, "telegram", return_value={"ok": True}):
+            ab.traiter(etat, {"101"}, [self._update("/start rentre_btc_short")])
+        self.assertEqual(etat["rentre_attente"]["BTC"]["101"]["d"], -1)
+        self.assertIn("NOTÉ", envoi.call_args.kwargs["text"])
+
+    def test_visiteur_non_autorise_n_est_pas_enregistre(self):
+        etat = {"BTC": {}}
+        with mock.patch.object(ab, "autorise", return_value=False), \
+             mock.patch.object(ab, "refuser"), \
+             mock.patch.object(ab, "live_bande"), \
+             mock.patch.object(ab, "_envoi_sur"), \
+             mock.patch.object(ab, "telegram", return_value={"ok": True}):
+            ab.traiter(etat, set(), [self._update("/start rentre_btc_short")])
+        self.assertNotIn("rentre_attente", etat)
+
+
+if __name__ == "__main__":
+    unittest.main()
