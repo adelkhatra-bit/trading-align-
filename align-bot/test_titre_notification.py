@@ -38,6 +38,13 @@ class Preparation(unittest.TestCase):
         self.assertEqual(T(f"EN DIRECT DU LIVE — BTC\n{S}\nÇA CASSE : dernier plus haut cassé"), "📺 ÇA CASSE\nBTC · en direct")
 
 
+class Precision(unittest.TestCase):
+    def test_rien_n_a_bouge_et_sens_non_confirme(self):
+        self.assertEqual(T("😎 RIEN N'A BOUGÉ — 🟠 BTC   47736,04\n" + S + "\nPetites unités :"), "😴 RIEN N'A BOUGÉ\nBTC · aucune entrée, j'attends")
+        self.assertEqual(T("RIEN N'A BOUGÉ — GOLD 3730,84", anglais=True), "😴 NOTHING MOVED\nGOLD · no entry, waiting")
+        self.assertEqual(T(f"⚡ ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\nFORTE AGITATION • SENS NON CONFIRMÉ"), "⚡ ÇA BOUGE FORT\nBTC · attends la zone")
+
+
 class Resultats(unittest.TestCase):
     def test_tp_stop_bilan(self):
         self.assertEqual(T("🏁 CLÔTURE CONFIRMÉE — TP ATTEINT — 🟠 BTC\n🟢 LONG"), "🎯 TP ATTEINT\nBTC · SL à l'entrée")

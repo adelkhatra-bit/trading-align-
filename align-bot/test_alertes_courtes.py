@@ -178,6 +178,26 @@ class EvenementsPine(unittest.TestCase):
             self.assertFalse(publier.called)
             self.assertEqual(ab.evenements_pine(etat, "GOLD", r, etat["GOLD"], self.NOW + 15), [])
 
+    def _m1_grosse_bougie(self, haussiere, **kw):
+        r = self.r(**kw)
+        m1 = [dict(t=self.NOW - 60 * (15 - i), o=100.0, h=101.0, l=99.0, c=100.1) for i in range(15)]
+        m1[-1] = dict(t=self.NOW - 60, o=100.0, h=104.0, l=99.5, c=103.5) if haussiere else dict(t=self.NOW - 60, o=100.0, h=100.5, l=96.0, c=96.5)
+        m1.append(dict(t=self.NOW, o=103.5, h=110.0, l=103.0, c=109.0, forming=True))
+        r["m1"] = m1
+        return r
+
+    def test_pre_impulsion_contre_le_sens_des_petites_ut_n_est_pas_envoyee(self):
+        """Une seule bougie M1 à contre-sens de la majorité des UT ne doit plus donner « ATTENTE HAUSSIER » puis « ATTENTE BAISSIER »."""
+        for haussiere, dirs, attendu in ((True, [-1] * 11, []), (False, [1] * 11, []),
+                                         (True, [1] * 11, ["pre_impulsion"]), (False, [-1] * 11, ["pre_impulsion"]),
+                                         (True, [0] * 11, ["pre_impulsion"]), (False, [1] * 5 + [-1] * 5 + [0], ["pre_impulsion"])):
+            with self.subTest(haussiere=haussiere, dirs=dirs):
+                etat = {}
+                r = self._m1_grosse_bougie(haussiere, dirs=dirs)
+                with patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "live_publier"):
+                    evs = ab.evenements_pine(etat, "GOLD", r, etat.setdefault("GOLD", {}), self.NOW)
+                self.assertEqual([e for e in self.kinds(evs) if e == "pre_impulsion"], attendu)
+
     def test_pre_impulsion_is_one_plain_line_fr_and_en(self):
         """Une seule ligne : « ATTENTE » + la direction + « pas encore confirmé ». Aucun jargon (Pine, ROBOT, ATR, UT) ni mot d'entrée."""
         ev = dict(kind="pre_impulsion", ic="🥇", m="GOLD", d=1, fleche="⬆️ HAUSSIER 🟢", ratio="1,4")

@@ -3935,6 +3935,8 @@ def titre_notification(texte, anglais=False):
         quoi = re.split(r"[:,]", lignes[0])[0].strip().upper() if lignes else "LIVE"
         quoi = re.sub(r"^[^\wÀ-ÿ]+", "", quoi)[:28]
         return deux("📺", quoi, quoi, "en direct", "live")
+    if "RIEN N'A BOUGÉ" in tete:
+        return deux("😴", "RIEN N'A BOUGÉ", "NOTHING MOVED", "aucune entrée, j'attends", "no entry, waiting")
     if "ATTENTE" in tete or "ATTENDRE" in tete:
         return deux("⏳", "ATTENTE", "WAIT", "rien à faire", "nothing to do")
     # Filet de sécurité : tout autre message dont la 1re ligne nomme le marché reçoit ses premiers mots utiles.
@@ -3960,6 +3962,7 @@ def sans_entete_redondant(texte, titre):
     lignes = str(texte).split("\n")
     mots_titre = set(re.findall(r"[\w/]+", str(titre).upper()))
     bilan = bool(mots_titre & {"BILAN", "RECAP"})       # BILAN 15 MIN du coach : « COACH COMMENTATEUR / EN DIRECT / BILAN » répètent le titre et le canal
+    titre1 = re.sub(r"^[^\w]+", "", str(titre).split("\n", 1)[0]).strip().upper()
     gardees, i, touche = [], 0, False
     while i < len(lignes):
         l = lignes[i].strip()
@@ -3970,6 +3973,13 @@ def sans_entete_redondant(texte, titre):
         if sans_.upper() in MARCHES or (bilan and _ENTETE_COACH.match(sans_)):
             touche = True
             i += 1
+            continue
+        suite = sans_[len(titre1):].lstrip() if (titre1 and sans_.upper().startswith(titre1)) else None
+        if suite is not None and (not suite or not re.match(r"\w", suite[0])):     # « RIEN N'A BOUGÉ — BTC 47736 » : titre déjà au-dessus, on garde « BTC 47736 »
+            touche = True                                                          # (une phrase qui continue par une lettre — « ATTENTE de la clôture… » — reste entière)
+            i += 1
+            if suite.strip(" —–-:•·"):
+                gardees.append(suite.strip(" —–-:•·"))
             continue
         m = _ENTETE_ALIGN.match(l)
         if not m:
@@ -11738,6 +11748,8 @@ def evenements_pine(etat, m, r, cle, now):
         mem.update(n=align_n, d=align_d, comp=comp, align_seuil=align_seuil, align_scope=align_scope)
         return ev                                      # marché fermé ou données périmées : aucune alerte inventée
     pre = pre_impulsion_m1(r, mem, now) if not cle.get("trade") else None
+    if pre and ((pre["direction"] == 1 and bear_count > bull_count) or (pre["direction"] == -1 and bull_count > bear_count)):
+        pre = None       # une seule bougie M1 à contre-sens des petites UT n'est pas une alerte : plus de « HAUSSIER » puis « BAISSIER » en 2 minutes
     if pre:
         fleche = "⬆️ HAUSSIER 🟢" if pre["direction"] == 1 else "⬇️ BAISSIER 🔴"
         event = dict(kind="pre_impulsion", **base)

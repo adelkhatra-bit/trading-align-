@@ -1066,6 +1066,29 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertGreaterEqual(event["net_change_pct"], 0.03)
         self.assertEqual(event["feed_source"], "Bybit BTCUSDT")
 
+    def test_market_activity_sens_non_annonce_si_le_mouvement_n_est_pas_a_sens_unique(self):
+        """Amplitude 0,136 % mais variation nette -0,054 % (moins de la moitié) : « sens non confirmé », pas « baissier »."""
+        def lance(prices):
+            state = detector.MarketState(symbol="BTCUSD", label="BTC", feed_source="Bybit BTCUSDT")
+            events = []
+            state.on_event = events.append
+            with (
+                mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+                mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+                mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 0.0),
+                mock.patch.dict(detector.MARKET_ACTIVITY_THRESHOLDS_PCT, {"BTCUSD": 0.10}),
+                mock.patch.dict(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT, {"BTCUSD": 0.03}),
+            ):
+                for timestamp, price in prices:
+                    detector._record_market_activity(state, price, now=timestamp)
+            return events
+        va_et_vient = lance([(1000.0, 100.00), (1002.0, 100.08), (1004.0, 100.03), (1007.0, 99.99), (1010.0, 99.944), (1013.0, 99.946)])
+        self.assertEqual(len(va_et_vient), 1)
+        self.assertEqual(va_et_vient[0]["impulse_direction"], "INDECIS")
+        self.assertLess(va_et_vient[0]["net_change_pct"], -0.03)           # le seuil de sens seul l'aurait annoncé « baissier »
+        a_sens_unique = lance([(1000.0, 100.00), (1002.0, 100.02), (1004.0, 100.04), (1007.0, 100.07), (1010.0, 100.10), (1013.0, 100.13)])
+        self.assertEqual(a_sens_unique[0]["impulse_direction"], "HAUSSIER")
+
     def test_market_activity_classifies_a_fast_downward_impulse(self):
         state = detector.MarketState(symbol="XAUUSD", label="GOLD", feed_source="Bybit XAUUSDT")
         events = []

@@ -90,6 +90,25 @@ class BilanCoach(unittest.TestCase):
                          "🎙 BILAN 15 MIN\nBTC · point du marché")
 
 
+class LigneQuiRepeteLeTitre(unittest.TestCase):
+    def test_rien_n_a_bouge_garde_le_prix_sans_repeter_le_titre(self):
+        lignes = envoie(f"😎 RIEN N'A BOUGÉ — 🟠 BTC   47736,04\n{S}\nPetites unités :\n1m").split("\n")
+        self.assertEqual(lignes[0], "<b>😴 RIEN N'A BOUGÉ</b>")
+        self.assertEqual(lignes[1], "BTC · aucune entrée, j'attends")
+        self.assertIn("BTC 47736,04", lignes[2])
+        self.assertNotIn("RIEN N'A BOUGÉ", "\n".join(lignes[2:]))
+
+    def test_attente_ne_repete_plus_attente(self):
+        lignes = envoie(f"BTC\n{S}\n🟡 ATTENTE ⬆️ HAUSSIER 🟢 — pas encore confirmé").split("\n")
+        self.assertEqual(lignes[:2], ["<b>⏳ ATTENTE</b>", "BTC · rien à faire"])
+        self.assertEqual(" ".join(x.strip() for x in lignes[2:]), "⬆️ HAUSSIER 🟢 — pas encore confirmé")     # (la ligne est coupée à 26 caractères pour le mobile)
+        self.assertNotIn("ATTENTE", "\n".join(lignes[2:]))
+
+    def test_une_phrase_qui_commence_par_le_titre_reste_entiere(self):
+        t = "ATTENTE de la clôture M15 avant toute décision\nBTC : 1"
+        self.assertEqual(ab.sans_entete_redondant(t, "⏳ ATTENTE\nBTC · rien à faire"), t)
+
+
 class RienD_Autre(unittest.TestCase):
     def test_entree_inchangee(self):
         brut = "🟢 BTC - LONG\n🎯 Entrée : 47800\n🛑 SL : 47500"
