@@ -14410,6 +14410,7 @@ def phrase_rsi_extreme(rsi_par_ut, anglais=False):
 _FAST_VU_EN_CLAIR = {
     "INDICATOR_WATCH": ("Préalerte : les petites bougies suivent la tendance 15 min", "Pre-alert: the small candles follow the 15-min trend"),
     "REVERSAL_WATCH": ("Retournement possible, pas confirmé", "Possible reversal, not confirmed"),
+    "RETRACEMENT_WATCH": ("Correction M15 contre le biais H1/H4", "M15 pullback against the H1/H4 bias"),
     "MARKET_ACTIVE": ("Le marché bouge fort", "The market is moving fast"),
 }
 
@@ -14511,11 +14512,16 @@ def _fast_store_detail(etat, market, state, event):
             lines.append(f"💵 Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
         except (TypeError, ValueError, OverflowError):
             pass
-    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
         m15_value = event.get("m15_direction")
         m15 = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRE"
         label = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRE" if value == 0 else "indisponible"
-        if state == "REVERSAL_WATCH":
+        if state == "RETRACEMENT_WATCH":
+            h1 = label(event.get("h1_direction"))
+            h4 = label(event.get("h4_direction"))
+            lines.append(f"❓ Pourquoi : H4 et H1 clôturées sont {h4}/{h1}, tandis que M15 corrige en sens opposé ({m15}). C'est un retracement possible, pas un retournement confirmé.")
+            lines.append(f"À surveiller : attendre une clôture M5 dans le sens H1/H4 ({direction}), puis le déclencheur du plan Pine. Si M5 ne reprend pas ce sens, aucune entrée.")
+        elif state == "REVERSAL_WATCH":
             anticipation = str(event.get("anticipation") or direction).upper()
             anticipation = {"HAUSSIER": "LONG (hausse)", "LONG": "LONG (hausse)", "BAISSIER": "SHORT (baisse)", "SHORT": "SHORT (baisse)"}.get(anticipation, anticipation)
             lines.append(f"❓ Pourquoi : Pine annonce un retournement vers {anticipation}. La bougie 1 min et au moins deux autres petites bougies vont déjà dans ce sens ; la tendance 15 min est {m15}.")
@@ -14534,7 +14540,7 @@ def _fast_store_detail(etat, market, state, event):
         lines.append("")
         lines.append("🔎 Détails (pour aller plus loin)")
         lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
-        lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        lines.append("Clôtures MTF : " + f"H1 {label(event.get('h1_direction'))} • H4 {label(event.get('h4_direction'))} • M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
         _al = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
         if _al:
             lines.append(f"Alignement dans le sens {direction} : {_al}. Plus il manque de clôtures, plus c'est tôt : on attend qu'elles se retournent, bougie clôturée.")
@@ -14571,10 +14577,15 @@ def _fast_store_detail(etat, market, state, event):
             lines_en.append(f"💵 Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
         except (TypeError, ValueError, OverflowError):
             pass
-    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
         m15_en = "LONG" if m15_value == 1 else "SHORT" if m15_value == -1 else "NEUTRAL"
         label_en = lambda value: "LONG" if value == 1 else "SHORT" if value == -1 else "NEUTRAL" if value == 0 else "unavailable"
-        if state == "REVERSAL_WATCH":
+        if state == "RETRACEMENT_WATCH":
+            h1_en = label_en(event.get("h1_direction"))
+            h4_en = label_en(event.get("h4_direction"))
+            lines_en.append(f"❓ Why: closed H4 and H1 candles are {h4_en}/{h1_en}, while M15 is correcting in the opposite direction ({m15_en}). This is a possible pullback, not a confirmed reversal.")
+            lines_en.append(f"Watch for: an M5 close back in the H1/H4 direction ({direction_en}), then the Pine plan trigger. If M5 does not resume that direction, there is no entry.")
+        elif state == "REVERSAL_WATCH":
             anticipation_en = str(event.get("anticipation") or direction_en).upper()
             anticipation_en = {"HAUSSIER": "LONG (up)", "LONG": "LONG (up)", "BAISSIER": "SHORT (down)", "SHORT": "SHORT (down)"}.get(anticipation_en, anticipation_en)
             lines_en.append(f"❓ Why: Pine signals a reversal toward {anticipation_en}. The 1-min candle and at least two other small candles already go that way; the 15-min trend is {m15_en}.")
@@ -14591,7 +14602,7 @@ def _fast_store_detail(etat, market, state, event):
         lines_en.append("")
         lines_en.append("🔎 Details (to go further)")
         lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
-        lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        lines_en.append("Closed MTF candles: " + f"H1 {label_en(event.get('h1_direction'))} • H4 {label_en(event.get('h4_direction'))} • M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
         _al_en = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"), True)
         if _al_en:
             lines_en.append(f"Alignment toward {direction}: {_al_en}. The more closes are missing, the earlier it is: wait for them to turn on a closed candle.")
@@ -14626,7 +14637,7 @@ def _evenement_fast_vers_telegram(etat, event):
     """Transforme un événement tick en message ALIGN, sans contourner le routage Telegram."""
     market = str(event.get("market") or "").upper()
     state = str(event.get("state") or "")
-    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY", "INDICATOR_WATCH", "REVERSAL_WATCH"}:
+    if market not in MARCHES or state not in {"PREALERTE", "SETUP", "RETRACEMENT", "RETRACEMENT_WATCH", "LINE_TOUCH", "MTF_TOUCH", "SETUP_PLAN_STALE", "ENTRY_READY", "MARKET_ACTIVE", "SCALP_READY", "INDICATOR_WATCH", "REVERSAL_WATCH"}:
         return None
 
     if state != "SCALP_READY":
@@ -14641,7 +14652,7 @@ def _evenement_fast_vers_telegram(etat, event):
         # The body explicitly identifies this as independent informational scalping, not Pine ENTRY READY.
         return ({market}, fr, en, None, False)
 
-    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}:
+    if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
         feed = str(event.get("feed_source") or "flux externe")
         direction = str(event.get("indicator_direction") or "INDECIS").upper()
         m15 = "LONG" if event.get("m15_direction") == 1 else "SHORT" if event.get("m15_direction") == -1 else "NEUTRE"
@@ -14674,7 +14685,28 @@ def _evenement_fast_vers_telegram(etat, event):
         # Ligne « Voyant » = 3e/4e ligne, donc visible à l'envoi : alignement des clôtures puis, s'il y en a un, RSI extrême.
         _voyant_fr = "".join(f" • {x}" for x in (_align_fr, _extreme_fr) if x)
         _voyant_en = "".join(f" • {x}" for x in (_align_en, _extreme_en) if x)
-        if state == "REVERSAL_WATCH":
+        if state == "RETRACEMENT_WATCH":
+            h1 = _micro_label(event.get("h1_direction"))
+            h4 = _micro_label(event.get("h4_direction"))
+            fr = [
+                f"🟠 ALIGN FAST — {market} RETRACEMENT POSSIBLE • BIAIS {direction}",
+                f"💵 Prix {feed} : {price_text}",
+                f"🧭 Fond : H4 {h4} • H1 {h1} | correction M15 {m15} • {micro}",
+                "⏳ Correction possible, pas un retournement confirmé. Attendre une clôture M5 dans le sens H1/H4, puis le déclencheur Pine. Aucune entrée immédiate.",
+                str(event.get("indicator_reason") or "Contexte H1/H4 opposé à la correction M15."),
+                "⛔ Pas d'Entry/SL/TP sur cette veille • aucun ordre broker.",
+                "🧠 Savoir plus",
+            ]
+            en = [
+                f"🟠 ALIGN FAST — {market} POSSIBLE PULLBACK • {direction} BIAS",
+                f"💵 {feed} price: {price_text}",
+                f"🧭 Higher-timeframe bias: H4 {h4} • H1 {h1} | M15 correction {m15} • {micro}",
+                "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry.",
+                str(event.get("indicator_reason") or "H1/H4 context opposes the M15 correction."),
+                "⛔ No Entry/SL/TP in this watch • no broker order.",
+                "🧠 Learn more",
+            ]
+        elif state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
