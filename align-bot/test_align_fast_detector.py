@@ -1311,6 +1311,21 @@ class FastDetectorSafetyTests(unittest.TestCase):
         self.assertEqual(events[0]["state"], "INDICATOR_WATCH")
         self.assertNotEqual(events[0]["state"], "RETRACEMENT_WATCH")
 
+        mixed = bridge_payload(
+            direction="SHORT", confirmed=False, triggered=False,
+            mtf_directions={"M1": -1, "M3": -1, "M5": 0},
+        )
+        mixed["snapshots"]["M15"]["direction"] = -1
+        mixed["snapshots"]["H1"]["direction"] = 1
+        mixed["snapshots"]["H4"]["direction"] = -1
+        mixed_plan = self.fetch(mixed)
+        mixed_state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        mixed_state.plan = mixed_plan
+        mixed_events = []
+        mixed_state.on_event = mixed_events.append
+        self.assertTrue(detector._evaluate_indicator_watch(mixed_state, 100.0))
+        self.assertNotEqual(mixed_events[0]["state"], "RETRACEMENT_WATCH")
+
 
 
 if __name__ == "__main__":
