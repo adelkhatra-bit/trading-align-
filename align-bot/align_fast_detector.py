@@ -168,6 +168,8 @@ class Plan:
     watch_zone_low: Optional[float] = None
     watch_zone_high: Optional[float] = None
     watch_direction: Optional[str] = None
+    # Zones de retracement 1h / 4h du Pine (information seule) : ((« H1 », bas, haut), (« H4 », bas, haut)). Vide hors veille.
+    watch_zones_ut: tuple = ()
     macro_bull: Optional[float] = None
     macro_bear: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
@@ -511,6 +513,7 @@ def _fetch_plan(symbol: str) -> Plan:
     # Zone M15 « veille » : seulement si le snapshot est frais et la stratégie cohérente (fail-closed).
     watch_low = watch_high = None
     watch_direction = None
+    watch_zones_ut = ()
     zone_watch = robot.get("zoneWatch")
     if isinstance(zone_watch, dict) and snapshot_fresh and strategy_ok:
         w_low, w_high = _float(zone_watch.get("entryZoneLow")), _float(zone_watch.get("entryZoneHigh"))
@@ -520,6 +523,14 @@ def _fetch_plan(symbol: str) -> Plan:
                 and str(zone_watch.get("planTimeframe") or "").upper() == "M15"
                 and zone_watch.get("confirmed") is False):
             watch_low, watch_high, watch_direction = w_low, w_high, w_dir
+            raw_zones = zone_watch.get("zonesUt")
+            if isinstance(raw_zones, dict):
+                for ut in ("H1", "H4"):
+                    pair = raw_zones.get(ut)
+                    if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                        z_low, z_high = _float(pair[0]), _float(pair[1])
+                        if z_low is not None and z_high is not None and 0 < z_low < z_high:
+                            watch_zones_ut += ((ut, z_low, z_high),)
 
     return Plan(
         symbol=symbol,
@@ -567,6 +578,7 @@ def _fetch_plan(symbol: str) -> Plan:
         watch_zone_low=watch_low,
         watch_zone_high=watch_high,
         watch_direction=watch_direction,
+        watch_zones_ut=watch_zones_ut,
         macro_bull=_float(robot.get("macro_bull")),
         macro_bear=_float(robot.get("macro_bear")),
         fetched_at=fetched_at,

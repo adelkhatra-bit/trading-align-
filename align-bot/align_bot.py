@@ -14141,6 +14141,22 @@ def ligne_ou_attendre(plan, direction=None, anglais=False):
     return f"📍 Où attendre (plan Pine {sens}{statut}) : zone 15 min {px(z['bas'])} → {px(z['haut'])} — le prix {verbe}. Pas une entrée."
 
 
+def _zones_ut_veille(plan):
+    """Suite de la ligne de veille : « • 1h : bas → haut • 4h : bas → haut » (zones de retracement du Pine, information seule).
+    Même texte FR / EN (chiffres seulement), sans prix courant (anti-doublon). Chaîne vide si rien d'exploitable (fail-closed)."""
+    parts = []
+    for item in tuple(getattr(plan, "watch_zones_ut", ()) or ()):
+        try:
+            ut, bas, haut = item
+            bas, haut = float(bas), float(haut)
+        except (TypeError, ValueError):
+            continue
+        label = {"H1": "1h", "H4": "4h"}.get(str(ut).upper())
+        if label and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut:
+            parts.append(f" • {label} : {px(bas)} → {px(haut)}")
+    return "".join(parts)
+
+
 def ligne_zone_m15_veille(plan, anglais=False):
     """UNE ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » quand le plan Pine est valide mais non confirmé
     (donc sans niveaux d'entrée). La zone vient du bridge (Pine), jamais calculée ici ; ni Entry, ni SL, ni TP.
@@ -14156,9 +14172,10 @@ def ligne_zone_m15_veille(plan, anglais=False):
     sens = str(getattr(plan, "watch_direction", "") or "").upper()
     if sens not in {"LONG", "SHORT"}:
         return None
+    zones = _zones_ut_veille(plan)
     if anglais:
-        return f"📍 M15 zone: {px(bas)} → {px(haut)} • {sens} plan unconfirmed"
-    return f"📍 Zone M15 : {px(bas)} → {px(haut)} • plan {sens} non confirmé"
+        return f"📍 M15 zone: {px(bas)} → {px(haut)}{zones} • {sens} plan unconfirmed"
+    return f"📍 Zone M15 : {px(bas)} → {px(haut)}{zones} • plan {sens} non confirmé"
 
 
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):

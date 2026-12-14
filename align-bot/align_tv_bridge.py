@@ -170,6 +170,30 @@ def _finite_number(value):
     return number if math.isfinite(number) else None
 
 
+ZONES_UT_ACCEPTEES = ("H1", "H4")
+ZONES_UT_RATIO_MAX = 1.5
+
+
+def _zones_ut_retracement(direction, zones_dir, zones_ut):
+    """Zones de retracement 1h / 4h envoyées par le Pine (information seule, jamais Entry/SL/TP).
+    Fail-closed : sens absent ou différent du plan, UT inconnue, valeur non finie, bornes inversées ou zone démesurée -> ignorée.
+    Retourne {"H1": [bas, haut], "H4": [bas, haut]} (seulement les UT valides) ; {} si rien d'exploitable."""
+    if direction not in {"LONG", "SHORT"} or str(zones_dir or "").upper() != direction:
+        return {}
+    if not isinstance(zones_ut, dict):
+        return {}
+    valid = {}
+    for ut in ZONES_UT_ACCEPTEES:
+        raw = zones_ut.get(ut)
+        if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+            continue
+        low, high = _finite_number(raw[0]), _finite_number(raw[1])
+        if low is None or high is None or not 0 < low < high or high > low * ZONES_UT_RATIO_MAX:
+            continue
+        valid[ut] = [low, high]
+    return valid
+
+
 def _epoch_ms(value):
     number = _finite_number(value)
     if number is None or number <= 0:
@@ -584,6 +608,10 @@ class BridgeStore:
                 candidate_entry, candidate_sl, candidate_tp1, candidate_tp2,
                 entry_zone_low, entry_zone_high, entry_decision, price, verdict_text,
             )
+            if zone_watch is not None:
+                zones_ut = _zones_ut_retracement(zone_watch["direction"], payload.get("zonesDir"), payload.get("zonesUt"))
+                if zones_ut:
+                    zone_watch["zonesUt"] = zones_ut
 
         if plan_timeframe != "M15":
             return 400, {"ok": False, "error": "unsupported_plan_timeframe"}
