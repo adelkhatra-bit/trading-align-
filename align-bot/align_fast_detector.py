@@ -321,7 +321,7 @@ class MarketState:
     entry_trigger_source: str = "PINE"
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
-    current_state: str = "IDLE"   # IDLE | PREALERTE | SETUP | LINE_TOUCH | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
+    current_state: str = "IDLE"   # IDLE | INDICATOR_WATCH | REVERSAL_WATCH | RETRACEMENT_WATCH | PREALERTE | SETUP | LINE_TOUCH | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
     feed_source: str = "flux externe"
     on_event: object = None
 
@@ -833,6 +833,11 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
             f"M15 clôturée corrige en sens opposé. Surveiller la reprise M5 dans le sens H1/H4 ; "
             "ce contexte peut aussi évoluer en retournement et ne valide aucune entrée."
         )
+        reason_en = (
+            f"Closed H4 and H1 candles remain {'bullish' if higher_bias == 1 else 'bearish'}; "
+            "closed M15 is correcting against them. Watch for M5 to close back with H1/H4; "
+            "this may also develop into a reversal and does not authorize an entry."
+        )
     elif (reversal_direction is not None and plan.m1_direction == reversal_direction
             and aligned_reversal >= 2):
         alert_state = "REVERSAL_WATCH"
@@ -877,6 +882,7 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
         ),
         "indicator_direction": direction_text,
         "indicator_reason": reason,
+        "indicator_reason_en": locals().get("reason_en", ""),
         "anticipation": anticipation,
         "m1_direction": micro["M1"],
         "m3_direction": micro["M3"],
