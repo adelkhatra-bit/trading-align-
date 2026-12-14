@@ -731,6 +731,7 @@ class RetracementWatchTelegramTests(unittest.TestCase):
             "feed_source": "TradingView M1",
             "indicator_direction": "HAUSSIER",
             "indicator_reason": "H4 et H1 restent haussières ; M15 corrige en sens opposé.",
+            "indicator_reason_en": "H4 and H1 remain bullish; M15 is correcting against them.",
             "h1_direction": 1,
             "h4_direction": 1,
             "m15_direction": -1,
@@ -751,6 +752,8 @@ class RetracementWatchTelegramTests(unittest.TestCase):
         self.assertIn("H4 LONG • H1 LONG", en)
         self.assertIn("M15 correction SHORT", en)
         self.assertIn("M5 close", en)
+        self.assertIn("H4 and H1 remain bullish", en)
+        self.assertNotIn("haussières", en)
         self.assertNotIn("Entry :", fr)
         self.assertNotIn("SL :", fr)
         self.assertNotIn("TP1 :", fr)
