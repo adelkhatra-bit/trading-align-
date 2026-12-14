@@ -760,8 +760,8 @@ class RetracementWatchTelegramTests(unittest.TestCase):
         self.assertNotIn("Entry:", en)
         self.assertNotIn("SL:", en)
         self.assertNotIn("TP1:", en)
-        self.assertIn("H4 LONG • H1 LONG", state["fast_detail"]["BTC"])
-        self.assertIn("H4 LONG • H1 LONG", state["fast_detail_en"]["BTC"])
+        self.assertIn("H1 LONG • H4 LONG", state["fast_detail"]["BTC"])
+        self.assertIn("H1 LONG • H4 LONG", state["fast_detail_en"]["BTC"])
 
 
 if __name__ == "__main__":
