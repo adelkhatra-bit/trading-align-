@@ -157,6 +157,8 @@ def _zone_watch_plan(entry, sl, tp1, tp2, zone_low, zone_high, decision, price, 
         "direction": "LONG" if direction == 1 else "SHORT",
         "entryZoneLow": zone_low,
         "entryZoneHigh": zone_high,
+        # Ligne blanche de l'indicateur (clôture au-delà = déclencheur) : déjà validée entre les bords de la zone.
+        "entryDecision": decision,
         "planTimeframe": "M15",
         "confirmed": False,
     }

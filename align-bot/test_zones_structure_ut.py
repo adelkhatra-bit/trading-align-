@@ -300,5 +300,61 @@ class MessageZonesStructTests(unittest.TestCase):
                          (("H1", "up", 1.0, 2.0, 1),))
 
 
+class LigneBlancheTests(unittest.TestCase):
+    """La ligne blanche de l'indicateur (entryDecision : clôture au-delà = déclencheur) arrive jusqu'à Telegram."""
+
+    def test_pont_la_relaie_dans_la_veille_et_jamais_hors_zone(self):
+        store = BridgeStore(INGEST, "b" * 64)
+        status, _ = store.ingest(_wait_payload(), INGEST, BASE_MS)
+        self.assertEqual(status, 200)
+        watch = store.read("BTCUSD", BASE_MS)[1]["snapshots"]["M15"]["robotV12"]["zoneWatch"]
+        self.assertEqual(watch["entryDecision"], 100.0)
+        self.assertTrue(watch["entryZoneLow"] < watch["entryDecision"] < watch["entryZoneHigh"])
+        for interdit in ("entry", "sl", "tp1", "tp2"):
+            self.assertNotIn(interdit, watch)
+
+    def test_detecteur_lit_la_ligne_blanche_de_la_veille_et_du_plan(self):
+        d = DetectorZonesStructTests()
+        plan = d.fetch(d.payload(ZONES))
+        self.assertIsNotNone(plan.decision)
+        self.assertTrue(plan.entry_low < plan.decision < plan.entry_high)
+        self.assertEqual(detector.Plan(symbol="BTCUSD", fresh=False).decision, None)
+        self.assertEqual(detector.Plan(symbol="BTCUSD", fresh=False).watch_decision, None)
+
+    def test_detecteur_ignore_une_ligne_blanche_hors_zone(self):
+        d = DetectorZonesStructTests()
+        payload = d.payload(ZONES)
+        robot = payload["snapshots"]["M15"]["robotV12"]
+        robot["entryDecision"] = robot["entryZoneHigh"] + 5
+        self.assertIsNone(d.fetch(payload).decision)
+
+    def test_ligne_de_veille_avec_ligne_blanche_fr_en(self):
+        plan = SimpleNamespace(watch_zone_now=True, watch_zone_low=3695.95, watch_zone_high=3737.96, watch_direction="SHORT",
+                               watch_zones_ut=(), zones_struct=(), watch_decision=3716.96)
+        self.assertEqual(ab.ligne_zone_m15_veille(plan),
+                         "📍 Zone M15 : 3695,95 → 3737,96 • ligne blanche : 3716,96 • plan SHORT non confirmé")
+        self.assertEqual(ab.ligne_zone_m15_veille(plan, True),
+                         "📍 M15 zone: 3695,95 → 3737,96 • white line: 3716,96 • SHORT plan unconfirmed")
+
+    def test_ligne_blanche_invalide_ou_hors_zone_ignoree(self):
+        for valeur in (None, "x", float("nan"), 3600.0, 3800.0, 3695.95, 3737.96):
+            with self.subTest(valeur):
+                plan = SimpleNamespace(watch_zone_now=True, watch_zone_low=3695.95, watch_zone_high=3737.96,
+                                       watch_direction="SHORT", watch_decision=valeur)
+                self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
+
+    def test_comment_entrer_donne_le_niveau_de_la_ligne_blanche(self):
+        plan = detector.Plan(symbol="BTCUSD", fresh=True, geometry_valid=True, strategy_valid=True, direction="SHORT",
+                             entry=3727.98, sl=3752.71, tp1=3675.58, tp2=3650.0, entry_low=3695.95, entry_high=3737.96,
+                             strategy="SWING", entry_timeframe="H1", decision=3716.96)
+        d = ab._plan_dict_detecteur(plan, 3750.0)
+        self.assertEqual(d["decision"], 3716.96)
+        lignes = "\n".join(ab.lignes_strategie_entree(d, -1))
+        self.assertIn("ferme sous 3716,96", lignes)
+        # Sans niveau : formulation générique inchangée.
+        d["decision"] = None
+        self.assertIn("ferme dans le sens SHORT", "\n".join(ab.lignes_strategie_entree(d, -1)))
+
+
 if __name__ == "__main__":
     unittest.main()

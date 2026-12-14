@@ -92,7 +92,7 @@ class BridgeZonesUtTests(unittest.TestCase):
         robot = self.robot(_wait_payload(zonesDir="LONG", zonesUt={"H1": [99.2, 100.6], "H4": [98.0, 100.9]}))
         watch = robot["zoneWatch"]
         self.assertEqual(watch["zonesUt"], {"H1": [99.2, 100.6], "H4": [98.0, 100.9]})
-        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "planTimeframe", "confirmed", "zonesUt"})
+        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "entryDecision", "planTimeframe", "confirmed", "zonesUt"})
         self.assertEqual(robot["signal"], "WAIT")
         self.assertIsNone(robot["entry"])
         self.assertIsNone(robot.get("candidatePlan"))
@@ -100,7 +100,7 @@ class BridgeZonesUtTests(unittest.TestCase):
     def test_sans_zones_la_veille_reste_identique(self):
         watch = self.robot(_wait_payload())["zoneWatch"]
         self.assertNotIn("zonesUt", watch)
-        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "planTimeframe", "confirmed"})
+        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "entryDecision", "planTimeframe", "confirmed"})
 
     def test_sens_different_du_plan_ou_absent_ignore_les_zones(self):
         for nom, extra in {

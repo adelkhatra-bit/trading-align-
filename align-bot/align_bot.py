@@ -14272,9 +14272,17 @@ def ligne_zone_m15_veille(plan, anglais=False):
     if sens not in {"LONG", "SHORT"}:
         return None
     zones = _zones_ut_veille(plan, anglais)
+    try:
+        blanche = float(getattr(plan, "watch_decision", None))
+    except (TypeError, ValueError):
+        blanche = None
+    if blanche is not None and not (math.isfinite(blanche) and bas < blanche < haut):
+        blanche = None
     if anglais:
-        return f"📍 M15 zone: {px(bas)} → {px(haut)}{zones} • {sens} plan unconfirmed"
-    return f"📍 Zone M15 : {px(bas)} → {px(haut)}{zones} • plan {sens} non confirmé"
+        ligne = f" • white line: {px(blanche)}" if blanche is not None else ""
+        return f"📍 M15 zone: {px(bas)} → {px(haut)}{ligne}{zones} • {sens} plan unconfirmed"
+    ligne = f" • ligne blanche : {px(blanche)}" if blanche is not None else ""
+    return f"📍 Zone M15 : {px(bas)} → {px(haut)}{ligne}{zones} • plan {sens} non confirmé"
 
 
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
@@ -14340,7 +14348,7 @@ def _plan_dict_detecteur(plan, prix):
     sens = {"LONG": 1, "SHORT": -1}.get(str(getattr(plan, "direction", "") or "").upper())
     return dict(available=True, direction=sens, zone_low=plan.zone_low(), zone_high=plan.zone_high(), price=prix,
                 strategy=getattr(plan, "strategy", ""), entry_timeframe=getattr(plan, "entry_timeframe", ""),
-                confirmed=bool(getattr(plan, "confirmed", False)), decision=None,
+                confirmed=bool(getattr(plan, "confirmed", False)), decision=getattr(plan, "decision", None),
                 zones_struct=tuple(getattr(plan, "zones_struct", ()) or ()))
 
 
