@@ -17,7 +17,8 @@ class LivePublicStatusTests(unittest.TestCase):
                 "robotV12": {"strategy": strategy} if tf == "M15" else {},
             }
         return {
-            "available": stale is None,
+            "available": stale != "M15",
+            "canonicalPlanFresh": stale != "M15",
             "activeTimeframe": "M15",
             "snapshots": snapshots,
         }
@@ -60,13 +61,32 @@ class LivePublicStatusTests(unittest.TestCase):
         self.assertEqual(market["seuil"], ab.MIN_ALIGN)
         self.assertEqual(market["profil"], "INTRADAY")
 
-    def test_one_stale_required_timeframe_fails_closed_even_if_local_data_is_aligned(self):
+    def test_stale_secondary_timeframe_is_excluded_but_does_not_stale_fresh_m15_and_active(self):
         bridge = self._pine(direction=-1, stale="M3", strategy="SWING")
+        # M3 est périmée et ne doit pas compter, même si sa direction est opposée.
+        bridge["snapshots"]["M3"]["direction"] = 1
         r = {
             "require_tv_bridge": True,
             "tv_indicator_mtf": bridge,
-            "dirPlan": -1, "strat": "SWING", "bull": 0, "bear": 11,
-            "dirs": [-1] * 11,
+            # Ces valeurs locales doivent rester ignorées lorsque Pine est obligatoire.
+            "dirPlan": 1, "strat": "DAY", "bull": 11, "bear": 0,
+            "dirs": [1] * 11,
+        }
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
+            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
+        market = payload["marches"][0]
+        self.assertEqual(market["etat"], "calme")
+        self.assertEqual(market["biais"], "baissier")
+        self.assertEqual(market["ut"], 11)
+        self.assertEqual(market["profil"], "SWING")
+
+    def test_stale_canonical_m15_still_fails_closed(self):
+        bridge = self._pine(direction=1, stale="M15", strategy="DAY")
+        r = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": bridge,
+            "dirPlan": 1, "strat": "DAY", "bull": 11, "bear": 0,
+            "dirs": [1] * 11,
         }
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
             payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
@@ -75,6 +95,18 @@ class LivePublicStatusTests(unittest.TestCase):
         self.assertEqual(market["biais"], "indecis")
         self.assertEqual(market["ut"], 0)
         self.assertEqual(market["profil"], "aucun")
+
+    def test_stale_active_timeframe_still_fails_closed(self):
+        bridge = self._pine(direction=1, strategy="DAY")
+        bridge["activeTimeframe"] = "M3"
+        bridge["snapshots"]["M3"]["fresh"] = False
+        r = {"require_tv_bridge": True, "tv_indicator_mtf": bridge}
+        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
+            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
+        market = payload["marches"][0]
+        self.assertEqual(market["etat"], "perime")
+        self.assertEqual(market["biais"], "indecis")
+        self.assertEqual(market["ut"], 0)
 
     def test_closed_market_remains_closed_without_fabricating_a_pine_bias(self):
         r = {
