@@ -3916,7 +3916,10 @@ def titre_notification(texte, anglais=False):
         return deux("👀", "ÇA SE PRÉPARE", "SETTING UP", "attends la zone", "wait for the zone")
     if "RETOURNEMENT EN FORMATION" in tete or "REVERSAL FORMING" in tete:
         sens_r = "↑" if ("HAUSSIER" in tete or sens == "LONG") else "↓" if ("BAISSIER" in tete or sens == "SHORT") else ""
-        return deux("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip(), "attends la confirmation", "wait for confirmation")
+        verbe_fr, verbe_en = (("peut monter", "may rise") if sens_r == "↑" else ("peut baisser", "may fall") if sens_r == "↓"
+                              else ("retournement possible", "possible reversal"))
+        return deux("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip(),
+                    f"{verbe_fr}, pas d'entrée — attends la clôture", f"{verbe_en}, no entry — wait for the close")
     if "MÈCHE HAUTE" in tete:
         return deux("🕯", "MÈCHE HAUTE", "UPPER WICK", "prudence si LONG", "careful if LONG")
     if "MÈCHE BASSE" in tete:
@@ -14358,6 +14361,52 @@ def _sens_entier(texte):
     return 1 if texte in {"HAUSSIER", "LONG"} else -1 if texte in {"BAISSIER", "SHORT"} else None
 
 
+# Seuils du tableau de bord de l'indicateur : RSI clôturé >= 70 (case rouge foncé, « ! ») = suracheté ; <= 30 (case verte, « ! ») = survendu.
+RSI_TABLEAU_SURACHAT = 70.0
+RSI_TABLEAU_SURVENTE = 30.0
+
+
+def phrase_alignement(direction, m1, m3, m5, m15, anglais=False):
+    """« 2/4 alignées, manque M5, M15 » : combien d'UT clôturées (M1, M3, M5, M15) vont dans le sens annoncé, et lesquelles
+    manquent encore. Lecture seule des directions déjà publiées par l'indicateur ; chaîne vide si le sens n'est pas net."""
+    sens = _sens_entier(direction)
+    if sens is None:
+        return ""
+    manque = [nom for nom, valeur in (("M1", m1), ("M3", m3), ("M5", m5), ("M15", m15)) if valeur != sens]
+    alignees = 4 - len(manque)
+    if not manque:
+        return "4/4 aligned: all four closes agree" if anglais else "4/4 alignées : les quatre clôtures vont dans le même sens"
+    if anglais:
+        return f"{alignees}/4 aligned, missing {', '.join(manque)}"
+    return f"{alignees}/4 alignées, manque {', '.join(manque)}"
+
+
+def phrase_rsi_extreme(rsi_par_ut, anglais=False):
+    """« ⚠️ M5 92 suracheté : repli possible, pas confirmé » : RSI clôturés extrêmes, mêmes seuils que le tableau de bord
+    (>= 70 / <= 30). Un RSI extrême prévient d'un repli possible ; ce n'est ni un retournement confirmé ni une entrée.
+    Chaîne vide si aucun RSI n'est extrême ou lisible."""
+    hauts, bas = [], []
+    for nom, valeur in rsi_par_ut:
+        try:
+            x = float(valeur)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(x) or not 0 <= x <= 100:
+            continue
+        if x >= RSI_TABLEAU_SURACHAT:
+            hauts.append(f"{nom} {x:.0f}")
+        elif x <= RSI_TABLEAU_SURVENTE:
+            bas.append(f"{nom} {x:.0f}")
+    morceaux = []
+    if hauts:
+        morceaux.append(f"⚠️ {', '.join(hauts)} overbought: pullback possible, not confirmed" if anglais
+                        else f"⚠️ {', '.join(hauts)} suracheté : repli possible, pas confirmé")
+    if bas:
+        morceaux.append(f"⚠️ {', '.join(bas)} oversold: bounce possible, not confirmed" if anglais
+                        else f"⚠️ {', '.join(bas)} survendu : rebond possible, pas confirmé")
+    return " • ".join(morceaux)
+
+
 _FAST_VU_EN_CLAIR = {
     "INDICATOR_WATCH": ("Préalerte : les petites bougies suivent la tendance 15 min", "Pre-alert: the small candles follow the 15-min trend"),
     "REVERSAL_WATCH": ("Retournement possible, pas confirmé", "Possible reversal, not confirmed"),
@@ -14486,6 +14535,12 @@ def _fast_store_detail(etat, market, state, event):
         lines.append("🔎 Détails (pour aller plus loin)")
         lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
         lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        _al = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
+        if _al:
+            lines.append(f"Alignement dans le sens {direction} : {_al}. Plus il manque de clôtures, plus c'est tôt : on attend qu'elles se retournent, bougie clôturée.")
+        _ex = phrase_rsi_extreme((("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m"))))
+        if _ex:
+            lines.append(f"{_ex}. Un RSI à ce niveau (case rouge foncé / verte avec « ! » dans le tableau) prévient d'un repli possible : ce n'est pas un retournement confirmé, il se confirme quand les flèches clôturées changent de sens.")
         lines.extend(x for x in (
             _fast_rsi_detail("M1", event.get("rsi_1m")),
             _fast_rsi_detail("M3", event.get("rsi_3m")),
@@ -14537,6 +14592,12 @@ def _fast_store_detail(etat, market, state, event):
         lines_en.append("🔎 Details (to go further)")
         lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
         lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        _al_en = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"), True)
+        if _al_en:
+            lines_en.append(f"Alignment toward {direction}: {_al_en}. The more closes are missing, the earlier it is: wait for them to turn on a closed candle.")
+        _ex_en = phrase_rsi_extreme((("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m"))), True)
+        if _ex_en:
+            lines_en.append(f"{_ex_en}. An RSI this high (dark-red / green cell with « ! » in the dashboard) warns of a possible pullback: it is not a confirmed reversal, which needs the closed arrows to flip.")
         lines_en.extend(x for x in (
             _fast_rsi_detail_en("M1", event.get("rsi_1m")),
             _fast_rsi_detail_en("M3", event.get("rsi_3m")),
@@ -14604,11 +14665,20 @@ def _evenement_fast_vers_telegram(etat, event):
         )
         rsi_state = str(event.get("rsi_state") or "NORMAL").upper()
         volume_state = str(event.get("volume_state") or "INDISPONIBLE").upper()
+        _align = (event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
+        _align_fr = phrase_alignement(direction, *_align)
+        _align_en = phrase_alignement(direction, *_align, anglais=True)
+        _rsi_ut = (("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m")))
+        _extreme_fr = phrase_rsi_extreme(_rsi_ut)
+        _extreme_en = phrase_rsi_extreme(_rsi_ut, True)
+        # Ligne « Voyant » = 3e/4e ligne, donc visible à l'envoi : alignement des clôtures puis, s'il y en a un, RSI extrême.
+        _voyant_fr = "".join(f" • {x}" for x in (_align_fr, _extreme_fr) if x)
+        _voyant_en = "".join(f" • {x}" for x in (_align_en, _extreme_en) if x)
         if state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
                 "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
@@ -14616,7 +14686,7 @@ def _evenement_fast_vers_telegram(etat, event):
             en = [
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
             ]
@@ -14624,7 +14694,7 @@ def _evenement_fast_vers_telegram(etat, event):
             fr = [
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Indicateurs clôturés : {micro}",
+                f"🧭 Indicateurs clôturés : {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
                 "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
@@ -14632,7 +14702,7 @@ def _evenement_fast_vers_telegram(etat, event):
             en = [
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Closed indicators: {micro}",
+                f"🧭 Closed indicators: {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
             ]

@@ -34,7 +34,7 @@ class ConfluenceRepetee(unittest.TestCase):
         self.assertEqual(ab.titre_notification("🧠 ALIGN FAST — EXPLICATION BTC\n━━━━━━━━━━━━━━━\nÉvénement : MARKET_ACTIVE"),
                          "🧠 EXPLICATION\nBTC · le pourquoi du signal")
         self.assertEqual(ab.titre_notification("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER\n💵 Prix TradingView M15 : 2,650.10"),
-                         "🔄 RETOURNEMENT ↓\nGOLD · attends la confirmation")
+                         "🔄 RETOURNEMENT ↓\nGOLD · peut baisser, pas d'entrée — attends la clôture")
 
 
 if __name__ == "__main__":

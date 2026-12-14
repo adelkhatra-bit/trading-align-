@@ -33,7 +33,7 @@ class Preparation(unittest.TestCase):
         self.assertEqual(T("👀 ALIGN FAST — BTC CONFLUENCE MICRO EN FORMATION • HAUSSIER"), "⬆️ ÇA MONTE\nBTC · attends la zone")
         self.assertEqual(T("👀 ALIGN FAST — GOLD CONFLUENCE MICRO EN FORMATION • BAISSIER"), "⬇️ ÇA BAISSE\nGOLD · attends la zone")
         self.assertEqual(T(f"ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\nIMPULSION HAUSSIÈRE RAPIDE"), "⬆️ ÇA MONTE FORT\nBTC · attends la zone")
-        self.assertEqual(T("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER"), "🔄 RETOURNEMENT ↓\nGOLD · attends la confirmation")
+        self.assertEqual(T("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER"), "🔄 RETOURNEMENT ↓\nGOLD · peut baisser, pas d'entrée — attends la clôture")
         self.assertEqual(T(f"🎙 GROSSE MÈCHE HAUTE — PRESSION VENDEUSE POSSIBLE\n{S}\nBTC : 47811,29"), "🕯 MÈCHE HAUTE\nBTC · prudence si LONG")
         self.assertEqual(T(f"EN DIRECT DU LIVE — BTC\n{S}\nÇA CASSE : dernier plus haut cassé"), "📺 ÇA CASSE\nBTC · en direct")
 
