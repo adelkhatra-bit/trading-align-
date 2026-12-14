@@ -14692,19 +14692,17 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🟠 ALIGN FAST — {market} RETRACEMENT POSSIBLE • BIAIS {direction}",
                 f"💵 Prix {feed} : {price_text}",
                 f"🧭 Fond : H4 {h4} • H1 {h1} | correction M15 {m15} • {micro}",
-                "⏳ Correction possible, pas un retournement confirmé. Attendre une clôture M5 dans le sens H1/H4, puis le déclencheur Pine. Aucune entrée immédiate.",
+                "⏳ Correction possible, pas un retournement confirmé. Attendre une clôture M5 dans le sens H1/H4, puis le déclencheur Pine. Aucune entrée immédiate • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Contexte H1/H4 opposé à la correction M15."),
                 "⛔ Pas d'Entry/SL/TP sur cette veille • aucun ordre broker.",
-                "🧠 Savoir plus",
             ]
             en = [
                 f"🟠 ALIGN FAST — {market} POSSIBLE PULLBACK • {direction} BIAS",
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Higher-timeframe bias: H4 {h4} • H1 {h1} | M15 correction {m15} • {micro}",
-                "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry.",
+                "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry • 🧠 Learn more",
                 str(event.get("indicator_reason") or "H1/H4 context opposes the M15 correction."),
                 "⛔ No Entry/SL/TP in this watch • no broker order.",
-                "🧠 Learn more",
             ]
         elif state == "REVERSAL_WATCH":
             fr = [
