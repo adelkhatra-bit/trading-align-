@@ -819,6 +819,7 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
     alert_state = None
     direction = None
     reason = ""
+    reason_en = ""
     higher_bias = (
         int(plan.h1_direction)
         if plan.h1_fresh and plan.h4_fresh
@@ -882,7 +883,7 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
         ),
         "indicator_direction": direction_text,
         "indicator_reason": reason,
-        "indicator_reason_en": locals().get("reason_en", ""),
+        "indicator_reason_en": reason_en,
         "anticipation": anticipation,
         "m1_direction": micro["M1"],
         "m3_direction": micro["M3"],
