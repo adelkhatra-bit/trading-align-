@@ -25,7 +25,7 @@ No process can mathematically guarantee that regressions will never occur. These
 - Production source branch: main.
 - Public generated-data branch: live-data.
 - Active markets: BTC and GOLD only (BTCUSD and XAUUSD, subject to the exact symbol mapping in the current source-of-truth documentation).
-- NASDAQ is excluded from active analysis, new entries, monitoring, and position follow-up. Legacy NASDAQ state is archival/audit material only and must never be reactivated or replayed.
+- Only BTC and GOLD may enter active analysis, new entries, monitoring, and position follow-up. Legacy out-of-scope market data is purged during state migration and is never restored or replayed.
 - Telegram bot: @align_mtf_adel_bot.
 - If the repository, product, symbol, indicator, branch, or requested scope is ambiguous, stop and ask the owner. Do not infer identity from a local folder, open port, process name, browser tab, or historical branch label.
 3. Canonical architecture and sources
@@ -56,7 +56,7 @@ If this file and the current source-of-truth documentation or implementation dis
 6. If the required TradingView snapshot is missing, stale, malformed, symbol-mismatched, timeframe-mismatched, internally contradictory, or outside its validity window, do not present its levels as a live confirmed plan. Use the project's safe waiting state, including DIVERGENCE DES SOURCES — ATTENTE where appropriate.
 7. Never convert a local bias, forecast, proxy candle, or AI opinion into a confirmed trade entry. AI commentary may explain verified data but may not override signal authority or invent prices/levels.
 8. Preserve closed-candle rules, MTF confirmation, per-market logic, risk/reward gates, news/session filters, deduplication, and trade-state transitions. Do not weaken safety conditions to increase signal frequency.
-9. Do not introduce NASDAQ back into active paths, replay legacy NASDAQ state, or allow one market's state/data to leak into another market.
+9. Do not introduce any third market into active paths, restore retired-market state, or allow one market's state/data to leak into another market.
 5. Agent authorization and permissions
 5.1 Read access
 Any assistant or AI tool may perform read-only inspection when the user requests ALIGN work and the connected integration grants access. Read access does not imply write access.
