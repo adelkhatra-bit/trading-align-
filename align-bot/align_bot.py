@@ -14944,14 +14944,14 @@ def construire_live(etat, derniers, now=None):
             # M15 canonique + UT réellement affichée doivent rester fraîches. Les autres UT sont
             # secondaires pour ce résumé public : elles sont comptées uniquement si fraîches,
             # sans rendre tout le marché « périmé » lorsqu'une UT longue manque.
-            coeur_frais = (
+            complet = (
                 bridge.get("available") is True
                 and bridge.get("canonicalPlanFresh") is True
                 and m15_snapshot.get("fresh") is True
                 and active_tf in {tf for tf, _ in TELEGRAM_TF_VIEWS}
                 and active.get("fresh") is True
             )
-            if not coeur_frais:
+            if not complet:
                 # Jamais de biais/compteur local lorsque Pine est obligatoire ou que M15/UT active est périmée.
                 sens, nb_ut, profil = 0, 0, "aucun"
                 etat_l = "ferme" if statut == "ferme" else "perime"
