@@ -720,5 +720,46 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         self.assertIn("<blockquote expandable>", envois[0]["text"])
 
 
+
+class RetracementWatchTelegramTests(unittest.TestCase):
+    def test_h1_h4_m15_retracement_watch_is_clear_bilingual_and_never_an_entry(self):
+        state = {}
+        event = {
+            "market": "BTC",
+            "state": "RETRACEMENT_WATCH",
+            "price": 47800.0,
+            "feed_source": "TradingView M1",
+            "indicator_direction": "HAUSSIER",
+            "indicator_reason": "H4 et H1 restent haussières ; M15 corrige en sens opposé.",
+            "h1_direction": 1,
+            "h4_direction": 1,
+            "m15_direction": -1,
+            "m1_direction": -1,
+            "m3_direction": -1,
+            "m5_direction": 0,
+            "plan": None,
+        }
+        item = ab._evenement_fast_vers_telegram(state, event)
+        self.assertIsNotNone(item)
+        fr = "\\n".join(item[1])
+        en = "\\n".join(item[2])
+        self.assertIn("RETRACEMENT POSSIBLE", fr)
+        self.assertIn("H4 LONG • H1 LONG", fr)
+        self.assertIn("correction M15 SHORT", fr)
+        self.assertIn("clôture M5", fr)
+        self.assertIn("POSSIBLE PULLBACK", en)
+        self.assertIn("H4 LONG • H1 LONG", en)
+        self.assertIn("M15 correction SHORT", en)
+        self.assertIn("M5 close", en)
+        self.assertNotIn("Entry :", fr)
+        self.assertNotIn("SL :", fr)
+        self.assertNotIn("TP1 :", fr)
+        self.assertNotIn("Entry:", en)
+        self.assertNotIn("SL:", en)
+        self.assertNotIn("TP1:", en)
+        self.assertIn("H4 LONG • H1 LONG", state["fast_detail"]["BTC"])
+        self.assertIn("H4 LONG • H1 LONG", state["fast_detail_en"]["BTC"])
+
+
 if __name__ == "__main__":
     unittest.main()
