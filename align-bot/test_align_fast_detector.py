@@ -68,7 +68,9 @@ def bridge_payload(*, ok=True, fresh=True, triggered=True, confirmed=True, activ
                 "robotV12": robot,
                 "direction": 1 if direction == "LONG" else -1,
                 "rsi": 51.0,
-            }
+            },
+            "H1": {"fresh": True, "direction": direction_value},
+            "H4": {"fresh": True, "direction": direction_value},
         },
     }
 
@@ -1244,6 +1246,71 @@ class FastDetectorSafetyTests(unittest.TestCase):
 
         self.assertFalse(state.market_activity_active)
         self.assertEqual(state.market_activity_announced_range_pct, 0.0)
+
+
+    def test_h1_h4_consensus_classifies_m15_opposition_as_non_actionable_retracement(self):
+        for higher_bias, m15_direction in ((1, -1), (-1, 1)):
+            with self.subTest(higher_bias=higher_bias):
+                plan_direction = "SHORT" if m15_direction == -1 else "LONG"
+                payload = bridge_payload(
+                    direction=plan_direction, confirmed=False, triggered=False,
+                    mtf_directions={"M1": m15_direction, "M3": m15_direction, "M5": 0},
+                )
+                robot = payload["snapshots"]["M15"]["robotV12"]
+                robot.update({
+                    "signal": "WAIT", "strategy": "", "entryTimeframe": "UNSUPPORTED",
+                    "entry": None, "sl": None, "tp1": None, "tp2": None,
+                    "entryZoneLow": None, "entryZoneHigh": None, "entryDecision": None,
+                    "candidatePlan": None, "confirmed": False, "entryTriggered": False,
+                })
+                payload["snapshots"]["M15"]["robotV12"] = robot
+                payload["snapshots"]["M15"]["direction"] = m15_direction
+                payload["snapshots"]["M15"]["confirmed"] = False
+                payload["snapshots"]["H1"]["direction"] = higher_bias
+                payload["snapshots"]["H4"]["direction"] = higher_bias
+                plan = self.fetch(payload)
+
+                self.assertTrue(plan.h1_fresh)
+                self.assertTrue(plan.h4_fresh)
+                self.assertEqual(plan.h1_direction, higher_bias)
+                self.assertEqual(plan.h4_direction, higher_bias)
+                self.assertFalse(plan.has_levels)
+
+                state = detector.MarketState(symbol="BTCUSD", label="BTC")
+                state.plan = plan
+                events = []
+                state.on_event = events.append
+                self.assertTrue(detector._evaluate_indicator_watch(state, 100.0))
+                self.assertEqual(len(events), 1)
+                self.assertEqual(events[0]["state"], "RETRACEMENT_WATCH")
+                self.assertEqual(events[0]["indicator_direction"], "HAUSSIER" if higher_bias == 1 else "BAISSIER")
+                self.assertEqual(events[0]["m15_direction"], m15_direction)
+                self.assertEqual(events[0]["h1_direction"], higher_bias)
+                self.assertEqual(events[0]["h4_direction"], higher_bias)
+                self.assertFalse(plan.confirmed)
+
+    def test_stale_h1_or_h4_never_classifies_a_retracement(self):
+        payload = bridge_payload(
+            direction="SHORT", confirmed=False, triggered=False,
+            mtf_directions={"M1": -1, "M3": -1, "M5": 0},
+        )
+        payload["snapshots"]["M15"]["direction"] = -1
+        payload["snapshots"]["H1"]["direction"] = 1
+        payload["snapshots"]["H4"]["direction"] = 1
+        payload["snapshots"]["H4"]["fresh"] = False
+        plan = self.fetch(payload)
+        self.assertTrue(plan.h1_fresh)
+        self.assertFalse(plan.h4_fresh)
+        self.assertIsNone(plan.h4_direction)
+
+        state = detector.MarketState(symbol="BTCUSD", label="BTC")
+        state.plan = plan
+        events = []
+        state.on_event = events.append
+        self.assertTrue(detector._evaluate_indicator_watch(state, 100.0))
+        self.assertEqual(events[0]["state"], "INDICATOR_WATCH")
+        self.assertNotEqual(events[0]["state"], "RETRACEMENT_WATCH")
+
 
 
 if __name__ == "__main__":
