@@ -14539,7 +14539,10 @@ def _fast_store_detail(etat, market, state, event):
         lines.extend(lignes_strategie_entree(plan_d, sens_alerte, source_prix=source_plan))
         lines.append("")
         lines.append("🔎 Détails (pour aller plus loin)")
-        lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
+        if state == "RETRACEMENT_WATCH":
+            lines.append(f"Biais de fond H4/H1 : {label(event.get('h4_direction'))}/{label(event.get('h1_direction'))} ; M15 corrige en sens opposé ({m15}).")
+        else:
+            lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
         lines.append("Clôtures MTF : " + f"H1 {label(event.get('h1_direction'))} • H4 {label(event.get('h4_direction'))} • M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
         _al = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
         if _al:
@@ -14601,7 +14604,10 @@ def _fast_store_detail(etat, market, state, event):
         lines_en.extend(lignes_strategie_entree(plan_d, sens_alerte, True, source_plan))
         lines_en.append("")
         lines_en.append("🔎 Details (to go further)")
-        lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
+        if state == "RETRACEMENT_WATCH":
+            lines_en.append(f"H4/H1 broader bias: {label_en(event.get('h4_direction'))}/{label_en(event.get('h1_direction'))}; M15 is correcting in the opposite direction ({m15_en}).")
+        else:
+            lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
         lines_en.append("Closed MTF candles: " + f"H1 {label_en(event.get('h1_direction'))} • H4 {label_en(event.get('h4_direction'))} • M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
         _al_en = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"), True)
         if _al_en:
