@@ -14707,7 +14707,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"💵 {feed} price: {price_text}",
                 f"🧭 Higher-timeframe bias: H4 {h4} • H1 {h1} | M15 correction {m15} • {micro}",
                 "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry • 🧠 Learn more",
-                str(event.get("indicator_reason") or "H1/H4 context opposes the M15 correction."),
+                str(event.get("indicator_reason_en") or "H1/H4 context opposes the M15 correction."),
                 "⛔ No Entry/SL/TP in this watch • no broker order.",
             ]
         elif state == "REVERSAL_WATCH":
