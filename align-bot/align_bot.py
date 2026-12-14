@@ -14543,7 +14543,17 @@ def _fast_store_detail(etat, market, state, event):
             lines.append(f"Biais de fond H4/H1 : {label(event.get('h4_direction'))}/{label(event.get('h1_direction'))} ; M15 corrige en sens opposé ({m15}).")
         else:
             lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
-        lines.append("Clôtures MTF : " + f"H1 {label(event.get('h1_direction'))} • H4 {label(event.get('h4_direction'))} • M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        clotures_mtf = [
+            (tf, event.get(key))
+            for tf, key in (
+                ("H1", "h1_direction"), ("H4", "h4_direction"),
+                ("M1", "m1_direction"), ("M3", "m3_direction"),
+                ("M5", "m5_direction"), ("M15", "m15_direction"),
+            )
+            if event.get(key) in (-1, 0, 1)
+        ]
+        if clotures_mtf:
+            lines.append("Clôtures MTF : " + " • ".join(f"{tf} {label(value)}" for tf, value in clotures_mtf) + ".")
         _al = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
         if _al:
             lines.append(f"Alignement dans le sens {direction} : {_al}. Plus il manque de clôtures, plus c'est tôt : on attend qu'elles se retournent, bougie clôturée.")
@@ -14608,7 +14618,17 @@ def _fast_store_detail(etat, market, state, event):
             lines_en.append(f"H4/H1 broader bias: {label_en(event.get('h4_direction'))}/{label_en(event.get('h1_direction'))}; M15 is correcting in the opposite direction ({m15_en}).")
         else:
             lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
-        lines_en.append("Closed MTF candles: " + f"H1 {label_en(event.get('h1_direction'))} • H4 {label_en(event.get('h4_direction'))} • M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        closed_mtf = [
+            (tf, event.get(key))
+            for tf, key in (
+                ("H1", "h1_direction"), ("H4", "h4_direction"),
+                ("M1", "m1_direction"), ("M3", "m3_direction"),
+                ("M5", "m5_direction"), ("M15", "m15_direction"),
+            )
+            if event.get(key) in (-1, 0, 1)
+        ]
+        if closed_mtf:
+            lines_en.append("Closed MTF candles: " + " • ".join(f"{tf} {label_en(value)}" for tf, value in closed_mtf) + ".")
         _al_en = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"), True)
         if _al_en:
             lines_en.append(f"Alignment toward {direction}: {_al_en}. The more closes are missing, the earlier it is: wait for them to turn on a closed candle.")
