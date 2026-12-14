@@ -1,0 +1,88 @@
+//@version=6
+// ALIGN MARKET BREATH v1 : respiration du marché (compression, expansion, retour possible).
+// Visuel uniquement. Aucune alerte, aucun webhook, aucun envoi vers le bridge ni vers ROBOT V12.
+// La seule source de données du BOT reste ALIGN_MTF_PRO_v25.pine (docs/ALIGN_SOURCE_DE_VERITE.md).
+// États évalués sur bougies clôturées. Aucun request.security, aucune lecture de bougie future.
+indicator(title = "ALIGN MARKET BREATH v1", shorttitle = "ALIGN BREATH", overlay = false)
+
+// ---- Réglages ----
+grpSeuils = "Seuils"
+longueurTR = input.int(20, "Période de la moyenne du True Range", minval = 2, group = grpSeuils)
+coefCompression = input.float(0.7, "Compression : TR < coefficient x moyenne", minval = 0.05, maxval = 1.0, step = 0.05, group = grpSeuils, tooltip = "Coefficient paramétrable (0,7 par défaut).")
+coefExpansion = input.float(1.5, "Expansion : TR > coefficient x moyenne", minval = 1.0, step = 0.1, group = grpSeuils)
+grpAffichage = "Affichage"
+echelleJauge = input.float(2.0, "Échelle de la jauge (x moyenne TR)", minval = 0.5, step = 0.5, group = grpAffichage, tooltip = "La jauge affiche le ratio TR / moyenne TR entre 0 et cette valeur.")
+
+couleurCompression = #FFB300
+couleurRelease = #00E5FF
+couleurExpansion = #B388FF
+couleurRetour = #FF7043
+couleurNormal = #90A4AE
+
+// ---- Calculs ----
+trVal = ta.tr
+moyenne = ta.sma(trVal, longueurTR)
+pret = not na(moyenne)
+compression = pret and (trVal < coefCompression * moyenne)
+expansion = pret and (trVal > coefExpansion * moyenne)
+sortieCompression = pret and compression[1] and (not compression)
+
+// Impulsion = dernière expansion ou sortie de compression, avec le sens de sa bougie.
+dirBougie = close > open ? 1 : close < open ? -1 : 0
+impulsion = expansion or sortieCompression
+var int dirImpulsion = 0
+var int indexImpulsion = -1000
+if impulsion
+    dirImpulsion := dirBougie
+    indexImpulsion := bar_index
+
+// POSSIBLE RETOUR (règle provisoire à valider) : hors compression, bougie de sens opposé
+// à la dernière impulsion, dans les 3 bougies qui suivent.
+retourPossible = pret and (not compression) and (not impulsion) and dirImpulsion != 0 and (bar_index - indexImpulsion <= 3) and dirBougie == -dirImpulsion
+
+etat = not pret ? "DONNÉES INSUFFISANTES" : compression ? "COMPRESSION" : sortieCompression ? "RELEASE" : expansion ? "EXPANSION" : retourPossible ? "POSSIBLE RETOUR" : "NORMAL"
+couleurEtat = not pret ? couleurNormal : compression ? couleurCompression : sortieCompression ? couleurRelease : expansion ? couleurExpansion : retourPossible ? couleurRetour : couleurNormal
+couleurMarquage = not pret ? na : compression ? couleurCompression : sortieCompression ? couleurRelease : expansion ? couleurExpansion : retourPossible ? couleurRetour : na
+
+// ---- Visuels ----
+plot(trVal, title = "True Range", style = plot.style_columns, color = couleurEtat)
+plot(moyenne, title = "Moyenne TR", color = couleurNormal, linewidth = 2)
+plot(pret ? coefCompression * moyenne : na, title = "Seuil de compression", color = couleurCompression, style = plot.style_stepline)
+plot(pret ? coefExpansion * moyenne : na, title = "Seuil d'expansion", color = couleurExpansion, style = plot.style_stepline)
+// Marquage des bougies : uniquement une fois la bougie clôturée.
+barcolor(barstate.isconfirmed ? couleurMarquage : na, title = "Bougies en compression / expansion")
+
+// ---- Tableau d'état (dernière bougie clôturée) ----
+var string etatConf = "DONNÉES INSUFFISANTES"
+var color couleurConf = couleurNormal
+var float trConf = na
+var float moyConf = na
+if barstate.isconfirmed
+    etatConf := etat
+    couleurConf := couleurEtat
+    trConf := trVal
+    moyConf := moyenne
+
+var table tableau = table.new(position.top_right, 2, 7, bgcolor = color.new(color.black, 10), border_width = 1, border_color = color.new(color.white, 60))
+
+if barstate.islast
+    ratio = na(moyConf) or (moyConf == 0) ? na : trConf / moyConf
+    string jauge = "—"
+    if not na(ratio)
+        int blocs = int(math.min(ratio / echelleJauge, 1.0) * 10)
+        jauge := ""
+        for i = 1 to 10
+            jauge := jauge + (i <= blocs ? "█" : "░")
+    string unite = (timeframe.period == "1" or timeframe.period == "3" or timeframe.period == "5") ? "" : " (hors M1 / M3 / M5)"
+    table.cell(tableau, 0, 0, "ALIGN MARKET BREATH v1 · unité " + timeframe.period + unite, text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 1, "État", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 1, 1, etatConf, text_color = color.black, bgcolor = couleurConf, text_size = size.small)
+    table.cell(tableau, 0, 2, "True Range", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 1, 2, na(trConf) ? "—" : str.tostring(trConf, "#.##"), text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 3, "Moyenne TR", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 1, 3, na(moyConf) ? "—" : str.tostring(moyConf, "#.##"), text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 4, "TR / moyenne", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 1, 4, na(ratio) ? "—" : str.tostring(ratio, "#.00"), text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 5, "Jauge 0 → " + str.tostring(echelleJauge, "#.#") + "x", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 1, 5, jauge, text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 6, "Visuel uniquement : aucune alerte, aucun ordre", text_color = color.gray, text_size = size.tiny)
