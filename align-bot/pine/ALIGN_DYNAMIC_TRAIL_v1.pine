@@ -1,0 +1,60 @@
+//@version=6
+// ALIGN DYNAMIC TRAIL v1 : ligne de protection visuelle qui suit le mouvement favorable sans jamais reculer.
+// Visuel uniquement. Aucun ordre, aucun stop broker exécuté, aucune alerte, aucun envoi vers le bridge ni vers ROBOT V12.
+// Mise à jour sur bougies clôturées uniquement (barstate.isconfirmed). Aucun request.security.
+indicator(title = "ALIGN DYNAMIC TRAIL v1", shorttitle = "ALIGN TRAIL", overlay = true, max_lines_count = 500)
+
+// ---- Réglages ----
+grpReglages = "Réglages"
+direction = input.string("LONG", "Direction", options = ["LONG", "SHORT"], group = grpReglages)
+activerTrailing = input.bool(true, "Activer le trailing", group = grpReglages)
+lookback = input.int(10, "Lookback (bougies)", minval = 2, group = grpReglages)
+longueurATR = input.int(14, "Période ATR", minval = 1, group = grpReglages)
+multiplicateurATR = input.float(2.0, "Multiplicateur ATR", minval = 0.1, step = 0.1, group = grpReglages)
+grpAffichage = "Affichage"
+afficherLigne = input.bool(true, "Afficher la ligne", group = grpAffichage)
+couleurLigne = input.color(#FF9800, "Couleur", group = grpAffichage)
+epaisseurLigne = input.int(2, "Épaisseur", minval = 1, maxval = 5, group = grpAffichage)
+
+// ---- Calculs ----
+estLong = direction == "LONG"
+atrVal = ta.atr(longueurATR)
+plusBasRecent = ta.lowest(low, lookback)
+plusHautRecent = ta.highest(high, lookback)
+plusHautPrec = ta.highest(high[1], lookback)
+plusBasPrec = ta.lowest(low[1], lookback)
+
+// Candidat : sous le plus bas récent (LONG) ou au-dessus du plus haut récent (SHORT), à distance ATR x multiplicateur.
+niveauCandidat = estLong ? plusBasRecent - atrVal * multiplicateurATR : plusHautRecent + atrVal * multiplicateurATR
+// Recalcul seulement si la bougie clôture au-delà du plus haut (LONG) ou du plus bas (SHORT) précédent.
+cassure = estLong ? close > plusHautPrec : close < plusBasPrec
+
+// ---- Trailing : bougies clôturées uniquement, niveau unidirectionnel ----
+var float niveauTrail = na
+var line ligneTrail = na
+
+if barstate.isconfirmed and activerTrailing and not na(niveauCandidat)
+    float nouveauNiveau = na
+    if na(niveauTrail)
+        nouveauNiveau := niveauCandidat
+    else if cassure
+        nouveauNiveau := estLong ? math.max(niveauTrail, niveauCandidat) : math.min(niveauTrail, niveauCandidat)
+    else
+        nouveauNiveau := niveauTrail
+    if na(niveauTrail) or nouveauNiveau != niveauTrail
+        // Le segment précédent se termine sur cette bougie ; le nouveau segment part du niveau mis à jour.
+        if afficherLigne and not na(ligneTrail)
+            line.set_xy2(ligneTrail, bar_index, niveauTrail)
+        niveauTrail := nouveauNiveau
+        if afficherLigne
+            ligneTrail := line.new(bar_index, niveauTrail, bar_index, niveauTrail, color = couleurLigne, width = epaisseurLigne)
+    else if afficherLigne and not na(ligneTrail)
+        line.set_xy2(ligneTrail, bar_index, niveauTrail)
+
+// ---- Tableau (visuel uniquement) ----
+var table tableau = table.new(position.top_right, 1, 4, bgcolor = color.new(color.black, 10), border_width = 1, border_color = color.new(color.white, 60))
+if barstate.islast
+    table.cell(tableau, 0, 0, "ALIGN DYNAMIC TRAIL v1 · visuel uniquement", text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 1, "Sens : " + direction + " · trailing " + (activerTrailing ? "actif" : "désactivé"), text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 2, "Niveau : " + (na(niveauTrail) ? "—" : str.tostring(niveauTrail, "#.##")), text_color = color.white, text_size = size.small)
+    table.cell(tableau, 0, 3, "Aucun ordre, aucune alerte, pas un stop broker", text_color = color.gray, text_size = size.tiny)
