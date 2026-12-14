@@ -14938,21 +14938,34 @@ def construire_live(etat, derniers, now=None):
         if r.get("require_tv_bridge"):
             bridge = r.get("tv_indicator_mtf") or {}
             snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
-            complet = bridge.get("available") is True and all(
-                isinstance(snapshots.get(tf), dict) and snapshots[tf].get("fresh") is True
-                for tf in tf_requis
+            active_tf = str(bridge.get("activeTimeframe") or "").upper()
+            active = snapshots.get(active_tf) or {}
+            m15_snapshot = snapshots.get("M15") or {}
+            # M15 canonique + UT réellement affichée doivent rester fraîches. Les autres UT sont
+            # secondaires pour ce résumé public : elles sont comptées uniquement si fraîches,
+            # sans rendre tout le marché « périmé » lorsqu'une UT longue manque.
+            coeur_frais = (
+                bridge.get("available") is True
+                and bridge.get("canonicalPlanFresh") is True
+                and m15_snapshot.get("fresh") is True
+                and active_tf in {tf for tf, _ in TELEGRAM_TF_VIEWS}
+                and active.get("fresh") is True
             )
-            if not complet:
-                # Ne jamais publier un biais/compteur issu du flux local lorsque Pine est obligatoire.
+            if not coeur_frais:
+                # Jamais de biais/compteur local lorsque Pine est obligatoire ou que M15/UT active est périmée.
                 sens, nb_ut, profil = 0, 0, "aucun"
                 etat_l = "ferme" if statut == "ferme" else "perime"
             else:
-                directions = [snapshots[tf].get("direction") for tf in tf_requis]
+                directions = [
+                    snapshots[tf].get("direction")
+                    for tf in tf_requis
+                    if isinstance(snapshots.get(tf), dict)
+                    and snapshots[tf].get("fresh") is True
+                    and snapshots[tf].get("direction") in (-1, 1)
+                ]
                 haussieres = sum(1 for direction in directions if direction == 1)
                 baissieres = sum(1 for direction in directions if direction == -1)
-                active_tf = str(bridge.get("activeTimeframe") or "").upper()
-                active = snapshots.get(active_tf) or {}
-                robot = (snapshots.get("M15") or {}).get("robotV12") or {}
+                robot = m15_snapshot.get("robotV12") or {}
                 plan = plan_indicateur(r)
                 if plan and plan.get("available"):
                     sens = int(plan["direction"])
