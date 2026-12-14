@@ -170,6 +170,9 @@ class Plan:
     watch_direction: Optional[str] = None
     # Zones de retracement 1h / 4h du Pine (information seule) : ((« H1 », bas, haut), (« H4 », bas, haut)). Vide hors veille.
     watch_zones_ut: tuple = ()
+    # Zones structurelles 1h / 4h du Pine (FVG, order block, résistance, support ; information seule, jamais Entry/SL/TP) :
+    # ((« H1 », « up|dn|in », bas, haut, type 1..4), ...). Publiées avec un snapshot frais ; absentes de la signature des événements.
+    zones_struct: tuple = ()
     macro_bull: Optional[float] = None
     macro_bear: Optional[float] = None
     fetched_at: float = field(default_factory=time.time)
@@ -532,6 +535,21 @@ def _fetch_plan(symbol: str) -> Plan:
                         if z_low is not None and z_high is not None and 0 < z_low < z_high:
                             watch_zones_ut += ((ut, z_low, z_high),)
 
+    zones_struct = ()
+    raw_struct = robot.get("zonesStruct")
+    if isinstance(raw_struct, dict) and snapshot_fresh and strategy_ok:
+        for ut in ("H1", "H4"):
+            bloc = raw_struct.get(ut)
+            if not isinstance(bloc, dict):
+                continue
+            for cote in ("up", "dn", "in"):
+                item = bloc.get(cote)
+                if isinstance(item, (list, tuple)) and len(item) == 3:
+                    z_low, z_high, z_kind = _float(item[0]), _float(item[1]), _float(item[2])
+                    if (z_low is not None and z_high is not None and z_kind in (1, 2, 3, 4)
+                            and 0 < z_low < z_high):
+                        zones_struct += ((ut, cote, z_low, z_high, int(z_kind)),)
+
     return Plan(
         symbol=symbol,
         fresh=canon_fresh,
@@ -579,6 +597,7 @@ def _fetch_plan(symbol: str) -> Plan:
         watch_zone_high=watch_high,
         watch_direction=watch_direction,
         watch_zones_ut=watch_zones_ut,
+        zones_struct=zones_struct,
         macro_bull=_float(robot.get("macro_bull")),
         macro_bear=_float(robot.get("macro_bear")),
         fetched_at=fetched_at,

@@ -438,6 +438,8 @@ def plan_indicateur(r):
         "short_score": robot.get("short_score"),
         "timestamp": snap.get("robotTimestamp") or robot.get("receivedAt") or snap.get("timestamp"),
         "ageMs": snap.get("robotAgeMs") if snap.get("robotAgeMs") is not None else robot.get("ageMs"),
+        # Zones 1h / 4h de l'indicateur (information seule, relayées telles quelles par le bridge) : jamais Entry / SL / TP.
+        "zones_struct": zones_struct_depuis_robot(robot.get("zonesStruct")),
     }
 
 def statut_attente_pine(tv_plan, bridge=None):
@@ -14141,20 +14143,117 @@ def ligne_ou_attendre(plan, direction=None, anglais=False):
     return f"📍 Où attendre (plan Pine {sens}{statut}) : zone 15 min {px(z['bas'])} → {px(z['haut'])} — le prix {verbe}. Pas une entrée."
 
 
-def _zones_ut_veille(plan):
-    """Suite de la ligne de veille : « • 1h : bas → haut • 4h : bas → haut » (zones de retracement du Pine, information seule).
-    Même texte FR / EN (chiffres seulement), sans prix courant (anti-doublon). Chaîne vide si rien d'exploitable (fail-closed)."""
-    parts = []
+ZONES_STRUCT_TYPES_FR = {1: "FVG", 2: "Order Block", 3: "Résistance", 4: "Support"}
+ZONES_STRUCT_TYPES_EN = {1: "FVG", 2: "Order Block", 3: "Resistance", 4: "Support"}
+ZONES_STRUCT_TYPES_COURT_FR = {1: "FVG", 2: "OB", 3: "Rés.", 4: "Sup."}
+ZONES_STRUCT_TYPES_COURT_EN = {1: "FVG", 2: "OB", 3: "Res.", 4: "Sup."}
+ZONES_STRUCT_UT_LABEL = {"H1": "1h", "H4": "4h"}
+ZONES_STRUCT_UT_ORDRE = ("H1", "H4")
+
+
+def zones_struct_depuis_robot(brut):
+    """Zones 1h / 4h de l'indicateur (FVG, order block, résistance, support) -> tuple ((UT, côté, bas, haut, type), ...).
+    Information seule : on relaie ce que le Pine a vu, jamais un niveau calculé ici. Fail-closed : tout ce qui n'est pas
+    exactement de la forme attendue est ignoré (aucune exception). Tuple vide si rien d'exploitable."""
+    sortie = []
+    if not isinstance(brut, dict):
+        return ()
+    for ut in ZONES_STRUCT_UT_ORDRE:
+        bloc = brut.get(ut)
+        if not isinstance(bloc, dict):
+            continue
+        for cote in ("up", "in", "dn"):
+            item = bloc.get(cote)
+            if not isinstance(item, (list, tuple)) or len(item) != 3:
+                continue
+            try:
+                bas, haut, kind = float(item[0]), float(item[1]), float(item[2])
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut and kind in (1, 2, 3, 4):
+                sortie.append((ut, cote, bas, haut, int(kind)))
+    return tuple(sortie)
+
+
+def _zones_struct_normalisees(zones):
+    """Accepte le tuple du détecteur ((UT, côté, bas, haut, type), ...) ; revalide chaque ligne (fail-closed)."""
+    sortie = []
+    for item in tuple(zones or ()):
+        try:
+            ut, cote, bas, haut, kind = item
+            bas, haut, kind = float(bas), float(haut), int(kind)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if (str(ut).upper() in ZONES_STRUCT_UT_LABEL and cote in ("up", "in", "dn") and kind in (1, 2, 3, 4)
+                and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut):
+            sortie.append((str(ut).upper(), cote, bas, haut, kind))
+    return sortie
+
+
+def _zone_struct_choisie(zones, ut, sens):
+    """La zone de cette UT qui compte pour le plan : celle que la bougie touche (« in »), sinon celle du côté où le prix doit
+    aller (SHORT -> au-dessus « up », LONG -> en dessous « dn »). None si rien."""
+    par_cote = {cote: (bas, haut, kind) for u, cote, bas, haut, kind in zones if u == ut}
+    cote_plan = {"SHORT": "up", "LONG": "dn"}.get(str(sens or "").upper())
+    for cote in ("in", cote_plan):
+        if cote and cote in par_cote:
+            return par_cote[cote]
+    return None
+
+
+def _zones_struct_veille(zones, sens, anglais=False):
+    """« • 1h FVG : bas → haut • 4h Rés. : bas → haut » : UNE zone par UT, celle de l'indicateur. Chaîne vide si rien.
+    UT dont on a une zone structurelle -> dict {UT: texte}. Pas de prix courant (anti-doublon)."""
+    zones = _zones_struct_normalisees(zones)
+    noms = ZONES_STRUCT_TYPES_COURT_EN if anglais else ZONES_STRUCT_TYPES_COURT_FR
+    textes = {}
+    for ut in ZONES_STRUCT_UT_ORDRE:
+        choix = _zone_struct_choisie(zones, ut, sens)
+        if choix is not None:
+            bas, haut, kind = choix
+            textes[ut] = f" • {ZONES_STRUCT_UT_LABEL[ut]} {noms[kind]} : {px(bas)} → {px(haut)}"
+    return textes
+
+
+def lignes_zones_grandes_ut(plan, anglais=False):
+    """Bloc « Savoir plus » : les zones 1h / 4h de l'indicateur (FVG, order block, résistance, support), de haut en bas :
+    au-dessus du prix, touchée, en dessous. Information seule, jamais une entrée. Liste vide si rien d'exploitable."""
+    brut = plan.get("zones_struct") if isinstance(plan, dict) else getattr(plan, "zones_struct", ())
+    zones = _zones_struct_normalisees(brut)
+    if not zones:
+        return []
+    noms = ZONES_STRUCT_TYPES_EN if anglais else ZONES_STRUCT_TYPES_FR
+    cotes = ({"up": "above", "in": "touched", "dn": "below"} if anglais
+             else {"up": "au-dessus", "in": "touchée", "dn": "en dessous"})
+    lignes = ["🧱 Big-timeframe zones (same as your indicator, info only — not an entry)" if anglais
+              else "🧱 Zones des grandes UT (celles de ton indicateur, info seule — pas une entrée)"]
+    for ut in reversed(ZONES_STRUCT_UT_ORDRE):
+        morceaux = []
+        for cote in ("up", "in", "dn"):
+            for u, c, bas, haut, kind in zones:
+                if u == ut and c == cote:
+                    morceaux.append(f"{cotes[cote]} {noms[kind]} {px(bas)} → {px(haut)}")
+        if morceaux:
+            lignes.append(f"• {ZONES_STRUCT_UT_LABEL[ut]} : " + " • ".join(morceaux))
+    return lignes if len(lignes) > 1 else []
+
+
+def _zones_ut_veille(plan, anglais=False):
+    """Suite de la ligne de veille : « • 1h FVG : bas → haut • 4h Rés. : bas → haut » = les zones que montre l'indicateur
+    (FVG, order block, résistance, support) ; à défaut, zone de retracement Fibo du Pine « • 1h : bas → haut ». Information seule.
+    Sans prix courant (anti-doublon). Chaîne vide si rien d'exploitable (fail-closed)."""
+    structurelles = _zones_struct_veille(getattr(plan, "zones_struct", ()), getattr(plan, "watch_direction", None), anglais)
+    fibo = {}
     for item in tuple(getattr(plan, "watch_zones_ut", ()) or ()):
         try:
             ut, bas, haut = item
             bas, haut = float(bas), float(haut)
         except (TypeError, ValueError):
             continue
-        label = {"H1": "1h", "H4": "4h"}.get(str(ut).upper())
+        label = ZONES_STRUCT_UT_LABEL.get(str(ut).upper())
         if label and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut:
-            parts.append(f" • {label} : {px(bas)} → {px(haut)}")
-    return "".join(parts)
+            fibo[str(ut).upper()] = f" • {label} : {px(bas)} → {px(haut)}"
+    return "".join(structurelles.get(ut) or fibo.get(ut) or "" for ut in ZONES_STRUCT_UT_ORDRE)
 
 
 def ligne_zone_m15_veille(plan, anglais=False):
@@ -14172,7 +14271,7 @@ def ligne_zone_m15_veille(plan, anglais=False):
     sens = str(getattr(plan, "watch_direction", "") or "").upper()
     if sens not in {"LONG", "SHORT"}:
         return None
-    zones = _zones_ut_veille(plan)
+    zones = _zones_ut_veille(plan, anglais)
     if anglais:
         return f"📍 M15 zone: {px(bas)} → {px(haut)}{zones} • {sens} plan unconfirmed"
     return f"📍 Zone M15 : {px(bas)} → {px(haut)}{zones} • plan {sens} non confirmé"
@@ -14219,7 +14318,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
                   "ℹ️ The 3-min view is context only: it never triggers the entry."]
         if not z["confirme"]:
             lignes.insert(1, "⚠️ The plan is not confirmed yet: the zone can still move.")
-        return lignes
+        return lignes + lignes_zones_grandes_ut(plan, True)
     cloture = (f"ferme {cote_fr} {px(z['decision'])}" if z["decision"] is not None else f"ferme dans le sens {sens}")
     lignes = ["🎯 Comment entrer (stratégie)",
               f"1️⃣ Mets ton graphique en 15 min : la zone est {px(z['bas'])} → {px(z['haut'])}.",
@@ -14230,7 +14329,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
               "ℹ️ La 3 min sert de contexte : elle ne déclenche jamais l'entrée."]
     if not z["confirme"]:
         lignes.insert(1, "⚠️ Plan pas encore confirmé : la zone peut encore bouger.")
-    return lignes
+    return lignes + lignes_zones_grandes_ut(plan)
 
 
 def _plan_dict_detecteur(plan, prix):
@@ -14241,7 +14340,8 @@ def _plan_dict_detecteur(plan, prix):
     sens = {"LONG": 1, "SHORT": -1}.get(str(getattr(plan, "direction", "") or "").upper())
     return dict(available=True, direction=sens, zone_low=plan.zone_low(), zone_high=plan.zone_high(), price=prix,
                 strategy=getattr(plan, "strategy", ""), entry_timeframe=getattr(plan, "entry_timeframe", ""),
-                confirmed=bool(getattr(plan, "confirmed", False)), decision=None)
+                confirmed=bool(getattr(plan, "confirmed", False)), decision=None,
+                zones_struct=tuple(getattr(plan, "zones_struct", ()) or ()))
 
 
 def _sens_entier(texte):

@@ -194,6 +194,44 @@ def _zones_ut_retracement(direction, zones_dir, zones_ut):
     return valid
 
 
+ZONES_STRUCT_UT_ACCEPTEES = ("H1", "H4")
+ZONES_STRUCT_COTES = ("up", "dn", "in")
+ZONES_STRUCT_TYPES = (1, 2, 3, 4)  # 1 FVG, 2 ORDER BLOCK, 3 RÉSISTANCE, 4 SUPPORT (même lecture que l'indicateur affiché)
+ZONES_STRUCT_RATIO_MAX = 1.5
+
+
+def _zones_struct(raw):
+    """Zones structurelles 1h / 4h envoyées par le Pine (FVG, order block, résistance, support) : information seule,
+    jamais Entry / SL / TP. Pour chaque UT : « up » (la plus proche au-dessus du prix), « dn » (la plus proche en dessous),
+    « in » (celle que la bougie touche). Fail-closed : forme inconnue, valeur non finie, bornes inversées, zone démesurée,
+    type inconnu ou « up » sous « dn » -> la zone (ou l'UT) est ignorée. Retourne {"H1": {"up": [bas, haut, type], ...}, ...} ;
+    {} si rien d'exploitable. Aucun calcul de prix ici : on relaie ce que le Pine a vu."""
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for ut in ZONES_STRUCT_UT_ACCEPTEES:
+        bloc = raw.get(ut)
+        if not isinstance(bloc, dict):
+            continue
+        zones = {}
+        for cote in ZONES_STRUCT_COTES:
+            item = bloc.get(cote)
+            if not isinstance(item, (list, tuple)) or len(item) != 3:
+                continue
+            low, high, kind = _finite_number(item[0]), _finite_number(item[1]), _finite_number(item[2])
+            if low is None or high is None or kind is None or kind != int(kind) or int(kind) not in ZONES_STRUCT_TYPES:
+                continue
+            if not 0 < low < high or high > low * ZONES_STRUCT_RATIO_MAX:
+                continue
+            zones[cote] = [low, high, int(kind)]
+        if "up" in zones and "dn" in zones and zones["up"][0] <= zones["dn"][1]:
+            zones.pop("up")
+            zones.pop("dn")
+        if zones:
+            result[ut] = zones
+    return result
+
+
 def _epoch_ms(value):
     number = _finite_number(value)
     if number is None or number <= 0:
@@ -775,6 +813,7 @@ class BridgeStore:
             "entryBarClose": entry_bar_close,
             "entryTriggered": entry_triggered,
             "zoneWatch": zone_watch,
+            "zonesStruct": _zones_struct(payload.get("zonesStruct")),
         })
         source_iso = _iso_utc(source_timestamp)
         # Keep one independent ROBOT V12 plan per chart timeframe. A payload from
