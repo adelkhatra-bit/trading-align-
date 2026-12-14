@@ -55,8 +55,9 @@ class BridgeZoneWatchTests(unittest.TestCase):
         self.assertEqual(watch["direction"], "LONG")
         self.assertEqual((watch["entryZoneLow"], watch["entryZoneHigh"]), (99.0, 101.0))
         self.assertIs(watch["confirmed"], False)
-        # Jamais Entry / SL / TP dans la zone de veille.
-        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "planTimeframe", "confirmed"})
+        # Jamais Entry / SL / TP dans la zone de veille : seulement la zone, le sens et la ligne blanche (niveau de décision).
+        self.assertEqual(set(watch), {"direction", "entryZoneLow", "entryZoneHigh", "entryDecision", "planTimeframe", "confirmed"})
+        self.assertTrue(watch["entryZoneLow"] < watch["entryDecision"] < watch["entryZoneHigh"])
 
     def test_short_deduit_de_la_geometrie_du_plan(self):
         robot = self.robot(_wait_payload(entry=100.0, sl=105.0, tp1=90.0, tp2=85.0, long_score=5, short_score=15))

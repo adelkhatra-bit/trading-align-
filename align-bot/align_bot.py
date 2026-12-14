@@ -438,6 +438,8 @@ def plan_indicateur(r):
         "short_score": robot.get("short_score"),
         "timestamp": snap.get("robotTimestamp") or robot.get("receivedAt") or snap.get("timestamp"),
         "ageMs": snap.get("robotAgeMs") if snap.get("robotAgeMs") is not None else robot.get("ageMs"),
+        # Zones 1h / 4h de l'indicateur (information seule, relayées telles quelles par le bridge) : jamais Entry / SL / TP.
+        "zones_struct": zones_struct_depuis_robot(robot.get("zonesStruct")),
     }
 
 def statut_attente_pine(tv_plan, bridge=None):
@@ -3914,7 +3916,10 @@ def titre_notification(texte, anglais=False):
         return deux("👀", "ÇA SE PRÉPARE", "SETTING UP", "attends la zone", "wait for the zone")
     if "RETOURNEMENT EN FORMATION" in tete or "REVERSAL FORMING" in tete:
         sens_r = "↑" if ("HAUSSIER" in tete or sens == "LONG") else "↓" if ("BAISSIER" in tete or sens == "SHORT") else ""
-        return deux("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip(), "attends la confirmation", "wait for confirmation")
+        verbe_fr, verbe_en = (("peut monter", "may rise") if sens_r == "↑" else ("peut baisser", "may fall") if sens_r == "↓"
+                              else ("retournement possible", "possible reversal"))
+        return deux("🔄", f"RETOURNEMENT {sens_r}".strip(), f"REVERSAL {sens_r}".strip(),
+                    f"{verbe_fr}, pas d'entrée — attends la clôture", f"{verbe_en}, no entry — wait for the close")
     if "MÈCHE HAUTE" in tete:
         return deux("🕯", "MÈCHE HAUTE", "UPPER WICK", "prudence si LONG", "careful if LONG")
     if "MÈCHE BASSE" in tete:
@@ -14141,6 +14146,119 @@ def ligne_ou_attendre(plan, direction=None, anglais=False):
     return f"📍 Où attendre (plan Pine {sens}{statut}) : zone 15 min {px(z['bas'])} → {px(z['haut'])} — le prix {verbe}. Pas une entrée."
 
 
+ZONES_STRUCT_TYPES_FR = {1: "FVG", 2: "Order Block", 3: "Résistance", 4: "Support"}
+ZONES_STRUCT_TYPES_EN = {1: "FVG", 2: "Order Block", 3: "Resistance", 4: "Support"}
+ZONES_STRUCT_TYPES_COURT_FR = {1: "FVG", 2: "OB", 3: "Rés.", 4: "Sup."}
+ZONES_STRUCT_TYPES_COURT_EN = {1: "FVG", 2: "OB", 3: "Res.", 4: "Sup."}
+ZONES_STRUCT_UT_LABEL = {"H1": "1h", "H4": "4h"}
+ZONES_STRUCT_UT_ORDRE = ("H1", "H4")
+
+
+def zones_struct_depuis_robot(brut):
+    """Zones 1h / 4h de l'indicateur (FVG, order block, résistance, support) -> tuple ((UT, côté, bas, haut, type), ...).
+    Information seule : on relaie ce que le Pine a vu, jamais un niveau calculé ici. Fail-closed : tout ce qui n'est pas
+    exactement de la forme attendue est ignoré (aucune exception). Tuple vide si rien d'exploitable."""
+    sortie = []
+    if not isinstance(brut, dict):
+        return ()
+    for ut in ZONES_STRUCT_UT_ORDRE:
+        bloc = brut.get(ut)
+        if not isinstance(bloc, dict):
+            continue
+        for cote in ("up", "in", "dn"):
+            item = bloc.get(cote)
+            if not isinstance(item, (list, tuple)) or len(item) != 3:
+                continue
+            try:
+                bas, haut, kind = float(item[0]), float(item[1]), float(item[2])
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut and kind in (1, 2, 3, 4):
+                sortie.append((ut, cote, bas, haut, int(kind)))
+    return tuple(sortie)
+
+
+def _zones_struct_normalisees(zones):
+    """Accepte le tuple du détecteur ((UT, côté, bas, haut, type), ...) ; revalide chaque ligne (fail-closed)."""
+    sortie = []
+    for item in tuple(zones or ()):
+        try:
+            ut, cote, bas, haut, kind = item
+            bas, haut, kind = float(bas), float(haut), int(kind)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if (str(ut).upper() in ZONES_STRUCT_UT_LABEL and cote in ("up", "in", "dn") and kind in (1, 2, 3, 4)
+                and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut):
+            sortie.append((str(ut).upper(), cote, bas, haut, kind))
+    return sortie
+
+
+def _zone_struct_choisie(zones, ut, sens):
+    """La zone de cette UT qui compte pour le plan : celle que la bougie touche (« in »), sinon celle du côté où le prix doit
+    aller (SHORT -> au-dessus « up », LONG -> en dessous « dn »). None si rien."""
+    par_cote = {cote: (bas, haut, kind) for u, cote, bas, haut, kind in zones if u == ut}
+    cote_plan = {"SHORT": "up", "LONG": "dn"}.get(str(sens or "").upper())
+    for cote in ("in", cote_plan):
+        if cote and cote in par_cote:
+            return par_cote[cote]
+    return None
+
+
+def _zones_struct_veille(zones, sens, anglais=False):
+    """« • 1h FVG : bas → haut • 4h Rés. : bas → haut » : UNE zone par UT, celle de l'indicateur. Chaîne vide si rien.
+    UT dont on a une zone structurelle -> dict {UT: texte}. Pas de prix courant (anti-doublon)."""
+    zones = _zones_struct_normalisees(zones)
+    noms = ZONES_STRUCT_TYPES_COURT_EN if anglais else ZONES_STRUCT_TYPES_COURT_FR
+    textes = {}
+    for ut in ZONES_STRUCT_UT_ORDRE:
+        choix = _zone_struct_choisie(zones, ut, sens)
+        if choix is not None:
+            bas, haut, kind = choix
+            textes[ut] = f" • {ZONES_STRUCT_UT_LABEL[ut]} {noms[kind]} : {px(bas)} → {px(haut)}"
+    return textes
+
+
+def lignes_zones_grandes_ut(plan, anglais=False):
+    """Bloc « Savoir plus » : les zones 1h / 4h de l'indicateur (FVG, order block, résistance, support), de haut en bas :
+    au-dessus du prix, touchée, en dessous. Information seule, jamais une entrée. Liste vide si rien d'exploitable."""
+    brut = plan.get("zones_struct") if isinstance(plan, dict) else getattr(plan, "zones_struct", ())
+    zones = _zones_struct_normalisees(brut)
+    if not zones:
+        return []
+    noms = ZONES_STRUCT_TYPES_EN if anglais else ZONES_STRUCT_TYPES_FR
+    cotes = ({"up": "above", "in": "touched", "dn": "below"} if anglais
+             else {"up": "au-dessus", "in": "touchée", "dn": "en dessous"})
+    lignes = ["🧱 Big-timeframe zones (same as your indicator, info only — not an entry)" if anglais
+              else "🧱 Zones des grandes UT (celles de ton indicateur, info seule — pas une entrée)"]
+    for ut in reversed(ZONES_STRUCT_UT_ORDRE):
+        morceaux = []
+        for cote in ("up", "in", "dn"):
+            for u, c, bas, haut, kind in zones:
+                if u == ut and c == cote:
+                    morceaux.append(f"{cotes[cote]} {noms[kind]} {px(bas)} → {px(haut)}")
+        if morceaux:
+            lignes.append(f"• {ZONES_STRUCT_UT_LABEL[ut]} : " + " • ".join(morceaux))
+    return lignes if len(lignes) > 1 else []
+
+
+def _zones_ut_veille(plan, anglais=False):
+    """Suite de la ligne de veille : « • 1h FVG : bas → haut • 4h Rés. : bas → haut » = les zones que montre l'indicateur
+    (FVG, order block, résistance, support) ; à défaut, zone de retracement Fibo du Pine « • 1h : bas → haut ». Information seule.
+    Sans prix courant (anti-doublon). Chaîne vide si rien d'exploitable (fail-closed)."""
+    structurelles = _zones_struct_veille(getattr(plan, "zones_struct", ()), getattr(plan, "watch_direction", None), anglais)
+    fibo = {}
+    for item in tuple(getattr(plan, "watch_zones_ut", ()) or ()):
+        try:
+            ut, bas, haut = item
+            bas, haut = float(bas), float(haut)
+        except (TypeError, ValueError):
+            continue
+        label = ZONES_STRUCT_UT_LABEL.get(str(ut).upper())
+        if label and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut:
+            fibo[str(ut).upper()] = f" • {label} : {px(bas)} → {px(haut)}"
+    return "".join(structurelles.get(ut) or fibo.get(ut) or "" for ut in ZONES_STRUCT_UT_ORDRE)
+
+
 def ligne_zone_m15_veille(plan, anglais=False):
     """UNE ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » quand le plan Pine est valide mais non confirmé
     (donc sans niveaux d'entrée). La zone vient du bridge (Pine), jamais calculée ici ; ni Entry, ni SL, ni TP.
@@ -14156,9 +14274,18 @@ def ligne_zone_m15_veille(plan, anglais=False):
     sens = str(getattr(plan, "watch_direction", "") or "").upper()
     if sens not in {"LONG", "SHORT"}:
         return None
+    zones = _zones_ut_veille(plan, anglais)
+    try:
+        blanche = float(getattr(plan, "watch_decision", None))
+    except (TypeError, ValueError):
+        blanche = None
+    if blanche is not None and not (math.isfinite(blanche) and bas < blanche < haut):
+        blanche = None
     if anglais:
-        return f"📍 M15 zone: {px(bas)} → {px(haut)} • {sens} plan unconfirmed"
-    return f"📍 Zone M15 : {px(bas)} → {px(haut)} • plan {sens} non confirmé"
+        ligne = f" • white line: {px(blanche)}" if blanche is not None else ""
+        return f"📍 M15 zone: {px(bas)} → {px(haut)}{ligne}{zones} • {sens} plan unconfirmed"
+    ligne = f" • ligne blanche : {px(blanche)}" if blanche is not None else ""
+    return f"📍 Zone M15 : {px(bas)} → {px(haut)}{ligne}{zones} • plan {sens} non confirmé"
 
 
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
@@ -14202,7 +14329,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
                   "ℹ️ The 3-min view is context only: it never triggers the entry."]
         if not z["confirme"]:
             lignes.insert(1, "⚠️ The plan is not confirmed yet: the zone can still move.")
-        return lignes
+        return lignes + lignes_zones_grandes_ut(plan, True)
     cloture = (f"ferme {cote_fr} {px(z['decision'])}" if z["decision"] is not None else f"ferme dans le sens {sens}")
     lignes = ["🎯 Comment entrer (stratégie)",
               f"1️⃣ Mets ton graphique en 15 min : la zone est {px(z['bas'])} → {px(z['haut'])}.",
@@ -14213,7 +14340,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
               "ℹ️ La 3 min sert de contexte : elle ne déclenche jamais l'entrée."]
     if not z["confirme"]:
         lignes.insert(1, "⚠️ Plan pas encore confirmé : la zone peut encore bouger.")
-    return lignes
+    return lignes + lignes_zones_grandes_ut(plan)
 
 
 def _plan_dict_detecteur(plan, prix):
@@ -14224,13 +14351,60 @@ def _plan_dict_detecteur(plan, prix):
     sens = {"LONG": 1, "SHORT": -1}.get(str(getattr(plan, "direction", "") or "").upper())
     return dict(available=True, direction=sens, zone_low=plan.zone_low(), zone_high=plan.zone_high(), price=prix,
                 strategy=getattr(plan, "strategy", ""), entry_timeframe=getattr(plan, "entry_timeframe", ""),
-                confirmed=bool(getattr(plan, "confirmed", False)), decision=None)
+                confirmed=bool(getattr(plan, "confirmed", False)), decision=getattr(plan, "decision", None),
+                zones_struct=tuple(getattr(plan, "zones_struct", ()) or ()))
 
 
 def _sens_entier(texte):
     """« HAUSSIER/LONG » -> 1 ; « BAISSIER/SHORT » -> -1 ; sinon None."""
     texte = str(texte or "").upper()
     return 1 if texte in {"HAUSSIER", "LONG"} else -1 if texte in {"BAISSIER", "SHORT"} else None
+
+
+# Seuils du tableau de bord de l'indicateur : RSI clôturé >= 70 (case rouge foncé, « ! ») = suracheté ; <= 30 (case verte, « ! ») = survendu.
+RSI_TABLEAU_SURACHAT = 70.0
+RSI_TABLEAU_SURVENTE = 30.0
+
+
+def phrase_alignement(direction, m1, m3, m5, m15, anglais=False):
+    """« 2/4 alignées, manque M5, M15 » : combien d'UT clôturées (M1, M3, M5, M15) vont dans le sens annoncé, et lesquelles
+    manquent encore. Lecture seule des directions déjà publiées par l'indicateur ; chaîne vide si le sens n'est pas net."""
+    sens = _sens_entier(direction)
+    if sens is None:
+        return ""
+    manque = [nom for nom, valeur in (("M1", m1), ("M3", m3), ("M5", m5), ("M15", m15)) if valeur != sens]
+    alignees = 4 - len(manque)
+    if not manque:
+        return "4/4 aligned: all four closes agree" if anglais else "4/4 alignées : les quatre clôtures vont dans le même sens"
+    if anglais:
+        return f"{alignees}/4 aligned, missing {', '.join(manque)}"
+    return f"{alignees}/4 alignées, manque {', '.join(manque)}"
+
+
+def phrase_rsi_extreme(rsi_par_ut, anglais=False):
+    """« ⚠️ M5 92 suracheté : repli possible, pas confirmé » : RSI clôturés extrêmes, mêmes seuils que le tableau de bord
+    (>= 70 / <= 30). Un RSI extrême prévient d'un repli possible ; ce n'est ni un retournement confirmé ni une entrée.
+    Chaîne vide si aucun RSI n'est extrême ou lisible."""
+    hauts, bas = [], []
+    for nom, valeur in rsi_par_ut:
+        try:
+            x = float(valeur)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(x) or not 0 <= x <= 100:
+            continue
+        if x >= RSI_TABLEAU_SURACHAT:
+            hauts.append(f"{nom} {x:.0f}")
+        elif x <= RSI_TABLEAU_SURVENTE:
+            bas.append(f"{nom} {x:.0f}")
+    morceaux = []
+    if hauts:
+        morceaux.append(f"⚠️ {', '.join(hauts)} overbought: pullback possible, not confirmed" if anglais
+                        else f"⚠️ {', '.join(hauts)} suracheté : repli possible, pas confirmé")
+    if bas:
+        morceaux.append(f"⚠️ {', '.join(bas)} oversold: bounce possible, not confirmed" if anglais
+                        else f"⚠️ {', '.join(bas)} survendu : rebond possible, pas confirmé")
+    return " • ".join(morceaux)
 
 
 _FAST_VU_EN_CLAIR = {
@@ -14361,6 +14535,12 @@ def _fast_store_detail(etat, market, state, event):
         lines.append("🔎 Détails (pour aller plus loin)")
         lines.append(f"Biais M15 : {m15}. C'est le contexte directeur, pas une entrée à lui seul.")
         lines.append("Clôtures MTF : " + f"M1 {label(event.get('m1_direction'))} • M3 {label(event.get('m3_direction'))} • M5 {label(event.get('m5_direction'))} • M15 {m15}.")
+        _al = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
+        if _al:
+            lines.append(f"Alignement dans le sens {direction} : {_al}. Plus il manque de clôtures, plus c'est tôt : on attend qu'elles se retournent, bougie clôturée.")
+        _ex = phrase_rsi_extreme((("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m"))))
+        if _ex:
+            lines.append(f"{_ex}. Un RSI à ce niveau (case rouge foncé / verte avec « ! » dans le tableau) prévient d'un repli possible : ce n'est pas un retournement confirmé, il se confirme quand les flèches clôturées changent de sens.")
         lines.extend(x for x in (
             _fast_rsi_detail("M1", event.get("rsi_1m")),
             _fast_rsi_detail("M3", event.get("rsi_3m")),
@@ -14412,6 +14592,12 @@ def _fast_store_detail(etat, market, state, event):
         lines_en.append("🔎 Details (to go further)")
         lines_en.append(f"M15 bias: {m15_en}. It is the broader context, not an entry trigger by itself.")
         lines_en.append("Closed MTF candles: " + f"M1 {label_en(event.get('m1_direction'))} • M3 {label_en(event.get('m3_direction'))} • M5 {label_en(event.get('m5_direction'))} • M15 {m15_en}.")
+        _al_en = phrase_alignement(direction, event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"), True)
+        if _al_en:
+            lines_en.append(f"Alignment toward {direction}: {_al_en}. The more closes are missing, the earlier it is: wait for them to turn on a closed candle.")
+        _ex_en = phrase_rsi_extreme((("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m"))), True)
+        if _ex_en:
+            lines_en.append(f"{_ex_en}. An RSI this high (dark-red / green cell with « ! » in the dashboard) warns of a possible pullback: it is not a confirmed reversal, which needs the closed arrows to flip.")
         lines_en.extend(x for x in (
             _fast_rsi_detail_en("M1", event.get("rsi_1m")),
             _fast_rsi_detail_en("M3", event.get("rsi_3m")),
@@ -14479,11 +14665,20 @@ def _evenement_fast_vers_telegram(etat, event):
         )
         rsi_state = str(event.get("rsi_state") or "NORMAL").upper()
         volume_state = str(event.get("volume_state") or "INDISPONIBLE").upper()
+        _align = (event.get("m1_direction"), event.get("m3_direction"), event.get("m5_direction"), event.get("m15_direction"))
+        _align_fr = phrase_alignement(direction, *_align)
+        _align_en = phrase_alignement(direction, *_align, anglais=True)
+        _rsi_ut = (("M1", event.get("rsi_1m")), ("M3", event.get("rsi_3m")), ("M5", event.get("rsi_5m")), ("M15", event.get("rsi_15m")))
+        _extreme_fr = phrase_rsi_extreme(_rsi_ut)
+        _extreme_en = phrase_rsi_extreme(_rsi_ut, True)
+        # Ligne « Voyant » = 3e/4e ligne, donc visible à l'envoi : alignement des clôtures puis, s'il y en a un, RSI extrême.
+        _voyant_fr = "".join(f" • {x}" for x in (_align_fr, _extreme_fr) if x)
+        _voyant_en = "".join(f" • {x}" for x in (_align_en, _extreme_en) if x)
         if state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
                 "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
@@ -14491,7 +14686,7 @@ def _evenement_fast_vers_telegram(etat, event):
             en = [
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}",
+                f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
             ]
@@ -14499,7 +14694,7 @@ def _evenement_fast_vers_telegram(etat, event):
             fr = [
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
                 f"💵 Prix {feed} : {price_text}",
-                f"🧭 Indicateurs clôturés : {micro}",
+                f"🧭 Indicateurs clôturés : {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
                 "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
@@ -14507,7 +14702,7 @@ def _evenement_fast_vers_telegram(etat, event):
             en = [
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
                 f"💵 {feed} price: {price_text}",
-                f"🧭 Closed indicators: {micro}",
+                f"🧭 Closed indicators: {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
             ]

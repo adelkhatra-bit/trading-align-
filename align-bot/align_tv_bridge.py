@@ -157,6 +157,8 @@ def _zone_watch_plan(entry, sl, tp1, tp2, zone_low, zone_high, decision, price, 
         "direction": "LONG" if direction == 1 else "SHORT",
         "entryZoneLow": zone_low,
         "entryZoneHigh": zone_high,
+        # Ligne blanche de l'indicateur (clôture au-delà = déclencheur) : déjà validée entre les bords de la zone.
+        "entryDecision": decision,
         "planTimeframe": "M15",
         "confirmed": False,
     }
@@ -168,6 +170,68 @@ def _finite_number(value):
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+ZONES_UT_ACCEPTEES = ("H1", "H4")
+ZONES_UT_RATIO_MAX = 1.5
+
+
+def _zones_ut_retracement(direction, zones_dir, zones_ut):
+    """Zones de retracement 1h / 4h envoyées par le Pine (information seule, jamais Entry/SL/TP).
+    Fail-closed : sens absent ou différent du plan, UT inconnue, valeur non finie, bornes inversées ou zone démesurée -> ignorée.
+    Retourne {"H1": [bas, haut], "H4": [bas, haut]} (seulement les UT valides) ; {} si rien d'exploitable."""
+    if direction not in {"LONG", "SHORT"} or str(zones_dir or "").upper() != direction:
+        return {}
+    if not isinstance(zones_ut, dict):
+        return {}
+    valid = {}
+    for ut in ZONES_UT_ACCEPTEES:
+        raw = zones_ut.get(ut)
+        if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+            continue
+        low, high = _finite_number(raw[0]), _finite_number(raw[1])
+        if low is None or high is None or not 0 < low < high or high > low * ZONES_UT_RATIO_MAX:
+            continue
+        valid[ut] = [low, high]
+    return valid
+
+
+ZONES_STRUCT_UT_ACCEPTEES = ("H1", "H4")
+ZONES_STRUCT_COTES = ("up", "dn", "in")
+ZONES_STRUCT_TYPES = (1, 2, 3, 4)  # 1 FVG, 2 ORDER BLOCK, 3 RÉSISTANCE, 4 SUPPORT (même lecture que l'indicateur affiché)
+ZONES_STRUCT_RATIO_MAX = 1.5
+
+
+def _zones_struct(raw):
+    """Zones structurelles 1h / 4h envoyées par le Pine (FVG, order block, résistance, support) : information seule,
+    jamais Entry / SL / TP. Pour chaque UT : « up » (la plus proche au-dessus du prix), « dn » (la plus proche en dessous),
+    « in » (celle que la bougie touche). Fail-closed : forme inconnue, valeur non finie, bornes inversées, zone démesurée,
+    type inconnu ou « up » sous « dn » -> la zone (ou l'UT) est ignorée. Retourne {"H1": {"up": [bas, haut, type], ...}, ...} ;
+    {} si rien d'exploitable. Aucun calcul de prix ici : on relaie ce que le Pine a vu."""
+    if not isinstance(raw, dict):
+        return {}
+    result = {}
+    for ut in ZONES_STRUCT_UT_ACCEPTEES:
+        bloc = raw.get(ut)
+        if not isinstance(bloc, dict):
+            continue
+        zones = {}
+        for cote in ZONES_STRUCT_COTES:
+            item = bloc.get(cote)
+            if not isinstance(item, (list, tuple)) or len(item) != 3:
+                continue
+            low, high, kind = _finite_number(item[0]), _finite_number(item[1]), _finite_number(item[2])
+            if low is None or high is None or kind is None or kind != int(kind) or int(kind) not in ZONES_STRUCT_TYPES:
+                continue
+            if not 0 < low < high or high > low * ZONES_STRUCT_RATIO_MAX:
+                continue
+            zones[cote] = [low, high, int(kind)]
+        if "up" in zones and "dn" in zones and zones["up"][0] <= zones["dn"][1]:
+            zones.pop("up")
+            zones.pop("dn")
+        if zones:
+            result[ut] = zones
+    return result
 
 
 def _epoch_ms(value):
@@ -584,6 +648,10 @@ class BridgeStore:
                 candidate_entry, candidate_sl, candidate_tp1, candidate_tp2,
                 entry_zone_low, entry_zone_high, entry_decision, price, verdict_text,
             )
+            if zone_watch is not None:
+                zones_ut = _zones_ut_retracement(zone_watch["direction"], payload.get("zonesDir"), payload.get("zonesUt"))
+                if zones_ut:
+                    zone_watch["zonesUt"] = zones_ut
 
         if plan_timeframe != "M15":
             return 400, {"ok": False, "error": "unsupported_plan_timeframe"}
@@ -747,6 +815,7 @@ class BridgeStore:
             "entryBarClose": entry_bar_close,
             "entryTriggered": entry_triggered,
             "zoneWatch": zone_watch,
+            "zonesStruct": _zones_struct(payload.get("zonesStruct")),
         })
         source_iso = _iso_utc(source_timestamp)
         # Keep one independent ROBOT V12 plan per chart timeframe. A payload from
