@@ -156,6 +156,10 @@ class Plan:
     geometry_valid: bool = False
     m15_direction: Optional[float] = None
     m15_fresh: bool = False
+    h1_direction: Optional[float] = None
+    h4_direction: Optional[float] = None
+    h1_fresh: bool = False
+    h4_fresh: bool = False
     anticipation: str = "AUCUNE"
     rsi_state: str = "NORMAL"
     volume_state: str = "INDISPONIBLE"
@@ -328,7 +332,8 @@ class MarketState:
         signature = (
             plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
             plan.entry_low, plan.entry_high, plan.entry_timeframe,
-            plan.anticipation, plan.m15_direction, plan.m1_direction, plan.m3_direction, plan.m5_direction,
+            plan.anticipation, plan.m15_direction, plan.h1_direction, plan.h4_direction,
+            plan.m1_direction, plan.m3_direction, plan.m5_direction,
             None if state == "RETRACEMENT" else plan.active_timeframe,
         )
         return state + ":" + ":".join(str(value) for value in signature)
@@ -339,7 +344,7 @@ class MarketState:
         last = self.last_alert_at.get(key, self.last_alert_at.get(state, 0.0))
         cooldown = (
             ENTRY_READY_COOLDOWN_S if state == "ENTRY_READY"
-            else INDICATOR_WATCH_COOLDOWN_S if state in {"INDICATOR_WATCH", "REVERSAL_WATCH"}
+            else INDICATOR_WATCH_COOLDOWN_S if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}
             else ALERT_COOLDOWN_S
         )
         return time.time() - last > cooldown
@@ -406,6 +411,15 @@ def _fetch_plan(symbol: str) -> Plan:
     }
     m15_direction = _float(m15.get("direction"))
     m15_fresh = m15.get("fresh") is True
+    higher_snapshots = {
+        tf: snaps.get(tf) if isinstance(snaps.get(tf), dict) else {}
+        for tf in ("H1", "H4")
+    }
+    higher_fresh = {tf: higher_snapshots[tf].get("fresh") is True for tf in ("H1", "H4")}
+    higher_directions = {
+        tf: _float(higher_snapshots[tf].get("direction")) if higher_fresh[tf] else None
+        for tf in ("H1", "H4")
+    }
     micro_fresh = {
         tf: micro_snapshots[tf].get("fresh") is True
         for tf in ("M1", "M3", "M5")
@@ -594,6 +608,10 @@ def _fetch_plan(symbol: str) -> Plan:
         geometry_valid=geometry_ok,
         m15_direction=m15_direction,
         m15_fresh=m15_fresh,
+        h1_direction=higher_directions["H1"],
+        h4_direction=higher_directions["H4"],
+        h1_fresh=higher_fresh["H1"],
+        h4_fresh=higher_fresh["H4"],
         anticipation=str(robot.get("anticipation") or "AUCUNE").upper(),
         rsi_state=str(robot.get("rsi_etat") or "NORMAL").upper(),
         volume_state=str(robot.get("volume_etat") or "INDISPONIBLE").upper(),
@@ -801,7 +819,21 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
     alert_state = None
     direction = None
     reason = ""
-    if (reversal_direction is not None and plan.m1_direction == reversal_direction
+    higher_bias = (
+        int(plan.h1_direction)
+        if plan.h1_fresh and plan.h4_fresh
+        and plan.h1_direction in (1, -1) and plan.h1_direction == plan.h4_direction
+        else None
+    )
+    if higher_bias is not None and plan.m15_fresh and plan.m15_direction == -higher_bias:
+        alert_state = "RETRACEMENT_WATCH"
+        direction = higher_bias
+        reason = (
+            f"H4 et H1 clôturées restent {'haussières' if higher_bias == 1 else 'baissières'} ; "
+            f"M15 clôturée corrige en sens opposé. Surveiller la reprise M5 dans le sens H1/H4 ; "
+            "ce contexte peut aussi évoluer en retournement et ne valide aucune entrée."
+        )
+    elif (reversal_direction is not None and plan.m1_direction == reversal_direction
             and aligned_reversal >= 2):
         alert_state = "REVERSAL_WATCH"
         direction = reversal_direction
@@ -850,6 +882,8 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
         "m3_direction": micro["M3"],
         "m5_direction": micro["M5"],
         "m15_direction": plan.m15_direction,
+        "h1_direction": plan.h1_direction,
+        "h4_direction": plan.h4_direction,
         "rsi_1m": plan.rsi_1m,
         "rsi_3m": plan.rsi_3m,
         "rsi_5m": plan.rsi_5m,
