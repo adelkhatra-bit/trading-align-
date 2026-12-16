@@ -1,1 +1,1 @@
-{"v": 1, "maj": 1797388568, "bot": "@align_mtf_adel_bot", "marches": [{"m": "BTC", "etat": "calme", "biais": "baissier", "ut": 10, "seuil": 8, "profil": "INTRADAY"}, {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 7, "seuil": 8, "profil": "INTRADAY"}]}
+{"v": 1, "maj": 1797388698, "bot": "@align_mtf_adel_bot", "marches": [{"m": "BTC", "etat": "preparation", "biais": "baissier", "ut": 9, "seuil": 8, "profil": "INTRADAY"}, {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 7, "seuil": 8, "profil": "INTRADAY"}]}
