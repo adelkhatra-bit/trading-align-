@@ -1330,3 +1330,29 @@ class FastDetectorSafetyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoldAgitationSeuilsTests(unittest.TestCase):
+    """Régression (21 déc.) : « ÇA BAISSE FORT » annoncé pour -0,04 % sur 60 s (amplitude 0,06 % = seuil).
+    Un mouvement de ce niveau est du bruit sur l'or : il ne doit plus sortir comme impulsion."""
+
+    def test_gold_bruit_de_39_millièmes_ne_declenche_pas_d_impulsion(self):
+        state = detector.MarketState(symbol="XAUUSD", label="GOLD", feed_source="Bybit XAUUSDT")
+        events = []
+        state.on_event = events.append
+        prices = [
+            (2000.0, 3660.0), (2002.0, 3660.8), (2004.0, 3659.9),
+            (2007.0, 3658.8), (2010.0, 3659.6), (2013.0, 3658.6),
+        ]
+        with (
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_TICKS", 6),
+            mock.patch.object(detector, "MARKET_ACTIVITY_MIN_COVERAGE_S", 8.0),
+            mock.patch.object(detector, "MARKET_ACTIVITY_COOLDOWN_S", 0.0),
+        ):
+            for timestamp, price in prices:
+                detector._record_market_activity(state, price, now=timestamp)
+        self.assertEqual(events, [])
+
+    def test_gold_seuils_par_defaut_sont_au_dessus_du_bruit_observe(self):
+        self.assertGreaterEqual(detector.MARKET_ACTIVITY_THRESHOLDS_PCT["XAUUSD"], 0.12)
+        self.assertGreaterEqual(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT["XAUUSD"], 0.05)

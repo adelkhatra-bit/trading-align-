@@ -98,11 +98,11 @@ MARKET_ACTIVITY_ESCALATION_STEP: float = float(os.environ.get("FAST_MARKET_ACTIV
 MARKET_ACTIVITY_DIRECTION_MIN_SHARE: float = float(os.environ.get("FAST_MARKET_ACTIVITY_DIRECTION_SHARE", "0.5"))
 MARKET_ACTIVITY_THRESHOLDS_PCT = {
     "BTCUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_BTC_RANGE_PCT", "0.10")),
-    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_RANGE_PCT", "0.06")),
+    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_RANGE_PCT", "0.12")),
 }
 MARKET_ACTIVITY_DIRECTION_MIN_PCT = {
     "BTCUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_BTC_DIRECTION_PCT", "0.03")),
-    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_DIRECTION_PCT", "0.015")),
+    "XAUUSD": float(os.environ.get("FAST_MARKET_ACTIVITY_GOLD_DIRECTION_PCT", "0.05")),
 }
 
 # ---------------------------------------------------------------------------
