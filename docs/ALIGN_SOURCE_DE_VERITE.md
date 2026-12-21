@@ -50,6 +50,7 @@ Le bridge Python est éphémère dans le runner du workflow : **4100 n'est pas u
 
 - Quand le plan Pine M15 est valide mais NON confirmé et sans plan candidat (score < 60, retournement non confirmé…), le bridge publie `robotV12.zoneWatch` : uniquement la zone d'entrée (`entryZoneLow/High`), le sens déduit de la géométrie du plan Pine et `confirmed: false`. Jamais Entry, SL ni TP.
 - Fail-closed : aucune zone si le plan est invalidé, TP1 atteint, risque/gain insuffisant, prix hors plan (sous le SL ou au-delà du TP1), géométrie incohérente ou unité de validation incohérente avec la stratégie. Aucun seuil de confirmation n'est modifié.
+- Verrou du plan gelé (indicateurs or et BTC, identique) : un plan publié reste figé 30 minutes minimum (entrée, SL, TP et zone). Une clôture 15 min sans confirmation ne l'efface pas pendant le verrou. Une bougie 1 min qui clôture au-delà du stop invalide le plan immédiatement, sans attendre une seconde clôture. Un nouveau plan n'apparaît qu'après invalidation ou TP1 atteint, à la clôture 15 min suivante.
 - Le détecteur rapide ne la lit que si le snapshot M15 est frais et son âge borné (`Plan.watch_zone_now`) ; elle n'entre pas dans la signature des événements (pas de doublon).
 - Telegram : une ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » (FR/EN) remplace « Pas de plan confirmé » dans la carte « ÇA MONTE/BAISSE FORT », est insérée en 3e ligne de la préalerte et figure dans « Savoir plus ». Texte identique d'un tick à l'autre ; BTC et GOLD restent séparés.
 

@@ -164,17 +164,16 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertIn("m1Bar.closeTime <= timenow", self.source)
         self.assertIn("m1Bar.closeTime - m1PlanLastProcessedTime == 60000", self.source)
         self.assertIn("m1PlanLastProcessedTime := m1Bar.closeTime", self.source)
-        self.assertIn("m1StopConsecutive >= 2", self.source)
+        self.assertIn("m1StopConsecutive >= 1", self.source)
         self.assertIn("m1StopPlanInvalidated := true", self.source)
-        self.assertIn("ALERTE M1 — première clôture", self.source)
-        self.assertIn("CASSURE M1 CONFIRMÉE", self.source)
+        self.assertIn("CASSURE M1 — bougie 1 min clôturée", self.source)
         self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated", self.source)
-        self.assertIn("2 clôtures M1 consécutives", self.source)
+        self.assertIn("une bougie 1 min a clôturé au-delà", self.source)
 
     def test_plan_identity_is_not_reinitialized_on_every_tick_after_a_direction_change(self):
         # Gel : sens, stratégie et niveaux ne changent qu'à la clôture M15 (ou quand aucun plan n'est gelé).
         self.assertIn("varip int dirM = 0", self.source)
-        self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)", self.source)
+        self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))", self.source)
         self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", self.source)
         self.assertIn("dirM := dirPlan", self.source)
         self.assertIn("stratM := strat", self.source)

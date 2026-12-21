@@ -512,6 +512,7 @@ varip int m1PlanLastProcessedTime = na
 varip int m1StopConsecutive = 0
 varip bool m1StopPlanInvalidated = false
 varip int m15RefDone = 0
+varip int planVerrouFinMs = 0   // fin du verrou 30 min du plan gelé (ms)
 // Détection de la clôture M15 : la référence change une seule fois par bougie 15 min.
 int m15RefTime = request.security(syminfo.tickerid, "15", time_close, lookahead=barmerge.lookahead_off)
 bool newM15 = not na(m15RefTime) and m15RefTime != m15RefDone
@@ -520,7 +521,7 @@ if newM15
 // Plan clôturé (TP1 touché ou stop invalidé) : il ne se rouvre qu'à la clôture M15 suivante, et seulement si le sens ou le stop change.
 bool planMemeClos = planClos and dirPlan == dirClosM and slC == slClosM
 // Plan gelé : pas de redessin à la clôture M15 tant que sens, stratégie et état clôturé ne changent pas (entrée, SL, TP et zone restent figés).
-bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)
+bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))
 if canonOk and not planMemeClos and (not planFigeOn or planMajM15)
     planFigeOn := true
     planClos := false
@@ -539,7 +540,9 @@ if canonOk and not planMemeClos and (not planFigeOn or planMajM15)
     m1StopConsecutive := 0
     m1StopPlanInvalidated := false
     m1PlanLastProcessedTime := latestClosedM1Time
-if newM15 and not canonOk
+    planVerrouFinMs := timenow + 1800000   // verrou 30 min : aucune reprise ni effacement avant
+// Verrou : un plan gelé ne s'efface pas à une clôture M15 sans confirmation tant que son verrou dure.
+if newM15 and not canonOk and timenow >= planVerrouFinMs
     // Clôture M15 sans plan valide : le plan gelé prend fin.
     planFigeOn := false
     planClos := false
@@ -574,10 +577,10 @@ if array.size(m1PlanSnapshots) > 0
                     bool m1StopBroken = planFigeOn and dirM != 0 and not na(slM) and ((dirM == -1 and m1Bar.closePrice > slM) or (dirM == 1 and m1Bar.closePrice < slM))
                     m1StopConsecutive := m1StopBroken ? (m1Bar.closeTime - m1PlanLastProcessedTime == 60000 ? m1StopConsecutive + 1 : 1) : 0
                     m1PlanLastProcessedTime := m1Bar.closeTime
-                    if m1StopConsecutive >= 2
+                    if m1StopConsecutive >= 1
                         m1StopPlanInvalidated := true
-                    if barstate.isrealtime and m1StopBroken and (m1StopConsecutive == 1 or m1StopConsecutive == 2)
-                        alert(syminfo.ticker + " : " + (m1StopConsecutive == 1 ? "ALERTE M1 — première clôture au-delà de la ligne de retournement " : "CASSURE M1 CONFIRMÉE — deux clôtures consécutives au-delà de la ligne ") + px(slM) + ". Plan " + (dirM == 1 ? "LONG" : "SHORT") + (m1StopConsecutive == 2 ? " invalidé ; aucune entrée inverse sans confirmation MTF." : " sous surveillance ; attendre la prochaine clôture M1."), alert.freq_all)
+                    if barstate.isrealtime and m1StopBroken
+                        alert(syminfo.ticker + " : " + "CASSURE M1 — bougie 1 min clôturée au-delà de la ligne de retournement " + px(slM) + ". Plan " + (dirM == 1 ? "LONG" : "SHORT") + " invalidé ; aucune entrée sur ce plan, retournement seulement après confirmation MTF.", alert.freq_all)
 // Plan gelé clôturé : TP1 touché ou stop invalidé. Il reste affiché jusqu'à la clôture M15 suivante.
 if planFigeOn and not planClos and (tp1Ok or m1StopPlanInvalidated)
     planClos := true
@@ -605,7 +608,7 @@ if barstate.isconfirmed and slFranchi
 if retDir != 0 and bar_index - retBar > 40
     retDir := 0
 retConf = retDir != 0 and dirPlan == retDir
-retTxt = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ : 2 clôtures M1 consécutives au-delà de la ligne de retournement " + px(sl) + ". Aucune entrée ; attendre un nouveau plan et la confirmation MTF." : m1StopConsecutive == 1 ? "⚠️ ALERTE M1 : première clôture au-delà de la ligne de retournement " + px(sl) + ". Le plan est sous surveillance, pas d'inversion automatique." : retDir == 0 ? "" : retConf ? "✅ RETOURNEMENT CONFIRMÉ : " + (retDir == 1 ? "LONG" : "SHORT") + (strat != "" ? " • " + strat : "") : "⛔ SL cassé à la clôture : " + (retDir == 1 ? "SHORT" : "LONG") + " annulé ↩ RETOURNEMENT en cours (attendre au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 dans le nouveau sens)"
+retTxt = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ : une bougie 1 min a clôturé au-delà de la ligne de retournement " + px(sl) + ". Aucune entrée ; attendre un nouveau plan et la confirmation MTF." : retDir == 0 ? "" : retConf ? "✅ RETOURNEMENT CONFIRMÉ : " + (retDir == 1 ? "LONG" : "SHORT") + (strat != "" ? " • " + strat : "") : "⛔ SL cassé à la clôture : " + (retDir == 1 ? "SHORT" : "LONG") + " annulé ↩ RETOURNEMENT en cours (attendre au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 dans le nouveau sens)"
 // Compte à rebours jusqu'à la clôture de l'unité de validation (calé sur l'horloge, comme TradingView)
 f_mmss(ms) =>
     t = math.max(0, int(ms / 1000))
@@ -798,7 +801,7 @@ if barstate.islast
 // État de confirmation calculé pour l'affichage ; les champs d'export restent dans le bloc bridge canonique.
 
     titre = zoneBas ? "RETOURNEMENT ▼" : zoneHaut ? "REBOND ▲" : fortHaut ? "★ ACHAT FORT" : fortBas ? "★ VENTE FORTE" : retHaut ? "RETOURNEMENT ▲" : retBas ? "RETOURNEMENT ▼" : rsiOB >= 3 ? "RSI SURACHAT " + str.tostring(rsiOB) + "/11" : rsiOS >= 3 ? "RSI SURVENTE " + str.tostring(rsiOS) + "/11" : surcharge ? "⚡ SURCHARGE" : sens == 1 ? "HAUSSE" : sens == -1 ? "BAISSE" : "ATTENDRE"
-    statutPlan = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ — 2 CLÔTURES M1 AU-DELÀ DU STOP" : planTargetReachedUi ? "🏁 TP1 ATTEINT — NE PAS ENTRER" : planEntryPassedUi ? "⚠️ ZONE D’ENTRÉE DÉPASSÉE — ATTENDRE UN RETOUR" : planConfirmedUi ? (dirFig == 1 ? "▲ PLAN LONG VALIDÉ — ATTENTE ENTRÉE" : "▼ PLAN SHORT VALIDÉ — ATTENTE ENTRÉE") : planPreviewUi ? "🟠 PLAN ANTICIPÉ — NON VALIDÉ MTF" : planAffUi ? (dirFig == 1 ? "🔒 PLAN LONG FIGÉ — VALIDATION EN COURS" : "🔒 PLAN SHORT FIGÉ — VALIDATION EN COURS") : strat != "" and dirPlan != 0 ? (dirPlan == 1 ? "⏳ BIAIS LONG — EN ATTENTE" : "⏳ BIAIS SHORT — EN ATTENTE") : "ATTENDRE • AUCUNE STRATÉGIE"
+    statutPlan = m1StopPlanInvalidated ? "⛔ PLAN INVALIDÉ — BOUGIE 1 MIN CLÔTURÉE AU-DELÀ DU STOP" : planTargetReachedUi ? "🏁 TP1 ATTEINT — NE PAS ENTRER" : planEntryPassedUi ? "⚠️ ZONE D’ENTRÉE DÉPASSÉE — ATTENDRE UN RETOUR" : planConfirmedUi ? (dirFig == 1 ? "▲ PLAN LONG VALIDÉ — ATTENTE ENTRÉE" : "▼ PLAN SHORT VALIDÉ — ATTENTE ENTRÉE") : planPreviewUi ? "🟠 PLAN ANTICIPÉ — NON VALIDÉ MTF" : planAffUi ? (dirFig == 1 ? "🔒 PLAN LONG FIGÉ — VALIDATION EN COURS" : "🔒 PLAN SHORT FIGÉ — VALIDATION EN COURS") : strat != "" and dirPlan != 0 ? (dirPlan == 1 ? "⏳ BIAIS LONG — EN ATTENTE" : "⏳ BIAIS SHORT — EN ATTENTE") : "ATTENDRE • AUCUNE STRATÉGIE"
 
     contexteOppose = dirFig != 0 and (nz(dWFermee) == -dirFig or nz(dDFermee) == -dirFig or nz(d240Fermee) == -dirFig or nz(d120Fermee) == -dirFig or nz(d60Fermee) == -dirFig)
     contexteOpposeUts = (nz(dWFermee) == -dirFig ? "W1 " : "") + (nz(dDFermee) == -dirFig ? "D1 " : "") + (nz(d240Fermee) == -dirFig ? "H4 " : "") + (nz(d120Fermee) == -dirFig ? "H2 " : "") + (nz(d60Fermee) == -dirFig ? "H1 " : "")
@@ -925,7 +928,7 @@ if barstate.islast
     eConf := na
     if voirPlan and planAffUi
         lRet := line.new(bar_index, sl, bar_index + 30, sl, color=planPendingUi ? color.new(color.orange, 15) : color.new(color.white, 30), style=line.style_dotted, width=1)
-        eRet := label.new(bar_index + 30, sl, (planPendingUi ? "↩ RETOURNEMENT PRÉVISIONNEL — NON VALIDÉ" : "↩ RETOURNEMENT"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="↩ LIGNE DE RETOURNEMENT : " + px(sl) + "\n\nSurveillance supplémentaire : une clôture M1 au-delà déclenche une alerte ; deux clôtures M1 consécutives invalident le plan.\n\nSi une bougie " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirFig == -1 ? "AU-DESSUS" : "EN DESSOUS") + " de cette ligne :\n⛔ le " + (dirFig == -1 ? "SHORT" : "LONG") + " est annulé\n↩ retournement possible vers le " + (dirFig == -1 ? "LONG" : "SHORT") + "\n\nEntrée dans l'autre sens SEULEMENT si au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 confirment le nouveau sens\n(et les unités de la stratégie SWING / DAY / SCALP)\n\n⏱ Prochaine clôture " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))) + (retTxt != "" ? "\n\n" + retTxt : ""))
+        eRet := label.new(bar_index + 30, sl, (planPendingUi ? "↩ RETOURNEMENT PRÉVISIONNEL — NON VALIDÉ" : "↩ RETOURNEMENT"), style=label.style_label_left, color=planPendingUi ? color.rgb(155, 95, 0) : color.rgb(30, 34, 45), textcolor= color.white, size=size.small, tooltip="↩ LIGNE DE RETOURNEMENT : " + px(sl) + "\n\nSurveillance supplémentaire : une bougie 1 min qui clôture au-delà de cette ligne invalide le plan.\n\nSi une bougie " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " CLÔTURE " + (dirFig == -1 ? "AU-DESSUS" : "EN DESSOUS") + " de cette ligne :\n⛔ le " + (dirFig == -1 ? "SHORT" : "LONG") + " est annulé\n↩ retournement possible vers le " + (dirFig == -1 ? "LONG" : "SHORT") + "\n\nEntrée dans l'autre sens SEULEMENT si au moins 2/3 micro UT M1/M3/M5 et les clôtures M5 + M15 confirment le nouveau sens\n(et les unités de la stratégie SWING / DAY / SCALP)\n\n⏱ Prochaine clôture " + (stratFig == "SWING" ? "1h" : stratFig == "DAY" ? "5 min" : stratFig == "SCALPING" ? "1 min" : "15 min") + " dans " + f_mmss(f_reste((stratFig == "SWING" ? 60 : stratFig == "DAY" ? 5 : stratFig == "SCALPING" ? 1 : 15))) + (retTxt != "" ? "\n\n" + retTxt : ""))
     // Repère d'entrée : jamais après TP1 atteint (sinon « ATTENTE DÉCLENCHEUR » contredit « NE PAS ENTRER »)
     if voirPlan and planAffUi and not planTargetReachedUi
         lConf := line.new(bar_index, ent, bar_index + 30, ent, color=planPendingUi ? color.new(color.orange, 15) : color.new(color.white, 30), style=line.style_dotted, width=1)
