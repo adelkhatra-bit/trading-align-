@@ -110,7 +110,29 @@ def _result(valid: bool, reason: str, market: str, **fields):
     }
 
 
-def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None, m15=None):
+ZONE_RESISTANCE = 3
+ZONE_SUPPORT = 4
+
+
+def _zone_contraire_proche(direction, price, zones, proche):
+    """Vrai si une résistance (type 3) est sur le chemin d'un LONG, ou un support (type 4) sur celui d'un SHORT.
+    « Proche » = touchée ou à moins de `proche` du prix. Zones 1 h / 4 h du Pine, information relayée ; jamais de niveau calculé ici."""
+    for item in tuple(zones or ()):
+        try:
+            _ut, _cote, bas, haut, kind = item
+            bas, haut, kind = float(bas), float(haut), int(kind)
+        except (TypeError, ValueError):
+            continue
+        if direction == 1 and kind == ZONE_RESISTANCE:
+            if bas <= price <= haut or 0 < bas - price <= proche:
+                return True
+        if direction == -1 and kind == ZONE_SUPPORT:
+            if bas <= price <= haut or 0 < price - haut <= proche:
+                return True
+    return False
+
+
+def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None, m15=None, zones=None):
     """Recherche un retest M1 dans une tendance M3/M5 alignée.
 
     Les prix d'entrée/SL/TP sont des niveaux de simulation pour validation manuelle,
@@ -237,6 +259,12 @@ def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None, m15=No
             return _result(False, "Stop trop serré par rapport à la volatilité M1.", market)
         if risk > 2.5 * atr3:
             return _result(False, "Risque trop large pour un test scalping M3.", market)
+
+    # Filtre structurel (1 h / 4 h du Pine) : pas de LONG sous une résistance, pas de SHORT sur un support proche.
+    proche = (atr15 if atr15 is not None else atr3)
+    if _zone_contraire_proche(direction, price, zones, proche):
+        return _result(False, "Zone structurelle contraire proche (résistance pour un LONG, support pour un SHORT) : setup refusé.", market,
+                       timeframe_directions=directions)
 
     tp1 = price + direction * 2.0 * risk
     tp2 = price + direction * 3.0 * risk

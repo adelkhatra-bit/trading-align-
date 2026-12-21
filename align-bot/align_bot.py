@@ -6642,6 +6642,15 @@ def _texte_scalp_auto(market, result, anglais=False):
     ]
 
 
+def zones_struct_scalp(market):
+    """Zones 1 h / 4 h du Pine pour le marché (lecture seule). Vide si indisponible : le filtre devient inactif, sans erreur."""
+    try:
+        plan = plan_indicateur(DERNIERS.get(market) or {})
+        return tuple((plan or {}).get("zones_struct") or ())
+    except Exception:
+        return ()
+
+
 def scalp_auto_accord_pine(market, direction_label):
     """True seulement si le plan Pine M15 est confirmé ET dans le même sens que le scalping (LONG/SHORT).
     Pas de plan Pine confirmé = False : le scalping reste silencieux (fail closed)."""
@@ -6711,7 +6720,7 @@ def _cycle_scanner_scalp_auto(etat, now=None):
             m5 = bougies(pair, 5)
             current_price = prix_actuel(market)
             result = align_scalp_test.scan_scalping_setup(
-                market, m1, m3, m5, current_price, now=now, m15=m15,
+                market, m1, m3, m5, current_price, now=now, m15=m15, zones=zones_struct_scalp(market),
             )
             with CHRONO_LOCK:
                 mem["last_m1_t"] = latest_m1_t
@@ -6848,7 +6857,7 @@ def _cycle_scanner_scalp_test(etat, now=None):
             current_price = prix_actuel(m)
             m15 = regrouper(m1 or [], 15, 60, now_ts=now)
             result = align_scalp_test.scan_scalping_setup(
-                m, m1, m3, m5, current_price, now=now, m15=m15,
+                m, m1, m3, m5, current_price, now=now, m15=m15, zones=zones_struct_scalp(m),
             )
             if not result.get("valid"):
                 continue
