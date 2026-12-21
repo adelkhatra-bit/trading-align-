@@ -125,7 +125,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 self.assertNotIn("(newM15 or not planFigeOn)", source)
-                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))", source)
+                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and time >= planVerrouFinMs))", source)
                 self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", source)
                 self.assertIn("if newM15 and not canonOk", source)
 
@@ -135,9 +135,9 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 self.assertIn("varip int planVerrouFinMs = 0", source)
-                self.assertIn("planVerrouFinMs := timenow + 1800000", source)
-                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))", source)
-                self.assertIn("if newM15 and not canonOk and timenow >= planVerrouFinMs", source)
+                self.assertIn("planVerrouFinMs := time + 1800000", source)
+                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and time >= planVerrouFinMs))", source)
+                self.assertIn("if newM15 and not canonOk and time >= planVerrouFinMs", source)
                 self.assertIn("if m1StopConsecutive >= 1", source)
                 self.assertNotIn("m1StopConsecutive >= 2", source)
                 self.assertNotIn("2 clôtures M1", source)
