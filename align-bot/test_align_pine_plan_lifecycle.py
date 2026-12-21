@@ -116,8 +116,7 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
                 self.assertIn("if voirPlan and planAffUi and not planTargetReachedUi", source)
                 self.assertIn("decisionS = m1StopPlanInvalidated ?", source)
                 self.assertIn("bridgePlanValid = m1DataReady and not m1StopPlanInvalidated", source)
-                self.assertIn("ALERTE M1", source)
-                self.assertIn("CASSURE M1 CONFIRMÉE", source)
+                self.assertIn("CASSURE M1 — bougie 1 min clôturée", source)
                 self.assertIn("line.delete(lConf)\n    lConf := na\n    label.delete(eConf)\n    eConf := na", source)
 
     def test_frozen_plan_levels_do_not_move_on_m15_close_without_a_plan_change(self):
@@ -126,9 +125,23 @@ class PinePlanLifecycleContractTests(unittest.TestCase):
         for name, source in self.sources.items():
             with self.subTest(indicator=name):
                 self.assertNotIn("(newM15 or not planFigeOn)", source)
-                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or dirPlan != dirM or strat != stratM)", source)
+                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))", source)
                 self.assertIn("if canonOk and not planMemeClos and (not planFigeOn or planMajM15)", source)
                 self.assertIn("if newM15 and not canonOk", source)
+
+    def test_plan_is_locked_thirty_minutes_and_invalidated_by_first_stop_close(self):
+        # Verrou 30 min : un plan gelé ne se reprend ni ne s'efface pendant 30 min (seuls une invalidation ou un TP1 le clôturent).
+        # Invalidation : la première bougie 1 min qui clôture au-delà du stop invalide le plan, sans attendre une seconde clôture.
+        for name, source in self.sources.items():
+            with self.subTest(indicator=name):
+                self.assertIn("varip int planVerrouFinMs = 0", source)
+                self.assertIn("planVerrouFinMs := timenow + 1800000", source)
+                self.assertIn("bool planMajM15 = planFigeOn and newM15 and (planClos or ((dirPlan != dirM or strat != stratM) and timenow >= planVerrouFinMs))", source)
+                self.assertIn("if newM15 and not canonOk and timenow >= planVerrouFinMs", source)
+                self.assertIn("if m1StopConsecutive >= 1", source)
+                self.assertNotIn("m1StopConsecutive >= 2", source)
+                self.assertNotIn("2 clôtures M1", source)
+                self.assertNotIn("2 CLÔTURES M1", source)
 
     def test_frozen_plan_block_is_identical_on_gold_and_btc(self):
         # Parité GOLD / BTC : le bloc de gel et la reprise du curseur M1 doivent être strictement identiques sur les deux indicateurs.
