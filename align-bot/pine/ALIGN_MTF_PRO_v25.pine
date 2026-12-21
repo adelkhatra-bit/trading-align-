@@ -449,8 +449,8 @@ profNiv = strat == "SWING" ? 3 : strat == "DAY" ? 2 : strat == "SCALPING" ? 1 : 
 sMinP = profNiv == 3 ? 4 : profNiv == 2 ? 4 : profNiv == 1 ? 0 : 4
 sMaxP = profNiv == 3 ? 11 : profNiv == 2 ? 7 : profNiv == 1 ? 3 : 11
 cMinP = profNiv == 3 ? 8 : profNiv == 2 ? 4 : profNiv == 1 ? 0 : 4
-cMaxP = profNiv == 3 ? 15 : profNiv == 2 ? 11 : profNiv == 1 ? 7 : 15
-calePlan = profNiv == 3 ? "SL derrière la zone 1h / 4h • TP 4h / Daily • validation clôture 1h" : profNiv == 2 ? "SL derrière la zone 1h • TP 1h / 4h • validation clôture 5 min" : profNiv == 1 ? "SL derrière la zone 15 min • TP 15 min / 1h • validation clôture 1 min" : "plan standard 1h / 4h"
+cMaxP = profNiv == 3 ? 15 : profNiv == 2 ? 11 : profNiv == 1 ? 11 : 15
+calePlan = profNiv == 3 ? "SL derrière la zone 1h / 4h • TP 4h / Daily • validation clôture 1h" : profNiv == 2 ? "SL derrière la zone 1h • TP 1h / 4h • validation clôture 5 min" : profNiv == 1 ? "SL derrière la zone 15 min • TP 15 min / 1h / 4h • validation clôture 1 min" : "plan standard 1h / 4h"
 [entC, tp1C, tp2C, slC, tTP1, tTP2] = f_plan(dirPlan == 0 ? 1 : dirPlan, sMinP, sMaxP, cMinP, cMaxP, planClose15, planAtr15, planLow15, planHigh15)
 // ═════════ PLAN CANONIQUE : références M15 clôturées, sans mémoire propre au graphique ═════════
 // Fibonacci du dernier mouvement 15 min (24 bougies clôturées) : même calcul que le robot Telegram

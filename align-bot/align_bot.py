@@ -2142,7 +2142,7 @@ DUREE_STRATEGIE = {"SWING": "position de plusieurs jours", "DAY": "position dans
                    "SCALPING": "position courte, quelques minutes à 1-2 h"}
 CALE_STRATEGIE = {"SWING": "SL derrière la zone 1h / 4h • TP 4h / Daily • validation clôture 1h",
                   "DAY": "SL derrière la zone 1h • TP 1h / 4h • validation clôture 5 min",
-                  "SCALPING": "SL derrière la zone 15 min • TP 15 min / 1h • validation clôture 1 min"}
+                  "SCALPING": "SL derrière la zone 15 min • TP 15 min / 1h / 4h • validation clôture 1 min"}
 
 
 def retournement_confirme(cle, d, r):
@@ -2168,7 +2168,7 @@ def niveaux_strategie(strat):
     if strat == "DAY":
         return ("1h",), ("1h", "4h")
     if strat == "SCALPING":
-        return ("15m",), ("15m", "1h")
+        return ("15m",), ("15m", "1h", "4h")
     return ("1h", "4h"), ("1h", "4h", "Daily")
 
 

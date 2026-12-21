@@ -267,7 +267,7 @@ class PineRef:
         strat, etat, fl = self.strat_de(v, dP)
         prof = {"SWING": 3, "DAY": 2, "SCALPING": 1}.get(strat, 0)
         sMin = {3: 4, 2: 4, 1: 0, 0: 4}[prof]; sMax = {3: 11, 2: 7, 1: 3, 0: 11}[prof]
-        cMin = {3: 8, 2: 4, 1: 0, 0: 4}[prof]; cMax = {3: 15, 2: 11, 1: 7, 0: 15}[prof]
+        cMin = {3: 8, 2: 4, 1: 0, 0: 4}[prof]; cMax = {3: 15, 2: 11, 1: 11, 0: 15}[prof]
         return strat, etat, fl, self.f_plan(v, dP if dP != 0 else 1, sMin, sMax, cMin, cMax)
 
     def cloture(self, m15):
@@ -615,6 +615,25 @@ class AffichageTPGraphique(unittest.TestCase):
         bloc = pine[pine.index("// Les deux objectifs restent visibles"):pine.index("// ═════════ LIGNES BLANCHES")]
         self.assertIn("line.set_width(lTP2, 3)", bloc)
         self.assertNotIn("line.new(", bloc)
+
+
+class CibleScalpingJusquA4h(unittest.TestCase):
+    """Adel veut de grandes cibles : en SCALPING, un niveau 4 h loin doit devenir le TP1, pas une projection x1,5."""
+
+    def test_scalping_prend_le_niveau_4h_comme_tp1(self):
+        ut_sl, ut_tp = ab.niveaux_strategie("SCALPING")
+        self.assertEqual(ut_tp, ("15m", "1h", "4h"))
+        niv = [(98.0, "15m"), (101.0, "15m"), (102.0, "1h"), (110.0, "4h")]
+        r = ab.plan_pine(1, 100.0, 2.0, 2.0, niv, [], [], 98.0, 110.0, ut_sl, ut_tp)
+        self.assertEqual(r["tp1"], 110.0)
+        self.assertEqual(r["n1"], "4h")
+
+    def test_ancien_perimetre_sans_4h_reste_une_projection(self):
+        # Avant : seuls 15 min et 1 h étaient cherchés -> rien à 110 -> projection. Garde-fou du changement.
+        niv = [(98.0, "15m"), (101.0, "15m"), (102.0, "1h"), (110.0, "4h")]
+        r = ab.plan_pine(1, 100.0, 2.0, 2.0, niv, [], [], 98.0, 110.0, ("15m",), ("15m", "1h"))
+        self.assertTrue(r["n1"].startswith("projection"))
+        self.assertNotEqual(r["tp1"], 110.0)
 
 
 if __name__ == "__main__":
