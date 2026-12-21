@@ -11003,10 +11003,10 @@ def traiter(etat, chats, updates):
                     pass
                 noms = " + ".join(marches_recherche)
                 deja_ouverts = [m for m in marches_recherche if (etat.get(m) or {}).get("trade")]
-                precision_retard = (f"\n⚠️ Position déjà en cours sur {', '.join(deja_ouverts)} : je ne te ferai pas entrer en retard. Je cherche la prochaine entrée."
+                precision_retard = (f"\n⚠️ Position déjà en cours sur {', '.join(deja_ouverts)} : je ne te ferai pas entrer en retard. J'attends la clôture de cette position, puis je reprends la recherche."
                                     if deja_ouverts else "")
                 if qui in LANG_EN:
-                    precision_retard_en = (f"\n⚠️ Position already open on {', '.join(deja_ouverts)}: I won't have you enter late. I'm looking for the next entry."
+                    precision_retard_en = (f"\n⚠️ Position already open on {', '.join(deja_ouverts)}: I won't have you enter late. I'll wait for this position to close, then resume the search."
                                            if deja_ouverts else "")
                     _envoi_sur(qui, text=(f"🎯 POSITION SEARCH ACTIVE — {noms}\n"
                                           "🔎 The coach follows the Pine v25 plan, the TradingView snapshots and the trigger for the next position.\n"
@@ -11455,7 +11455,7 @@ def traiter(etat, chats, updates):
                     _deja = (etat.get(mk) or {}).get("trade")
                     _envoi_sur(qui, text=(f"🧑‍🏫 COACH ACTIVÉ : {mk}\n" + (
                                               f"📍 Une position {'🟢 LONG' if _deja['d'] == 1 else '🔴 SHORT'} est déjà en cours.\n"
-                                              "⛔ Je ne te ferai pas entrer en retard. Je cherche la prochaine entrée confirmée.\n"
+                                              "⛔ Je ne te ferai pas entrer en retard. J'attends la clôture, puis je reprends la recherche d'une entrée confirmée.\n"
                                               "👇 Ton suivi personnel démarre après ton exécution et le clic « J'ai exécuté le plan »."
                                               if _deja else
                                               "🎯 Tu recevras la prochaine position confirmée.\n"
@@ -16824,7 +16824,7 @@ def texte_scalp(m, si, dp, anglais=False):
     l = [f"↩ {'🟢' if d == 1 else '🔴'} {m} - SCALP {sens}", ""] + [x for x, _ in sorted(niv, key=lambda z: -z[1])]
     l.append(f"⚖️ R:R : 1:{si['rr']:.1f}".replace(".", ","))
     l += ["", (f"⚠️ {si['voy']}/5 small timeframes turned: against the trend, small size" if anglais else
-               f"⚠️ {si['voy']}/5 petites UT retournées : contre la tendance, petite position"),
+               f"⚠️ {si['voy']}/5 petites UT retournées : contre la tendance : aucune position"),
           (f"🧭 At TP we go back {sensp} (main plan)" if anglais else f"🧭 Au TP on reprend le {sensp} (plan principal)")]
     if scalp_vaut_le_coup(si):
         l.append(f"🤖 Worth it (≥ 1:2, long enough): the bot takes it, then flips {sensp} at the TP" if anglais else

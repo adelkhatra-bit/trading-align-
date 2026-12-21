@@ -32,6 +32,7 @@ GARDER_PAR_MARCHE = 20
 INTERVALLE_MIN_S = 300
 # Une position scalp annoncée sans sortie reçue est oubliée au bout de ce délai (aucun message).
 POSITION_MAX_S = 3600
+FLIP_APRES_SORTIE_S = 1800   # anti-flip-flop : pas d'entrée dans le sens opposé moins de 30 min après une sortie
 VUS_MAX = 200
 
 # Même règle que le Worker et le bridge : le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
@@ -168,6 +169,9 @@ def decider(memoire, evt, now_ms):
         return True, "sortie"
     if isinstance(position, dict):
         return False, "deja_en_position"
+    sortie_opposee = float(memoire.get("sorties", {}).get(marche + "|" + ("SHORT" if sens == "LONG" else "LONG"), 0))
+    if maintenant_s - sortie_opposee < FLIP_APRES_SORTIE_S:
+        return False, "flip_apres_sortie"
     if maintenant_s - float(derniers.get(cle, 0)) < INTERVALLE_MIN_S:
         return False, "trop_proche"
     return True, "entree"
@@ -176,6 +180,9 @@ def decider(memoire, evt, now_ms):
 def valider_envoi(memoire, evt, now_ms):
     """À appeler APRÈS la livraison Telegram d'une ENTRÉE : seulement alors le scalp devient « ouvert » (sa sortie sera annoncée)
     et l'anti-rafale démarre. Une entrée jamais livrée n'ouvre rien : pas de sortie orpheline."""
+    if evt.get("type") == "SORTIE":
+        memoire.setdefault("sorties", {})[evt["marche"] + "|" + evt["sens"]] = now_ms / 1000.0
+        return
     if evt.get("type") != "ENTRY":
         return
     cle = evt["marche"] + "|" + evt["sens"]
