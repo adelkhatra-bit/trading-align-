@@ -1134,8 +1134,9 @@ f_zone_struct_draw(float zH, float zL, int zK, string zTf, string zPos) =>
     zOk
 
 if barstate.islast
-    for zI = 0 to array.size(zStructBoxes) - 1
-        box.delete(array.get(zStructBoxes, zI))
+    if array.size(zStructBoxes) > 0
+        for zI = 0 to array.size(zStructBoxes) - 1
+            box.delete(array.get(zStructBoxes, zI))
     array.clear(zStructBoxes)
     if voirZonesStruct and isGold
         f_zone_struct_draw(zqUpH1, zqUpL1, zqUpK1, "1 h", "au-dessus")

@@ -53,3 +53,15 @@ def test_bridge_alert_unchanged_and_before_block():
     src = _source()
     assert src.count("alert(bridgePayload, alert.freq_all)") == 1
     assert src.index("alert(bridgePayload, alert.freq_all)") < src.index(MARKER)
+
+
+def test_suppression_des_boites_gardee_si_tableau_vide():
+    """Régression RE10045 : Pine exécute `for i = 0 to -1` une fois (i = 0) quand le
+    tableau est vide, donc array.get(…, 0) plante. La boucle doit être gardée par
+    `array.size(zStructBoxes) > 0`."""
+    block = _block()
+    garde = "if array.size(zStructBoxes) > 0"
+    assert garde in block, "garde de taille absente avant la suppression des boîtes"
+    apres_garde = block.split(garde, 1)[1]
+    assert "for zI = 0 to array.size(zStructBoxes) - 1" in apres_garde.split("array.clear(zStructBoxes)", 1)[0]
+    assert block.index(garde) < block.index("for zI = 0 to array.size(zStructBoxes) - 1")
