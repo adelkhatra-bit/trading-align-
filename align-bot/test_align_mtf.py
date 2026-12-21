@@ -3852,7 +3852,7 @@ class TestStrategiesScalpingDaySwing(unittest.TestCase):
         f = align_bot.niveaux_strategie
         self.assertEqual(f("SWING"), (("1h", "4h"), ("4h", "Daily")))
         self.assertEqual(f("DAY"), (("1h",), ("1h", "4h")))
-        self.assertEqual(f("SCALPING"), (("15m",), ("15m", "1h")))
+        self.assertEqual(f("SCALPING"), (("15m",), ("15m", "1h", "4h")))
         self.assertEqual(f(""), (("1h", "4h"), ("1h", "4h", "Daily")))
 
     def test_score_thresholds_and_no_compensation(self):

@@ -181,5 +181,17 @@ class PineTpPlanStateTests(unittest.TestCase):
         self.assertNotIn("planTpChange", self.source)
         self.assertNotIn("dirPlan != nz(dirPlan[1])", self.source)
 
+
+class PineCibleScalpingJusquA4h(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = PINE.read_text(encoding="utf-8")
+
+    def test_plage_de_cible_scalping_inclut_les_niveaux_4h(self):
+        # Index 8-11 = 4 h. Le scalping doit pouvoir viser un niveau 4 h (et le libellé affiché doit le dire).
+        self.assertIn("cMaxP = profNiv == 3 ? 15 : profNiv == 2 ? 11 : profNiv == 1 ? 11 : 15", self.source)
+        self.assertIn("TP 15 min / 1h / 4h • validation clôture 1 min", self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
