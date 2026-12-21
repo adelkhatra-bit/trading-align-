@@ -338,6 +338,13 @@ class PositionRangeTests(unittest.TestCase):
 class TelegramTests(unittest.TestCase):
     CANAUX = {"BTC": "-100123", "GOLD": "-100456"}
 
+    def setUp(self):
+        # Ces tests vérifient l'envoi et la chaîne Telegram. Le contrôle « niveaux du plan visuel + dollar »
+        # est testé à part (test_micropulse_visuel.py) : ici il laisse passer l'évènement tel quel.
+        patch = mock.patch.object(ab, "niveaux_visuels_micropulse", side_effect=lambda marche, evt, etat, maintenant=None: (evt, None))
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def _lance(self, evts_par_marche, english=(), canaux=None, maintenant=None, gold_ouvert=True, etat=None, livre=True):
         etat = etat if etat is not None else {}
         etat.update({"canaux_marche": dict(self.CANAUX if canaux is None else canaux), "canal": "", "details_msg": {}})
