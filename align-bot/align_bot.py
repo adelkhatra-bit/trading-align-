@@ -37,6 +37,17 @@ SCALP_AUTO_LAST_ERROR = {}
 SCALP_AUTO_QUEUE_LOCK = threading.Lock()
 SCALP_AUTO_QUEUED = set()  # clés uniquement en mémoire ; les pending_signal restent persistés dans state.json
 SCALP_AUTO_SIGNAL_COOLDOWN_S = max(60.0, float(os.environ.get("ALIGN_SCALP_AUTO_SIGNAL_COOLDOWN_S", "900")))
+
+
+def scalp_cooldown_actif(mem, now=None):
+    """Vrai si un signal scalp a été routé il y a moins de SCALP_AUTO_SIGNAL_COOLDOWN_S, quel que soit le sens.
+    Une seule porte pour le chemin normal et le chemin rapide : pas de LONG puis SHORT dans la foulée."""
+    now = time.time() if now is None else float(now)
+    try:
+        last = float((mem or {}).get("last_signal_at") or 0)
+    except (TypeError, ValueError):
+        last = 0.0
+    return now - last < SCALP_AUTO_SIGNAL_COOLDOWN_S
 # Le scanner M1/M3/M5 n'a pas de plan Pine v25 : il reste désactivé côté public par défaut (fail closed).
 SCALP_AUTO_PUBLIC_ENABLED = os.environ.get("ALIGN_SCALP_AUTO_PUBLIC", "0").strip() == "1"
 # getUpdates ne confirme un lot qu'après traitement ET sauvegarde locale de state.json.
@@ -15068,6 +15079,13 @@ def ajouter_evenements_fast(etat, evts):
                     scalp_mem.pop("pending_signal", None)
                     with SCALP_AUTO_QUEUE_LOCK:
                         SCALP_AUTO_QUEUED.discard(scalp_key)
+                    continue
+                if scalp_cooldown_actif(scalp_mem):
+                    # Chemin rapide : même porte que le chemin normal (cooldown + pas d'inversion immédiate).
+                    scalp_mem.pop("pending_signal", None)
+                    with SCALP_AUTO_QUEUE_LOCK:
+                        SCALP_AUTO_QUEUED.discard(scalp_key)
+                    print("ALIGN_SCALP_AUTO_BLOCKED market={} reason=cooldown".format(market), flush=True)
                     continue
             if str(event.get("state")) == "ENTRY_READY":
                 plan = event.get("plan")
