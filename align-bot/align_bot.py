@@ -6707,10 +6707,11 @@ def _cycle_scanner_scalp_auto(etat, now=None):
                 continue
 
             m3 = regrouper(m1 or [], 3, 60, now_ts=now)
+            m15 = regrouper(m1 or [], 15, 60, now_ts=now)
             m5 = bougies(pair, 5)
             current_price = prix_actuel(market)
             result = align_scalp_test.scan_scalping_setup(
-                market, m1, m3, m5, current_price, now=now,
+                market, m1, m3, m5, current_price, now=now, m15=m15,
             )
             with CHRONO_LOCK:
                 mem["last_m1_t"] = latest_m1_t
@@ -6845,8 +6846,9 @@ def _cycle_scanner_scalp_test(etat, now=None):
                 continue
 
             current_price = prix_actuel(m)
+            m15 = regrouper(m1 or [], 15, 60, now_ts=now)
             result = align_scalp_test.scan_scalping_setup(
-                m, m1, m3, m5, current_price, now=now,
+                m, m1, m3, m5, current_price, now=now, m15=m15,
             )
             if not result.get("valid"):
                 continue

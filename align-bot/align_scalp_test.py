@@ -10,8 +10,8 @@ import time
 from typing import Any
 
 
-TIMEFRAME_SECONDS = {"M1": 60, "M3": 180, "M5": 300}
-MAX_BAR_AGE_SECONDS = {"M1": 120, "M3": 240, "M5": 360}
+TIMEFRAME_SECONDS = {"M1": 60, "M3": 180, "M5": 300, "M15": 900}
+MAX_BAR_AGE_SECONDS = {"M1": 120, "M3": 240, "M5": 360, "M15": 1080}
 MAX_HISTORY_SECONDS = 3 * 24 * 3600
 
 
@@ -110,7 +110,7 @@ def _result(valid: bool, reason: str, market: str, **fields):
     }
 
 
-def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None):
+def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None, m15=None):
     """Recherche un retest M1 dans une tendance M3/M5 alignée.
 
     Les prix d'entrée/SL/TP sont des niveaux de simulation pour validation manuelle,
@@ -212,10 +212,31 @@ def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None):
         risk = stop - price
     if not math.isfinite(risk) or risk <= 0:
         return _result(False, "Géométrie Entry/SL invalide.", market)
-    if risk < 0.25 * atr1:
-        return _result(False, "Stop trop serré par rapport à la volatilité M1.", market)
-    if risk > 2.5 * atr3:
-        return _result(False, "Risque trop large pour un test scalping M3.", market)
+    # Stop structurel M15 (swing des 5 dernières bougies M15 clôturées) quand l'historique M15 est disponible.
+    # Sinon repli sur le stop M1 historique, uniquement pour les données M15 absentes.
+    stop_basis = "M1"
+    m15_bars = _closed_bars(m15, "M15", now) if m15 else []
+    atr15 = _atr(m15_bars) if len(m15_bars) >= 15 else None
+    if atr15 is not None:
+        buffer15 = max(0.10 * atr15, price * 0.00005)
+        if direction == 1:
+            stop = min(bar["l"] for bar in m15_bars[-5:]) - buffer15
+            risk = price - stop
+        else:
+            stop = max(bar["h"] for bar in m15_bars[-5:]) + buffer15
+            risk = stop - price
+        if not math.isfinite(risk) or risk <= 0:
+            return _result(False, "Géométrie Entry/SL M15 invalide.", market)
+        if risk < 0.5 * atr15:
+            return _result(False, "Stop M15 trop serré par rapport à la volatilité M15.", market)
+        if risk > 3.0 * atr15:
+            return _result(False, "Stop M15 trop large : pas de trade propre à ce niveau.", market)
+        stop_basis = "M15"
+    else:
+        if risk < 0.25 * atr1:
+            return _result(False, "Stop trop serré par rapport à la volatilité M1.", market)
+        if risk > 2.5 * atr3:
+            return _result(False, "Risque trop large pour un test scalping M3.", market)
 
     tp1 = price + direction * 2.0 * risk
     tp2 = price + direction * 3.0 * risk
@@ -225,7 +246,7 @@ def scan_scalping_setup(market: str, m1, m3, m5, current_price, now=None):
         direction=direction,
         direction_label="LONG" if direction == 1 else "SHORT",
         entry=price, sl=stop, tp1=tp1, tp2=tp2,
-        risk=risk, rr_tp1=2.0, rr_tp2=3.0,
+        risk=risk, rr_tp1=2.0, rr_tp2=3.0, stop_basis=stop_basis,
         trigger_time=trigger_time,
         detected_at=int(now),
         timeframe_directions=directions,
