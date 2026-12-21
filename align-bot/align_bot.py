@@ -4643,6 +4643,64 @@ def lire_micropulse(marche):
     return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
 
 
+# Or : le dollar doit confirmer le sens avant toute entrée (règle d'Adel, 21/12). Même seuil que le libellé dollar (±0,03 % / 1 h).
+DOLLAR_SEUIL_OR_PCT = 0.03
+
+
+def dollar_refuse_or(etat, marche, sens, maintenant=None):
+    """Motif de refus si le dollar ne confirme pas une entrée sur l'or ; None si l'entrée est confirmée ou si le marché n'est pas l'or.
+    SHORT or = dollar haussier (1 h > +0,03 %), LONG or = dollar baissier (1 h < -0,03 %). Pas de DXY frais = refus (fail closed)."""
+    if marche != "GOLD":
+        return None
+    di = dxy_info(etat or {}, maintenant=maintenant)
+    if not di:
+        return "dollar_indisponible"
+    variation = float(di[1])
+    if sens == "SHORT" and variation > DOLLAR_SEUIL_OR_PCT:
+        return None
+    if sens == "LONG" and variation < -DOLLAR_SEUIL_OR_PCT:
+        return None
+    return "dollar_non_confirme"
+
+
+def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
+    """ENTRÉE Micropulse : seulement aux niveaux du plan visuel ALIGN confirmé (source unique : Entry, SL et TP du graphique).
+    Retourne (évènement avec ces niveaux, None) ou (None, motif de refus). Les SORTIES ne passent jamais ici."""
+    try:
+        plan = plan_indicateur(DERNIERS.get(marche) or {})
+    except Exception:
+        return None, "plan_visuel_illisible"
+    if not isinstance(plan, dict) or plan.get("available") is not True or plan.get("confirmed") is not True:
+        return None, "plan_visuel_non_confirme"
+    sens_plan = {1: "LONG", -1: "SHORT"}.get(plan.get("direction"), "")
+    if sens_plan != evt.get("sens"):
+        return None, "sens_different_du_plan_visuel"
+    if plan.get("price_in_zone") is not True:
+        return None, "prix_hors_zone_visuelle"
+    try:
+        entree, sl, tp1 = float(plan["entry"]), float(plan["sl"]), float(plan["tp1"])
+    except (KeyError, TypeError, ValueError):
+        return None, "niveaux_visuels_absents"
+    try:
+        tp2 = float(plan["tp2"]) if plan.get("tp2") is not None else None
+    except (TypeError, ValueError):
+        tp2 = None
+    long_ = sens_plan == "LONG"
+    candidats = [t for t in (tp1, tp2) if t is not None and ((t > entree) if long_ else (t < entree))]
+    if not candidats:
+        return None, "tp_visuel_invalide"
+    tp = max(candidats) if long_ else min(candidats)     # l'objectif le plus loin du plan visuel : profit maximal
+    if not ((sl < entree < tp) if long_ else (tp < entree < sl)):
+        return None, "geometrie_visuelle_invalide"
+    risque = abs(entree - sl)
+    if risque <= 0 or abs(tp - entree) / risque < RR_MIN_ENTREE:
+        return None, "rr_visuel_insuffisant"
+    motif_dollar = dollar_refuse_or(etat, marche, evt.get("sens"), maintenant)
+    if motif_dollar:
+        return None, motif_dollar
+    return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel"), None
+
+
 def diffuser_micropulse(etat, now=None, lecteur=None):
     """Annonce les signaux Micropulse (source séparée d'ALIGN) dans la chaîne de leur marché. Retourne le nombre envoyé.
 
@@ -4665,6 +4723,12 @@ def diffuser_micropulse(etat, now=None, lecteur=None):
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:      # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            if evt.get("type") == "ENTRY":
+                niveaux, motif_visuel = niveaux_visuels_micropulse(marche, evt, etat, maintenant)
+                if niveaux is None:
+                    print(f"ALIGN_MICROPULSE_IGNORE marche={marche} raison={motif_visuel}", flush=True)
+                    continue
+                evt = niveaux
             try:
                 envoyer, raison = align_micropulse.decider(memoire, evt, int(maintenant * 1000))
             except (KeyError, TypeError, ValueError):
@@ -18409,6 +18473,12 @@ def agent(m, r, cle, ferme):
             cle.pop("ordre", None)
             out.append(f"🧠 {ICONE.get(m, '')} {m} : déclencheur Pine valide mais filtré par la mémoire de risque ({w_}/{n_} gagnés).")
             return out
+        motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+        if motif_dollar:
+            cle["prep"] = False
+            cle.pop("ordre", None)
+            print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
+            return out
         motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
         if motif_rg:
             cle["prep"] = False
@@ -18488,6 +18558,12 @@ def agent(m, r, cle, ferme):
             non, n_, w_ = memoire_refuse(tr["profil"])
             if non:
                 out.append(f"🧠 {ICONE.get(m, '')} {m} : cassure vue, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
+                return out
+            motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+            if motif_dollar:
+                cle["prep"] = False
+                cle.pop("ordre", None)
+                print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
                 return out
             motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
             if motif_rg:
@@ -18691,6 +18767,12 @@ def agent(m, r, cle, ferme):
                 if non:
                     cle["prep"] = False; cle.pop("ordre", None)
                     out.append(f"🧠 {ICONE.get(m, '')} {m} : prix dans la zone, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
+                    return out
+                motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+                if motif_dollar:
+                    cle["prep"] = False
+                    cle.pop("ordre", None)
+                    print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
                     return out
                 motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
                 if motif_rg:
