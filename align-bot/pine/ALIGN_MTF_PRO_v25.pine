@@ -16,6 +16,7 @@ lenRsi  = input.int(14, "RSI", group=grpP)
 grpA = "Affichage"
 voirPlan = input.bool(true, "Afficher le plan (TP / SL)", group=grpA)
 voirFibo = input.bool(true, "Zone d'entrée + Fibonacci", group=grpA)
+voirZonesStruct = input.bool(true, "Or : zones 1 h / 4 h (FVG, order block, résistance, support) — visuel seul", group=grpA)
 animer   = input.bool(true, "Animation en temps réel", group=grpA)
 largCol  = input.float(4.4, "Largeur des cases (%)", step=0.2, group=grpA)
 posTxt   = input.string("En bas à droite", "Position de la barre", options=["En bas à droite", "En bas à gauche", "En haut à droite", "En haut à gauche"], group=grpA)
@@ -1119,3 +1120,27 @@ bridgeDue = bridgeEnabled and isSupportedMarket and bridgeTf != "UNSUPPORTED" an
 if bridgeDue
     lastBridgeSent := timenow
     alert(bridgePayload, alert.freq_all)
+
+// ═════════ Or : zones structurelles 1 h / 4 h dessinées (VISUEL SEUL) ═════════
+// Ne lit ni n'écrit aucune variable du plan (Entry, SL, TP, zone, décision) ni du bridge.
+// Les zones viennent des requêtes 1 h / 4 h déjà calculées plus haut (même calcul que le bridge).
+var array<box> zStructBoxes = array.new<box>()
+f_zone_struct_draw(float zH, float zL, int zK, string zTf, string zPos) =>
+    bool zOk = not na(zH) and not na(zL) and zH > zL and zK >= 1 and zK <= 4
+    if zOk
+        color zCol = zK == 1 ? color.aqua : zK == 2 ? color.fuchsia : zK == 3 ? color.red : color.lime
+        string zNom = zK == 1 ? "FVG" : zK == 2 ? "ORDER BLOCK" : zK == 3 ? "RÉSISTANCE" : "SUPPORT"
+        array.push(zStructBoxes, box.new(bar_index - 40, zH, bar_index + 40, zL, border_color=color.new(zCol, 30), border_width=1, bgcolor=color.new(zCol, 88), text=zTf + " " + zNom + " " + zPos, text_size=size.small, text_color=color.new(zCol, 0), text_halign=text.align_left))
+    zOk
+
+if barstate.islast
+    for zI = 0 to array.size(zStructBoxes) - 1
+        box.delete(array.get(zStructBoxes, zI))
+    array.clear(zStructBoxes)
+    if voirZonesStruct and isGold
+        f_zone_struct_draw(zqUpH1, zqUpL1, zqUpK1, "1 h", "au-dessus")
+        f_zone_struct_draw(zqDnH1, zqDnL1, zqDnK1, "1 h", "en dessous")
+        f_zone_struct_draw(zqInH1, zqInL1, zqInK1, "1 h", "touchée")
+        f_zone_struct_draw(zqUpH4, zqUpL4, zqUpK4, "4 h", "au-dessus")
+        f_zone_struct_draw(zqDnH4, zqDnL4, zqDnK4, "4 h", "en dessous")
+        f_zone_struct_draw(zqInH4, zqInL4, zqInK4, "4 h", "touchée")

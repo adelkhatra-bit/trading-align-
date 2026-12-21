@@ -75,8 +75,15 @@ class PineContractTests(unittest.TestCase):
 
     def test_un_seul_zonesStruct_et_noms_sans_collision(self):
         self.assertEqual(self.source.count('"zonesStruct"'), 1)
+        # Hors bloc visuel : déclaration + payload du bridge (2 occurrences chacune).
+        # Dans le bloc visuel "VISUEL SEUL" : un seul appel de dessin par zone (lecture seule).
+        marqueur = "VISUEL SEUL"
+        self.assertIn(marqueur, self.source)
+        avant, apres = self.source.split(marqueur, 1)
         for nom in ("zqUpH1", "zqDnL4", "zqInK1"):
-            self.assertEqual(len(re.findall(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % nom, self.source)), 2)
+            motif = r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % nom
+            self.assertEqual(len(re.findall(motif, avant)), 2)
+            self.assertEqual(len(re.findall(motif, apres)), 1)
 
     def test_aucune_decision_ni_niveau_ne_depend_des_zones(self):
         for protege in ("bridgeConfirmed = ", "bridgeSignal = ", "planConfirmedUi = ", "decisionS = "):
