@@ -46,6 +46,34 @@ f_closes() =>
 closes = request.security(syminfo.tickerid, "60", f_closes())
 atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
 
+// Dernières bougies 5 min terminées, pour voir si le prix repart d'une zone
+f_b5() =>
+    var array<float> o = array.new<float>()
+    var array<float> h = array.new<float>()
+    var array<float> l = array.new<float>()
+    var array<float> c = array.new<float>()
+    if barstate.isconfirmed
+        array.push(o, open)
+        array.push(h, high)
+        array.push(l, low)
+        array.push(c, close)
+        if array.size(c) > 10
+            array.shift(o)
+            array.shift(h)
+            array.shift(l)
+            array.shift(c)
+    array<float> ro = na
+    array<float> rh = na
+    array<float> rl = na
+    array<float> rc = na
+    if barstate.islast
+        ro := array.copy(o)
+        rh := array.copy(h)
+        rl := array.copy(l)
+        rc := array.copy(c)
+    [ro, rh, rl, rc]
+[o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
+
 var array<box> boites = array.new<box>()
 estOr = str.contains(syminfo.ticker, "XAU")
 // Écart entre l'or TopStep (contrat MGC) et ce graphique, mesuré sur la même bougie 1h terminée
@@ -65,7 +93,7 @@ emplacement = switch place
     "Bas centre" => position.bottom_center
     "Bas droite" => position.bottom_right
     => position.middle_left
-var table guide = table.new(emplacement, 1, 7, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
+var table guide = table.new(emplacement, 1, 8, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
 
 // 1 = support, -1 = résistance, 0 = prix dans la zone sans cassure connue
 f_role(float bas, float haut, float seuil, array<float> cl) =>
@@ -80,6 +108,38 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
         role := close > haut ? 1 : close < bas ? -1 : 0
     role
 
+// Zone touchée puis bougie 5 min qui repart : renvoie [entrée, stop] tant que l'idée est encore valable
+f_repart(float bas, float haut, int role, float marge) =>
+    float entree = na
+    float stop = na
+    n = na(c5) ? 0 : array.size(c5)
+    if n > 5 and role != 0
+        for k = 1 to n - 1
+            avant = array.get(c5, k - 1)
+            touche = role == 1 ? avant > haut and array.get(l5, k) <= haut : avant < bas and array.get(h5, k) >= bas
+            if touche
+                float ext = na
+                for q = k to math.min(k + 3, n - 1)
+                    ext := role == 1 ? math.min(nz(ext, array.get(l5, q)), array.get(l5, q)) : math.max(nz(ext, array.get(h5, q)), array.get(h5, q))
+                    cq = array.get(c5, q)
+                    repart = role == 1 ? cq > haut and cq > array.get(o5, q) : cq < bas and cq < array.get(o5, q)
+                    if repart
+                        sl = ext - role * marge
+                        cible = cq + (cq - sl)
+                        vivant = n - 1 - q <= 3 and (close - sl) * role > 0 and (cible - close) * role > 0
+                        if q < n - 1
+                            for z = q + 1 to n - 1
+                                if (role == 1 and (array.get(l5, z) <= sl or array.get(h5, z) >= cible)) or (role == -1 and (array.get(h5, z) >= sl or array.get(l5, z) <= cible))
+                                    vivant := false
+                        entree := vivant ? cq : na
+                        stop := vivant ? sl : na
+                        break
+    [entree, stop]
+
+// Prix du graphique, et à côté le même niveau sur TopStep (or seulement)
+f_double(float v) =>
+    str.tostring(v, format.mintick) + (estOr and not na(ecartTop) ? "   |   TopStep " + str.tostring(v + ecartTop, format.mintick) : "")
+
 f_nom(int role) =>
     role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
 
@@ -88,7 +148,7 @@ f_top(float bas, float haut) =>
     estOr and not na(ecartTop) ? "\nTopStep ≈ " + str.tostring(bas + ecartTop, format.mintick) + " - " + str.tostring(haut + ecartTop, format.mintick) : ""
 
 f_ligne(int ligne, string texte, color fond) =>
-    table.cell(guide, 0, ligne, texte, text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
+    table.cell(guide, 0, ligne + 1, texte, text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
 
 if barstate.islast and not na(atr15)
     while array.size(boites) > 0
@@ -140,6 +200,7 @@ if barstate.islast and not na(atr15)
             array.push(zt, array.size(jours))
     nz_ = array.size(zb)
     envoi = array.new<string>()
+    signal = "null"
     if nz_ > 0
         dessus = 0
         for x = 0 to nz_ - 1
@@ -164,6 +225,41 @@ if barstate.islast and not na(atr15)
                 nom = f_nom(role)
                 array.push(envoi, "[" + str.tostring(bas, format.mintick) + "," + str.tostring(haut, format.mintick) + "," + str.tostring(array.get(zt, x)) + "," + str.tostring(role) + "]")
                 array.push(boites, box.new(bar_index - 80, haut, bar_index + 10, bas, border_color=color.new(col, 30), bgcolor=color.new(col, 82), extend=extend.right, text=nom + " " + str.tostring(array.get(zt, x)) + " rebonds  " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick), text_size=size.small, text_color=color.white, text_halign=text.align_right))
+    // Bandeau d'état : attendre (orange), LONG (vert) ou SHORT (rouge). Essai non prouvé.
+    etat = "⏳ ATTENDRE : le prix est entre deux zones"
+    fondEtat = color.new(color.orange, 30)
+    if nz_ > 0
+        for x = 0 to nz_ - 1
+            bas = array.get(zb, x)
+            haut = array.get(zh, x)
+            role = f_role(bas, haut, seuil, closes)
+            [entree, stop] = f_repart(bas, haut, role, 0.25 * atr15)
+            if not na(entree)
+                risque = math.abs(entree - stop)
+                // Une autre zone avant l'objectif 1 (ex. short juste au-dessus d'un support) : pas de position
+                float obsBas = na
+                float obsHaut = na
+                for y = 0 to nz_ - 1
+                    if y != x
+                        yb = array.get(zb, y)
+                        yh = array.get(zh, y)
+                        gene = role == -1 ? yb < entree and yh > entree - risque : yh > entree and yb < entree + risque
+                        if gene
+                            obsBas := yb
+                            obsHaut := yh
+                if not na(obsBas)
+                    etat := "⛔ PAS DE " + (role == 1 ? "LONG : une zone bloque au-dessus" : "SHORT : une zone peut faire remonter") + "\nZone : " + f_double(obsBas) + "\nHaut : " + f_double(obsHaut) + "\nAttends la réaction du prix"
+                else if (close - entree) * role > 0.25 * risque
+                    // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
+                    etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
+                else
+                    etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
+                    fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+                    signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
+                break
+            else if close >= bas and close <= haut
+                etat := "⏳ ZONE " + (role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "") + " touchée\nN'entre pas : attends que ça reparte"
+    table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
     if aide
         txtHaut = "⬆ Au-dessus : aucune zone connue"
         txtIci = "📍 Prix : entre deux zones"
@@ -192,4 +288,4 @@ if barstate.islast and not na(atr15)
     // Envoi des zones au bot : au plus une fois par tranche de 5 minutes, à la clôture de la bougie
     marche = estOr ? "XAUUSD" : str.contains(syminfo.ticker, "BTC") or str.contains(syminfo.ticker, "XBT") ? "BTCUSD" : ""
     if barstate.isrealtime and marche != "" and timeframe.change("5") and array.size(envoi) > 0
-        alert('{"source":"ALIGN_MTF_PRO_V25","timeframe":"ZONES","symbol":"' + marche + '","tickerid":"' + syminfo.tickerid + '","ecart_topstep":' + (estOr and not na(ecartTop) ? str.tostring(ecartTop, "#.##") : "null") + ',"zones":[' + array.join(envoi, ",") + ']}', alert.freq_once_per_bar_close)
+        alert('{"source":"ALIGN_MTF_PRO_V25","timeframe":"ZONES","symbol":"' + marche + '","tickerid":"' + syminfo.tickerid + '","ecart_topstep":' + (estOr and not na(ecartTop) ? str.tostring(ecartTop, "#.##") : "null") + ',"signal":' + signal + ',"zones":[' + array.join(envoi, ",") + ']}', alert.freq_once_per_bar_close)
