@@ -20142,6 +20142,7 @@ ECRAN_TITRES = {
     "respire": ("😮‍💨 Pas de distribution finalement : le marché respire", "😮‍💨 Pas d'envolée finalement : le marché respire"),
     "feinte": ("🪤 FEINTE : le prix REMONTE contre la tendance baissière", "🪤 FEINTE : le prix RECULE contre la tendance haussière"),
 }
+ECRAN_CONTRADICTION_S = 600   # 10 min : un sens opposé ne passe pas tant que le dernier n'a pas 10 min
 ECRAN_LIGNES = {"TP1": "le TP1 (ligne bleue)", "TP2": "le TP2 (ligne bleue)", "SL": "le SL (ligne rouge)", "ENTRÉE": "l'étiquette ENTRÉE"}
 ECRAN_CONSEIL = {
     "TP1": "🧘 Pas de panique : un rebond sur le TP est NORMAL, les gros encaissent là\n🛡 En position ? Gains en partie pris + SL à l'entrée (BE) = zéro risque",
@@ -20319,6 +20320,14 @@ def ecran_vers_telegram(etat):
                 continue
         elif time.time() - _LIVE_DERNIER.get(cle_vu, 0) < 300:      # au plus 1 fois / 5 min par type : pas de rafale
             continue
+        # Anti-contradiction (22/12) : pas deux sens opposés en quelques minutes sur le même marché.
+        # « feinte » et « respire » sont par nature des contre-mouvements : on ne les bloque pas.
+        if typ not in ("feinte", "respire"):
+            dernier = etat.setdefault("ecran_sens", {}).get(m)
+            if dernier and dernier[0] != d and time.time() - dernier[1] < ECRAN_CONTRADICTION_S:
+                print(f"ALIGN_ECRAN_CONTRADICTION_BLOQUEE market={m} type={typ}", flush=True)
+                continue
+            etat["ecran_sens"][m] = (d, time.time())
         _LIVE_DERNIER[cle_vu] = time.time()
         txt = texte_ecran(m, typ, d, minutes, r, etat.get(m) or {}, ligne)
         if not txt:
