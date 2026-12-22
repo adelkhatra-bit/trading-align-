@@ -74,6 +74,17 @@ f_b5() =>
     [ro, rh, rl, rc]
 [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
 
+// ═════════ LIAISON ARBITRE ═════════
+// Adel, 22 déc. 2026 : « que tous ces indicateurs aient une liaison pour avoir une source de vérité ».
+// Dans TradingView, un indicateur en lit un autre par input.source(). On publie donc ici le verdict
+// de ZONES HISTO sous forme de nombres. Rien n'est dessiné : ces séries ne servent qu'à être lues.
+var float arbSens = 0.0        // +1 LONG à essayer, -1 SHORT à essayer, 0 rien
+var float arbEntree = na
+var float arbStop = na
+var float arbBloque = 0.0      // 1 = une zone bloque l'entrée, 2 = trop tard, 3 = prix dans une zone
+var float arbZoneBas = na
+var float arbZoneHaut = na
+
 var array<box> boites = array.new<box>()
 estOr = str.contains(syminfo.ticker, "XAU")
 // Écart entre l'or TopStep (contrat MGC) et ce graphique, mesuré sur la même bougie 1h terminée
@@ -230,6 +241,13 @@ if barstate.islast and not na(atr15)
     // Bandeau d'état : attendre (orange), LONG (vert) ou SHORT (rouge). Essai non prouvé.
     etat = "⏳ ATTENDRE : le prix est entre deux zones"
     fondEtat = color.new(color.orange, 30)
+    // Remise à zéro : le verdict publié ne doit jamais être celui d'une bougie précédente.
+    arbSens := 0.0
+    arbEntree := na
+    arbStop := na
+    arbBloque := 0.0
+    arbZoneBas := na
+    arbZoneHaut := na
     if nz_ > 0
         // On lit TOUTES les zones et on garde le départ le plus récent : une ancienne idée ne doit pas cacher la nouvelle
         int iBon = na
@@ -251,6 +269,9 @@ if barstate.islast and not na(atr15)
             // On regarde si la BOUGIE EN COURS touche la zone (haut/bas) : stable, et c'est le sens du mot « touchée ».
             if high >= bas and low <= haut
                 etat := "⏳ ZONE " + (role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "") + " touchée\nN'entre pas : attends que ça reparte"
+                arbBloque := 3.0
+                arbZoneBas := bas
+                arbZoneHaut := haut
         if not na(iBon)
             x = iBon
             role = f_role(array.get(zb, x), array.get(zh, x), seuil, closes)
@@ -268,13 +289,21 @@ if barstate.islast and not na(atr15)
                         obsHaut := yh
             if not na(obsBas)
                 etat := "⛔ PAS DE " + (role == 1 ? "LONG : une zone bloque au-dessus" : "SHORT : une zone peut faire remonter") + "\nZone : " + f_double(obsBas) + "\nHaut : " + f_double(obsHaut) + "\nAttends la réaction du prix"
+                arbBloque := 1.0
+                arbZoneBas := obsBas
+                arbZoneHaut := obsHaut
             else if (close - entree) * role > 0.25 * risque
                 // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
                 etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
+                arbBloque := 2.0
+                arbEntree := entree
             else
                 etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
                 fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
                 signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
+                arbSens := float(role)
+                arbEntree := entree
+                arbStop := stop
     table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
     if aide
         txtHaut = "⬆ Au-dessus : aucune zone connue"
@@ -307,3 +336,11 @@ if barstate.islast and not na(atr15)
     marche = estOr ? "XAUUSD" : str.contains(syminfo.ticker, "BTC") or str.contains(syminfo.ticker, "XBT") ? "BTCUSD" : ""
     if barstate.isrealtime and marche != "" and timeframe.change("5") and array.size(envoi) > 0
         alert('{"source":"ALIGN_MTF_PRO_V25","timeframe":"ZONES","symbol":"' + marche + '","tickerid":"' + syminfo.tickerid + '","ecart_topstep":' + (estOr and not na(ecartTop) ? str.tostring(ecartTop, "#.##") : "null") + ',"signal":' + signal + ',"zones":[' + array.join(envoi, ",") + ']}', alert.freq_once_per_bar_close)
+
+// ═════════ Séries publiées pour ALIGN ARBITRE (display.none : rien n'est dessiné) ═════════
+plot(arbSens, "ARBITRE zones · sens", display=display.none)
+plot(arbEntree, "ARBITRE zones · entrée", display=display.none)
+plot(arbStop, "ARBITRE zones · stop", display=display.none)
+plot(arbBloque, "ARBITRE zones · blocage", display=display.none)
+plot(arbZoneBas, "ARBITRE zones · zone bas", display=display.none)
+plot(arbZoneHaut, "ARBITRE zones · zone haut", display=display.none)
