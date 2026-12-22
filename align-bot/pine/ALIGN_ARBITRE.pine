@@ -208,12 +208,30 @@ var int   pvSens = 0
 var float pvExtreme = na
 var string pvIssue = ""
 
+// Le stop suiveur se place à UNE unité de risque derrière le plus haut (ou plus bas) atteint :
+// c'est exactement la mesure du backtest. Avant il suivait l'ATR du graphique — en 1 minute
+// il valait moins de 2 points, collait au prix et se faisait traverser en permanence, et les
+// chiffres mesurés en 5 min et au-dessus ne décrivaient pas du tout ce qui était affiché.
+// Le risque du plan vient du v25, calculé en 15 min : il ne dépend pas de l'unité regardée.
+f_distance(ent, stp) =>
+    float r = math.abs(ent - stp)
+    r > 0 ? math.max(r, nz(ta.atr(14), r)) : nz(ta.atr(14), 0.0)
+
+var float pvSortie = na
 if not na(pvEnt) and pvIssue == ""
     pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
+    float sui = pvExtreme - pvSens * f_distance(pvEnt, pvStop)
+    // Le suiveur ne compte que s'il protège MIEUX que le stop d'origine.
+    bool suiActif = not na(pvStop) and (pvSens == 1 ? sui > pvStop : sui < pvStop)
+    float stopEff = suiActif ? sui : pvStop
     if not na(pvObj) and (pvSens == 1 ? high >= pvObj : low <= pvObj)
         pvIssue := "objectif"
-    else if not na(pvStop) and (pvSens == 1 ? low <= pvStop : high >= pvStop)
-        pvIssue := "stop"
+        pvSortie := pvObj
+    else if not na(stopEff) and (pvSens == 1 ? low <= stopEff : high >= stopEff)
+        // Le suiveur ferme vraiment la position : l'afficher sans jamais l'appliquer
+        // laissait croire à une protection qui n'existait pas.
+        pvIssue := suiActif ? "suiveur" : "stop"
+        pvSortie := stopEff
 else if not na(nEnt) and not na(nStop) and nSens != 0
     // L'entrée est un ordre limite : elle est prise quand le prix la TOUCHE, c'est-à-dire
     // quand la bougie l'englobe. Tester « le plus bas est passé sous l'entrée » pour une vente
@@ -251,7 +269,7 @@ if not na(pvEnt) and not na(pvStop)
         // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
         raison := (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : ")
              + "je suis ce plan jusqu'à l'objectif ou au stop."
-        suiveur := pvExtreme - pvSens * atrGest
+        suiveur := pvExtreme - pvSens * f_distance(pvEnt, pvStop)
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
@@ -282,6 +300,8 @@ if not na(pvEnt) and not na(pvStop)
         texte := texte + "\n── dernier plan terminé ──"
         texte := texte + (pvIssue == "objectif"
              ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_double(pvObj)
+             : pvIssue == "suiveur"
+             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_double(pvSortie)
              : "\n🛑 stop touché (" + sensMot + ") à " + f_double(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
