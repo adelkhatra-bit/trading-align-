@@ -1,7 +1,7 @@
-"""Zone M15 « veille » : le plan Pine est valide mais NON confirmé (score < 60, retournement…).
+"""zone à attendre « veille » : le plan Pine est valide mais NON confirmé (score < 60, retournement…).
 
 Le bridge publie alors UNIQUEMENT la zone et le sens (jamais Entry/SL/TP) ; le détecteur la lit en fail-closed ;
-le message Telegram dit « 📍 Zone M15 : bas → haut • plan <sens> non confirmé ».
+le message Telegram dit « 📍 Zone à attendre : bas → haut • plan <sens> non confirmé ».
 Aucun seuil de confirmation n'est modifié ; BTC et GOLD restent séparés.
 """
 from __future__ import annotations
@@ -218,7 +218,7 @@ class MessageZoneWatchTests(unittest.TestCase):
         self.assertEqual([e["chat_id"] for e in envois], ["-100123"])
         texte = envois[0]["text"]
         visible = texte.split("<blockquote", 1)[0]
-        self.assertIn("Zone M15", visible)
+        self.assertIn("Zone à attendre", visible)
         self.assertIn("47435,20", visible)
         self.assertIn("47780", visible)
         self.assertIn("plan LONG non confirmé", visible)
@@ -231,9 +231,9 @@ class MessageZoneWatchTests(unittest.TestCase):
     def test_version_anglaise(self):
         envois = self.diffuse([self.agitation(self.plan())], english={"-100123"})
         visible = envois[0]["text"].split("<blockquote", 1)[0]
-        self.assertIn("M15 zone", visible)
+        self.assertIn("Zone to wait for", visible)
         self.assertIn("LONG plan unconfirmed", visible)
-        self.assertNotIn("Zone M15", visible)
+        self.assertNotIn("Zone à attendre", visible)
 
     def test_sans_zone_valide_le_message_ne_change_pas(self):
         for extra in ({"watch_zone_now": False}, {"watch_direction": None}, {"watch_zone_low": 47780.0, "watch_zone_high": 47435.2},
@@ -241,7 +241,7 @@ class MessageZoneWatchTests(unittest.TestCase):
             with self.subTest(extra):
                 fr = "\n".join(self.agitation(self.plan(**extra))[1])
                 self.assertIn("Pas de plan confirmé • aucun niveau d'entrée", fr)
-                self.assertNotIn("Zone M15", fr)
+                self.assertNotIn("Zone à attendre", fr)
         fr = "\n".join(self.agitation(None)[1])
         self.assertIn("Pas de plan confirmé • aucun niveau d'entrée", fr)
 
@@ -261,7 +261,7 @@ class MessageZoneWatchTests(unittest.TestCase):
                              entry_high=47780.0, sl=47392.0, tp1=48129.0, tp2=48206.0)
         fr = "\n".join(self.agitation(candidat)[1])
         self.assertIn("NIVEAUX INDICATIFS", fr)
-        self.assertNotIn("Zone M15 :", fr)
+        self.assertNotIn("Zone à attendre :", fr)
 
     def test_btc_et_gold_restent_separes(self):
         gold = self.plan(watch_zone_low=4001.0, watch_zone_high=4012.0, watch_direction="SHORT")
@@ -277,16 +277,16 @@ class MessageZoneWatchTests(unittest.TestCase):
         state = {}
         item = self.veille(self.plan(), state)
         fr = item[1]
-        self.assertTrue(fr[2].startswith("📍 Zone M15 :"), fr)
+        self.assertTrue(fr[2].startswith("📍 Zone à attendre :"), fr)
         self.assertIn("plan LONG non confirmé", fr[2])
-        self.assertEqual(sum("Zone M15 :" in ligne for ligne in fr), 1)
-        self.assertIn("Zone M15 :", state["fast_detail"]["BTC"])
-        self.assertIn("M15 zone:", state["fast_detail_en"]["BTC"])
+        self.assertEqual(sum("Zone à attendre :" in ligne for ligne in fr), 1)
+        self.assertIn("Zone à attendre :", state["fast_detail"]["BTC"])
+        self.assertIn("Zone to wait for:", state["fast_detail_en"]["BTC"])
         for interdit in ("Entry", "SL ", "TP"):
             self.assertNotIn(interdit, fr[2])
         # Sans zone : la préalerte reste exactement celle d'avant.
         sans = self.veille(self.plan(watch_zone_now=False))[1]
-        self.assertFalse(any("Zone M15 :" in ligne for ligne in sans))
+        self.assertFalse(any("Zone à attendre :" in ligne for ligne in sans))
 
 
 if __name__ == "__main__":

@@ -14361,7 +14361,9 @@ def _zones_struct_veille(zones, sens, anglais=False):
         choix = _zone_struct_choisie(zones, ut, sens)
         if choix is not None:
             bas, haut, kind = choix
-            textes[ut] = f" • {ZONES_STRUCT_UT_LABEL[ut]} {noms[kind]} : {px(bas)} → {px(haut)}"
+            repere = "reference" if anglais else "repère"
+            pas = "not the entry" if anglais else "pas l'entrée"
+            textes[ut] = f" • ℹ️ {repere} {ZONES_STRUCT_UT_LABEL[ut]} {noms[kind]} ({pas}) : {px(bas)} → {px(haut)}"
     return textes
 
 
@@ -14402,7 +14404,9 @@ def _zones_ut_veille(plan, anglais=False):
             continue
         label = ZONES_STRUCT_UT_LABEL.get(str(ut).upper())
         if label and math.isfinite(bas) and math.isfinite(haut) and 0 < bas < haut:
-            fibo[str(ut).upper()] = f" • {label} : {px(bas)} → {px(haut)}"
+            repere = "reference" if anglais else "repère"
+            pas = "not the entry" if anglais else "pas l'entrée"
+            fibo[str(ut).upper()] = f" • ℹ️ {repere} {label} ({pas}) : {px(bas)} → {px(haut)}"
     return "".join(structurelles.get(ut) or fibo.get(ut) or "" for ut in ZONES_STRUCT_UT_ORDRE)
 
 
@@ -14428,11 +14432,16 @@ def ligne_zone_m15_veille(plan, anglais=False):
         blanche = None
     if blanche is not None and not (math.isfinite(blanche) and bas < blanche < haut):
         blanche = None
+    # Adel (22 déc.) : « attends la zone » avec quatre fourchettes affichées ne dit pas LAQUELLE attendre.
+    # UNE seule zone s'attend : la zone M15 du plan Pine. La ligne blanche est le déclencheur À L'INTÉRIEUR d'elle.
+    # Les zones 1h / 4h sont des repères : elles sont marquées comme telles ligne par ligne (_zones_ut_veille).
+    # Libellés courts : la bulle Telegram fait 26 caractères de large et seules 8 lignes restent visibles.
+    # Les repères 1h / 4h passent APRÈS l'état du plan : s'ils se replient derrière « voir plus », l'essentiel reste lisible.
     if anglais:
-        ligne = f" • white line: {px(blanche)}" if blanche is not None else ""
-        return f"📍 M15 zone: {px(bas)} → {px(haut)}{ligne}{zones} • {sens} plan unconfirmed"
-    ligne = f" • ligne blanche : {px(blanche)}" if blanche is not None else ""
-    return f"📍 Zone M15 : {px(bas)} → {px(haut)}{ligne}{zones} • plan {sens} non confirmé"
+        ligne = f" • ⚪ white line: {px(blanche)}" if blanche is not None else ""
+        return f"📍 Zone to wait for: {px(bas)} → {px(haut)}{ligne} • {sens} plan unconfirmed{zones}"
+    ligne = f" • ⚪ ligne blanche : {px(blanche)}" if blanche is not None else ""
+    return f"📍 Zone à attendre : {px(bas)} → {px(haut)}{ligne} • plan {sens} non confirmé{zones}"
 
 
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):

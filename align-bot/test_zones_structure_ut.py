@@ -225,15 +225,15 @@ class MessageZonesStructTests(unittest.TestCase):
 
     def test_veille_short_prend_la_zone_au_dessus_ou_celle_touchee(self):
         fr = ab.ligne_zone_m15_veille(self.plan(zones_struct=self.ZS))
-        self.assertEqual(fr, "📍 Zone M15 : 3695,95 → 3737,96 • 1h FVG : 3720 → 3731,50 • 4h OB : 3700,20 → 3740,80 • plan SHORT non confirmé")
+        self.assertEqual(fr, "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé • ℹ️ repère 1h FVG (pas l'entrée) : 3720 → 3731,50 • ℹ️ repère 4h OB (pas l'entrée) : 3700,20 → 3740,80")
 
     def test_veille_long_prend_la_zone_en_dessous_ou_celle_touchee(self):
         fr = ab.ligne_zone_m15_veille(self.plan(watch_direction="LONG", zones_struct=self.ZS))
-        self.assertEqual(fr, "📍 Zone M15 : 3695,95 → 3737,96 • 1h Sup. : 3640 → 3650 • 4h OB : 3700,20 → 3740,80 • plan LONG non confirmé")
+        self.assertEqual(fr, "📍 Zone à attendre : 3695,95 → 3737,96 • plan LONG non confirmé • ℹ️ repère 1h Sup. (pas l'entrée) : 3640 → 3650 • ℹ️ repère 4h OB (pas l'entrée) : 3700,20 → 3740,80")
 
     def test_veille_anglais_memes_chiffres(self):
         en = ab.ligne_zone_m15_veille(self.plan(zones_struct=self.ZS), True)
-        self.assertEqual(en, "📍 M15 zone: 3695,95 → 3737,96 • 1h FVG : 3720 → 3731,50 • 4h OB : 3700,20 → 3740,80 • SHORT plan unconfirmed")
+        self.assertEqual(en, "📍 Zone to wait for: 3695,95 → 3737,96 • SHORT plan unconfirmed • ℹ️ reference 1h FVG (not the entry) : 3720 → 3731,50 • ℹ️ reference 4h OB (not the entry) : 3700,20 → 3740,80")
 
     def test_une_seule_ligne_sans_niveau_d_entree(self):
         for anglais in (False, True):
@@ -245,12 +245,12 @@ class MessageZonesStructTests(unittest.TestCase):
     def test_structure_prioritaire_et_fibo_en_repli_par_ut(self):
         plan = self.plan(zones_struct=(("H4", "in", 3700.2, 3740.8, 2),), watch_zones_ut=(("H1", 3702.5, 3730.0), ("H4", 3690.0, 3750.0)))
         self.assertEqual(ab.ligne_zone_m15_veille(plan),
-                         "📍 Zone M15 : 3695,95 → 3737,96 • 1h : 3702,50 → 3730 • 4h OB : 3700,20 → 3740,80 • plan SHORT non confirmé")
+                         "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé • ℹ️ repère 1h (pas l'entrée) : 3702,50 → 3730 • ℹ️ repère 4h OB (pas l'entrée) : 3700,20 → 3740,80")
 
     def test_sans_zones_la_ligne_est_inchangee(self):
-        self.assertEqual(ab.ligne_zone_m15_veille(self.plan()), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
+        self.assertEqual(ab.ligne_zone_m15_veille(self.plan()), "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé")
         self.assertEqual(ab.ligne_zone_m15_veille(SimpleNamespace(watch_zone_now=True, watch_zone_low=1.0, watch_zone_high=2.0,
-                                                                  watch_direction="LONG")), "📍 Zone M15 : 1 → 2 • plan LONG non confirmé")
+                                                                  watch_direction="LONG")), "📍 Zone à attendre : 1 → 2 • plan LONG non confirmé")
 
     def test_texte_stable_d_un_tick_a_l_autre(self):
         plan = self.plan(zones_struct=self.ZS)
@@ -259,7 +259,7 @@ class MessageZonesStructTests(unittest.TestCase):
     def test_zones_invalides_ignorees_sans_exception(self):
         plan = self.plan(zones_struct=(("H1", "up", 3731.5, 3720.0, 1), ("H4", "in", float("nan"), 2.0, 1), ("D1", "in", 1.0, 2.0, 1),
                                        ("H1", "xx", 1.0, 2.0, 1), ("H1", "in", 1.0, 2.0, 9), "x", None, ("H1",), ("H1", "in", "a", "b", 1)))
-        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
+        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé")
 
     def test_pas_de_zone_m15_pas_de_ligne(self):
         self.assertIsNone(ab.ligne_zone_m15_veille(self.plan(watch_zone_now=False, zones_struct=self.ZS)))
@@ -339,16 +339,16 @@ class LigneBlancheTests(unittest.TestCase):
         plan = SimpleNamespace(watch_zone_now=True, watch_zone_low=3695.95, watch_zone_high=3737.96, watch_direction="SHORT",
                                watch_zones_ut=(), zones_struct=(), watch_decision=3716.96)
         self.assertEqual(ab.ligne_zone_m15_veille(plan),
-                         "📍 Zone M15 : 3695,95 → 3737,96 • ligne blanche : 3716,96 • plan SHORT non confirmé")
+                         "📍 Zone à attendre : 3695,95 → 3737,96 • ⚪ ligne blanche : 3716,96 • plan SHORT non confirmé")
         self.assertEqual(ab.ligne_zone_m15_veille(plan, True),
-                         "📍 M15 zone: 3695,95 → 3737,96 • white line: 3716,96 • SHORT plan unconfirmed")
+                         "📍 Zone to wait for: 3695,95 → 3737,96 • ⚪ white line: 3716,96 • SHORT plan unconfirmed")
 
     def test_ligne_blanche_invalide_ou_hors_zone_ignoree(self):
         for valeur in (None, "x", float("nan"), 3600.0, 3800.0, 3695.95, 3737.96):
             with self.subTest(valeur):
                 plan = SimpleNamespace(watch_zone_now=True, watch_zone_low=3695.95, watch_zone_high=3737.96,
                                        watch_direction="SHORT", watch_decision=valeur)
-                self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
+                self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé")
 
     def test_comment_entrer_donne_le_niveau_de_la_ligne_blanche(self):
         plan = detector.Plan(symbol="BTCUSD", fresh=True, geometry_valid=True, strategy_valid=True, direction="SHORT",
