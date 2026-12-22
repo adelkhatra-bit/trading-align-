@@ -239,17 +239,19 @@ if not na(pvEnt) and not na(pvStop)
         // Tant que la position vit, le panneau parle d'elle et de rien d'autre.
         titre := "🔵 POSITION EN COURS"
         fond := color.new(color.blue, 25)
-        raison := (pvSens == 1 ? "Tu es entré à l'achat à " : "Tu es entré à la vente à ")
+        // ALIGN ne voit aucune position chez ton broker : on dit « si tu es entré », jamais
+        // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
+        raison := (pvSens == 1 ? "Si tu es entré à l'achat à " : "Si tu es entré à la vente à ")
              + f_prix(pvEnt) + ". Je suis ce plan jusqu'à l'objectif ou au stop."
         suiveur := pvExtreme - pvSens * atrGest
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
-        texte := texte + "\nTon entrée    : " + f_double(pvEnt)
-        texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(pvEnt) + " (ton entrée)"
-             : "\nTon stop      : " + f_double(pvStop))
-        texte := texte + (na(pvObj) ? "" : "\nTon objectif  : " + f_double(pvObj))
-        texte := texte + "\nStop suiveur  : " + f_double(suiveur)
+        texte := texte + "\nEntrée du plan : " + f_double(pvEnt)
+        texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(pvEnt) + " (l'entrée)"
+             : "\nStop           : " + f_double(pvStop))
+        texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
+        texte := texte + "\nStop suiveur   : " + f_double(suiveur)
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
         titre := pvIssue == "objectif" ? "🎯 OBJECTIF ATTEINT" : "🛑 STOP TOUCHÉ"
