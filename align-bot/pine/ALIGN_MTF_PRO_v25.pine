@@ -625,7 +625,8 @@ ptsAlign = math.round(25.0 * alignN / alignMax)
 // H1/H4 restent du contexte visuel ; ils ne participent pas au score DAY/SCALPING.
 ctxU = strat == "SWING" ? uD : strat == "DAY" ? (u4 or u1h) : u1h
 ctxO = strat == "SWING" ? oW : strat == "DAY" ? (o4 or o1h) : o1h
-ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : 10
+// Intraday : H1 et H4 alignés dans le sens du plan = structure confirmée (bonus, jamais de blocage)
+ptsStruct = strat == "" ? 0 : strat == "SWING" ? (ctxU ? 20 : ctxO ? 0 : 10) : (u4 and u1h ? 20 : 10)
 distE = math.abs(planClose15 - ent)
 ptsZone = strat == "" ? 0 : distE <= 0.5 * planAtr15 ? 20 : distE <= 1.5 * planAtr15 ? 10 : 0
 volOk = not na(planVol15) and planVol15 > 0 and not na(planVolMoy15) and planVolMoy15 > 0
