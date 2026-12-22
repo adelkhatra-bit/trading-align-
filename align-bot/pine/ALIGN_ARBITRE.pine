@@ -39,7 +39,7 @@ mAchat = input.source(close, "MTF · signal ACHAT", group=gM, tooltip="ALIGN MTF
 mVente = input.source(close, "MTF · signal VENTE", group=gM, tooltip="ALIGN MTF : Signal VENTE")
 
 gR = "3 · Règles"
-utRapides = input.bool(true,  "Exiger que 1, 3 et 5 min aillent dans le même sens", group=gR)
+utRapides = input.bool(true,  "Exiger que les 1, 3 et 5 dernières bougies aillent dans le même sens", group=gR)
 ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
    tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
@@ -47,13 +47,16 @@ detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
 place     = input.string("Milieu gauche", "Où afficher", group=gR,
    options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
 
-// ── Sens des petites unités, lu sur CE graphique (jamais recalculé ailleurs) ──
-f_sens(tf) =>
-    [o, c] = request.security(syminfo.tickerid, tf, [open[1], close[1]], lookahead=barmerge.lookahead_off)
-    c > o ? 1 : c < o ? -1 : 0
-s1 = f_sens("1")
-s3 = f_sens("3")
-s5 = f_sens("5")
+// ── Sens des petites unités, lu sur les bougies de CE graphique uniquement. ──
+// Avant, on allait chercher les unités 1, 3 et 5 min avec request.security. Mais
+// l'arbitre lit déjà des séries d'autres indicateurs, qui eux-mêmes travaillent en
+// multi-unités : TradingView devait alors tout recalculer sur ces unités, et le
+// script ne finissait plus de charger — le panneau ne s'affichait jamais.
+// On regarde donc simplement la 1re, la 3e et la 5e dernière bougie d'ici.
+f_corps(n) => close > open[n - 1] ? 1 : close < open[n - 1] ? -1 : 0
+s1 = f_corps(1)
+s3 = f_corps(3)
+s5 = f_corps(5)
 rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
 
 f_prix(v) => str.tostring(v, format.mintick)
@@ -102,10 +105,10 @@ else
         raison := "Aucun de tes indicateurs n'a de plan."
     else if utRapides and rapides != 0 and rapides != sens
         titre := "⏳ ATTENDRE"
-        raison := "Les unités 1, 3 et 5 min vont dans l'autre sens."
+        raison := "Les 1, 3 et 5 dernières bougies vont dans l'autre sens."
     else if utRapides and rapides == 0
         titre := "⏳ ATTENDRE"
-        raison := "Les unités 1, 3 et 5 min ne sont pas alignées."
+        raison := "Les 1, 3 et 5 dernières bougies ne sont pas alignées."
     else
         entree := sensZ != 0 ? zEntree : vEnt
         stop := sensZ != 0 ? zStop : vStop
@@ -129,7 +132,9 @@ texte = titre + "\n" + raison
 
 // ── Les unités rapides, toujours visibles : plus besoin d'un second tableau pour ça. ──
 f_fleche(v) => v == 1 ? "▲" : v == -1 ? "▼" : "–"
-texte := texte + "\n1 min " + f_fleche(s1) + "   3 min " + f_fleche(s3) + "   5 min " + f_fleche(s5)
+libUT = (timeframe.isminutes and timeframe.multiplier == 1) ? "min" : "bougies"
+texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f_fleche(s3)
+     + "   5 " + libUT + " " + f_fleche(s5)
 
 // ── Le plan validé. C'est le seul qu'on a le droit de prendre. ──
 if not na(entree)
