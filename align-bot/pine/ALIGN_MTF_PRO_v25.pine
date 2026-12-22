@@ -1146,3 +1146,12 @@ if barstate.islast
         f_zone_struct_draw(zqUpH4, zqUpL4, zqUpK4, "4 h", "au-dessus")
         f_zone_struct_draw(zqDnH4, zqDnL4, zqDnK4, "4 h", "en dessous")
         f_zone_struct_draw(zqInH4, zqInL4, zqInK4, "4 h", "touchée")
+
+// ═════════ LIAISON ARBITRE ═════════
+// Adel, 22 déc. 2026 : les indicateurs doivent se parler et donner UNE source de vérité.
+// v25 publie ici son plan gelé pour que l'indicateur ALIGN ARBITRE le lise via input.source().
+// Ajout purement additif : display.none, aucune ligne dessinée, aucune logique touchée.
+plot(dirFig, "ARBITRE v25 · sens", display=display.none)
+plot(ent, "ARBITRE v25 · entrée", display=display.none)
+plot(sl, "ARBITRE v25 · stop", display=display.none)
+plot(tp1, "ARBITRE v25 · objectif", display=display.none)

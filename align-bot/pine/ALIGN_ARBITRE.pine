@@ -1,0 +1,113 @@
+//@version=6
+indicator("ALIGN ARBITRE", shorttitle="ARBITRE", overlay=true, max_lines_count=10, max_labels_count=5)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════
+// ARBITRE UNIQUE — une seule réponse, lue sur les autres indicateurs.
+//
+// Adel, 22 décembre 2026 : « il n'y en a pas un qui donne la même source de vérité »,
+// puis « que tous ces indicateurs aient une liaison pour communiquer ».
+//
+// Dans TradingView, un indicateur ne peut pas appeler un autre : il peut seulement LIRE
+// ses séries publiées, via input.source(). ZONES HISTO et ALIGN MTF v25 publient donc
+// leur verdict ; cet indicateur les lit et tranche, une fois pour toutes.
+//
+// Il n'invente rien. Il ne calcule aucun niveau. Il arbitre ce que les autres disent.
+// Au moindre doute : ATTENDRE. On ne propose jamais une entrée sur une donnée manquante.
+//
+// BRANCHEMENT (une seule fois) : ouvre les réglages et choisis, pour chaque ligne,
+// la série du même nom publiée par l'autre indicateur.
+// ═══════════════════════════════════════════════════════════════════════════════════════
+
+gZ = "1 · ZONES HISTO"
+zSens   = input.source(close, "Zones · sens",    group=gZ, tooltip="ARBITRE zones · sens")
+zEntree = input.source(close, "Zones · entrée",  group=gZ, tooltip="ARBITRE zones · entrée")
+zStop   = input.source(close, "Zones · stop",    group=gZ, tooltip="ARBITRE zones · stop")
+zBloque = input.source(close, "Zones · blocage", group=gZ, tooltip="ARBITRE zones · blocage")
+
+gV = "2 · ALIGN MTF v25"
+vSens = input.source(close, "v25 · sens",      group=gV, tooltip="ARBITRE v25 · sens")
+vEnt  = input.source(close, "v25 · entrée",    group=gV, tooltip="ARBITRE v25 · entrée")
+vStop = input.source(close, "v25 · stop",      group=gV, tooltip="ARBITRE v25 · stop")
+vTp   = input.source(close, "v25 · objectif",  group=gV, tooltip="ARBITRE v25 · objectif")
+
+gR = "3 · Règles"
+utRapides = input.bool(true,  "Exiger que 1, 3 et 5 min aillent dans le même sens", group=gR)
+ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
+   tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
+place     = input.string("Milieu droite", "Où afficher", group=gR,
+   options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
+
+// ── Sens des petites unités, lu sur CE graphique (jamais recalculé ailleurs) ──
+f_sens(tf) =>
+    [o, c] = request.security(syminfo.tickerid, tf, [open[1], close[1]], lookahead=barmerge.lookahead_off)
+    c > o ? 1 : c < o ? -1 : 0
+s1 = f_sens("1")
+s3 = f_sens("3")
+s5 = f_sens("5")
+rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
+
+f_prix(v) => str.tostring(v, format.mintick)
+f_double(v) => f_prix(v) + "   |   TopStep " + f_prix(v + ecartTop)
+
+// ── L'arbitrage, dans l'ordre. Le premier qui bloque gagne. ──
+sensZ = na(zSens) ? 0 : int(math.round(zSens))
+sensV = na(vSens) ? 0 : int(math.round(vSens))
+blocage = na(zBloque) ? 0 : int(math.round(zBloque))
+
+titre = "⏳ ATTENDRE"
+raison = "Aucun plan des indicateurs."
+fond = color.new(color.orange, 25)
+float entree = na
+float stop = na
+float objectif = na
+
+if blocage == 3
+    titre := "⏳ ATTENDRE"
+    raison := "Le prix est DANS une zone. On n'entre jamais dedans : attends qu'il en sorte."
+else if blocage == 1
+    titre := "⏳ ATTENDRE"
+    raison := "Une zone bloque le chemin. Pas la place pour un stop correct."
+else if blocage == 2
+    titre := "⏳ ATTENDRE"
+    raison := "Trop tard : le prix a déjà fait une partie du chemin."
+else if sensZ != 0 and sensV != 0 and sensZ != sensV
+    titre := "⏳ ATTENDRE"
+    raison := "Les zones et le v25 ne disent pas la même chose."
+else
+    sens = sensZ != 0 ? sensZ : sensV
+    if sens == 0
+        titre := "⏳ ATTENDRE"
+        raison := "Aucun des deux indicateurs n'a de plan."
+    else if utRapides and rapides != 0 and rapides != sens
+        titre := "⏳ ATTENDRE"
+        raison := "Les unités 1, 3 et 5 min vont dans l'autre sens."
+    else if utRapides and rapides == 0
+        titre := "⏳ ATTENDRE"
+        raison := "Les unités 1, 3 et 5 min ne sont pas alignées."
+    else
+        entree := sensZ != 0 ? zEntree : vEnt
+        stop := sensZ != 0 ? zStop : vStop
+        objectif := sensV != 0 ? vTp : na
+        if na(entree) or na(stop)
+            titre := "⏳ ATTENDRE"
+            raison := "Un plan existe, mais son entrée ou son stop manque."
+            entree := na
+            stop := na
+        else
+            titre := sens == 1 ? "🟢 LONG" : "🔴 SHORT"
+            raison := sens == 1 ? "Tout est aligné à la hausse." : "Tout est aligné à la baisse."
+            fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+
+texte = titre + "\n" + raison
+if not na(entree)
+    texte := texte + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop)
+    texte := texte + (na(objectif) ? "" : "\nObjectif : " + f_double(objectif))
+    texte := texte + "\nNon prouvé : observe, sans argent."
+
+pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
+   place == "Milieu gauche" ? position.middle_left : position.middle_right
+var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
+   frame_color=color.gray, frame_width=1)
+if barstate.islast
+    table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.normal,
+       text_halign=text.align_left, bgcolor=fond)
