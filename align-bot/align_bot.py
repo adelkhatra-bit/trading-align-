@@ -3923,10 +3923,9 @@ def titre_notification(texte, anglais=False):
                  ("bougie à plat", "flat candle") if "BOUGIE À PLAT" in texte.upper() else ("point du marché", "market check")
         return deux("🎙", "BILAN 15 MIN", "15-MIN RECAP", bougie[0], bougie[1])
     if "CONFLUENCE MICRO" in tete or "MICRO CONFLUENCE" in tete:
-        if "BAISSIER" in tete:
-            return deux("⬇️", "ÇA BAISSE", "GOING DOWN", "attends la zone", "wait for the zone")
-        if "HAUSSIER" in tete:
-            return deux("⬆️", "ÇA MONTE", "GOING UP", "attends la zone", "wait for the zone")
+        # Pas de « ÇA BAISSE/MONTE » : le prix n'est pas encore dans la zone, le titre ne doit pas annoncer un mouvement.
+        if "BAISSIER" in tete or "HAUSSIER" in tete:
+            return deux("⏳", "ATTENDS", "WAIT", "pas encore dans la zone", "not in the zone yet")
         return deux("👀", "ÇA SE PRÉPARE", "SETTING UP", "attends la zone", "wait for the zone")
     if "RETOURNEMENT EN FORMATION" in tete or "REVERSAL FORMING" in tete:
         sens_r = "↑" if ("HAUSSIER" in tete or sens == "LONG") else "↓" if ("BAISSIER" in tete or sens == "SHORT") else ""
@@ -3952,10 +3951,9 @@ def titre_notification(texte, anglais=False):
     if "FORTE AGITATION" in tete:
         # Avant PRÉALERTE : la carte d'agitation contient « Préalerte uniquement » et « Candidat Pine LONG »,
         # ce qui donnait un titre « PRÉALERTE LONG » sur une impulsion baissière.
-        if "HAUSSIÈRE" in tete:
-            return deux("⬆️", "ÇA MONTE FORT", "SHARP RISE", "attends la zone", "wait for the zone")
-        if "BAISSIÈRE" in tete:
-            return deux("⬇️", "ÇA BAISSE FORT", "SHARP DROP", "attends la zone", "wait for the zone")
+        # Même règle : une agitation forte ne veut pas dire que le prix est dans la zone ; le titre reste neutre.
+        if "HAUSSIÈRE" in tete or "BAISSIÈRE" in tete:
+            return deux("⏳", "ATTENDS", "WAIT", "pas encore dans la zone", "not in the zone yet")
         return deux("⚡", "ÇA BOUGE FORT", "BIG MOVE", "attends la zone", "wait for the zone")
     if re.search(r"PRÉALERTE(?! UNIQUEMENT| INDICATEURS)", tete):
         if "PLAN PINE M15 NON CONFIRMÉ" in tete:
