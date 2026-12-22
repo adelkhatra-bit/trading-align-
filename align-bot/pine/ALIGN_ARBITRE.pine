@@ -138,6 +138,12 @@ else
                      + " " + str.tostring(daccord) + " indicateurs d'accord, aucun contre."
                 fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
+// L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
+if hist1 != ""
+    texte := texte + "\n── derniers plans ──\n" + hist1
+    texte := texte + (hist2 == "" ? "" : "\n" + hist2)
+    texte := texte + (hist3 == "" ? "" : "\n" + hist3)
+
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
 f_lu_bloc(v) => na(v) ? "vide" : (v < -0.5 or v > 3.5) ? "non branché" : str.tostring(v, "#.##")
@@ -218,6 +224,10 @@ f_distance(ent, stp) =>
     r > 0 ? math.max(r, nz(ta.atr(14), r)) : nz(ta.atr(14), 0.0)
 
 var float pvSortie = na
+// Les trois derniers plans terminés, gardés en mémoire et toujours affichés.
+var string hist1 = ""
+var string hist2 = ""
+var string hist3 = ""
 if not na(pvEnt) and pvIssue == ""
     pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
     float sui = pvExtreme - pvSens * f_distance(pvEnt, pvStop)
@@ -232,6 +242,18 @@ if not na(pvEnt) and pvIssue == ""
         // laissait croire à une protection qui n'existait pas.
         pvIssue := suiActif ? "suiveur" : "stop"
         pvSortie := stopEff
+    // Adel : « à chaque fois que tu fais quelque chose, il faut garder en mémoire ce qu'il y
+    // avait déjà ». Dès qu'un plan se termine, il est rangé dans l'historique du panneau.
+    // Sans ça, le plan suivant effaçait le résultat du précédent et Adel perdait la trace
+    // de ce qu'il avait réellement pris.
+    if pvIssue != ""
+        string issueMot = pvIssue == "objectif" ? "🎯 objectif" : pvIssue == "suiveur"
+             ? "🟠 stop suiveur" : "🛑 stop"
+        string ligneH = (pvSens == 1 ? "achat " : "vente ") + f_prix(pvEnt) + " → "
+             + issueMot + " " + f_prix(pvSortie)
+        hist3 := hist2
+        hist2 := hist1
+        hist1 := ligneH
 else if not na(nEnt) and not na(nStop) and nSens != 0
     // L'entrée est un ordre limite : elle est prise quand le prix la TOUCHE, c'est-à-dire
     // quand la bougie l'englobe. Tester « le plus bas est passé sous l'entrée » pour une vente
@@ -289,7 +311,15 @@ if not na(pvEnt) and not na(pvStop)
         else if enProfit
             texte := texte + "\nCONSERVE : le marché va dans ton sens."
         else
-            texte := texte + "\nLe prix n'est pas encore en ta faveur."
+            // Adel : « là il dit de rentrer en short, il est plus bon ». Quand le prix est parti
+            // à l'envers de l'entrée, le plan n'est plus prenable : il faut le dire, pas laisser
+            // croire qu'on peut encore entrer à ce prix-là.
+            float contre = math.abs(close - pvEnt)
+            float risqueP = math.abs(pvEnt - pvStop)
+            texte := texte + "\nLe prix n'est pas en ta faveur : " + f_prix(contre) + " à l'envers."
+            if risqueP > 0 and contre > risqueP * 0.25
+                texte := texte + "\n⚠️ ENTRÉE DÉPASSÉE — ne prends plus ce plan"
+                texte := texte + "\nmaintenant : tu entrerais trop loin."
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
         // Le plan est terminé : c'est du passé. Le titre doit continuer à dire ce qu'il faut
