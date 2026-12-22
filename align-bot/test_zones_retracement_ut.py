@@ -60,7 +60,7 @@ class PineContractTests(unittest.TestCase):
         self.assertIn('ok ? "[" + f_align_v25_json_num(lo) + "," + f_align_v25_json_num(hi) + "]" : "null"', helper)
 
     def test_meme_formule_que_la_zone_m15_canonique(self):
-        # Zone M15 canonique : SHORT [50 %, 78,6 %] au-dessus du bas ; LONG [78,6 %, 50 %] sous le haut.
+        # zone à attendre canonique : SHORT [50 %, 78,6 %] au-dessus du bas ; LONG [78,6 %, 50 %] sous le haut.
         self.assertIn("f50  = dirPlan == -1 ? fL + 0.5 * fR : fH - 0.5 * fR", self.source)
         self.assertIn("f786 = dirPlan == -1 ? fL + 0.786 * fR : fH - 0.786 * fR", self.source)
         helper = self.source.split("f_align_v25_zone_json(float h, float l, int d) =>", 1)[1].split("\n\n", 1)[0]
@@ -227,18 +227,18 @@ class MessageZonesUtTests(unittest.TestCase):
 
     def test_ligne_inchangee_sans_zones(self):
         plan = self.plan()
-        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
-        self.assertEqual(ab.ligne_zone_m15_veille(plan, True), "📍 M15 zone: 3695,95 → 3737,96 • SHORT plan unconfirmed")
+        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé")
+        self.assertEqual(ab.ligne_zone_m15_veille(plan, True), "📍 Zone to wait for: 3695,95 → 3737,96 • SHORT plan unconfirmed")
         self.assertEqual(ab.ligne_zone_m15_veille(SimpleNamespace(watch_zone_now=True, watch_zone_low=1.0,
                                                                   watch_zone_high=2.0, watch_direction="LONG")),
-                         "📍 Zone M15 : 1 → 2 • plan LONG non confirmé")
+                         "📍 Zone à attendre : 1 → 2 • plan LONG non confirmé")
 
     def test_ligne_unique_avec_zones_1h_4h(self):
         plan = self.plan(watch_zones_ut=(("H1", 3702.5, 3730.0), ("H4", 3690.0, 3750.0)))
         fr = ab.ligne_zone_m15_veille(plan)
         en = ab.ligne_zone_m15_veille(plan, True)
-        self.assertEqual(fr, "📍 Zone M15 : 3695,95 → 3737,96 • 1h : 3702,50 → 3730 • 4h : 3690 → 3750 • plan SHORT non confirmé")
-        self.assertEqual(en, "📍 M15 zone: 3695,95 → 3737,96 • 1h : 3702,50 → 3730 • 4h : 3690 → 3750 • SHORT plan unconfirmed")
+        self.assertEqual(fr, "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé • ℹ️ repère 1h (pas l'entrée) : 3702,50 → 3730 • ℹ️ repère 4h (pas l'entrée) : 3690 → 3750")
+        self.assertEqual(en, "📍 Zone to wait for: 3695,95 → 3737,96 • SHORT plan unconfirmed • ℹ️ reference 1h (not the entry) : 3702,50 → 3730 • ℹ️ reference 4h (not the entry) : 3690 → 3750")
         for ligne in (fr, en):
             self.assertNotIn("\n", ligne)
             for interdit in ("Entry", "ENTRÉE", "SL", "TP", "R:R"):
@@ -251,7 +251,7 @@ class MessageZonesUtTests(unittest.TestCase):
     def test_zone_invalide_ignoree_sans_casser_la_ligne(self):
         plan = self.plan(watch_zones_ut=(("H1", 3730.0, 3702.5), ("H4", float("nan"), 3750.0), ("D1", 1.0, 2.0),
                                          ("H4", "a", "b"), "x", ("H1",), None))
-        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone M15 : 3695,95 → 3737,96 • plan SHORT non confirmé")
+        self.assertEqual(ab.ligne_zone_m15_veille(plan), "📍 Zone à attendre : 3695,95 → 3737,96 • plan SHORT non confirmé")
 
     def test_pas_de_zone_m15_pas_de_ligne_meme_avec_zones_par_ut(self):
         self.assertIsNone(ab.ligne_zone_m15_veille(self.plan(watch_zone_now=False, watch_zones_ut=(("H1", 1.0, 2.0),))))
