@@ -141,12 +141,18 @@ def texte_zone(marche, zone, prix, atr):
     support = zone["role"] == "support"
     seuil = CASSURE_NETTE.get(marche, float(atr or 0.0))
     limite = zone["bas"] - seuil if support else zone["haut"] + seuil
+    if prix > zone["haut"]:
+        ecart = "Zone {:.2f} $ sous le prix".format(prix - zone["haut"])
+    elif prix < zone["bas"]:
+        ecart = "Zone {:.2f} $ au-dessus du prix".format(zone["bas"] - prix)
+    else:
+        ecart = "Le prix est dans la zone"
     return "\n".join([
         "📍 {} {} du passé".format(marche, "SUPPORT 🟩" if support else "RÉSISTANCE 🟥"),
         "Zone : {:.2f} – {:.2f}".format(zone["bas"], zone["haut"]),
-        "Vue : {} fois".format(zone["touches"]),
+        "{} rebonds (jours différents)".format(zone["touches"]),
         "Prix : {:.2f}".format(prix),
+        ecart,
         "Si ça tient : {}".format("hausse" if support else "baisse"),
-        "Cassée {} : {:.2f}".format("sous" if support else "au-dessus", limite),
-        "Preuve : clôture 1 h",
+        "Cassée si 1 h ferme {} {:.2f}".format("sous" if support else "au-dessus", limite),
     ])

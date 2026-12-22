@@ -99,6 +99,8 @@ class MessageZoneTest(unittest.TestCase):
         texte = align_zones_stops.texte_zone("GOLD", self.ZONE, 3588.0, 3.0)
         self.assertIn("SUPPORT", texte)
         self.assertIn("3580.80", texte)
+        self.assertIn("rebonds (jours différents)", texte)
+        self.assertRegex(texte, "sous le prix|au-dessus du prix|dans la zone")
         import align_bot
         self.assertIn("pas un ordre", align_bot.titre_notification(texte))
         self.assertIn("SUPPORT ATTEINT", align_bot.titre_notification(texte))
