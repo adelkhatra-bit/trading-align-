@@ -88,7 +88,9 @@ def zones_historiques(series, prix, atr, market=None, maximum=3, g=5, maintenant
         else:
             groupes.append([pivot])
     seuil = CASSURE_NETTE.get(market, atr)
-    closes = [b["c"] for b in series.get("h1") or [] if b["t"] + 3600 <= maintenant]
+    closes_h1 = [b for b in series.get("h1") or [] if b["t"] + 3600 <= maintenant]
+    closes = [b["c"] for b in closes_h1]
+    derniere = closes_h1[-1] if closes_h1 else None
     marge = 0.25 * atr
     zones = []
     for groupe in groupes:
@@ -111,9 +113,13 @@ def zones_historiques(series, prix, atr, market=None, maximum=3, g=5, maintenant
         if role:
             sens = "LONG" if role == "support" else "SHORT"
             stop = bas - marge if role == "support" else haut + marge
-            idee = {"sens": sens, "entree": round(milieu, 2), "stop": round(stop, 2)}
-        zones.append({"bas": round(bas, 2), "haut": round(haut, 2), "role": role, "touches": len(jours),
-                      "unites": sorted({p[2] for p in groupe}), "idee": idee})
+            idee = {"sens": sens, "entree": round(milieu, 3), "stop": round(stop, 3)}
+        # Manipulation : la mèche de la dernière bougie 1h dépasse la zone mais la clôture revient dedans ou avant.
+        manipulation = bool(derniere) and (
+            (role == "resistance" and derniere["h"] > haut and derniere["c"] <= haut) or
+            (role == "support" and derniere["l"] < bas and derniere["c"] >= bas))
+        zones.append({"bas": round(bas, 3), "haut": round(haut, 3), "role": role, "touches": len(jours),
+                      "unites": sorted({p[2] for p in groupe}), "idee": idee, "manipulation": manipulation})
     return {
         "au_dessus": sorted((z for z in zones if z["bas"] > prix), key=lambda z: z["bas"])[:maximum],
         "touchee": [z for z in zones if z["bas"] <= prix <= z["haut"]],

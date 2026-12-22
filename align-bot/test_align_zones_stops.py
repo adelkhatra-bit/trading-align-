@@ -50,6 +50,11 @@ class ZonesStopsTest(unittest.TestCase):
     def test_petite_cloture_au_dela_ne_casse_pas(self):
         self.assertEqual(self._zones(95.0, closes=[103.0])["au_dessus"][0]["role"], "resistance")
 
+    def test_meche_au_dela_puis_retour_est_une_manipulation(self):
+        h1 = [{"h": 104.0, "l": 98.0, "c": 99.0, "t": 0}]
+        res = z.zones_historiques({"d1": self._serie(0, 100) + self._serie(20, 101), "h1": h1}, 99.0, 4.0, "GOLD")
+        self.assertTrue(res["au_dessus"][0]["manipulation"])
+
     def test_une_seule_date_nest_pas_une_zone(self):
         res = z.zones_historiques({"1h": self._serie(0, 100), "4h": self._serie(0, 100)}, 95.0, 4.0, "GOLD")
         self.assertEqual(res["au_dessus"], [])
@@ -66,6 +71,14 @@ class ZonesStopsTest(unittest.TestCase):
         with mock.patch.object(fd, "_journaliser_alerte", lignes.append):
             ab.observer_alerte_fast({}, {"market": "BTC", "price": 100.0, "state": "SETUP"})
         self.assertEqual(lignes[0]["type"], "observation")
+        self.assertIsNone(lignes[0]["dollar_historique"])
+
+    def test_dollar_indisponible_ne_bloque_pas(self):
+        import align_bot as ab
+        ab._CACHE.pop(("dxy_hist", 60), None)
+        ab._CACHE.pop(("dxy_hist", 1440), None)
+        with mock.patch.object(ab, "http_json", side_effect=RuntimeError("x")):
+            self.assertIsNone(ab.zones_dollar())
 
 
 if __name__ == "__main__":
