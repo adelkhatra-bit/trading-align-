@@ -7,15 +7,15 @@ import align_bot as ab
 S = "━━━━━━━━━━━━━━━"
 CAS_FR = {
     "agitation": (f"⚡ ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION • IMPULSION HAUSSIÈRE RAPIDE\n{S}\n💵 Bybit BTCUSDT : 47,765.30\nnet : +0,098%",
-                  "ÇA MONTE FORT", "IMPULSION HAUSSIÈRE RAPIDE"),
+                  "ATTENDS", "IMPULSION HAUSSIÈRE RAPIDE"),
     "confluence": (f"👀 ALIGN FAST — BTC CONFLUENCE MICRO EN FORMATION • HAUSSIER\n{S}\n💵 Prix TradingView M3 : 47,808.45",
-                   "ÇA MONTE", "HAUSSIER"),
+                   "ATTENDS", "HAUSSIER"),
     "setup": (f"🟠 ALIGN FAST — BTC SETUP\n{S}\n💵 Prix TradingView M3 : 47,764.05\n🧭 Sens surveillé : SHORT",
               "ZONE ATTEINTE", "Prix TradingView M3"),
     "prealerte": (f"🟠 BTC\n{S}\n🟡 ALIGN FAST — BTC PRÉALERTE M1/M3/M5 • tendance locale LONG (2/3) — pas un signal Pine\nPlan Pine M15 non confirmé.",
                   "PRÉALERTE LONG", "tendance locale LONG (2/3)"),
     "gold": (f"⚡ ALIGN FAST — GOLD MARCHÉ EN FORTE AGITATION • IMPULSION BAISSIÈRE RAPIDE\n{S}\n💵 Prix : 2650.5",
-             "ÇA BAISSE FORT", "IMPULSION BAISSIÈRE RAPIDE"),
+             "ATTENDS", "IMPULSION BAISSIÈRE RAPIDE"),
 }
 
 
@@ -43,7 +43,7 @@ class SansEnteteRepete(unittest.TestCase):
         for nom, (brut, titre1, premiere_info) in CAS_FR.items():
             with self.subTest(nom):
                 lignes = envoie(brut).split("\n")
-                self.assertEqual(lignes[0], f"<b>{'⬆️ ' if nom in ('agitation', 'confluence') else '⬇️ ' if nom == 'gold' else '🟠 ' if nom == 'setup' else '🟡 '}{titre1}</b>")
+                self.assertEqual(lignes[0], f"<b>{'⏳ ' if nom in ('agitation', 'confluence', 'gold') else '🟠 ' if nom == 'setup' else '🟡 '}{titre1}</b>")
                 self.assertIn(" · ", lignes[1])
                 self.assertNotIn("ALIGN FAST", "\n".join(lignes))
                 self.assertIn(premiere_info, lignes[2], f"3e ligne = première info utile, pas une marque : {lignes[2]!r}")

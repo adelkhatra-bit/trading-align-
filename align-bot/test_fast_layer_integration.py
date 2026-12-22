@@ -680,7 +680,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         avec_niveaux = [e for e in envois if "NIVEAUX INDICATIFS" in e["text"]]
         self.assertEqual(len(avec_niveaux), 1)
         self.assertIn("48,068.39", avec_niveaux[0]["text"])
-        self.assertTrue(any("FORTE AGITATION" in e["text"] or "ÇA BAISSE" in e["text"] for e in envois))
+        self.assertTrue(any("ATTENDS" in e["text"] for e in envois))   # titre neutre : le prix n'est pas encore dans la zone
         self.assertTrue(all(e["chat_id"] == "-100123" for e in envois))
 
     def test_garde_fou_accepte_la_consigne_mais_refuse_un_vrai_entry_ready(self):

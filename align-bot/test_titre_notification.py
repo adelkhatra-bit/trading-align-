@@ -30,9 +30,9 @@ class Preparation(unittest.TestCase):
         self.assertEqual(T(f"POURQUOI ALIGN ? — GOLD\n{S}\nDIVERGENCE DES SOURCES\n— ATTENTE"), "⏳ ATTENTE\nGOLD · rien à faire")
 
     def test_mouvements(self):
-        self.assertEqual(T("👀 ALIGN FAST — BTC CONFLUENCE MICRO EN FORMATION • HAUSSIER"), "⬆️ ÇA MONTE\nBTC · attends la zone")
-        self.assertEqual(T("👀 ALIGN FAST — GOLD CONFLUENCE MICRO EN FORMATION • BAISSIER"), "⬇️ ÇA BAISSE\nGOLD · attends la zone")
-        self.assertEqual(T(f"ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\nIMPULSION HAUSSIÈRE RAPIDE"), "⬆️ ÇA MONTE FORT\nBTC · attends la zone")
+        self.assertEqual(T("👀 ALIGN FAST — BTC CONFLUENCE MICRO EN FORMATION • HAUSSIER"), "⏳ ATTENDS\nBTC · pas encore dans la zone")
+        self.assertEqual(T("👀 ALIGN FAST — GOLD CONFLUENCE MICRO EN FORMATION • BAISSIER"), "⏳ ATTENDS\nGOLD · pas encore dans la zone")
+        self.assertEqual(T(f"ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\nIMPULSION HAUSSIÈRE RAPIDE"), "⏳ ATTENDS\nBTC · pas encore dans la zone")
         self.assertEqual(T("🔄 ALIGN FAST — GOLD RETOURNEMENT EN FORMATION • BAISSIER"), "🔄 RETOURNEMENT ↓\nGOLD · peut baisser, pas d'entrée — attends la clôture")
         self.assertEqual(T(f"🎙 GROSSE MÈCHE HAUTE — PRESSION VENDEUSE POSSIBLE\n{S}\nBTC : 47811,29"), "🕯 MÈCHE HAUTE\nBTC · prudence si LONG")
         self.assertEqual(T(f"EN DIRECT DU LIVE — BTC\n{S}\nÇA CASSE : dernier plus haut cassé"), "📺 ÇA CASSE\nBTC · en direct")
@@ -118,7 +118,7 @@ class AgitationPasPrealerte(unittest.TestCase):
         t = (f"⚡ ALIGN FAST — BTC MARCHÉ EN FORTE AGITATION\n{S}\n📉 IMPULSION BAISSIÈRE RAPIDE\n"
              "💵 Bybit BTCUSDT : 47,967.90\n📏 amplitude 60 s : 0,100%\n🧭 Candidat Pine LONG : validation MTF incomplète.\n"
              "🟡 Préalerte uniquement : surveillance zone/reprise")
-        self.assertEqual(T(t), "⬇️ ÇA BAISSE FORT\nBTC · attends la zone")
+        self.assertEqual(T(t), "⏳ ATTENDS\nBTC · pas encore dans la zone")
 
 
 class PrealerteSansPlan(unittest.TestCase):
