@@ -2183,7 +2183,8 @@ def score_validation(strat, etat, dirs, d, dW, prix, plan, atr_, rsis, sens, vol
     p = {"alignement": round(25 * sum(tfs) / 4)}
     ctxU = {"SWING": u(10), "DAY": u(9), "SCALPING": u(7)}[strat]
     ctxO = {"SWING": dW == -d, "DAY": D[9] == -d, "SCALPING": D[7] == -d}[strat]
-    p["structure"] = 20 if ctxU else 0 if ctxO else 10
+    # Intraday : H1 et H4 alignes dans le sens du plan = structure confirmee (bonus, jamais de blocage)
+    p["structure"] = (20 if ctxU else 0 if ctxO else 10) if strat == "SWING" else (20 if (u(9) and u(7)) else 10)
     dist = abs(prix - plan["e"])
     p["zone"] = 20 if dist <= 0.5 * atr_ else 10 if dist <= 1.5 * atr_ else 0
     dernier = list(volumes or [])[-20:]

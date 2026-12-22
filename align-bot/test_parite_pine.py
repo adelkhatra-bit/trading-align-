@@ -322,7 +322,7 @@ class PineRef:
         ptsAlign = round(25.0 * sum(alignN) / 4.0)
         ctxU = fl["uD"] if strat == "SWING" else fl["u4"] if strat == "DAY" else fl["u1h"]
         ctxO = fl["oW"] if strat == "SWING" else fl["o4"] if strat == "DAY" else fl["o1h"]
-        ptsStruct = 20 if ctxU else 0 if ctxO else 10
+        ptsStruct = (20 if ctxU else 0 if ctxO else 10) if strat == "SWING" else (20 if (fl["u4"] and fl["u1h"]) else 10)
         distE = abs(v["close"] - self.ent)
         ptsZone = 20 if distE <= 0.5 * v["atrC"] else 10 if distE <= 1.5 * v["atrC"] else 0
         vol = v["vol"][-20:]
