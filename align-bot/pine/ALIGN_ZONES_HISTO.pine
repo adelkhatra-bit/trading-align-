@@ -19,7 +19,13 @@ f_piv() =>
         while array.size(p) > 150
             array.shift(p)
             array.shift(j)
-    [array.copy(p), array.copy(j)]
+    // on ne recopie les listes que sur la dernière bougie (sinon mémoire dépassée)
+    array<float> rp = na
+    array<int> rj = na
+    if barstate.islast
+        rp := array.copy(p)
+        rj := array.copy(j)
+    [rp, rj]
 
 f_closes() =>
     var array<float> c = array.new<float>()
@@ -27,7 +33,10 @@ f_closes() =>
         array.push(c, close)
         if array.size(c) > 500
             array.shift(c)
-    array.copy(c)
+    array<float> rc = na
+    if barstate.islast
+        rc := array.copy(c)
+    rc
 
 [p30, j30] = request.security(syminfo.tickerid, "30", f_piv())
 [p60, j60] = request.security(syminfo.tickerid, "60", f_piv())
@@ -44,7 +53,7 @@ var table guide = table.new(position.middle_left, 1, 6, bgcolor=color.new(color.
 // 1 = support, -1 = résistance, 0 = prix dans la zone sans cassure connue
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
-    if array.size(cl) > 0
+    if not na(cl)
         for c in cl
             if c >= haut + seuil
                 role := 1
@@ -67,16 +76,21 @@ if barstate.islast and not na(atr15)
     jour = array.from(0)
     array.clear(prix)
     array.clear(jour)
-    array.concat(prix, p30)
-    array.concat(jour, j30)
-    array.concat(prix, p60)
-    array.concat(jour, j60)
-    array.concat(prix, p240)
-    array.concat(jour, j240)
-    array.concat(prix, pD)
-    array.concat(jour, jD)
-    array.concat(prix, pW)
-    array.concat(jour, jW)
+    if not na(p30)
+        array.concat(prix, p30)
+        array.concat(jour, j30)
+    if not na(p60)
+        array.concat(prix, p60)
+        array.concat(jour, j60)
+    if not na(p240)
+        array.concat(prix, p240)
+        array.concat(jour, j240)
+    if not na(pD)
+        array.concat(prix, pD)
+        array.concat(jour, jD)
+    if not na(pW)
+        array.concat(prix, pW)
+        array.concat(jour, jW)
     seuil = str.contains(syminfo.ticker, "XAU") ? seuilOr : atr15
     marge = 0.25 * atr15
     ordre = array.sort_indices(prix)
