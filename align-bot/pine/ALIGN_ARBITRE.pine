@@ -50,6 +50,18 @@ ecartTop  = input.float(16.3, "Écart TopStep (en points)", step=0.1, group=gR,
 laisserCourir = input.bool(false, "Laisser courir au-delà de l'objectif (le stop suiveur protège)",
    group=gR, tooltip="Mesuré sur le gold : laisser courir derrière le stop suiveur rapporte plus "
    + "qu'un objectif fixe (5 min +0,545 R contre +0,153 R). Échantillon court.")
+gE = "4 · Ma position réelle"
+// Adel : « il me dit, est-ce que tu es rentré ? » Pine ne sait pas poser de question et ne
+// voit rien chez le broker. C'est donc lui qui repond, une fois : il choisit son sens et
+// deplace le point du prix directement sur le graphique. A partir de la, le panneau gere
+// SA position, a SON prix, et plus le prix theorique du plan.
+monSensTxt = input.string("—", "Je suis entré", options=["—", "à l'achat", "à la vente"],
+   group=gE, tooltip="Laisse sur — tant que tu n'es pas en position. Des que tu choisis un "
+   + "sens, le panneau gere ta position a partir du prix ci-dessous.")
+monEntree = input.price(0.0, "Mon prix d'entrée", group=gE,
+   tooltip="Deplace le point directement sur le graphique, a ton vrai prix d'entree TopStep "
+   + "moins l'ecart. A 0, le panneau suit le plan des indicateurs comme avant.")
+
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
 place     = input.string("Milieu gauche", "Où afficher", group=gR,
@@ -255,6 +267,36 @@ var float pvSuiveur = na
 var string hist1 = ""
 var string hist2 = ""
 var string hist3 = ""
+
+// ── Ta position a toi : elle passe avant le plan des indicateurs. ──
+// Elle n'est armee qu'une fois par reglage : sans ca, des que ton stop serait touche,
+// la position se rouvrirait toute seule a la bougie suivante, indefiniment.
+int sensMoi = monSensTxt == "à l'achat" ? 1 : monSensTxt == "à la vente" ? -1 : 0
+bool maPosition = sensMoi != 0 and monEntree > 0
+var float monEntreeArmee = na
+var int monSensArme = 0
+var bool stopDeStructure = false
+if not maPosition
+    monEntreeArmee := na
+    monSensArme := 0
+// na(monEntreeArmee) d'abord : en Pine, « na != un nombre » ne vaut pas vrai, il vaut na,
+// et le premier armement serait rate si le sens n'avait pas change en meme temps.
+else if na(monEntreeArmee) or monEntree != monEntreeArmee or sensMoi != monSensArme
+    monEntreeArmee := monEntree
+    monSensArme := sensMoi
+    pvEnt := monEntree
+    pvSens := sensMoi
+    // Si aucun indicateur ne donne de stop, on en pose un sur la structure recente plutot
+    // que d'en inventer un : et on le dit, pour que tu saches d'ou il sort.
+    stopDeStructure := na(nStop)
+    pvStop := na(nStop) ? (sensMoi == 1 ? strBas - nz(atrGest, 0.0) * 0.25
+         : strHaut + nz(atrGest, 0.0) * 0.25) : nStop
+    pvObj := nObj
+    pvExtreme := sensMoi == 1 ? high : low
+    pvSuiveur := na
+    pvSortie := na
+    pvIssue := ""
+
 if not na(pvEnt) and pvIssue == ""
     pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
     // Le niveau de structure, et la distance de secours s'il est trop proche du prix.
@@ -326,13 +368,15 @@ if not na(pvEnt) and not na(pvStop)
         fond := color.new(color.blue, 25)
         // ALIGN ne voit aucune position chez ton broker : on dit « si tu es entré », jamais
         // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
-        raison := (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : ")
+        // Quand Adel a lui-meme dit qu'il etait entre, on arrete de dire « si » : il l'a dit.
+        raison := (maPosition ? (pvSens == 1 ? "Ta position à l'achat. " : "Ta position à la vente. ")
+             : (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : "))
              + "je suis ce plan jusqu'à l'objectif ou au stop."
         suiveur := pvSuiveur
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
-        f_ligne("Entrée du plan", pvEnt)
+        f_ligne(maPosition ? "Mon entrée" : "Entrée du plan", pvEnt)
         f_ligne(unR ? "🔼 REMONTE TON SL À" : "Stop (SL)", unR ? pvEnt : pvStop)
         f_ligne("Objectif (TP)", pvObj)
         // Adel veut une CONSIGNE, pas un chiffre à interpréter : tant que le suiveur protège
@@ -366,6 +410,9 @@ if not na(pvEnt) and not na(pvStop)
             if risqueP > 0 and contre > risqueP * 0.25
                 texte := texte + "\n⚠️ ENTRÉE DÉPASSÉE — ne prends plus ce plan"
                 texte := texte + "\nmaintenant : tu entrerais trop loin."
+        if stopDeStructure
+            texte := texte + "\n⚠️ Stop posé sur la structure : aucun de tes"
+            texte := texte + "\nindicateurs n'en donnait un. Vérifie-le."
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
         // Le plan est terminé : c'est du passé. Le titre doit continuer à dire ce qu'il faut
