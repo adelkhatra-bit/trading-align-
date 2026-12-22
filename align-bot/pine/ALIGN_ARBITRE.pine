@@ -399,28 +399,28 @@ pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? posi
 // ce qui faisait disparaître le panneau entier.
 // Le texte tient la colonne de gauche. Les niveaux sont ranges en dessous, un par ligne,
 // avec le prix du graphique puis celui de TopStep : les deux se lisent face a face.
-int nLignes = array.size(pNom)
+int nLignes = math.min(array.size(pNom), 20)
 var table bandeau = table.new(pos, 3, 22, bgcolor=color.new(color.black, 10),
    frame_color=color.gray, frame_width=1)
 if barstate.islast
+    // On efface d'abord. Sinon les lignes d'une bougie precedente resteraient affichees,
+    // et le panneau garderait la hauteur de 22 lignes alors qu'il n'en a que quelques-unes.
+    table.clear(bandeau, 0, 0, 2, 21)
     table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
-    table.cell(bandeau, 1, 0, "", bgcolor=fond)
-    table.cell(bandeau, 2, 0, "", bgcolor=fond)
-    table.cell(bandeau, 0, 1, "", bgcolor=fond)
-    table.cell(bandeau, 1, 1, "Graphique", text_color=color.silver, text_size=size.small,
-       text_halign=text.align_right, bgcolor=fond)
-    table.cell(bandeau, 2, 1, "TopStep", text_color=color.silver, text_size=size.small,
-       text_halign=text.align_right, bgcolor=fond)
-    for i = 0 to 19
-        bool plein = i < nLignes
-        float v = plein ? array.get(pVal, i) : na
-        table.cell(bandeau, 0, i + 2, plein ? array.get(pNom, i) : "",
-           text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
-        table.cell(bandeau, 1, i + 2, plein ? f_prix(v) : "",
-           text_color=color.white, text_size=size.small, text_halign=text.align_right, bgcolor=fond)
-        table.cell(bandeau, 2, i + 2, plein ? f_prix(v + ecartTop) : "",
-           text_color=color.aqua, text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+    if nLignes > 0
+        table.cell(bandeau, 1, 1, "Graphique", text_color=color.silver, text_size=size.small,
+           text_halign=text.align_right, bgcolor=fond)
+        table.cell(bandeau, 2, 1, "TopStep", text_color=color.silver, text_size=size.small,
+           text_halign=text.align_right, bgcolor=fond)
+        for i = 0 to nLignes - 1
+            float v = array.get(pVal, i)
+            table.cell(bandeau, 0, i + 2, array.get(pNom, i), text_color=color.white,
+               text_size=size.small, text_halign=text.align_left, bgcolor=fond)
+            table.cell(bandeau, 1, i + 2, f_prix(v), text_color=color.white,
+               text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+            table.cell(bandeau, 2, i + 2, f_prix(v + ecartTop), text_color=color.aqua,
+               text_size=size.small, text_halign=text.align_right, bgcolor=fond)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // LES TRAITS SUR LE GRAPHIQUE
