@@ -55,7 +55,10 @@ place     = input.string("Milieu gauche", "Où afficher", group=gR,
 // multi-unités : TradingView devait alors tout recalculer sur ces unités, et le
 // script ne finissait plus de charger — le panneau ne s'affichait jamais.
 // On regarde donc simplement la 1re, la 3e et la 5e dernière bougie d'ici.
-f_corps(n) => close > open[n - 1] ? 1 : close < open[n - 1] ? -1 : 0
+// On lit la dernière bougie CLÔTURÉE, jamais celle en cours : sinon le verdict bascule
+// à chaque tick entre « n'entre pas » et « tu peux vendre », et il ne colle plus aux deux
+// autres indicateurs, qui travaillent eux aussi sur des clôtures.
+f_corps(n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
 s1 = f_corps(1)
 s3 = f_corps(3)
 s5 = f_corps(5)
@@ -121,11 +124,19 @@ else
             entree := na
             stop := na
         else
-            titre := sens == 1 ? "🟢 TU PEUX ACHETER" : "🟢 TU PEUX VENDRE"
             daccord = (sensZ == sens ? 1 : 0) + (sensV == sens ? 1 : 0) + (sensM == sens ? 1 : 0)
-            raison := (sens == 1 ? "Tout est aligné à la hausse." : "Tout est aligné à la baisse.")
-                 + " " + str.tostring(daccord) + " indicateur(s) d'accord, aucun contre."
-            fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+            if daccord < 2
+                // Un seul indicateur a un avis, les autres se taisent. Ce n'est pas un accord :
+                // l'annoncer en vert ferait croire à une confluence qui n'existe pas.
+                titre := "🟡 PLAN FAIBLE"
+                raison := "Un seul indicateur a un avis (" + (sens == 1 ? "hausse" : "baisse")
+                     + "). Les autres ne disent rien. Ce n'est pas une confluence."
+                fond := color.new(color.orange, 20)
+            else
+                titre := sens == 1 ? "🟢 TU PEUX ACHETER" : "🟢 TU PEUX VENDRE"
+                raison := (sens == 1 ? "Aligné à la hausse." : "Aligné à la baisse.")
+                     + " " + str.tostring(daccord) + " indicateurs d'accord, aucun contre."
+                fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
@@ -174,6 +185,41 @@ else
         texte := texte + "\nIl perdrait si : " + f_double(pStop)
         texte := texte + (na(nObj) ? "" : "\nIl gagnerait si : " + f_double(nObj))
 
+// ── Si le plan est déjà déclenché : comment tenir la position. ──
+// Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
+//   objectif fixe +2R      : 5 min +0,153 R · 15 min +0,048 R · 1 h +0,027 R · 4 h -0,013 R
+//   stop remonté au PE     : 5 min +0,177 R · 15 min +0,064 R · 1 h +0,047 R · 4 h -0,038 R
+//   stop suiveur à 1 ATR   : 5 min +0,545 R · 15 min +0,265 R · 1 h +0,099 R · 4 h +0,037 R
+// Laisser courir derrière un stop qui suit rapporte nettement plus. Remonter le stop au point
+// d'entrée n'apporte presque rien, et coûte en 4 h : on l'affiche sans le présenter comme un gain.
+// Échantillon court (2,5 j en 5 min à 120 j en 4 h) et entrées génériques : c'est une indication.
+atrGest = ta.atr(14)
+var float planSuivi = na
+var float extremeDepuis = na
+bool memePlan = not na(nEnt) and not na(planSuivi) and planSuivi == nEnt
+if not memePlan
+    planSuivi := na
+    extremeDepuis := na
+if not na(nEnt) and nSens != 0
+    bool franchi = nSens == 1 ? high >= nEnt : low <= nEnt
+    if na(planSuivi) and franchi
+        planSuivi := nEnt
+        extremeDepuis := nSens == 1 ? high : low
+    else if not na(planSuivi)
+        extremeDepuis := nSens == 1 ? math.max(extremeDepuis, high) : math.min(extremeDepuis, low)
+
+float suiveur = na
+if not na(planSuivi) and not na(extremeDepuis) and not na(nStop) and not na(atrGest)
+    suiveur := extremeDepuis - nSens * atrGest
+    float risque = math.abs(planSuivi - nStop)
+    bool unR = risque > 0 and (nSens == 1 ? extremeDepuis >= planSuivi + risque
+         : extremeDepuis <= planSuivi - risque)
+    texte := texte + "\n── si tu es déjà rentré ──"
+    texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(planSuivi) + " (ton entrée)"
+         : "\nGarde ton stop à " + f_prix(nStop))
+    texte := texte + "\nStop suiveur : " + f_prix(suiveur)
+    texte := texte + "\nTon objectif reste affiché : à toi de choisir."
+
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
     texte := texte + "\n── liaisons ──"
@@ -209,18 +255,22 @@ voirTraits = input.bool(true, "Tracer l'entrée, le stop et l'objectif", group=g
 var line  trEnt  = na
 var line  trStop = na
 var line  trObj  = na
+var line  trSui  = na
 var label etEnt  = na
 var label etStop = na
 var label etObj  = na
+var label etSui  = na
 
 if barstate.islast
     if na(trEnt)
         trEnt  := line.new(bar_index, close, bar_index, close, width=2)
         trStop := line.new(bar_index, close, bar_index, close, width=2)
         trObj  := line.new(bar_index, close, bar_index, close, width=2)
+        trSui  := line.new(bar_index, close, bar_index, close, width=2)
         etEnt  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
         etStop := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
         etObj  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
+        etSui  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
     int gch = bar_index - 60
     int drt = bar_index + 8
     styleTrait = valide ? line.style_solid : line.style_dashed
@@ -252,3 +302,12 @@ if barstate.islast
     label.set_text(etObj, "TU GAGNES ICI " + f_prix(pO) + mot)
     label.set_color(etObj, color.new(color.green, opO))
     label.set_textcolor(etObj, color.new(color.white, opO))
+
+    opU = (voirTraits and not na(suiveur)) ? 0 : 100
+    pU = nz(suiveur, close)
+    line.set_xy1(trSui, gch, pU), line.set_xy2(trSui, drt, pU)
+    line.set_style(trSui, line.style_dotted), line.set_color(trSui, color.new(color.orange, opU))
+    label.set_xy(etSui, drt, pU)
+    label.set_text(etSui, "STOP SUIVEUR " + f_prix(pU))
+    label.set_color(etSui, color.new(color.orange, opU))
+    label.set_textcolor(etSui, color.new(color.black, opU))
