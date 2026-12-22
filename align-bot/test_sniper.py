@@ -205,7 +205,7 @@ class MessagesEtRegles(unittest.TestCase):
     def evenement(self, etat=None, now=None, k=None, pine_plan=None, local_sniper=True):
         etat = {} if etat is None else etat
         k, sn = premiere_proposition(self.M1) if k is None else (k, None)
-        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20, sniper=sn)
+        r = dict(r_at(self.M1, k), prix=4000.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20, sniper=sn)
         # This test exercises only the Pine notification/rendering contract, not the local sniper detector.
         # Keep a deterministic M1/M3/M5 timing proposal independent from changing market-data fixtures.
         r["sniper"] = {"d": -1, "t": r["m1"][-1]["t"], "ut": "M1/M3", "rejets": ["M1", "M3"],
@@ -277,7 +277,7 @@ class MessagesEtRegles(unittest.TestCase):
 
     def test_initial_unconfirmed_pine_bias_is_announced_as_watch_only_after_bot_start(self):
         k, _ = premiere_proposition(self.M1)
-        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+        r = dict(r_at(self.M1, k), prix=4000.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
         detail = {"direction": -1, "count": ab.MIN_ALIGN, "total": 12, "lines": []}
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
@@ -292,7 +292,7 @@ class MessagesEtRegles(unittest.TestCase):
 
     def test_initial_pine_bias_below_mtf_threshold_is_not_announced(self):
         k, _ = premiere_proposition(self.M1)
-        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+        r = dict(r_at(self.M1, k), prix=4000.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
         detail = {"direction": 1, "count": ab.MIN_ALIGN - 1, "total": 12, "lines": []}
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
@@ -364,9 +364,19 @@ class MessagesEtRegles(unittest.TestCase):
             fr_variant = " ".join(ab.texte_pine(state_fr, events[0]))
             self.assertIn("aucune exécution broker automatique", fr_variant)
 
+    def test_prix_deja_parti_donne_n_entre_pas_une_seule_fois(self):
+        r = dict(r_at(self.M1, premiere_proposition(self.M1)[0]), prix=3983.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+                 sniper=None, require_tv_bridge=True, plan_tv=None)
+        etat = {}
+        with patch.object(ab, "plan_indicateur", return_value=dict(self.PINE_PLAN)):
+            premier = ab.evenements_pine(etat, "GOLD", r, {}, r["m1"][-1]["t"] + 60)
+            second = ab.evenements_pine(etat, "GOLD", r, {}, r["m1"][-1]["t"] + 120)
+        self.assertEqual(["attendre_retour"], [e["kind"] for e in premier if e["kind"] in ("attendre_retour", "pine_entry", "sniper")])
+        self.assertFalse([e for e in second if e["kind"] in ("attendre_retour", "pine_entry", "sniper")])
+
     def test_alertes_courtes_dispatches_confirmed_pine_long_and_short_to_telegram(self):
         k, _ = premiere_proposition(self.M1)
-        r = dict(r_at(self.M1, k), comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
+        r = dict(r_at(self.M1, k), prix=4000.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
                  sniper=None, require_tv_bridge=True)
         long_plan = dict(self.PINE_PLAN, direction=1, entry=4000.5, sl=3980.0, tp1=4030.0, tp2=4100.0,
                          zone_low=3990.0, zone_high=4010.0, decision=4000.0, price=4005.0,
