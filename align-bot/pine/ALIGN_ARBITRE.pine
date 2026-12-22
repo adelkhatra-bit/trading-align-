@@ -62,6 +62,13 @@ monEntree = input.price(0.0, "Mon prix d'entrée", group=gE,
    tooltip="Deplace le point directement sur le graphique, a ton vrai prix d'entree TopStep "
    + "moins l'ecart. A 0, le panneau suit le plan des indicateurs comme avant.")
 
+// Adel, 22 decembre 23h02 : « ca porte a confusion. Moi ici j'ai besoin de savoir le plan :
+// qu'est-ce qu'on attend, qu'est-ce qu'on vise. » Les plans termines sont du passe : ils
+// restent calcules et gardes en memoire, mais ils ne s'affichent plus par defaut.
+voirHisto = input.bool(false, "Afficher les plans déjà terminés", group=gR,
+   tooltip="Le panneau ne montre que le plan en cours. Coche pour revoir aussi les derniers "
+   + "plans termines. Attention : ce ne sont pas tes vrais trades, le script les recalcule "
+   + "depuis le graphique a chaque sauvegarde.")
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
 place     = input.string("Milieu gauche", "Où afficher", group=gR,
@@ -420,12 +427,13 @@ if not na(pvEnt) and not na(pvStop)
         // ZONES HISTO parle d'une zone touchée à l'instant, et les deux semblent se
         // contredire. Le résultat devient donc une simple ligne en bas.
         sensMot = pvSens == 1 ? "achat" : "vente"
-        texte := texte + "\n── dernier plan terminé ──"
-        texte := texte + (pvIssue == "objectif"
-             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_prix(pvObj)
-             : pvIssue == "suiveur"
-             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_prix(pvSortie)
-             : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
+        if voirHisto
+            texte := texte + "\n── dernier plan terminé ──"
+            texte := texte + (pvIssue == "objectif"
+                 ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_prix(pvObj)
+                 : pvIssue == "suiveur"
+                 ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_prix(pvSortie)
+                 : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
@@ -435,7 +443,7 @@ if detail
          + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
 
 // L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
-if hist1 != ""
+if voirHisto and hist1 != ""
     texte := texte + "\n── derniers plans ──\n" + hist1
     texte := texte + (hist2 == "" ? "" : "\n" + hist2)
     texte := texte + (hist3 == "" ? "" : "\n" + hist3)
