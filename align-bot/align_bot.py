@@ -15323,13 +15323,15 @@ def prevenir_zone(etat, marche, r, maintenant=None):
         prix, atr = float(derniere["c"]), float(r.get("atr") or 0.0)
         cle = etat.setdefault(marche, {})
         # Les zones affichées sur le graphique du propriétaire priment ; à défaut, celles calculées ici.
-        historique = (align_zones_stops.historique_graphique(marche, prix, maintenant)
+        du_graphique = align_zones_stops.historique_graphique(marche, prix, maintenant)
+        historique = (du_graphique
                       or align_zones_stops.zones_historiques(r.get("historique"), prix, atr, market=marche, maintenant=maintenant))
         zone, memoire = align_zones_stops.zone_a_signaler(historique, prix, cle.get("zones_prevenues"), maintenant)
         if not zone:
             cle["zones_prevenues"] = memoire
             return False
-        texte = align_zones_stops.texte_zone(marche, zone, prix, atr)
+        texte = align_zones_stops.texte_zone(marche, zone, prix, atr,
+                                             du_graphique=du_graphique is not None)
         TELEGRAM_PULL_CONTEXT.alertes_session_proprio = True
         try:
             envois = [_envoi_sur(cid, text=texte) for cid in sorted(str(x) for x in proprio(etat))]

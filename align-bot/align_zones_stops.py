@@ -220,8 +220,15 @@ def texte_signal(marche, signal):
     ])
 
 
-def texte_zone(marche, zone, prix, atr):
-    """Message court en français : information, jamais un ordre d'entrée."""
+def texte_zone(marche, zone, prix, atr, du_graphique=None):
+    """Message court en français : information, jamais un ordre d'entrée.
+
+    du_graphique dit d'ou viennent les bornes. Le 22 decembre, le message BTC annoncait
+    48674 - 49074 pendant que le graphique affichait 48689 - 48965 : deux zones differentes,
+    parce que le graphique n'avait rien envoye et que le bot avait calcule les siennes sur
+    les bougies Bybit, qui ne cotent pas au meme prix. Les deux chiffres etaient justes, mais
+    rien ne le disait. Le message nomme donc sa source.
+    """
     support = zone["role"] == "support"
     seuil = CASSURE_NETTE.get(marche, float(atr or 0.0))
     limite = zone["bas"] - seuil if support else zone["haut"] + seuil
@@ -243,4 +250,9 @@ def texte_zone(marche, zone, prix, atr):
     top = zone.get("ecart_topstep")
     if top is not None:
         lignes.insert(2, "TopStep ≈ {:.2f} – {:.2f}".format(zone["bas"] + top, zone["haut"] + top))
+    if du_graphique is True:
+        lignes.append("Source : zones de ton graphique")
+    elif du_graphique is False:
+        lignes.append("Source : calcul du bot — le graphique n'a rien envoyé")
+        lignes.append("(prix du bot et du graphique peuvent différer)")
     return "\n".join(lignes)
