@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 import align_tv_bridge as bridge  # même horloge et même conversion d'horodatage que le bridge
+import align_zones_stops
 
 SYMBOLS = ("BTCUSD", "XAUUSD")
 # Au-delà de ce délai, le bridge refuserait le message (stale_or_future_snapshot) : on ne le renvoie pas.
@@ -119,7 +120,16 @@ def relay_once(fetch_mailbox, ingest, symbols=SYMBOLS, now_ms=None):
             # 401 (mauvais jeton), 5xx… : on le dit, on ne le confond pas avec « vide ».
             results[symbol] = "mailbox_http_" + str(http_status)
             continue
-        results[symbol] = _statut_marche([_relayer_un(p, ingest, now) for p in payloads_a_relayer(box)])
+        plans = []
+        for p in payloads_a_relayer(box):
+            if p.get("timeframe") == "ZONES":        # zones du graphique : pour le bot, jamais pour le bridge
+                try:
+                    align_zones_stops.enregistrer_graphique(p)
+                except OSError as exc:
+                    print("ALIGN_ZONES_GRAPHIQUE_NON_RANGEES error=" + type(exc).__name__, flush=True)
+            else:
+                plans.append(p)
+        results[symbol] = _statut_marche([_relayer_un(p, ingest, now) for p in plans])
     return results
 
 

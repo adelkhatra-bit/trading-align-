@@ -1,5 +1,7 @@
 import sys
 import types
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -118,6 +120,33 @@ class MessageZoneTest(unittest.TestCase):
             self.assertTrue(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10060))
             self.assertFalse(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10120))
         self.assertEqual(envoyes, ["1"])
+
+
+class ZonesDuGraphiqueTest(unittest.TestCase):
+    PAQUET = {"symbol": "XAUUSD", "timeframe": "ZONES", "ecart_topstep": 15.9,
+              "zones": [[3585.79, 3590.18, 5, 1], [3595.24, 3600.58, 3, -1], ["x", 1, 2, 3]]}
+
+    def test_rangement_lecture_message_et_peremption(self):
+        with tempfile.TemporaryDirectory() as d:
+            chemin = os.path.join(d, "z_{}.json")
+            self.assertTrue(align_zones_stops.enregistrer_graphique(self.PAQUET, 1000.0, chemin))
+            h = align_zones_stops.historique_graphique("GOLD", 3588.0, 1100.0, chemin)
+            self.assertEqual(1, len(h["touchee"]))
+            texte = align_zones_stops.texte_zone("GOLD", h["touchee"][0], 3588.0, 3.0)
+            self.assertIn("TopStep ≈ 3601.69 – 3606.08", texte)
+            self.assertLessEqual(len(texte.split("\n")), 8)
+            self.assertIsNone(align_zones_stops.historique_graphique("GOLD", 3588.0, 1000.0 + 3600, chemin))
+            self.assertIsNone(align_zones_stops.historique_graphique("BTC", 3588.0, 1100.0, chemin))
+
+    def test_le_bridge_ne_recoit_jamais_les_zones(self):
+        import align_tv_mailbox_feeder as feeder
+        recu = []
+        with mock.patch.object(align_zones_stops, "enregistrer_graphique") as ranger:
+            res = feeder.relay_once(lambda s: {"ok": True, "payloads": [self.PAQUET]} if s == "XAUUSD" else {"ok": False},
+                                    lambda p: (recu.append(p), (200, {}))[1])
+        self.assertEqual([], recu)
+        ranger.assert_called_once()
+        self.assertEqual("empty", res["XAUUSD"])
 
 if __name__ == "__main__":
     unittest.main()
