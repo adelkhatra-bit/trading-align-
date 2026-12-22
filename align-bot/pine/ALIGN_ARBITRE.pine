@@ -259,6 +259,18 @@ if not na(pvEnt) and not na(pvStop)
              : "\nStop           : " + f_double(pvStop))
         texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
         texte := texte + "\nStop suiveur   : " + f_double(suiveur)
+        // Adel : « quand le marché ne revient pas au point d'entrée, il faut qu'il dise de
+        // conserver la position jusqu'au TP ». Tant que le prix est en sa faveur, la consigne
+        // est donc de tenir — et on dit combien il reste à parcourir.
+        bool enProfit = pvSens == 1 ? close > pvEnt : close < pvEnt
+        if enProfit and not na(pvObj)
+            float reste = math.abs(pvObj - close)
+            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_prix(pvObj)
+            texte := texte + "\nencore " + f_prix(reste) + " à parcourir."
+        else if enProfit
+            texte := texte + "\nCONSERVE : le marché va dans ton sens."
+        else
+            texte := texte + "\nLe prix n'est pas encore en ta faveur."
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
         sensMot = pvSens == 1 ? "ACHAT" : "VENTE"
