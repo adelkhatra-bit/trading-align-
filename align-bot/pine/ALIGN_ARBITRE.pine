@@ -153,7 +153,8 @@ texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
 if blocage == 3 and zoneLue
     texte := texte + "\nTu pourras regarder quand le prix sera"
-    texte := texte + "\nsorti de " + f_prix(zBas) + " – " + f_prix(zHaut)
+    texte := texte + "\nsorti de " + f_double(zBas)
+    texte := texte + "\n     et de " + f_double(zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
@@ -194,31 +195,94 @@ else
 // d'entrée n'apporte presque rien, et coûte en 4 h : on l'affiche sans le présenter comme un gain.
 // Échantillon court (2,5 j en 5 min à 120 j en 4 h) et entrées génériques : c'est une indication.
 atrGest = ta.atr(14)
-var float planSuivi = na
-var float extremeDepuis = na
-bool memePlan = not na(nEnt) and not na(planSuivi) and planSuivi == nEnt
-if not memePlan
-    planSuivi := na
-    extremeDepuis := na
-if not na(nEnt) and nSens != 0
-    bool franchi = nSens == 1 ? high >= nEnt : low <= nEnt
-    if na(planSuivi) and franchi
-        planSuivi := nEnt
-        extremeDepuis := nSens == 1 ? high : low
-    else if not na(planSuivi)
-        extremeDepuis := nSens == 1 ? math.max(extremeDepuis, high) : math.min(extremeDepuis, low)
+
+// ── LA POSITION EN COURS EST GELÉE ET SUIVIE JUSQU'AU BOUT ──
+// Adel : « il donne un point d'entrée et derrière le deuxième indicateur disait de couper
+// la position ; le TP a bien été tapé ». Une fois l'entrée franchie, le plan est donc
+// enregistré (entrée, stop, objectif, sens) et plus rien ne le change : ni un indicateur
+// qui retourne sa veste, ni un plan plus récent. Il ne se libère qu'à l'objectif ou au stop.
+var float pvEnt = na
+var float pvStop = na
+var float pvObj = na
+var int   pvSens = 0
+var float pvExtreme = na
+var string pvIssue = ""
+
+if not na(pvEnt) and pvIssue == ""
+    pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
+    if not na(pvObj) and (pvSens == 1 ? high >= pvObj : low <= pvObj)
+        pvIssue := "objectif"
+    else if not na(pvStop) and (pvSens == 1 ? low <= pvStop : high >= pvStop)
+        pvIssue := "stop"
+else if not na(nEnt) and not na(nStop) and nSens != 0
+    // L'entrée est un ordre limite : elle est prise quand le prix la TOUCHE, c'est-à-dire
+    // quand la bougie l'englobe. Tester « le plus bas est passé sous l'entrée » pour une vente
+    // était faux : c'est vrai en permanence dès que le prix est déjà en dessous, et la position
+    // se déclenchait toute seule sans que le prix soit jamais remonté jusqu'à l'entrée.
+    bool franchi = high >= nEnt and low <= nEnt
+    bool nouveau_plan = na(pvEnt) or pvIssue != "" or pvEnt != nEnt
+    if franchi and nouveau_plan
+        pvEnt := nEnt
+        pvStop := nStop
+        pvObj := nObj
+        pvSens := nSens
+        pvExtreme := nSens == 1 ? high : low
+        pvIssue := ""
+
+// Les traits du graphique suivent la position gelée tant qu'elle vit : ce qui est tracé
+// est exactement ce que tu tiens, pas le plan suivant.
+if not na(pvEnt) and pvIssue == ""
+    nEnt := pvEnt
+    nStop := pvStop
+    nObj := pvObj
+    valide := true
 
 float suiveur = na
-if not na(planSuivi) and not na(extremeDepuis) and not na(nStop) and not na(atrGest)
-    suiveur := extremeDepuis - nSens * atrGest
-    float risque = math.abs(planSuivi - nStop)
-    bool unR = risque > 0 and (nSens == 1 ? extremeDepuis >= planSuivi + risque
-         : extremeDepuis <= planSuivi - risque)
-    texte := texte + "\n── si tu es déjà rentré ──"
-    texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(planSuivi) + " (ton entrée)"
-         : "\nGarde ton stop à " + f_prix(nStop))
-    texte := texte + "\nStop suiveur : " + f_prix(suiveur)
-    texte := texte + "\nTon objectif reste affiché : à toi de choisir."
+if not na(pvEnt) and not na(pvStop)
+    float risque = math.abs(pvEnt - pvStop)
+    if pvIssue == ""
+        // Tant que la position vit, le panneau parle d'elle et de rien d'autre.
+        // Le sens doit se lire dans le titre : Adel ne doit pas avoir à chercher
+        // s'il s'agit d'un achat ou d'une vente.
+        titre := pvSens == 1 ? "🔵 POSITION EN COURS — ACHAT (LONG)"
+             : "🔵 POSITION EN COURS — VENTE (SHORT)"
+        fond := color.new(color.blue, 25)
+        // ALIGN ne voit aucune position chez ton broker : on dit « si tu es entré », jamais
+        // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
+        raison := (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : ")
+             + "je suis ce plan jusqu'à l'objectif ou au stop."
+        suiveur := pvExtreme - pvSens * atrGest
+        bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
+             : pvExtreme <= pvEnt - risque)
+        texte := titre + "\n" + raison
+        texte := texte + "\nEntrée du plan : " + f_double(pvEnt)
+        texte := texte + (unR ? "\nRemonte ton stop à " + f_double(pvEnt)
+             : "\nStop           : " + f_double(pvStop))
+        texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
+        texte := texte + "\nStop suiveur   : " + f_double(suiveur)
+        // Adel : « quand le marché ne revient pas au point d'entrée, il faut qu'il dise de
+        // conserver la position jusqu'au TP ». Tant que le prix est en sa faveur, la consigne
+        // est donc de tenir — et on dit combien il reste à parcourir.
+        bool enProfit = pvSens == 1 ? close > pvEnt : close < pvEnt
+        if enProfit and not na(pvObj)
+            float reste = math.abs(pvObj - close)
+            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_double(pvObj)
+            texte := texte + "\nencore " + f_prix(reste) + " à parcourir."
+        else if enProfit
+            texte := texte + "\nCONSERVE : le marché va dans ton sens."
+        else
+            texte := texte + "\nLe prix n'est pas encore en ta faveur."
+        texte := texte + "\nAucun autre avis ne change ce plan."
+    else
+        // Le plan est terminé : c'est du passé. Le titre doit continuer à dire ce qu'il faut
+        // faire MAINTENANT — sinon le panneau annonce « stop touché » en gros pendant que
+        // ZONES HISTO parle d'une zone touchée à l'instant, et les deux semblent se
+        // contredire. Le résultat devient donc une simple ligne en bas.
+        sensMot = pvSens == 1 ? "achat" : "vente"
+        texte := texte + "\n── dernier plan terminé ──"
+        texte := texte + (pvIssue == "objectif"
+             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_double(pvObj)
+             : "\n🛑 stop touché (" + sensMot + ") à " + f_double(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
