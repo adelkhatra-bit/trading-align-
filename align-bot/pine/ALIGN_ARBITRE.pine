@@ -153,7 +153,8 @@ texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
 if blocage == 3 and zoneLue
     texte := texte + "\nTu pourras regarder quand le prix sera"
-    texte := texte + "\nsorti de " + f_prix(zBas) + " – " + f_prix(zHaut)
+    texte := texte + "\nsorti de " + f_double(zBas)
+    texte := texte + "\n     et de " + f_double(zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
@@ -248,14 +249,14 @@ if not na(pvEnt) and not na(pvStop)
         fond := color.new(color.blue, 25)
         // ALIGN ne voit aucune position chez ton broker : on dit « si tu es entré », jamais
         // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
-        raison := (pvSens == 1 ? "Si tu es entré à l'achat à " : "Si tu es entré à la vente à ")
-             + f_prix(pvEnt) + ". Je suis ce plan jusqu'à l'objectif ou au stop."
+        raison := (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : ")
+             + "je suis ce plan jusqu'à l'objectif ou au stop."
         suiveur := pvExtreme - pvSens * atrGest
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
         texte := texte + "\nEntrée du plan : " + f_double(pvEnt)
-        texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(pvEnt) + " (l'entrée)"
+        texte := texte + (unR ? "\nRemonte ton stop à " + f_double(pvEnt)
              : "\nStop           : " + f_double(pvStop))
         texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
         texte := texte + "\nStop suiveur   : " + f_double(suiveur)
@@ -265,7 +266,7 @@ if not na(pvEnt) and not na(pvStop)
         bool enProfit = pvSens == 1 ? close > pvEnt : close < pvEnt
         if enProfit and not na(pvObj)
             float reste = math.abs(pvObj - close)
-            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_prix(pvObj)
+            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_double(pvObj)
             texte := texte + "\nencore " + f_prix(reste) + " à parcourir."
         else if enProfit
             texte := texte + "\nCONSERVE : le marché va dans ton sens."
@@ -273,13 +274,15 @@ if not na(pvEnt) and not na(pvStop)
             texte := texte + "\nLe prix n'est pas encore en ta faveur."
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
-        sensMot = pvSens == 1 ? "ACHAT" : "VENTE"
-        titre := (pvIssue == "objectif" ? "🎯 OBJECTIF ATTEINT — " : "🛑 STOP TOUCHÉ — ") + sensMot
-        fond := pvIssue == "objectif" ? color.new(color.green, 25) : color.new(color.red, 25)
-        raison := pvIssue == "objectif"
-             ? "Le plan entré à " + f_prix(pvEnt) + " a touché son objectif " + f_prix(pvObj) + "."
-             : "Le plan entré à " + f_prix(pvEnt) + " a touché son stop " + f_prix(pvStop) + "."
-        texte := titre + "\n" + raison + "\nLe prochain plan reprendra la main."
+        // Le plan est terminé : c'est du passé. Le titre doit continuer à dire ce qu'il faut
+        // faire MAINTENANT — sinon le panneau annonce « stop touché » en gros pendant que
+        // ZONES HISTO parle d'une zone touchée à l'instant, et les deux semblent se
+        // contredire. Le résultat devient donc une simple ligne en bas.
+        sensMot = pvSens == 1 ? "achat" : "vente"
+        texte := texte + "\n── dernier plan terminé ──"
+        texte := texte + (pvIssue == "objectif"
+             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_double(pvObj)
+             : "\n🛑 stop touché (" + sensMot + ") à " + f_double(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
