@@ -68,7 +68,23 @@ s5 = f_corps(5)
 rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
 
 f_prix(v) => str.tostring(v, format.mintick)
-f_double(v) => f_prix(v) + "   |   TopStep " + f_prix(v + ecartTop)
+
+// ── Les prix sont ranges en colonnes, jamais melanges au texte. ──
+// Adel, 22 decembre : « une rangee le prix du marche de TradingView, et une rangee
+// TopStep. Et en dessous le prix d'entree, le SL, les TP. Comme ca c'est pas melange,
+// c'est bien aligne de haut en bas. » Chaque niveau est donc pousse dans ces deux
+// listes, et le tableau les affiche l'un sous l'autre, les deux prix face a face.
+var pNom = array.new_string()
+var pVal = array.new_float()
+array.clear(pNom)
+array.clear(pVal)
+f_ligne(string nom, float prix) =>
+    if not na(prix)
+        array.push(pNom, nom)
+        array.push(pVal, prix)
+
+// Le prix du marche en premier : c'est la reference de toutes les lignes en dessous.
+f_ligne("Prix du marche", close)
 
 // ── L'arbitrage, dans l'ordre. Le premier qui bloque gagne. ──
 // Garde-fou : tant qu'une source n'est pas branchée, elle vaut `close` (un prix, pas un sens).
@@ -156,8 +172,9 @@ texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
 if blocage == 3 and zoneLue
     texte := texte + "\nTu pourras regarder quand le prix sera"
-    texte := texte + "\nsorti de " + f_double(zBas)
-    texte := texte + "\n     et de " + f_double(zHaut)
+    texte := texte + "\nsorti de la zone (bords ci-dessous)."
+    f_ligne("Zone · bord bas", zBas)
+    f_ligne("Zone · bord haut", zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
@@ -168,10 +185,10 @@ bool valide = not na(entree)
 int nSens = 0
 if valide
     nSens := sensZ != 0 ? sensZ : sensV != 0 ? sensV : sensM
-    texte := texte + "\nTu entres à   : " + f_double(entree)
-    texte := texte + "\nTu perds si   : " + f_double(stop)
-    texte := texte + (na(objectif) ? "" : "\nTu gagnes si  : " + f_double(objectif))
     texte := texte + "\nNon prouvé : observe, sans argent."
+    f_ligne("Tu entres à", entree)
+    f_ligne("Tu perds si (SL)", stop)
+    f_ligne("Tu gagnes si (TP)", objectif)
 else
     // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
     // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
@@ -185,9 +202,9 @@ else
         nObj := (sensV == 0 or na(vTp)) ? na : vTp
         texte := texte + "\n── plan en attente, À NE PAS PRENDRE ──"
         texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
-        texte := texte + "\nIl entrerait à : " + f_double(pEnt)
-        texte := texte + "\nIl perdrait si : " + f_double(pStop)
-        texte := texte + (na(nObj) ? "" : "\nIl gagnerait si : " + f_double(nObj))
+        f_ligne("Il entrerait à", pEnt)
+        f_ligne("Il perdrait si (SL)", pStop)
+        f_ligne("Il gagnerait si (TP)", nObj)
 
 // ── Si le plan est déjà déclenché : comment tenir la position. ──
 // Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
@@ -312,17 +329,14 @@ if not na(pvEnt) and not na(pvStop)
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
-        texte := texte + "\nEntrée du plan : " + f_double(pvEnt)
-        texte := texte + (unR ? "\nRemonte ton stop à " + f_double(pvEnt)
-             : "\nStop           : " + f_double(pvStop))
-        texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
+        f_ligne("Entrée du plan", pvEnt)
+        f_ligne(unR ? "🔼 REMONTE TON SL À" : "Stop (SL)", unR ? pvEnt : pvStop)
+        f_ligne("Objectif (TP)", pvObj)
         // Adel veut une CONSIGNE, pas un chiffre à interpréter : tant que le suiveur protège
         // mieux que le stop du plan, le panneau dit de remonter le stop, et le niveau monte
         // tout seul à chaque nouveau plus haut (ou plus bas).
         bool suiveurMieux = pvSens == 1 ? suiveur > pvStop : suiveur < pvStop
-        texte := texte + (suiveurMieux
-             ? "\n🔼 REMONTE TON SL À " + f_double(suiveur)
-             : "\nStop suiveur   : " + f_double(suiveur))
+        f_ligne(suiveurMieux ? "🔼 STOP SUIVEUR — remonte là" : "Stop suiveur", suiveur)
         // Objectif dépassé et on laisse courir : il n'y a plus de cible, c'est le suiveur qui sort.
         bool dela = laisserCourir and not na(pvObj)
              and (pvSens == 1 ? close > pvObj : close < pvObj)
@@ -335,7 +349,7 @@ if not na(pvEnt) and not na(pvStop)
         bool enProfit = pvSens == 1 ? close > pvEnt : close < pvEnt
         if enProfit and not na(pvObj)
             float reste = math.abs(pvObj - close)
-            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_double(pvObj)
+            texte := texte + "\nCONSERVE jusqu'à l'objectif ci-dessous."
             texte := texte + "\nencore " + f_prix(reste) + " à parcourir."
         else if enProfit
             texte := texte + "\nCONSERVE : le marché va dans ton sens."
@@ -358,10 +372,10 @@ if not na(pvEnt) and not na(pvStop)
         sensMot = pvSens == 1 ? "achat" : "vente"
         texte := texte + "\n── dernier plan terminé ──"
         texte := texte + (pvIssue == "objectif"
-             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_double(pvObj)
+             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_prix(pvObj)
              : pvIssue == "suiveur"
-             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_double(pvSortie)
-             : "\n🛑 stop touché (" + sensMot + ") à " + f_double(pvStop))
+             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_prix(pvSortie)
+             : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
@@ -383,11 +397,30 @@ pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? posi
 // donc la nouvelle place est prise en compte. Surtout : on ne supprime jamais le tableau en
 // cours de bougie — l'identifiant reviendrait en arrière au tick suivant et le script planterait,
 // ce qui faisait disparaître le panneau entier.
-var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
+// Le texte tient la colonne de gauche. Les niveaux sont ranges en dessous, un par ligne,
+// avec le prix du graphique puis celui de TopStep : les deux se lisent face a face.
+int nLignes = array.size(pNom)
+var table bandeau = table.new(pos, 3, 22, bgcolor=color.new(color.black, 10),
    frame_color=color.gray, frame_width=1)
 if barstate.islast
     table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
+    table.cell(bandeau, 1, 0, "", bgcolor=fond)
+    table.cell(bandeau, 2, 0, "", bgcolor=fond)
+    table.cell(bandeau, 0, 1, "", bgcolor=fond)
+    table.cell(bandeau, 1, 1, "Graphique", text_color=color.silver, text_size=size.small,
+       text_halign=text.align_right, bgcolor=fond)
+    table.cell(bandeau, 2, 1, "TopStep", text_color=color.silver, text_size=size.small,
+       text_halign=text.align_right, bgcolor=fond)
+    for i = 0 to 19
+        bool plein = i < nLignes
+        float v = plein ? array.get(pVal, i) : na
+        table.cell(bandeau, 0, i + 2, plein ? array.get(pNom, i) : "",
+           text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
+        table.cell(bandeau, 1, i + 2, plein ? f_prix(v) : "",
+           text_color=color.white, text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+        table.cell(bandeau, 2, i + 2, plein ? f_prix(v + ecartTop) : "",
+           text_color=color.aqua, text_size=size.small, text_halign=text.align_right, bgcolor=fond)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // LES TRAITS SUR LE GRAPHIQUE
