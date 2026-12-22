@@ -32,3 +32,6 @@ store/extension-runtime-state.json
 store/*.runtime.json
 store/extension-runtime-state.json
 __pycache__/
+
+# Journal des alertes ALIGN FAST
+align_journal*.jsonl

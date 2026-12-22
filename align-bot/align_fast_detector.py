@@ -59,6 +59,8 @@ ALIGN_TV_READ_TOKEN: str = os.environ.get("ALIGN_TV_READ_TOKEN", "")
 
 # Feature flag : Telegram désactivé par défaut (OK écrit requis)
 FAST_LAYER_ENABLED: bool = os.environ.get("FAST_LAYER_ENABLED", "0") == "1"
+# Journal JSONL de chaque alerte (une ligne par événement). Désactivé si la variable est vide.
+ALIGN_JOURNAL_PATH: str = os.environ.get("ALIGN_JOURNAL_PATH", "")
 FAST_LAYER_TELEGRAM_ENABLED: bool = os.environ.get("FAST_LAYER_TELEGRAM_ENABLED", "0") == "1"
 TELEGRAM_BOT_TOKEN: str = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID: str = os.environ.get("TELEGRAM_CHAT_ID", "")
@@ -1051,6 +1053,18 @@ def _evaluate(state: MarketState, price: float) -> None:
 
     state.current_state = new_state
 
+def _journaliser_alerte(event: dict) -> None:
+    """Ajoute une ligne JSON au journal ALIGN_JOURNAL_PATH. Ne lève jamais d'exception."""
+    if not ALIGN_JOURNAL_PATH:
+        return
+    try:
+        ligne = json.dumps(event, ensure_ascii=False, sort_keys=True, default=str)
+        with open(ALIGN_JOURNAL_PATH, "a", encoding="utf-8") as fichier:
+            fichier.write(ligne + "\n")
+    except Exception as exc:
+        log.warning("journal alerte indisponible (%s)", type(exc).__name__)
+
+
 def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, plan: Plan) -> None:
     """Formate un événement ; la production le remet au routeur Telegram principal."""
     emoji = {
@@ -1128,6 +1142,21 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
         "plan": plan,
         "trigger_source": state.entry_trigger_source if alert_state == "ENTRY_READY" else None,
     }
+    _journaliser_alerte({
+        "horodatage_unix": time.time(),
+        "heure_paris": heure,
+        "marche": label,
+        "symbole": state.symbol,
+        "etat": alert_state,
+        "prix": price,
+        "sens": plan.direction,
+        "entree": plan.entry,
+        "stop": plan.sl,
+        "tp1": plan.tp1,
+        "tp2": plan.tp2,
+        "rr_tp1": plan.risk_reward,
+        "plan_frais": plan.fresh_now,
+    })
     if callable(state.on_event):
         try:
             state.on_event(event)
