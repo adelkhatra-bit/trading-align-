@@ -237,7 +237,10 @@ if not na(pvEnt) and not na(pvStop)
     float risque = math.abs(pvEnt - pvStop)
     if pvIssue == ""
         // Tant que la position vit, le panneau parle d'elle et de rien d'autre.
-        titre := "🔵 POSITION EN COURS"
+        // Le sens doit se lire dans le titre : Adel ne doit pas avoir à chercher
+        // s'il s'agit d'un achat ou d'une vente.
+        titre := pvSens == 1 ? "🔵 POSITION EN COURS — ACHAT (LONG)"
+             : "🔵 POSITION EN COURS — VENTE (SHORT)"
         fond := color.new(color.blue, 25)
         // ALIGN ne voit aucune position chez ton broker : on dit « si tu es entré », jamais
         // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
@@ -254,7 +257,8 @@ if not na(pvEnt) and not na(pvStop)
         texte := texte + "\nStop suiveur   : " + f_double(suiveur)
         texte := texte + "\nAucun autre avis ne change ce plan."
     else
-        titre := pvIssue == "objectif" ? "🎯 OBJECTIF ATTEINT" : "🛑 STOP TOUCHÉ"
+        sensMot = pvSens == 1 ? "ACHAT" : "VENTE"
+        titre := (pvIssue == "objectif" ? "🎯 OBJECTIF ATTEINT — " : "🛑 STOP TOUCHÉ — ") + sensMot
         fond := pvIssue == "objectif" ? color.new(color.green, 25) : color.new(color.red, 25)
         raison := pvIssue == "objectif"
              ? "Le plan entré à " + f_prix(pvEnt) + " a touché son objectif " + f_prix(pvObj) + "."
