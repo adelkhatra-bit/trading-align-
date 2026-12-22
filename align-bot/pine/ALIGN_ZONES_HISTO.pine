@@ -186,4 +186,4 @@ if barstate.islast and not na(atr15)
         f_ligne(4, "Cassée seulement si une bougie 1h FERME " + str.tostring(seuil, format.mintick) + " au-delà", color.new(color.black, 10))
         f_ligne(5, "Une mèche seule ne casse pas. Ce n'est PAS un ordre d'entrée.", color.new(color.black, 10))
         if estOr
-            f_ligne(6, na(ecartTop) ? "Prix TopStep indisponibles pour le moment" : "TopStep (MGC) : environ " + str.tostring(ecartTop, "+#.#;-#.#") + " $ par rapport à ce graphique", color.new(color.black, 10))
+            f_ligne(6, na(ecartTop) ? "DBG mc=" + str.tostring(mc) + " mt=" + str.format_time(mt, "dd HH:mm") + " sc=" + str.tostring(sc) + " st=" + str.format_time(st, "dd HH:mm") : "TopStep (MGC) : environ " + str.tostring(ecartTop, "+#.#;-#.#") + " $ par rapport à ce graphique", color.new(color.black, 10))
