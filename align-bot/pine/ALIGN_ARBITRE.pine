@@ -42,15 +42,18 @@ mVente = input.source(close, "MTF · signal VENTE", group=gM, tooltip="ALIGN MTF
 
 gR = "3 · Règles"
 utRapides = input.bool(true,  "Exiger que les 1, 3 et 5 dernières bougies aillent dans le même sens", group=gR)
-ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
-   tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
+ecartTop  = input.float(16.3, "Écart TopStep (en points)", step=0.1, group=gR,
+   tooltip="Décalage entre ce graphique (XAUUSD) et le contrat MGC de TopStep. Mesure du "
+   + "22 decembre 2026 a 22h25 : 6 releves simultanes, de 16,12 a 16,40, moyenne 16,29. "
+   + "Cet ecart bouge (base du future, roulement de contrat, decalage des flux) : "
+   + "le remesurer en comparant les deux prix au meme instant.")
 laisserCourir = input.bool(false, "Laisser courir au-delà de l'objectif (le stop suiveur protège)",
    group=gR, tooltip="Mesuré sur le gold : laisser courir derrière le stop suiveur rapporte plus "
    + "qu'un objectif fixe (5 min +0,545 R contre +0,153 R). Échantillon court.")
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
 place     = input.string("Milieu gauche", "Où afficher", group=gR,
-   options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
+   options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche", "Haut gauche"])
 
 // ── Sens des petites unités, lu sur les bougies de CE graphique uniquement. ──
 // Avant, on allait chercher les unités 1, 3 et 5 min avec request.security. Mais
@@ -68,7 +71,23 @@ s5 = f_corps(5)
 rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
 
 f_prix(v) => str.tostring(v, format.mintick)
-f_double(v) => f_prix(v) + "   |   TopStep " + f_prix(v + ecartTop)
+
+// ── Les prix sont ranges en colonnes, jamais melanges au texte. ──
+// Adel, 22 decembre : « une rangee le prix du marche de TradingView, et une rangee
+// TopStep. Et en dessous le prix d'entree, le SL, les TP. Comme ca c'est pas melange,
+// c'est bien aligne de haut en bas. » Chaque niveau est donc pousse dans ces deux
+// listes, et le tableau les affiche l'un sous l'autre, les deux prix face a face.
+var pNom = array.new_string()
+var pVal = array.new_float()
+array.clear(pNom)
+array.clear(pVal)
+f_ligne(string nom, float prix) =>
+    if not na(prix)
+        array.push(pNom, nom)
+        array.push(pVal, prix)
+
+// Le prix du marche en premier : c'est la reference de toutes les lignes en dessous.
+f_ligne("Prix du marche", close)
 
 // ── L'arbitrage, dans l'ordre. Le premier qui bloque gagne. ──
 // Garde-fou : tant qu'une source n'est pas branchée, elle vaut `close` (un prix, pas un sens).
@@ -141,12 +160,6 @@ else
                      + " " + str.tostring(daccord) + " indicateurs d'accord, aucun contre."
                 fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
-// L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
-if hist1 != ""
-    texte := texte + "\n── derniers plans ──\n" + hist1
-    texte := texte + (hist2 == "" ? "" : "\n" + hist2)
-    texte := texte + (hist3 == "" ? "" : "\n" + hist3)
-
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
 f_lu_bloc(v) => na(v) ? "vide" : (v < -0.5 or v > 3.5) ? "non branché" : str.tostring(v, "#.##")
@@ -162,8 +175,9 @@ texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
 if blocage == 3 and zoneLue
     texte := texte + "\nTu pourras regarder quand le prix sera"
-    texte := texte + "\nsorti de " + f_double(zBas)
-    texte := texte + "\n     et de " + f_double(zHaut)
+    texte := texte + "\nsorti de la zone (bords ci-dessous)."
+    f_ligne("Zone · bord bas", zBas)
+    f_ligne("Zone · bord haut", zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
@@ -174,10 +188,10 @@ bool valide = not na(entree)
 int nSens = 0
 if valide
     nSens := sensZ != 0 ? sensZ : sensV != 0 ? sensV : sensM
-    texte := texte + "\nTu entres à   : " + f_double(entree)
-    texte := texte + "\nTu perds si   : " + f_double(stop)
-    texte := texte + (na(objectif) ? "" : "\nTu gagnes si  : " + f_double(objectif))
     texte := texte + "\nNon prouvé : observe, sans argent."
+    f_ligne("Tu entres à", entree)
+    f_ligne("Tu perds si (SL)", stop)
+    f_ligne("Tu gagnes si (TP)", objectif)
 else
     // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
     // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
@@ -191,9 +205,9 @@ else
         nObj := (sensV == 0 or na(vTp)) ? na : vTp
         texte := texte + "\n── plan en attente, À NE PAS PRENDRE ──"
         texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
-        texte := texte + "\nIl entrerait à : " + f_double(pEnt)
-        texte := texte + "\nIl perdrait si : " + f_double(pStop)
-        texte := texte + (na(nObj) ? "" : "\nIl gagnerait si : " + f_double(nObj))
+        f_ligne("Il entrerait à", pEnt)
+        f_ligne("Il perdrait si (SL)", pStop)
+        f_ligne("Il gagnerait si (TP)", nObj)
 
 // ── Si le plan est déjà déclenché : comment tenir la position. ──
 // Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
@@ -228,9 +242,12 @@ var string pvIssue = ""
 // il valait moins de 2 points, collait au prix et se faisait traverser en permanence, et les
 // chiffres mesurés en 5 min et au-dessus ne décrivaient pas du tout ce qui était affiché.
 // Le risque du plan vient du v25, calculé en 15 min : il ne dépend pas de l'unité regardée.
+// atrGest est calcule a chaque bougie, plus haut. On le reutilise : appeler ta.atr()
+// ici, dans une fonction qui n'est appelee que par moments, donnerait une moyenne
+// trouee et donc un stop suiveur faux (avertissement Pine « called on each calculation »).
 f_distance(ent, stp) =>
     float r = math.abs(ent - stp)
-    r > 0 ? math.max(r, nz(ta.atr(14), r)) : nz(ta.atr(14), 0.0)
+    r > 0 ? math.max(r, nz(atrGest, r)) : nz(atrGest, 0.0)
 
 var float pvSortie = na
 var float pvSuiveur = na
@@ -315,17 +332,14 @@ if not na(pvEnt) and not na(pvStop)
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
-        texte := texte + "\nEntrée du plan : " + f_double(pvEnt)
-        texte := texte + (unR ? "\nRemonte ton stop à " + f_double(pvEnt)
-             : "\nStop           : " + f_double(pvStop))
-        texte := texte + (na(pvObj) ? "" : "\nObjectif       : " + f_double(pvObj))
+        f_ligne("Entrée du plan", pvEnt)
+        f_ligne(unR ? "🔼 REMONTE TON SL À" : "Stop (SL)", unR ? pvEnt : pvStop)
+        f_ligne("Objectif (TP)", pvObj)
         // Adel veut une CONSIGNE, pas un chiffre à interpréter : tant que le suiveur protège
         // mieux que le stop du plan, le panneau dit de remonter le stop, et le niveau monte
         // tout seul à chaque nouveau plus haut (ou plus bas).
         bool suiveurMieux = pvSens == 1 ? suiveur > pvStop : suiveur < pvStop
-        texte := texte + (suiveurMieux
-             ? "\n🔼 REMONTE TON SL À " + f_double(suiveur)
-             : "\nStop suiveur   : " + f_double(suiveur))
+        f_ligne(suiveurMieux ? "🔼 STOP SUIVEUR — remonte là" : "Stop suiveur", suiveur)
         // Objectif dépassé et on laisse courir : il n'y a plus de cible, c'est le suiveur qui sort.
         bool dela = laisserCourir and not na(pvObj)
              and (pvSens == 1 ? close > pvObj : close < pvObj)
@@ -338,7 +352,7 @@ if not na(pvEnt) and not na(pvStop)
         bool enProfit = pvSens == 1 ? close > pvEnt : close < pvEnt
         if enProfit and not na(pvObj)
             float reste = math.abs(pvObj - close)
-            texte := texte + "\nCONSERVE jusqu'à l'objectif " + f_double(pvObj)
+            texte := texte + "\nCONSERVE jusqu'à l'objectif ci-dessous."
             texte := texte + "\nencore " + f_prix(reste) + " à parcourir."
         else if enProfit
             texte := texte + "\nCONSERVE : le marché va dans ton sens."
@@ -361,10 +375,10 @@ if not na(pvEnt) and not na(pvStop)
         sensMot = pvSens == 1 ? "achat" : "vente"
         texte := texte + "\n── dernier plan terminé ──"
         texte := texte + (pvIssue == "objectif"
-             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_double(pvObj)
+             ? "\n🎯 objectif atteint (" + sensMot + ") à " + f_prix(pvObj)
              : pvIssue == "suiveur"
-             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_double(pvSortie)
-             : "\n🛑 stop touché (" + sensMot + ") à " + f_double(pvStop))
+             ? "\n🟠 sorti au stop suiveur (" + sensMot + ") à " + f_prix(pvSortie)
+             : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
@@ -373,18 +387,58 @@ if detail
          + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
          + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
 
+// L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
+if hist1 != ""
+    texte := texte + "\n── derniers plans ──\n" + hist1
+    texte := texte + (hist2 == "" ? "" : "\n" + hist2)
+    texte := texte + (hist3 == "" ? "" : "\n" + hist3)
+
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
-   place == "Milieu gauche" ? position.middle_left : position.middle_right
+   place == "Milieu gauche" ? position.middle_left :
+   place == "Haut gauche" ? position.top_left : position.middle_right
 
 // Un seul tableau, créé une fois. Changer « Où afficher » relance le calcul depuis le début,
 // donc la nouvelle place est prise en compte. Surtout : on ne supprime jamais le tableau en
 // cours de bougie — l'identifiant reviendrait en arrière au tick suivant et le script planterait,
 // ce qui faisait disparaître le panneau entier.
-var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
+// Le texte tient la colonne de gauche. Les niveaux sont ranges en dessous, un par ligne,
+// avec le prix du graphique puis celui de TopStep : les deux se lisent face a face.
+int nLignes = math.min(array.size(pNom), 20)
+var table bandeau = table.new(pos, 3, 22, bgcolor=color.new(color.black, 10),
    frame_color=color.gray, frame_width=1)
 if barstate.islast
+    // On efface d'abord, sinon les cases d'une bougie precedente resteraient affichees
+    // et le panneau garderait la hauteur de 22 lignes alors qu'il n'en a que quelques-unes.
+    table.clear(bandeau, 0, 0, 2, 21)
     table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
+    table.cell(bandeau, 1, 0, "", bgcolor=fond)
+    table.cell(bandeau, 2, 0, "", bgcolor=fond)
+    table.cell(bandeau, 0, 1, "", bgcolor=fond)
+    table.cell(bandeau, 1, 1, "Graphique", text_color=color.silver, text_size=size.small,
+       text_halign=text.align_right, bgcolor=fond)
+    table.cell(bandeau, 2, 1, "TopStep", text_color=color.silver, text_size=size.small,
+       text_halign=text.align_right, bgcolor=color.new(color.black, 55))
+    for i = 0 to nLignes - 1
+        bool plein = i < nLignes
+        float v = plein ? array.get(pVal, i) : na
+        table.cell(bandeau, 0, i + 2, plein ? array.get(pNom, i) : "",
+           text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
+        table.cell(bandeau, 1, i + 2, plein ? f_prix(v) : "",
+           text_color=color.white, text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+        table.cell(bandeau, 2, i + 2, plein ? f_prix(v + ecartTop) : "",
+           text_color=color.white, text_size=size.small, text_halign=text.align_right, bgcolor=color.new(color.black, 55))
+        for i = 0 to nLignes - 1
+            float v = array.get(pVal, i)
+            table.cell(bandeau, 0, i + 2, array.get(pNom, i), text_color=color.white,
+               text_size=size.small, text_halign=text.align_left, bgcolor=fond)
+            table.cell(bandeau, 1, i + 2, f_prix(v), text_color=color.white,
+               text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+            // La bande TopStep se distingue par un fond plus sombre, pas par la couleur du
+            // texte : en turquoise sur le fond orange du panneau, les chiffres etaient illisibles.
+            table.cell(bandeau, 2, i + 2, f_prix(v + ecartTop), text_color=color.white,
+               text_size=size.small, text_halign=text.align_right,
+               bgcolor=color.new(color.black, 55))
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // LES TRAITS SUR LE GRAPHIQUE
