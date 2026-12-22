@@ -214,7 +214,11 @@ if not na(pvEnt) and pvIssue == ""
     else if not na(pvStop) and (pvSens == 1 ? low <= pvStop : high >= pvStop)
         pvIssue := "stop"
 else if not na(nEnt) and not na(nStop) and nSens != 0
-    bool franchi = nSens == 1 ? high >= nEnt : low <= nEnt
+    // L'entrée est un ordre limite : elle est prise quand le prix la TOUCHE, c'est-à-dire
+    // quand la bougie l'englobe. Tester « le plus bas est passé sous l'entrée » pour une vente
+    // était faux : c'est vrai en permanence dès que le prix est déjà en dessous, et la position
+    // se déclenchait toute seule sans que le prix soit jamais remonté jusqu'à l'entrée.
+    bool franchi = high >= nEnt and low <= nEnt
     bool nouveau_plan = na(pvEnt) or pvIssue != "" or pvEnt != nEnt
     if franchi and nouveau_plan
         pvEnt := nEnt
