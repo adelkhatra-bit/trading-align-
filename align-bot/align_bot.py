@@ -10,6 +10,7 @@ import economic_news as economic_news
 import align_scalp_test
 import align_micropulse
 import align_arbitre
+import align_verificateur
 import align_zones_stops
 try:
     import auto_trade, topstep_trade          # robots d'ordres FundedNext (MetaApi) et Topstep (mode test par défaut)
@@ -1652,6 +1653,45 @@ JOURNAL_MAX = 10000
 JOURNAL_PAR_CHAT = 500
 
 
+def verif_enregistrer_sortant(etat, entree):
+    """Note chaque message de direction envoyé, pour que le bot aille vérifier lui-même plus tard.
+
+    Adel, 22 déc. 2026 : « à chaque fois qu'il y a un message, tu vérifies ». Personne ne peut
+    relire chaque message à la main : le bot enregistre ce qu'il annonce, puis se note tout seul.
+    N'échoue jamais : une erreur ici ne doit pas empêcher un message de partir."""
+    try:
+        if entree.get("direction") != "sortant":
+            return
+        texte = str(entree.get("text") or "")
+        cid = str(entree.get("chat_id", ""))
+        marche = next((m for m, c in (etat.get("canaux_marche") or {}).items() if str(c) == cid), "")
+        if texte and marche:
+            align_verificateur.enregistrer(etat.setdefault("journal_verif", []), texte, marche,
+                                           entree.get("timestamp") or time.time())
+    except Exception:
+        pass
+
+
+def bougies_par_marche(derniers):
+    """Les bougies 5 min déjà en mémoire, par marché. Dictionnaire vide si rien d'exploitable."""
+    sortie = {}
+    for marche, analyse in (derniers or {}).items():
+        bougies = analyse.get("m5") if isinstance(analyse, dict) else None
+        if isinstance(bougies, list) and bougies:
+            sortie[str(marche)] = bougies
+    return sortie
+
+
+def lignes_verification(etat, derniers, now):
+    """Le bilan du vérificateur pour le /statut : sur N annonces, combien étaient justes."""
+    try:
+        compte = align_verificateur.bilan(etat.get("journal_verif") or [],
+                                          bougies_par_marche(derniers), now)
+        return align_verificateur.rapport(compte)
+    except Exception:
+        return []
+
+
 def journal_ajouter(etat, entree):
     journal = etat.setdefault("journal_telegram", [])
     if entree.get("direction") == "sortant" and entree.get("type") == "editMessageText":
@@ -1667,6 +1707,7 @@ def journal_ajouter(etat, entree):
     ):
         return
     journal.append(entree)
+    verif_enregistrer_sortant(etat, entree)
     cid = str(entree.get("chat_id", ""))
     memes_chat = [i for i, x in enumerate(journal) if str(x.get("chat_id", "")) == cid]
     if len(memes_chat) > JOURNAL_PAR_CHAT:
@@ -13487,6 +13528,9 @@ def texte_statut(etat, derniers, now=None):
     pb = [t for e, t in ctl if e == "attention"]
     l = ["🩺 STATUT ALIGN", ("✅ Tout est opérationnel" if not pb else f"⚠️ {len(pb)} point(s) à surveiller")]
     l += [f"{ico[e]} {t}" for e, t in ctl]
+    verif = lignes_verification(etat, derniers, now)
+    if verif:
+        l += ["", "📏 VÉRIFICATION AUTOMATIQUE (30 min après chaque annonce)"] + verif
     sha = os.environ.get("GITHUB_SHA", "")[:7]
     l.append(f"🔧 Version {sha or 'inconnue'} • en route depuis {int((now - DEMARRE_T) // 60)} min")
     return "\n".join(l)
