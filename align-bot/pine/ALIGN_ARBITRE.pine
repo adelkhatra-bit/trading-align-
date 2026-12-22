@@ -194,31 +194,70 @@ else
 // d'entrée n'apporte presque rien, et coûte en 4 h : on l'affiche sans le présenter comme un gain.
 // Échantillon court (2,5 j en 5 min à 120 j en 4 h) et entrées génériques : c'est une indication.
 atrGest = ta.atr(14)
-var float planSuivi = na
-var float extremeDepuis = na
-bool memePlan = not na(nEnt) and not na(planSuivi) and planSuivi == nEnt
-if not memePlan
-    planSuivi := na
-    extremeDepuis := na
-if not na(nEnt) and nSens != 0
+
+// ── LA POSITION EN COURS EST GELÉE ET SUIVIE JUSQU'AU BOUT ──
+// Adel : « il donne un point d'entrée et derrière le deuxième indicateur disait de couper
+// la position ; le TP a bien été tapé ». Une fois l'entrée franchie, le plan est donc
+// enregistré (entrée, stop, objectif, sens) et plus rien ne le change : ni un indicateur
+// qui retourne sa veste, ni un plan plus récent. Il ne se libère qu'à l'objectif ou au stop.
+var float pvEnt = na
+var float pvStop = na
+var float pvObj = na
+var int   pvSens = 0
+var float pvExtreme = na
+var string pvIssue = ""
+
+if not na(pvEnt) and pvIssue == ""
+    pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
+    if not na(pvObj) and (pvSens == 1 ? high >= pvObj : low <= pvObj)
+        pvIssue := "objectif"
+    else if not na(pvStop) and (pvSens == 1 ? low <= pvStop : high >= pvStop)
+        pvIssue := "stop"
+else if not na(nEnt) and not na(nStop) and nSens != 0
     bool franchi = nSens == 1 ? high >= nEnt : low <= nEnt
-    if na(planSuivi) and franchi
-        planSuivi := nEnt
-        extremeDepuis := nSens == 1 ? high : low
-    else if not na(planSuivi)
-        extremeDepuis := nSens == 1 ? math.max(extremeDepuis, high) : math.min(extremeDepuis, low)
+    bool nouveau_plan = na(pvEnt) or pvIssue != "" or pvEnt != nEnt
+    if franchi and nouveau_plan
+        pvEnt := nEnt
+        pvStop := nStop
+        pvObj := nObj
+        pvSens := nSens
+        pvExtreme := nSens == 1 ? high : low
+        pvIssue := ""
+
+// Les traits du graphique suivent la position gelée tant qu'elle vit : ce qui est tracé
+// est exactement ce que tu tiens, pas le plan suivant.
+if not na(pvEnt) and pvIssue == ""
+    nEnt := pvEnt
+    nStop := pvStop
+    nObj := pvObj
+    valide := true
 
 float suiveur = na
-if not na(planSuivi) and not na(extremeDepuis) and not na(nStop) and not na(atrGest)
-    suiveur := extremeDepuis - nSens * atrGest
-    float risque = math.abs(planSuivi - nStop)
-    bool unR = risque > 0 and (nSens == 1 ? extremeDepuis >= planSuivi + risque
-         : extremeDepuis <= planSuivi - risque)
-    texte := texte + "\n── si tu es déjà rentré ──"
-    texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(planSuivi) + " (ton entrée)"
-         : "\nGarde ton stop à " + f_prix(nStop))
-    texte := texte + "\nStop suiveur : " + f_prix(suiveur)
-    texte := texte + "\nTon objectif reste affiché : à toi de choisir."
+if not na(pvEnt) and not na(pvStop)
+    float risque = math.abs(pvEnt - pvStop)
+    if pvIssue == ""
+        // Tant que la position vit, le panneau parle d'elle et de rien d'autre.
+        titre := "🔵 POSITION EN COURS"
+        fond := color.new(color.blue, 25)
+        raison := (pvSens == 1 ? "Tu es entré à l'achat à " : "Tu es entré à la vente à ")
+             + f_prix(pvEnt) + ". Je suis ce plan jusqu'à l'objectif ou au stop."
+        suiveur := pvExtreme - pvSens * atrGest
+        bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
+             : pvExtreme <= pvEnt - risque)
+        texte := titre + "\n" + raison
+        texte := texte + "\nTon entrée    : " + f_double(pvEnt)
+        texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(pvEnt) + " (ton entrée)"
+             : "\nTon stop      : " + f_double(pvStop))
+        texte := texte + (na(pvObj) ? "" : "\nTon objectif  : " + f_double(pvObj))
+        texte := texte + "\nStop suiveur  : " + f_double(suiveur)
+        texte := texte + "\nAucun autre avis ne change ce plan."
+    else
+        titre := pvIssue == "objectif" ? "🎯 OBJECTIF ATTEINT" : "🛑 STOP TOUCHÉ"
+        fond := pvIssue == "objectif" ? color.new(color.green, 25) : color.new(color.red, 25)
+        raison := pvIssue == "objectif"
+             ? "Le plan entré à " + f_prix(pvEnt) + " a touché son objectif " + f_prix(pvObj) + "."
+             : "Le plan entré à " + f_prix(pvEnt) + " a touché son stop " + f_prix(pvStop) + "."
+        texte := titre + "\n" + raison + "\nLe prochain plan reprendra la main."
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
