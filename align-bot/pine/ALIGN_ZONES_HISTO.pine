@@ -1,0 +1,116 @@
+//@version=6
+indicator("ALIGN ZONES HISTO", shorttitle="ZONES HISTO", overlay=true, max_boxes_count=20, max_labels_count=20)
+// Visuel seul : aucune alerte, aucun signal. Même méthode que align_zones_stops.zones_historiques.
+nb = input.int(3, "Zones de chaque côté", minval=1, maxval=6)
+seuilOr = input.float(5.0, "Or : clôture 1h nette au-delà (en $)", step=0.5)
+
+f_piv() =>
+    var array<float> p = array.new<float>()
+    var array<int> j = array.new<int>()
+    ph = ta.pivothigh(high, 5, 5)
+    pl = ta.pivotlow(low, 5, 5)
+    if barstate.isconfirmed
+        if not na(ph)
+            array.push(p, ph)
+            array.push(j, int(time[5] / 86400000))
+        if not na(pl)
+            array.push(p, pl)
+            array.push(j, int(time[5] / 86400000))
+        while array.size(p) > 150
+            array.shift(p)
+            array.shift(j)
+    [array.copy(p), array.copy(j)]
+
+f_closes() =>
+    var array<float> c = array.new<float>()
+    if barstate.isconfirmed
+        array.push(c, close)
+        if array.size(c) > 500
+            array.shift(c)
+    array.copy(c)
+
+[p30, j30] = request.security(syminfo.tickerid, "30", f_piv())
+[p60, j60] = request.security(syminfo.tickerid, "60", f_piv())
+[p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
+[pD, jD] = request.security(syminfo.tickerid, "D", f_piv())
+[pW, jW] = request.security(syminfo.tickerid, "W", f_piv())
+closes = request.security(syminfo.tickerid, "60", f_closes())
+atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
+
+var array<box> boites = array.new<box>()
+
+if barstate.islast and not na(atr15)
+    while array.size(boites) > 0
+        box.delete(array.pop(boites))
+    prix = array.from(0.0)
+    jour = array.from(0)
+    array.clear(prix)
+    array.clear(jour)
+    array.concat(prix, p30)
+    array.concat(jour, j30)
+    array.concat(prix, p60)
+    array.concat(jour, j60)
+    array.concat(prix, p240)
+    array.concat(jour, j240)
+    array.concat(prix, pD)
+    array.concat(jour, jD)
+    array.concat(prix, pW)
+    array.concat(jour, jW)
+    seuil = str.contains(syminfo.ticker, "XAU") ? seuilOr : atr15
+    marge = 0.25 * atr15
+    ordre = array.sort_indices(prix)
+    n = array.size(ordre)
+    zb = array.new<float>()
+    zh = array.new<float>()
+    zt = array.new<int>()
+    i = 0
+    while i < n
+        debut = array.get(prix, array.get(ordre, i))
+        fin = debut
+        jours = array.new<int>()
+        while i < n
+            k = array.get(ordre, i)
+            v = array.get(prix, k)
+            if v - debut > atr15
+                break
+            fin := v
+            if not array.includes(jours, array.get(jour, k))
+                array.push(jours, array.get(jour, k))
+            i += 1
+        if array.size(jours) >= 2
+            large = fin - debut >= marge
+            array.push(zb, large ? debut : debut - marge / 2)
+            array.push(zh, large ? fin : fin + marge / 2)
+            array.push(zt, array.size(jours))
+    nz_ = array.size(zb)
+    if nz_ > 0
+        dessus = 0
+        for x = 0 to nz_ - 1
+            bas = array.get(zb, x)
+            haut = array.get(zh, x)
+            proche = false
+            if bas > close
+                proche := dessus < nb
+                dessus += 1
+            else if haut >= close
+                proche := true
+            else
+                // zones sous le prix : triées de la plus basse à la plus haute, on garde les nb dernières
+                reste = 0
+                for y = x to nz_ - 1
+                    if array.get(zh, y) < close
+                        reste += 1
+                proche := reste <= nb
+            if proche
+                int role = 0
+                if array.size(closes) > 0
+                    for c in closes
+                        if c >= haut + seuil
+                            role := 1
+                        else if c <= bas - seuil
+                            role := -1
+                if role == 0
+                    role := close > haut ? 1 : close < bas ? -1 : 0
+                col = role == 1 ? color.green : role == -1 ? color.red : color.orange
+                nom = role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
+                array.push(boites, box.new(bar_index - 80, haut, bar_index + 10, bas, border_color=color.new(col, 30), bgcolor=color.new(col, 82), extend=extend.right, text=nom + " " + str.tostring(array.get(zt, x)) + "x  " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick), text_size=size.small, text_color=color.white, text_halign=text.align_right))
