@@ -176,8 +176,10 @@ bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas 
 if blocage == 3 and zoneLue
     texte := texte + "\nTu pourras regarder quand le prix sera"
     texte := texte + "\nsorti de la zone (bords ci-dessous)."
-    f_ligne("Zone · bord bas", zBas)
-    f_ligne("Zone · bord haut", zHaut)
+    // Adel, 23 decembre 00h08 : « bord », il a fallu qu'il demande ce que ca voulait dire.
+    // Le mot decrivait une geometrie ; ce qu'il veut savoir, c'est par ou le prix doit sortir.
+    f_ligne("Sorti vers le bas", zBas)
+    f_ligne("Sorti vers le haut", zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
