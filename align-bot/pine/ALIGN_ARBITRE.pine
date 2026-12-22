@@ -53,7 +53,7 @@ laisserCourir = input.bool(false, "Laisser courir au-delà de l'objectif (le sto
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
 place     = input.string("Milieu gauche", "Où afficher", group=gR,
-   options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
+   options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche", "Haut gauche"])
 
 // ── Sens des petites unités, lu sur les bougies de CE graphique uniquement. ──
 // Avant, on allait chercher les unités 1, 3 et 5 min avec request.security. Mais
@@ -394,7 +394,8 @@ if hist1 != ""
     texte := texte + (hist3 == "" ? "" : "\n" + hist3)
 
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
-   place == "Milieu gauche" ? position.middle_left : position.middle_right
+   place == "Milieu gauche" ? position.middle_left :
+   place == "Haut gauche" ? position.top_left : position.middle_right
 
 // Un seul tableau, créé une fois. Changer « Où afficher » relance le calcul depuis le début,
 // donc la nouvelle place est prise en compte. Surtout : on ne supprime jamais le tableau en
@@ -415,15 +416,18 @@ if barstate.islast
         table.cell(bandeau, 1, 1, "Graphique", text_color=color.silver, text_size=size.small,
            text_halign=text.align_right, bgcolor=fond)
         table.cell(bandeau, 2, 1, "TopStep", text_color=color.silver, text_size=size.small,
-           text_halign=text.align_right, bgcolor=fond)
+           text_halign=text.align_right, bgcolor=color.new(color.black, 55))
         for i = 0 to nLignes - 1
             float v = array.get(pVal, i)
             table.cell(bandeau, 0, i + 2, array.get(pNom, i), text_color=color.white,
                text_size=size.small, text_halign=text.align_left, bgcolor=fond)
             table.cell(bandeau, 1, i + 2, f_prix(v), text_color=color.white,
                text_size=size.small, text_halign=text.align_right, bgcolor=fond)
-            table.cell(bandeau, 2, i + 2, f_prix(v + ecartTop), text_color=color.aqua,
-               text_size=size.small, text_halign=text.align_right, bgcolor=fond)
+            // La bande TopStep se distingue par un fond plus sombre, pas par la couleur du
+            // texte : en turquoise sur le fond orange du panneau, les chiffres etaient illisibles.
+            table.cell(bandeau, 2, i + 2, f_prix(v + ecartTop), text_color=color.white,
+               text_size=size.small, text_halign=text.align_right,
+               bgcolor=color.new(color.black, 55))
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // LES TRAITS SUR LE GRAPHIQUE
