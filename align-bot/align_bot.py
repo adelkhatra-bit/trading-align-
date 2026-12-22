@@ -3962,6 +3962,9 @@ def titre_notification(texte, anglais=False):
             # qu'une entrée approche alors que le prix peut être bien au-delà d'un repli attendu. On dit ce qui est vrai.
             return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "attends le plan", "wait for the plan")
         return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
+    if "DU PASSÉ" in premiere:       # zone de support / résistance du passé : information, jamais un ordre
+        quoi = "SUPPORT ATTEINT" if "SUPPORT" in premiere else "RÉSISTANCE ATTEINTE"
+        return deux("📍", quoi, quoi, "information, pas un ordre", "information, not an order")
     if "TROP TARD" in tete:
         return deux("⌛", "TROP TARD", "TOO LATE", "attends le suivant", "wait for the next one")
     if "EXÉCUTION MANUELLE" in tete:
