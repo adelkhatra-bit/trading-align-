@@ -44,7 +44,7 @@ ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
    tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
-place     = input.string("Milieu droite", "Où afficher", group=gR,
+place     = input.string("Milieu gauche", "Où afficher", group=gR,
    options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
 
 // ── Sens des petites unités, lu sur CE graphique (jamais recalculé ailleurs) ──
@@ -124,22 +124,48 @@ else
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
+f_lu_bloc(v) => na(v) ? "vide" : (v < -0.5 or v > 3.5) ? "non branché" : str.tostring(v, "#.##")
 texte = titre + "\n" + raison
-if detail
-    texte := texte + "\n── liaisons ──"
-         + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu(zBloque)
-         + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
-         + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
-         + "\n1/3/5 min : " + str.tostring(s1) + " " + str.tostring(s3) + " " + str.tostring(s5)
+
+// ── Les unités rapides, toujours visibles : plus besoin d'un second tableau pour ça. ──
+f_fleche(v) => v == 1 ? "▲" : v == -1 ? "▼" : "–"
+texte := texte + "\n1 min " + f_fleche(s1) + "   3 min " + f_fleche(s3) + "   5 min " + f_fleche(s5)
+
+// ── Le plan validé. C'est le seul qu'on a le droit de prendre. ──
 if not na(entree)
     texte := texte + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop)
     texte := texte + (na(objectif) ? "" : "\nObjectif : " + f_double(objectif))
     texte := texte + "\nNon prouvé : observe, sans argent."
+else
+    // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
+    // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
+    sensProp = sensZ != 0 ? sensZ : sensV
+    float pEnt = sensZ != 0 ? zEntree : sensV != 0 ? vEnt : na
+    float pStop = sensZ != 0 ? zStop : sensV != 0 ? vStop : na
+    if sensProp != 0 and not na(pEnt) and not na(pStop)
+        texte := texte + "\n── proposition, NON validée ──"
+        texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
+        texte := texte + "\nEntrée : " + f_double(pEnt) + "\nStop : " + f_double(pStop)
+        texte := texte + ((sensV == 0 or na(vTp)) ? "" : "\nObjectif : " + f_double(vTp))
+        texte := texte + "\nNe la prends pas : l'arbitre dit d'attendre."
+
+// Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
+if detail
+    texte := texte + "\n── liaisons ──"
+         + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
+         + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
+         + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
 
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
    place == "Milieu gauche" ? position.middle_left : position.middle_right
-var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
-   frame_color=color.gray, frame_width=1)
+
+// Le panneau est refait à chaque dernière bougie : ainsi « Où afficher » est suivi tout de suite,
+// au lieu de rester collé à l'endroit choisi au tout premier calcul.
+var table bandeau = na
 if barstate.islast
-    table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.normal,
+    if not na(bandeau)
+        table.delete(bandeau)
+    bandeau := table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
+       frame_color=color.gray, frame_width=1)
+    table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
