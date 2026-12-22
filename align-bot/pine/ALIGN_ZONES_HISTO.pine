@@ -49,7 +49,7 @@ atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
 var array<box> boites = array.new<box>()
 estOr = str.contains(syminfo.ticker, "XAU")
 // Écart entre l'or TopStep (contrat MGC) et ce graphique, mesuré sur la même bougie 1h terminée
-[mc, mt] = request.security("COMEX:MGC1!", "60", [close[1], time[1]], lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[mc, mt] = request.security("COMEX:GC1!", "60", [close[1], time[1]], lookahead=barmerge.lookahead_on)
 [sc, st] = request.security(syminfo.tickerid, "60", [close[1], time[1]], lookahead=barmerge.lookahead_on)
 var float ecartTop = na
 if estOr and not na(mc) and mt == st
