@@ -150,3 +150,39 @@ class ZonesDuGraphiqueTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestZoneDitSaSource(unittest.TestCase):
+    """Le message doit dire d'ou viennent ses bornes.
+
+    Le 22 decembre, le message BTC annoncait 48674 - 49074 pendant que le graphique
+    affichait 48689 - 48965. Les deux etaient justes : le graphique n'avait rien envoye,
+    le bot avait calcule ses zones sur les bougies Bybit. Rien ne le disait, et les deux
+    chiffres semblaient se contredire.
+    """
+
+    zone = {"role": "resistance", "bas": 48674.20, "haut": 49074.20, "touches": 4}
+
+    def test_zones_du_graphique_nommees(self):
+        texte = align_zones_stops.texte_zone("BTC", self.zone, 48680.80, 300.0,
+                                             du_graphique=True)
+        self.assertIn("Source : zones de ton graphique", texte)
+        self.assertNotIn("le graphique n'a rien envoyé", texte)
+
+    def test_calcul_du_bot_annonce_et_explique(self):
+        texte = align_zones_stops.texte_zone("BTC", self.zone, 48680.80, 300.0,
+                                             du_graphique=False)
+        self.assertIn("Source : calcul du bot", texte)
+        self.assertIn("le graphique n'a rien envoyé", texte)
+        self.assertIn("peuvent différer", texte)
+
+    def test_sans_information_aucune_ligne_de_source(self):
+        texte = align_zones_stops.texte_zone("BTC", self.zone, 48680.80, 300.0)
+        self.assertNotIn("Source :", texte)
+
+    def test_la_zone_elle_meme_est_inchangee(self):
+        for valeur in (None, True, False):
+            texte = align_zones_stops.texte_zone("BTC", self.zone, 48680.80, 300.0,
+                                                 du_graphique=valeur)
+            self.assertIn("48674.20 – 49074.20", texte)
+            self.assertIn("4 rebonds", texte)
