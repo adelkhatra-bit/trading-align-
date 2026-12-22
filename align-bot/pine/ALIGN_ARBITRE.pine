@@ -159,13 +159,12 @@ if detail
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
    place == "Milieu gauche" ? position.middle_left : position.middle_right
 
-// Le panneau est refait à chaque dernière bougie : ainsi « Où afficher » est suivi tout de suite,
-// au lieu de rester collé à l'endroit choisi au tout premier calcul.
-var table bandeau = na
+// Un seul tableau, créé une fois. Changer « Où afficher » relance le calcul depuis le début,
+// donc la nouvelle place est prise en compte. Surtout : on ne supprime jamais le tableau en
+// cours de bougie — l'identifiant reviendrait en arrière au tick suivant et le script planterait,
+// ce qui faisait disparaître le panneau entier.
+var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
+   frame_color=color.gray, frame_width=1)
 if barstate.islast
-    if not na(bandeau)
-        table.delete(bandeau)
-    bandeau := table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
-       frame_color=color.gray, frame_width=1)
     table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
