@@ -542,13 +542,17 @@ if barstate.islast
     int drt = bar_index + 8
     styleTrait = valide ? line.style_solid : line.style_dashed
     mot = valide ? "" : " (en attente)"
+    // Adel, 23 decembre 00h38 : « quand il n'y aura plus marque en attente, est-ce qu'il y
+    // aura marque long ou short ? » Il lisait le trait blanc sans savoir dans quel sens
+    // entrer. Le sens etait dans le panneau et dans le bandeau, jamais sur le trait.
+    sensMot = nSens == 1 ? " LONG ▲" : nSens == -1 ? " SHORT ▼" : ""
 
     opE = (voirTraits and not na(nEnt)) ? 0 : 100
     pE = nz(nEnt, close)
     line.set_xy1(trEnt, gch, pE), line.set_xy2(trEnt, drt, pE)
     line.set_style(trEnt, styleTrait), line.set_color(trEnt, color.new(color.white, opE))
     label.set_xy(etEnt, drt, pE)
-    label.set_text(etEnt, "ENTRÉE " + f_prix(pE) + mot)
+    label.set_text(etEnt, "ENTRÉE" + sensMot + " " + f_prix(pE) + mot)
     label.set_color(etEnt, color.new(color.white, opE))
     label.set_textcolor(etEnt, color.new(color.black, opE))
 
