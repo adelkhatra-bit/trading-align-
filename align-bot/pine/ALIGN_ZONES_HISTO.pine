@@ -246,7 +246,10 @@ if barstate.islast and not na(atr15)
                 ageBon := age
                 entree := e
                 stop := st
-            if close >= bas and close <= haut
+            // Anti-clignotement (Adel, 22 déc.) : avec le seul `close`, le bandeau basculait entre
+            // « zone touchée » et « entre deux zones » à chaque tick quand le prix collait au bord.
+            // On regarde si la BOUGIE EN COURS touche la zone (haut/bas) : stable, et c'est le sens du mot « touchée ».
+            if high >= bas and low <= haut
                 etat := "⏳ ZONE " + (role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "") + " touchée\nN'entre pas : attends que ça reparte"
         if not na(iBon)
             x = iBon
@@ -283,13 +286,15 @@ if barstate.islast and not na(atr15)
                 bas = array.get(zb, x)
                 haut = array.get(zh, x)
                 t = f_nom(f_role(bas, haut, seuil, closes)) + " " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + " (" + str.tostring(array.get(zt, x)) + " rebonds)" + f_top(bas, haut)
-                if bas > close and not vuHaut
+                // Même règle que le bandeau : la bougie en cours touche la zone → « Prix DANS ».
+                // La zone touchée est testée EN PREMIER, sinon elle pouvait aussi être listée au-dessus ou en dessous.
+                if high >= bas and low <= haut
+                    txtIci := "📍 Prix DANS : " + t
+                else if bas > close and not vuHaut
                     txtHaut := "⬆ Au-dessus, à " + str.tostring(bas - close, format.mintick) + " : " + t
                     vuHaut := true
                 else if haut < close
                     txtBas := "⬇ En dessous, à " + str.tostring(close - haut, format.mintick) + " : " + t
-                else if bas <= close and haut >= close
-                    txtIci := "📍 Prix DANS : " + t
         f_ligne(0, "COMMENT LIRE LES ZONES (passé 30 min, 1h, 4h, jour, semaine)\n5 rebonds = le prix a fait demi-tour là 5 jours différents", color.new(color.blue, 20))
         f_ligne(1, txtHaut, color.new(color.black, 10))
         f_ligne(2, txtIci, color.new(color.orange, 40))
