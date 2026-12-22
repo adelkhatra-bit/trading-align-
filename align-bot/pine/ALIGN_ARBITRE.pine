@@ -42,6 +42,8 @@ gR = "3 · Règles"
 utRapides = input.bool(true,  "Exiger que 1, 3 et 5 min aillent dans le même sens", group=gR)
 ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
    tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
+detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
+   tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
 place     = input.string("Milieu droite", "Où afficher", group=gR,
    options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
 
@@ -120,7 +122,15 @@ else
                  + " " + str.tostring(daccord) + " indicateur(s) d'accord, aucun contre."
             fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
+// Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
+f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
 texte = titre + "\n" + raison
+if detail
+    texte := texte + "\n── liaisons ──"
+         + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu(zBloque)
+         + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
+         + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
+         + "\n1/3/5 min : " + str.tostring(s1) + " " + str.tostring(s3) + " " + str.tostring(s5)
 if not na(entree)
     texte := texte + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop)
     texte := texte + (na(objectif) ? "" : "\nObjectif : " + f_double(objectif))
