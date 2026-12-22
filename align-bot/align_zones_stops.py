@@ -5,7 +5,10 @@ s'accumulent souvent (haut/bas de la veille, sommets et creux pas encore repris,
 """
 from __future__ import annotations
 
+import json
 import math
+import tempfile
+import os
 import time
 
 PAS_ROND = {"GOLD": 10.0, "BTC": 500.0}
@@ -136,6 +139,50 @@ def zone_a_signaler(historique, prix, deja, maintenant, market=None, atr=0.0, re
     return None, deja
 
 
+CHEMIN_GRAPHIQUE = os.path.join(tempfile.gettempdir(), "align_zones_graphique_{}.json")
+FRAICHEUR_GRAPHIQUE = 15 * 60
+MARCHES_GRAPHIQUE = {"XAUUSD": "GOLD", "BTCUSD": "BTC"}
+
+
+def enregistrer_graphique(payload, maintenant=None, chemin=CHEMIN_GRAPHIQUE):
+    """Range les zones envoyées par le graphique TradingView. Renvoie True si elles sont lisibles."""
+    marche = MARCHES_GRAPHIQUE.get(str((payload or {}).get("symbol") or "").upper())
+    zones = []
+    for z in (payload or {}).get("zones") or []:
+        try:
+            bas, haut, touches, role = float(z[0]), float(z[1]), int(z[2]), int(z[3])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if 0 < bas <= haut:
+            zones.append({"bas": bas, "haut": haut, "touches": touches,
+                          "role": "support" if role > 0 else "resistance" if role < 0 else None})
+    if not marche or not zones:
+        return False
+    ecart = payload.get("ecart_topstep")
+    donnees = {"recu": time.time() if maintenant is None else maintenant, "zones": zones[:12],
+               "ecart_topstep": float(ecart) if isinstance(ecart, (int, float)) else None}
+    cible = chemin.format(marche)
+    with open(cible + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(donnees, f)
+    os.replace(cible + ".tmp", cible)
+    return True
+
+
+def historique_graphique(marche, prix, maintenant=None, chemin=CHEMIN_GRAPHIQUE):
+    """Zones du graphique, si elles sont récentes. Sinon None (le bot garde ses propres zones)."""
+    try:
+        with open(chemin.format(marche), encoding="utf-8") as f:
+            d = json.load(f)
+        if (time.time() if maintenant is None else maintenant) - d["recu"] > FRAICHEUR_GRAPHIQUE:
+            return None
+        zones = [dict(z, ecart_topstep=d.get("ecart_topstep")) for z in d["zones"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return {"au_dessus": [z for z in zones if z["bas"] > prix],
+            "touchee": [z for z in zones if z["bas"] <= prix <= z["haut"]],
+            "en_dessous": [z for z in zones if z["haut"] < prix]}
+
+
 def texte_zone(marche, zone, prix, atr):
     """Message court en français : information, jamais un ordre d'entrée."""
     support = zone["role"] == "support"
@@ -147,7 +194,7 @@ def texte_zone(marche, zone, prix, atr):
         ecart = "Zone {:.2f} $ au-dessus du prix".format(zone["bas"] - prix)
     else:
         ecart = "Le prix est dans la zone"
-    return "\n".join([
+    lignes = [
         "📍 {} {} du passé".format(marche, "SUPPORT 🟩" if support else "RÉSISTANCE 🟥"),
         "Zone : {:.2f} – {:.2f}".format(zone["bas"], zone["haut"]),
         "{} rebonds (jours différents)".format(zone["touches"]),
@@ -155,4 +202,8 @@ def texte_zone(marche, zone, prix, atr):
         ecart,
         "Si ça tient : {}".format("hausse" if support else "baisse"),
         "Cassée si 1 h ferme {} {:.2f}".format("sous" if support else "au-dessus", limite),
-    ])
+    ]
+    top = zone.get("ecart_topstep")
+    if top is not None:
+        lignes.insert(2, "TopStep ≈ {:.2f} – {:.2f}".format(zone["bas"] + top, zone["haut"] + top))
+    return "\n".join(lignes)

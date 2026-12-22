@@ -15179,7 +15179,9 @@ def prevenir_zone(etat, marche, r, maintenant=None):
             return False
         prix, atr = float(derniere["c"]), float(r.get("atr") or 0.0)
         cle = etat.setdefault(marche, {})
-        historique = align_zones_stops.zones_historiques(r.get("historique"), prix, atr, market=marche, maintenant=maintenant)
+        # Les zones affichées sur le graphique du propriétaire priment ; à défaut, celles calculées ici.
+        historique = (align_zones_stops.historique_graphique(marche, prix, maintenant)
+                      or align_zones_stops.zones_historiques(r.get("historique"), prix, atr, market=marche, maintenant=maintenant))
         zone, memoire = align_zones_stops.zone_a_signaler(historique, prix, cle.get("zones_prevenues"), maintenant)
         if not zone:
             cle["zones_prevenues"] = memoire
