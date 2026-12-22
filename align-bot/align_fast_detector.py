@@ -44,6 +44,8 @@ import time
 from datetime import datetime, timedelta, timezone
 import urllib.parse
 import urllib.request
+
+import align_zones_stops
 from collections import deque
 from dataclasses import dataclass, field
 import math
@@ -78,7 +80,10 @@ BRIDGE_POLL_INTERVAL_S: float = float(os.environ.get("FAST_BRIDGE_POLL_S", "10")
 
 # Anti-flood : pas deux alertes du même type pour le même marché en moins de N secondes
 ALERT_COOLDOWN_S: float = float(os.environ.get("FAST_ALERT_COOLDOWN_S", "60"))
-INDICATOR_WATCH_COOLDOWN_S: float = float(os.environ.get("FAST_INDICATOR_WATCH_COOLDOWN_S", "180"))
+INDICATOR_WATCH_COOLDOWN_S: float = float(os.environ.get("FAST_INDICATOR_WATCH_COOLDOWN_S", "900"))
+# Préalerte « ça monte / ça baisse » : muette quand le prix repart déjà dans l'autre sens.
+INDICATOR_WATCH_REBOND_FENETRE_S: float = 600.0
+INDICATOR_WATCH_REBOND_PCT = {"BTCUSD": 0.15, "XAUUSD": 0.12}
 ENTRY_READY_COOLDOWN_S: float = float(os.environ.get("FAST_ENTRY_READY_COOLDOWN_S", "1800"))
 ENTRY_READY_MIN_RR: float = float(os.environ.get("ENTRY_READY_MIN_RR", "2.0"))
 PLAN_FRESH_MAX_AGE_S: float = float(os.environ.get("FAST_PLAN_MAX_AGE_S", "150"))
@@ -322,6 +327,7 @@ class MarketState:
     retracement_seen_at: Optional[float] = None
     retracement_alerted: bool = False
     entry_trigger_source: str = "PINE"
+    watch_prices: deque = field(default_factory=deque)   # (heure, prix) des 10 dernières minutes
     # Anti-flood par état
     last_alert_at: dict = field(default_factory=dict)
     current_state: str = "IDLE"   # IDLE | INDICATOR_WATCH | REVERSAL_WATCH | RETRACEMENT_WATCH | PREALERTE | SETUP | LINE_TOUCH | MTF_TOUCH | SETUP_PLAN_STALE | ENTRY_READY
@@ -332,6 +338,9 @@ class MarketState:
         plan = self.plan
         if plan is None:
             return state
+        if state == "INDICATOR_WATCH":
+            # Une seule préalerte par sens : les niveaux et l'unité active bougent sans rien changer au message.
+            return state + ":" + str(plan.m15_direction)
         signature = (
             plan.candidate_only, plan.direction, plan.entry, plan.sl, plan.tp1, plan.tp2,
             plan.entry_low, plan.entry_high, plan.entry_timeframe,
@@ -783,12 +792,36 @@ def _send_telegram(text: str) -> None:
 # ---------------------------------------------------------------------------
 # Logique de détection
 # ---------------------------------------------------------------------------
+def _contre_le_prix(state: MarketState, direction: int, prix_direct: float, prix_zone: float,
+                    now: Optional[float] = None) -> str:
+    """Raison de taire une préalerte : rebond déjà en cours, ou prix sur une zone qui s'y oppose. Vide sinon."""
+    now = time.time() if now is None else now
+    seuil = INDICATOR_WATCH_REBOND_PCT.get(state.symbol, 0.0) / 100.0
+    recents = [p for t, p in state.watch_prices if now - t <= INDICATOR_WATCH_REBOND_FENETRE_S]
+    if recents and seuil > 0:
+        if direction == -1 and prix_direct >= min(recents) * (1 + seuil):
+            return "REBOND_EN_COURS"
+        if direction == 1 and prix_direct <= max(recents) * (1 - seuil):
+            return "REPLI_EN_COURS"
+    zones = align_zones_stops.historique_graphique(state.label, prix_zone, now)
+    role = "support" if direction == -1 else "resistance"
+    if zones and any(z.get("role") == role for z in zones["touchee"]):
+        return "ZONE_" + role.upper()
+    return ""
+
+
 def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
     """Alerte d'observation anticipée fondée sur les clôtures MTF et les voyants Pine, sans niveaux de trade."""
     plan = state.plan
     if plan is None:
         state.current_state = "IDLE"
         return False
+    prix_direct = price
+    if math.isfinite(prix_direct) and prix_direct > 0:
+        maintenant = time.time()
+        state.watch_prices.append((maintenant, prix_direct))
+        while state.watch_prices and maintenant - state.watch_prices[0][0] > INDICATOR_WATCH_REBOND_FENETRE_S:
+            state.watch_prices.popleft()
     blockers = []
     if not plan.bridge_snapshot_fresh:
         blockers.append("BRIDGE_OR_M15_ROBOT_STALE")
@@ -879,6 +912,12 @@ def _evaluate_indicator_watch(state: MarketState, price: float) -> bool:
             state.last_alert_at["WATCH_NO_CONFLUENCE"] = now
         state.current_state = "IDLE"
         return False
+
+    if alert_state == "INDICATOR_WATCH":
+        raison = _contre_le_prix(state, direction, prix_direct, price)
+        if raison:
+            state.current_state = "IDLE"
+            return False
 
     if not state.alert_allowed(alert_state):
         state.current_state = alert_state
