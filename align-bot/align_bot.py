@@ -4709,6 +4709,11 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
     return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel"), None
 
 
+# Décision d'Adel (21 déc. 2026) : MICROPULSE reste visible sur le graphique TradingView,
+# mais n'est plus envoyé sur Telegram. Interrupteur explicite : remettre True pour réactiver.
+MICROPULSE_TELEGRAM_ACTIF = False
+
+
 def diffuser_micropulse(etat, now=None, lecteur=None):
     """Annonce les signaux Micropulse (source séparée d'ALIGN) dans la chaîne de leur marché. Retourne le nombre envoyé.
 
@@ -21682,7 +21687,7 @@ def main():
             traiter_file_live(etat, limite=10)
             diffuser_evenements_fast_en_attente(etat, chats)
             try:
-                if TOKEN:
+                if TOKEN and MICROPULSE_TELEGRAM_ACTIF:
                     diffuser_micropulse(etat)
             except Exception as ex:   # Micropulse ne doit jamais casser le tour principal
                 print("ALIGN_MICROPULSE_ERREUR", type(ex).__name__, flush=True)
