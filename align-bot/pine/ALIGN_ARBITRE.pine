@@ -141,12 +141,6 @@ else
                      + " " + str.tostring(daccord) + " indicateurs d'accord, aucun contre."
                 fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
-// L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
-if hist1 != ""
-    texte := texte + "\n── derniers plans ──\n" + hist1
-    texte := texte + (hist2 == "" ? "" : "\n" + hist2)
-    texte := texte + (hist3 == "" ? "" : "\n" + hist3)
-
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
 f_lu_bloc(v) => na(v) ? "vide" : (v < -0.5 or v > 3.5) ? "non branché" : str.tostring(v, "#.##")
@@ -372,6 +366,12 @@ if detail
          + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
          + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
          + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
+
+// L'historique reste visible quoi qu'il arrive : un nouveau plan n'efface plus le précédent.
+if hist1 != ""
+    texte := texte + "\n── derniers plans ──\n" + hist1
+    texte := texte + (hist2 == "" ? "" : "\n" + hist2)
+    texte := texte + (hist3 == "" ? "" : "\n" + hist3)
 
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
    place == "Milieu gauche" ? position.middle_left : position.middle_right
