@@ -131,11 +131,31 @@ def arbitrer(m1=None, m3=None, m5=None, m15=None, h1=None, h4=None, d1=None,
                 "raison": f"Les unités 1, 3 et 5 min {verbe}, mais " + " et ".join(blocages) + ".",
                 "declencheur": None, "blocages": blocages}
 
-    titre = "🟢 LONG à essayer" if sens == 1 else "🔴 SHORT à essayer"
-    raison = ("Les unités 1, 3 et 5 min " + ("montent" if sens == 1 else "baissent")
-              + ", le prix est hors zone et rien ne bloque devant.")
+    # 6. Qui d'autre est d'accord ? Les unités rapides toutes seules ne font pas une confluence.
+    #    Le graphique applique déjà cette règle : un seul avis n'est jamais annoncé en vert.
+    #    Un plan faible n'est PAS une entrée : son état reste ATTENDRE.
+    verbe = "montent" if sens == 1 else "baissent"
     if conflit:
-        raison += " Attention : les grandes unités vont dans l'autre sens."
+        return {"etat": ATTENDRE, "titre": "🟡 PLAN FAIBLE",
+                "raison": f"Les unités 1, 3 et 5 min {verbe}, mais les grandes unités vont "
+                          "dans l'autre sens. Ce n'est pas une confluence.",
+                "declencheur": None, "blocages": ["les grandes unités vont dans l'autre sens"]}
+    if lentes == 0 and sens_zone == 0:
+        return {"etat": ATTENDRE, "titre": "🟡 PLAN FAIBLE",
+                "raison": f"Seules les unités 1, 3 et 5 min {verbe}. Ni les grandes unités ni "
+                          "la zone ne disent quoi que ce soit. Ce n'est pas une confluence.",
+                "declencheur": None, "blocages": ["seules les unités rapides ont un avis"]}
+
+    # Vert des deux côtés : le rouge ne veut dire « n'entre pas » nulle part ailleurs,
+    # il ne doit pas vouloir dire « vends » ici.
+    titre = "🟢 LONG à essayer" if sens == 1 else "🟢 SHORT à essayer"
+    appuis = []
+    if lentes == sens:
+        appuis.append("les grandes unités")
+    if sens_zone == sens:
+        appuis.append("la zone")
+    raison = (f"Les unités 1, 3 et 5 min {verbe}, le prix est hors zone et rien ne bloque devant. "
+              + " et ".join(appuis).capitalize() + " vont dans le même sens.")
     return {"etat": LONG if sens == 1 else SHORT, "titre": titre, "raison": raison,
             "declencheur": prix, "blocages": []}
 

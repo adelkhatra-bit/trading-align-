@@ -23,6 +23,8 @@ zSens   = input.source(close, "Zones · sens",    group=gZ, tooltip="ARBITRE zon
 zEntree = input.source(close, "Zones · entrée",  group=gZ, tooltip="ARBITRE zones · entrée")
 zStop   = input.source(close, "Zones · stop",    group=gZ, tooltip="ARBITRE zones · stop")
 zBloque = input.source(close, "Zones · blocage", group=gZ, tooltip="ARBITRE zones · blocage")
+zBas    = input.source(close, "Zones · bord bas",  group=gZ, tooltip="ARBITRE zones · zone bas")
+zHaut   = input.source(close, "Zones · bord haut", group=gZ, tooltip="ARBITRE zones · zone haut")
 
 gV = "2 · ALIGN MTF v25"
 // Ces deux-là existent déjà dans le v25 (alertcondition) : rien à ajouter à son code.
@@ -39,21 +41,27 @@ mAchat = input.source(close, "MTF · signal ACHAT", group=gM, tooltip="ALIGN MTF
 mVente = input.source(close, "MTF · signal VENTE", group=gM, tooltip="ALIGN MTF : Signal VENTE")
 
 gR = "3 · Règles"
-utRapides = input.bool(true,  "Exiger que 1, 3 et 5 min aillent dans le même sens", group=gR)
+utRapides = input.bool(true,  "Exiger que les 1, 3 et 5 dernières bougies aillent dans le même sens", group=gR)
 ecartTop  = input.float(16.7, "Écart TopStep (en points)", step=0.1, group=gR,
    tooltip="Décalage entre ce graphique et TopStep. Mis à jour à la main quand il change.")
 detail    = input.bool(false, "Afficher l'état des liaisons", group=gR,
    tooltip="Montre ce que l'arbitre lit vraiment de chaque indicateur. À garder pour vérifier un branchement.")
-place     = input.string("Milieu droite", "Où afficher", group=gR,
+place     = input.string("Milieu gauche", "Où afficher", group=gR,
    options=["Haut droite", "Milieu droite", "Bas droite", "Milieu gauche"])
 
-// ── Sens des petites unités, lu sur CE graphique (jamais recalculé ailleurs) ──
-f_sens(tf) =>
-    [o, c] = request.security(syminfo.tickerid, tf, [open[1], close[1]], lookahead=barmerge.lookahead_off)
-    c > o ? 1 : c < o ? -1 : 0
-s1 = f_sens("1")
-s3 = f_sens("3")
-s5 = f_sens("5")
+// ── Sens des petites unités, lu sur les bougies de CE graphique uniquement. ──
+// Avant, on allait chercher les unités 1, 3 et 5 min avec request.security. Mais
+// l'arbitre lit déjà des séries d'autres indicateurs, qui eux-mêmes travaillent en
+// multi-unités : TradingView devait alors tout recalculer sur ces unités, et le
+// script ne finissait plus de charger — le panneau ne s'affichait jamais.
+// On regarde donc simplement la 1re, la 3e et la 5e dernière bougie d'ici.
+// On lit la dernière bougie CLÔTURÉE, jamais celle en cours : sinon le verdict bascule
+// à chaque tick entre « n'entre pas » et « tu peux vendre », et il ne colle plus aux deux
+// autres indicateurs, qui travaillent eux aussi sur des clôtures.
+f_corps(n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
+s1 = f_corps(1)
+s3 = f_corps(3)
+s5 = f_corps(5)
 rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
 
 f_prix(v) => str.tostring(v, format.mintick)
@@ -73,7 +81,7 @@ sensV = f_sens_lu(vSens) != 0 ? f_sens_lu(vSens) : f_duo(vAchat, vVente)
 sensM = f_duo(mAchat, mVente)
 blocage = (na(zBloque) or zBloque < -0.5 or zBloque > 3.5) ? 0 : int(math.round(zBloque))
 
-titre = "⏳ ATTENDRE"
+titre = "🔴 N'ENTRE PAS"
 raison = "Aucun plan des indicateurs."
 fond = color.new(color.orange, 25)
 float entree = na
@@ -81,65 +89,225 @@ float stop = na
 float objectif = na
 
 if blocage == 3
-    titre := "⏳ ATTENDRE"
-    raison := "Le prix est DANS une zone. On n'entre jamais dedans : attends qu'il en sorte."
+    titre := "🔴 N'ENTRE PAS"
+    raison := "Le prix est DANS une zone. On n'entre jamais dedans."
 else if blocage == 1
-    titre := "⏳ ATTENDRE"
-    raison := "Une zone bloque le chemin. Pas la place pour un stop correct."
+    titre := "🔴 N'ENTRE PAS"
+    raison := "Une zone bloque le chemin : pas la place pour un stop correct."
 else if blocage == 2
-    titre := "⏳ ATTENDRE"
+    titre := "🔴 N'ENTRE PAS"
     raison := "Trop tard : le prix a déjà fait une partie du chemin."
 else if (sensZ != 0 and sensV != 0 and sensZ != sensV)
      or (sensZ != 0 and sensM != 0 and sensZ != sensM)
      or (sensV != 0 and sensM != 0 and sensV != sensM)
-    titre := "⏳ ATTENDRE"
+    titre := "🔴 N'ENTRE PAS"
     raison := "Tes indicateurs ne disent pas la même chose."
 else
     // Aucun ne contredit les autres : on prend l'avis de celui qui en a un, zones d'abord.
     sens = sensZ != 0 ? sensZ : sensV != 0 ? sensV : sensM
     if sens == 0
-        titre := "⏳ ATTENDRE"
+        titre := "🔴 N'ENTRE PAS"
         raison := "Aucun de tes indicateurs n'a de plan."
     else if utRapides and rapides != 0 and rapides != sens
-        titre := "⏳ ATTENDRE"
-        raison := "Les unités 1, 3 et 5 min vont dans l'autre sens."
+        titre := "🔴 N'ENTRE PAS"
+        raison := "Les 1, 3 et 5 dernières bougies vont dans l'autre sens."
     else if utRapides and rapides == 0
-        titre := "⏳ ATTENDRE"
-        raison := "Les unités 1, 3 et 5 min ne sont pas alignées."
+        titre := "🔴 N'ENTRE PAS"
+        raison := "Les 1, 3 et 5 dernières bougies ne sont pas alignées."
     else
         entree := sensZ != 0 ? zEntree : vEnt
         stop := sensZ != 0 ? zStop : vStop
         objectif := sensV != 0 ? vTp : na
         if na(entree) or na(stop)
-            titre := "⏳ ATTENDRE"
+            titre := "🔴 N'ENTRE PAS"
             raison := "Un plan existe, mais son entrée ou son stop manque."
             entree := na
             stop := na
         else
-            titre := sens == 1 ? "🟢 LONG" : "🔴 SHORT"
             daccord = (sensZ == sens ? 1 : 0) + (sensV == sens ? 1 : 0) + (sensM == sens ? 1 : 0)
-            raison := (sens == 1 ? "Tout est aligné à la hausse." : "Tout est aligné à la baisse.")
-                 + " " + str.tostring(daccord) + " indicateur(s) d'accord, aucun contre."
-            fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+            if daccord < 2
+                // Un seul indicateur a un avis, les autres se taisent. Ce n'est pas un accord :
+                // l'annoncer en vert ferait croire à une confluence qui n'existe pas.
+                titre := "🟡 PLAN FAIBLE"
+                raison := "Un seul indicateur a un avis (" + (sens == 1 ? "hausse" : "baisse")
+                     + "). Les autres ne disent rien. Ce n'est pas une confluence."
+                fond := color.new(color.orange, 20)
+            else
+                titre := sens == 1 ? "🟢 TU PEUX ACHETER" : "🟢 TU PEUX VENDRE"
+                raison := (sens == 1 ? "Aligné à la hausse." : "Aligné à la baisse.")
+                     + " " + str.tostring(daccord) + " indicateurs d'accord, aucun contre."
+                fond := sens == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 f_lu(v) => na(v) ? "vide" : math.abs(v) > 1.5 ? "non branché" : str.tostring(v, "#.##")
+f_lu_bloc(v) => na(v) ? "vide" : (v < -0.5 or v > 3.5) ? "non branché" : str.tostring(v, "#.##")
 texte = titre + "\n" + raison
+
+// ── Les unités rapides, toujours visibles : plus besoin d'un second tableau pour ça. ──
+f_fleche(v) => v == 1 ? "▲" : v == -1 ? "▼" : "–"
+libUT = (timeframe.isminutes and timeframe.multiplier == 1) ? "min" : "bougies"
+texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f_fleche(s3)
+     + "   5 " + libUT + " " + f_fleche(s5)
+
+// ── Quand le prix est dans une zone, on dit OÙ il doit sortir pour qu'on en reparle. ──
+bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
+if blocage == 3 and zoneLue
+    texte := texte + "\nTu pourras regarder quand le prix sera"
+    texte := texte + "\nsorti de " + f_prix(zBas) + " – " + f_prix(zHaut)
+
+// ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
+// Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
+float nEnt = entree
+float nStop = stop
+float nObj = objectif
+bool valide = not na(entree)
+int nSens = 0
+if valide
+    nSens := sensZ != 0 ? sensZ : sensV != 0 ? sensV : sensM
+    texte := texte + "\nTu entres à   : " + f_double(entree)
+    texte := texte + "\nTu perds si   : " + f_double(stop)
+    texte := texte + (na(objectif) ? "" : "\nTu gagnes si  : " + f_double(objectif))
+    texte := texte + "\nNon prouvé : observe, sans argent."
+else
+    // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
+    // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
+    sensProp = sensZ != 0 ? sensZ : sensV
+    float pEnt = sensZ != 0 ? zEntree : sensV != 0 ? vEnt : na
+    float pStop = sensZ != 0 ? zStop : sensV != 0 ? vStop : na
+    if sensProp != 0 and not na(pEnt) and not na(pStop)
+        nSens := sensProp
+        nEnt := pEnt
+        nStop := pStop
+        nObj := (sensV == 0 or na(vTp)) ? na : vTp
+        texte := texte + "\n── plan en attente, À NE PAS PRENDRE ──"
+        texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
+        texte := texte + "\nIl entrerait à : " + f_double(pEnt)
+        texte := texte + "\nIl perdrait si : " + f_double(pStop)
+        texte := texte + (na(nObj) ? "" : "\nIl gagnerait si : " + f_double(nObj))
+
+// ── Si le plan est déjà déclenché : comment tenir la position. ──
+// Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
+//   objectif fixe +2R      : 5 min +0,153 R · 15 min +0,048 R · 1 h +0,027 R · 4 h -0,013 R
+//   stop remonté au PE     : 5 min +0,177 R · 15 min +0,064 R · 1 h +0,047 R · 4 h -0,038 R
+//   stop suiveur à 1 ATR   : 5 min +0,545 R · 15 min +0,265 R · 1 h +0,099 R · 4 h +0,037 R
+// Laisser courir derrière un stop qui suit rapporte nettement plus. Remonter le stop au point
+// d'entrée n'apporte presque rien, et coûte en 4 h : on l'affiche sans le présenter comme un gain.
+// Échantillon court (2,5 j en 5 min à 120 j en 4 h) et entrées génériques : c'est une indication.
+atrGest = ta.atr(14)
+var float planSuivi = na
+var float extremeDepuis = na
+bool memePlan = not na(nEnt) and not na(planSuivi) and planSuivi == nEnt
+if not memePlan
+    planSuivi := na
+    extremeDepuis := na
+if not na(nEnt) and nSens != 0
+    bool franchi = nSens == 1 ? high >= nEnt : low <= nEnt
+    if na(planSuivi) and franchi
+        planSuivi := nEnt
+        extremeDepuis := nSens == 1 ? high : low
+    else if not na(planSuivi)
+        extremeDepuis := nSens == 1 ? math.max(extremeDepuis, high) : math.min(extremeDepuis, low)
+
+float suiveur = na
+if not na(planSuivi) and not na(extremeDepuis) and not na(nStop) and not na(atrGest)
+    suiveur := extremeDepuis - nSens * atrGest
+    float risque = math.abs(planSuivi - nStop)
+    bool unR = risque > 0 and (nSens == 1 ? extremeDepuis >= planSuivi + risque
+         : extremeDepuis <= planSuivi - risque)
+    texte := texte + "\n── si tu es déjà rentré ──"
+    texte := texte + (unR ? "\nRemonte ton stop à " + f_prix(planSuivi) + " (ton entrée)"
+         : "\nGarde ton stop à " + f_prix(nStop))
+    texte := texte + "\nStop suiveur : " + f_prix(suiveur)
+    texte := texte + "\nTon objectif reste affiché : à toi de choisir."
+
+// Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
 if detail
     texte := texte + "\n── liaisons ──"
-         + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu(zBloque)
+         + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
          + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
          + "\nMTF : achat " + f_lu(mAchat) + " · vente " + f_lu(mVente)
-         + "\n1/3/5 min : " + str.tostring(s1) + " " + str.tostring(s3) + " " + str.tostring(s5)
-if not na(entree)
-    texte := texte + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop)
-    texte := texte + (na(objectif) ? "" : "\nObjectif : " + f_double(objectif))
-    texte := texte + "\nNon prouvé : observe, sans argent."
 
 pos = place == "Haut droite" ? position.top_right : place == "Bas droite" ? position.bottom_right :
    place == "Milieu gauche" ? position.middle_left : position.middle_right
+
+// Un seul tableau, créé une fois. Changer « Où afficher » relance le calcul depuis le début,
+// donc la nouvelle place est prise en compte. Surtout : on ne supprime jamais le tableau en
+// cours de bougie — l'identifiant reviendrait en arrière au tick suivant et le script planterait,
+// ce qui faisait disparaître le panneau entier.
 var table bandeau = table.new(pos, 1, 1, bgcolor=color.new(color.black, 10),
    frame_color=color.gray, frame_width=1)
 if barstate.islast
-    table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.normal,
+    table.cell(bandeau, 0, 0, texte, text_color=color.white, text_size=size.small,
        text_halign=text.align_left, bgcolor=fond)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════
+// LES TRAITS SUR LE GRAPHIQUE
+// Adel lisait des prix en texte sans jamais les voir tracés. Les trois niveaux du plan
+// sont donc dessinés, avec leur prix écrit au bout du trait. Ils viennent des mêmes
+// variables que le panneau : le trait et le texte ne peuvent pas se contredire.
+// Trait plein = plan validé. Trait en pointillés = plan en attente, à ne pas prendre.
+// On ne supprime jamais ces objets : on les déplace. Les supprimer en cours de bougie
+// faisait planter le script et disparaître tout l'affichage.
+// ═══════════════════════════════════════════════════════════════════════════════════════
+voirTraits = input.bool(true, "Tracer l'entrée, le stop et l'objectif", group=gR,
+   tooltip="Trois traits sur le graphique, avec leur prix écrit au bout.")
+
+var line  trEnt  = na
+var line  trStop = na
+var line  trObj  = na
+var line  trSui  = na
+var label etEnt  = na
+var label etStop = na
+var label etObj  = na
+var label etSui  = na
+
+if barstate.islast
+    if na(trEnt)
+        trEnt  := line.new(bar_index, close, bar_index, close, width=2)
+        trStop := line.new(bar_index, close, bar_index, close, width=2)
+        trObj  := line.new(bar_index, close, bar_index, close, width=2)
+        trSui  := line.new(bar_index, close, bar_index, close, width=2)
+        etEnt  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
+        etStop := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
+        etObj  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
+        etSui  := label.new(bar_index, close, "", style=label.style_label_left, size=size.small)
+    int gch = bar_index - 60
+    int drt = bar_index + 8
+    styleTrait = valide ? line.style_solid : line.style_dashed
+    mot = valide ? "" : " (en attente)"
+
+    opE = (voirTraits and not na(nEnt)) ? 0 : 100
+    pE = nz(nEnt, close)
+    line.set_xy1(trEnt, gch, pE), line.set_xy2(trEnt, drt, pE)
+    line.set_style(trEnt, styleTrait), line.set_color(trEnt, color.new(color.white, opE))
+    label.set_xy(etEnt, drt, pE)
+    label.set_text(etEnt, "ENTRÉE " + f_prix(pE) + mot)
+    label.set_color(etEnt, color.new(color.white, opE))
+    label.set_textcolor(etEnt, color.new(color.black, opE))
+
+    opS = (voirTraits and not na(nStop)) ? 0 : 100
+    pS = nz(nStop, close)
+    line.set_xy1(trStop, gch, pS), line.set_xy2(trStop, drt, pS)
+    line.set_style(trStop, styleTrait), line.set_color(trStop, color.new(color.red, opS))
+    label.set_xy(etStop, drt, pS)
+    label.set_text(etStop, "TU PERDS ICI " + f_prix(pS) + mot)
+    label.set_color(etStop, color.new(color.red, opS))
+    label.set_textcolor(etStop, color.new(color.white, opS))
+
+    opO = (voirTraits and not na(nObj)) ? 0 : 100
+    pO = nz(nObj, close)
+    line.set_xy1(trObj, gch, pO), line.set_xy2(trObj, drt, pO)
+    line.set_style(trObj, styleTrait), line.set_color(trObj, color.new(color.green, opO))
+    label.set_xy(etObj, drt, pO)
+    label.set_text(etObj, "TU GAGNES ICI " + f_prix(pO) + mot)
+    label.set_color(etObj, color.new(color.green, opO))
+    label.set_textcolor(etObj, color.new(color.white, opO))
+
+    opU = (voirTraits and not na(suiveur)) ? 0 : 100
+    pU = nz(suiveur, close)
+    line.set_xy1(trSui, gch, pU), line.set_xy2(trSui, drt, pU)
+    line.set_style(trSui, line.style_dotted), line.set_color(trSui, color.new(color.orange, opU))
+    label.set_xy(etSui, drt, pU)
+    label.set_text(etSui, "STOP SUIVEUR " + f_prix(pU))
+    label.set_color(etSui, color.new(color.orange, opU))
+    label.set_textcolor(etSui, color.new(color.black, opU))

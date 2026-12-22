@@ -81,11 +81,29 @@ class ArbitreTests(unittest.TestCase):
         self.assertEqual(v["etat"], ar.LONG)
         self.assertNotIn("Attention", v["raison"])
 
-    def test_short_propose_et_conflit_grandes_unites_signale(self):
+    def test_grandes_unites_contre_les_rapides_nest_pas_une_entree(self):
+        """Les rapides baissent, les grandes montent : ce n'est pas une confluence.
+        Avant, l'arbitre donnait SHORT avec un simple avertissement — c'est ce que
+        le graphique a arrêté de faire, le robot doit dire la même chose."""
         v = ar.arbitrer(m1=-1, m3=-1, m5=-1, h1=1, h4=1, d1=1, prix=3600.0,
                         risque=5.0, zones=[(3500.0, 3510.0)])
-        self.assertEqual(v["etat"], ar.SHORT)
+        self.assertEqual(v["etat"], ar.ATTENDRE)
+        self.assertEqual(v["titre"], "🟡 PLAN FAIBLE")
         self.assertIn("grandes unités", v["raison"])
+
+    def test_rapides_seules_nest_pas_une_entree(self):
+        """Personne d'autre n'a d'avis : plan faible, pas une entrée."""
+        v = ar.arbitrer(m1=1, m3=1, m5=1, prix=3600.0, risque=5.0, zones=[(3650.0, 3660.0)])
+        self.assertEqual(v["etat"], ar.ATTENDRE)
+        self.assertEqual(v["titre"], "🟡 PLAN FAIBLE")
+
+    def test_le_rouge_ne_veut_jamais_dire_entre(self):
+        """Rouge = n'entre pas, partout. Une vente à essayer s'annonce en vert."""
+        v = ar.arbitrer(m1=-1, m3=-1, m5=-1, h1=-1, h4=-1, d1=-1, prix=3600.0,
+                        risque=5.0, zones=[(3500.0, 3510.0)])
+        self.assertEqual(v["etat"], ar.SHORT)
+        self.assertNotIn("🔴", v["titre"])
+        self.assertIn("🟢", v["titre"])
 
     def test_sans_prix_on_ne_decide_rien(self):
         v = ar.arbitrer(m1=1, m3=1, m5=1, prix=None)
@@ -103,7 +121,8 @@ class ArbitreTests(unittest.TestCase):
 
 class LigneTests(unittest.TestCase):
     def test_ligne_lisible(self):
-        v = ar.arbitrer(m1=1, m3=1, m5=1, prix=3600.0, risque=5.0, zones=[(3650.0, 3660.0)])
+        v = ar.arbitrer(m1=1, m3=1, m5=1, h1=1, h4=1, d1=1, prix=3600.0,
+                        risque=5.0, zones=[(3650.0, 3660.0)])
         self.assertTrue(ar.ligne_arbitre(v).startswith("🧭 🟢 LONG à essayer • "))
         self.assertEqual(ar.ligne_arbitre(v, True), "🧭 🟢 LONG to try")
 
