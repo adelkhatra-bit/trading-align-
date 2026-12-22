@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import align_bot
 import align_fast_detector
@@ -46,3 +47,31 @@ class MessagesLogiquesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EssaiDeZoneTests(unittest.TestCase):
+    def test_signal_du_graphique_avec_topstep_et_une_seule_fois(self):
+        with tempfile.TemporaryDirectory() as d:
+            chemin = os.path.join(d, "z_{}.json")
+            align_zones_stops.enregistrer_graphique(
+                {"symbol": "XAUUSD", "ecart_topstep": 15.9, "signal": [-1, 3578.33, 3588.05],
+                 "zones": [[3585.79, 3590.18, 5, -1]]}, maintenant=1000, chemin=chemin)
+            signal = align_zones_stops.signal_graphique("GOLD", 1100, chemin=chemin)
+            self.assertIsNone(align_zones_stops.signal_graphique("GOLD", 1000 + 400, chemin=chemin))
+        texte = align_zones_stops.texte_signal("GOLD", signal)
+        self.assertIn("Entrée : 3578.33  |  TopStep 3594.23", texte)
+        self.assertIn("Objectif 1 : 3568.61", texte)
+        self.assertFalse(align_bot.est_entree(texte))
+        self.assertIn("ESSAI SHORT", align_bot.titre_notification(texte) or "")
+
+        envois = []
+        r = {"m1": [{"t": 1090, "c": 3578.0}]}
+        etat = {}
+        with patch.object(align_zones_stops, "signal_graphique", return_value=signal), \
+                patch.object(align_bot, "proprio", return_value={"1"}), \
+                patch.object(align_bot, "_envoi_sur", side_effect=lambda cid, **k: envois.append(cid) or True):
+            self.assertTrue(align_bot.prevenir_signal_zone(etat, "GOLD", r, 1100))
+            self.assertFalse(align_bot.prevenir_signal_zone(etat, "GOLD", r, 1120))
+            parti = align_bot.prevenir_signal_zone({}, "GOLD", {"m1": [{"t": 1090, "c": 3570.5}]}, 1100)
+        self.assertFalse(parti)
+        self.assertEqual(["1"], envois)

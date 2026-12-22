@@ -3963,6 +3963,9 @@ def titre_notification(texte, anglais=False):
             # qu'une entrée approche alors que le prix peut être bien au-delà d'un repli attendu. On dit ce qui est vrai.
             return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "attends le plan", "wait for the plan")
         return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
+    if "ESSAI DE ZONE" in premiere:
+        cote = "LONG" if "LONG" in premiere else "SHORT"
+        return deux("🧪", f"ESSAI {cote}", f"{cote} TEST", "non prouvé, sans argent", "unproven, no money")
     if "DU PASSÉ" in premiere:       # zone de support / résistance du passé : information, jamais un ordre
         quoi = "SUPPORT ATTEINT" if "SUPPORT" in premiere else "RÉSISTANCE ATTEINTE"
         return deux("📍", quoi, quoi, "information, pas un ordre", "information, not an order")
@@ -15259,6 +15262,42 @@ def prevenir_zone(etat, marche, r, maintenant=None):
         return False
 
 
+def prevenir_signal_zone(etat, marche, r, maintenant=None):
+    """LONG / SHORT des zones, au propriétaire seul, une fois par signal, et seulement si le prix n'est pas déjà parti."""
+    try:
+        maintenant = time.time() if maintenant is None else maintenant
+        derniere = (r.get("m1") or [None])[-1]
+        if not derniere or maintenant - derniere.get("t", 0) > 900:
+            return False
+        signal = align_zones_stops.signal_graphique(marche, maintenant)
+        if not signal:
+            return False
+        cle = etat.setdefault(marche, {})
+        repere = "{}:{:.2f}:{:.2f}".format(signal["sens"], signal["entree"], signal["stop"])
+        journal = cle.setdefault("essais_zones", [])
+        if any(e.get("repere") == repere for e in journal):
+            return False
+        parti = entree_depassee(signal["entree"], signal["stop"], signal["sens"], derniere["c"])
+        envoye = False
+        if not parti:
+            TELEGRAM_PULL_CONTEXT.alertes_session_proprio = True
+            try:
+                texte = align_zones_stops.texte_signal(marche, signal)
+                envoye = any([_envoi_sur(cid, text=texte) for cid in sorted(str(x) for x in proprio(etat))])
+            finally:
+                TELEGRAM_PULL_CONTEXT.alertes_session_proprio = False
+            if not envoye:
+                return False
+        # Gardé pour compter plus tard les vrais résultats (envoyé ou arrivé trop tard).
+        journal.append({"repere": repere, "t": int(maintenant), "sens": signal["sens"], "entree": signal["entree"],
+                        "stop": signal["stop"], "envoye": envoye})
+        del journal[:-200]
+        return envoye
+    except Exception as exc:
+        print("ALIGN_ZONE_ESSAI_INDISPONIBLE error=" + type(exc).__name__, flush=True)
+        return False
+
+
 def observer_alerte_fast(etat, event):
     """Note à côté de chaque alerte rapide ce que voient les « experts » (zones de stops, dollar, session).
     Observation seule : écrit dans le journal, ne change ni l'alerte, ni l'entrée, ni le message. Ne lève jamais."""
@@ -21258,6 +21297,7 @@ def un_tour(etat, chats):
                 r["spot_lo"], r["spot_hi"] = min(ech), max(ech)
         if TOKEN:
             prevenir_zone(etat, nom_marche, r)
+            prevenir_signal_zone(etat, nom_marche, r)
         f_ = minutes_avant_fermeture_gold()
         r["fermeture"] = nom_marche == "GOLD" and (0 < f_ <= 35 or -120 <= f_ <= 0)   # jusqu'à 10 min après la réouverture
         r["news"] = news_txt(etat)

@@ -136,6 +136,10 @@ f_repart(float bas, float haut, int role, float marge) =>
                         break
     [entree, stop]
 
+// Prix du graphique, et à côté le même niveau sur TopStep (or seulement)
+f_double(float v) =>
+    str.tostring(v, format.mintick) + (estOr and not na(ecartTop) ? "   |   TopStep " + str.tostring(v + ecartTop, format.mintick) : "")
+
 f_nom(int role) =>
     role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
 
@@ -196,6 +200,7 @@ if barstate.islast and not na(atr15)
             array.push(zt, array.size(jours))
     nz_ = array.size(zb)
     envoi = array.new<string>()
+    signal = "null"
     if nz_ > 0
         dessus = 0
         for x = 0 to nz_ - 1
@@ -231,8 +236,26 @@ if barstate.islast and not na(atr15)
             [entree, stop] = f_repart(bas, haut, role, 0.25 * atr15)
             if not na(entree)
                 risque = math.abs(entree - stop)
-                etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nEntrée : " + str.tostring(entree, format.mintick) + "\nStop : " + str.tostring(stop, format.mintick) + "  (" + str.tostring(risque, format.mintick) + ")\nObjectif 1 : " + str.tostring(entree + role * risque, format.mintick) + "\nObjectif 2 : " + str.tostring(entree + role * 2 * risque, format.mintick) + "\nNon prouvé"
-                fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+                // Une autre zone avant l'objectif 1 (ex. short juste au-dessus d'un support) : pas de position
+                float obsBas = na
+                float obsHaut = na
+                for y = 0 to nz_ - 1
+                    if y != x
+                        yb = array.get(zb, y)
+                        yh = array.get(zh, y)
+                        gene = role == -1 ? yb < entree and yh > entree - risque : yh > entree and yb < entree + risque
+                        if gene
+                            obsBas := yb
+                            obsHaut := yh
+                if not na(obsBas)
+                    etat := "⛔ PAS DE " + (role == 1 ? "LONG : une zone bloque au-dessus" : "SHORT : une zone peut faire remonter") + "\nZone : " + f_double(obsBas) + "\nHaut : " + f_double(obsHaut) + "\nAttends la réaction du prix"
+                else if (close - entree) * role > 0.25 * risque
+                    // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
+                    etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
+                else
+                    etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
+                    fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+                    signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
                 break
             else if close >= bas and close <= haut
                 etat := "⏳ ZONE " + (role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "") + " touchée\nN'entre pas : attends que ça reparte"
@@ -265,4 +288,4 @@ if barstate.islast and not na(atr15)
     // Envoi des zones au bot : au plus une fois par tranche de 5 minutes, à la clôture de la bougie
     marche = estOr ? "XAUUSD" : str.contains(syminfo.ticker, "BTC") or str.contains(syminfo.ticker, "XBT") ? "BTCUSD" : ""
     if barstate.isrealtime and marche != "" and timeframe.change("5") and array.size(envoi) > 0
-        alert('{"source":"ALIGN_MTF_PRO_V25","timeframe":"ZONES","symbol":"' + marche + '","tickerid":"' + syminfo.tickerid + '","ecart_topstep":' + (estOr and not na(ecartTop) ? str.tostring(ecartTop, "#.##") : "null") + ',"zones":[' + array.join(envoi, ",") + ']}', alert.freq_once_per_bar_close)
+        alert('{"source":"ALIGN_MTF_PRO_V25","timeframe":"ZONES","symbol":"' + marche + '","tickerid":"' + syminfo.tickerid + '","ecart_topstep":' + (estOr and not na(ecartTop) ? str.tostring(ecartTop, "#.##") : "null") + ',"signal":' + signal + ',"zones":[' + array.join(envoi, ",") + ']}', alert.freq_once_per_bar_close)

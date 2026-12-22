@@ -161,6 +161,12 @@ def enregistrer_graphique(payload, maintenant=None, chemin=CHEMIN_GRAPHIQUE):
     ecart = payload.get("ecart_topstep")
     donnees = {"recu": time.time() if maintenant is None else maintenant, "zones": zones[:12],
                "ecart_topstep": float(ecart) if isinstance(ecart, (int, float)) else None}
+    try:
+        sens, entree, stop = payload.get("signal")
+        if int(sens) in (-1, 1) and float(entree) > 0 and float(stop) > 0 and (float(entree) - float(stop)) * int(sens) > 0:
+            donnees["signal"] = {"sens": int(sens), "entree": float(entree), "stop": float(stop)}
+    except (TypeError, ValueError):
+        pass
     cible = chemin.format(marche)
     with open(cible + ".tmp", "w", encoding="utf-8") as f:
         json.dump(donnees, f)
@@ -181,6 +187,37 @@ def historique_graphique(marche, prix, maintenant=None, chemin=CHEMIN_GRAPHIQUE)
     return {"au_dessus": [z for z in zones if z["bas"] > prix],
             "touchee": [z for z in zones if z["bas"] <= prix <= z["haut"]],
             "en_dessous": [z for z in zones if z["haut"] < prix]}
+
+
+def signal_graphique(marche, maintenant=None, chemin=CHEMIN_GRAPHIQUE):
+    """LONG / SHORT affiché sur le graphique, s'il vient d'arriver (6 minutes au plus). Sinon None."""
+    try:
+        with open(chemin.format(marche), encoding="utf-8") as f:
+            d = json.load(f)
+        if (time.time() if maintenant is None else maintenant) - d["recu"] > 6 * 60:
+            return None
+        return dict(d["signal"], ecart_topstep=d.get("ecart_topstep"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def texte_signal(marche, signal):
+    """Essai tiré du graphique : entrée, stop, objectifs, avec le niveau TopStep à côté."""
+    sens, entree, stop = signal["sens"], signal["entree"], signal["stop"]
+    risque = abs(entree - stop)
+    top = signal.get("ecart_topstep")
+
+    def niveau(v):
+        return "{:.2f}".format(v) + ("" if top is None else "  |  TopStep {:.2f}".format(v + top))
+
+    return "\n".join([
+        "🧪 {} ESSAI DE ZONE — {}".format(marche, "LONG 🟢" if sens == 1 else "SHORT 🔴"),
+        "Entrée : " + niveau(entree),
+        "Stop : " + niveau(stop),
+        "Objectif 1 : " + niveau(entree + sens * risque),
+        "Objectif 2 : " + niveau(entree + sens * 2 * risque),
+        "Non prouvé : observation, sans argent",
+    ])
 
 
 def texte_zone(marche, zone, prix, atr):
