@@ -38,6 +38,27 @@ closes = request.security(syminfo.tickerid, "60", f_closes())
 atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
 
 var array<box> boites = array.new<box>()
+aide = input.bool(true, "Afficher l'encadré d'explication")
+var table guide = table.new(position.middle_left, 1, 6, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
+
+// 1 = support, -1 = résistance, 0 = prix dans la zone sans cassure connue
+f_role(float bas, float haut, float seuil, array<float> cl) =>
+    int role = 0
+    if array.size(cl) > 0
+        for c in cl
+            if c >= haut + seuil
+                role := 1
+            else if c <= bas - seuil
+                role := -1
+    if role == 0
+        role := close > haut ? 1 : close < bas ? -1 : 0
+    role
+
+f_nom(int role) =>
+    role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
+
+f_ligne(int ligne, string texte, color fond) =>
+    table.cell(guide, 0, ligne, texte, text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
 
 if barstate.islast and not na(atr15)
     while array.size(boites) > 0
@@ -102,15 +123,30 @@ if barstate.islast and not na(atr15)
                         reste += 1
                 proche := reste <= nb
             if proche
-                int role = 0
-                if array.size(closes) > 0
-                    for c in closes
-                        if c >= haut + seuil
-                            role := 1
-                        else if c <= bas - seuil
-                            role := -1
-                if role == 0
-                    role := close > haut ? 1 : close < bas ? -1 : 0
+                role = f_role(bas, haut, seuil, closes)
                 col = role == 1 ? color.green : role == -1 ? color.red : color.orange
-                nom = role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
+                nom = f_nom(role)
                 array.push(boites, box.new(bar_index - 80, haut, bar_index + 10, bas, border_color=color.new(col, 30), bgcolor=color.new(col, 82), extend=extend.right, text=nom + " " + str.tostring(array.get(zt, x)) + "x  " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick), text_size=size.small, text_color=color.white, text_halign=text.align_right))
+    if aide
+        txtHaut = "⬆ Au-dessus : aucune zone connue"
+        txtIci = "📍 Prix : entre deux zones"
+        txtBas = "⬇ En dessous : aucune zone connue"
+        if nz_ > 0
+            vuHaut = false
+            for x = 0 to nz_ - 1
+                bas = array.get(zb, x)
+                haut = array.get(zh, x)
+                t = f_nom(f_role(bas, haut, seuil, closes)) + " " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + " (" + str.tostring(array.get(zt, x)) + " fois)"
+                if bas > close and not vuHaut
+                    txtHaut := "⬆ Au-dessus : " + t
+                    vuHaut := true
+                else if haut < close
+                    txtBas := "⬇ En dessous : " + t
+                else if bas <= close and haut >= close
+                    txtIci := "📍 Prix DANS : " + t
+        f_ligne(0, "COMMENT LIRE LES ZONES (passé 30 min, 1h, 4h, jour, semaine)", color.new(color.blue, 20))
+        f_ligne(1, txtHaut, color.new(color.black, 10))
+        f_ligne(2, txtIci, color.new(color.orange, 40))
+        f_ligne(3, txtBas, color.new(color.black, 10))
+        f_ligne(4, "Cassée seulement si une bougie 1h FERME " + str.tostring(seuil, format.mintick) + " au-delà", color.new(color.black, 10))
+        f_ligne(5, "Une mèche seule ne casse pas. Ce n'est PAS un ordre d'entrée.", color.new(color.black, 10))
