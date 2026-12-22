@@ -50,9 +50,13 @@ f_prix(v) => str.tostring(v, format.mintick)
 f_double(v) => f_prix(v) + "   |   TopStep " + f_prix(v + ecartTop)
 
 // ── L'arbitrage, dans l'ordre. Le premier qui bloque gagne. ──
-sensZ = na(zSens) ? 0 : int(math.round(zSens))
-sensV = na(vSens) ? 0 : int(math.round(vSens))
-blocage = na(zBloque) ? 0 : int(math.round(zBloque))
+// Garde-fou : tant qu'une source n'est pas branchée, elle vaut `close` (un prix, pas un sens).
+// Un sens vaut -1, 0 ou +1 ; un blocage 0 à 3. Hors de ces bornes, la source n'est pas branchée :
+// on lit 0, donc « rien à signaler ». Sans ce garde-fou, un prix serait pris pour une direction.
+f_sens_lu(v) => (na(v) or math.abs(v) > 1.5) ? 0 : int(math.round(v))
+sensZ = f_sens_lu(zSens)
+sensV = f_sens_lu(vSens)
+blocage = (na(zBloque) or zBloque < -0.5 or zBloque > 3.5) ? 0 : int(math.round(zBloque))
 
 titre = "⏳ ATTENDRE"
 raison = "Aucun plan des indicateurs."
