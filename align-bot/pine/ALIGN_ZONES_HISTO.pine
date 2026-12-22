@@ -112,6 +112,7 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 f_repart(float bas, float haut, int role, float marge) =>
     float entree = na
     float stop = na
+    int age = na
     n = na(c5) ? 0 : array.size(c5)
     if n > 5 and role != 0
         for k = 1 to n - 1
@@ -133,8 +134,9 @@ f_repart(float bas, float haut, int role, float marge) =>
                                     vivant := false
                         entree := vivant ? cq : na
                         stop := vivant ? sl : na
+                        age := vivant ? n - 1 - q : na
                         break
-    [entree, stop]
+    [entree, stop, age]
 
 // Prix du graphique, et à côté le même niveau sur TopStep (or seulement)
 f_double(float v) =>
@@ -229,36 +231,47 @@ if barstate.islast and not na(atr15)
     etat = "⏳ ATTENDRE : le prix est entre deux zones"
     fondEtat = color.new(color.orange, 30)
     if nz_ > 0
+        // On lit TOUTES les zones et on garde le départ le plus récent : une ancienne idée ne doit pas cacher la nouvelle
+        int iBon = na
+        int ageBon = na
+        float entree = na
+        float stop = na
         for x = 0 to nz_ - 1
             bas = array.get(zb, x)
             haut = array.get(zh, x)
             role = f_role(bas, haut, seuil, closes)
-            [entree, stop] = f_repart(bas, haut, role, 0.25 * atr15)
-            if not na(entree)
-                risque = math.abs(entree - stop)
-                // Une autre zone avant l'objectif 1 (ex. short juste au-dessus d'un support) : pas de position
-                float obsBas = na
-                float obsHaut = na
-                for y = 0 to nz_ - 1
-                    if y != x
-                        yb = array.get(zb, y)
-                        yh = array.get(zh, y)
-                        gene = role == -1 ? yb < entree and yh > entree - risque : yh > entree and yb < entree + risque
-                        if gene
-                            obsBas := yb
-                            obsHaut := yh
-                if not na(obsBas)
-                    etat := "⛔ PAS DE " + (role == 1 ? "LONG : une zone bloque au-dessus" : "SHORT : une zone peut faire remonter") + "\nZone : " + f_double(obsBas) + "\nHaut : " + f_double(obsHaut) + "\nAttends la réaction du prix"
-                else if (close - entree) * role > 0.25 * risque
-                    // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
-                    etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
-                else
-                    etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
-                    fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
-                    signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
-                break
-            else if close >= bas and close <= haut
+            [e, st, age] = f_repart(bas, haut, role, 0.25 * atr15)
+            if not na(e) and (na(ageBon) or age < ageBon)
+                iBon := x
+                ageBon := age
+                entree := e
+                stop := st
+            if close >= bas and close <= haut
                 etat := "⏳ ZONE " + (role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "") + " touchée\nN'entre pas : attends que ça reparte"
+        if not na(iBon)
+            x = iBon
+            role = f_role(array.get(zb, x), array.get(zh, x), seuil, closes)
+            risque = math.abs(entree - stop)
+            // Une autre zone avant l'objectif 1 (ex. short juste au-dessus d'un support) : pas de position
+            float obsBas = na
+            float obsHaut = na
+            for y = 0 to nz_ - 1
+                if y != x
+                    yb = array.get(zb, y)
+                    yh = array.get(zh, y)
+                    gene = role == -1 ? yb < entree and yh > entree - risque : yh > entree and yb < entree + risque
+                    if gene
+                        obsBas := yb
+                        obsHaut := yh
+            if not na(obsBas)
+                etat := "⛔ PAS DE " + (role == 1 ? "LONG : une zone bloque au-dessus" : "SHORT : une zone peut faire remonter") + "\nZone : " + f_double(obsBas) + "\nHaut : " + f_double(obsHaut) + "\nAttends la réaction du prix"
+            else if (close - entree) * role > 0.25 * risque
+                // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
+                etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
+            else
+                etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
+                fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
+                signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
     table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
     if aide
         txtHaut = "⬆ Au-dessus : aucune zone connue"
