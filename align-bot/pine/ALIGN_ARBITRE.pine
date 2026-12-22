@@ -204,6 +204,12 @@ else
 // d'entrée n'apporte presque rien, et coûte en 4 h : on l'affiche sans le présenter comme un gain.
 // Échantillon court (2,5 j en 5 min à 120 j en 4 h) et entrées génériques : c'est une indication.
 atrGest = ta.atr(14)
+// Adel : « le stop suiveur devrait montrer le niveau où le prix n'est pas censé revenir.
+// S'il casse, c'est que la position se retourne. » On le cale donc derrière la STRUCTURE
+// récente — le plus haut (ou le plus bas) des 10 dernières bougies, avec une petite marge —
+// au lieu d'une simple distance fixe depuis le meilleur prix atteint.
+strHaut = ta.highest(high, 10)
+strBas  = ta.lowest(low, 10)
 
 // ── LA POSITION EN COURS EST GELÉE ET SUIVIE JUSQU'AU BOUT ──
 // Adel : « il donne un point d'entrée et derrière le deuxième indicateur disait de couper
@@ -227,13 +233,23 @@ f_distance(ent, stp) =>
     r > 0 ? math.max(r, nz(ta.atr(14), r)) : nz(ta.atr(14), 0.0)
 
 var float pvSortie = na
+var float pvSuiveur = na
 // Les trois derniers plans terminés, gardés en mémoire et toujours affichés.
 var string hist1 = ""
 var string hist2 = ""
 var string hist3 = ""
 if not na(pvEnt) and pvIssue == ""
     pvExtreme := pvSens == 1 ? math.max(nz(pvExtreme, high), high) : math.min(nz(pvExtreme, low), low)
-    float sui = pvExtreme - pvSens * f_distance(pvEnt, pvStop)
+    // Le niveau de structure, et la distance de secours s'il est trop proche du prix.
+    float marge = nz(atrGest, 0.0) * 0.25
+    float parStructure = pvSens == 1 ? strBas - marge : strHaut + marge
+    float parDistance = pvExtreme - pvSens * f_distance(pvEnt, pvStop)
+    // On garde le plus protecteur des deux, puis on CLIQUETTE : le suiveur ne recule jamais.
+    float brut = pvSens == 1 ? math.max(parStructure, parDistance)
+         : math.min(parStructure, parDistance)
+    pvSuiveur := na(pvSuiveur) ? brut
+         : (pvSens == 1 ? math.max(pvSuiveur, brut) : math.min(pvSuiveur, brut))
+    float sui = pvSuiveur
     // Le suiveur ne compte que s'il protège MIEUX que le stop d'origine.
     bool suiActif = not na(pvStop) and (pvSens == 1 ? sui > pvStop : sui < pvStop)
     float stopEff = suiActif ? sui : pvStop
@@ -270,6 +286,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
         pvObj := nObj
         pvSens := nSens
         pvExtreme := nSens == 1 ? high : low
+        pvSuiveur := na
         pvIssue := ""
 
 // Les traits du graphique suivent la position gelée tant qu'elle vit : ce qui est tracé
@@ -294,7 +311,7 @@ if not na(pvEnt) and not na(pvStop)
         // « tu es entré ». Affirmer une position qu'Adel n'a peut-être pas serait un mensonge.
         raison := (pvSens == 1 ? "Si tu es entré à l'achat : " : "Si tu es entré à la vente : ")
              + "je suis ce plan jusqu'à l'objectif ou au stop."
-        suiveur := pvExtreme - pvSens * f_distance(pvEnt, pvStop)
+        suiveur := pvSuiveur
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
         texte := titre + "\n" + raison
