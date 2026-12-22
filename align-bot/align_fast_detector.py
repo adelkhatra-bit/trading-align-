@@ -41,6 +41,7 @@ import logging
 import os
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 import urllib.parse
 import urllib.request
 from collections import deque
@@ -641,6 +642,16 @@ def _float(v) -> Optional[float]:
         return None
 
 
+def _heure_paris(ts: Optional[float] = None) -> str:
+    """Heure locale Paris HH:MM:SS d'un horodatage Unix (repli UTC+1 si tzdata absent)."""
+    moment = time.time() if ts is None else ts
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.fromtimestamp(moment, ZoneInfo("Europe/Paris")).strftime("%H:%M:%S")
+    except Exception:
+        return datetime.fromtimestamp(moment, timezone(timedelta(hours=1))).strftime("%H:%M:%S")
+
+
 def _record_market_activity(state: MarketState, price: float, now: Optional[float] = None) -> bool:
     """Annonce une impulsion réellement observée sur les ticks, même sans plan Pine exploitable."""
     value = _float(price)
@@ -1101,7 +1112,11 @@ def _emit(state: MarketState, alert_state: str, price: float, dist_pct: float, p
             f"📡 Plan M15 disponible • {plan_status}"
         )
 
-    log.info("[%s] %s dist=%.3f%% plan_fresh=%s", label, alert_state, dist_pct, plan.fresh_now)
+    heure = _heure_paris()
+    lignes = msg.split("\n")
+    lignes.insert(1, f"🕐 Heure Paris : {heure}")
+    msg = "\n".join(lignes)
+    log.info("[%s] %s dist=%.3f%% plan_fresh=%s heure=%s", label, alert_state, dist_pct, plan.fresh_now, heure)
     event = {
         "market": label,
         "symbol": state.symbol,
