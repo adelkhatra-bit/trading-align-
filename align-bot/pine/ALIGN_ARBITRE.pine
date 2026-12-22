@@ -222,9 +222,12 @@ var string pvIssue = ""
 // il valait moins de 2 points, collait au prix et se faisait traverser en permanence, et les
 // chiffres mesurés en 5 min et au-dessus ne décrivaient pas du tout ce qui était affiché.
 // Le risque du plan vient du v25, calculé en 15 min : il ne dépend pas de l'unité regardée.
+// atrGest est calcule a chaque bougie, plus haut. On le reutilise : appeler ta.atr()
+// ici, dans une fonction qui n'est appelee que par moments, donnerait une moyenne
+// trouee et donc un stop suiveur faux (avertissement Pine « called on each calculation »).
 f_distance(ent, stp) =>
     float r = math.abs(ent - stp)
-    r > 0 ? math.max(r, nz(ta.atr(14), r)) : nz(ta.atr(14), 0.0)
+    r > 0 ? math.max(r, nz(atrGest, r)) : nz(atrGest, 0.0)
 
 var float pvSortie = na
 var float pvSuiveur = na
