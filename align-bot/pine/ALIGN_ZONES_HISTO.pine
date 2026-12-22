@@ -48,7 +48,17 @@ atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
 
 var array<box> boites = array.new<box>()
 aide = input.bool(true, "Afficher l'encadré d'explication")
-var table guide = table.new(position.middle_left, 1, 6, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
+place = input.string("Milieu gauche", "Place de l'encadré", options=["Haut gauche", "Haut centre", "Haut droite", "Milieu gauche", "Milieu droite", "Bas gauche", "Bas centre", "Bas droite"])
+emplacement = switch place
+    "Haut gauche" => position.top_left
+    "Haut centre" => position.top_center
+    "Haut droite" => position.top_right
+    "Milieu droite" => position.middle_right
+    "Bas gauche" => position.bottom_left
+    "Bas centre" => position.bottom_center
+    "Bas droite" => position.bottom_right
+    => position.middle_left
+var table guide = table.new(emplacement, 1, 6, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
 
 // 1 = support, -1 = résistance, 0 = prix dans la zone sans cassure connue
 f_role(float bas, float haut, float seuil, array<float> cl) =>
@@ -152,10 +162,10 @@ if barstate.islast and not na(atr15)
                 haut = array.get(zh, x)
                 t = f_nom(f_role(bas, haut, seuil, closes)) + " " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + " (" + str.tostring(array.get(zt, x)) + " fois)"
                 if bas > close and not vuHaut
-                    txtHaut := "⬆ Au-dessus : " + t
+                    txtHaut := "⬆ Au-dessus, à " + str.tostring(bas - close, format.mintick) + " : " + t
                     vuHaut := true
                 else if haut < close
-                    txtBas := "⬇ En dessous : " + t
+                    txtBas := "⬇ En dessous, à " + str.tostring(close - haut, format.mintick) + " : " + t
                 else if bas <= close and haut >= close
                     txtIci := "📍 Prix DANS : " + t
         f_ligne(0, "COMMENT LIRE LES ZONES (passé 30 min, 1h, 4h, jour, semaine)", color.new(color.blue, 20))
