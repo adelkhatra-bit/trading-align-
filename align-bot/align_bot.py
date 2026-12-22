@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
 import align_scalp_test
 import align_micropulse
+import align_arbitre
 import align_zones_stops
 try:
     import auto_trade, topstep_trade          # robots d'ordres FundedNext (MetaApi) et Topstep (mode test par défaut)
@@ -14410,6 +14411,36 @@ def _zones_ut_veille(plan, anglais=False):
     return "".join(structurelles.get(ut) or fibo.get(ut) or "" for ut in ZONES_STRUCT_UT_ORDRE)
 
 
+def verdict_arbitre(event, anglais=False):
+    """L'ARBITRE UNIQUE appliqué à un événement rapide : une seule décision, sa raison, le prix à surveiller.
+
+    Adel, 22 déc. 2026 : « il n'y en a pas un qui donne la même source de vérité ». Les unités de temps,
+    les zones, Micropulse et la bande live donnaient chacun un avis. Cette ligne tranche une fois pour toutes.
+    Renvoie None si rien n'est exploitable (fail-closed) : la ligne d'origine reste alors en place."""
+    if not isinstance(event, dict):
+        return None
+    plan = event.get("plan")
+    lire = lambda nom: getattr(plan, nom, None)
+    zones = []
+    for z in (lire("zones_struct") or ()):
+        try:
+            zones.append((float(z[2]), float(z[3])))
+        except (TypeError, ValueError, IndexError):
+            continue
+    bas, haut = lire("watch_zone_low"), lire("watch_zone_high")
+    try:
+        risque = abs(float(haut) - float(bas))
+    except (TypeError, ValueError):
+        risque = None
+    sens_zone = {"LONG": 1, "SHORT": -1}.get(str(lire("watch_direction") or "").upper(), 0)
+    verdict = align_arbitre.arbitrer(
+        m1=event.get("m1_direction"), m3=event.get("m3_direction"), m5=event.get("m5_direction"),
+        m15=event.get("m15_direction"), h1=event.get("h1_direction"), h4=event.get("h4_direction"),
+        d1=event.get("d1_direction"), prix=event.get("price"),
+        zone_bas=bas, zone_haut=haut, sens_zone=sens_zone, risque=risque, zones=zones)
+    return align_arbitre.ligne_arbitre(verdict, anglais)
+
+
 def ligne_zone_m15_veille(plan, anglais=False):
     """UNE ligne « 📍 Zone M15 : bas → haut • plan <sens> non confirmé » quand le plan Pine est valide mais non confirmé
     (donc sans niveaux d'entrée). La zone vient du bridge (Pine), jamais calculée ici ; ni Entry, ni SL, ni TP.
@@ -14893,7 +14924,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
-                "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate.",
+                (verdict_arbitre(event) or "⏳ Alerte anticipée uniquement : attendre les clôtures M5/M15 et un plan Pine valide. Aucune entrée immédiate."),
             ]
             en = [
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
@@ -14909,7 +14940,7 @@ def _evenement_fast_vers_telegram(etat, event):
                 f"🧭 Indicateurs clôturés : {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
-                "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine.",
+                (verdict_arbitre(event) or "⏳ Pré-alerte indicateurs : M1/M3 précèdent la confirmation M5/M15. Attendre la zone et le déclencheur Pine."),
             ]
             en = [
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
