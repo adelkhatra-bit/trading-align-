@@ -47,8 +47,25 @@ closes = request.security(syminfo.tickerid, "60", f_closes())
 atr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
 
 var array<box> boites = array.new<box>()
+estOr = str.contains(syminfo.ticker, "XAU")
+// Écart entre l'or TopStep (contrat MGC) et ce graphique, mesuré sur la même bougie 1h terminée
+[mc, mt] = request.security("COMEX:GC1!", "60", [close[1], time[1]], lookahead=barmerge.lookahead_on)
+[sc, st] = request.security(syminfo.tickerid, "60", [close[1], time[1]], lookahead=barmerge.lookahead_on)
+var float ecartTop = na
+if estOr and not na(mc) and mt == st
+    ecartTop := mc - sc
 aide = input.bool(true, "Afficher l'encadré d'explication")
-var table guide = table.new(position.middle_left, 1, 6, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
+place = input.string("Milieu gauche", "Place de l'encadré", options=["Haut gauche", "Haut centre", "Haut droite", "Milieu gauche", "Milieu droite", "Bas gauche", "Bas centre", "Bas droite"])
+emplacement = switch place
+    "Haut gauche" => position.top_left
+    "Haut centre" => position.top_center
+    "Haut droite" => position.top_right
+    "Milieu droite" => position.middle_right
+    "Bas gauche" => position.bottom_left
+    "Bas centre" => position.bottom_center
+    "Bas droite" => position.bottom_right
+    => position.middle_left
+var table guide = table.new(emplacement, 1, 7, bgcolor=color.new(color.black, 10), frame_color=color.gray, frame_width=1)
 
 // 1 = support, -1 = résistance, 0 = prix dans la zone sans cassure connue
 f_role(float bas, float haut, float seuil, array<float> cl) =>
@@ -65,6 +82,10 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 
 f_nom(int role) =>
     role == 1 ? "SUPPORT" : role == -1 ? "RÉSISTANCE" : "ZONE"
+
+// prix équivalents sur TopStep (approximatifs), or seulement
+f_top(float bas, float haut) =>
+    estOr and not na(ecartTop) ? "\nTopStep ≈ " + str.tostring(bas + ecartTop, format.mintick) + " - " + str.tostring(haut + ecartTop, format.mintick) : ""
 
 f_ligne(int ligne, string texte, color fond) =>
     table.cell(guide, 0, ligne, texte, text_color=color.white, text_size=size.small, text_halign=text.align_left, bgcolor=fond)
@@ -91,7 +112,7 @@ if barstate.islast and not na(atr15)
     if not na(pW)
         array.concat(prix, pW)
         array.concat(jour, jW)
-    seuil = str.contains(syminfo.ticker, "XAU") ? seuilOr : atr15
+    seuil = estOr ? seuilOr : atr15
     marge = 0.25 * atr15
     ordre = array.sort_indices(prix)
     n = array.size(ordre)
@@ -140,7 +161,7 @@ if barstate.islast and not na(atr15)
                 role = f_role(bas, haut, seuil, closes)
                 col = role == 1 ? color.green : role == -1 ? color.red : color.orange
                 nom = f_nom(role)
-                array.push(boites, box.new(bar_index - 80, haut, bar_index + 10, bas, border_color=color.new(col, 30), bgcolor=color.new(col, 82), extend=extend.right, text=nom + " " + str.tostring(array.get(zt, x)) + "x  " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick), text_size=size.small, text_color=color.white, text_halign=text.align_right))
+                array.push(boites, box.new(bar_index - 80, haut, bar_index + 10, bas, border_color=color.new(col, 30), bgcolor=color.new(col, 82), extend=extend.right, text=nom + " " + str.tostring(array.get(zt, x)) + " rebonds  " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick), text_size=size.small, text_color=color.white, text_halign=text.align_right))
     if aide
         txtHaut = "⬆ Au-dessus : aucune zone connue"
         txtIci = "📍 Prix : entre deux zones"
@@ -150,17 +171,19 @@ if barstate.islast and not na(atr15)
             for x = 0 to nz_ - 1
                 bas = array.get(zb, x)
                 haut = array.get(zh, x)
-                t = f_nom(f_role(bas, haut, seuil, closes)) + " " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + " (" + str.tostring(array.get(zt, x)) + " fois)"
+                t = f_nom(f_role(bas, haut, seuil, closes)) + " " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + " (" + str.tostring(array.get(zt, x)) + " rebonds)" + f_top(bas, haut)
                 if bas > close and not vuHaut
-                    txtHaut := "⬆ Au-dessus : " + t
+                    txtHaut := "⬆ Au-dessus, à " + str.tostring(bas - close, format.mintick) + " : " + t
                     vuHaut := true
                 else if haut < close
-                    txtBas := "⬇ En dessous : " + t
+                    txtBas := "⬇ En dessous, à " + str.tostring(close - haut, format.mintick) + " : " + t
                 else if bas <= close and haut >= close
                     txtIci := "📍 Prix DANS : " + t
-        f_ligne(0, "COMMENT LIRE LES ZONES (passé 30 min, 1h, 4h, jour, semaine)", color.new(color.blue, 20))
+        f_ligne(0, "COMMENT LIRE LES ZONES (passé 30 min, 1h, 4h, jour, semaine)\n5 rebonds = le prix a fait demi-tour là 5 jours différents", color.new(color.blue, 20))
         f_ligne(1, txtHaut, color.new(color.black, 10))
         f_ligne(2, txtIci, color.new(color.orange, 40))
         f_ligne(3, txtBas, color.new(color.black, 10))
         f_ligne(4, "Cassée seulement si une bougie 1h FERME " + str.tostring(seuil, format.mintick) + " au-delà", color.new(color.black, 10))
         f_ligne(5, "Une mèche seule ne casse pas. Ce n'est PAS un ordre d'entrée.", color.new(color.black, 10))
+        if estOr
+            f_ligne(6, na(ecartTop) ? "Prix TopStep indisponibles pour le moment" : "TopStep (or GC / MGC) : environ " + str.tostring(ecartTop, "+#.#;-#.#") + " $ par rapport à ce graphique", color.new(color.black, 10))
