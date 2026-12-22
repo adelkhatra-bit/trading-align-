@@ -1152,6 +1152,7 @@ def analyser(pair, mem=None, market=None):
         S = {k: decaler(v, e) for k, v in S.items()}
     r = analyser_avec_memoire(S, mem, market)
     r["ecart_tv"] = e
+    r["historique"] = {u: S.get(u) for u in ("m30", "h1", "h4", "d1", "w1")}   # observation des zones de support / résistance du passé
     return r
 
 def dir_stable_pas(stable, brut, d15, d60):
@@ -15129,6 +15130,42 @@ def _evenement_fast_vers_telegram(etat, event):
     return ({market}, fr, en, None, True)
 
 
+def historique_dollar():
+    """Bougies passées du Dollar Index (Yahoo), gardées en cache. Observation seule ; {} si indisponible."""
+    series = {}
+    try:
+        for unite, interval in (("h1", 60), ("d1", 1440)):
+            ui, rg, ttl = YAHOO[interval]
+            c = _CACHE.get(("dxy_hist", interval))
+            if not c or time.time() - c[0] > max(ttl, 900):
+                _CACHE[("dxy_hist", interval)] = c = (time.time(), [])     # un échec n'est pas retenté avant la fin du cache
+                j = http_json(f"https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval={ui}&range={rg}",
+                              timeout=HTTP_MARCHE_TIMEOUT_SEC, attempts=1)
+                res = j["chart"]["result"][0]; q = res["indicators"]["quote"][0]
+                rows = [dict(t=int(t), o=o, h=h, l=l, c=cl)
+                        for t, o, h, l, cl in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"])
+                        if None not in (o, h, l, cl)]
+                _CACHE[("dxy_hist", interval)] = c = (time.time(), rows[-720:])
+            if c[1]:
+                series[unite] = c[1]
+        if series.get("h1"):
+            series["h4"] = regrouper(series["h1"], 4, 3600)
+    except Exception as ex:
+        print("ALIGN_DOLLAR_HISTORIQUE_INDISPONIBLE error=" + type(ex).__name__, flush=True)
+    return series
+
+
+def zones_dollar():
+    """Zones de support / résistance du dollar, à côté des alertes sur l'or."""
+    import align_zones_stops
+    series = historique_dollar()
+    h1 = series.get("h1") or []
+    if len(h1) < 20:
+        return None
+    prix, a = h1[-1]["c"], atr(h1[-200:], 14)[-1]
+    return {"prix": round(prix, 3), "zones": align_zones_stops.zones_historiques(series, prix, a)}
+
+
 def observer_alerte_fast(etat, event):
     """Note à côté de chaque alerte rapide ce que voient les « experts » (zones de stops, dollar, session).
     Observation seule : écrit dans le journal, ne change ni l'alerte, ni l'entrée, ni le message. Ne lève jamais."""
@@ -15146,7 +15183,10 @@ def observer_alerte_fast(etat, event):
             "prix": event.get("price"),
             "session": session_de(maintenant),
             "dollar_1h_pct": float(dollar[1]) if dollar else None,
+            "dollar_historique": zones_dollar() if marche == "GOLD" else None,
             "zones": align_zones_stops.zones_stops(DERNIERS.get(marche), marche, event.get("price")),
+            "historique": align_zones_stops.zones_historiques(
+                market=marche, series=(DERNIERS.get(marche) or {}).get("historique"), prix=event.get("price"), atr=(DERNIERS.get(marche) or {}).get("atr")),
         })
     except Exception as exc:
         print("ALIGN_OBSERVATION_INDISPONIBLE error=" + type(exc).__name__, flush=True)
