@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
 import align_scalp_test
 import align_micropulse
+import align_zones_stops
 try:
     import auto_trade, topstep_trade          # robots d'ordres FundedNext (MetaApi) et Topstep (mode test par défaut)
 except Exception as _ex:                      # un robot absent ne doit jamais arrêter le bot
@@ -3971,6 +3972,8 @@ def titre_notification(texte, anglais=False):
         return deux("✋", "EXÉCUTION MANUELLE", "MANUAL EXECUTION", "place l'ordre toi-même", "place the order yourself")
     if "ENTRÉE OK" in tete or est_entree(texte):
         return deux(fleche or "📍", f"ENTRÉE {sens}".strip(), f"ENTRY {sens}".strip(), "entre maintenant", "enter now")
+    if "DÉJÀ PARTI" in premiere:
+        return deux("⛔", "N'ENTRE PAS", "DON'T ENTER", "attends le retour", "wait for the pullback")
     if "N'ENTRE PAS" in tete or "NE PAS RENTRER" in tete:
         return deux("⛔", "N'ENTRE PAS", "DON'T ENTER", "attends le suivant", "wait for the next one")
     if " SETUP" in tete:
@@ -12070,6 +12073,7 @@ _PINE_TEXTES = {   # type -> variantes (FR, EN) ; {ic} {m} {n} {c} {seuil} {sens
     "pine_entry": (("🎯 ENTRÉE PINE VALIDÉE — {profil} {ic} {m} : {ordre} {entree} • zone {za}–{zb}", "🛑 SL Pine {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • clôture {ut_plan} confirmée • plan M15 • source TradingView / ROBOT V12 • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
                    ("✅ DÉCLENCHEUR VALIDÉ — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25 : retest et clôture {ut_plan} confirmés • R/R {rr}/{rrp} • aucune exécution broker automatique", "🕰 Horizon : {horizon}"),
                    ("🎯 SIGNAL D’ENTRÉE CONFIRMÉ — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Déclencheur TradingView {ut_plan} clôturé • aucune exécution broker automatique", "🕰 Horizon : {horizon}")),
+    "attendre_retour": (("⛔ N'ENTRE PAS — {ic} {m} : le prix est déjà parti", "⏳ Attends le retour vers {entree}", "🛑 Stop prévu {sl} • TP1 {tp1}"),),
     "confirmation": (("✅ {ic} {m} : CONFIRMATION {sens}", "🕯 Clôture {u} {pos} {niv}"), ("🔔 {ic} {m} : confirmation {sens} validée", "🕯 {u} clôturée {pos} {niv}"),
                      ("🎯 {ic} {m} : {sens} confirmé à la clôture {u}", "📍 Ligne de décision {niv}")),
 }
@@ -12096,10 +12100,11 @@ _PINE_TEXTES_EN = {
     "pine_entry": (("🎯 PINE ENTRY CONFIRMED — {profil} {ic} {m}: {ordre} {entree} • zone {za}–{zb}", "🛑 Pine SL {sl} • TP1 {tp1} • TP2 {tp}", "📐 R/R {rr}/{rrp} • confirmed {ut_plan} close • M15 plan • TradingView / ROBOT V12 source • no automatic broker execution", "🕰 Horizon: {horizon}"),
                    ("✅ TRIGGER CONFIRMED — {ic} {m} {profil} {ordre} {entree}", "🟩 Zone {za}–{zb} • 🛑 SL {sl} • 🎯 TP1 {tp1} / TP2 {tp}", "📊 Pine v25: retest and {ut_plan} close confirmed • R/R {rr}/{rrp} • no automatic broker execution", "🕰 Horizon: {horizon}"),
                    ("🎯 ENTRY SIGNAL CONFIRMED — {ic} {m} {ordre} {entree}", "📍 Zone {za}–{zb} • SL {sl} • TP1 {tp1} • TP2 {tp}", "🔒 Closed TradingView {ut_plan} trigger • no automatic broker execution", "🕰 Horizon: {horizon}")),
+    "attendre_retour": (("⛔ DON'T ENTER — {ic} {m}: price has already gone", "⏳ Wait for it to come back to {entree}", "🛑 Planned stop {sl} • TP1 {tp1}"),),
     "confirmation": (("✅ {ic} {m}: CONFIRMATION {sens}", "🕯 {u} close {pos} {niv}"), ("🔔 {ic} {m}: {sens} confirmation validated", "🕯 {u} closed {pos} {niv}"),
                      ("🎯 {ic} {m}: {sens} confirmed at the {u} close", "📍 Decision line {niv}")),
 }
-_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "pre_impulsion": 3, "impulsion": 4, "cassure": 4, "surcharge": 5, "relache": 6, "align_haut": 7, "align_bas": 8}
+_PINE_PRIO = {"ret_conf": 0, "sniper": 1, "pine_entry": 1, "attendre_retour": 1, "scalp_inv": 1, "confirmation": 1, "ret_cancel": 2, "pre_impulsion": 3, "impulsion": 4, "cassure": 4, "surcharge": 5, "relache": 6, "align_haut": 7, "align_bas": 8}
 
 CONF_REPIT = {"SWING": 4 * 3600, "DAY": 3600, "SCALPING": 900}   # même confirmation (même sens) : une seule fois par période — la zone qui bouge ne la relance pas
 
@@ -12297,6 +12302,42 @@ def cassure_en_cours(b15, now):
             attente="j'attends un repli", attente_en="waiting for a pullback")}
     return None
 
+# Au-delà d'un quart du risque déjà parcouru vers l'objectif, le prix d'entrée annoncé n'est plus disponible.
+ENTREE_DEPASSEE_PART_RISQUE = 0.25
+
+
+def entree_depassee(entree, sl, direction, prix):
+    """Vrai si le prix est déjà parti dans le sens du plan : on n'annonce pas « entre maintenant »."""
+    try:
+        entree, sl, prix = float(entree), float(sl), float(prix)
+    except (TypeError, ValueError):
+        return False
+    risque = abs(entree - sl)
+    return prix > 0 and risque > 0 and (prix - entree) * direction > ENTREE_DEPASSEE_PART_RISQUE * risque
+
+
+def ligne_zone_passee(marche, prix, direction, anglais=False, maintenant=None, chemin=None):
+    """Prochaine zone du passé dans le sens du mouvement (zones du graphique). Vide si aucune zone récente."""
+    try:
+        prix = float(prix)
+        options = {"chemin": chemin} if chemin else {}
+        h = align_zones_stops.historique_graphique(marche, prix, maintenant, **options)
+    except (TypeError, ValueError):
+        return ""
+    if not h or direction not in (-1, 1) or prix <= 0:
+        return ""
+    liste = h["au_dessus"] if direction == 1 else h["en_dessous"]
+    if not liste:
+        return ""
+    z = min(liste, key=lambda x: x["bas"]) if direction == 1 else max(liste, key=lambda x: x["haut"])
+    bornes = "{:.2f} – {:.2f}".format(z["bas"], z["haut"])
+    if anglais:
+        return "📍 Next past zone {}: {} → {}".format("above" if direction == 1 else "below", bornes,
+                                                  "may block" if direction == 1 else "may bounce")
+    return "📍 Prochaine zone {} : {} → {}".format("au-dessus" if direction == 1 else "en dessous", bornes,
+                                                "peut bloquer" if direction == 1 else "rebond possible")
+
+
 def evenements_pine(etat, m, r, cle, now):
     """Évènements de l'indicateur au moment où ils arrivent : chacun une seule fois (fronts montants mémorisés par marché)."""
     if m not in MARCHES:
@@ -12468,6 +12509,15 @@ def evenements_pine(etat, m, r, cle, now):
         # attendent toujours la clôture du déclencheur Pine (M5 / H1).
         sniper_scalp_ok = local_sniper_valid and str(plan_tv.get("strategy") or "").upper() == "SCALPING"
         pine_trigger_valid = plan_core_valid and (plan_tv.get("triggered") is True or sniper_scalp_ok)
+        prix_live = r.get("prix") or (r.get("m1") or [{}])[-1].get("c")
+        if pine_trigger_valid and entree_depassee(pine_entry, pine_sl, pine_direction, prix_live):
+            # Prix déjà parti : un seul « n'entre pas » par plan, et le plan reste libre pour un vrai retour.
+            pine_trigger_valid = False
+            cle_att = f"{pine_direction}:{pine_entry:.4f}:{pine_sl:.4f}"
+            if mem.get("att_cle") != cle_att:
+                mem["att_cle"] = cle_att
+                ev.append(dict(kind="attendre_retour", **{**base, "d": pine_direction},
+                               entree=px(pine_entry), sl=px(pine_sl), tp1=px(pine_tp1)))
         if pine_trigger_valid:
             # Clé = plan (sens, niveaux, UT), pas la barre : un même plan ne ré-alerte qu'après 30 min,
             # un nouveau retracement (plan différent) peut sortir après 5 min.
@@ -14956,6 +15006,9 @@ def _evenement_fast_vers_telegram(etat, event):
             print("ALIGN_FAST_ENTRY_REJECTED market=" + market + " reason=canonical_plan_guard", flush=True)
             return None
         direction = 1 if plan.direction == "LONG" else -1
+        if entree_depassee(plan.entry, plan.sl, direction, event.get("price")):
+            print("ALIGN_FAST_ENTRY_REJECTED market=" + market + " reason=price_already_gone", flush=True)
+            return None
         risk = abs(float(plan.entry) - float(plan.sl))
         rr1 = abs(float(plan.tp1) - float(plan.entry)) / risk
         rr2 = abs(float(plan.tp2) - float(plan.entry)) / risk if plan.tp2 is not None else None
@@ -15227,6 +15280,25 @@ def observer_alerte_fast(etat, event):
         print("ALIGN_OBSERVATION_INDISPONIBLE error=" + type(exc).__name__, flush=True)
 
 
+def _sens_zone_passee(event):
+    """Sens du mouvement annoncé par un évènement rapide : 1 hausse, -1 baisse, 0 inconnu."""
+    for brut in (event.get("impulse_direction"), getattr(event.get("plan"), "direction", None), event.get("direction")):
+        mot = str(brut or "").upper()
+        if mot in ("HAUSSIER", "LONG", "1"):
+            return 1
+        if mot in ("BAISSIER", "SHORT", "-1"):
+            return -1
+    return 0
+
+
+def _ajouter_zone_passee(item, marche, prix, direction):
+    """Insère la ligne de zone en 3e position (le bas d'un message est replié)."""
+    for texte, anglais in ((item[1], False), (item[2], True)):
+        ligne = ligne_zone_passee(marche, prix, direction, anglais)
+        if ligne and isinstance(texte, list):
+            texte.insert(min(2, len(texte)), ligne)
+
+
 def ajouter_evenements_fast(etat, evts):
     """Vide la file tick vers le routeur de diffusion commun, avec séparation stricte BTC/GOLD."""
     ajoutes = 0
@@ -15278,6 +15350,9 @@ def ajouter_evenements_fast(etat, evts):
                 if mem.get("sn_cle") == cle_sn and now - float(mem.get("sn_t", 0)) < FAST_ENTRY_READY_DEDUPE_S:
                     continue
             item = _evenement_fast_vers_telegram(etat, event)
+            if item and str(event.get("state")) in {"PREALERTE", "MARKET_ACTIVE", "INDICATOR_WATCH"}:
+                _ajouter_zone_passee(item, str(event.get("market")), event.get("price"),
+                                     _sens_zone_passee(event))
             if item:
                 _telegram_audit("fast_event_routed", event.get("market"), event.get("state"))
                 if mem is not None:
@@ -15344,6 +15419,7 @@ def alertes_courtes(etat, chats, derniers, now=None):
             texte_fr = texte_pine(etat, ev)
             texte_en = texte_pine(etat, ev, True)
             if ev.get("bridge_watch") is True:
+                _ajouter_zone_passee((None, texte_fr, texte_en), m, r.get("prix"), ev.get("d"))
                 try:
                     _fast_store_detail_prealerte_mtf(etat, m, ev)
                 except Exception as ex:   # le détail ne doit jamais bloquer l'envoi de la préalerte
