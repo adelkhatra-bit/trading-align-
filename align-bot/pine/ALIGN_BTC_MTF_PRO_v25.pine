@@ -1006,3 +1006,15 @@ bridgeDue = bridgeEnabled and isSupportedMarket and bridgeTf != "UNSUPPORTED" an
 if bridgeDue
     lastBridgeSent := timenow
     alert(bridgePayload, alert.freq_all)
+
+// ═════════ LIAISON ARBITRE ═════════
+// Adel, 22 decembre 2026 au soir : « et ce que tu fais, il faut que ca soit pareil pour le
+// BTC, que ca soit fonctionnel. » Le gold publie deja son plan pour l'indicateur ALIGN
+// ARBITRE ; le BTC ne publiait rien, donc l'arbitre ne pouvait rien lire sur ce graphique.
+// Les quatre memes series, avec exactement les memes noms que sur le gold, pour que le
+// branchement se fasse de la meme facon. Ajout purement additif : display.none, aucune
+// ligne dessinee, aucune logique touchee.
+plot(dirFig, "ARBITRE v25 · sens", display=display.none)
+plot(ent, "ARBITRE v25 · entrée", display=display.none)
+plot(sl, "ARBITRE v25 · stop", display=display.none)
+plot(tp1, "ARBITRE v25 · objectif", display=display.none)
