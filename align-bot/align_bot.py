@@ -1152,6 +1152,7 @@ def analyser(pair, mem=None, market=None):
         S = {k: decaler(v, e) for k, v in S.items()}
     r = analyser_avec_memoire(S, mem, market)
     r["ecart_tv"] = e
+    r["historique"] = {u: S.get(u) for u in ("m30", "h1", "h4", "d1", "w1")}   # observation des zones de support / résistance du passé
     return r
 
 def dir_stable_pas(stable, brut, d15, d60):
@@ -15147,6 +15148,8 @@ def observer_alerte_fast(etat, event):
             "session": session_de(maintenant),
             "dollar_1h_pct": float(dollar[1]) if dollar else None,
             "zones": align_zones_stops.zones_stops(DERNIERS.get(marche), marche, event.get("price")),
+            "historique": align_zones_stops.zones_historiques(
+                market=marche, series=(DERNIERS.get(marche) or {}).get("historique"), prix=event.get("price"), atr=(DERNIERS.get(marche) or {}).get("atr")),
         })
     except Exception as exc:
         print("ALIGN_OBSERVATION_INDISPONIBLE error=" + type(exc).__name__, flush=True)

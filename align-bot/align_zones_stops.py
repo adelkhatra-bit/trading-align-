@@ -6,6 +6,7 @@ s'accumulent souvent (haut/bas de la veille, sommets et creux pas encore repris,
 from __future__ import annotations
 
 import math
+import time
 
 PAS_ROND = {"GOLD": 10.0, "BTC": 500.0}
 
@@ -52,3 +53,69 @@ def zones_stops(r, marche, prix, maximum=3):
                 zones.append({"niveau": round(float(niveau), 2), "sources": [source], "poids": 1})
         resultat[nom] = zones[:maximum]
     return resultat
+
+
+CASSURE_NETTE = {"GOLD": 5.0}   # 50 pips sur l'or ; BTC : un ATR
+
+
+def zones_historiques(series, prix, atr, market=None, maximum=3, g=5, maintenant=None):
+    """Zones de support / résistance du passé, selon la méthode du propriétaire. Observation seule.
+
+    - une zone réunit les retournements de prix proches, à au moins deux dates différentes ;
+    - elle n'est cassée que par une clôture 1h nette (50 pips sur l'or) au-delà du bord ;
+    - une zone cassée change de rôle (résistance devenue support et inversement) ;
+    - idée d'entrée : au milieu de la zone, stop de l'autre côté, juste à l'extérieur.
+    """
+    atr = float(atr or 0.0)
+    if not prix or atr <= 0:
+        return {"au_dessus": [], "touchee": [], "en_dessous": []}
+    series = series or {}
+    maintenant = time.time() if maintenant is None else maintenant
+    pivots = []
+    for unite, bougies in series.items():
+        bougies = bougies or []
+        for i in range(g, len(bougies) - g):
+            fenetre = bougies[i - g:i + g + 1]
+            b = bougies[i]
+            if b["h"] >= max(x["h"] for x in fenetre):
+                pivots.append((float(b["h"]), int(b["t"]) // 86400, unite))
+            if b["l"] <= min(x["l"] for x in fenetre):
+                pivots.append((float(b["l"]), int(b["t"]) // 86400, unite))
+    groupes = []
+    for pivot in sorted(pivots):
+        if groupes and pivot[0] - groupes[-1][0][0] <= atr:
+            groupes[-1].append(pivot)
+        else:
+            groupes.append([pivot])
+    seuil = CASSURE_NETTE.get(market, atr)
+    closes = [b["c"] for b in series.get("h1") or [] if b["t"] + 3600 <= maintenant]
+    marge = 0.25 * atr
+    zones = []
+    for groupe in groupes:
+        jours = {p[1] for p in groupe}
+        if len(jours) < 2:
+            continue
+        bas, haut = groupe[0][0], groupe[-1][0]
+        if haut - bas < marge:
+            bas, haut = bas - marge / 2, haut + marge / 2
+        role = None
+        for c in closes:
+            if c >= haut + seuil:
+                role = "support"
+            elif c <= bas - seuil:
+                role = "resistance"
+        if role is None:
+            role = "support" if prix > haut else "resistance" if prix < bas else None
+        milieu = (bas + haut) / 2
+        idee = None
+        if role:
+            sens = "LONG" if role == "support" else "SHORT"
+            stop = bas - marge if role == "support" else haut + marge
+            idee = {"sens": sens, "entree": round(milieu, 2), "stop": round(stop, 2)}
+        zones.append({"bas": round(bas, 2), "haut": round(haut, 2), "role": role, "touches": len(jours),
+                      "unites": sorted({p[2] for p in groupe}), "idee": idee})
+    return {
+        "au_dessus": sorted((z for z in zones if z["bas"] > prix), key=lambda z: z["bas"])[:maximum],
+        "touchee": [z for z in zones if z["bas"] <= prix <= z["haut"]],
+        "en_dessous": sorted((z for z in zones if z["haut"] < prix), key=lambda z: -z["haut"])[:maximum],
+    }
