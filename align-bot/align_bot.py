@@ -15129,6 +15129,29 @@ def _evenement_fast_vers_telegram(etat, event):
     return ({market}, fr, en, None, True)
 
 
+def observer_alerte_fast(etat, event):
+    """Note à côté de chaque alerte rapide ce que voient les « experts » (zones de stops, dollar, session).
+    Observation seule : écrit dans le journal, ne change ni l'alerte, ni l'entrée, ni le message. Ne lève jamais."""
+    try:
+        import align_fast_detector
+        import align_zones_stops
+        marche = str(event.get("market") or "")
+        maintenant = time.time()
+        dollar = dxy_info(etat, maintenant=maintenant) if marche == "GOLD" else None
+        align_fast_detector._journaliser_alerte({
+            "type": "observation",
+            "horodatage_unix": maintenant,
+            "marche": marche,
+            "etat": event.get("state"),
+            "prix": event.get("price"),
+            "session": session_de(maintenant),
+            "dollar_1h_pct": float(dollar[1]) if dollar else None,
+            "zones": align_zones_stops.zones_stops(DERNIERS.get(marche), marche, event.get("price")),
+        })
+    except Exception as exc:
+        print("ALIGN_OBSERVATION_INDISPONIBLE error=" + type(exc).__name__, flush=True)
+
+
 def ajouter_evenements_fast(etat, evts):
     """Vide la file tick vers le routeur de diffusion commun, avec séparation stricte BTC/GOLD."""
     ajoutes = 0
@@ -15138,6 +15161,9 @@ def ajouter_evenements_fast(etat, evts):
         except queue.Empty:
             break
         try:
+            if not event.get("observee"):
+                event["observee"] = True      # un évènement remis en file n'est noté qu'une fois
+                observer_alerte_fast(etat, event)
             mem = cle_sn = now = None
             scalp_mem = scalp_key = None
             if str(event.get("state")) == "SCALP_READY":
