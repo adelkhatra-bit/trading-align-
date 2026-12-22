@@ -3962,6 +3962,9 @@ def titre_notification(texte, anglais=False):
             # qu'une entrée approche alors que le prix peut être bien au-delà d'un repli attendu. On dit ce qui est vrai.
             return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "attends le plan", "wait for the plan")
         return deux("🟡", f"PRÉALERTE {sens}".strip(), f"PRE-ALERT {sens}".strip(), "prépare-toi", "get ready")
+    if "DU PASSÉ" in premiere:       # zone de support / résistance du passé : information, jamais un ordre
+        quoi = "SUPPORT ATTEINT" if "SUPPORT" in premiere else "RÉSISTANCE ATTEINTE"
+        return deux("📍", quoi, quoi, "information, pas un ordre", "information, not an order")
     if "TROP TARD" in tete:
         return deux("⌛", "TROP TARD", "TOO LATE", "attends le suivant", "wait for the next one")
     if "EXÉCUTION MANUELLE" in tete:
@@ -15166,6 +15169,36 @@ def zones_dollar():
     return {"prix": round(prix, 3), "zones": align_zones_stops.zones_historiques(series, prix, a)}
 
 
+def prevenir_zone(etat, marche, r, maintenant=None):
+    """Message au propriétaire seul quand le prix arrive sur une zone du passé (information). Ne lève jamais."""
+    try:
+        import align_zones_stops
+        maintenant = time.time() if maintenant is None else maintenant
+        derniere = (r.get("m1") or [None])[-1]
+        if not derniere or maintenant - derniere.get("t", 0) > 900:     # marché fermé ou prix figé : silence
+            return False
+        prix, atr = float(derniere["c"]), float(r.get("atr") or 0.0)
+        cle = etat.setdefault(marche, {})
+        historique = align_zones_stops.zones_historiques(r.get("historique"), prix, atr, market=marche, maintenant=maintenant)
+        zone, memoire = align_zones_stops.zone_a_signaler(historique, prix, cle.get("zones_prevenues"), maintenant)
+        if not zone:
+            cle["zones_prevenues"] = memoire
+            return False
+        texte = align_zones_stops.texte_zone(marche, zone, prix, atr)
+        TELEGRAM_PULL_CONTEXT.alertes_session_proprio = True
+        try:
+            envois = [_envoi_sur(cid, text=texte) for cid in sorted(str(x) for x in proprio(etat))]
+        finally:
+            TELEGRAM_PULL_CONTEXT.alertes_session_proprio = False
+        if not any(envois):
+            return False
+        cle["zones_prevenues"] = memoire
+        return True
+    except Exception as exc:
+        print("ALIGN_ZONE_MESSAGE_INDISPONIBLE error=" + type(exc).__name__, flush=True)
+        return False
+
+
 def observer_alerte_fast(etat, event):
     """Note à côté de chaque alerte rapide ce que voient les « experts » (zones de stops, dollar, session).
     Observation seule : écrit dans le journal, ne change ni l'alerte, ni l'entrée, ni le message. Ne lève jamais."""
@@ -21140,6 +21173,8 @@ def un_tour(etat, chats):
             cle["spot_t"] = time.time()
             if ech:
                 r["spot_lo"], r["spot_hi"] = min(ech), max(ech)
+        if TOKEN:
+            prevenir_zone(etat, nom_marche, r)
         f_ = minutes_avant_fermeture_gold()
         r["fermeture"] = nom_marche == "GOLD" and (0 < f_ <= 35 or -120 <= f_ <= 0)   # jusqu'à 10 min après la réouverture
         r["news"] = news_txt(etat)

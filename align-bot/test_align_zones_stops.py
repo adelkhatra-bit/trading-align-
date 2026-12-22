@@ -81,5 +81,41 @@ class ZonesStopsTest(unittest.TestCase):
             self.assertIsNone(ab.zones_dollar())
 
 
+
+import align_zones_stops
+
+
+class MessageZoneTest(unittest.TestCase):
+    ZONE = {"bas": 3585.8, "haut": 3590.2, "role": "support", "touches": 5}
+
+    def test_une_seule_fois_tant_que_la_zone_est_recente(self):
+        h = {"touchee": [self.ZONE]}
+        z, memo = align_zones_stops.zone_a_signaler(h, 3588.0, None, 1000.0)
+        self.assertEqual(z, self.ZONE)
+        self.assertIsNone(align_zones_stops.zone_a_signaler(h, 3588.0, memo, 1600.0)[0])
+        self.assertIsNotNone(align_zones_stops.zone_a_signaler(h, 3588.0, memo, 1000.0 + 5 * 3600)[0])
+
+    def test_texte_information_sans_ordre(self):
+        texte = align_zones_stops.texte_zone("GOLD", self.ZONE, 3588.0, 3.0)
+        self.assertIn("SUPPORT", texte)
+        self.assertIn("3580.80", texte)
+        import align_bot
+        self.assertIn("pas un ordre", align_bot.titre_notification(texte))
+        self.assertIn("SUPPORT ATTEINT", align_bot.titre_notification(texte))
+        self.assertLessEqual(len(texte.split("\n")), 7)
+
+    def test_envoi_proprietaire_seul_et_silence_si_prix_fige(self):
+        import align_bot
+        from unittest import mock
+        envoyes = []
+        r = {"m1": [{"t": 10000, "c": 3588.0}], "atr": 3.0, "historique": {}}
+        etat = {"proprio": ["1"], "chats": ["2"]}
+        with mock.patch.object(align_zones_stops, "zones_historiques", return_value={"touchee": [self.ZONE]}), \
+                mock.patch.object(align_bot, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(cid) or {"ok": True}):
+            self.assertFalse(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=20000))
+            self.assertTrue(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10060))
+            self.assertFalse(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10120))
+        self.assertEqual(envoyes, ["1"])
+
 if __name__ == "__main__":
     unittest.main()

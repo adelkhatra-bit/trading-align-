@@ -125,3 +125,28 @@ def zones_historiques(series, prix, atr, market=None, maximum=3, g=5, maintenant
         "touchee": [z for z in zones if z["bas"] <= prix <= z["haut"]],
         "en_dessous": sorted((z for z in zones if z["haut"] < prix), key=lambda z: -z["haut"])[:maximum],
     }
+
+
+def zone_a_signaler(historique, prix, deja, maintenant, market=None, atr=0.0, repos=4 * 3600):
+    """Zone du passé sur laquelle le prix vient d'arriver et pas encore signalée. Renvoie (zone, mémoire à garder)."""
+    deja = [d for d in (deja or []) if maintenant - d.get("t", 0) < repos]
+    for z in (historique or {}).get("touchee") or []:
+        if z.get("role") and not any(z["bas"] <= d["haut"] and z["haut"] >= d["bas"] for d in deja):
+            return z, deja + [{"bas": z["bas"], "haut": z["haut"], "t": maintenant}]
+    return None, deja
+
+
+def texte_zone(marche, zone, prix, atr):
+    """Message court en français : information, jamais un ordre d'entrée."""
+    support = zone["role"] == "support"
+    seuil = CASSURE_NETTE.get(marche, float(atr or 0.0))
+    limite = zone["bas"] - seuil if support else zone["haut"] + seuil
+    return "\n".join([
+        "📍 {} {} du passé".format(marche, "SUPPORT 🟩" if support else "RÉSISTANCE 🟥"),
+        "Zone : {:.2f} – {:.2f}".format(zone["bas"], zone["haut"]),
+        "Vue : {} fois".format(zone["touches"]),
+        "Prix : {:.2f}".format(prix),
+        "Si ça tient : {}".format("hausse" if support else "baisse"),
+        "Cassée {} : {:.2f}".format("sous" if support else "au-dessus", limite),
+        "Preuve : clôture 1 h",
+    ])
