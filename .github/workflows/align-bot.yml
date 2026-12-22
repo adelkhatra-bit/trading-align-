@@ -413,8 +413,16 @@ jobs:
       - name: Installer la dépendance WebSocket du détecteur rapide
         run: python3 -m pip install --disable-pip-version-check -r requirements-fast-detector.txt
 
+      - name: Restaurer le journal des alertes rapides
+        uses: actions/cache/restore@v5
+        with:
+          path: align-bot/align_journal.jsonl
+          key: align-journal-${{ github.run_id }}
+          restore-keys: align-journal-
+
       - name: Analyse BTC + Gold et envoi Telegram
         env:
+          ALIGN_JOURNAL_PATH: align_journal.jsonl   # historique automatique des alertes rapides
           ALIGN_AI_HEALTHY_PROVIDER: ${{ steps.ia_preflight.outputs.provider }}
           ALIGN_REQUIRE_TV_BRIDGE: "1"
           ALIGN_TV_BRIDGE_PRET: ${{ steps.bridge.outputs.ALIGN_TV_BRIDGE_PRET == '1' && '1' || '0' }}
@@ -450,6 +458,19 @@ jobs:
           # L’analyse complète des marchés est espacée à 15 s (bridge snapshots rafraîchis toutes les 20 s).
           PAUSE_SEC: "15"
         run: exec python3 align_bot.py
+
+      - name: Sauver le journal des alertes rapides
+        # Le dépôt est public : on ne publie que le nombre de lignes, jamais les niveaux.
+        if: ${{ always() && hashFiles('align-bot/align_journal.jsonl') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: align-bot/align_journal.jsonl
+          key: align-journal-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Compter les alertes enregistrées
+        if: always()
+        run: |
+          if [ -f align_journal.jsonl ]; then echo "ALIGN_JOURNAL_LIGNES=$(wc -l < align_journal.jsonl)"; else echo "ALIGN_JOURNAL_LIGNES=0"; fi
 
       - name: Auditer la mémoire persistée après migration BTC + GOLD
         if: always()
