@@ -367,8 +367,12 @@ f_m1() =>
     bool vente = kh >= 2 and eh >= h8 and eh >= hh - a and eh - ll >= 2.5 * a and close < low[kh]  and close < open and nB >= 2 and eh - close >= 0.8 * a
     bool achat = kl >= 2 and el <= l8 and el <= ll + a and hh - el >= 2.5 * a and close > high[kl] and close > open and nH >= 2 and close - el >= 0.8 * a
     int sens = vente ? -1 : achat ? 1 : 0
-    [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a]
-[m1Sens, m1Ext, m1T, atr1] = request.security(syminfo.tickerid, "1", f_m1())
+    // Pre-alerte : le meme retournement, une etape plus tot (une bougie repart, la confirmation manque encore).
+    bool preV = not vente and kh >= 1 and eh >= h8 and eh >= hh - a and eh - ll >= 2.5 * a and close < open and eh - close >= 0.5 * a
+    bool preA = not achat and kl >= 1 and el <= l8 and el <= ll + a and hh - el >= 2.5 * a and close > open and close - el >= 0.5 * a
+    int pre = preV and not preA ? -1 : preA and not preV ? 1 : 0
+    [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a, pre, pre == -1 ? eh : pre == 1 ? el : na, pre == -1 ? time[kh] : pre == 1 ? time[kl] : na]
+[m1Sens, m1Ext, m1T, atr1, preSens, preExt, preT] = request.security(syminfo.tickerid, "1", f_m1())
 
 // Anticipation H4 : on lit la bougie de 4 h PENDANT qu'elle se forme, sans attendre sa cloture.
 // 100 = tout plaide pour une hausse, 0 = tout plaide pour une baisse. C'est une note, pas une
@@ -410,6 +414,12 @@ float m1Large = m1Niv - m1Sens * margeSL * atr15
 float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15 ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
 var int m1Pris = na
 bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+
+// La pre-alerte n'annonce jamais de niveau : seulement un retournement qui commence dans un order block
+// ou dans le sens que la bougie de 4 h dessine deja.
+bool preOB = preSens == 1 ? f_dedansA(preExt, aBD, aHD) or f_dedansA(preExt, aB240, aH240) or f_dedansA(preExt, aB60, aH60)
+     : preSens == -1 ? f_dedansV(preExt, vBD, vHD) or f_dedansV(preExt, vB240, vH240) or f_dedansV(preExt, vB60, vH60) : false
+bool preBon = preSens != 0 and (preOB or (preSens == 1 ? probaH4 : 100 - probaH4) >= 60)
 
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
@@ -1061,6 +1071,15 @@ if planAffiche and not bipPlan
 if not nouveau and prepareNeuf
     alert((prepare == 1 ? "👀 RETOURNEMENT HAUSSIER EN PREPARATION — " : "👀 RETOURNEMENT BAISSIER EN PREPARATION — ") + syminfo.ticker
          + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
+// Pre-alerte du moteur M1 : une seule par sommet ou creux, jamais en position ni quand l'entree part deja.
+var int preDite = na
+bool preAlerte = nouveau and barstate.isconfirmed and preBon and vSens == 0 and not reel and not ferme and not m1Entre and finPos == "" and nz(preDite) != preT and nz(m1Pris) != preT
+if preAlerte
+    preDite := preT
+    string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + (preSens == 1 ? "ACHAT" : "VENTE") + " possible"
+         + "\nLa 1 min commence a repartir a la " + (preSens == 1 ? "HAUSSE" : "BAISSE") + "."
+         + "\nN'entre pas encore : attends le message d'entree."
+    alert(f_bip(tPre, f_jbase("PREPARATION") + f_jsens(preSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
@@ -1102,6 +1121,11 @@ if sensBip != 0
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
         alert(f_bip(t3, f_jbase("TP3") + f_jsens(sensBip) + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
+    // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
+    if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
+        string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
+             + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3)
+        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker

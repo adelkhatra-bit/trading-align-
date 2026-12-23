@@ -79,7 +79,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 9)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 11)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -114,6 +114,12 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
         self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
         self.assertIn("(vEnt - stopEff) * vSens", SRC)
+
+    def test_la_pre_alerte_ne_donne_aucun_niveau(self):
+        bloc = SRC.split('string tPre = ', 1)[1].split("freq_once", 1)[0]
+        for mot in ("f_px", "f_bipTop", '"entry"', '"sl"'):
+            self.assertNotIn(mot, bloc)
+        self.assertIn("not m1Entre", SRC.split("bool preAlerte =", 1)[1].split("\n", 1)[0])
 
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
