@@ -7,6 +7,8 @@ minAlign = input.int(8, "UT alignées mini (sur 11)", minval=1, maxval=11, group
 minSqz   = input.int(4, "UT comprimées mini = SURCHARGE", minval=1, maxval=11, group=grpS)
 margeAtr = input.float(0.5, "Proximité d'une zone (x ATR)", step=0.1, group=grpS)
 gainMin  = input.float(1.5, "Gain minimum du TP1 (x le risque)", options=[1.0, 1.5, 2.0, 3.0], group=grpS)
+stopSurSupport = input.bool(false, "Poser le stop sous le support plutôt que sous le creux récent",
+   group=grpS, tooltip="Demande d'Adel du 23 décembre : « pourquoi tu t'es pas arrêté à la première résistance pour le SL ? ». Aujourd'hui le stop prend LE PLUS BAS des deux : le niveau structurel et le creux des 10 dernières bougies 15 min. Dès que le creux est plus bas — presque toujours — le support est ignoré et le stop part loin. Coché, le stop se pose uniquement derrière le niveau structurel : plus serré, mais plus souvent touché. Non mesuré de façon concluante : à juger en réel. Décoché = comportement d'origine, rien ne change.")
 largeurStop = input.float(1.0, "Largeur du stop (x la distance normale)", minval=1.0, maxval=2.0, step=0.05, group=grpS, tooltip="1.0 = stop d'origine. Au-dessus, le stop est posé plus loin derrière la structure : moins de sorties pour rien, mais un stop plus large en points, donc MOINS DE CONTRATS pour risquer la même somme. Le TP suit automatiquement (il reste à 'Gain minimum du TP1' fois le risque). Mesuré sur 70 jours d'or : 1.5 fait passer les trades perdants de 349 à 236. ⚠️ Ne pas combiner avec une entrée rapprochée.")
 scoreMin = input.int(75, "Score minimum d'entrée (sur 100)", minval=75, maxval=90, step=5, group=grpS, tooltip="Seuil pour qu'un plan soit CONFIRMÉ et envoyé au bot. 75 = réglage d'origine (minimum). Plus haut = moins d'entrées mais plus sûres. 90 = maximum (DAY et SCALPING plafonnent à 90). Réglable séparément sur le graphique BTC et sur le graphique Gold. ⚠️ Après un changement, recréer l'alerte du graphique : une alerte garde l'ancien réglage.")
 grpP = "Technique"
@@ -379,7 +381,8 @@ f_plan(d, sMin, sMax, cMin, cMax, refClose, refAtr, refLow10, refHigh10) =>
     sb = d == 1 ? f_stopB(sMin, sMax, refClose, refAtr) : f_stopH(sMin, sMax, refClose, refAtr)
     // SL derrière la mèche 15 min clôturée.
     swing = d == 1 ? refLow10 - refAtr * 0.35 : refHigh10 + refAtr * 0.35
-    s = d == 1 ? math.min(sb - refAtr * 0.3, swing) : math.max(sb + refAtr * 0.3, swing)
+    float sStruct = d == 1 ? sb - refAtr * 0.3 : sb + refAtr * 0.3
+    s = stopSurSupport ? sStruct : (d == 1 ? math.min(sStruct, swing) : math.max(sStruct, swing))
     eLim = d == 1 ? sb + refAtr * 0.3 : sb - refAtr * 0.3
     e = d == 1 ? math.min(refClose, math.max(eLim, s + refAtr * 0.5)) : math.max(refClose, math.min(eLim, s - refAtr * 0.5))
     aP = math.max(refAtr, nz(atr15, refAtr))
