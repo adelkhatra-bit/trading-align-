@@ -766,7 +766,11 @@ if not na(pvEnt) and not na(pvStop)
                  : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
-if detail
+if detail and zonesSeules
+    // Plus aucune liaison : inutile d'afficher " non branché " pour des lignes qui ne servent plus.
+    texte := texte + "\n── source ──"
+         + "\nzones calculées ici, aucune liaison : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
+else if detail
     texte := texte + "\n── liaisons ──"
          + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
          + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
