@@ -147,7 +147,7 @@ if refuserContre and grosseContre
     sensFiltre := 0
 
 // ───────────────────────────── zones, calculees ici ─────────────────────────────
-f_recent() => barstate.islast or time > timenow - 30 * 86400000
+f_recent() => barstate.islast or time > timenow - 80 * 86400000
 
 f_piv() =>
     var array<float> p = array.new<float>()
