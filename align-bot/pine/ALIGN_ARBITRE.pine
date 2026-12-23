@@ -255,6 +255,18 @@ else
         nObj := (sensV == 0 or na(vTp)) ? na : vTp
         texte := texte + "\n── plan en attente, À NE PAS PRENDRE ──"
         texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
+        // Adel, 23 decembre 02h22 : « pourquoi il vise des points d'entree qui n'arrivent
+        // pas ? » Trois plans cette nuit, aucun touche : 3594.71, 3569.55, 3590.37.
+        // Cause : le stop se pose derriere le support le plus SOLIDE, pas le plus proche,
+        // et l'entree est accrochee a ce stop. Elle atterrit donc sous la zone ou le prix
+        // se retourne vraiment. On ne change pas la strategie ici — on le DIT, pour qu'Adel
+        // arrete d'attendre une entree qui ne viendra pas.
+        // Mesure : la distance jusqu'a l'entree comparee au risque du plan lui-meme.
+        float risquePlan = math.abs(pEnt - pStop)
+        float loin = math.abs(close - pEnt)
+        if risquePlan > 0 and loin > risquePlan
+            texte := texte + "\n⚠️ ENTRÉE À " + f_prix(loin) + " POINTS DU PRIX"
+            texte := texte + "\n(plus que le risque du plan : peu probable)"
         f_ligne("Il entrerait à", pEnt)
         f_ligne("Il perdrait si (SL)", pStop)
         f_ligne("Il gagnerait si (TP)", nObj)
