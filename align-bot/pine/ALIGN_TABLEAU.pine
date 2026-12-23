@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=8, max_boxes_count=24)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=40)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -36,6 +36,8 @@ voirCassure= input.bool(true, "Tracer les lignes de retournement (dernier plus h
 gS = "2 · Strategie"
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
+exigerOB    = input.bool(true, "Retournement : n'entrer que si ca part d'un ORDER BLOCK 1h / 4h / jour", group=gS, tooltip="Adel, 23 decembre : \" les grandes unites de temps donnent les order blocks, les petites font rentrer \". Achat : le creux doit etre dans un order block d'achat. Vente : le sommet doit etre dans un order block de vente. Regle pas encore mesuree.")
+forceCassure = input.int(1, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
 refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
 sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
@@ -165,17 +167,17 @@ atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14))
 // Quand ca casse, automatiquement il met un point d'entree. Pareil long, pareil short. "
 // Ligne haute = dernier sommet confirme, ligne basse = dernier creux. Retournement = une
 // cloture au-dela de la ligne, dans le sens OPPOSE a la cassure precedente.
-f_struct() =>
+f_struct(int n) =>
     var float ph  = na
     var float pl  = na
     var int   sens = 0
     var int   tC  = na
     var float niv = na
     var float st  = na
-    float a = ta.pivothigh(high, 5, 5)
-    float b = ta.pivotlow(low, 5, 5)
-    float creux  = ta.lowest(low, 6)
-    float sommet = ta.highest(high, 6)
+    float a = ta.pivothigh(high, n, n)
+    float b = ta.pivotlow(low, n, n)
+    float creux  = ta.lowest(low, n + 1)
+    float sommet = ta.highest(high, n + 1)
     if not na(a)
         ph := a
     if not na(b)
@@ -194,15 +196,84 @@ f_struct() =>
         sens := -1
     [ph[1], pl[1], sens[1], tC[1], niv[1], st[1]]
 // [1] + lookahead_on : toujours la derniere bougie TERMINEE, le signal ne se redessine pas.
-[retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(), lookahead=barmerge.lookahead_on)
+[retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(forceCassure), lookahead=barmerge.lookahead_on)
+// Adel, 23 decembre : " il faut qu'il fasse un plus bas dans les petites unites : la 1, la 3, la 5. "
+// Les trois petites unites, chacune avec le prix exact ou elle tourne.
+[h1m, b1m, s1m, t1m, n1m, x1m] = request.security(syminfo.tickerid, "1", f_struct(3), lookahead=barmerge.lookahead_on)
+[h3m, b3m, s3m, t3m, n3m, x3m] = request.security(syminfo.tickerid, "3", f_struct(2), lookahead=barmerge.lookahead_on)
+[h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)
+f_petite(string nom, int sens, float h, float b) => nom + (sens == 1 ? "▲<" + str.tostring(b, format.mintick) : sens == -1 ? "▼>" + str.tostring(h, format.mintick) : "—")
+string lignePetites = f_petite("1m", s1m, h1m, b1m) + "  " + f_petite("3m", s3m, h3m, b3m) + "  " + f_petite("5m", s5m, h5m, b5m)
 bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
+// ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
+// Order block d'achat = la derniere bougie BAISSIERE avant une hausse qui casse un sommet.
+// Order block de vente = la derniere bougie HAUSSIERE avant une baisse qui casse un creux.
+// Il est annule des qu'une bougie de son unite cloture de l'autre cote.
+f_ob() =>
+    var float ph = na
+    var float pl = na
+    var float dB = na
+    var float dH = na
+    var float uB = na
+    var float uH = na
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    float a = ta.pivothigh(high, 3, 3)
+    float b = ta.pivotlow(low, 3, 3)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    if close < open
+        dB := low
+        dH := high
+    else if close > open
+        uB := low
+        uH := high
+    if not na(aB) and close < aB
+        aB := na
+        aH := na
+    if not na(vH) and close > vH
+        vB := na
+        vH := na
+    if not na(ph) and close > ph
+        aB := dB
+        aH := dH
+        ph := na
+    if not na(pl) and close < pl
+        vB := uB
+        vH := uH
+        pl := na
+    [aB[1], aH[1], vB[1], vH[1]]
+[aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
+[aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
+[aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
+// Une meche qui depasse l'order block pour prendre la liquidite ne l'annule pas : seule une
+// cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
+f_dedansA(float x, float b, float h) => not na(b) and not na(h) and x <= h and x >= b - nz(atr15)
+f_dedansV(float x, float b, float h) => not na(b) and not na(h) and x >= b and x <= h + nz(atr15)
+// L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
+string obDepart = retSens == 1 ? (f_dedansA(retStop, aBD, aHD) ? "jour" : f_dedansA(retStop, aB240, aH240) ? "4h" : f_dedansA(retStop, aB60, aH60) ? "1h" : "")
+     : retSens == -1 ? (f_dedansV(retStop, vBD, vHD) ? "jour" : f_dedansV(retStop, vB240, vH240) ? "4h" : f_dedansV(retStop, vB60, vH60) ? "1h" : "") : ""
+// Le prix est-il dans un order block en ce moment, et la 1 min + la 3 min y ont-elles deja tourne ?
+bool dansOBV = f_dedansV(high, vBD, vHD) or f_dedansV(high, vB240, vH240) or f_dedansV(high, vB60, vH60)
+bool dansOBA = f_dedansA(low, aBD, aHD) or f_dedansA(low, aB240, aH240) or f_dedansA(low, aB60, aH60)
+int prepare = dansOBV and s1m == -1 and s3m == -1 ? -1 : dansOBA and s1m == 1 and s3m == 1 ? 1 : 0
+bool prepareNeuf = prepare != 0 and prepare != nz(prepare[1])
+var string retOB = ""
+if retNouveau
+    retOB := obDepart
+
 // Adel, 23 decembre : " il me dit de rentrer short sur une bougie rouge, le marche coule deja.
 // Normalement il attend le retest. " Cassure = on attend. Le prix revient toucher la ligne = entree.
 // Une cassure ne sert qu'une fois, et elle expire au bout de 24 bougies.
 var int cassurePrise = na
 bool retAttente = not na(retT) and time >= retT and nz(cassurePrise) != retT and time - retT < 24 * timeframe.in_seconds(utCassure) * 1000
-bool retTouche  = retAttente and (retSens == 1 ? low <= retNiv and close > retStop : high >= retNiv and close < retStop)
-string ligneRetour = na(retNiv) ? "—" : (retSens == 1 ? "HAUSSE, casse " : "BAISSE, casse ") + str.tostring(retNiv, format.mintick) + "  a " + str.format_time(retT, "HH:mm", "Europe/Paris") + (retTouche ? "  RETEST" : retAttente ? "  attends le retest" : "")
+bool retValide  = not exigerOB or retOB != ""
+bool retTouche  = retAttente and retValide and (retSens == 1 ? low <= retNiv and close > retStop : high >= retNiv and close < retStop)
+string ligneRetour = na(retNiv) ? "—" : (retSens == 1 ? "HAUSSE, casse " : "BAISSE, casse ") + str.tostring(retNiv, format.mintick) + "  a " + str.format_time(retT, "HH:mm", "Europe/Paris") + (retOB != "" ? "  order block " + retOB : "  hors order block") + (retTouche ? "  RETEST" : retAttente and retValide ? "  attends le retest" : "")
 
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
@@ -316,7 +387,7 @@ if barstate.islast and not na(atr15) and atr15 > 0
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
-                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ORDER BLOCK") + " " + str.tostring(array.get(zt, x)) + " rebonds   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + str.tostring(array.get(zt, x)) + " rebonds   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
                 array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
             if high >= bas and low <= haut
                 dansZone := true
@@ -406,6 +477,15 @@ else if sensFiltre == 0
     raison := "Sens flou — on ne prend pas"
 else if dansZone
     raison := "Prix DANS la zone — attends qu'il en sorte"
+
+// Sans plan, le bandeau dit ce qu'on attend et a quel prix, au lieu de " sens flou ".
+if not plan and entrerCassure
+    if retAttente and retValide
+        raison := (retSens == 1 ? "ACHAT au retest de " : "VENTE au retest de ") + str.tostring(retNiv, format.mintick) + " (order block " + retOB + ")"
+    else if dansOBV and s5m == 1
+        raison := "Order block de VENTE : attends la casse sous " + str.tostring(b5m, format.mintick)
+    else if dansOBA and s5m == -1
+        raison := "Order block d'ACHAT : attends la casse sur " + str.tostring(h5m, format.mintick)
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -561,11 +641,36 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 24, border_width=1)
+var table t = table.new(position.bottom_left, 2, 26, border_width=1)
 
-// Les deux lignes de retournement, visibles sur le graphique.
-plot(voirCassure ? retHaut : na, "Ligne de retournement haut", color=color.new(color.red, 20), style=plot.style_stepline, linewidth=1)
-plot(voirCassure ? retBas : na, "Ligne de retournement bas", color=color.new(color.green, 20), style=plot.style_stepline, linewidth=1)
+// Adel, 23 decembre : " je comprends pas ta zone de retournement, elle est tout en bas. "
+// Une seule ligne utile a la fois : celle dont la cassure ferait tourner le marche. En hausse,
+// c'est le dernier creux ; en baisse, le dernier sommet. La ligne orange est l'entree au retest.
+float ligneAlerte = retSens == 1 ? retBas : retSens == -1 ? retHaut : na
+float ligneRetest = retAttente and retValide ? retNiv : na
+plot(voirCassure ? ligneAlerte : na, "Le marche tourne si ca casse", color=retSens != nz(retSens[1], retSens) ? na : retSens == 1 ? color.red : color.green, style=plot.style_linebr, linewidth=2, display=display.pane)
+plot(voirCassure ? ligneRetest : na, "Entree au retest", color=color.orange, style=plot.style_linebr, linewidth=1, display=display.pane)
+var label lbAlerte = na
+var label lbRetest = na
+if barstate.islast and voirCassure
+    label.delete(lbAlerte)
+    label.delete(lbRetest)
+    if not na(ligneAlerte)
+        lbAlerte := label.new(bar_index, ligneAlerte, (retSens == 1 ? "Si ca casse ici = BAISSE  " : "Si ca casse ici = HAUSSE  ") + str.tostring(ligneAlerte, format.mintick), style=retSens == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=retSens == 1 ? color.red : color.green, textcolor=color.white, size=size.normal)
+    if not na(ligneRetest)
+        lbRetest := label.new(retT, ligneRetest, (retSens == 1 ? "ACHAT si le prix revient ici  " : "VENTE si le prix revient ici  ") + str.tostring(ligneRetest, format.mintick), xloc=xloc.bar_time, style=label.style_label_right, color=color.orange, textcolor=color.black, size=size.small)
+f_boxOB(float b, float h, bool achat, string ut) =>
+    na(b) or na(h) ? na : box.new(bar_index - 150, h, bar_index + 10, b, border_color=achat ? color.aqua : color.fuchsia, border_width=2, bgcolor=color.new(achat ? color.aqua : color.fuchsia, 88), text="ORDER BLOCK " + (achat ? "ACHAT " : "VENTE ") + ut, text_color=achat ? color.aqua : color.fuchsia, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
+var array<box> boitesOB = array.new<box>()
+if barstate.islast and voirZones
+    while array.size(boitesOB) > 0
+        box.delete(array.pop(boitesOB))
+    array.push(boitesOB, f_boxOB(aB60, aH60, true, "1h"))
+    array.push(boitesOB, f_boxOB(vB60, vH60, false, "1h"))
+    array.push(boitesOB, f_boxOB(aB240, aH240, true, "4h"))
+    array.push(boitesOB, f_boxOB(vB240, vH240, false, "4h"))
+    array.push(boitesOB, f_boxOB(aBD, aHD, true, "jour"))
+    array.push(boitesOB, f_boxOB(vBD, vHD, false, "jour"))
 plotshape(voirCassure and retNouveau and retSens == 1, "Cassure haussiere", shape.triangleup, location.belowbar, color.new(color.green, 0), text="CASSE", textcolor=color.green, size=size.tiny)
 plotshape(voirCassure and retNouveau and retSens == -1, "Cassure baissiere", shape.triangledown, location.abovebar, color.new(color.red, 0), text="CASSE", textcolor=color.red, size=size.tiny)
 plotshape(voirCassure and retTouche and retSens == 1, "Retest achat", shape.labelup, location.belowbar, color.new(color.green, 0), text="RETEST ACHAT", textcolor=color.white, size=size.small)
@@ -614,9 +719,14 @@ string ligneFvg = not na(fvgHb) and not na(fvgHh) ? "haussier 1h  " + str.tostri
 f_ligne(int r, string a, string b) =>
     table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+// Lignes ajoutees le 23 decembre : seulement si elles ont quelque chose a dire. Entree, stop,
+// objectifs et bloc TopStep, eux, restent TOUJOURS affiches, meme vides.
+f_ligneSi(int r, string a, string b) =>
+    if b != "—"
+        f_ligne(r, a, b)
 
 if barstate.islast
-    table.clear(t, 0, 0, 1, 19)
+    table.clear(t, 0, 0, 1, 25)
     table.set_position(t, pos)
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
@@ -636,9 +746,10 @@ if barstate.islast
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
-    f_ligne(11, "Liquidite", ligneLiq)
-    f_ligne(12, "Desequilibre", ligneFvg)
+    f_ligneSi(11, "Liquidite", ligneLiq)
+    f_ligneSi(12, "Desequilibre", ligneFvg)
     f_ligne(13, "Retournement", ligneRetour)
+    f_ligne(25, "1m 3m 5m", lignePetites)
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
@@ -780,6 +891,10 @@ if planAffiche and not bipPlan
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
          + f_jtexte(tPlan)
     alert(envoyerJson ? jPlan : tPlan, alert.freq_once_per_bar_close)
+// 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
+if prepareNeuf and not envoyerJson
+    alert((prepare == 1 ? "👀 RETOURNEMENT HAUSSIER EN PREPARATION — " : "👀 RETOURNEMENT BAISSIER EN PREPARATION — ") + syminfo.ticker
+         + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
 if retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
