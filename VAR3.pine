@@ -75,7 +75,7 @@ gM = "4 · Ma position reelle (TopStep)"
 monSens   = input.string("—", "Je suis en position", options=["—", "Achat", "Vente"], group=gM, tooltip="TradingView ne peut pas lire ton compte TopStep. Tant que c'est sur —, le tableau suit le plan du moteur, pas ton trade. Remets — quand tu es sorti.")
 monEntree = input.float(0.0, "Mon prix d'entree TopStep", minval=0.0, step=0.1, group=gM)
 monStop   = input.float(0.0, "Mon stop TopStep", minval=0.0, step=0.1, group=gM, tooltip="Le tableau ne proposera jamais un stop plus loin que celui-ci.")
-monHeure  = input.time(timestamp("2026-12-23T19:00:00Z"), "Heure de mon entree", group=gM)
+monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entree", group=gM)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 int  sensReel = monSens == "Achat" ? 1 : monSens == "Vente" ? -1 : 0
