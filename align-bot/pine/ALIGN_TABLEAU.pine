@@ -54,7 +54,7 @@ sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M1
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
-envoyerJson = input.bool(false, "Envoyer le plan au Telegram (JSON)", group=gS, tooltip="Coche : l'alerte envoie le plan en JSON, lisible par le bot, donc Telegram recoit l'entree, le stop et les objectifs affiches ici. Decoche : l'alerte redevient le texte lisible dans la fenetre TradingView, mais Telegram ne recoit plus rien.")
+envoyerJson = input.bool(true, "Envoyer aussi au Telegram", group=gS, tooltip="Coche : le bip reste lisible, et une derniere ligne technique permet au robot Telegram de recopier exactement les memes prix. Decoche : bip seul.")
 suivreStruct= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
 margeStruct = input.float(0.10, "Si coche : stop pose au-dela de la structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
 margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
@@ -1033,6 +1033,8 @@ f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"",
 f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
+// Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
+f_bip(string lisible, string json) => lisible + f_signe() + (envoyerJson ? "\n" + json : "")
 
 var bool  bipPlan = false
 var float bipSui  = na
@@ -1054,35 +1056,34 @@ if planAffiche and not bipPlan
          + (nbObj >= 2 ? f_jp("tp2", aObj2) : "") + (nbObj >= 3 ? f_jp("tp3", aObj3) : "")
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
          + f_jtexte(tPlan)
-    alert(envoyerJson ? jPlan : tPlan + f_signe(), alert.freq_once_per_bar_close)
+    alert(f_bip(tPlan, jPlan), alert.freq_once_per_bar_close)
 // 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
-if not nouveau and prepareNeuf and not envoyerJson
+if not nouveau and prepareNeuf
     alert((prepare == 1 ? "👀 RETOURNEMENT HAUSSIER EN PREPARATION — " : "👀 RETOURNEMENT BAISSIER EN PREPARATION — ") + syminfo.ticker
          + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
          + "\nLigne cassee a " + f_px(retNiv) + f_bipTop(retNiv) + "\nN'entre pas encore : attends le retest de la ligne."
-    alert(envoyerJson ? f_jbase(retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS") + f_jsens(retSens) + f_jp("niveau", retNiv) + f_jtexte(tCas) : tCas + f_signe(), alert.freq_once_per_bar_close)
+    alert(f_bip(tCas, f_jbase(retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS") + f_jsens(retSens) + f_jp("niveau", retNiv) + f_jtexte(tCas)), alert.freq_once_per_bar_close)
 // 2. la position est finie : dire clairement de sortir, pourquoi, a quel prix et avec quel resultat
 if finPos != ""
     float finPts = (finPrix - vEnt) * finSens
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
-    alert(envoyerJson ? f_jbase("PLAN_EFFACE") + f_jtexte(tFin) : tFin + f_signe(), alert.freq_once_per_bar_close)
+    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jtexte(tFin)), alert.freq_once_per_bar_close)
 else if bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
-    alert(envoyerJson ? f_jbase("PLAN_EFFACE") + f_jtexte(tEff) : tEff + f_signe(), alert.freq_once_per_bar_close)
+    alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jtexte(tEff)), alert.freq_once_per_bar_close)
 // 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
 // signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
 var int bipInverse = na
 if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     bipInverse := m1T
-    if not envoyerJson
-        alert("🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
-             + "\nLa 1 min se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
-             + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff) + f_signe(), alert.freq_once_per_bar_close)
+    alert("🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
+         + "\nLa 1 min se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
+         + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff) + f_signe(), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
@@ -1092,14 +1093,14 @@ if sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(envoyerJson ? f_jbase("TP1") + f_jsens(sensBip) + f_jp("tp1", vObj) + f_jtexte(t1) : t1 + f_signe(), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jsens(sensBip) + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
-        alert(envoyerJson ? f_jbase("TP2") + f_jsens(sensBip) + f_jp("tp2", vObj2) + f_jtexte(t2) : t2 + f_signe(), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jsens(sensBip) + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(envoyerJson ? f_jbase("TP3") + f_jsens(sensBip) + f_jp("tp3", vObj3) + f_jtexte(t3) : t3 + f_signe(), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jsens(sensBip) + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
@@ -1108,7 +1109,7 @@ if sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + " $/contrat")
-        alert(envoyerJson ? f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jp("stop_suiveur", vSui) + f_jtexte(tSui) : tSui + f_signe(), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
