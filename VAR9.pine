@@ -609,7 +609,9 @@ s5 = f_corps(5)
 microOk = parM1 or parCassure or not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
 
 // ───────────────────────────── verdict ─────────────────────────────
-bool plan = (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
+// Apres la fermeture TopStep, aucun plan : le 23 decembre a 22 h 20, un bip d'achat est parti sans position ouverte.
+bool pauseTop = ferme and nouveau and not reel
+bool plan = not pauseTop and (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
 float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
 bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
@@ -645,6 +647,9 @@ else if dansZone
 // Nouveau moteur, sans plan : le bandeau dit ce que voit l'anticipation H4, rien de plus.
 if not plan and nouveau
     raison := "Attend la confirmation M1   H4 " + (probaH4 >= 50 ? "hausse " + str.tostring(probaH4, "#") : "baisse " + str.tostring(100 - probaH4, "#")) + "/100"
+
+if pauseTop
+    raison := "Ferme depuis 22h05 (TopStep), reprise a minuit"
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -836,7 +841,8 @@ float aObj1 = enPos ? vObj   : pObj1
 float aObj2 = enPos ? vObj2  : pObj2
 float aObj3 = enPos ? vObj3  : pObj3
 float aSens = enPos ? float(vSens) : pSens
-bool  aPlan = enPos or plan
+// Nouveau moteur : on ne trace et on n'annonce QUE ce qui est reellement ouvert, jamais un plan refuse.
+bool  aPlan = enPos or (plan and not nouveau)
 // Et le verdict parle d'elle aussi, sinon le panneau dit deux choses a la fois.
 if enPos
     float gEnCours = (close - vEnt) * vSens
@@ -1140,27 +1146,33 @@ if sensBip != 0
 else
     bipSui := na
 
-var int bN = 0
-var int bBar = 0
-var int bE = 0
-var int bAvec = 0
-var int bSuivie = 0
-var int bUtile = 0
-var int bPT = 0
-var int bPS = 0
-var float bPx = na
-var float bDelta = 0.0
-bool neuve = vSens != 0 and vDepuis == bar_index
-if varB > 0
-    bBar += 1
-    if neuve
-        bE += 1
-        if bPS == vSens and bar_index - bPT <= 10
-            bAvec += 1
-            bDelta += bar_index - bPT
-    if preAlerte
-        bN += 1
-        bPT := bar_index
-        bPS := preSens
-if varB > 0 and barstate.islast and barstate.isconfirmed == false
-    log.info("PRE bougies {0} prealertes {1} entrees {2} annoncees {3} delai {4}", bBar, bN, bE, bAvec, str.tostring(bDelta / math.max(bAvec, 1), "#.#"))
+float hC = estOr ? 0.45 : str.contains(syminfo.ticker, "BTC") ? 30.0 : 0.01
+var float kE = na
+var float kP = 0.0
+var int kN = 0
+var string kL = ""
+var int kT = 0
+float hh24 = ta.highest(high, 1380)[1]
+float bb24 = ta.lowest(low, 1380)[1]
+if varB > 0 and vSens != 0 and vDepuis == bar_index
+    kE := vEnt >= low and vEnt <= high ? vEnt : close
+    kP := 0.0
+    kN := 0
+    kT := time
+    kL := "K " + str.format_time(time, "MM-dd'T'HH:mm", "UTC") + " " + str.tostring(vSens) + " " + (parM1 ? "1" : "3") + " " + str.tostring(math.abs(kE - vStop), "#.##") + " " + str.tostring(nz(atr15), "#.##") + " " + str.tostring(nz(s1m)) + " " + str.tostring(nz(s3m)) + " " + str.tostring(nz(d5)) + " " + str.tostring(nz(d15)) + " " + str.tostring(nz(d60)) + " " + str.tostring(nz(d240)) + " " + str.tostring(nz(dD)) + " " + str.tostring(nz(dW)) + " " + str.tostring(probaH4, "#") + " " + str.tostring(m1Conf) + " " + (m1DansOB ? "1" : "0") + " " + str.tostring(hh24 > bb24 ? (close - bb24) / (hh24 - bb24) : 0.5, "#.##") + " " + str.tostring(math.abs(vObj - kE), "#.##")
+if varB > 0 and kL != "" and kT != time
+    int dS = vSens != 0 ? vSens : finSens
+    if vT1 and kN < 1
+        kP += (vObj - kE) * dS / 3
+        kN := 1
+    if vT2 and kN < 2
+        kP += (vObj2 - kE) * dS / 3
+        kN := 2
+    if vT3 and kN < 3
+        kP += (vObj3 - kE) * dS / 3
+        kN := 3
+    if finPos != ""
+        float px = finPos == "STOP TOUCHE" ? (finSens == 1 ? math.min(finPrix, open) : math.max(finPrix, open)) : finPrix
+        kP += (3 - kN) / 3.0 * (px - kE) * finSens - hC
+        log.info(kL + " " + str.tostring(kN) + " " + str.tostring((time - kT) / 60000) + " " + str.tostring(kP, "#.##") + " Z")
+        kL := ""
