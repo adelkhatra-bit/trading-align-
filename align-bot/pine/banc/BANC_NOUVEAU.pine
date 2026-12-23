@@ -610,6 +610,7 @@ bool hFin = false
 float hPx = na
 int hSens = 0
 int hOrig = 0
+int hConf = 0
 float hSuiEntree = na
 if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vSens := int(pSens)
@@ -631,6 +632,7 @@ if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     hOuv := true
     hSens := int(pSens)
     hOrig := parM1 ? 1 : parCassure ? 2 : 3
+    hConf := m1Conf
 // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
 if retTouche
     cassurePrise := retT
@@ -999,6 +1001,9 @@ var int oN3 = 0
 var float oP3 = 0.0
 var float moitie = 0.0
 var int cBar = 0
+var float[] sP = array.new<float>(10, 0.0)
+var int[] sN = array.new<int>(10, 0)
+var int aB = 0
 var int debut = 0
 f_clamp(float x) => math.max(low, math.min(high, x))
 bool aFini = false
@@ -1039,10 +1044,11 @@ if hOuv and hZone
     k2 := false
     k3 := false
     aO := hOrig
+    aB := (hConf >= 90 ? 4 : hConf >= 80 ? 3 : hConf >= 70 ? 2 : hConf >= 60 ? 1 : 0) + (time < timestamp("UTC", 2026, 12, 19, 0, 0) ? 0 : 5)
     cN += 1
     cAch += hSens == 1 ? 1 : 0
     cRis += math.abs(aE - vStop)
-    if vT1 or not na(hSuiEntree)
+    if vT1
         cFic += 1
     if hFin
         aP := (f_clamp(hPx) - aE) * aS
@@ -1068,6 +1074,8 @@ if aFini
     if time < timestamp("UTC", 2026, 12, 19, 0, 0)
         moitie += aP
     if aO == 1
+        array.set(sP, aB, array.get(sP, aB) + aP)
+        array.set(sN, aB, array.get(sN, aB) + 1)
         oN1 += 1
         oP1 += aP
     else if aO == 2
@@ -1135,7 +1143,7 @@ plot(cPer, "H10 pts perdus", display=D)
 plot(cT1, "H11 TP1", display=D)
 plot(cT2, "H12 TP2", display=D)
 plot(cT3, "H13 TP3", display=D)
-plot(cFic, "H14 TP ou BE sur bougie entree", display=D)
+plot(cFic, "H14 TP compte sur bougie entree", display=D)
 plot(cRis / math.max(cN, 1), "H15 risque moyen", display=D)
 plot(cSerie, "H16 pire serie", display=D)
 plot(cCreux, "H17 creux", display=D)
@@ -1148,3 +1156,23 @@ plot(oN2, "H23 n retest", display=D)
 plot(oP2, "H24 pts retest", display=D)
 plot(oN3, "H25 n zone", display=D)
 plot(oP3, "H26 pts zone", display=D)
+plot(array.get(sN, 0), "H27 n conf 50 s1", display=D)
+plot(array.get(sP, 0), "H28 pts conf 50 s1", display=D)
+plot(array.get(sN, 1), "H29 n conf 60 s1", display=D)
+plot(array.get(sP, 1), "H30 pts conf 60 s1", display=D)
+plot(array.get(sN, 2), "H31 n conf 70 s1", display=D)
+plot(array.get(sP, 2), "H32 pts conf 70 s1", display=D)
+plot(array.get(sN, 3), "H33 n conf 80 s1", display=D)
+plot(array.get(sP, 3), "H34 pts conf 80 s1", display=D)
+plot(array.get(sN, 4), "H35 n conf 90 s1", display=D)
+plot(array.get(sP, 4), "H36 pts conf 90 s1", display=D)
+plot(array.get(sN, 5), "H37 n conf 50 s2", display=D)
+plot(array.get(sP, 5), "H38 pts conf 50 s2", display=D)
+plot(array.get(sN, 6), "H39 n conf 60 s2", display=D)
+plot(array.get(sP, 6), "H40 pts conf 60 s2", display=D)
+plot(array.get(sN, 7), "H41 n conf 70 s2", display=D)
+plot(array.get(sP, 7), "H42 pts conf 70 s2", display=D)
+plot(array.get(sN, 8), "H43 n conf 80 s2", display=D)
+plot(array.get(sP, 8), "H44 pts conf 80 s2", display=D)
+plot(array.get(sN, 9), "H45 n conf 90 s2", display=D)
+plot(array.get(sP, 9), "H46 pts conf 90 s2", display=D)
