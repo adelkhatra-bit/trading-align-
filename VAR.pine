@@ -27,6 +27,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
 gA = "1 · Affichage"
+varB = input.int(0, "BANC variante", minval=0, maxval=9)
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
 taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)
 voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le graphique", group=gA)
@@ -34,7 +35,7 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 
 gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : la confirmation M1 declenche, M3, M5, order blocks et H4 donnent une note de confiance. Ancien : zones et retest seulement.")
-modeSL = input.string("Precedent", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
+modeSL = input.string("Structure", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
 margeSL = input.float(0.20, "Marge du stop contre les meches (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS)
 confMini = input.int(50, "Confiance minimum pour entrer (sur 100)", minval=0, maxval=100, step=5, group=gS)
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
@@ -284,7 +285,7 @@ bool retTouche  = retAttente and retValide and (retSens == 1 ? low <= retNiv and
 var array<float> zb = array.new<float>()
 var array<float> zh = array.new<float>()
 var array<int> zt = array.new<int>()
-bool slStructure = modeSL == "Structure"
+bool slStructure = varB > 0
 // Dernier sommet / creux M5 significatif (3 bougies de chaque cote) et derniere cloture M5.
 f_sig() =>
     var float ph = na
@@ -710,7 +711,7 @@ if vSens != 0 and bar_index > vDepuis
         // L'echelle, inchangee : +1 fois le risque ou TP 1 -> entree ; TP 2 -> TP 1 ; TP 3 -> TP 2.
         // Stop sur structure : l'entree n'est protegee qu'une fois TP 1 pris, pour ne pas etouffer.
         bool slS = nouveau and slStructure
-        float brut = rPlan > 0 and (false or not slS) and (vExt - vEnt) * vSens >= rPlan ? nz(vBE, vEnt) : na
+        float brut = rPlan > 0 and ((varB == 1 or varB == 4) or not slS) and (vExt - vEnt) * vSens >= rPlan ? nz(vBE, vEnt) : na
         float parTp = vT3 and not na(vObj2) ? vObj2 : vT2 and not na(vObj) ? vObj : vT1 ? nz(vBE, vEnt) : na
         if not na(parTp)
             brut := na(brut) ? parTp : vSens == 1 ? math.max(brut, parTp) : math.min(brut, parTp)
@@ -744,7 +745,7 @@ if vSens != 0 and bar_index > vDepuis
                 vObj3 := f_apres(vObj3, vSens, pas)
                 vPousse3 += 1
     // Structure invalidee : une bougie M5 CLOTURE au-dela du dernier sommet / creux. Une meche ne suffit pas.
-    if false and nouveau and slStructure and barstate.isconfirmed and not stopTouche and not tousTp
+    if (varB == 3 or varB == 4) and nouveau and slStructure and barstate.isconfirmed and not stopTouche and not tousTp
         float nivInv = vSens == 1 ? sigB : sigH
         if (sigC - nivInv) * vSens > 0
             vSain := true
@@ -1296,3 +1297,4 @@ plot(cRecul, "H48 reculs du stop", display=D)
 plot(cSuivi, "H49 pas du stop", display=D)
 plot(corr * 100, "H50 correlation x100", display=D)
 plot(cC, "H51 n corr", display=D)
+plot(varB, "H00 variante", display=D)
