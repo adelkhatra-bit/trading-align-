@@ -35,7 +35,7 @@ VERSION_MOTEUR = "M1-20261223-3"
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 23, 20, 30)
 
 gA = "1 · Affichage"
-varB = input.int(0, "BANC variante", minval=0, maxval=400)
+varB = input.int(0, "BANC variante", minval=0, maxval=900)
 f_bit(int k) => varB > 0 and int((varB % 100) / k) % 2 == 1
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
 taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)
@@ -84,7 +84,7 @@ bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEn
 // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
 // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
 // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-[tFut, cFut] = request.security("COMEX:MGC1!", "1", [time, close], ignore_invalid_symbol=true)
+[tFut, cFut] = request.security("COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
 var float[] ecarts = array.new<float>()
 if estOr and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
     array.push(ecarts, cFut - close)
@@ -127,7 +127,7 @@ if refuserContre and grosseContre
     sensFiltre := 0
 
 // ───────────────────────────── zones, calculees ici ─────────────────────────────
-f_recent() => barstate.islast or time > timenow - 30 * 86400000
+f_recent() => barstate.islast or time > timenow - 80 * 86400000
 
 f_piv() =>
     var array<float> p = array.new<float>()
@@ -1088,8 +1088,8 @@ else
 
 // ═════════════ BANC DE COMPARAISON (jamais en production) ═════════════
 bool hNeuf = varB >= 200
-bool hZone = varB > 0 and (hNeuf ? time < timestamp("UTC", 2026, 12, 15, 15, 0) : time >= timestamp("UTC", 2026, 12, 15, 15, 0) and time < timestamp("UTC", 2026, 12, 23, 18, 0))
-int hMil = hNeuf ? timestamp("UTC", 2026, 12, 9, 0, 0) : timestamp("UTC", 2026, 12, 19, 0, 0)
+bool hZone = varB > 0 and (varB >= 300 ? time < timestamp("UTC", 2026, 11, 29, 0, 0) : hNeuf ? time < timestamp("UTC", 2026, 12, 15, 0, 0) and time >= timestamp("UTC", 2026, 11, 29, 0, 0) : time >= timestamp("UTC", 2026, 12, 15, 15, 0) and time < timestamp("UTC", 2026, 12, 23, 18, 0))
+int hMil = varB >= 300 ? timestamp("UTC", 2026, 11, 21, 0, 0) : hNeuf ? timestamp("UTC", 2026, 12, 9, 0, 0) : timestamp("UTC", 2026, 12, 19, 0, 0)
 var int aS = 0
 var float aE = na
 var float aSt = na
@@ -1322,7 +1322,7 @@ plot(cPer, "H10 pts perdus", display=D)
 plot(cT1, "H11 TP1", display=D)
 plot(cT2, "H12 TP2", display=D)
 plot(cT3, "H13 TP3", display=D)
-plot(cFic, "H14 TP compte sur bougie entree", display=D)
+plot(nz(tFut) == 0 ? 0 : (time - tFut) / 60000, "H14 retard GC min", display=D)
 plot(cRis / math.max(cN, 1), "H15 risque moyen", display=D)
 plot(cSerie, "H16 pire serie", display=D)
 plot(cCreux, "H17 creux", display=D)
