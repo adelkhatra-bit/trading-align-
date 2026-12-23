@@ -25,6 +25,8 @@ SOURCE = "ALIGN_TABLEAU"
 # Un plan tracé reste exploitable plus longtemps qu'un scalp M1, mais pas indéfiniment :
 # au-delà, le prix est sorti de la zone et le plan affiché n'est plus celui du graphique.
 MAX_AGE_MS = 900_000
+# Une entrée ne se recopie que tout de suite ; un TP, un stop ou une sortie restent utiles plus longtemps.
+MAX_AGE_PLAN_MS = 180_000
 GARDER_PAR_MARCHE = 20
 
 PLAN = "PLAN"
@@ -67,7 +69,7 @@ def normaliser(payload, recu_ms):
         "symbole": SYMBOLE_MARCHE[marche],
         "evenement": evenement,
         "recu_ms": int(recu_ms),
-        "texte": str(payload.get("texte") or "").strip()[:400],
+        "texte": str(payload.get("texte") or "").strip()[:600],
     }
     if evenement == PLAN_EFFACE:
         return evt, None
@@ -161,8 +163,10 @@ def decider(memoire, evt, now_ms):
     marche = memoire.setdefault(evt["marche"], {})
     if evt["id"] in (marche.get("vus") or []):
         return False, "doublon"
-    if now_ms - int(evt.get("recu_ms") or 0) > MAX_AGE_MS:
+    if now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") == PLAN else MAX_AGE_MS):
         return False, "perime"
+    if evt.get("evenement") != PLAN:      # sortie, TP et stop : jamais retardés
+        return True, "ok"
     dernier = int(marche.get("dernier_ms") or 0)
     if dernier and (now_ms - dernier) < INTERVALLE_MIN_S * 1000:
         return False, "trop_rapproche"
@@ -175,7 +179,11 @@ def valider_envoi(memoire, evt, now_ms):
     vus = marche.setdefault("vus", [])
     vus.append(evt["id"])
     del vus[:-VUS_MAX]
-    marche["dernier_ms"] = int(now_ms)
+    if evt.get("evenement") == PLAN:
+        marche["dernier_ms"] = int(now_ms)
+
+
+ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 
 def _px(x):
@@ -186,6 +194,14 @@ def lignes_message(evt):
     """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique."""
     ev = evt.get("evenement")
     marche = evt.get("marche")
+    # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
+    texte = [x.strip() for x in str(evt.get("texte") or "").replace("\n", " · ").split(" · ") if x.strip()]
+    titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
+    if ev == PLAN:
+        if any(x.startswith("TP 1") for x in texte):
+            return [titre, "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
+    elif len(texte) > 1:
+        return [titre] + texte
     if ev == PLAN_EFFACE:
         return [f"🧹 {marche} — PLAN EFFACE", "Le plan n'est plus trace sur le graphique."]
     if ev == STOP_DEPLACE:
