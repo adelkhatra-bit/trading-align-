@@ -48,6 +48,10 @@ ecartTopMain = input.float(16.3, "Écart TopStep (en points, secours)", step=0.1
    + "22 decembre 2026 a 22h25 : 6 releves simultanes, de 16,12 a 16,40, moyenne 16,29. "
    + "Cet ecart bouge (base du future, roulement de contrat, decalage des flux) : "
    + "le remesurer en comparant les deux prix au meme instant.")
+rrMin = input.float(1.5, "Gain minimum pour afficher un plan (x le risque)", minval=0.0, maxval=3.0,
+   step=0.1, group=gR, tooltip="Adel, 23 décembre : « ça sert à rien de proposer un long pour de la merde "
+   + "comme ça, il vaut mieux rien proposer ». En dessous de ce rapport gain/risque, le panneau n'affiche "
+   + "aucun niveau et écrit pourquoi. 0 désactive le garde-fou.")
 laisserCourir = input.bool(false, "Laisser courir au-delà de l'objectif (le stop suiveur protège)",
    group=gR, tooltip="Mesuré sur le gold : laisser courir derrière le stop suiveur rapporte plus "
    + "qu'un objectif fixe (5 min +0,545 R contre +0,153 R). Échantillon court.")
@@ -221,9 +225,17 @@ texte = titre + "\n" + raison
 
 // ── Les unités rapides, toujours visibles : plus besoin d'un second tableau pour ça. ──
 f_fleche(v) => v == 1 ? "▲" : v == -1 ? "▼" : "–"
+// Adel, 23 decembre 11h26 : sur un graphique 3 min, « 3 bougies » couvre 9 minutes, pas 3.
+// Le verdict des micro-unites depend donc de l'unite regardee. On ne peut pas le figer
+// (request.security sur 1/3/5 min faisait ne jamais finir de charger le script, voir plus
+// haut), alors on DIT la duree reelle pour qu'il n'y ait aucun doute sur ce qu'on lit.
 libUT = (timeframe.isminutes and timeframe.multiplier == 1) ? "min" : "bougies"
-texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f_fleche(s3)
-     + "   5 " + libUT + " " + f_fleche(s5)
+int minParBougie = timeframe.isminutes ? timeframe.multiplier : 0
+f_duree(int nb) => minParBougie > 0 and minParBougie != 1
+     ? " (" + str.tostring(nb * minParBougie) + " min)" : ""
+texte := texte + "\n1 " + libUT + f_duree(1) + " " + f_fleche(s1)
+     + "   3 " + libUT + f_duree(3) + " " + f_fleche(s3)
+     + "   5 " + libUT + f_duree(5) + " " + f_fleche(s5)
 
 // ── Quand le prix est dans une zone, on dit OÙ il doit sortir pour qu'on en reparle. ──
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
@@ -265,9 +277,15 @@ if valide
     if na(nObj) and not na(nEnt) and not na(nStop) and nSens != 0
         nObj := nEnt + nSens * math.abs(nEnt - nStop) * gainReplie
         objCalcule := true
-    f_ligne("Tu entres à", entree)
-    f_ligne("Tu perds si (SL)", stop)
-    f_ligne("Tu gagnes si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
+    float rrPlan = math.abs(nEnt - nStop) > 0 ? math.abs(nObj - nEnt) / math.abs(nEnt - nStop) : 0.0
+    if rrMin > 0 and rrPlan < rrMin
+        texte := texte + "\n⛔ GAIN TROP FAIBLE : " + str.tostring(rrPlan, "#.##")
+             + " fois le risque (minimum " + str.tostring(rrMin, "#.#") + ")."
+        texte := texte + "\nAucun niveau affiché : ce plan ne vaut pas le coup."
+    else
+        f_ligne("Tu entres à", entree)
+        f_ligne("Tu perds si (SL)", stop)
+        f_ligne("Tu gagnes si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
 else
     // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
     // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
@@ -296,9 +314,15 @@ else
         if risquePlan > 0 and loin > risquePlan
             texte := texte + "\n⚠️ ENTRÉE À " + f_prix(loin) + " POINTS DU PRIX"
             texte := texte + "\n(plus que le risque du plan : peu probable)"
-        f_ligne("Il entrerait à", pEnt)
-        f_ligne("Il perdrait si (SL)", pStop)
-        f_ligne("Il gagnerait si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
+        float rrProp = math.abs(pEnt - pStop) > 0 ? math.abs(nObj - pEnt) / math.abs(pEnt - pStop) : 0.0
+        if rrMin > 0 and rrProp < rrMin
+            texte := texte + "\n⛔ GAIN TROP FAIBLE : " + str.tostring(rrProp, "#.##")
+                 + " fois le risque (minimum " + str.tostring(rrMin, "#.#") + ")."
+            texte := texte + "\nAucun niveau affiché : ce plan ne vaut pas le coup."
+        else
+            f_ligne("Il entrerait à", pEnt)
+            f_ligne("Il perdrait si (SL)", pStop)
+            f_ligne("Il gagnerait si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
 
 // ── Si le plan est déjà déclenché : comment tenir la position. ──
 // Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
@@ -480,7 +504,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
         pvObj := nObj
         pvSens := nSens
         pvExtreme := nSens == 1 ? high : low
-    pvDepuis := bar_index
+        pvDepuis := bar_index
         pvSuiveur := na
         pvIssue := ""
 
@@ -524,6 +548,11 @@ if not na(pvEnt) and not na(pvStop)
         // tout seul à chaque nouveau plus haut (ou plus bas).
         bool suiveurMieux = pvSens == 1 ? suiveur > pvStop : suiveur < pvStop
         f_ligne(suiveurMieux ? "🔼 STOP SUIVEUR — remonte là" : "Stop suiveur", suiveur)
+        // Adel, 23 decembre 11h23 : « le SL se deplace automatiquement ? la je ne le vois meme plus ».
+        // Tant qu aucune structure n est cassee le suiveur n existe pas : on affiche donc le niveau
+        // a casser pour qu il s arme, au lieu de ne rien montrer du tout.
+        if na(suiveur) and suiveurPaliers
+            f_ligne("Stop suiveur s'armera si le prix casse", pvSens == 1 ? palHaut : palBas)
         // Objectif dépassé et on laisse courir : il n'y a plus de cible, c'est le suiveur qui sort.
         bool dela = laisserCourir and not na(pvObj)
              and (pvSens == 1 ? close > pvObj : close < pvObj)

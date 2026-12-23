@@ -7,6 +7,10 @@ minAlign = input.int(8, "UT alignées mini (sur 11)", minval=1, maxval=11, group
 minSqz   = input.int(4, "UT comprimées mini = SURCHARGE", minval=1, maxval=11, group=grpS)
 margeAtr = input.float(0.5, "Proximité d'une zone (x ATR)", step=0.1, group=grpS)
 gainMin  = input.float(1.5, "Gain minimum du TP1 (x le risque)", options=[1.0, 1.5, 2.0, 3.0], group=grpS)
+scalpGrossesUT = input.bool(false, "En SCALPING, chercher le stop aussi en 1 h et 4 h",
+   group=grpS, tooltip="Adel, 23 décembre : « les supports et résistances majeurs, c'est dans les grosses unités de temps qu'il faut regarder ». En mode SCALPING, profNiv vaut 1 : la recherche du stop se limite aux niveaux 15 min (indices 0 à 3). Les niveaux 1 h et 4 h existent pourtant déjà dans la liste, mais ils sont exclus. Coché, le SCALPING cherche son stop dans les mêmes niveaux que le SWING : 1 h et 4 h. À combiner avec « Poser le stop sous le support » pour que ce niveau majeur ne soit pas ensuite écrasé par le creux récent. Décoché = comportement d'origine.")
+stopSurSupport = input.bool(false, "Poser le stop sous le support plutôt que sous le creux récent",
+   group=grpS, tooltip="Demande d'Adel du 23 décembre : « pourquoi tu t'es pas arrêté à la première résistance pour le SL ? ». Aujourd'hui le stop prend LE PLUS BAS des deux : le niveau structurel et le creux des 10 dernières bougies 15 min. Dès que le creux est plus bas — presque toujours — le support est ignoré et le stop part loin. Coché, le stop se pose uniquement derrière le niveau structurel : plus serré, mais plus souvent touché. Non mesuré de façon concluante : à juger en réel. Décoché = comportement d'origine, rien ne change.")
 largeurStop = input.float(1.0, "Largeur du stop (x la distance normale)", minval=1.0, maxval=2.0, step=0.05, group=grpS, tooltip="1.0 = stop d'origine. Au-dessus, le stop est posé plus loin derrière la structure : moins de sorties pour rien, mais un stop plus large en points, donc MOINS DE CONTRATS pour risquer la même somme. Le TP suit automatiquement (il reste à 'Gain minimum du TP1' fois le risque). Mesuré sur 70 jours d'or : 1.5 fait passer les trades perdants de 349 à 236. ⚠️ Ne pas combiner avec une entrée rapprochée.")
 grpP = "Technique"
 lenFast = input.int(20, "EMA rapide", group=grpP)
@@ -362,7 +366,8 @@ f_plan(d, sMin, sMax, cMin, cMax, refClose, refAtr, refLow10, refHigh10) =>
     sb = d == 1 ? f_stopB(sMin, sMax, refClose, refAtr) : f_stopH(sMin, sMax, refClose, refAtr)
     // SL derrière la mèche 15 min clôturée.
     swing = d == 1 ? refLow10 - refAtr * 0.35 : refHigh10 + refAtr * 0.35
-    s = d == 1 ? math.min(sb - refAtr * 0.3, swing) : math.max(sb + refAtr * 0.3, swing)
+    float sStruct = d == 1 ? sb - refAtr * 0.3 : sb + refAtr * 0.3
+    s = stopSurSupport ? sStruct : (d == 1 ? math.min(sStruct, swing) : math.max(sStruct, swing))
     eLim = d == 1 ? sb + refAtr * 0.3 : sb - refAtr * 0.3
     e = d == 1 ? math.min(refClose, math.max(eLim, s + refAtr * 0.5)) : math.max(refClose, math.min(eLim, s - refAtr * 0.5))
     aP = math.max(refAtr, nz(atr15, refAtr))
@@ -429,7 +434,8 @@ scAtt = dP != 0 and u15 and u5 and (not u3 or not u1)
 strat = scOk ? "SCALPING" : dyOk ? "DAY" : swOk ? "SWING" : scAtt ? "SCALPING" : dyAtt ? "DAY" : swAtt ? "SWING" : ""
 etatS = swOk or dyOk or scOk ? "CONFIRMÉ" : strat != "" ? "EN ATTENTE" : "AUCUNE"
 motifS = strat == "SWING" ? (swOk ? "D1 ✔ H1 ✔ " + (u4 ? "H4 ✔" : "H4 en retracement") + " : reprise confirmée" : "Retracement H4 détecté, H1 non confirmé : aucune entrée pour le moment") : strat == "SCALPING" ? (scOk ? "M15 ✔ M5 ✔ M3 ✔ M1 ✔ • H1/H4 contexte" : not u3 ? "M15 et M5 alignés, confirmation microstructure M3 manquante" : "M3 confirmé, déclenchement M1 manquant") : strat == "DAY" ? (dyOk ? "M15/M5 ✔ • déclencheur M5 • H1/H4 contexte" : "Attente du déclencheur M5") : "Pas d'alignement conforme aux règles SCALPING / DAY / SWING"
-profNiv = strat == "SWING" ? 3 : strat == "DAY" ? 2 : strat == "SCALPING" ? 1 : 0
+// Adel, 23 decembre 11h33 : en SCALPING la recherche du stop se limitait aux niveaux 15 min.
+profNiv = strat == "SWING" ? 3 : strat == "DAY" ? 2 : strat == "SCALPING" ? (scalpGrossesUT ? 3 : 1) : 0
 // Niveaux : 0-3 = 15 min • 4-7 = 1h • 8-11 = 4h • 12-15 = Daily
 sMinP = profNiv == 3 ? 4 : profNiv == 2 ? 4 : profNiv == 1 ? 0 : 4
 sMaxP = profNiv == 3 ? 11 : profNiv == 2 ? 7 : profNiv == 1 ? 3 : 11
