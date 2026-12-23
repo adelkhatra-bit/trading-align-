@@ -1133,6 +1133,7 @@ var int cPrem = 0
 var int cRecul = 0
 var int cSuivi = 0
 var float aT1 = na
+var int hT = 0
 var float aInit = na
 var int[] wS = array.new<int>()
 var float[] wT = array.new<float>()
@@ -1199,6 +1200,7 @@ if hOuv and hZone
     k3 := false
     aO := hOrig
     aT1 := vObj
+    hT := time
     aInit := vStop
     aB := (dS5 == -hSens ? 0 : dS5 == hSens ? 1 : 2) + (time < hMil ? 0 : 5)
     cN += 1
@@ -1225,6 +1227,8 @@ if array.size(wS) > 0
             array.remove(wN, q)
 if aFini
     aP -= hCout
+    if varB > 0
+        log.info("T {0} {1} {2} {3} {4} {5} {6} {7}", str.format_time(hT, "MM-dd HH:mm", "UTC"), str.format_time(time, "MM-dd HH:mm", "UTC"), aS, aO, str.tostring(aE, "#.###"), str.tostring(aInit, "#.###"), str.tostring(aP, "#.###"), k1 ? 1 : 0)
     if not k1
         array.push(wS, aS)
         array.push(wT, aT1)
