@@ -16,6 +16,7 @@
 //                                               « payloads » = dernier message de CHAQUE timeframe ;
 //                                               « payload » = le plus récent (compatibilité)
 //   GET  /micropulse?symbol=BTCUSD            ← lecture des événements MICROPULSE_SIMPLE (même jeton que /mailbox)
+//   GET  /tableau?symbol=XAUUSD               ← lecture des événements ALIGN_TABLEAU (même jeton)
 //   GET  /health                              ← santé, sans secret
 // Source MICROPULSE_SIMPLE (scalp M1, indicateur indépendant) : boîte SÉPARÉE (« MICRO:<symbole> »), jamais mélangée
 // aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
@@ -24,6 +25,9 @@
 const SOURCE = "ALIGN_MTF_PRO_V25";
 const MICRO_SOURCE = "MICROPULSE_SIMPLE";
 const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT"]);
+const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)
+const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT"]);
+const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
 const MAX_AGE_MS = 10 * 60 * 1000; // au-delà de 10 min, le message n'est plus servi
@@ -78,6 +82,35 @@ export function nettoyerMicropulse(payload) {
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
   propre.interval = "1";
   return propre;
+}
+
+// Événement ALIGN TABLEAU : champs connus seulement ; le marché vient du graphique réel (tickerid).
+export function nettoyerTableau(payload) {
+  if (!payload || payload.source !== TABLEAU_SOURCE) return null;
+  const event = String(payload.event || "").trim().toUpperCase();
+  const symbol = symbolFromTicker(payload.tickerid);
+  if (!TABLEAU_EVENTS.has(event) || !symbol || String(payload.interval ?? "").trim() !== "1") return null;
+  const propre = { source: TABLEAU_SOURCE, event, symbol, tickerid: String(payload.tickerid).slice(0, 64), interval: "1" };
+  for (const cle of TABLEAU_NIVEAUX) {
+    if (typeof payload[cle] === "number" && Number.isFinite(payload[cle])) propre[cle] = payload[cle];
+  }
+  if (payload.sens === "LONG" || payload.sens === "SHORT") propre.sens = payload.sens;
+  propre.moteur = String(payload.moteur || "").slice(0, 40);
+  propre.bar_time = String(payload.bar_time || "").slice(0, 40);
+  propre.texte = String(payload.texte || "").slice(0, 600);
+  return propre;
+}
+
+// L'alerte reste lisible à l'écran (texte d'abord) : le JSON est alors sa dernière ligne.
+export function lireMessage(raw) {
+  try { return JSON.parse(raw); } catch { /* texte lisible : on cherche la dernière ligne */ }
+  const derniere = String(raw).trim().split("\n").pop().trim();
+  if (!derniere.startsWith("{")) return undefined;
+  try { return JSON.parse(derniere); } catch { return undefined; }
+}
+
+function tableauBox(env, symbol) {
+  return env.ALIGN_TV_MAILBOX.get(env.ALIGN_TV_MAILBOX.idFromName("TABLEAU:" + symbol));
 }
 
 function microBox(env, symbol) {
@@ -346,8 +379,15 @@ export default {
       }
       const raw = await request.text();
       if (raw.length > MAX_BODY) return json(413, { ok: false, error: "payload_too_large" });
-      let payload;
-      try { payload = JSON.parse(raw); } catch { return json(202, { ok: true, ignored: true, reason: "not_json" }); }
+      const payload = lireMessage(raw);
+      if (payload === undefined) return json(202, { ok: true, ignored: true, reason: "not_json" });
+      if (payload && payload.source === TABLEAU_SOURCE) {
+        const propre = nettoyerTableau(payload);
+        if (!propre) return json(400, { ok: false, error: "invalid_tableau_event" });
+        await tableauBox(env, propre.symbol).fetch("https://box/tf/" + propre.event,
+          { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload: propre }) });
+        return json(200, { ok: true, symbol: propre.symbol, event: propre.event });
+      }
       if (payload && payload.source === MICRO_SOURCE) {
         const propre = nettoyerMicropulse(payload);
         if (!propre) return json(400, { ok: false, error: "invalid_micropulse_event" });
@@ -385,14 +425,15 @@ export default {
         payloads: frais.map((e) => e.payload) });
     }
 
-    if (request.method === "GET" && url.pathname === "/micropulse") {
+    if (request.method === "GET" && (url.pathname === "/micropulse" || url.pathname === "/tableau")) {
       const auth = request.headers.get("authorization") || "";
       if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
         return json(401, { ok: false, error: "unauthorized" });
       }
       const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
       if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      const res = await microBox(env, symbol).fetch("https://box/all");
+      const boite = url.pathname === "/tableau" ? tableauBox(env, symbol) : microBox(env, symbol);
+      const res = await boite.fetch("https://box/all");
       const maintenant = Date.now();
       const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
       const frais = emplacements

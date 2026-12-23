@@ -224,6 +224,13 @@ def main():
         body["_http_status"] = status
         return body
 
+    def fetch_tableau(symbol):
+        status, body = _http_json(mailbox_url + "/tableau?symbol=" + symbol,
+                                  headers={"Authorization": "Bearer " + mailbox_token})
+        body = body if isinstance(body, dict) else {}
+        body["_http_status"] = status
+        return body
+
     interval = float(os.environ.get("ALIGN_TV_RELAY_INTERVAL", "10"))
     once = "--once" in sys.argv
     while True:
@@ -232,7 +239,11 @@ def main():
             micro = relay_micropulse_once(fetch_micro, ingest)
         except Exception as exc:  # jamais d'impact sur le relais ALIGN
             micro = {"error": type(exc).__name__}
-        print(json.dumps({"relay": results, "micropulse": micro}), flush=True)
+        try:      # ALIGN TABLEAU : même relais d'événements que Micropulse, boîte à part
+            tableau = relay_micropulse_once(fetch_tableau, ingest)
+        except Exception as exc:
+            tableau = {"error": type(exc).__name__}
+        print(json.dumps({"relay": results, "micropulse": micro, "tableau": tableau}), flush=True)
         if once:
             return 1 if relay_failed(results) else 0
         time.sleep(interval)
