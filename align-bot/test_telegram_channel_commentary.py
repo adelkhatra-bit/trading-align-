@@ -554,6 +554,13 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("candidate SHORT bias", english)
         self.assertIn("No plan confirmed", english)
 
+    def test_v25_retire_renvoie_vers_le_tableau_sans_aucun_niveau(self):
+        title, reason = ab.statut_attente_pine({"available": False, "reason": "snapshot M15 périmé"})
+        self.assertIn("ALIGN TABLEAU", title)
+        self.assertNotIn("v25", title + reason)
+        self.assertIn("Aucune entrée autorisée", reason)
+
+    @patch.object(ab, "V25_RETIRE", False)
     def test_pine_wait_status_distinguishes_incomplete_data_and_confirmed_direction(self):
         title, reason = ab.statut_attente_pine({"available": False, "signal": "SHORT"})
         self.assertIn("signal SHORT", title)

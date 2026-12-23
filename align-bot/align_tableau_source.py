@@ -34,8 +34,10 @@ PLAN_EFFACE = "PLAN_EFFACE"
 TP_ATTEINTS = ("TP1", "TP2", "TP3")
 STOP_DEPLACE = "STOP_DEPLACE"
 CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
+PREPARATION = "PREPARATION"        # pre-alerte : aucun niveau, jamais une entree
+OBJECTIF_DEPLACE = "OBJECTIF_DEPLACE"      # la tendance continue : TP 2 / TP 3 repousses
 RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
-EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT) + CASSURES
+EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES
 
 SENS = ("LONG", "SHORT")
 
@@ -79,7 +81,13 @@ def normaliser(payload, recu_ms):
     if sens not in SENS:
         return None, "sens_inconnu"
     evt["sens"] = sens
-    if evenement == RETOURNEMENT:
+    if evenement in (RETOURNEMENT, PREPARATION):
+        return evt, None
+    if evenement == OBJECTIF_DEPLACE:
+        tp3 = _nombre(payload.get("tp3"))
+        if tp3 is None:
+            return None, "niveau_objectif_absent"
+        evt.update({"tp2": _nombre(payload.get("tp2")), "tp3": tp3})
         return evt, None
 
     if evenement in CASSURES:
@@ -166,7 +174,7 @@ def decider(memoire, evt, now_ms):
     marche = memoire.setdefault(evt["marche"], {})
     if evt["id"] in (marche.get("vus") or []):
         return False, "doublon"
-    if now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") == PLAN else MAX_AGE_MS):
+    if now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION) else MAX_AGE_MS):
         return False, "perime"
     if evt.get("evenement") != PLAN:      # sortie, TP et stop : jamais retardés
         return True, "ok"
@@ -205,6 +213,10 @@ def lignes_message(evt):
             return [titre, "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
     elif len(texte) > 1:
         return [titre] + texte
+    if ev == PREPARATION:
+        return [f"👀 {marche} — PRE-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entree."]
+    if ev == OBJECTIF_DEPLACE:
+        return [f"🚀 {marche} — OBJECTIF REPOUSSE", f"TP 3 : {_px(evt.get('tp3'))}"]
     if ev == RETOURNEMENT:
         return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le systeme reste en position."]
     if ev == PLAN_EFFACE:

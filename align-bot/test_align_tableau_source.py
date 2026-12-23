@@ -236,6 +236,29 @@ class EnvoiProprietaire(unittest.TestCase):
         self.assertIn("SORS", self.envois[1][1])
 
 
+class PreAlerteEtObjectif(unittest.TestCase):
+    def _evt(self, event, **extra):
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG"}, **extra), 1_000)
+
+    def test_pre_alerte_sans_niveau_et_vite_perimee(self):
+        evt, err = self._evt("PREPARATION", entry=3580.0, sl=3570.0)
+        self.assertIsNone(err)
+        self.assertNotIn("entry", evt)
+        self.assertIn("N'entre pas encore", "\n".join(src.lignes_message(evt)))
+        self.assertEqual(src.decider({}, evt, 1_000 + src.MAX_AGE_PLAN_MS + 1)[1], "perime")
+
+    def test_pre_alerte_ne_retarde_pas_l_entree(self):
+        memoire, pre = {}, self._evt("PREPARATION")[0]
+        src.valider_envoi(memoire, pre, 1_000)
+        self.assertTrue(src.decider(memoire, src.normaliser(plan(), 2_000)[0], 2_000)[0])
+
+    def test_objectif_repousse(self):
+        evt, err = self._evt("OBJECTIF_DEPLACE", tp2=3600.0, tp3=3620.0)
+        self.assertIsNone(err)
+        self.assertIn("3620", "\n".join(src.lignes_message(evt)))
+        self.assertEqual(self._evt("OBJECTIF_DEPLACE")[1], "niveau_objectif_absent")
+
+
 class Retournement(unittest.TestCase):
     def test_avertissement_sans_niveau_ni_ordre_de_sortie(self):
         evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "event": "RETOURNEMENT", "tickerid": OR, "sens": "LONG"}, 1_000)
