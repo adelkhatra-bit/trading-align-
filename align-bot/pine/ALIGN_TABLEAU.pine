@@ -206,6 +206,7 @@ if barstate.islast and not na(atr15) and atr15 > 0
     nT = array.size(ordre)
     zb = array.new<float>()
     zh = array.new<float>()
+    zt = array.new<int>()
     i = 0
     while i < nT
         debut = array.get(prix, array.get(ordre, i))
@@ -224,6 +225,7 @@ if barstate.islast and not na(atr15) and atr15 > 0
             large = fin - debut >= marge
             array.push(zb, large ? debut : debut - marge / 2)
             array.push(zh, large ? fin : fin + marge / 2)
+            array.push(zt, array.size(jours))
     nz_ = array.size(zb)
     int meilleurAge = na
     for x = 0 to (nz_ > 0 ? nz_ - 1 : 0)
@@ -233,7 +235,11 @@ if barstate.islast and not na(atr15) and atr15 > 0
             role = f_role(bas, haut, seuil, closes1h)
             if voirZones and math.abs(close - (bas + haut) / 2) < 6 * atr15
                 col = role == 1 ? color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)
-                array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col))
+                // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
+                // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
+                // rebonds et ses bords, comme ZONES HISTO les ecrivait.
+                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ORDER BLOCK") + " " + str.tostring(array.get(zt, x)) + " rebonds   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
             if high >= bas and low <= haut
                 dansZone := true
                 zBas  := bas
