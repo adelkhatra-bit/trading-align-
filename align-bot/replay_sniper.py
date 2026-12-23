@@ -31,7 +31,10 @@ T = (debut // 180 + 1) * 180
 while T <= fin:
     St = {k: [x for x in v if x["t"] <= T] for k, v in S.items()}
     try:
-        r = ab.analyser_avec_memoire(St, mem)
+        # analyser_avec_memoire(S, mem, market) : sans le marche, r["market"] reste None
+        # et _sniper() refuse chaque bougie avec MARCHE_RETIREE. Le rejeu ne proposait donc
+        # jamais rien, quelle que soit la fenetre demandee.
+        r = ab.analyser_avec_memoire(St, mem, a.marche)
     except Exception as ex:
         T += 180
         continue
