@@ -236,6 +236,15 @@ class EnvoiProprietaire(unittest.TestCase):
         self.assertIn("SORS", self.envois[1][1])
 
 
+class Retournement(unittest.TestCase):
+    def test_avertissement_sans_niveau_ni_ordre_de_sortie(self):
+        evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "event": "RETOURNEMENT", "tickerid": OR, "sens": "LONG"}, 1_000)
+        self.assertIsNone(err)
+        texte = "\n".join(src.lignes_message(evt))
+        self.assertIn("RETOURNEMENT", texte)
+        self.assertNotIn("SORS", texte)
+
+
 class Cassure(unittest.TestCase):
     def _evt(self, event, sens, **extra):
         return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": sens}, **extra), 1_000)

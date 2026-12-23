@@ -34,7 +34,8 @@ PLAN_EFFACE = "PLAN_EFFACE"
 TP_ATTEINTS = ("TP1", "TP2", "TP3")
 STOP_DEPLACE = "STOP_DEPLACE"
 CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
-EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE,) + CASSURES
+RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
+EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT) + CASSURES
 
 SENS = ("LONG", "SHORT")
 
@@ -78,6 +79,8 @@ def normaliser(payload, recu_ms):
     if sens not in SENS:
         return None, "sens_inconnu"
     evt["sens"] = sens
+    if evenement == RETOURNEMENT:
+        return evt, None
 
     if evenement in CASSURES:
         niveau = _nombre(payload.get("niveau"))
@@ -202,6 +205,8 @@ def lignes_message(evt):
             return [titre, "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
     elif len(texte) > 1:
         return [titre] + texte
+    if ev == RETOURNEMENT:
+        return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le systeme reste en position."]
     if ev == PLAN_EFFACE:
         return [f"🧹 {marche} — PLAN EFFACE", "Le plan n'est plus trace sur le graphique."]
     if ev == STOP_DEPLACE:
