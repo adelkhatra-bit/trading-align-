@@ -81,6 +81,10 @@ def normaliser(payload, recu_ms):
     if sens not in SENS:
         return None, "sens_inconnu"
     evt["sens"] = sens
+    if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT):      # rappel facultatif de la position en cours, pour la protection
+        for cle in ("entry", "sl"):
+            if _nombre(payload.get(cle)) is not None:
+                evt[cle] = _nombre(payload.get(cle))
     if evenement in (RETOURNEMENT, PREPARATION):
         return evt, None
     if evenement == OBJECTIF_DEPLACE:
@@ -210,7 +214,7 @@ def lignes_message(evt):
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
     if ev == PLAN:
         if any(x.startswith("TP 1") for x in texte):
-            return [titre, "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
+            return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
     elif len(texte) > 1:
         return [titre] + texte
     if ev == PREPARATION:
@@ -231,7 +235,7 @@ def lignes_message(evt):
         niveau = evt.get(ev.lower())
         return [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"Niveau : {_px(niveau)}"]
     sens = "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"
-    lignes = [f"{sens}  {marche}", f"Entree : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
+    lignes = ["✅ ENTRY READY — entrée confirmée", f"{sens}  {marche}", f"Entree : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
     for cle, nom in (("tp1", "TP 1"), ("tp2", "TP 2"), ("tp3", "TP 3")):
         if evt.get(cle) is not None:
             lignes.append(f"{nom} : {_px(evt[cle])}")

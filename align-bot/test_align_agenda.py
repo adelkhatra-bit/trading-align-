@@ -1,0 +1,173 @@
+"""Agenda des marchés et protection de la position suivie par ALIGN TABLEAU."""
+import datetime as dt
+import unittest
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+import align_agenda as ag
+import align_bot as ab
+
+PARIS = ZoneInfo("Europe/Paris")
+
+
+def ts(*a, tz=PARIS):
+    return int(dt.datetime(*a, tzinfo=tz).timestamp())
+
+
+def evt(nom, barre=1000, marche="GOLD", sens="LONG", recu=0, **k):
+    return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000}, **k)
+
+
+def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0):
+    return evt("PLAN", barre, marche, sens, recu, entry=entry, sl=sl, tp1=tp1)
+
+
+class Horaires(unittest.TestCase):
+    def noms(self, now):
+        return {ag.heure(e["t"]): e["nom"] for e in ag.ouvertures(now)}
+
+    def test_hiver_heure_de_paris(self):
+        n = self.noms(ts(2027, 1, 12, 0, 0))
+        self.assertEqual(set(n), {"01:00", "02:30", "09:00", "15:30"})
+        self.assertIn("Londres", n["09:00"]); self.assertIn("Europe", n["09:00"])
+
+    def test_ete_tokyo_se_decale_mais_pas_wall_street(self):
+        n = self.noms(ts(2026, 7, 7, 0, 0))
+        self.assertEqual(set(n), {"02:00", "03:30", "09:00", "15:30"})
+
+    def test_changement_d_heure_decale_entre_europe_et_etats_unis(self):
+        # 8 mars 2027 est passe : les Etats-Unis changent le 14 mars, l'Europe le 28.
+        self.assertIn("14:30", self.noms(ts(2027, 3, 16, 0, 0)))
+
+    def test_noel_et_lendemain(self):
+        n = self.noms(ts(2026, 12, 25, 4, 0))
+        self.assertNotIn("15:30", n); self.assertNotIn("09:00", n)
+        n = self.noms(ts(2026, 12, 28, 4, 0))               # Londres ferme (Boxing Day reporte), Europe ouverte
+        self.assertEqual(n["09:00"], "Europe (Paris, Francfort)")
+
+    def test_week_end_sans_ouverture(self):
+        self.assertEqual(ag.ouvertures(ts(2026, 12, 19, 10, 0)), [])
+
+    def test_fermeture_avancee_de_l_or_le_24_decembre(self):
+        self.assertTrue(ab.cme_ouvert(ts(2026, 12, 24, 19, 30)))
+        self.assertFalse(ab.cme_ouvert(ts(2026, 12, 24, 19, 50)))
+        self.assertFalse(ab.cme_ouvert(ts(2026, 12, 25, 12, 0)))
+        self.assertTrue(ab.cme_ouvert(ts(2026, 12, 28, 0, 5)))
+        _, fin, reouv = ab.horaires_gold(ts(2026, 12, 24, 12, 0))
+        self.assertEqual((ag.heure(fin), reouv), ("19:45", ts(2026, 12, 28, 0, 0)))
+
+    def test_jour_normal_inchange(self):
+        self.assertEqual([ag.heure(x) for x in ab.horaires_gold(ts(2026, 12, 22, 12, 0))], ["22:10", "23:00", "00:00"])
+
+
+class Suivi(unittest.TestCase):
+    def test_cycle_complet(self):
+        p = {}
+        self.assertEqual(ag.securite(ag.suivre(p, plan())), (False, 10.0))
+        ag.suivre(p, evt("STOP_DEPLACE", 1060, stop_suiveur=3602.0))
+        self.assertEqual(ag.securite(p["GOLD"]["pos"]), (True, 2.0))
+        ag.suivre(p, evt("STOP_DEPLACE", 1120, stop_suiveur=3595.0))      # un stop ne recule jamais
+        self.assertEqual(p["GOLD"]["pos"]["stop"], 3602.0)
+        ag.suivre(p, evt("TP1", 1180, tp1=3620.0))
+        self.assertEqual(p["GOLD"]["pos"]["tp"], 1)
+        ag.suivre(p, evt("PLAN_EFFACE", 1240))
+        self.assertIsNone(p["GOLD"]["pos"])
+        ag.suivre(p, evt("TP3", 1240, tp3=3650.0, entry=3600.0, sl=3602.0))   # arrive dans le desordre
+        self.assertIsNone(p["GOLD"]["pos"])
+
+    def test_vente(self):
+        p = {}
+        ag.suivre(p, plan(sens="SHORT", entry=3600.0, sl=3610.0))
+        ag.suivre(p, evt("STOP_DEPLACE", 1060, sens="SHORT", stop_suiveur=3599.0))
+        self.assertEqual(ag.securite(p["GOLD"]["pos"]), (True, 1.0))
+
+    def test_marches_jamais_melanges(self):
+        p = {}
+        ag.suivre(p, plan()); ag.suivre(p, plan(marche="BTC", sens="SHORT", entry=47000.0, sl=47200.0))
+        ag.suivre(p, evt("PLAN_EFFACE", 1100, "BTC"))
+        self.assertIsNotNone(p["GOLD"]["pos"]); self.assertIsNone(p["BTC"]["pos"])
+
+    def test_reprise_apres_redemarrage_seulement_avec_l_entree(self):
+        p = {}
+        self.assertIsNone(ag.suivre(p, evt("STOP_DEPLACE", 1000, stop_suiveur=3602.0)))
+        self.assertEqual(ag.suivre(p, evt("STOP_DEPLACE", 1060, stop_suiveur=3602.0, entry=3600.0))["entry"], 3600.0)
+
+    def test_position_or_oubliee_quand_l_or_ferme(self):
+        p = {}
+        ag.suivre(p, plan(recu=1000)); ag.suivre(p, plan(marche="BTC", recu=1000))
+        ag.purger(p, 2000, or_ouvert=False)
+        self.assertIsNone(p["GOLD"]["pos"]); self.assertIsNotNone(p["BTC"]["pos"])
+
+
+class Envoi(unittest.TestCase):
+    def setUp(self):
+        self.now = ts(2027, 1, 12, 15, 16)          # Wall Street ouvre a 15:30
+        self.etat = {"proprio": ["111"], "cal": {"ev": []}}
+        self.sorties = []
+        self.ok = True
+
+        def faux(methode, **k):
+            self.sorties.append((str(k["chat_id"]), k["text"]))
+            return {"ok": self.ok}
+        for cible in (patch.object(ab, "telegram", side_effect=faux),):
+            cible.start(); self.addCleanup(cible.stop)
+
+    def test_sans_position_un_seul_message_par_palier(self):
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 1)
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 30), 0)
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 600), 1)
+        self.assertIn("Wall Street — 15:30", self.sorties[0][1]); self.assertIn("Aucune position", self.sorties[0][1])
+
+    def test_position_non_securisee_bips_successifs(self):
+        ag.suivre(self.etat.setdefault("agenda_positions", {}), plan(recu=self.now - 60))
+        ab.diffuser_agenda(self.etat, self.now)
+        self.assertIn("🔴 NON SÉCURISÉE", self.sorties[0][1]); self.assertIn("10 points encore en risque", self.sorties[0][1])
+        ab.diffuser_agenda(self.etat, self.now + 13)
+        self.assertIn("🚨 GOLD NON SÉCURISÉ — Wall Street à 15:30", self.sorties[1][1])
+        ab.diffuser_agenda(self.etat, self.now + 26); ab.diffuser_agenda(self.etat, self.now + 60)
+        self.assertEqual(len(self.sorties), 3)            # le message complet, puis deux bips
+
+    def test_position_securisee_sans_bip_d_urgence(self):
+        p = self.etat.setdefault("agenda_positions", {})
+        ag.suivre(p, plan(recu=self.now - 60)); ag.suivre(p, evt("STOP_DEPLACE", 1060, stop_suiveur=3601.0, recu=self.now))
+        ab.diffuser_agenda(self.etat, self.now); ab.diffuser_agenda(self.etat, self.now + 40)
+        self.assertEqual(len(self.sorties), 1); self.assertIn("🟢 SÉCURISÉE", self.sorties[0][1])
+
+    def test_position_ouverte_apres_le_premier_message(self):
+        ab.diffuser_agenda(self.etat, self.now)
+        ag.suivre(self.etat["agenda_positions"], plan(recu=self.now + 60))
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 70), 1)
+
+    def test_annonce_economique_seulement_si_position(self):
+        self.etat["cal"]["ev"] = [{"t": self.now + 3500, "titre": "CPI y/y", "impact": "High"}]
+        self.now -= 3600; self.etat["cal"]["ev"][0]["t"] = self.now + 3500
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 0)
+        ag.suivre(self.etat["agenda_positions"], plan(marche="BTC", entry=47000.0, sl=46800.0, recu=self.now))
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 1)
+        self.assertIn("CPI y/y", self.sorties[0][1]); self.assertIn("DANS 1 H", self.sorties[0][1])
+
+    def test_echec_de_livraison_retente(self):
+        self.ok = False
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 0)
+        self.ok = True
+        self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 10), 1)
+
+    def test_proprietaire_seul(self):
+        self.etat["canal"] = "-100999"
+        ab.diffuser_agenda(self.etat, self.now)
+        self.assertEqual({c for c, _ in self.sorties}, {"111"})
+
+    def test_du_plan_recu_jusqu_a_la_protection(self):
+        import align_tableau_source as ts_
+        brut = {"source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD", "sens": "LONG", "bar_time": "1000",
+                "entry": 3600, "sl": 3590, "tp1": 3620, "tp2": 3630, "tp3": 3640}
+        e, erreur = ts_.normaliser(brut, self.now * 1000)
+        self.assertIsNone(erreur)
+        ab.diffuser_tableau(self.etat, now=self.now, lecteur=lambda m: [e] if m == "GOLD" else [])
+        self.assertIn("ENTRY READY", self.sorties[0][1])
+        ab.diffuser_agenda(self.etat, self.now + 1)
+        self.assertIn("Entrée 3600 • stop 3590", self.sorties[1][1])
+
+
+if __name__ == "__main__":
+    unittest.main()

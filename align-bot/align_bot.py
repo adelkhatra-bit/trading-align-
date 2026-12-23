@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
+import align_agenda
 import align_scalp_test
 import align_micropulse
 import align_tableau_source
@@ -1578,6 +1579,8 @@ def cme_ouvert(ts):
     """Session CME en heure locale Chicago avec bascule DST automatique."""
     ct = datetime.datetime.fromtimestamp(ts, ZoneInfo("America/Chicago"))
     if ct.weekday() == 5 or (ct.weekday() == 4 and ct.hour >= 16) or (ct.weekday() == 6 and ct.hour < 17):
+        return False
+    if align_agenda.or_ferme_exceptionnel(ts):          # jour férié ou demi-journée (24 décembre, Thanksgiving…)
         return False
     return ct.hour != 16
 
@@ -4786,6 +4789,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            try:      # la position suivie vient de tous les évènements reçus, même trop vieux pour être annoncés
+                align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
+            except (KeyError, TypeError, ValueError) as ex:
+                print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
             try:
                 envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000))
             except (KeyError, TypeError, ValueError):
@@ -4801,8 +4808,61 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 envoyes += 1
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
+                if evt.get("evenement") == align_tableau_source.PLAN:      # l'entrée confirmée sonne deux fois de plus
+                    bip = f"✅ ENTRY READY {marche} {'ACHAT' if evt['sens'] == 'LONG' else 'VENTE'} — entrée {align_agenda._px(evt['entry'])}"
+                    programmer_bips(etat, marche, [bip, bip], maintenant)
             else:
                 print(f"ALIGN_TABLEAU_ENVOI_ECHEC marche={marche}", flush=True)
+    return envoyes
+
+
+# ───────── Agenda et protection de position (Adel, 23 déc. 2026) ─────────
+AGENDA_SONDE_S, BIP_ECART_S, BIP_MAX_RETARD_S = 10, 12, 90
+_AGENDA_SONDE = {"t": 0.0}
+
+
+def programmer_bips(etat, marche, textes, now):
+    """Bips successifs : de courts messages qui sonnent l'un après l'autre, sans bloquer la boucle."""
+    file = etat.setdefault("agenda_bips", [])
+    file.extend({"t": now + BIP_ECART_S * (i + 1), "m": marche, "texte": t} for i, t in enumerate(textes))
+    del file[:-12]
+
+
+def diffuser_agenda(etat, now=None):
+    """Ouvertures de marché et annonces, avec l'état de sécurité de la position du TABLEAU. Propriétaire seul.
+
+    Aucun ordre, aucun stop déplacé : un avertissement. Marqué « vu » seulement après une livraison réussie."""
+    maintenant = time.time() if now is None else now
+    proprios = [str(x) for x in (etat.get("proprio") or [])]
+    if not proprios:
+        return 0
+    envoyes, reste = 0, []
+    for b in etat.get("agenda_bips") or []:
+        if maintenant < b["t"]:
+            reste.append(b)
+        elif maintenant - b["t"] <= BIP_MAX_RETARD_S:
+            for cid in proprios:
+                _telegram_envoyer_tableau(etat, cid, b["texte"], b["m"])
+    etat["agenda_bips"] = reste
+    if now is None:
+        if maintenant - _AGENDA_SONDE["t"] < AGENDA_SONDE_S:
+            return 0
+        _AGENDA_SONDE["t"] = maintenant
+    positions = etat.setdefault("agenda_positions", {})
+    align_agenda.purger(positions, maintenant, cme_ouvert(int(maintenant)))
+    annonces = (etat.get("cal") or {}).get("ev") or []
+    evenements = align_agenda.ouvertures(maintenant) + align_agenda.annonces(annonces, maintenant)
+    memoire = etat.setdefault("agenda_vus", {})
+    for texte, bips, cles in align_agenda.alertes(memoire, positions, evenements, maintenant):
+        livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, "GOLD") for cid in proprios)
+                  if isinstance(r, dict) and r.get("ok") is True]
+        if not livres:
+            print("ALIGN_AGENDA_ENVOI_ECHEC", flush=True)
+            continue
+        envoyes += 1
+        align_agenda.valider(memoire, cles, maintenant)
+        programmer_bips(etat, "GOLD", bips, maintenant)
+        print(f"ALIGN_AGENDA_ENVOYE {cles[0].split(':')[0]} exposees={len(bips)}", flush=True)
     return envoyes
 
 
@@ -12135,8 +12195,10 @@ def evenements_sessions(etat, now, derniers=None):
         auj = datetime.datetime.fromtimestamp(now, tz).date()
         for jour in (auj - datetime.timedelta(days=1), auj, auj + datetime.timedelta(days=1)):
             for kind, hm, jours in (("ouvre", ouv, j_ouv), ("ferme", fer, j_fer)):
-                if not hm or jour.weekday() not in jours:
+                if not hm or jour.weekday() not in jours or align_agenda.seance_fermee(code, jour):
                     continue
+                if kind == "ferme":
+                    hm = align_agenda.fermeture_avancee(code, jour) or hm
                 t = datetime.datetime(jour.year, jour.month, jour.day, hm[0], hm[1], tzinfo=tz).timestamp()
                 d = t - now
                 palier = 15 if 300 < d <= 900 else 5 if 0 < d <= 300 else None
@@ -13527,7 +13589,7 @@ def prochaine_session(now):
         auj = datetime.datetime.fromtimestamp(now, tz).date()
         for k in range(0, 8):
             jour = auj + datetime.timedelta(days=k)
-            if jour.weekday() not in j_ouv:
+            if jour.weekday() not in j_ouv or align_agenda.seance_fermee(code, jour):
                 continue
             t = datetime.datetime(jour.year, jour.month, jour.day, ouv[0], ouv[1], tzinfo=tz).timestamp()
             if t > now:
@@ -15569,6 +15631,8 @@ def alertes_courtes(etat, chats, derniers, now=None):
     evts, libres = [], []
     modele3 = []
     for ev in evenements_sessions(etat, now, derniers):
+        if TELEGRAM_PULL_MODE and ev["evt"] == "ouvre" and ev["code"] in ("tokyo", "londres", "wall"):
+            continue                                       # envoyé au propriétaire par diffuser_agenda : jamais deux fois
         if ev["evt"] == "ouvre" and ev["palier"] == 15:
             msgs = messages_ouverture(etat, ev, derniers, now, True)
             if msgs:                                       # Modèle 3 (un message complet par marché) ; sinon repli sur l'ancienne alerte
@@ -16850,18 +16914,18 @@ def annonces_et_sessions(etat, maintenant, derniers):
             else:
                 out.append(f"✅ Surveillance terminée après ({e['titre']}).")
     # Fermeture du Gold : 1 h avant et 40 min avant (jours de semaine)
-    if jour.weekday() < 5:
+    if jour.weekday() < 5 and not align_agenda.seance_fermee("gold", jour.date()):
         f_ = minutes_avant_fermeture_gold(maintenant)
         tp_, cme_, rouv_ = horaires_gold(maintenant)
         for avant, cle_f in ((60, "f60"), (40, "f40")):
             if avant - 5 < f_ <= avant and f"{cle_f}{cle_j}" not in vus:
                 vus.append(f"{cle_f}{cle_j}")
                 tr_g = (etat.get("GOLD") or {}).get("trade")
-                week = jour.weekday() == 4
+                week = jour.weekday() == 4 or rouv_ - cme_ > 86400
                 out.append(f"🌙 FERMETURE DU GOLD DANS {avant} MIN — 🥇 GOLD\n🚦 🙅 PAS DE NOUVELLE POSITION\n"
                            f"🟥 Topstep / prop firms : tout fermé avant {heure(tp_)} (sinon fermeture automatique)\n"
                            f"🌙 Broker (CFD) / CME : fermeture {heure(cme_)}\n"
-                           f"🔓 Réouverture : {'dimanche ' if week else ''}{heure(rouv_)} (heure de Paris)\n"
+                           f"🔓 Réouverture : {quand_txt(rouv_) if rouv_ - cme_ > 86400 else ('dimanche ' if week else '') + heure(rouv_)} (heure de Paris)\n"
                            + ("🔒 Tu es en position : vérifie ton SL ; ne le déplace pas sans validation du coach\n🛡 Vérifie que ton SL est bien placé\n" if tr_g else "🛡 Ne pas ouvrir de position avant la fermeture\n")
                            + ("💥 Week-end : le prix peut s'ouvrir loin (écart), sécurise tes gains" if week else "💥 À la réouverture le prix peut sauter (écart)"))
     # Ouvertures / fermetures de marché : voir alertes_courtes() (préavis 15 et 5 min, FR/EN, regroupées)
@@ -16948,6 +17012,10 @@ def horaires_gold(ts=None):
     Topstep (prop firm futures) : tout fermer avant 15:10 CT • CME / CFD : fermeture 16:00 CT • réouverture 17:00 CT."""
     ct = datetime.datetime.fromtimestamp(ts or time.time(), ZoneInfo("America/Chicago"))
     h = lambda hh, mm: ct.replace(hour=hh, minute=mm, second=0, microsecond=0).timestamp()
+    avance = align_agenda.fermeture_or_avancee(ct.date())
+    if avance:       # demi-journée : même marge de 50 min avant la fermeture que les jours normaux
+        fin = h(*avance)
+        return fin - 50 * 60, fin, prochaine_ouverture_cme(fin) or h(17, 0)
     return h(15, 10), h(16, 0), h(17, 0)
 
 def minutes_avant_fermeture_gold(ts=None):
@@ -20227,7 +20295,8 @@ def live_agenda(etat, maintenant):
     n = 0
     for nom, fuseau, hh, mm in SESSIONS_LIVE:
         heure_locale = datetime.datetime.fromtimestamp(maintenant, ZoneInfo(fuseau))
-        if heure_locale.weekday() >= 5:
+        if heure_locale.weekday() >= 5 or align_agenda.seance_fermee(
+                {"Asia/Tokyo": "tokyo", "Europe/London": "londres"}.get(fuseau, "wall"), heure_locale.date()):
             continue
         t = int(heure_locale.replace(hour=hh, minute=mm, second=0, microsecond=0).timestamp())
         reste = t - maintenant
@@ -21878,6 +21947,11 @@ def main():
                     diffuser_tableau(etat)
             except Exception as ex:   # le TABLEAU non plus
                 print("ALIGN_TABLEAU_ERREUR", type(ex).__name__, flush=True)
+            try:
+                if TOKEN:
+                    diffuser_agenda(etat)
+            except Exception as ex:   # l'agenda non plus
+                print("ALIGN_AGENDA_ERREUR", type(ex).__name__, flush=True)
             for marche, derniere in list(DERNIERS.items()):
                 try:
                     maj_chronos(etat, marche, derniere)
