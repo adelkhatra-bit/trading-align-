@@ -120,6 +120,26 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
     role
 
 // Zone touchée puis bougie 5 min qui repart : renvoie [entrée, stop] tant que l'idée est encore valable
+// ---------------------------------------------------------------------------
+// Demande d'Adel du 23 decembre : " les supports et resistances majeurs, c'est
+// dans les grosses unites de temps qu'il faut regarder. C'est pour ca que c'est
+// la-bas qu'il faut viser pour les points d'entree. Et ensuite je rentre en
+// 1 minute. Et le SL juste en dessous du support majeur. Pas trop gros. "
+// Par defaut la zone donne l'entree du rebond DEJA fait (la cloture 5 min qui
+// repart) : le prix est souvent deja parti, d'ou le " TROP TARD " permanent.
+// Avec l'option ci-dessous on fait l'inverse : on POSE l'entree au milieu de la
+// zone et on attend que le prix revienne, avec le stop juste sous la zone.
+// Mesure sur 70 jours d'or, risque ramene a 100 EUR par trade :
+//   aujourd'hui            837 trades pris, 299 gagnes / 349 perdus,  +9 950 EUR, stop 13.5 points
+//   attente dans la zone   606 trades pris, 294 gagnes / 296 perdus, +14 500 EUR, stop  4.9 points
+// Mois par mois : octobre +7 500 (contre +4 000), novembre +50 (contre +4 000),
+// decembre +6 950 (contre +1 950). Aucun mois perdant, mais novembre est a plat :
+// ce n'est pas gratuit. Il y a aussi moins de plans et l'entree est plus loin
+// (28 points en moyenne contre 14) : il faut attendre plus longtemps.
+grpA = "Entree dans la zone"
+attendreZone = input.bool(false, "Attendre DANS la zone (entree au milieu, SL sous la zone)", group=grpA, tooltip="Decoche : l'entree est la cloture 5 min qui a deja rebondi sur la zone, donc le prix est souvent deja parti et le bandeau affiche TROP TARD. Coche : l'entree est posee au MILIEU de la zone verte et on attend que le prix revienne la chercher, avec le stop juste sous la zone. Le TROP TARD est alors desactive, puisque attendre le retour est justement le but. Mesure sur 70 jours d'or : +14 500 EUR avec un stop de 4.9 points, contre +9 950 EUR avec un stop de 13.5 points. Mais novembre tombe a +50 EUR au lieu de +4 000, il y a moins de plans, et l'entree est plus loin du prix : il faut attendre.")
+margeZone = input.float(0.20, "Marge du stop sous la zone (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=grpA, tooltip="Distance entre le bas de la zone et le stop, en ATR 15 min. 0.20 est la valeur mesuree la meilleure sur 70 jours d'or (stop 4.9 points). Plus bas (0.10) : stop encore plus serre mais plus de sorties pour rien. Plus haut (0.30 et au-dela) : le resultat mesure baisse. N'agit que si la case ci-dessus est cochee.")
+
 f_repart(float bas, float haut, int role, float marge) =>
     float entree = na
     float stop = na
@@ -258,8 +278,21 @@ if barstate.islast and not na(atr15)
             bas = array.get(zb, x)
             haut = array.get(zh, x)
             role = f_role(bas, haut, seuil, closes)
-            [e, st, age] = f_repart(bas, haut, role, 0.25 * atr15)
-            if not na(e) and (na(ageBon) or age < ageBon)
+            [e0, st0, age0] = f_repart(bas, haut, role, 0.25 * atr15)
+            float e = e0
+            float st = st0
+            int age = age0
+            // Entree posee au milieu de la zone, stop juste dessous : on attend le retour du prix.
+            // Pour l'age on met la distance au prix, afin que la zone RETENUE soit la plus proche.
+            if attendreZone and role != 0 and (role == 1 ? haut < close : bas > close)
+                e := (bas + haut) / 2
+                st := role == 1 ? bas - margeZone * atr15 : haut + margeZone * atr15
+                age := int(math.round(math.abs(close - e) / math.max(atr15, syminfo.mintick) * 100))
+            else if attendreZone
+                e := na
+                st := na
+                age := na
+            if not na(e) and not na(st) and (na(ageBon) or age < ageBon)
                 iBon := x
                 ageBon := age
                 entree := e
@@ -292,7 +325,7 @@ if barstate.islast and not na(atr15)
                 arbBloque := 1.0
                 arbZoneBas := obsBas
                 arbZoneHaut := obsHaut
-            else if (close - entree) * role > 0.25 * risque
+            else if not attendreZone and (close - entree) * role > 0.25 * risque
                 // Déjà plus d'un quart du chemin parcouru : ce prix d'entrée n'est plus disponible
                 etat := "⌛ TROP TARD pour le " + (role == 1 ? "LONG" : "SHORT") + "\nN'entre pas maintenant.\nRetour à attendre : " + f_double(entree)
                 arbBloque := 2.0
