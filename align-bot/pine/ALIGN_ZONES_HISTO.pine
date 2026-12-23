@@ -306,7 +306,10 @@ if barstate.islast and not na(atr15)
                 arbBloque := 3.0
                 arbZoneBas := bas
                 arbZoneHaut := haut
-        if not na(iBon)
+        // Adel, 23 decembre : " une source de verite ". Le message " prix dans une zone,
+        // n'entre pas " etait ecrit, puis ecrase juste apres par " SHORT a essayer ".
+        // Les deux ne peuvent pas etre vrais : si le prix est DANS une zone, on attend.
+        if not na(iBon) and arbBloque != 3.0
             x = iBon
             role = f_role(array.get(zb, x), array.get(zh, x), seuil, closes)
             risque = math.abs(entree - stop)

@@ -230,6 +230,13 @@ suiveurPaliers = input.bool(true, "Stop suiveur par paliers de structure",
    + "suivante. Il ne recule jamais et ne descend jamais sous ton entrée. Rien ne bouge pendant les "
    + "15 premières minutes. Mesuré sur 70 jours d'or, trades indépendants : 41 gagnés / 31 perdus, "
    + "contre 37 / 45 avec le suivi continu. Décoché, on revient au suivi continu d'avant.")
+// Adel, 23 decembre : " quand je regarde le SL sur le dollar, ca devrait etre le point
+// d'entree ". L'alerte " Gain egal a un risque : remonte ton stop au prix d'entree, tu ne
+// peux plus perdre " partait bien, mais le panneau continuait d'afficher le stop d'origine :
+// deux verites differentes sur le meme ecran. Le suiveur ne bougeait que sur une cassure de
+// structure. Desormais, des que le prix a gagne une fois le risque, le stop affiche remonte
+// au point d'entree, meme sans cassure. Le panneau dit donc la meme chose que l'alerte.
+seuilEntree = input.float(1.0, "Remonter le stop au point d'entrée après un gain de (x le risque)", minval=0.0, maxval=3.0, step=0.1, group=gR, tooltip="Des que le prix a parcouru ce multiple du risque en ta faveur, le stop affiche remonte au point d'entree : la position ne peut plus perdre. C'est exactement ce que dit l'alerte \" Gain egal a un risque \". Mets 0 pour desactiver.")
 suiveurApresEntree = input.bool(true, "Stop suiveur jamais sous le point d'entrée",
    group=gR, tooltip="Demande d'Adel du 23 décembre. Tant que le stop suiveur serait sous ton prix "
    + "d'entrée, c'est le stop d'origine qui protège : le suiveur ne peut donc jamais te faire sortir "
@@ -620,6 +627,12 @@ if not na(pvEnt) and pvIssue == ""
         bool casseStruct = pvSens == 1 ? high > palHaut : low < palBas
         float margePal = nz(atrGest, 0.0) * 0.10
         brut := assezVieux and casseStruct ? (pvSens == 1 ? palBas - margePal : palHaut + margePal) : na
+    // Gain d'au moins une fois le risque : le stop remonte au point d'entree, sans attendre
+    // de cassure. C'est ce que l'alerte annonce deja ; le panneau doit dire la meme chose.
+    float risquePlan = f_distance(pvEnt, pvStop)
+    float gainFait = pvSens == 1 ? pvExtreme - pvEnt : pvEnt - pvExtreme
+    if seuilEntree > 0 and risquePlan > 0 and gainFait >= risquePlan * seuilEntree
+        brut := na(brut) ? pvEnt : (pvSens == 1 ? math.max(brut, pvEnt) : math.min(brut, pvEnt))
     pvSuiveur := na(brut) ? pvSuiveur
          : na(pvSuiveur) ? brut
          : (pvSens == 1 ? math.max(pvSuiveur, brut) : math.min(pvSuiveur, brut))
