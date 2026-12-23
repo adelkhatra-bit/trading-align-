@@ -964,13 +964,18 @@ if barstate.islast
         lSui := polyline.new(trace, xloc=xloc.bar_index, line_color=color.orange, line_width=2)
     // Tant que les deux niveaux se touchent, une seule etiquette : elles se recouvraient.
     bool suiColle = not na(vSui) and math.abs(vSui - vStop) < 0.25 * nz(atr15)
+    // Stop suiveur proche de l'entree : une etiquette au-dessus, l'autre en dessous.
+    bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
+    bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=label.style_label_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
         [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (estOr ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
+        if suiEntree
+            label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
         [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
