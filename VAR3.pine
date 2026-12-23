@@ -1139,6 +1139,9 @@ var int cRecul = 0
 var int cSuivi = 0
 var float aT1 = na
 var int hT = 0
+var float[] tousP = array.new<float>()
+var float cDuree = 0.0
+var int cNuit = 0
 var float aInit = na
 var int[] wS = array.new<int>()
 var float[] wT = array.new<float>()
@@ -1232,6 +1235,9 @@ if array.size(wS) > 0
             array.remove(wN, q)
 if aFini
     aP -= hCout
+    array.push(tousP, aP)
+    cDuree += (time - hT) / 60000
+    cNuit += time - hT > 24 * 3600000 ? 1 : 0
     if varB > 0
         log.info("T {0} {1} {2} {3} {4} {5} {6} {7}", str.format_time(hT, "MM-dd HH:mm", "UTC"), str.format_time(time, "MM-dd HH:mm", "UTC"), aS, aO, str.tostring(aE, "#.###"), str.tostring(aInit, "#.###"), str.tostring(aP, "#.###"), k1 ? 1 : 0)
     if not k1
@@ -1369,6 +1375,13 @@ plot(cRecul, "H48 reculs du stop", display=D)
 plot(cSuivi, "H49 pas du stop", display=D)
 plot(corr * 100, "H50 correlation x100", display=D)
 plot(cC, "H51 n corr", display=D)
+float h3 = 0.0
+if barstate.islast and array.size(tousP) > 3
+    array.sort(tousP, order.descending)
+    h3 := array.get(tousP, 0) + array.get(tousP, 1) + array.get(tousP, 2)
+plot(h3, "H54 trois meilleurs", display=D)
+plot(cDuree / math.max(cN, 1), "H55 duree moyenne", display=D)
+plot(cNuit, "H56 plus de 24 h", display=D)
 plot(varB, "H00 variante", display=D)
 plot(nz(ecartMesure), "H52 ecart mesure", display=D)
 plot(array.size(ecarts), "H53 n ecarts", display=D)
