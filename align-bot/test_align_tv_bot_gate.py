@@ -49,10 +49,16 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn('ALIGN_REQUIRE_TV_BRIDGE: "1"', WORKFLOW_SOURCE)
         self.assertRegex(
             WORKFLOW_SOURCE,
-            r"if:\s*\$\{\{\s*always\(\)\s*&&\s*\(steps\.bridge\.outputs\.ALIGN_TV_BRIDGE_PRET\s*!=\s*'1'\s*\|\|\s*steps\.bridge_final\.outcome\s*!=\s*'success'\)\s*\}\}",
+            r"if:\s*\$\{\{\s*always\(\)\s*&&\s*\(\(steps\.bridge\.outputs\.ALIGN_TV_BRIDGE_PRET\s*!=\s*'1'\s*&&\s*steps\.bridge\.outputs\.ALIGN_V25_RETIRE\s*!=\s*'1'\)\s*\|\|\s*steps\.bridge_final\.outcome\s*!=\s*'success'\)\s*\}\}",
         )
         self.assertIn("Bridge TradingView obligatoire — échec signalé", WORKFLOW_SOURCE)
         self.assertIn("exit 1", WORKFLOW_SOURCE)
+
+    def test_v25_retire_ne_rend_jamais_le_bridge_pret(self):
+        bloc = WORKFLOW_SOURCE.split("align_bot.V25_RETIRE else 1", 1)[1].split("exit 0", 1)[0]
+        self.assertIn('ALIGN_TV_BRIDGE_PRET=0', bloc)
+        self.assertNotIn('ALIGN_TV_BRIDGE_PRET=1', bloc)
+        self.assertIn("/bridge/tableau?symbol=", WORKFLOW_SOURCE)
 
     def test_run_manuel_long_est_active_par_defaut(self):
         # Le lancement manuel garde le poller et les boutons Telegram actifs jusqu'au prochain run planifié.
@@ -302,6 +308,11 @@ def fresh_at(now_s):
 
 class PostRunBridgeRetryTests(unittest.TestCase):
     """Exécute le vrai script du contrôle final contre un bridge simulé (aucun réseau, aucune attente réelle)."""
+    def setUp(self):      # l'ancien contrôle strict reste testé tel quel
+        p = mock.patch.object(ab, "V25_RETIRE", False)
+        p.start()
+        self.addCleanup(p.stop)
+
 
     ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
 

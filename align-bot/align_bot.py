@@ -547,8 +547,12 @@ def statut_attente_pine(tv_plan, bridge=None):
         reason = f"Signal {signal} reçu mais niveaux/zone M15 incomplets. Entrée bloquée."
     else:
         reason = str(plan.get("reason") or bridge.get("reason") or "snapshot TradingView canonique M15 absent ou périmé")
-        title = "⏳ ATTENTE — données Pine v25 absentes ou périmées"
-        reason = "Raison technique : " + reason + "."
+        if V25_RETIRE:
+            title = "⏳ ATTENTE — le suivi se fait sur ALIGN TABLEAU"
+            reason = "L'ancienne analyse du robot est arrêtée."
+        else:
+            title = "⏳ ATTENTE — données Pine v25 absentes ou périmées"
+            reason = "Raison technique : " + reason + "."
 
     return (
         title,
@@ -1576,6 +1580,10 @@ def cme_ouvert(ts):
     if ct.weekday() == 5 or (ct.weekday() == 4 and ct.hour >= 16) or (ct.weekday() == 6 and ct.hour < 17):
         return False
     return ct.hour != 16
+
+# Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la source unique. False = ancien contrôle strict.
+V25_RETIRE = True
+
 
 def symboles_bridge_obligatoires(ts=None):
     """BTC est continu ; le bridge GOLD n'est obligatoire que pendant la session CME utilisée par ALIGN."""
@@ -3274,6 +3282,8 @@ TRAD.update({
     "Aucune entrée autorisée": "No entry authorized",
     "Entrée bloquée": "Entry blocked",
     "données Pine v25 absentes ou périmées": "Pine v25 data missing or stale",
+    "le suivi se fait sur ALIGN TABLEAU": "tracking is on ALIGN TABLEAU",
+    "L'ancienne analyse du robot est arrêtée": "The bot's former analysis is stopped",
     "👁 Mèche haute : rejet": "👁 Upper wick: rejection",
     "👁 Mèche basse : rejet": "👁 Lower wick: rejection",
     "👁 Mèche haute : rejet des prix élevés, pression vendeuse possible — rejet non confirmé sans résistance identifiée": "👁 Upper wick: higher prices rejected; possible selling pressure — rejection unconfirmed without identified resistance",

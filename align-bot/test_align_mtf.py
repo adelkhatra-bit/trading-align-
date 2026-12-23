@@ -2894,6 +2894,7 @@ class TestTradingViewReportRegression(unittest.TestCase):
         self.assertNotIn("123", message)
         self.assertNotIn("DIRECTION À SURVEILLER", message)
 
+    @unittest.mock.patch.object(align_bot, "V25_RETIRE", False)
     def test_required_bridge_card_fails_closed_when_tradingview_plan_is_unavailable(self):
         from unittest.mock import patch
         r = self._required_bridge_card_fixture()
