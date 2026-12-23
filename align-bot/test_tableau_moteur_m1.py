@@ -79,7 +79,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 8)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 9)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)

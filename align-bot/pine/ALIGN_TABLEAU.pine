@@ -1081,9 +1081,10 @@ else if bipPlan and not planAffiche
 var int bipInverse = na
 if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     bipInverse := m1T
-    alert("🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
+    string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
          + "\nLa 1 min se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
-         + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff) + f_signe(), alert.freq_once_per_bar_close)
+         + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff)
+    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jsens(vSens) + f_jtexte(tInv)), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
