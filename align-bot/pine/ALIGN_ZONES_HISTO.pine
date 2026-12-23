@@ -79,6 +79,7 @@ f_b5() =>
 // Dans TradingView, un indicateur en lit un autre par input.source(). On publie donc ici le verdict
 // de ZONES HISTO sous forme de nombres. Rien n'est dessiné : ces séries ne servent qu'à être lues.
 var float arbSens = 0.0        // +1 LONG à essayer, -1 SHORT à essayer, 0 rien
+var float arbConf = 0.0
 var float arbEntree = na
 var float arbStop = na
 var float arbBloque = 0.0      // 1 = une zone bloque l'entrée, 2 = trop tard, 3 = prix dans une zone
@@ -365,6 +366,7 @@ if barstate.islast and not na(atr15)
     fondEtat = color.new(color.orange, 30)
     // Remise à zéro : le verdict publié ne doit jamais être celui d'une bougie précédente.
     arbSens := 0.0
+    arbConf := 0.0
     arbEntree := na
     arbStop := na
     arbBloque := 0.0
@@ -481,6 +483,7 @@ if barstate.islast and not na(atr15)
                 fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
                 signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
                 arbSens := float(role)
+                arbConf := surConfirmation ? 1.0 : 0.0
                 arbEntree := entree
                 arbStop := stop
     table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
@@ -528,3 +531,26 @@ plot(arbZoneHaut, "ARBITRE zones · zone haut", display=display.none)
 // terminee. On le publie pour que l'arbitre le lise au lieu de le faire saisir.
 // Hors or il vaut na : on publie 0, que l'arbitre comprend comme « pas d'ecart connu ».
 plot(nz(ecartTop, 0.0), "ARBITRE zones · ecart TopStep", display=display.none)
+
+// ═══════════════════════════════════════════════════════════════════════════════════════
+// ALERTES DE RETOURNEMENT
+//
+// Adel, 23 decembre : " mets-moi bien des alertes pour les retournements, les zones de
+// retournement du gold et du dollar. La confirmation c'est le dollar : quand le dollar
+// se retourne, c'est une confirmation pour le gold. "
+//
+// Deux moments, et deux seulement, pour ne pas noyer le telephone :
+//   1. le prix ENTRE dans une zone de retournement : on se prepare, on n'entre pas
+//   2. la bougie de confirmation est partie : c'est le moment d'entrer, au prix du moment
+//
+// A creer une seule fois par graphique : clic droit sur le graphique, Ajouter une alerte,
+// choisir ALIGN ZONES HISTO puis la condition voulue.
+// ═══════════════════════════════════════════════════════════════════════════════════════
+alertcondition(arbBloque == 3.0 and arbBloque[1] != 3.0, "ZONES · zone de retournement touchée",
+     "Zone de retournement touchee. Prepare-toi : n'entre pas dedans, attends que le prix reparte.")
+alertcondition(arbConf > 0.5 and arbConf[1] <= 0.5, "ZONES · retournement confirmé — entrée",
+     "Retournement confirme : la bougie a touche la zone et est repartie sans la casser. L'entree est au prix du moment, le stop derriere la meche, trois objectifs sur les zones suivantes.")
+alertcondition(arbSens > 0.5 and arbSens[1] <= 0.5, "ZONES · passage en ACHAT",
+     "Le plan des zones passe a l'ACHAT. Sur le dollar, c'est une confirmation pour chercher une VENTE sur l'or.")
+alertcondition(arbSens < -0.5 and arbSens[1] >= -0.5, "ZONES · passage en VENTE",
+     "Le plan des zones passe a la VENTE. Sur le dollar, c'est une confirmation pour chercher un ACHAT sur l'or.")
