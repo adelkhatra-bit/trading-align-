@@ -106,6 +106,9 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("RETOURNEMENT CONTRE TA POSITION", SRC)
         self.assertNotIn("m1Sens", GESTION)
 
+    def test_pas_de_bip_quand_le_stop_ne_bouge_pas(self):
+        self.assertIn("if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick", GESTION)
+
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
 

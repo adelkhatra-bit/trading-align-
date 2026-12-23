@@ -768,7 +768,8 @@ if vSens != 0 and bar_index > vDepuis
             if not na(niv)
                 brut := na(brut) ? niv : vSens == 1 ? math.max(brut, niv) : math.min(brut, niv)
         // Cliquet : le stop ne s'eloigne jamais.
-        if not na(brut)
+        // Il ne compte comme deplace que s'il progresse vraiment : sinon un bip annoncait le meme prix.
+        if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick
             vSui := vSens == 1 ? math.max(stopEff, brut) : math.min(stopEff, brut)
         stopEff := na(vSui) ? vStop : vSui
         // Objectifs dynamiques : TP 1 reste fixe. Apres TP 1, tant que M3 et M5 vont dans le sens,
@@ -1079,7 +1080,7 @@ if sensBip != 0
              + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
-             + (na(suiAcquis) ? "" : "\nDeja a l'abri : " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat")
+             + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + " $/contrat")
         alert(envoyerJson ? f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jp("stop_suiveur", vSui) + f_jtexte(tSui) : tSui + f_signe(), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
