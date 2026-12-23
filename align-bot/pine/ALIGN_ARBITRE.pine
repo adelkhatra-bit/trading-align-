@@ -292,6 +292,14 @@ strBas  = ta.lowest(low, 10)
 // la position ; le TP a bien été tapé ». Une fois l'entrée franchie, le plan est donc
 // enregistré (entrée, stop, objectif, sens) et plus rien ne le change : ni un indicateur
 // qui retourne sa veste, ni un plan plus récent. Il ne se libère qu'à l'objectif ou au stop.
+// Adel, 23 decembre 02h29 : « il ne manque pas des alertes pour affiner les entrees ? »
+// Si : l'arbitre sait tout et ne prevenait jamais. Il fallait rester devant l'ecran, et
+// cette nuit une entree est passee pendant qu'Adel regardait ailleurs.
+// Ces quatre drapeaux portent les moments ou il a vraiment besoin d'etre appele.
+bool alEntree = false
+bool alRemonte = false
+bool alObjectif = false
+bool alStop = false
 var float pvEnt = na
 var float pvStop = na
 var float pvObj = na
@@ -372,11 +380,13 @@ if not na(pvEnt) and pvIssue == ""
     if not laisserCourir and not na(pvObj) and (pvSens == 1 ? high >= pvObj : low <= pvObj)
         pvIssue := "objectif"
         pvSortie := pvObj
+        alObjectif := true
     else if not na(stopEff) and (pvSens == 1 ? low <= stopEff : high >= stopEff)
         // Le suiveur ferme vraiment la position : l'afficher sans jamais l'appliquer
         // laissait croire à une protection qui n'existait pas.
         pvIssue := suiActif ? "suiveur" : "stop"
         pvSortie := stopEff
+        alStop := true
     // Adel : « à chaque fois que tu fais quelque chose, il faut garder en mémoire ce qu'il y
     // avait déjà ». Dès qu'un plan se termine, il est rangé dans l'historique du panneau.
     // Sans ça, le plan suivant effaçait le résultat du précédent et Adel perdait la trace
@@ -397,6 +407,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
     bool franchi = high >= nEnt and low <= nEnt
     bool nouveau_plan = na(pvEnt) or pvIssue != "" or pvEnt != nEnt
     if franchi and nouveau_plan
+        alEntree := true
         pvEnt := nEnt
         pvStop := nStop
         pvObj := nObj
@@ -432,6 +443,8 @@ if not na(pvEnt) and not na(pvStop)
         suiveur := pvSuiveur
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
+        // Le front montant seulement : sinon l'alerte repartirait a chaque bougie.
+        alRemonte := unR and not unR[1]
         texte := titre + "\n" + raison
         f_ligne(maPosition ? "Mon entrée" : "Entrée du plan", pvEnt)
         f_ligne(unR ? "🔼 REMONTE TON SL À" : "Stop (SL)", unR ? pvEnt : pvStop)
@@ -626,3 +639,15 @@ if barstate.islast
     label.set_text(etSui, "STOP SUIVEUR " + f_prix(pU))
     label.set_color(etSui, color.new(color.orange, opU))
     label.set_textcolor(etSui, color.new(color.black, opU))
+
+// ── Les quatre appels. Ils ne sortent QUE sur un vrai changement, jamais en boucle. ──
+// A creer une seule fois dans TradingView : clic droit sur le graphique > Ajouter une alerte,
+// choisir ALIGN ARBITRE puis la condition voulue.
+alertcondition(alEntree, "ARBITRE · entree touchee",
+   "Le prix vient de toucher le point d'entree. La position est suivie a partir de maintenant.")
+alertcondition(alRemonte, "ARBITRE · remonte ton SL",
+   "Gain egal a un risque : remonte ton stop au prix d'entree, tu ne peux plus perdre.")
+alertcondition(alObjectif, "ARBITRE · objectif atteint",
+   "L'objectif est atteint.")
+alertcondition(alStop, "ARBITRE · stop touche",
+   "Le stop a ete touche. La position est terminee.")
