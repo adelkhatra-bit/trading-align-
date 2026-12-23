@@ -140,9 +140,10 @@ class EvenementsPine(unittest.TestCase):
         self.assertEqual(self.kinds(evs), ["impulsion"]); self.assertEqual(evs[0]["fleche"], "⬆️ HAUSSIER 🟢")
         self.assertEqual(self.lance(etat, "GOLD", r, self.NOW + 20), [])
 
-    def test_gold_m1_yahoo_fallback_cache_is_shorter_than_higher_timeframes(self):
-        self.assertEqual(ab.YAHOO[1][2], 15)
-        self.assertEqual(ab.YAHOO[5][2], 50)
+    def test_plus_aucune_source_yahoo(self):
+        """Adel, 23 dec. 2026 : les donnees viennent de TradingView, plus jamais de Yahoo."""
+        self.assertFalse(hasattr(ab, "YAHOO"))
+        self.assertFalse(hasattr(ab, "yahoo_or"))
 
     def test_m1_bridge_match_uses_fresh_exact_m1_close_even_if_other_timeframes_are_missing(self):
         candle = {"t": 1_800_000_000}

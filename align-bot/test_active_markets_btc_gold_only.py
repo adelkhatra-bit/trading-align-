@@ -202,3 +202,23 @@ class ActiveMarketsBTCGoldOnly(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlusDeYahoo(unittest.TestCase):
+    """Adel, 23 dec. 2026 : " je paye un abonnement TradingView, c'est pas pour utiliser des fausses donnees "."""
+
+    def test_aucun_appel_yahoo_dans_le_code(self):
+        import pathlib
+        source = pathlib.Path(__file__).with_name("align_bot.py").read_text(encoding="utf-8")
+        appels = [l.strip() for l in source.splitlines()
+                  if "yahoo" in l.lower() and "finance.yahoo.com" in l.lower()]
+        self.assertEqual(appels, [], "une requete Yahoo subsiste dans align_bot.py")
+
+    def test_or_echoue_au_lieu_de_basculer_sur_yahoo(self):
+        """Si la source reelle tombe, on n'annonce rien plutot que des bougies de secours."""
+        import inspect
+
+        import align_bot as ab2
+        corps = inspect.getsource(ab2.bougies)
+        self.assertNotIn("yahoo_or(", corps)
+        self.assertNotIn("except", corps, "un secours silencieux a ete reintroduit")
