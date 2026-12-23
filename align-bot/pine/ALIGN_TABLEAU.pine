@@ -354,12 +354,15 @@ if vSens != 0
 
 // ───────────────────────────── affichage ─────────────────────────────
 f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
-f_top(float v) => na(v) or not estOr ? "" : str.tostring(v + ecartTop, format.mintick)
+f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD))
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
+string entete = raison
+     + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + "   " + ligneSens
+     + "\nBougies  " + ligneMicro
 string ligneContrats = ""
 if margeCompte > 0 and plan
     float risqueUn = risque * valeurPoint
@@ -369,43 +372,53 @@ if margeCompte > 0 and plan
          ? "⛔ 1 contrat = " + str.tostring(risqueUn, "#.##") + " $ > " + str.tostring(risqueMax, "#.##") + " $ autorises"
          : str.tostring(nC) + (nC > 1 ? " contrats" : " contrat") + " max  (" + str.tostring(risqueUn * nC, "#.##") + " $ / " + str.tostring(risqueMax, "#.##") + " $)"
 
+string ligneSui = vSens == 0 ? "—"
+     : na(vSui) ? "stop d'origine " + f_px(vStop)
+     : f_px(vSui) + (math.abs(vSui - vEnt) < syminfo.mintick ? "  (a l'entree)" : "  (sous la structure)")
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.top_right, 3, 15, border_width=1)
+var table t = table.new(position.bottom_left, 2, 20, border_width=1)
 
-f_ligne(int r, string a, string b, string c) =>
+f_ligne(int r, string a, string b) =>
     table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.cell(t, 2, r, c, text_color=color.new(color.white, 40), text_size=tx, text_halign=text.align_right)
 
 if barstate.islast
-    table.clear(t, 0, 0, 2, 14)
+    table.clear(t, 0, 0, 1, 19)
     table.set_position(t, pos)
+    // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
+    // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
+    // Le panneau reste donc court ; le detail part dans le texte des alertes.
     table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
-    table.merge_cells(t, 0, 0, 2, 0)
-    string entete = raison
-         + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + "   " + ligneSens
-         + "\nBougies  " + ligneMicro
+    table.merge_cells(t, 0, 0, 1, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
-    table.merge_cells(t, 0, 1, 2, 1)
-    f_ligne(4, "", "Graphique", estOr ? "TopStep" : "")
-    f_ligne(5, "Prix", f_px(close), f_top(close))
-    f_ligne(6, "Entree", f_px(pEnt), f_top(pEnt))
-    f_ligne(7, "Stop", f_px(pStop), f_top(pStop))
-    f_ligne(8, "Objectif 1", f_px(pObj1), f_top(pObj1))
+    table.merge_cells(t, 0, 1, 1, 1)
+    f_ligne(2, "Prix", f_px(close))
+    f_ligne(3, "Entree", f_px(pEnt))
+    f_ligne(4, "Stop", f_px(pStop))
+    f_ligne(5, "TP 1", f_px(pObj1))
     if nbObj >= 2
-        f_ligne(9, "Objectif 2", f_px(pObj2), f_top(pObj2))
+        f_ligne(6, "TP 2", f_px(pObj2))
     if nbObj >= 3
-        f_ligne(10, "Objectif 3", f_px(pObj3), f_top(pObj3))
-    f_ligne(11, "Risque", plan ? str.tostring(risque, format.mintick) + " pts" : "—", plan ? "gain " + str.tostring(gain1, "#.#") + " x" : "")
-    string ligneSui = vSens == 0 ? "aucune position suivie"
-         : na(vSui) ? "au stop d'origine " + f_px(vStop) + " — remontera a l'entree a +1 x le risque"
-         : f_px(vSui) + (math.abs(vSui - vEnt) < syminfo.mintick ? "  (au point d'entree : tu ne peux plus perdre)" : "  (sous la derniere structure cassee)")
-    f_ligne(12, "Stop suiveur", ligneSui, "")
-    f_ligne(13, "Zone autour", f_px(zBas), f_px(zHaut))
+        f_ligne(7, "TP 3", f_px(pObj3))
+    f_ligne(8, "Risque", plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
+    f_ligne(9, "Stop suiveur", ligneSui)
+    f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
-        f_ligne(14, "Contrats", ligneContrats, "")
+        f_ligne(11, "Contrats", ligneContrats)
+    // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
+    if estOr
+        table.cell(t, 0, 12, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+        table.merge_cells(t, 0, 12, 1, 12)
+        f_ligne(13, "Prix", f_top(close))
+        f_ligne(14, "Entree", f_top(pEnt))
+        f_ligne(15, "Stop", f_top(pStop))
+        f_ligne(16, "TP 1", f_top(pObj1))
+        if nbObj >= 2
+            f_ligne(17, "TP 2", f_top(pObj2))
+        if nbObj >= 3
+            f_ligne(18, "TP 3", f_top(pObj3))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
 var line lEnt = na
@@ -435,10 +448,10 @@ if barstate.islast
 // choisir ALIGN TABLEAU puis la condition voulue.
 alertcondition(plan and sensOk and microOk and gain1 >= 1.0 and pSens == 1,
      "TABLEAU · ENTRE MAINTENANT — ACHAT",
-     "Confirmation a l'achat : la bougie a touche la zone et est repartie. Entree au prix du moment, stop derriere la meche, trois objectifs sur les zones suivantes.")
+     "ACHAT confirme. Entree au prix du moment, stop derriere la meche du rebond, trois objectifs sur les zones suivantes. Le tableau donne les niveaux exacts, et les memes convertis pour TopStep.")
 alertcondition(plan and sensOk and microOk and gain1 >= 1.0 and pSens == -1,
      "TABLEAU · ENTRE MAINTENANT — VENTE",
-     "Confirmation a la vente : la bougie a touche la zone et est repartie. Entree au prix du moment, stop derriere la meche, trois objectifs sur les zones suivantes.")
+     "VENTE confirmee. Entree au prix du moment, stop derriere la meche du rebond, trois objectifs sur les zones suivantes. Le tableau donne les niveaux exacts, et les memes convertis pour TopStep.")
 alertcondition(dansZone and not dansZone[1],
      "TABLEAU · zone de retournement touchee",
      "Zone de retournement touchee. Prepare-toi : n'entre pas dedans, attends que le prix reparte.")
