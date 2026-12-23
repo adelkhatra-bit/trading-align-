@@ -645,7 +645,7 @@ f_jp(string cle, float v) => na(v) ? "" : ",\"" + cle + "\":" + f_jn(v)
 f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"event\":\"" + evenement
      + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
      + "\",\"bar_time\":\"" + str.tostring(time) + "\""
-f_jsens(int sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
+f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
 f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
 
 f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
