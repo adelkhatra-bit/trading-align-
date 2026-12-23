@@ -56,23 +56,46 @@ class MoteurM1(unittest.TestCase):
     def test_donnees_du_graphique_tradingview_uniquement(self):
         self.assertNotIn("yahoo", SRC.lower())
         for appel in re.findall(r"request\.\w+\(([^,]+),", SRC):
-            self.assertEqual(appel, "syminfo.tickerid")
+            self.assertIn(appel, ("syminfo.tickerid", '"COMEX:GC1!"'))
 
     def test_le_stop_suit_la_structure_avec_une_marge(self):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15f)) - vSens * margeSL * nz(atr15f)", GESTION)
+        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
         self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
 
     def test_le_stop_n_utilise_que_des_bougies_terminees(self):
-        self.assertIn('atr15f = request.security(syminfo.tickerid, "15", ta.atr(14)[1], lookahead=barmerge.lookahead_on)', SRC)
-        self.assertNotRegex(GESTION, r"\batr15\b")
+        self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')
+        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 6)
 
     def test_stop_precedent_toujours_disponible(self):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
+
+    def test_aucune_position_recreee_par_un_changement_de_moteur(self):
+        self.assertRegex(SRC, r"if vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
+
+    def test_une_seule_version_pour_l_ecran_et_les_bips(self):
+        self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
+        for appel in re.findall(r"^ +alert\(envoyerJson.*$", SRC, re.M):
+            self.assertIn("f_signe()", appel)
+        self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
+        self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
+
+    def test_position_reelle_jamais_melangee_au_plan(self):
+        self.assertIn('monSens   = input.string("—"', SRC)
+        self.assertIn("(monEntree - monStop) * sensReel > 0", SRC)
+        self.assertIn("vStop := monStop - ecartTop", SRC)
+        self.assertIn("VERIFIE TOPSTEP", SRC)
+
+    def test_a_plat_avant_la_fermeture_topstep(self):
+        self.assertIn("minChicago >= 15 * 60 + 5 and minChicago < 17 * 60", SRC)
+        self.assertIn("if stopTouche or tousTp or cloture", GESTION)
+
+    def test_le_dernier_objectif_est_annonce(self):
+        self.assertIn("int sensBip = vSens != 0 ? vSens : nz(vSens[1])", SRC)
 
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
