@@ -35,6 +35,7 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 gS = "2 · Strategie"
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
+margeBE     = input.float(0.10, "Stop remonte AU-DESSUS de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
 gainMini    = input.float(3.0, "Gain minimum de l'objectif 1 (x le risque)", minval=1.0, maxval=5.0, step=0.5, group=gS, tooltip="Sert quand aucune zone ne se trouve assez loin. Mesure sur 70 jours d'or : 1.5 donne +9 349 EUR avec une pire serie de 7 pertes, 3 donne +11 800 avec 11 pertes, 10 donne +14 900 mais avec 31 pertes d'affilee et 3 100 EUR de creux, ce qui ferme un compte a limite de perte.")
 fraicheur   = input.int(3, "Oublier la confirmation apres (bougies de 5 min)", minval=1, maxval=10, group=gS, tooltip="Adel : c'est de la triche de poser une ligne quand le marche est deja parti. Passe ce delai, plus aucun plan n'est affiche.")
 seuilOr     = input.float(5.0, "Or : cloture 1 h nette au-dela (en $)", step=0.5, group=gS)
@@ -329,9 +330,16 @@ var int   vSens  = 0
 var float vEnt   = na
 var float vStop  = na
 var float vObj   = na
+var float vObj2  = na
+var float vObj3  = na
+var float vBE    = na
+var bool  vT1    = false
+var bool  vT2    = false
+var bool  vT3    = false
 var float vSui   = na
 var float vExt   = na
 var int   vDepuis = na
+float stopEff = na
 
 int nStruct = math.max(6, math.round(30.0 * 60.0 / math.max(timeframe.in_seconds(), 1)))
 palHaut = ta.highest(high, nStruct)[1]
@@ -342,6 +350,13 @@ if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vEnt  := pEnt
     vStop := pStop
     vObj  := pObj1
+    vObj2 := pObj2
+    vObj3 := pObj3
+    // Le palier de securite : un peu AU-DESSUS de l'entree, pas pile dessus.
+    vBE   := pEnt + pSens * margeBE * nz(atr15, 0.0)
+    vT1   := false
+    vT2   := false
+    vT3   := false
     vSui  := na
     vExt  := close
     vDepuis := bar_index
@@ -351,7 +366,7 @@ if vSens != 0
     float gainFait = vSens == 1 ? vExt - vEnt : vEnt - vExt
     float brut = na
     if rPlan > 0 and gainFait >= rPlan
-        brut := vEnt
+        brut := nz(vBE, vEnt)
     if not na(vDepuis) and bar_index - vDepuis >= 3
         bool casse = vSens == 1 ? high > palHaut : low < palBas
         if casse
@@ -359,13 +374,47 @@ if vSens != 0
             brut := na(brut) ? parStruct : (vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct))
     if not na(brut)
         vSui := na(vSui) ? brut : (vSens == 1 ? math.max(vSui, brut) : math.min(vSui, brut))
-    float stopEff = na(vSui) ? vStop : (vSens == 1 ? math.max(vSui, vStop) : math.min(vSui, vStop))
-    if (vSens == 1 and low <= stopEff) or (vSens == -1 and high >= stopEff) or (vSens == 1 and high >= vObj) or (vSens == -1 and low <= vObj)
+    stopEff := na(vSui) ? vStop : (vSens == 1 ? math.max(vSui, vStop) : math.min(vSui, vStop))
+    // Adel, 23 decembre : " des qu'on touche un TP tu peux l'enlever, mais on laisse les TP ".
+    // On marque chaque objectif touche, on efface sa barre, et on ne ferme la position
+    // qu'au dernier objectif ou au stop — plus a TP 1, comme la mesure le fait par tiers.
+    if vSens == 1
+        vT1 := vT1 or (not na(vObj)  and high >= vObj)
+        vT2 := vT2 or (not na(vObj2) and high >= vObj2)
+        vT3 := vT3 or (not na(vObj3) and high >= vObj3)
+    else
+        vT1 := vT1 or (not na(vObj)  and low <= vObj)
+        vT2 := vT2 or (not na(vObj2) and low <= vObj2)
+        vT3 := vT3 or (not na(vObj3) and low <= vObj3)
+    bool tousTp = nbObj >= 3 and not na(vObj3) ? vT3 : nbObj >= 2 and not na(vObj2) ? vT2 : vT1
+    if (vSens == 1 and low <= stopEff) or (vSens == -1 and high >= stopEff) or tousTp
         vSens := 0
         vSui  := na
         vExt  := na
 
 // ───────────────────────────── affichage ─────────────────────────────
+// Adel, 23 decembre : " pourquoi le stop suiveur est en bas ? " Parce que le tableau
+// montrait le plan candidat du moment pendant que le stop suivait la position deja
+// ouverte : deux verites dans le meme panneau. Tant qu'une position est suivie, tout
+// le panneau parle d'ELLE.
+bool  enPos = vSens != 0
+float aEnt  = enPos ? vEnt   : pEnt
+float aStop = enPos ? stopEff : pStop
+float aObj1 = enPos ? vObj   : pObj1
+float aObj2 = enPos ? vObj2  : pObj2
+float aObj3 = enPos ? vObj3  : pObj3
+float aSens = enPos ? float(vSens) : pSens
+bool  aPlan = enPos or plan
+// Et le verdict parle d'elle aussi, sinon le panneau dit deux choses a la fois.
+if enPos
+    float gEnCours = (close - vEnt) * vSens
+    verdict := "📈 EN POSITION"
+    fond    := color.new(color.blue, 15)
+    raison  := (gEnCours >= 0 ? "+" : "") + str.tostring(gEnCours, format.mintick) + " pts   stop "
+         + (na(vSui) ? "d'origine" : (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? "au-dessus de l'entree" : "sous la cassure"))
+    if plan and int(pSens) != vSens
+        raison := raison + "   ⚠ signal inverse"
+
 f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
 f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
@@ -385,9 +434,14 @@ if margeCompte > 0 and plan
          ? "⛔ 1 contrat = " + str.tostring(risqueUn, "#.##") + " $ > " + str.tostring(risqueMax, "#.##") + " $ autorises"
          : str.tostring(nC) + (nC > 1 ? " contrats" : " contrat") + " max  (" + str.tostring(risqueUn * nC, "#.##") + " $ / " + str.tostring(risqueMax, "#.##") + " $)"
 
+// Adel, 23 decembre : " suiveur aussi, il faut bien qu'ils mettent le prix du
+// TopStep, le montant ". Donc : le prix, le prix TopStep, et ce que ce stop
+// met deja a l'abri en dollars, par contrat.
+float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * valeurPoint
+string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat"
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
-     : f_px(vSui) + (math.abs(vSui - vEnt) < syminfo.mintick ? "  (a l'entree)" : "  (sous la structure)")
+     : f_px(vSui) + (estOr ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
@@ -408,14 +462,14 @@ if barstate.islast
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 1, 1)
     f_ligne(2, "Prix", f_px(close))
-    f_ligne(3, "Entree", f_px(pEnt))
-    f_ligne(4, "Stop", f_px(pStop))
-    f_ligne(5, "TP 1", f_px(pObj1))
+    f_ligne(3, "Entree", f_px(aEnt))
+    f_ligne(4, "Stop", f_px(aStop))
+    f_ligne(5, "TP 1", enPos and vT1 ? "atteint " + f_px(aObj1) : f_px(aObj1))
     if nbObj >= 2
-        f_ligne(6, "TP 2", f_px(pObj2))
+        f_ligne(6, "TP 2", enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2))
     if nbObj >= 3
-        f_ligne(7, "TP 3", f_px(pObj3))
-    f_ligne(8, "Risque", plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
+        f_ligne(7, "TP 3", enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3))
+    f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
@@ -425,13 +479,14 @@ if barstate.islast
         table.cell(t, 0, 12, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
         table.merge_cells(t, 0, 12, 1, 12)
         f_ligne(13, "Prix", f_top(close))
-        f_ligne(14, "Entree", f_top(pEnt))
-        f_ligne(15, "Stop", f_top(pStop))
-        f_ligne(16, "TP 1", f_top(pObj1))
+        f_ligne(14, "Entree", f_top(aEnt))
+        f_ligne(15, "Stop", f_top(aStop))
+        f_ligne(16, "TP 1", f_top(aObj1))
         if nbObj >= 2
-            f_ligne(17, "TP 2", f_top(pObj2))
+            f_ligne(17, "TP 2", f_top(aObj2))
         if nbObj >= 3
-            f_ligne(18, "TP 3", f_top(pObj3))
+            f_ligne(18, "TP 3", f_top(aObj3))
+        f_ligne(19, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
 // Adel, 23 decembre : " il n'y a meme plus marque l'entree, si c'est un short, si c'est un
@@ -473,26 +528,27 @@ if barstate.islast
     // Le stop suiveur en orange : il remonte au point d'entree a +1 fois le risque,
     // puis se pose sous chaque structure cassee, et ne redescend jamais.
     if voirLignes and vSens != 0 and not na(vSui)
-        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (math.abs(vSui - vEnt) < syminfo.mintick ? "  (a l'entree)" : "  (sous la cassure)"), color.orange, line.style_solid, 2)
+        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? "   (au-dessus de l'entree)" : "   (a l'entree)") : "   (sous la cassure)"), color.orange, line.style_solid, 2)
         lSui := a0
         eSui := b0
-    if voirLignes and plan
-        string sensMot = pSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
-        [a1, b1] = f_barre(pEnt, "ENTREE " + sensMot + "  " + f_px(pEnt) + (estOr ? "   |   TopStep " + f_top(pEnt) : ""), color.white, line.style_solid, 2)
+    if voirLignes and aPlan
+        string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
+        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (estOr ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
-        [a2, b2] = f_barre(pStop, "STOP  " + f_px(pStop) + (estOr ? "   |   TopStep " + f_top(pStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
-        [a3, b3] = f_barre(pObj1, "TP 1  " + f_px(pObj1) + (estOr ? "   |   TopStep " + f_top(pObj1) : ""), color.green, line.style_solid, 1)
-        lT1 := a3
-        eT1 := b3
-        if nbObj >= 2 and not na(pObj2)
-            [a4, b4] = f_barre(pObj2, "TP 2  " + f_px(pObj2), color.new(color.green, 30), line.style_dotted, 1)
+        if not (enPos and vT1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (estOr ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
+            lT1 := a3
+            eT1 := b3
+        if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (estOr ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
-        if nbObj >= 3 and not na(pObj3)
-            [a5, b5] = f_barre(pObj3, "TP 3  " + f_px(pObj3), color.new(color.green, 45), line.style_dotted, 1)
+        if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (estOr ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
 
