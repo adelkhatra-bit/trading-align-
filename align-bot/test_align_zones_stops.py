@@ -114,12 +114,22 @@ class MessageZoneTest(unittest.TestCase):
         envoyes = []
         r = {"m1": [{"t": 10000, "c": 3588.0}], "atr": 3.0, "historique": {}}
         etat = {"proprio": ["1"], "chats": ["2"]}
-        with mock.patch.object(align_zones_stops, "zones_historiques", return_value={"touchee": [self.ZONE]}), \
+        with mock.patch.object(align_zones_stops, "historique_graphique", return_value={"touchee": [self.ZONE]}), \
                 mock.patch.object(align_bot, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(cid) or {"ok": True}):
             self.assertFalse(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=20000))
             self.assertTrue(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10060))
             self.assertFalse(align_bot.prevenir_zone(etat, "GOLD", r, maintenant=10120))
         self.assertEqual(envoyes, ["1"])
+
+    def test_zone_calculee_par_le_robot_jamais_annoncee(self):
+        import align_bot
+        from unittest import mock
+        r = {"m1": [{"t": 10000, "c": 3588.0}], "atr": 3.0, "historique": {}}
+        with mock.patch.object(align_zones_stops, "historique_graphique", return_value=None), \
+                mock.patch.object(align_zones_stops, "zones_historiques", return_value={"touchee": [self.ZONE]}), \
+                mock.patch.object(align_bot, "_envoi_sur") as envoi:
+            self.assertFalse(align_bot.prevenir_zone({"proprio": ["1"]}, "GOLD", r, maintenant=10060))
+        envoi.assert_not_called()
 
 
 class ZonesDuGraphiqueTest(unittest.TestCase):

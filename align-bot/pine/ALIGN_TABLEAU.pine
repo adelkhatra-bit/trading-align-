@@ -893,8 +893,13 @@ f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
+// Ne jamais ecrire " pas d'accord " quand les deux unites vont dans le meme sens : nommer celle qui s'oppose.
+string sensNom = sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m"
+int sensDuo = sensSource == "H1 + H4" ? (nz(d60) == nz(d240) ? nz(d60) : 0) : sensSource == "H4 seul" ? nz(d240) : (nz(d15) == nz(d5) ? nz(d15) : 0)
+string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d240) == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
+
 string entete = raison
-     + "\n" + (sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m") + (sensFiltre == 1 ? " : HAUSSE" : sensFiltre == -1 ? " : BAISSE" : " : PAS D'ACCORD") + "   " + ligneSens
+     + "\n" + sensNom + " : " + (sensDuo == 0 ? "PAS D'ACCORD" : (sensDuo == 1 ? "HAUSSE" : "BAISSE") + (sensFiltre != 0 ? "" : sensContre != "" ? ", mais contre :" + sensContre : ", 5m pas encore prete")) + "   " + ligneSens
      + "\nBougies  " + ligneMicro
 string ligneContrats = ""
 if margeCompte > 0 and plan and estOr
