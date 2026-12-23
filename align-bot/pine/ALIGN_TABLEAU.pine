@@ -243,10 +243,13 @@ f_ob() =>
 [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
 [aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
 [aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
-f_dedans(float x, float b, float h) => not na(b) and not na(h) and x >= b and x <= h
+// Une meche qui depasse l'order block pour prendre la liquidite ne l'annule pas : seule une
+// cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
+f_dedansA(float x, float b, float h) => not na(b) and not na(h) and x <= h and x >= b - nz(atr15)
+f_dedansV(float x, float b, float h) => not na(b) and not na(h) and x >= b and x <= h + nz(atr15)
 // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
-string obDepart = retSens == 1 ? (f_dedans(retStop, aBD, aHD) ? "jour" : f_dedans(retStop, aB240, aH240) ? "4h" : f_dedans(retStop, aB60, aH60) ? "1h" : "")
-     : retSens == -1 ? (f_dedans(retStop, vBD, vHD) ? "jour" : f_dedans(retStop, vB240, vH240) ? "4h" : f_dedans(retStop, vB60, vH60) ? "1h" : "") : ""
+string obDepart = retSens == 1 ? (f_dedansA(retStop, aBD, aHD) ? "jour" : f_dedansA(retStop, aB240, aH240) ? "4h" : f_dedansA(retStop, aB60, aH60) ? "1h" : "")
+     : retSens == -1 ? (f_dedansV(retStop, vBD, vHD) ? "jour" : f_dedansV(retStop, vB240, vH240) ? "4h" : f_dedansV(retStop, vB60, vH60) ? "1h" : "") : ""
 var string retOB = ""
 if retNouveau
     retOB := obDepart
@@ -617,7 +620,7 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 26, border_width=1)
+var table t = table.new(position.bottom_left, 2, 26, border_width=1, bgcolor=color.new(color.black, 10))
 
 // Adel, 23 decembre : " je comprends pas ta zone de retournement, elle est tout en bas. "
 // Une seule ligne utile a la fois : celle dont la cassure ferait tourner le marche. En hausse,
