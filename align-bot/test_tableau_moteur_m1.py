@@ -97,6 +97,15 @@ class MoteurM1(unittest.TestCase):
     def test_le_dernier_objectif_est_annonce(self):
         self.assertIn("int sensBip = vSens != 0 ? vSens : nz(vSens[1])", SRC)
 
+    def test_la_sortie_est_annoncee_clairement(self):
+        for mot in ("STOP TOUCHE", "DERNIER TP ATTEINT", "FERMETURE TOPSTEP", '", SORS — "'):
+            self.assertIn(mot, SRC)
+        self.assertLess(GESTION.index("finSens := vSens"), GESTION.index("vSens := 0"))
+
+    def test_le_retournement_avertit_sans_sortir(self):
+        self.assertIn("RETOURNEMENT CONTRE TA POSITION", SRC)
+        self.assertNotIn("m1Sens", GESTION)
+
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
 

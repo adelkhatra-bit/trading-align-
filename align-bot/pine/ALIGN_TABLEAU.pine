@@ -30,8 +30,8 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // L'ecran et les bips lisent les memes variables ; chaque bip porte ce numero. S'il differe de
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
-// recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer a chaque version.
-VERSION_MOTEUR = "M1-20261223-3"
+// recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
+VERSION_MOTEUR = "M1-20261223-4"
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 23, 20, 35)
 
 gA = "1 · Affichage"
@@ -732,6 +732,9 @@ if retTouche
     cassurePrise := retT
 // Rien ne compte sur la bougie d'entree : son plus haut et son plus bas ont pu etre faits AVANT
 // l'entree. Ensuite, dans chaque bougie, le stop en vigueur est juge en premier.
+string finPos = ""
+float finPrix = na
+int finSens = 0
 if vSens != 0
     stopEff := na(vSui) ? vStop : vSui
 if vSens != 0 and bar_index > vDepuis
@@ -785,6 +788,9 @@ if vSens != 0 and bar_index > vDepuis
     if cloture
         stopEff := close
     if stopTouche or tousTp or cloture
+        finPos  := stopTouche ? "STOP TOUCHE" : tousTp ? "DERNIER TP ATTEINT" : "FERMETURE TOPSTEP"
+        finPrix := tousTp ? vObj3 : stopEff
+        finSens := vSens
         vSens := 0
         vSui  := na
         vExt  := na
@@ -1030,10 +1036,25 @@ if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
          + "\nLigne cassee a " + f_px(retNiv) + f_bipTop(retNiv) + "\nN'entre pas encore : attends le retest de la ligne."
     alert(envoyerJson ? f_jbase(retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS") + f_jsens(retSens) + f_jp("niveau", retNiv) + f_jtexte(tCas) : tCas + f_signe(), alert.freq_once_per_bar_close)
-// 2. le plan disparait : plus rien de trace, donc plus rien a suivre
-if bipPlan and not planAffiche
-    string tFin = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
+// 2. la position est finie : dire clairement de sortir, pourquoi, a quel prix et avec quel resultat
+if finPos != ""
+    float finPts = (finPrix - vEnt) * finSens
+    string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
+         + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
+         + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
     alert(envoyerJson ? f_jbase("PLAN_EFFACE") + f_jtexte(tFin) : tFin + f_signe(), alert.freq_once_per_bar_close)
+else if bipPlan and not planAffiche
+    string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
+    alert(envoyerJson ? f_jbase("PLAN_EFFACE") + f_jtexte(tEff) : tEff + f_signe(), alert.freq_once_per_bar_close)
+// 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
+// signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
+var int bipInverse = na
+if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
+    bipInverse := m1T
+    if not envoyerJson
+        alert("🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
+             + "\nLa 1 min se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
+             + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff) + f_signe(), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
