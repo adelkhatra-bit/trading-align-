@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=24)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=40)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -36,6 +36,7 @@ voirCassure= input.bool(true, "Tracer les lignes de retournement (dernier plus h
 gS = "2 · Strategie"
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
+exigerOB    = input.bool(true, "Retournement : n'entrer que si ca part d'un ORDER BLOCK 1h / 4h / jour", group=gS, tooltip="Adel, 23 decembre : \" les grandes unites de temps donnent les order blocks, les petites font rentrer \". Achat : le creux doit etre dans un order block d'achat. Vente : le sommet doit etre dans un order block de vente. Regle pas encore mesuree.")
 forceCassure = input.int(1, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
 refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
 sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
@@ -197,13 +198,67 @@ f_struct() =>
 // [1] + lookahead_on : toujours la derniere bougie TERMINEE, le signal ne se redessine pas.
 [retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(), lookahead=barmerge.lookahead_on)
 bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
+// ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
+// Order block d'achat = la derniere bougie BAISSIERE avant une hausse qui casse un sommet.
+// Order block de vente = la derniere bougie HAUSSIERE avant une baisse qui casse un creux.
+// Il est annule des qu'une bougie de son unite cloture de l'autre cote.
+f_ob() =>
+    var float ph = na
+    var float pl = na
+    var float dB = na
+    var float dH = na
+    var float uB = na
+    var float uH = na
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    float a = ta.pivothigh(high, 3, 3)
+    float b = ta.pivotlow(low, 3, 3)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    if close < open
+        dB := low
+        dH := high
+    else if close > open
+        uB := low
+        uH := high
+    if not na(aB) and close < aB
+        aB := na
+        aH := na
+    if not na(vH) and close > vH
+        vB := na
+        vH := na
+    if not na(ph) and close > ph
+        aB := dB
+        aH := dH
+        ph := na
+    if not na(pl) and close < pl
+        vB := uB
+        vH := uH
+        pl := na
+    [aB[1], aH[1], vB[1], vH[1]]
+[aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
+[aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
+[aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
+f_dedans(float x, float b, float h) => not na(b) and not na(h) and x >= b and x <= h
+// L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
+string obDepart = retSens == 1 ? (f_dedans(retStop, aBD, aHD) ? "jour" : f_dedans(retStop, aB240, aH240) ? "4h" : f_dedans(retStop, aB60, aH60) ? "1h" : "")
+     : retSens == -1 ? (f_dedans(retStop, vBD, vHD) ? "jour" : f_dedans(retStop, vB240, vH240) ? "4h" : f_dedans(retStop, vB60, vH60) ? "1h" : "") : ""
+var string retOB = ""
+if retNouveau
+    retOB := obDepart
+
 // Adel, 23 decembre : " il me dit de rentrer short sur une bougie rouge, le marche coule deja.
 // Normalement il attend le retest. " Cassure = on attend. Le prix revient toucher la ligne = entree.
 // Une cassure ne sert qu'une fois, et elle expire au bout de 24 bougies.
 var int cassurePrise = na
 bool retAttente = not na(retT) and time >= retT and nz(cassurePrise) != retT and time - retT < 24 * timeframe.in_seconds(utCassure) * 1000
-bool retTouche  = retAttente and (retSens == 1 ? low <= retNiv and close > retStop : high >= retNiv and close < retStop)
-string ligneRetour = na(retNiv) ? "—" : (retSens == 1 ? "HAUSSE, casse " : "BAISSE, casse ") + str.tostring(retNiv, format.mintick) + "  a " + str.format_time(retT, "HH:mm", "Europe/Paris") + (retTouche ? "  RETEST" : retAttente ? "  attends le retest" : "")
+bool retValide  = not exigerOB or retOB != ""
+bool retTouche  = retAttente and retValide and (retSens == 1 ? low <= retNiv and close > retStop : high >= retNiv and close < retStop)
+string ligneRetour = na(retNiv) ? "—" : (retSens == 1 ? "HAUSSE, casse " : "BAISSE, casse ") + str.tostring(retNiv, format.mintick) + "  a " + str.format_time(retT, "HH:mm", "Europe/Paris") + (retOB != "" ? "  order block " + retOB : "  hors order block") + (retTouche ? "  RETEST" : retAttente and retValide ? "  attends le retest" : "")
 
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
@@ -317,7 +372,7 @@ if barstate.islast and not na(atr15) and atr15 > 0
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
-                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ORDER BLOCK") + " " + str.tostring(array.get(zt, x)) + " rebonds   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + str.tostring(array.get(zt, x)) + " rebonds   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
                 array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
             if high >= bas and low <= haut
                 dansZone := true
@@ -562,13 +617,13 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 24, border_width=1)
+var table t = table.new(position.bottom_left, 2, 26, border_width=1)
 
 // Adel, 23 decembre : " je comprends pas ta zone de retournement, elle est tout en bas. "
 // Une seule ligne utile a la fois : celle dont la cassure ferait tourner le marche. En hausse,
 // c'est le dernier creux ; en baisse, le dernier sommet. La ligne orange est l'entree au retest.
 float ligneAlerte = retSens == 1 ? retBas : retSens == -1 ? retHaut : na
-float ligneRetest = retAttente ? retNiv : na
+float ligneRetest = retAttente and retValide ? retNiv : na
 plot(voirCassure ? ligneAlerte : na, "Le marche tourne si ca casse", color=retSens != nz(retSens[1], retSens) ? na : retSens == 1 ? color.red : color.green, style=plot.style_linebr, linewidth=2, display=display.pane)
 plot(voirCassure ? ligneRetest : na, "Entree au retest", color=color.orange, style=plot.style_linebr, linewidth=1, display=display.pane)
 var label lbAlerte = na
@@ -580,6 +635,18 @@ if barstate.islast and voirCassure
         lbAlerte := label.new(bar_index, ligneAlerte, (retSens == 1 ? "Si ca casse ici = BAISSE  " : "Si ca casse ici = HAUSSE  ") + str.tostring(ligneAlerte, format.mintick), style=retSens == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=retSens == 1 ? color.red : color.green, textcolor=color.white, size=size.normal)
     if not na(ligneRetest)
         lbRetest := label.new(retT, ligneRetest, (retSens == 1 ? "ACHAT si le prix revient ici  " : "VENTE si le prix revient ici  ") + str.tostring(ligneRetest, format.mintick), xloc=xloc.bar_time, style=label.style_label_right, color=color.orange, textcolor=color.black, size=size.small)
+f_boxOB(float b, float h, bool achat, string ut) =>
+    na(b) or na(h) ? na : box.new(bar_index - 150, h, bar_index + 10, b, border_color=achat ? color.aqua : color.fuchsia, border_width=2, bgcolor=color.new(achat ? color.aqua : color.fuchsia, 88), text="ORDER BLOCK " + (achat ? "ACHAT " : "VENTE ") + ut, text_color=achat ? color.aqua : color.fuchsia, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
+var array<box> boitesOB = array.new<box>()
+if barstate.islast and voirZones
+    while array.size(boitesOB) > 0
+        box.delete(array.pop(boitesOB))
+    array.push(boitesOB, f_boxOB(aB60, aH60, true, "1h"))
+    array.push(boitesOB, f_boxOB(vB60, vH60, false, "1h"))
+    array.push(boitesOB, f_boxOB(aB240, aH240, true, "4h"))
+    array.push(boitesOB, f_boxOB(vB240, vH240, false, "4h"))
+    array.push(boitesOB, f_boxOB(aBD, aHD, true, "jour"))
+    array.push(boitesOB, f_boxOB(vBD, vHD, false, "jour"))
 plotshape(voirCassure and retNouveau and retSens == 1, "Cassure haussiere", shape.triangleup, location.belowbar, color.new(color.green, 0), text="CASSE", textcolor=color.green, size=size.tiny)
 plotshape(voirCassure and retNouveau and retSens == -1, "Cassure baissiere", shape.triangledown, location.abovebar, color.new(color.red, 0), text="CASSE", textcolor=color.red, size=size.tiny)
 plotshape(voirCassure and retTouche and retSens == 1, "Retest achat", shape.labelup, location.belowbar, color.new(color.green, 0), text="RETEST ACHAT", textcolor=color.white, size=size.small)
@@ -625,6 +692,7 @@ string ligneFvg = not na(fvgHb) and not na(fvgHh) ? "haussier 1h  " + str.tostri
      : not na(fvgBb) and not na(fvgBh) ? "baissier 1h  " + str.tostring(fvgBb, format.mintick) + " - " + str.tostring(fvgBh, format.mintick)
      : "—"
 
+f_ob2(float b, float h) => na(b) ? "—" : str.tostring(b, format.mintick) + "-" + str.tostring(h, format.mintick)
 f_ligne(int r, string a, string b) =>
     table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
@@ -653,6 +721,8 @@ if barstate.islast
     f_ligne(11, "Liquidite", ligneLiq)
     f_ligne(12, "Desequilibre", ligneFvg)
     f_ligne(13, "Retournement", ligneRetour)
+    f_ligne(23, "OB achat", "1h " + f_ob2(aB60, aH60) + "   4h " + f_ob2(aB240, aH240) + "   J " + f_ob2(aBD, aHD))
+    f_ligne(24, "OB vente", "1h " + f_ob2(vB60, vH60) + "   4h " + f_ob2(vB240, vH240) + "   J " + f_ob2(vBD, vHD))
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
