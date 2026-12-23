@@ -78,6 +78,10 @@ monStop   = input.float(0.0, "Mon stop TopStep", minval=0.0, step=0.1, group=gM,
 monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entree", group=gM)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
+// TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
+// n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
+int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
+bool ferme = estOr and minChicago >= 15 * 60 + 5 and minChicago < 17 * 60
 int  sensReel = monSens == "Achat" ? 1 : monSens == "Vente" ? -1 : 0
 bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEntree - monStop) * sensReel > 0
 
@@ -314,7 +318,7 @@ bool retTouche  = retAttente and retValide and (retSens == 1 ? low <= retNiv and
 var array<float> zb = array.new<float>()
 var array<float> zh = array.new<float>()
 var array<int> zt = array.new<int>()
-bool slStructure = modeSL == "Structure"
+bool slStructure = modeSL == "Structure" and not f_bit(32)
 // Dernier sommet / creux M5 significatif (3 bougies de chaque cote).
 f_sig() =>
     var float ph = na
@@ -347,7 +351,7 @@ f_structure(float px, int sens, float ecart) =>
 // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
 // Adel, 23 decembre : " sur M1, detecte le dernier plus haut ou plus bas, analyse les 2 a 3
 // bougies suivantes, la cloture confirme. M3 et M5 renforcent, ils ne bloquent pas. "
-bool nouveau = moteur == "Nouveau (M1)"
+bool nouveau = moteur == "Nouveau (M1)" and not f_bit(64)
 // Vente (achat en miroir) : un sommet, 2 ou 3 bougies apres lui, au moins 2 baissieres, et une
 // cloture sous le bas de la bougie du sommet. Il faut une vraie hausse avant, sinon c'est du bruit.
 f_m1() =>
@@ -687,7 +691,7 @@ int hSens = 0
 int hOrig = 0
 int hConf = 0
 float hSuiEntree = na
-if vSens == 0 and not reel and (varB > 0 or time >= DEBUT_MOTEUR) and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
+if vSens == 0 and not reel and not ferme and (varB > 0 or time >= DEBUT_MOTEUR) and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
     vSens := int(pSens)
     vEnt  := pEnt
     vStop := pStop
@@ -798,10 +802,11 @@ if vSens != 0 and bar_index > vDepuis
                 vObj3 := f_apres(vObj3, vSens, pas)
                 vPousse3 += 1
     // Signal inverse confirme en M1 : on sort a la cloture. L'entree opposee suivra si la bougie d'apres confirme encore.
+    bool cloture = ferme and not reel and barstate.isconfirmed and not stopTouche and not tousTp
     bool inverse = f_bit(1) and nouveau and not reel and m1Entre and m1Sens == -vSens and not stopTouche and not tousTp
-    if inverse
+    if inverse or cloture
         stopEff := close
-    if stopTouche or tousTp or inverse
+    if stopTouche or tousTp or inverse or cloture
         if stopTouche and not vT1
             sensPerdu := vSens
             tPerdu := time
