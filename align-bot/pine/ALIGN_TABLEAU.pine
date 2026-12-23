@@ -34,6 +34,8 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 
 gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : la confirmation M1 declenche, M3, M5, order blocks et H4 donnent une note de confiance. Ancien : zones et retest seulement.")
+modeSL = input.string("Structure", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
+margeSL = input.float(0.20, "Marge du stop contre les meches (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS)
 confMini = input.int(50, "Confiance minimum pour entrer (sur 100)", minval=0, maxval=100, step=5, group=gS)
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
@@ -276,6 +278,44 @@ bool retAttente = not na(retT) and time >= retT and nz(cassurePrise) != retT and
 bool retValide  = not exigerOB or retOB != ""
 bool retTouche  = retAttente and retValide and (retSens == 1 ? low <= retNiv and close > retStop : high >= retNiv and close < retStop)
 
+// ───────────────────────────── stop sur la structure reelle ─────────────────────────────
+// Adel, 23 decembre : " en vente, le SL derriere le dernier order block vendeur, le dernier
+// sommet significatif ou une resistance ; en achat, l'inverse. Avec une marge contre les meches. "
+var array<float> zb = array.new<float>()
+var array<float> zh = array.new<float>()
+var array<int> zt = array.new<int>()
+bool slStructure = modeSL == "Structure"
+// Dernier sommet / creux M5 significatif (3 bougies de chaque cote).
+f_sig() =>
+    var float ph = na
+    var float pl = na
+    float a = ta.pivothigh(high, 3, 3)
+    float b = ta.pivotlow(low, 3, 3)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    [ph[1], pl[1]]
+// ATR 15 min de la derniere bougie TERMINEE : le stop affiche ne change pas quand on recharge la page.
+atr15f = request.security(syminfo.tickerid, "15", ta.atr(14)[1], lookahead=barmerge.lookahead_on)
+[sigH, sigB] = request.security(syminfo.tickerid, "5", f_sig(), lookahead=barmerge.lookahead_on)
+[aB5, aH5, vB5, vH5]     = request.security(syminfo.tickerid, "5",  f_ob(), lookahead=barmerge.lookahead_on)
+[aB15, aH15, vB15, vH15] = request.security(syminfo.tickerid, "15", f_ob(), lookahead=barmerge.lookahead_on)
+// Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
+f_plusProche(float retenu, float niveau, float px, int sens, float ecart) =>
+    not na(niveau) and (px - niveau) * sens >= ecart and (na(retenu) or (niveau - retenu) * sens > 0) ? niveau : retenu
+f_structure(float px, int sens, float ecart) =>
+    float r = na
+    r := f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
+    r := f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
+    r := f_plusProche(r, sens == 1 ? aB15 : vH15, px, sens, ecart)
+    r := f_plusProche(r, sens == 1 ? aB60 : vH60, px, sens, ecart)
+    int n = array.size(zb)
+    if n > 0
+        for y = 0 to n - 1
+            r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
+    r
+
 // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
 // Adel, 23 decembre : " sur M1, detecte le dernier plus haut ou plus bas, analyse les 2 a 3
 // bougies suivantes, la cloture confirme. M3 et M5 renforcent, ils ne bloquent pas. "
@@ -333,9 +373,13 @@ int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansO
      + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
 bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
 // Stop derriere l'extreme, jamais plus serre qu'un ATR M1 ; trop loin, on ne prend pas.
-float m1Stop = m1Sens == 0 ? na : m1Sens == 1 ? math.min(m1Ext - margeConf * atr15, close - atr1) : math.max(m1Ext + margeConf * atr15, close + atr1)
+float m1Serre = m1Sens == 0 ? na : m1Sens == 1 ? math.min(m1Ext - margeConf * atr15f, close - atr1) : math.max(m1Ext + margeConf * atr15f, close + atr1)
+float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0)
+// Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
+float m1Large = m1Niv - m1Sens * margeSL * atr15f
+float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15f ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
 var int m1Pris = na
-bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15f
 if m1Entre
     m1Pris := m1T
 
@@ -400,9 +444,6 @@ bool  parCassure = false
 bool  parM1 = false
 bool  dansZone = false
 
-var array<float> zb = array.new<float>()
-var array<float> zh = array.new<float>()
-var array<int> zt = array.new<int>()
 if f_recent() and not na(atr15) and atr15 > 0
     if barstate.islast
         while array.size(boites) > 0
@@ -588,6 +629,7 @@ var float vExt   = na
 var int   vDepuis = na
 var int   vPousse2 = 0
 var int   vPousse3 = 0
+var float vExtSL = na
 float stopEff = na
 
 // Adel, 23 decembre : " le stop, le machin, il ne suit pas. Normalement le stop, il
@@ -621,6 +663,7 @@ if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vExt  := pEnt
     vPousse2 := 0
     vPousse3 := 0
+    vExtSL := pEnt
     vDepuis := bar_index
 // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
 if retTouche
@@ -651,16 +694,27 @@ if vSens != 0 and bar_index > vDepuis
         tousTp := nbObj >= 3 and not na(vObj3) ? vT3 : nbObj >= 2 and not na(vObj2) ? vT2 : vT1
         float rPlan = math.abs(vEnt - vStop)
         // L'echelle, inchangee : +1 fois le risque ou TP 1 -> entree ; TP 2 -> TP 1 ; TP 3 -> TP 2.
+        bool slS = nouveau and slStructure
         float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ? nz(vBE, vEnt) : na
         float parTp = vT3 and not na(vObj2) ? vObj2 : vT2 and not na(vObj) ? vObj : vT1 ? nz(vBE, vEnt) : na
         if not na(parTp)
             brut := na(brut) ? parTp : vSens == 1 ? math.max(brut, parTp) : math.min(brut, parTp)
         // La structure : nouveau moteur, dernier creux / sommet M5 une fois TP 1 pris ;
         // ancien moteur, la case " coller le stop " comme avant.
-        float baseStruct = nouveau ? (vT1 ? (vSens == 1 ? b5m : h5m) : na) : suivreStruct ? (vSens == 1 ? pivotBas : pivotHaut) : na
-        float parStruct = baseStruct - vSens * margeStruct * nz(atr15, 0.0)
+        float baseStruct = slS ? na : nouveau ? (vT1 ? (vSens == 1 ? b5m : h5m) : na) : suivreStruct ? (vSens == 1 ? pivotBas : pivotHaut) : na
+        float parStruct = baseStruct - vSens * margeStruct * nz(atr15f, 0.0)
         if not na(parStruct) and (close - parStruct) * vSens > 0
             brut := na(brut) ? parStruct : vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct)
+        // Mesure sur l'or du 15 au 23 decembre, spread deduit : garder la protection a +1 fois le
+        // risque donne +1.7 point, l'attendre jusqu'au TP 1 donne -35.7 ; sortir des qu'une bougie
+        // M5 cloture au-dela du sommet, avant le stop, donne -33.7. Le stop et sa marge suffisent.
+        // A chaque nouveau plus haut (achat) ou plus bas (vente), le stop passe derriere la
+        // structure la plus proche, a au moins un demi ATR 15 min du prix.
+        if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0
+            vExtSL := vExt
+            float niv = f_structure(close, vSens, 0.5 * nz(atr15f)) - vSens * margeSL * nz(atr15f)
+            if not na(niv)
+                brut := na(brut) ? niv : vSens == 1 ? math.max(brut, niv) : math.min(brut, niv)
         // Cliquet : le stop ne s'eloigne jamais.
         if not na(brut)
             vSui := vSens == 1 ? math.max(stopEff, brut) : math.min(stopEff, brut)
@@ -668,7 +722,7 @@ if vSens != 0 and bar_index > vDepuis
         // Objectifs dynamiques : TP 1 reste fixe. Apres TP 1, tant que M3 et M5 vont dans le sens,
         // TP 2 recule une fois et TP 3 jusqu'a cinq fois, seulement quand le prix s'en approche.
         if nouveau and barstate.isconfirmed and not tousTp and vT1 and s3m == vSens and s5m == vSens
-            float pas = math.max(rPlan, nz(atr15))
+            float pas = math.max(rPlan, nz(atr15f))
             if not vT2 and vPousse2 < 1 and (close - vObj) * vSens >= 0.6 * (vObj2 - vObj) * vSens
                 vObj2 := f_apres(vObj2, vSens, pas)
                 vPousse2 += 1
