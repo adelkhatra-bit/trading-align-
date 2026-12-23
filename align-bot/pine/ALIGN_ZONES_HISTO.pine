@@ -165,6 +165,34 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 // Mois par mois en 3 objectifs : octobre +482, novembre +5 415, decembre +7 667.
 // Aucun mois perdant, et novembre, le mois faible de l'attente dans la zone
 // (+50 EUR), redevient bon. Par trade : 80 EUR ici contre 24 EUR en attente.
+// ---------------------------------------------------------------------------
+// COMBIEN DE CONTRATS TON COMPTE AUTORISE
+//
+// Adel, 23 decembre : " si tu risques 10 euros tu gagnes 100, si je risque 100 je
+// gagne 1000, c'est ca la regle. Va verifier. " Puis : " va regarder sur Top Step,
+// j'ai une position en cours, comme ca tu fais tes calculs. "
+//
+// Releve sur son compte le 23 decembre a 12h57 : 50K DLL Combine, solde 49 693,80 $,
+// limite de perte 48 000 $, donc 1 693,80 $ de marge avant fermeture du compte.
+// Valeur du point verifiee sur son propre ecran : 1 contrat MGC a 3 617,5 affichait
+// +4,00 $ pour 0,4 point parcouru, soit 10 $ le point par contrat.
+//
+// Ce que ca donne, avec la pire serie de pertes mesuree sur 70 jours d'or :
+//   objectif 1.5 x   pire serie  7.5 fois le risque -> 226 $ par trade au maximum
+//   objectif 3 x     pire serie 11.0 fois le risque -> 154 $ par trade
+//   3 objectifs      pire serie 19.2 fois le risque ->  88 $ par trade
+//   objectif 10 x    pire serie 31.0 fois le risque ->  55 $ par trade
+// Avec un stop de 7.4 points, un seul micro contrat risque deja 74 $. La regle du
+// 1 pour 10 est donc impossible a tenir sur ce compte : meme le plus petit contrat
+// depasse la limite. L'objectif a 3 fois le risque passe, avec 2 contrats.
+//
+// Le panneau fait ce calcul tout seul et affiche le nombre de contrats a ne pas
+// depasser. Mets 0 dans la marge pour ne rien afficher.
+grpT = "Taille de position (TopStep)"
+margeTopStep = input.float(0.0, "Marge avant ta limite de perte (en $)", minval=0.0, step=10.0, group=grpT, tooltip="Ton solde moins ta limite de perte, lu sur TopStep. Exemple du 23 decembre : solde 49 693,80 $ moins limite 48 000 $ = 1 693,80 $. Mets 0 pour ne rien afficher. Ce chiffre bouge a chaque trade : remets-le a jour.")
+valeurPoint = input.float(10.0, "Valeur d'un point, par contrat (en $)", minval=0.01, step=0.01, group=grpT, tooltip="Micro or MGC : 10 $ le point. Or complet GC : 100 $. Verifie-le sur ton ecran TopStep en divisant ton gain latent par le nombre de points parcourus.")
+pireSerie = input.float(11.0, "Pire serie de pertes a encaisser (x le risque)", minval=1.0, maxval=40.0, step=0.5, group=grpT, tooltip="Mesure sur 70 jours d'or : objectif 1.5 x donne 7.5, objectif 3 x donne 11, trois objectifs donnent 19.2, objectif 10 x donne 31. Le calcul garde assez de marge pour encaisser cette serie sans fermer le compte.")
+
 grpC = "Entree sur confirmation"
 surConfirmation = input.bool(false, "Entrer sur la bougie de confirmation (entree au prix du moment)", group=grpC, tooltip="Coche : on attend la bougie 5 min qui touche la zone et repart sans la casser. L'entree est alors le PRIX DU MOMENT, pas un niveau pose a l'avance, donc le plan est reellement prenable. Decoche : l'entree est posee a l'avance sur la zone et il faut attendre que le prix revienne, ce qui peut representer 28 points. Mesure sur 70 jours d'or : 80 EUR par trade ici contre 24 EUR en attente, et le mois de novembre passe de +50 a +5 415 EUR.")
 margeConf = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=grpC, tooltip="Le stop se pose derriere le point extreme du rebond. 0.10 est la valeur mesuree la meilleure : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716 et 0.50 donne +11 031.")
@@ -227,6 +255,21 @@ f_conf(float bas, float haut, int role, float marge, int nmax) =>
                 stop := role == 1 ? math.min(bl, array.get(l5, k - 1)) - marge : math.max(bh, array.get(h5, k - 1)) + marge
                 age := n - 1 - k
     [entree, stop, age]
+
+// Combien de contrats la marge du compte autorise, pour ne pas etre ferme sur la
+// pire serie de pertes mesuree. Rien ne s'affiche tant que la marge vaut 0.
+f_contrats(float risquePts) =>
+    string txt = ""
+    if margeTopStep > 0 and risquePts > 0
+        float risqueUn = risquePts * valeurPoint
+        float risqueMax = margeTopStep / pireSerie
+        int n = int(math.floor(risqueMax / risqueUn))
+        txt := n < 1
+             ? "\n⛔ MEME 1 CONTRAT EST TROP GROS : il risquerait " + str.tostring(risqueUn, "#.##")
+               + " $ alors que ta marge n'en autorise que " + str.tostring(risqueMax, "#.##") + " $ par trade."
+             : "\n📐 " + str.tostring(n) + (n > 1 ? " contrats au maximum" : " contrat au maximum")
+               + " (" + str.tostring(risqueUn * n, "#.##") + " $ de risque sur " + str.tostring(risqueMax, "#.##") + " $ autorises)"
+    txt
 
 // Prix du graphique, et à côté le même niveau sur TopStep (or seulement)
 f_double(float v) =>
@@ -434,7 +477,7 @@ if barstate.islast and not na(atr15)
                         obj2 := yh
                 string titre = surConfirmation ? (role == 1 ? "🟢 ENTRE MAINTENANT — ACHAT" : "🔴 ENTRE MAINTENANT — VENTE") : (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer")
                 string detailConf = surConfirmation ? "\nLa bougie a touché la zone et est repartie sans la casser." + (ageBon > 0 ? "\n⏱ confirmée il y a " + str.tostring(ageBon * 5) + " min — si c'est trop vieux pour toi, passe." : "\n⏱ confirmée à l'instant.") : ""
-                etat := titre + detailConf + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(obj1) + "\nObjectif 2 : " + f_double(obj2) + (surConfirmation and nbObjectifs >= 3 and not na(obj3) ? "\nObjectif 3 : " + f_double(obj3) : "") + "\nRisque " + str.tostring(math.abs(entree - stop), format.mintick) + " pour un gain de " + str.tostring(math.abs(obj1 - entree) / math.max(risque, syminfo.mintick), "#.#") + " fois sur l'objectif 1" + "\nNon prouvé"
+                etat := titre + detailConf + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(obj1) + "\nObjectif 2 : " + f_double(obj2) + (surConfirmation and nbObjectifs >= 3 and not na(obj3) ? "\nObjectif 3 : " + f_double(obj3) : "") + "\nRisque " + str.tostring(math.abs(entree - stop), format.mintick) + " pour un gain de " + str.tostring(math.abs(obj1 - entree) / math.max(risque, syminfo.mintick), "#.#") + " fois sur l'objectif 1" + f_contrats(risque) + "\nNon prouvé"
                 fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
                 signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
                 arbSens := float(role)
