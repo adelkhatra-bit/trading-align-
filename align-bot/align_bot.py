@@ -589,8 +589,6 @@ def _kraken(pair, interval):
 
 # ───────── Gold = XAUUSD spot (même prix que FOREXCOM:XAUUSD sur TradingView) ─────────
 _CACHE = {}
-YAHOO = {1: ("1m", "5d", 15), 5: ("5m", "1mo", 50), 15: ("15m", "1mo", 50), 30: ("30m", "1mo", 120),
-         60: ("60m", "3mo", 300), 1440: ("1d", "2y", 1800), 10080: ("1wk", "10y", 3600)}
 
 def or_spot():
     """Prix spot XAUUSD en direct (Swissquote, gratuit) : milieu achat / vente."""
@@ -603,51 +601,6 @@ def or_spot():
     _CACHE["spot"] = (time.time(), v)
     h = _CACHE.setdefault("spot_hist", []); h.append((time.time(), v)); del h[:-300]
     return v
-
-def yahoo_or(interval):
-    """Bougies de l'or (COMEX GC=F) recalées sur le spot XAUUSD : mêmes mèches, mêmes prix que le graphique XAUUSD."""
-    if interval == 240:
-        return regrouper(yahoo_or(60), 4, 3600)
-    ui, rg, ttl = YAHOO[interval]
-    c = _CACHE.get(("gc", interval))
-    if not c or time.time() - c[0] > ttl:
-        j = None
-        for hote in ("query1", "query2"):
-            try:
-                j = http_json(f"https://{hote}.finance.yahoo.com/v8/finance/chart/GC=F?interval={ui}&range={rg}", timeout=HTTP_MARCHE_TIMEOUT_SEC, attempts=HTTP_MARCHE_ATTEMPTS)
-                break
-            except Exception as ex:
-                print("yahoo", hote, ex)
-        if j is None:
-            raise RuntimeError("Yahoo indisponible")
-        res = j["chart"]["result"][0]; q = res["indicators"]["quote"][0]
-        volumes = q.get("volume") or []
-        rows = [dict(t=int(t), o=o, h=h, l=l, c=cl,
-                     v=float(volumes[i]) if i < len(volumes) and volumes[i] is not None else None,
-                     volume_source="COMEX GC=F Yahoo proxy")
-                for i, (t, o, h, l, cl) in enumerate(zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"]))
-                if None not in (o, h, l, cl)]
-        _CACHE[("gc", interval)] = (time.time(), rows[:-1][-720:], res["meta"].get("regularMarketPrice") or rows[-1]["c"])
-        c = _CACHE[("gc", interval)]
-    # Écart futures / spot (les futures Yahoo ont ~10 min de retard) : moyenne lissée pour rester stable
-    spot = None
-    try:
-        spot = or_spot()
-        brut = spot - _CACHE.get(("gc", 1), c)[2]
-        ancien = _CACHE.get("ecart")
-        _CACHE["ecart"] = brut if ancien is None or abs(brut - ancien) > 40 else ancien * 0.9 + brut * 0.1
-    except Exception as ex:
-        print("spot or", ex)
-    ecart = _CACHE.get("ecart", 0.0)
-    out = [dict(t=b["t"], o=b["o"] + ecart, h=b["h"] + ecart, l=b["l"] + ecart, c=b["c"] + ecart,
-                v=b.get("v"), trades=b.get("trades"),
-                volume_source=b.get("volume_source") or "COMEX GC=F Yahoo proxy") for b in c[1]]
-    if interval == 1 and spot and out:
-        # Dernière minute = prix spot EN DIRECT (comme le graphique XAUUSD), pour ne pas avoir 10 min de retard
-        t = int(time.time()) // 60 * 60
-        if t > out[-1]["t"]:
-            out.append(dict(t=t, o=out[-1]["c"], h=max(out[-1]["c"], spot), l=min(out[-1]["c"], spot), c=spot, forming=True))
-    return out
 
 def paxg_or(interval):
     """Bougies de l'or : PAXG (Kraken, fiable, sans limite) recalées sur le prix spot XAUUSD (Swissquote).
@@ -680,15 +633,13 @@ def paxg_or(interval):
     return out
 
 def bougies(pair, interval):
-    """Sources ALIGN autorisées : XBTUSD (Kraken) et XAUUSD (spot/PAXG, secours COMEX)."""
+    """Sources ALIGN autorisées : XBTUSD (Kraken) et XAUUSD (spot/PAXG). Aucune source de secours."""
     if pair not in {"XBTUSD", "XAUUSD"}:
         raise ValueError("Paire hors périmètre ALIGN : seuls XBTUSD et XAUUSD sont acceptés.")
+    # Adel, 23 dec. 2026 : " on n'utilise plus Yahoo, je paye un abonnement TradingView ".
+    # Plus de secours COMEX/Yahoo : si la source reelle est indisponible, on echoue (fail-closed).
     if pair == "XAUUSD":
-        try:
-            return paxg_or(interval)
-        except Exception as ex:
-            print("or PAXG -> secours COMEX", ex)
-            return yahoo_or(interval)
+        return paxg_or(interval)
     return kraken(pair, interval)
 
 def regrouper(bars, n, base_sec, now_ts=None):
@@ -15277,28 +15228,16 @@ def _evenement_fast_vers_telegram(etat, event):
 
 
 def historique_dollar():
-    """Bougies passées du Dollar Index (Yahoo), gardées en cache. Observation seule ; {} si indisponible."""
-    series = {}
-    try:
-        for unite, interval in (("h1", 60), ("d1", 1440)):
-            ui, rg, ttl = YAHOO[interval]
-            c = _CACHE.get(("dxy_hist", interval))
-            if not c or time.time() - c[0] > max(ttl, 900):
-                _CACHE[("dxy_hist", interval)] = c = (time.time(), [])     # un échec n'est pas retenté avant la fin du cache
-                j = http_json(f"https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval={ui}&range={rg}",
-                              timeout=HTTP_MARCHE_TIMEOUT_SEC, attempts=1)
-                res = j["chart"]["result"][0]; q = res["indicators"]["quote"][0]
-                rows = [dict(t=int(t), o=o, h=h, l=l, c=cl)
-                        for t, o, h, l, cl in zip(res["timestamp"], q["open"], q["high"], q["low"], q["close"])
-                        if None not in (o, h, l, cl)]
-                _CACHE[("dxy_hist", interval)] = c = (time.time(), rows[-720:])
-            if c[1]:
-                series[unite] = c[1]
-        if series.get("h1"):
-            series["h4"] = regrouper(series["h1"], 4, 3600)
-    except Exception as ex:
-        print("ALIGN_DOLLAR_HISTORIQUE_INDISPONIBLE error=" + type(ex).__name__, flush=True)
-    return series
+    """Bougies passees du Dollar Index. Observation seule ; {} si indisponible.
+
+    Adel, 23 dec. 2026 : " on n'utilise plus Yahoo, je paye un abonnement TradingView ".
+    L'ancienne source (Yahoo DX-Y.NYB) est retiree. Les zones du dollar doivent venir de
+    l'indicateur ALIGN TABLEAU, qui tourne sur DXY et les calcule deja sur les donnees
+    TradingView. Tant que le TABLEAU ne les publie pas, cette fonction ne renvoie rien :
+    aucune donnee de remplacement n'est fabriquee (fail-closed).
+    """
+    print("ALIGN_DOLLAR_HISTORIQUE_INDISPONIBLE reason=yahoo_retire_attente_tableau", flush=True)
+    return {}
 
 
 def zones_dollar():
