@@ -573,3 +573,54 @@ alertcondition(sensFiltre == -1 and sensFiltre[1] != -1,
 alertcondition(vSens != 0 and not na(vSui) and na(vSui[1]),
      "TABLEAU · remonte ton stop au point d'entree",
      "Gain egal a une fois le risque : remonte ton stop au prix d'entree, tu ne peux plus perdre.")
+
+// ───────────────────────────── bips : UNE seule alerte par graphique ─────────────────────────────
+// Adel, 23 decembre : " les alertes du bruit, j'aime bien. Mais mets-les quand il y a le
+// graphique, il met les points d'entree. Et quand ca tape les TP, pareil. Et le SL qui se
+// deplace, pareil. "
+// Une condition par evenement ferait onze alertes par graphique et le quota TradingView ne
+// suit pas. On passe donc par alert() : UNE seule alerte " N'importe quel appel alert() "
+// par graphique couvre tout, et le texte change selon ce qui vient d'arriver.
+f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
+
+var bool  bipPlan = false
+var float bipSui  = na
+
+bool   planAffiche = aPlan and not na(aEnt) and not na(aStop) and not na(aObj1)
+string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
+
+// 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
+if planAffiche and not bipPlan
+    alert("📐 PLAN TRACE — " + syminfo.ticker + "  " + bipSens
+         + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
+         + "\nStop  "   + f_px(aStop) + f_bipTop(aStop)
+         + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
+         + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_px(aObj2) + f_bipTop(aObj2) : "")
+         + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_px(aObj3) + f_bipTop(aObj3) : "")
+         + "\n" + verdict + " — " + raison, alert.freq_once_per_bar_close)
+// 2. le plan disparait : plus rien de trace, donc plus rien a suivre
+if bipPlan and not planAffiche
+    alert("🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison, alert.freq_once_per_bar_close)
+bipPlan := planAffiche
+
+if vSens != 0
+    // 3. un objectif vient d'etre touche : sa barre disparait du graphique
+    if vT1 and not vT1[1]
+        alert("🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
+             + "\nSa barre disparait du graphique ; le stop suiveur protege le reste.", alert.freq_once_per_bar_close)
+    if vT2 and not vT2[1]
+        alert("🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2), alert.freq_once_per_bar_close)
+    if vT3 and not vT3[1]
+        alert("🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
+             + "\nTous les objectifs sont pris.", alert.freq_once_per_bar_close)
+    // 4. la ligne orange vient de bouger : ou la poser maintenant
+    if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
+        alert("🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
+             + "\nNouveau stop  " + f_px(vSui) + f_bipTop(vSui)
+             + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
+                       ? "Il est au-dessus de ton entree : tu ne peux plus perdre."
+                       : "Il est sous la derniere cassure.")
+             + (na(suiAcquis) ? "" : "\nDeja a l'abri : " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat"), alert.freq_once_per_bar_close)
+        bipSui := vSui
+else
+    bipSui := na
