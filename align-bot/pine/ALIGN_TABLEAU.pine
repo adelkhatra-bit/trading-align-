@@ -283,27 +283,27 @@ float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
 bool sensOk  = not plan or sensFiltre == 0 or sensFiltre == int(pSens)
 
-string verdict = "⏳ ATTENDRE"
+string verdict = "⏳ ATTENDS"
 color  fond    = color.new(color.orange, 15)
-string raison  = "Aucune confirmation : aucune bougie n'a touche une zone et n'en est repartie."
+string raison  = "Pas de confirmation"
 if plan and not sensOk
-    verdict := "⛔ N'ENTRE PAS"
+    verdict := "⛔ STOP"
     fond := color.new(color.red, 15)
-    raison := "Les unites de temps ne vont pas dans le sens du plan."
+    raison := "Unites de temps contre le plan"
 else if plan and not microOk
-    verdict := "⛔ N'ENTRE PAS"
+    verdict := "⛔ STOP"
     fond := color.new(color.red, 15)
-    raison := "Les 1, 3 et 5 dernieres bougies ne vont pas dans le sens."
+    raison := "Bougies contre le plan"
 else if plan and gain1 < 1.0
-    verdict := "⛔ N'ENTRE PAS"
+    verdict := "⛔ STOP"
     fond := color.new(color.red, 15)
-    raison := "Gain trop faible : " + str.tostring(gain1, "#.##") + " fois le risque."
+    raison := "Gain trop faible : " + str.tostring(gain1, "#.#") + " x"
 else if plan
-    verdict := pSens == 1 ? "🟢 ENTRE MAINTENANT — ACHAT" : "🔴 ENTRE MAINTENANT — VENTE"
+    verdict := pSens == 1 ? "🟢 ACHETE MAINTENANT" : "🔴 VENDS MAINTENANT"
     fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
-    raison := "La bougie a touche la zone et est repartie sans la casser" + (nz(pAge) > 0 ? ", il y a " + str.tostring(nz(pAge) * 5) + " min." : ", a l'instant.")
+    raison := "Confirme " + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
 else if dansZone
-    raison := "Le prix est DANS une zone : on n'entre jamais dedans, attends qu'il en sorte."
+    raison := "Prix DANS la zone — attends qu'il en sorte"
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -385,10 +385,8 @@ if barstate.islast
     table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
     table.merge_cells(t, 0, 0, 2, 0)
     string entete = raison
-         + "\nSens du marche : " + (sensFiltre == 1 ? "hausse" : sensFiltre == -1 ? "baisse" : "pas d'accord")
-         + "\n" + ligneSens
-         + "\n1 · 3 · 5 dernieres bougies : " + ligneMicro
-         + "\nTout est calcule ici, aucune liaison avec un autre indicateur."
+         + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + "   " + ligneSens
+         + "\nBougies  " + ligneMicro
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 2, 1)
     f_ligne(4, "", "Graphique", estOr ? "TopStep" : "")
