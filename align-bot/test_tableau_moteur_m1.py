@@ -79,7 +79,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 11)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 12)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -91,7 +91,8 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("VERIFIE TOPSTEP", SRC)
 
     def test_a_plat_avant_la_fermeture_topstep(self):
-        self.assertIn("minChicago >= 15 * 60 + 5 and minChicago < 17 * 60", SRC)
+        self.assertIn(": 15 * 60 + 5\nbool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60", SRC)
+        self.assertIn("bool demiJour = (moisC == 12 and jourC == 24)", SRC)
         self.assertIn("if stopTouche or tousTp or cloture", GESTION)
 
     def test_le_dernier_objectif_est_annonce(self):
@@ -129,6 +130,30 @@ class MoteurM1(unittest.TestCase):
 
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
+
+
+class DeclencheurEtProtection(unittest.TestCase):
+    def test_or_en_1_min_btc_en_5_min_bougie_terminee(self):
+        self.assertIn('string utDecl  = estBtc ? "5" : "1"', SRC)
+        self.assertIn("and finDecl and m1Sens != 0", SRC)
+
+    def test_btc_sans_entree_au_retest_or_inchange(self):
+        self.assertIn("bool cassureActive = entrerCassure and not estBtc", SRC)
+        self.assertEqual(SRC.count("if cassureActive and retTouche"), 1)
+
+    def test_montants_jamais_ceux_de_l_or_sur_un_autre_marche(self):
+        self.assertIn("float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na", SRC)
+        self.assertEqual(SRC.count("* valeurPoint"), 1)          # seulement la taille de position, reservee a l'or
+
+    def test_chaque_evenement_de_position_rappelle_l_entree_et_le_stop(self):
+        self.assertEqual(SRC.count("+ f_jpos()"), 5)
+
+    def test_un_seul_rappel_de_pre_alerte(self):
+        self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
+
+    def test_plus_de_phrases_contradictoires(self):
+        self.assertNotIn("SENS FLOU", SRC)
+        self.assertNotIn("Attend la confirmation M1", SRC)
 
 
 if __name__ == "__main__":

@@ -31,8 +31,9 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261223-4"
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 23, 20, 35)
+VERSION_MOTEUR = "M1-20261223-5"
+// Or : regles d'entree inchangees, donc date inchangee. BTC : declencheur 5 min depuis le 24 decembre.
+int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 0) : timestamp("Europe/Paris", 2026, 12, 23, 20, 35)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -76,10 +77,31 @@ monStop   = input.float(0.0, "Mon stop TopStep", minval=0.0, step=0.1, group=gM,
 monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entree", group=gM)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
+bool estBtc = str.contains(syminfo.ticker, "BTC")
+// Le reglage " valeur d'un point " est celui du micro or. BTC : montants pour 1 BTC entier. Ailleurs : aucun montant.
+float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na
+string vUnite = estBtc ? " $/BTC" : " $"
+// Le declencheur : 1 min sur l'or ; 5 min sur le BTC, ou les frais mangent les petits mouvements de la 1 min.
+// Mesure du 23 decembre, 9 semaines (19 octobre - 22 decembre), 30 points de frais par trade :
+//   1 min                          1 038 trades, -11 739 points
+//   5 min                            492 trades,  +5 208 points, 6 semaines gagnantes sur 9
+//   5 min sans entree au retest      399 trades, +11 293 points, 7 semaines gagnantes sur 9  <- retenu, EN TEST
+string utDecl  = estBtc ? "5" : "1"
+string nomDecl = estBtc ? "5 min" : "1 min"
+// Entree au retest : coupee sur le BTC. Mesure sur 9 semaines : 155 entrees, -2 917 points.
+bool cassureActive = entrerCassure and not estBtc
 // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
 // n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
 int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
-bool ferme = estOr and minChicago >= 15 * 60 + 5 and minChicago < 17 * 60
+// Jours feries americains et demi-journees : l'or ferme plus tot (12 h 45 ou 13 h 30 a Chicago). Meme marge qu'un jour normal.
+int moisC = month(time_close, "America/Chicago")
+int jourC = dayofmonth(time_close, "America/Chicago")
+int semC  = dayofweek(time_close, "America/Chicago")
+bool demiJour = (moisC == 12 and jourC == 24) or (moisC == 7 and jourC == 3) or (moisC == 11 and semC == dayofweek.friday and jourC >= 23 and jourC <= 29)
+bool ferieUS = (semC == dayofweek.monday and ((moisC == 1 and jourC >= 15 and jourC <= 21) or (moisC == 2 and jourC >= 15 and jourC <= 21) or (moisC == 5 and jourC >= 25) or (moisC == 9 and jourC <= 7)))
+     or (moisC == 11 and semC == dayofweek.thursday and jourC >= 22 and jourC <= 28) or (moisC == 6 and jourC == 19) or (moisC == 7 and jourC == 4)
+int finOr = demiJour ? 11 * 60 + 50 : ferieUS ? 12 * 60 + 35 : 15 * 60 + 5
+bool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60
 int  sensReel = monSens == "Achat" ? 1 : monSens == "Vente" ? -1 : 0
 bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEntree - monStop) * sensReel > 0
 
@@ -372,7 +394,7 @@ f_m1() =>
     bool preA = not achat and kl >= 1 and el <= l8 and el <= ll + a and hh - el >= 2.5 * a and close > open and close - el >= 0.5 * a
     int pre = preV and not preA ? -1 : preA and not preV ? 1 : 0
     [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a, pre, pre == -1 ? eh : pre == 1 ? el : na, pre == -1 ? time[kh] : pre == 1 ? time[kl] : na]
-[m1Sens, m1Ext, m1T, atr1, preSens, preExt, preT] = request.security(syminfo.tickerid, "1", f_m1())
+[m1Sens, m1Ext, m1T, atr1, preSens, preExt, preT] = request.security(syminfo.tickerid, utDecl, f_m1())
 
 // Anticipation H4 : on lit la bougie de 4 h PENDANT qu'elle se forme, sans attendre sa cloture.
 // 100 = tout plaide pour une hausse, 0 = tout plaide pour une baisse. C'est une note, pas une
@@ -413,7 +435,9 @@ float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0)
 float m1Large = m1Niv - m1Sens * margeSL * atr15
 float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15 ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
 var int m1Pris = na
-bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+// Une bougie de 5 min ne compte que terminee, en direct comme dans la mesure.
+bool finDecl = utDecl == timeframe.period or time_close(utDecl) == time_close
+bool m1Entre = nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 // La pre-alerte n'annonce jamais de niveau : seulement un retournement qui commence dans un order block
 // ou dans le sens que la bougie de 4 h dessine deja.
@@ -563,7 +587,7 @@ if f_recent() and not na(atr15) and atr15 > 0
                     zBas  := bas
                     zHaut := haut
     // Pas de plan de zone : le retournement donne le sien, une seule fois par cassure.
-    if entrerCassure and retTouche and na(pEnt) and (retNiv - retStop) * retSens > 0
+    if cassureActive and retTouche and na(pEnt) and (retNiv - retStop) * retSens > 0
         parCassure := true
         pSens := float(retSens)
         pEnt  := retNiv
@@ -645,10 +669,10 @@ else if dansZone
 
 // Nouveau moteur, sans plan : le bandeau dit ce que voit l'anticipation H4, rien de plus.
 if not plan and nouveau
-    raison := "Attend la confirmation M1   H4 " + (probaH4 >= 50 ? "hausse " + str.tostring(probaH4, "#") : "baisse " + str.tostring(100 - probaH4, "#")) + "/100"
+    raison := "Pas d'entree : signal " + nomDecl + " attendu" + (math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
 
 if pauseTop
-    raison := "Ferme depuis 22h05 (TopStep), reprise a minuit"
+    raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -862,7 +886,7 @@ f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
 // qu'elle vaut en dollars par contrat, compte depuis l'entree et dans le sens du trade :
 // le stop en negatif, les objectifs en positif.
 f_mnt(float niveau, float entree, float sens) =>
-    na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * valeurPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * valeurPoint, "#.##") + " $" 
+    na(vPoint) or na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * vPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * vPoint, "#.##") + vUnite 
 f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
@@ -870,10 +894,10 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
 string entete = raison
-     + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + " selon " + (sensSource == "H1 + H4" ? "1h+4h" : sensSource == "H4 seul" ? "4h" : "15m+5m") + "   " + ligneSens
+     + "\n" + (sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m") + (sensFiltre == 1 ? " : HAUSSE" : sensFiltre == -1 ? " : BAISSE" : " : PAS D'ACCORD") + "   " + ligneSens
      + "\nBougies  " + ligneMicro
 string ligneContrats = ""
-if margeCompte > 0 and plan
+if margeCompte > 0 and plan and estOr
     float risqueUn = risque * valeurPoint
     float risqueMax = margeCompte / pireSerie
     int nC = int(math.floor(risqueMax / math.max(risqueUn, 0.0001)))
@@ -884,8 +908,8 @@ if margeCompte > 0 and plan
 // Adel, 23 decembre : " suiveur aussi, il faut bien qu'ils mettent le prix du
 // TopStep, le montant ". Donc : le prix, le prix TopStep, et ce que ce stop
 // met deja a l'abri en dollars, par contrat.
-float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * valeurPoint
-string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat"
+float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * vPoint
+string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat")
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
      : f_px(vSui) + (estOr ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
@@ -1046,6 +1070,9 @@ f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VER
 f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
 f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
 
+// Rappel de la position en cours : le robot sait ainsi si elle est protegee avant une annonce ou une ouverture.
+f_jpos() => f_jp("entry", vEnt) + f_jp("sl", stopEff)
+
 f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
@@ -1060,7 +1087,7 @@ string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
 
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
-    string tPlan = "📐 PLAN TRACE — " + syminfo.ticker + "  " + bipSens
+    string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
          + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
          + "\nStop  "   + f_px(aStop) + f_bipTop(aStop)
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
@@ -1083,9 +1110,25 @@ bool preAlerte = nouveau and barstate.isconfirmed and preBon and vSens == 0 and 
 if preAlerte
     preDite := preT
     string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + (preSens == 1 ? "ACHAT" : "VENTE") + " possible"
-         + "\nLa 1 min commence a repartir a la " + (preSens == 1 ? "HAUSSE" : "BAISSE") + "."
-         + "\nN'entre pas encore : attends le message d'entree."
+         + "\nLa " + nomDecl + " commence a repartir a la " + (preSens == 1 ? "HAUSSE" : "BAISSE") + "."
+         + "\nN'entre pas encore : attends ENTRY READY."
     alert(f_bip(tPre, f_jbase("PREPARATION") + f_jsens(preSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
+// Un seul rappel, 3 a 10 minutes apres, si le prix est toujours pres de la zone sans entree ni cassure.
+var int   relSens = 0
+var float relNiv  = na
+var int   relBar  = na
+if preAlerte
+    relSens := preSens
+    relNiv  := preExt
+    relBar  := bar_index
+if vSens != 0 or m1Entre or (relSens != 0 and (close - relNiv) * relSens < 0) or bar_index - nz(relBar) > 10
+    relSens := 0
+if relSens != 0 and barstate.isconfirmed and not ferme and bar_index - relBar >= 3 and math.abs(close - relNiv) <= 0.5 * nz(atr15)
+    string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + (relSens == 1 ? "ACHAT" : "VENTE") + " possible"
+         + "\nLe prix reste pres de la zone " + f_px(relNiv) + "."
+         + "\nN'entre pas encore : attends ENTRY READY."
+    alert(f_bip(tRel, f_jbase("PREPARATION") + f_jsens(relSens) + f_jtexte(tRel)), alert.freq_once_per_bar_close)
+    relSens := 0
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
@@ -1107,9 +1150,9 @@ var int bipInverse = na
 if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     bipInverse := m1T
     string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
-         + "\nLa 1 min se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
+         + "\nLa " + nomDecl + " se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
          + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff)
-    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jsens(vSens) + f_jtexte(tInv)), alert.freq_once_per_bar_close)
+    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
@@ -1119,14 +1162,14 @@ if sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(f_bip(t1, f_jbase("TP1") + f_jsens(sensBip) + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
-        alert(f_bip(t2, f_jbase("TP2") + f_jsens(sensBip) + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(f_bip(t3, f_jbase("TP3") + f_jsens(sensBip) + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
@@ -1139,8 +1182,8 @@ if sensBip != 0
              + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
-             + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + " $/contrat")
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
+             + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
