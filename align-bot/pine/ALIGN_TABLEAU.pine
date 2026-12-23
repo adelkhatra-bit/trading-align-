@@ -35,7 +35,8 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 gS = "2 · Strategie"
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
-margeBE     = input.float(0.10, "Stop remonte AU-DESSUS de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
+margeStruct = input.float(0.10, "Stop pose au-dela de la derniere structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
+margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
 gainMini    = input.float(3.0, "Gain minimum de l'objectif 1 (x le risque)", minval=1.0, maxval=5.0, step=0.5, group=gS, tooltip="Sert quand aucune zone ne se trouve assez loin. Mesure sur 70 jours d'or : 1.5 donne +9 349 EUR avec une pire serie de 7 pertes, 3 donne +11 800 avec 11 pertes, 10 donne +14 900 mais avec 31 pertes d'affilee et 3 100 EUR de creux, ce qui ferme un compte a limite de perte.")
 fraicheur   = input.int(3, "Oublier la confirmation apres (bougies de 5 min)", minval=1, maxval=10, group=gS, tooltip="Adel : c'est de la triche de poser une ligne quand le marche est deja parti. Passe ce delai, plus aucun plan n'est affiche.")
 seuilOr     = input.float(5.0, "Or : cloture 1 h nette au-dela (en $)", step=0.5, group=gS)
@@ -341,9 +342,20 @@ var float vExt   = na
 var int   vDepuis = na
 float stopEff = na
 
-int nStruct = math.max(6, math.round(30.0 * 60.0 / math.max(timeframe.in_seconds(), 1)))
-palHaut = ta.highest(high, nStruct)[1]
-palBas  = ta.lowest(low, nStruct)[1]
+// Adel, 23 decembre : " le stop, le machin, il ne suit pas. Normalement le stop, il
+// devrait descendre. " Cause racine : on se calait sur le plus haut des 30 dernieres
+// minutes. Dans une tendance ce plus haut reste loin derriere, donc math.min ne le
+// retenait jamais et le stop restait colle au palier d'entree. On prend maintenant la
+// DERNIERE STRUCTURE CONFIRMEE (pivot 5 barres a gauche, 5 a droite) : elle descend avec
+// le marche sur une vente et monte avec lui sur un achat.
+var float pivotHaut = na
+var float pivotBas  = na
+float phStruct = ta.pivothigh(high, 5, 5)
+float plStruct = ta.pivotlow(low, 5, 5)
+if not na(phStruct)
+    pivotHaut := phStruct
+if not na(plStruct)
+    pivotBas := plStruct
 
 if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vSens := int(pSens)
@@ -367,11 +379,11 @@ if vSens != 0
     float brut = na
     if rPlan > 0 and gainFait >= rPlan
         brut := nz(vBE, vEnt)
-    if not na(vDepuis) and bar_index - vDepuis >= 3
-        bool casse = vSens == 1 ? high > palHaut : low < palBas
-        if casse
-            float parStruct = vSens == 1 ? palBas - 0.10 * nz(atr15, 0.0) : palHaut + 0.10 * nz(atr15, 0.0)
-            brut := na(brut) ? parStruct : (vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct))
+    float parStruct = vSens == 1 ? (na(pivotBas)  ? na : pivotBas  - margeStruct * nz(atr15, 0.0))
+                                 : (na(pivotHaut) ? na : pivotHaut + margeStruct * nz(atr15, 0.0))
+    // On ne retient la structure que si elle fait un vrai stop : du bon cote du prix.
+    if not na(parStruct) and (vSens == 1 ? parStruct < close : parStruct > close)
+        brut := na(brut) ? parStruct : (vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct))
     if not na(brut)
         vSui := na(vSui) ? brut : (vSens == 1 ? math.max(vSui, brut) : math.min(vSui, brut))
     stopEff := na(vSui) ? vStop : (vSens == 1 ? math.max(vSui, vStop) : math.min(vSui, vStop))
@@ -411,7 +423,7 @@ if enPos
     verdict := "📈 EN POSITION"
     fond    := color.new(color.blue, 15)
     raison  := (gEnCours >= 0 ? "+" : "") + str.tostring(gEnCours, format.mintick) + " pts   stop "
-         + (na(vSui) ? "d'origine" : (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? "au-dessus de l'entree" : "sous la cassure"))
+         + (na(vSui) ? "d'origine" : (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (vSens == 1 ? "au-dessus de l'entree" : "en dessous de l'entree") : "sur la derniere structure"))
     if plan and int(pSens) != vSens
         raison := raison + "   ⚠ signal inverse"
 
@@ -528,7 +540,7 @@ if barstate.islast
     // Le stop suiveur en orange : il remonte au point d'entree a +1 fois le risque,
     // puis se pose sous chaque structure cassee, et ne redescend jamais.
     if voirLignes and vSens != 0 and not na(vSui)
-        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? "   (au-dessus de l'entree)" : "   (a l'entree)") : "   (sous la cassure)"), color.orange, line.style_solid, 2)
+        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)")), color.orange, line.style_solid, 2)
         lSui := a0
         eSui := b0
     if voirLignes and aPlan
@@ -618,8 +630,8 @@ if vSens != 0
         alert("🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
              + "\nNouveau stop  " + f_px(vSui) + f_bipTop(vSui)
              + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
-                       ? "Il est au-dessus de ton entree : tu ne peux plus perdre."
-                       : "Il est sous la derniere cassure.")
+                       ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
+                       : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : "\nDeja a l'abri : " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat"), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
