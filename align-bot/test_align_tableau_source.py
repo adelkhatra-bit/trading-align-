@@ -125,9 +125,6 @@ class Boite(unittest.TestCase):
         self.assertEqual(src.TableauStore().ingest(plan(sl=3595.0), now_ms=10_000)[0], 422)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class MessageTelegram(unittest.TestCase):
     def test_plan_long_donne_entree_stop_et_objectifs(self):
@@ -175,3 +172,22 @@ class InterrupteurFerme(unittest.TestCase):
         appels = []
         self.assertEqual(ab.diffuser_tableau({}, now=0, lecteur=lambda m: appels.append(m) or []), 0)
         self.assertEqual(appels, [], "le lecteur ne doit meme pas etre appele")
+
+
+class Cassure(unittest.TestCase):
+    def _evt(self, event, sens, **extra):
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": sens}, **extra), 1_000)
+
+    def test_cassure_acceptee_dans_les_deux_sens(self):
+        for event, sens, mot in (("CASSURE_HAUT", "LONG", "HAUSSIER"), ("CASSURE_BAS", "SHORT", "BAISSIER")):
+            evt, err = self._evt(event, sens, niveau=3584.0)
+            self.assertIsNone(err)
+            self.assertIn(mot, "\n".join(src.lignes_message(evt)))
+
+    def test_cassure_incomplete_ou_incoherente_refusee(self):
+        self.assertEqual(self._evt("CASSURE_HAUT", "LONG")[1], "niveau_cassure_absent")
+        self.assertEqual(self._evt("CASSURE_HAUT", "SHORT", niveau=3584.0)[1], "sens_incoherent")
+
+
+if __name__ == "__main__":
+    unittest.main()
