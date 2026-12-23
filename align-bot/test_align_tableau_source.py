@@ -165,13 +165,75 @@ class AntiDoublon(unittest.TestCase):
         self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
 
 
-class InterrupteurFerme(unittest.TestCase):
-    def test_diffusion_inerte_tant_que_l_interrupteur_est_ferme(self):
+PLAN_TEXTE = ("📐 PLAN TRACE — XAUUSD  ACHAT · Entree  3580.00  (TopStep 3595.00) · Stop  3570.00  (TopStep 3585.00)"
+              " · TP 1  3590.00  (TopStep 3605.00) · TP 2  3600.00  (TopStep 3615.00) · TP 3  3610.00  (TopStep 3625.00)")
+
+
+class EnvoiProprietaire(unittest.TestCase):
+    """Le tableau part au proprietaire seul ; les chaines publiques restent coupees."""
+
+    def setUp(self):
         import align_bot as ab
-        self.assertFalse(ab.TABLEAU_TELEGRAM_ACTIF)
-        appels = []
-        self.assertEqual(ab.diffuser_tableau({}, now=0, lecteur=lambda m: appels.append(m) or []), 0)
-        self.assertEqual(appels, [], "le lecteur ne doit meme pas etre appele")
+        self.ab, self.envois, self.t = ab, [], 1766500000
+        self._avant = (ab.telegram, ab.cme_ouvert)
+        ab.cme_ouvert = lambda t: True
+
+    def tearDown(self):
+        self.ab.telegram, self.ab.cme_ouvert = self._avant
+
+    def _etat(self):
+        return {"proprio": ["111"], "canaux_marche": {"GOLD": "-1001", "BTC": "-1002"}}
+
+    def _evt(self, **extra):
+        return src.normaliser(plan(texte=PLAN_TEXTE, **extra), self.t * 1000)[0]
+
+    def _brancher(self, ok=True):
+        def faux(methode, chat_id, text):
+            cid, texte = chat_id, text
+            permis = self.ab._telegram_sortant_autorise("sendMessage", {"chat_id": cid, "text": texte})
+            self.envois.append((cid, texte, permis))
+            return {"ok": ok and permis}
+        self.ab.telegram = faux
+
+    def _diffuser(self, etat, evts, t=None):
+        ancien, self.ab.DERNIER_ETAT = self.ab.DERNIER_ETAT, etat
+        try:
+            return self.ab.diffuser_tableau(etat, now=t or self.t, lecteur=lambda m: evts if m == "GOLD" else [])
+        finally:
+            self.ab.DERNIER_ETAT = ancien
+
+    def test_plan_livre_au_seul_proprietaire_et_une_fois(self):
+        self._brancher()
+        etat = self._etat()
+        self.assertEqual(self._diffuser(etat, [self._evt()]), 1)
+        self.assertEqual(self._diffuser(etat, [self._evt()], self.t + 100), 0)
+        self.assertEqual([(c, ok) for c, _, ok in self.envois], [("111", True)])
+        for mot in ("ACHAT", "3580.00", "3570.00", "TopStep 3595.00", "3610.00"):
+            self.assertIn(mot, self.envois[0][1])
+
+    def test_echec_de_livraison_sera_retente(self):
+        self._brancher(ok=False)
+        etat = self._etat()
+        self.assertEqual(self._diffuser(etat, [self._evt()]), 0)
+        self._brancher()
+        self.assertEqual(self._diffuser(etat, [self._evt()], self.t + 20), 1)
+
+    def test_chaine_publique_et_inconnu_refuses(self):
+        self._brancher()
+        for cid in ("-1001", "222"):
+            self.assertTrue(self.ab._telegram_envoyer_tableau(self._etat(), cid, "x", "GOLD").get("blocked_by_tableau_scope"))
+        self.assertEqual(self.envois, [])
+
+    def test_entree_de_plus_de_trois_minutes_jamais_annoncee(self):
+        self._brancher()
+        self.assertEqual(self._diffuser(self._etat(), [self._evt()], self.t + 200), 0)
+
+    def test_sortie_et_tp_partent_sans_attendre(self):
+        self._brancher()
+        sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "2",
+                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00"}, self.t * 1000)[0]
+        self.assertEqual(self._diffuser(self._etat(), [self._evt(), sortie]), 2)
+        self.assertIn("SORS", self.envois[1][1])
 
 
 class Cassure(unittest.TestCase):

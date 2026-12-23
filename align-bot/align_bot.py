@@ -4708,21 +4708,27 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
 # Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la source unique de vérité.
 # Le plan tracé sur le graphique part en JSON (source ALIGN_TABLEAU) et arrive ici avec
 # EXACTEMENT les niveaux affichés à l'écran : aucun niveau n'est recalculé côté bot.
-# INTERRUPTEUR FERME. L'envoi reel exige d'ouvrir le portail « rien de spontane sans choix »
-# (_telegram_sortant_autorise) a une nouvelle source, comme cela a ete fait pour MICROPULSE.
-# C'est une modification d'un garde-fou : elle se fait a tete reposee, pas en fin de session.
-# Tant que c'est False, cette chaine est inerte et ne peut envoyer aucun message.
-TABLEAU_TELEGRAM_ACTIF = False
+# Ouvert le 23 déc. 2026 à la demande d'Adel (« bien branché sur le Telegram »). Destination : le ou les
+# chats PROPRIETAIRES uniquement. Les chaînes publiques restent coupées tant qu'Adel ne l'a pas décidé.
+TABLEAU_TELEGRAM_ACTIF = True
 TABLEAU_SONDE_S = 20
 _TABLEAU_DERNIERE_SONDE = {"t": 0.0}
 
 
 def _telegram_envoyer_tableau(etat, cid, texte, marche):
-    """Envoie un plan ALIGN TABLEAU dans la chaine de SON marche uniquement. Aucun repli."""
+    """Envoie un évènement ALIGN TABLEAU à un chat propriétaire uniquement. Aucun repli, aucune chaîne."""
     cid, marche = str(cid), str(marche).upper()
-    if marche not in MARCHES or str((etat.get("canaux_marche") or {}).get(marche) or "") != cid:
+    if marche not in MARCHES or not cid.isdecimal() or cid not in {str(x) for x in (etat.get("proprio") or [])}:
         return {"ok": False, "blocked_by_tableau_scope": True}
-    return _envoi_sur(cid, text=texte)
+    ancien = getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
+    TELEGRAM_PULL_CONTEXT.tableau_envoi = (cid, texte)
+    try:
+        return telegram("sendMessage", chat_id=cid, text=texte)
+    except Exception as ex:
+        print("ALIGN_TABLEAU_ENVOI_ERREUR", type(ex).__name__, flush=True)
+        return None
+    finally:
+        TELEGRAM_PULL_CONTEXT.tableau_envoi = ancien
 
 
 def lire_tableau(marche):
@@ -4747,7 +4753,7 @@ def lire_tableau(marche):
 
 
 def diffuser_tableau(etat, now=None, lecteur=None):
-    """Annonce les plans ALIGN TABLEAU dans la chaîne de leur marché. Retourne le nombre envoyé.
+    """Annonce les évènements ALIGN TABLEAU au propriétaire. Retourne le nombre d'évènements livrés.
 
     Marqué « vu » seulement après une livraison réussie : zéro doublon, zéro plan perdu.
     GOLD hors séance CME : rien d'annoncé, comme pour le reste du bot."""
@@ -4761,10 +4767,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
     lecteur = lecteur or lire_tableau
     memoire = etat.setdefault("tableau_source", {})
     envoyes = 0
+    proprios = [str(x) for x in (etat.get("proprio") or [])]
+    if not proprios:
+        return 0
     for marche in MARCHES:
-        canal = str((etat.get("canaux_marche") or {}).get(marche) or "")
-        if not canal:
-            continue
         if marche != "BTC" and not cme_ouvert(int(maintenant)):
             continue
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
@@ -4779,10 +4785,14 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
                 continue
             texte = "\n".join(align_tableau_source.lignes_message(evt))
-            resultat = _telegram_envoyer_tableau(etat, canal, texte, marche)
-            if isinstance(resultat, dict) and resultat.get("ok") is True:
+            livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios)
+                      if isinstance(r, dict) and r.get("ok") is True]
+            if livres:
                 envoyes += 1
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+                print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
+            else:
+                print(f"ALIGN_TABLEAU_ENVOI_ECHEC marche={marche}", flush=True)
     return envoyes
 
 
@@ -5163,6 +5173,10 @@ def _telegram_sortant_autorise(methode, params):
             and "ENTRY READY" not in texte.upper() and not est_entree(texte)
             and "POSITION ALIGN" not in texte.upper()):
         return True
+    # ALIGN TABLEAU (Adel, 23 déc.) : texte exact, chat propriétaire exact, pendant son envoi seulement.
+    if (method == "sendMessage" and cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}
+            and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None) == (cid, texte)):
+        return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
     canaux_news = {str(v) for v in (etat.get("canaux_marche") or {}).values() if v}
@@ -5360,7 +5374,10 @@ def telegram(methode, **params):
         kb_ = boutons_auto_chaine(DERNIER_ETAT or {}, params.get("chat_id"))
         if kb_:
             params["reply_markup"] = kb_
-    if methode in ("sendMessage", "editMessageText", "sendPhoto"):      # traduit d'abord, rangé ensuite
+    # ALIGN TABLEAU : prix sur une seule ligne et TP jamais repliés, donc aucune mise en page automatique.
+    tel_quel = (methode == "sendMessage" and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
+                == (str(params.get("chat_id") or ""), str(params.get("text") or "")))
+    if methode in ("sendMessage", "editMessageText", "sendPhoto") and not tel_quel:      # traduit d'abord, rangé ensuite
         # Ce que montre la notification (2 lignes) : calculé sur le message d'origine, posé tout en haut
         # APRÈS la mise en page, pour qu'aucun séparateur ne s'intercale entre les deux lignes.
         titres_notif = {}
@@ -21844,9 +21861,13 @@ def main():
             try:
                 if TOKEN and MICROPULSE_TELEGRAM_ACTIF:
                     diffuser_micropulse(etat)
-                    diffuser_tableau(etat)
             except Exception as ex:   # Micropulse ne doit jamais casser le tour principal
                 print("ALIGN_MICROPULSE_ERREUR", type(ex).__name__, flush=True)
+            try:
+                if TOKEN:
+                    diffuser_tableau(etat)
+            except Exception as ex:   # le TABLEAU non plus
+                print("ALIGN_TABLEAU_ERREUR", type(ex).__name__, flush=True)
             for marche, derniere in list(DERNIERS.items()):
                 try:
                     maj_chronos(etat, marche, derniere)
