@@ -33,7 +33,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
 VERSION_MOTEUR = "M1-20261223-5"
 // Or : regles d'entree inchangees, donc date inchangee. BTC : declencheur 5 min depuis le 24 decembre.
-int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 0) : timestamp("Europe/Paris", 2026, 12, 23, 20, 35)
+int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 23, 20, 35)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
