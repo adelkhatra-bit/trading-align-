@@ -153,6 +153,10 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_plus_de_phrases_contradictoires(self):
         self.assertNotIn("SENS FLOU", SRC)
+        # " PAS D'ACCORD " seulement si les deux unites divergent vraiment ; sinon on nomme celle qui s'oppose.
+        self.assertEqual(SRC.count("PAS D'ACCORD"), 1)
+        self.assertIn('sensDuo == 0 ? "PAS D\'ACCORD"', SRC)
+        self.assertIn('", mais contre :" + sensContre', SRC)
         self.assertNotIn("Attend la confirmation M1", SRC)
 
 
