@@ -33,6 +33,7 @@ voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le 
 voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistances", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". Cet indicateur les dessine lui-meme, exactement comme ZONES HISTO le faisait, pour que ZONES HISTO puisse etre retire sans rien perdre.")
 
 gS = "2 · Strategie"
+refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
 sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
@@ -66,6 +67,7 @@ d15 = request.security(syminfo.tickerid, "15",  f_dir())
 d60 = request.security(syminfo.tickerid, "60",  f_dir())
 d240= request.security(syminfo.tickerid, "240", f_dir())
 dD  = request.security(syminfo.tickerid, "D",   f_dir())
+dW  = request.security(syminfo.tickerid, "W",   f_dir())
 
 // Le filtre mesure : M15 et M5 d'accord, et le journalier qui ne s'y oppose pas.
 // Adel, 23 decembre : " les grosses unites de temps parlent, les petites font rentrer. "
@@ -77,6 +79,13 @@ sensFiltre = sensSource == "H1 + H4"
      : sensSource == "H4 seul"
      ? (nz(d240) != 0 and nz(d5) == nz(d240) and nz(d15) == nz(d240) ? nz(d240) : 0)
      : (nz(d15) == 1 and nz(d5) == 1 and nz(dD) != -1 ? 1 : nz(d15) == -1 and nz(d5) == -1 and nz(dD) != 1 ? -1 : 0)
+
+// Une grosse unite de temps qui s'oppose suffit a annuler le sens, quel que soit
+// le nombre de celles qui sont d'accord. C'est la mesure des 61 jours qui le dit.
+int sensAvant = sensFiltre
+bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d240) == -sensAvant or nz(dD) == -sensAvant or nz(dW) == -sensAvant)
+if refuserContre and grosseContre
+    sensFiltre := 0
 
 // ───────────────────────────── zones, calculees ici ─────────────────────────────
 f_piv() =>
@@ -334,6 +343,9 @@ else if plan
     fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
     // Au bord, il n'y a pas de bougie de confirmation : le mot doit dire la verite.
     raison := (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
+else if refuserContre and grosseContre
+    // On nomme celle qui s'oppose : un blocage sans raison lisible ne sert a rien.
+    raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (nz(d240) == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + (nz(dW) == -sensAvant ? "semaine " : "") + "— contre le plan"
 else if sensFiltre == 0
     raison := "Sens flou — on ne prend pas"
 else if dansZone
@@ -464,7 +476,7 @@ f_mnt(float niveau, float entree, float sens) =>
 f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
-string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD))
+string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
 string entete = raison
