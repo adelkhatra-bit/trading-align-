@@ -121,6 +121,12 @@ class MoteurM1(unittest.TestCase):
             self.assertNotIn(mot, bloc)
         self.assertIn("not m1Entre", SRC.split("bool preAlerte =", 1)[1].split("\n", 1)[0])
 
+    def test_aucun_bip_d_entree_sans_position_ouverte(self):
+        self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
+        self.assertIn("bool   planAffiche = aPlan and", SRC)
+        self.assertIn("bool pauseTop = ferme and nouveau and not reel", SRC)
+        self.assertIn("bool plan = not pauseTop and", SRC)
+
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
 

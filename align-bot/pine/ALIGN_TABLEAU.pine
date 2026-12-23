@@ -608,7 +608,9 @@ s5 = f_corps(5)
 microOk = parM1 or parCassure or not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
 
 // ───────────────────────────── verdict ─────────────────────────────
-bool plan = (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
+// Apres la fermeture TopStep, aucun plan : le 23 decembre a 22 h 20, un bip d'achat est parti sans position ouverte.
+bool pauseTop = ferme and nouveau and not reel
+bool plan = not pauseTop and (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
 float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
 bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
@@ -644,6 +646,9 @@ else if dansZone
 // Nouveau moteur, sans plan : le bandeau dit ce que voit l'anticipation H4, rien de plus.
 if not plan and nouveau
     raison := "Attend la confirmation M1   H4 " + (probaH4 >= 50 ? "hausse " + str.tostring(probaH4, "#") : "baisse " + str.tostring(100 - probaH4, "#")) + "/100"
+
+if pauseTop
+    raison := "Ferme depuis 22h05 (TopStep), reprise a minuit"
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -835,7 +840,8 @@ float aObj1 = enPos ? vObj   : pObj1
 float aObj2 = enPos ? vObj2  : pObj2
 float aObj3 = enPos ? vObj3  : pObj3
 float aSens = enPos ? float(vSens) : pSens
-bool  aPlan = enPos or plan
+// Nouveau moteur : on ne trace et on n'annonce QUE ce qui est reellement ouvert, jamais un plan refuse.
+bool  aPlan = enPos or (plan and not nouveau)
 // Et le verdict parle d'elle aussi, sinon le panneau dit deux choses a la fois.
 if enPos
     float gEnCours = (close - vEnt) * vSens
