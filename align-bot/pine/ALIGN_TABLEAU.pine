@@ -167,17 +167,17 @@ atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14))
 // Quand ca casse, automatiquement il met un point d'entree. Pareil long, pareil short. "
 // Ligne haute = dernier sommet confirme, ligne basse = dernier creux. Retournement = une
 // cloture au-dela de la ligne, dans le sens OPPOSE a la cassure precedente.
-f_struct() =>
+f_struct(int n) =>
     var float ph  = na
     var float pl  = na
     var int   sens = 0
     var int   tC  = na
     var float niv = na
     var float st  = na
-    float a = ta.pivothigh(high, forceCassure, forceCassure)
-    float b = ta.pivotlow(low, forceCassure, forceCassure)
-    float creux  = ta.lowest(low, forceCassure + 1)
-    float sommet = ta.highest(high, forceCassure + 1)
+    float a = ta.pivothigh(high, n, n)
+    float b = ta.pivotlow(low, n, n)
+    float creux  = ta.lowest(low, n + 1)
+    float sommet = ta.highest(high, n + 1)
     if not na(a)
         ph := a
     if not na(b)
@@ -196,7 +196,14 @@ f_struct() =>
         sens := -1
     [ph[1], pl[1], sens[1], tC[1], niv[1], st[1]]
 // [1] + lookahead_on : toujours la derniere bougie TERMINEE, le signal ne se redessine pas.
-[retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(), lookahead=barmerge.lookahead_on)
+[retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(forceCassure), lookahead=barmerge.lookahead_on)
+// Adel, 23 decembre : " il faut qu'il fasse un plus bas dans les petites unites : la 1, la 3, la 5. "
+// Les trois petites unites, chacune avec le prix exact ou elle tourne.
+[h1m, b1m, s1m, t1m, n1m, x1m] = request.security(syminfo.tickerid, "1", f_struct(3), lookahead=barmerge.lookahead_on)
+[h3m, b3m, s3m, t3m, n3m, x3m] = request.security(syminfo.tickerid, "3", f_struct(2), lookahead=barmerge.lookahead_on)
+[h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)
+f_petite(string nom, int sens, float h, float b) => nom + (sens == 1 ? " ▲ (baisse sous " + str.tostring(b, format.mintick) : sens == -1 ? " ▼ (hausse sur " + str.tostring(h, format.mintick) : " — (") + ")"
+string lignePetites = f_petite("1m", s1m, h1m, b1m) + "  " + f_petite("3m", s3m, h3m, b3m) + "  " + f_petite("5m", s5m, h5m, b5m)
 bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
 // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
 // Order block d'achat = la derniere bougie BAISSIERE avant une hausse qui casse un sommet.
@@ -250,6 +257,11 @@ f_dedansV(float x, float b, float h) => not na(b) and not na(h) and x >= b and x
 // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
 string obDepart = retSens == 1 ? (f_dedansA(retStop, aBD, aHD) ? "jour" : f_dedansA(retStop, aB240, aH240) ? "4h" : f_dedansA(retStop, aB60, aH60) ? "1h" : "")
      : retSens == -1 ? (f_dedansV(retStop, vBD, vHD) ? "jour" : f_dedansV(retStop, vB240, vH240) ? "4h" : f_dedansV(retStop, vB60, vH60) ? "1h" : "") : ""
+// Le prix est-il dans un order block en ce moment, et la 1 min + la 3 min y ont-elles deja tourne ?
+bool dansOBV = f_dedansV(high, vBD, vHD) or f_dedansV(high, vB240, vH240) or f_dedansV(high, vB60, vH60)
+bool dansOBA = f_dedansA(low, aBD, aHD) or f_dedansA(low, aB240, aH240) or f_dedansA(low, aB60, aH60)
+int prepare = dansOBV and s1m == -1 and s3m == -1 ? -1 : dansOBA and s1m == 1 and s3m == 1 ? 1 : 0
+bool prepareNeuf = prepare != 0 and prepare != nz(prepare[1])
 var string retOB = ""
 if retNouveau
     retOB := obDepart
@@ -724,6 +736,7 @@ if barstate.islast
     f_ligne(11, "Liquidite", ligneLiq)
     f_ligne(12, "Desequilibre", ligneFvg)
     f_ligne(13, "Retournement", ligneRetour)
+    f_ligne(25, "1m 3m 5m", lignePetites)
     f_ligne(23, "OB achat", "1h " + f_ob2(aB60, aH60) + "   4h " + f_ob2(aB240, aH240) + "   J " + f_ob2(aBD, aHD))
     f_ligne(24, "OB vente", "1h " + f_ob2(vB60, vH60) + "   4h " + f_ob2(vB240, vH240) + "   J " + f_ob2(vBD, vHD))
     if ligneContrats != ""
@@ -867,6 +880,10 @@ if planAffiche and not bipPlan
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
          + f_jtexte(tPlan)
     alert(envoyerJson ? jPlan : tPlan, alert.freq_once_per_bar_close)
+// 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
+if prepareNeuf and not envoyerJson
+    alert((prepare == 1 ? "👀 RETOURNEMENT HAUSSIER EN PREPARATION — " : "👀 RETOURNEMENT BAISSIER EN PREPARATION — ") + syminfo.ticker
+         + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
 if retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
