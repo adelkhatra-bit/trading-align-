@@ -136,3 +136,60 @@ class TableauStore:
         with self._lock:
             frais = [dict(e) for e in self._evenements[marche] if 0 <= maintenant - e["recu_ms"] <= MAX_AGE_MS]
         return 200, {"ok": True, "market": marche, "events": frais}
+
+
+# ───────────────────────────── annonce Telegram ─────────────────────────────
+# Memoire par marche, conservee dans l'etat du bot : {marche: {"dernier_id": ..., "dernier_ms": ...}}
+INTERVALLE_MIN_S = 60          # deux plans du meme marche a moins d'une minute : le second attend
+VUS_MAX = 60
+
+
+def decider(memoire, evt, now_ms):
+    """Faut-il annoncer cet evenement ? Retourne (envoyer, raison). Ne modifie pas la memoire."""
+    if not isinstance(evt, dict) or evt.get("marche") not in SYMBOLE_MARCHE:
+        return False, "evenement_invalide"
+    marche = memoire.setdefault(evt["marche"], {})
+    if evt["id"] in (marche.get("vus") or []):
+        return False, "doublon"
+    if now_ms - int(evt.get("recu_ms") or 0) > MAX_AGE_MS:
+        return False, "perime"
+    dernier = int(marche.get("dernier_ms") or 0)
+    if dernier and (now_ms - dernier) < INTERVALLE_MIN_S * 1000:
+        return False, "trop_rapproche"
+    return True, "ok"
+
+
+def valider_envoi(memoire, evt, now_ms):
+    """A appeler UNIQUEMENT apres une livraison Telegram reussie."""
+    marche = memoire.setdefault(evt["marche"], {})
+    vus = marche.setdefault("vus", [])
+    vus.append(evt["id"])
+    del vus[:-VUS_MAX]
+    marche["dernier_ms"] = int(now_ms)
+
+
+def _px(x):
+    return "—" if x is None else ("%.5f" % x).rstrip("0").rstrip(".")
+
+
+def lignes_message(evt):
+    """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique."""
+    ev = evt.get("evenement")
+    marche = evt.get("marche")
+    if ev == PLAN_EFFACE:
+        return [f"🧹 {marche} — PLAN EFFACE", "Le plan n'est plus trace sur le graphique."]
+    if ev == STOP_DEPLACE:
+        return [f"🟠 {marche} — STOP DEPLACE",
+                f"Nouveau stop : {_px(evt.get('stop_suiveur'))}"]
+    if ev in TP_ATTEINTS:
+        niveau = evt.get(ev.lower())
+        return [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"Niveau : {_px(niveau)}"]
+    sens = "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"
+    lignes = [f"{sens}  {marche}", f"Entree : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
+    for cle, nom in (("tp1", "TP 1"), ("tp2", "TP 2"), ("tp3", "TP 3")):
+        if evt.get(cle) is not None:
+            lignes.append(f"{nom} : {_px(evt[cle])}")
+    if evt.get("zone_low") is not None and evt.get("zone_high") is not None:
+        lignes.append(f"Zone : {_px(evt['zone_low'])} - {_px(evt['zone_high'])}")
+    lignes.append("Niveaux du graphique ALIGN TABLEAU. Execution manuelle.")
+    return lignes

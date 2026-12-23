@@ -127,3 +127,51 @@ class Boite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MessageTelegram(unittest.TestCase):
+    def test_plan_long_donne_entree_stop_et_objectifs(self):
+        evt, _ = src.normaliser(plan(), 1_000)
+        texte = "\n".join(src.lignes_message(evt))
+        self.assertIn("🟩 ACHAT", texte)
+        for niveau in ("3580", "3570", "3590", "3600", "3610"):
+            self.assertIn(niveau, texte)
+
+    def test_plan_short_dit_vente(self):
+        evt, _ = src.normaliser(
+            plan(sens="SHORT", entry=3580.0, sl=3590.0, tp1=3570.0, tp2=3560.0, tp3=3550.0), 1_000)
+        self.assertIn("🟥 VENTE", "\n".join(src.lignes_message(evt)))
+
+    def test_objectif_atteint_et_stop_deplace(self):
+        tp, _ = src.normaliser({"source": "ALIGN_TABLEAU", "event": "TP2", "tickerid": OR,
+                                "sens": "LONG", "tp2": 3600.0}, 1_000)
+        self.assertIn("ATTEINT", "\n".join(src.lignes_message(tp)))
+        st, _ = src.normaliser({"source": "ALIGN_TABLEAU", "event": "STOP_DEPLACE", "tickerid": OR,
+                                "sens": "LONG", "stop_suiveur": 3582.0}, 1_000)
+        self.assertIn("STOP DEPLACE", "\n".join(src.lignes_message(st)))
+
+
+class AntiDoublon(unittest.TestCase):
+    def test_un_plan_n_est_annonce_qu_une_fois(self):
+        memoire, evt = {}, src.normaliser(plan(), 10_000)[0]
+        self.assertTrue(src.decider(memoire, evt, 10_000)[0])
+        src.valider_envoi(memoire, evt, 10_000)
+        self.assertEqual(src.decider(memoire, evt, 11_000), (False, "doublon"))
+
+    def test_rien_n_est_marque_vu_sans_livraison(self):
+        memoire, evt = {}, src.normaliser(plan(), 10_000)[0]
+        self.assertTrue(src.decider(memoire, evt, 10_000)[0])
+        self.assertTrue(src.decider(memoire, evt, 10_000)[0])   # pas de valider_envoi : toujours a envoyer
+
+    def test_plan_perime_non_annonce(self):
+        evt = src.normaliser(plan(), 10_000)[0]
+        self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
+
+
+class InterrupteurFerme(unittest.TestCase):
+    def test_diffusion_inerte_tant_que_l_interrupteur_est_ferme(self):
+        import align_bot as ab
+        self.assertFalse(ab.TABLEAU_TELEGRAM_ACTIF)
+        appels = []
+        self.assertEqual(ab.diffuser_tableau({}, now=0, lecteur=lambda m: appels.append(m) or []), 0)
+        self.assertEqual(appels, [], "le lecteur ne doit meme pas etre appele")
