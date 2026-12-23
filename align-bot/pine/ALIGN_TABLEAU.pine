@@ -38,6 +38,7 @@ sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M1
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
+envoyerJson = input.bool(true, "Envoyer le plan au Telegram (JSON)", group=gS, tooltip="Coche : l'alerte envoie le plan en JSON, lisible par le bot, donc Telegram recoit l'entree, le stop et les objectifs affiches ici. Decoche : l'alerte redevient le texte lisible dans la fenetre TradingView, mais Telegram ne recoit plus rien.")
 suivreStruct= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
 margeStruct = input.float(0.10, "Si coche : stop pose au-dela de la structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
 margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
@@ -638,6 +639,15 @@ alertcondition(vSens != 0 and not na(vSui) and na(vSui[1]),
 // Une condition par evenement ferait onze alertes par graphique et le quota TradingView ne
 // suit pas. On passe donc par alert() : UNE seule alerte " N'importe quel appel alert() "
 // par graphique couvre tout, et le texte change selon ce qui vient d'arriver.
+// JSON pour le bot : memes chiffres que les barres tracees, aucun niveau recalcule.
+f_jn(float v) => na(v) ? "null" : str.tostring(v, format.mintick)
+f_jp(string cle, float v) => na(v) ? "" : ",\"" + cle + "\":" + f_jn(v)
+f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"event\":\"" + evenement
+     + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
+     + "\",\"bar_time\":\"" + str.tostring(time) + "\""
+f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
+f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
+
 f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
 
 var bool  bipPlan = false
@@ -648,36 +658,47 @@ string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
 
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
-    alert("📐 PLAN TRACE — " + syminfo.ticker + "  " + bipSens
+    string tPlan = "📐 PLAN TRACE — " + syminfo.ticker + "  " + bipSens
          + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
          + "\nStop  "   + f_px(aStop) + f_bipTop(aStop)
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_px(aObj2) + f_bipTop(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_px(aObj3) + f_bipTop(aObj3) : "")
-         + "\n" + verdict + " — " + raison, alert.freq_once_per_bar_close)
+         + "\n" + verdict + " — " + raison
+    string jPlan = f_jbase("PLAN") + f_jsens(aSens)
+         + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)
+         + (nbObj >= 2 ? f_jp("tp2", aObj2) : "") + (nbObj >= 3 ? f_jp("tp3", aObj3) : "")
+         + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
+         + f_jtexte(tPlan)
+    alert(envoyerJson ? jPlan : tPlan, alert.freq_once_per_bar_close)
 // 2. le plan disparait : plus rien de trace, donc plus rien a suivre
 if bipPlan and not planAffiche
-    alert("🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison, alert.freq_once_per_bar_close)
+    string tFin = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
+    alert(envoyerJson ? f_jbase("PLAN_EFFACE") + f_jtexte(tFin) : tFin, alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 if vSens != 0
     // 3. un objectif vient d'etre touche : sa barre disparait du graphique
     if vT1 and not vT1[1]
-        alert("🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
-             + "\nSa barre disparait du graphique ; le stop suiveur protege le reste.", alert.freq_once_per_bar_close)
+        string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
+             + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
+        alert(envoyerJson ? f_jbase("TP1") + f_jsens(vSens) + f_jp("tp1", vObj) + f_jtexte(t1) : t1, alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
-        alert("🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2), alert.freq_once_per_bar_close)
+        string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
+        alert(envoyerJson ? f_jbase("TP2") + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jtexte(t2) : t2, alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
-        alert("🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
-             + "\nTous les objectifs sont pris.", alert.freq_once_per_bar_close)
+        string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
+             + "\nTous les objectifs sont pris."
+        alert(envoyerJson ? f_jbase("TP3") + f_jsens(vSens) + f_jp("tp3", vObj3) + f_jtexte(t3) : t3, alert.freq_once_per_bar_close)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
-        alert("🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
+        string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
              + "\nNouveau stop  " + f_px(vSui) + f_bipTop(vSui)
              + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
-             + (na(suiAcquis) ? "" : "\nDeja a l'abri : " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat"), alert.freq_once_per_bar_close)
+             + (na(suiAcquis) ? "" : "\nDeja a l'abri : " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + " $/contrat")
+        alert(envoyerJson ? f_jbase("STOP_DEPLACE") + f_jsens(vSens) + f_jp("stop_suiveur", vSui) + f_jtexte(tSui) : tSui, alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na

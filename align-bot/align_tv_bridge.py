@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import align_micropulse  # source MICROPULSE_SIMPLE : boîte séparée, sans lien avec BridgeStore
+import align_tableau_source  # source ALIGN_TABLEAU : plan de l'indicateur unique, boîte séparée
 
 SOURCE = "ALIGN_MTF_PRO_V25"
 ALLOWED_SYMBOLS = {"BTCUSD", "XAUUSD"}
@@ -987,6 +988,7 @@ class BridgeStore:
 def make_handler(store: BridgeStore, micro=None):
     # Source MICROPULSE_SIMPLE : boîte séparée, jamais mélangée au plan canonique Pine v25 (BridgeStore).
     micro = micro if micro is not None else align_micropulse.MicropulseStore()
+    tableau = align_tableau_source.TableauStore()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ALIGN-TV-Bridge/1.0"
@@ -1050,6 +1052,13 @@ def make_handler(store: BridgeStore, micro=None):
                 # Existing human-readable Pine alert() messages share the alert stream.
                 # Ignore them without logging their contents; only the JSON marker is ingested.
                 self._send(202, {"ok": True, "ignored": True, "reason": "non_json_alert"})
+                return
+            if isinstance(payload, dict) and payload.get("source") == align_tableau_source.SOURCE:
+                if not hmac.compare_digest(parts[1].encode(), store.ingest_token.encode()):
+                    self._send(401, {"ok": False, "error": "unauthorized"})
+                    return
+                status, result = tableau.ingest(payload)
+                self._send(status, result)
                 return
             if isinstance(payload, dict) and payload.get("source") == align_micropulse.SOURCE:
                 if not hmac.compare_digest(parts[1].encode(), store.ingest_token.encode()):
