@@ -138,6 +138,7 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 // (28 points en moyenne contre 14) : il faut attendre plus longtemps.
 grpA = "Entree dans la zone"
 attendreZone = input.bool(false, "Attendre DANS la zone (entree au milieu, SL sous la zone)", group=grpA, tooltip="Decoche : l'entree est la cloture 5 min qui a deja rebondi sur la zone, donc le prix est souvent deja parti et le bandeau affiche TROP TARD. Coche : l'entree est posee au MILIEU de la zone verte et on attend que le prix revienne la chercher, avec le stop juste sous la zone. Le TROP TARD est alors desactive, puisque attendre le retour est justement le but. Mesure sur 70 jours d'or : +14 500 EUR avec un stop de 4.9 points, contre +9 950 EUR avec un stop de 13.5 points. Mais novembre tombe a +50 EUR au lieu de +4 000, il y a moins de plans, et l'entree est plus loin du prix : il faut attendre.")
+gainZone = input.float(1.5, "Objectif 1 (x le risque)", minval=1.0, maxval=3.0, step=0.1, group=grpA, tooltip="Adel, 23 decembre : \" il dit 3622 et TP vise 3625, c'est pas logique \". L'objectif 1 etait code a 1 fois le risque : on risquait 3.4 points pour en gagner 3.4, ce qui ne vaut pas le coup. Mesure sur 70 jours d'or : 1.5 fois le risque donne +14 500 EUR. Au-dela ca baisse vite : 2 fois tombe a +5 500, 3 fois a +1 900, et viser directement la zone rouge (4.26 fois en moyenne) tombe a +2 300 avec un mois de novembre a -3 785. L'objectif 2 vise la zone rouge suivante : c'est le \" laisser courir \", a proteger avec le stop suiveur.")
 margeZone = input.float(0.20, "Marge du stop sous la zone (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=grpA, tooltip="Distance entre le bas de la zone et le stop, en ATR 15 min. 0.20 est la valeur mesuree la meilleure sur 70 jours d'or (stop 4.9 points). Plus bas (0.10) : stop encore plus serre mais plus de sorties pour rien. Plus haut (0.30 et au-dela) : le resultat mesure baisse. N'agit que si la case ci-dessus est cochee.")
 
 f_repart(float bas, float haut, int role, float marge) =>
@@ -305,7 +306,10 @@ if barstate.islast and not na(atr15)
                 arbBloque := 3.0
                 arbZoneBas := bas
                 arbZoneHaut := haut
-        if not na(iBon)
+        // Adel, 23 decembre : " une source de verite ". Le message " prix dans une zone,
+        // n'entre pas " etait ecrit, puis ecrase juste apres par " SHORT a essayer ".
+        // Les deux ne peuvent pas etre vrais : si le prix est DANS une zone, on attend.
+        if not na(iBon) and arbBloque != 3.0
             x = iBon
             role = f_role(array.get(zb, x), array.get(zh, x), seuil, closes)
             risque = math.abs(entree - stop)
@@ -331,7 +335,18 @@ if barstate.islast and not na(atr15)
                 arbBloque := 2.0
                 arbEntree := entree
             else
-                etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(entree + role * risque) + "\nObjectif 2 : " + f_double(entree + role * 2 * risque) + "\nNon prouvé"
+                // Objectif 1 : le gain mesure le meilleur. Objectif 2 : la zone rouge suivante,
+                // c'est-a-dire l'endroit ou le prix a vraiment rebondi par le passe (demande d'Adel).
+                float obj1 = entree + role * risque * gainZone
+                float obj2 = entree + role * risque * (gainZone + 1.0)
+                for y = 0 to nz_ - 1
+                    yb = array.get(zb, y)
+                    yh = array.get(zh, y)
+                    if role == 1 and yb > obj1 and (obj2 == entree + role * risque * (gainZone + 1.0) or yb < obj2)
+                        obj2 := yb
+                    if role == -1 and yh < obj1 and (obj2 == entree + role * risque * (gainZone + 1.0) or yh > obj2)
+                        obj2 := yh
+                etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(obj1) + "\nObjectif 2 : " + f_double(obj2) + "\nNon prouvé"
                 fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
                 signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
                 arbSens := float(role)

@@ -19,13 +19,181 @@ indicator("ALIGN ARBITRE", shorttitle="ARBITRE", overlay=true, max_lines_count=1
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
 gZ = "1 · ZONES HISTO"
-zSens   = input.source(close, "Zones · sens",    group=gZ, tooltip="ARBITRE zones · sens")
-zEntree = input.source(close, "Zones · entrée",  group=gZ, tooltip="ARBITRE zones · entrée")
-zStop   = input.source(close, "Zones · stop",    group=gZ, tooltip="ARBITRE zones · stop")
-zBloque = input.source(close, "Zones · blocage", group=gZ, tooltip="ARBITRE zones · blocage")
-zBas    = input.source(close, "Zones · bord bas",  group=gZ, tooltip="ARBITRE zones · zone bas")
-zHaut   = input.source(close, "Zones · bord haut", group=gZ, tooltip="ARBITRE zones · zone haut")
-zEcart  = input.source(close, "Zones · ecart TopStep", group=gZ, tooltip="ARBITRE zones · ecart TopStep")
+zSensLien   = input.source(close, "Zones · sens",    group=gZ, tooltip="ARBITRE zones · sens")
+zEntreeLien = input.source(close, "Zones · entrée",  group=gZ, tooltip="ARBITRE zones · entrée")
+zStopLien   = input.source(close, "Zones · stop",    group=gZ, tooltip="ARBITRE zones · stop")
+zBloqueLien = input.source(close, "Zones · blocage", group=gZ, tooltip="ARBITRE zones · blocage")
+zBasLien    = input.source(close, "Zones · bord bas",  group=gZ, tooltip="ARBITRE zones · zone bas")
+zHautLien   = input.source(close, "Zones · bord haut", group=gZ, tooltip="ARBITRE zones · zone haut")
+zEcartLien  = input.source(close, "Zones · ecart TopStep", group=gZ, tooltip="ARBITRE zones · ecart TopStep")
+
+// ═══════════════════════════════════════════════════════════════════════════════════════
+// ZONES CALCULEES ICI, SANS AUCUNE LIAISON
+//
+// Adel, 23 decembre 2026 : " utilise avec ce que j'ai comme abonnement ".
+//
+// TradingView limite les liaisons entre indicateurs selon l'abonnement : la page
+// tarifaire donne 1 pour Basic, 1 pour Essential, 9 pour Plus, 24 pour Premium,
+// 49 pour Ultimate. Avec Essential, un seul indicateur de toute la disposition peut
+// en lire un autre. L'ARBITRE en demandait un sur l'or ET un sur le dollar : le
+// deuxieme ne pouvait pas marcher, d'ou les liaisons qui revenaient sur " Close " et
+// le panneau du dollar qui affichait " MTF : achat non branche ".
+//
+// Donc l'ARBITRE ne lit plus rien : il refait le meme calcul de zones que ZONES HISTO,
+// chez lui. Les anciennes liaisons restent disponibles, mais ne servent plus par defaut.
+// Laissees sur " Close ", elles ne comptent pour aucune liaison : ca marche sur les deux
+// graphiques, avec l'abonnement actuel, sans rien payer.
+//
+// La strategie est celle mesuree sur 70 jours d'or (filtre M15+M5+Daily, risque ramene
+// a 100 EUR par trade) : entree au milieu de l'order block, stop juste derriere,
+// objectif 1 a 1.5 fois le risque, objectif 2 sur la zone opposee.
+//   creux 15 min, plancher 1.4 ATR   837 pris, 299 G / 349 P,  +9 950 EUR, stop 13.5 pts
+//   milieu de zone, stop derriere    606 pris, 294 G / 296 P, +14 500 EUR, stop  4.9 pts
+// Mois par mois : octobre +7 500 contre +4 000, novembre +50 contre +4 000,
+// decembre +6 950 contre +1 950. Aucun mois perdant, mais novembre est a plat.
+// ═══════════════════════════════════════════════════════════════════════════════════════
+gC = "1b · Zones calculees ici"
+zonesSeules = input.bool(true, "Calculer les zones moi-meme (aucune liaison necessaire)", group=gC, tooltip="Coche (recommande) : l'ARBITRE refait le calcul des zones chez lui et n'a besoin d'AUCUNE liaison. C'est le seul mode qui marche sur l'or ET le dollar avec un abonnement Essential, qui n'autorise qu'une liaison entre indicateurs pour toute la disposition. Decoche seulement si tu veux revenir aux anciennes liaisons.")
+margeZoneA = input.float(0.20, "Marge du stop derriere la zone (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gC, tooltip="Distance entre le bord de la zone et le stop. 0.20 est la valeur mesuree la meilleure sur 70 jours d'or : stop de 4.9 points. Plus bas : stop plus serre mais plus de sorties pour rien. Plus haut : le resultat mesure baisse.")
+seuilOrA = input.float(5.0, "Or : cloture 1h nette au-dela (en $)", step=0.5, group=gC, tooltip="Meme reglage que ZONES HISTO : de combien une cloture 1 heure doit depasser la zone pour qu'elle compte comme support ou resistance.")
+
+aEstOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
+
+f_pivA() =>
+    var array<float> p = array.new<float>()
+    var array<int> j = array.new<int>()
+    ph = ta.pivothigh(high, 5, 5)
+    pl = ta.pivotlow(low, 5, 5)
+    if barstate.isconfirmed
+        if not na(ph)
+            array.push(p, ph)
+            array.push(j, int(time[5] / 86400000))
+        if not na(pl)
+            array.push(p, pl)
+            array.push(j, int(time[5] / 86400000))
+        while array.size(p) > 150
+            array.shift(p)
+            array.shift(j)
+    array<float> rp = na
+    array<int> rj = na
+    if barstate.islast
+        rp := array.copy(p)
+        rj := array.copy(j)
+    [rp, rj]
+
+f_closesA() =>
+    var array<float> c = array.new<float>()
+    if barstate.isconfirmed
+        array.push(c, close)
+        if array.size(c) > 500
+            array.shift(c)
+    array<float> rc = na
+    if barstate.islast
+        rc := array.copy(c)
+    rc
+
+[ap30, aj30] = request.security(syminfo.tickerid, "30", f_pivA())
+[ap60, aj60] = request.security(syminfo.tickerid, "60", f_pivA())
+[ap240, aj240] = request.security(syminfo.tickerid, "240", f_pivA())
+[apD, ajD] = request.security(syminfo.tickerid, "D", f_pivA())
+[apW, ajW] = request.security(syminfo.tickerid, "W", f_pivA())
+aCloses = request.security(syminfo.tickerid, "60", f_closesA())
+aAtr15 = request.security(syminfo.tickerid, "15", ta.atr(14))
+
+f_roleA(float bas, float haut, float seuil, array<float> cl) =>
+    int role = 0
+    if not na(cl)
+        for c in cl
+            if c >= haut + seuil
+                role := 1
+            else if c <= bas - seuil
+                role := -1
+    if role == 0
+        role := close > haut ? 1 : close < bas ? -1 : 0
+    role
+
+float cSens = na
+float cEntree = na
+float cStop = na
+float cBloque = na
+float cBas = na
+float cHaut = na
+if barstate.islast and not na(aAtr15) and aAtr15 > 0
+    prixA = array.new<float>()
+    jourA = array.new<int>()
+    if not na(ap30)
+        array.concat(prixA, ap30)
+        array.concat(jourA, aj30)
+    if not na(ap60)
+        array.concat(prixA, ap60)
+        array.concat(jourA, aj60)
+    if not na(ap240)
+        array.concat(prixA, ap240)
+        array.concat(jourA, aj240)
+    if not na(apD)
+        array.concat(prixA, apD)
+        array.concat(jourA, ajD)
+    if not na(apW)
+        array.concat(prixA, apW)
+        array.concat(jourA, ajW)
+    seuilA = aEstOr ? seuilOrA : aAtr15
+    margeA = 0.25 * aAtr15
+    ordreA = array.sort_indices(prixA)
+    nA = array.size(ordreA)
+    azb = array.new<float>()
+    azh = array.new<float>()
+    iA = 0
+    while iA < nA
+        debutA = array.get(prixA, array.get(ordreA, iA))
+        finA = debutA
+        joursA = array.new<int>()
+        while iA < nA
+            kA = array.get(ordreA, iA)
+            vA = array.get(prixA, kA)
+            if vA - debutA > aAtr15
+                break
+            finA := vA
+            if not array.includes(joursA, array.get(jourA, kA))
+                array.push(joursA, array.get(jourA, kA))
+            iA += 1
+        if array.size(joursA) >= 2
+            largeA = finA - debutA >= margeA
+            array.push(azb, largeA ? debutA : debutA - margeA / 2)
+            array.push(azh, largeA ? finA : finA + margeA / 2)
+    nzA = array.size(azb)
+    // La zone retenue est la plus proche du prix, dans le sens que sa nature autorise :
+    // un support se joue a l'achat quand il est SOUS le prix, une resistance a la vente
+    // quand elle est AU-DESSUS. L'entree se pose au milieu, le stop juste derriere.
+    float meilleurEcart = na
+    for xA = 0 to (nzA > 0 ? nzA - 1 : 0)
+        if nzA > 0
+            basA = array.get(azb, xA)
+            hautA = array.get(azh, xA)
+            roleA = f_roleA(basA, hautA, seuilA, aCloses)
+            if high >= basA and low <= hautA
+                cBloque := 3.0
+                cBas := basA
+                cHaut := hautA
+            bon = roleA == 1 ? hautA < close : roleA == -1 ? basA > close : false
+            if bon
+                eA = (basA + hautA) / 2
+                ecartA = math.abs(close - eA)
+                if na(meilleurEcart) or ecartA < meilleurEcart
+                    meilleurEcart := ecartA
+                    cSens := float(roleA)
+                    cEntree := eA
+                    cStop := roleA == 1 ? basA - margeZoneA * aAtr15 : hautA + margeZoneA * aAtr15
+                    cBas := basA
+                    cHaut := hautA
+
+// Ce que l'ARBITRE utilise vraiment : son propre calcul, ou les anciennes liaisons.
+zSens   = zonesSeules ? cSens   : zSensLien
+zEntree = zonesSeules ? cEntree : zEntreeLien
+zStop   = zonesSeules ? cStop   : zStopLien
+zBloque = zonesSeules ? cBloque : zBloqueLien
+zBas    = zonesSeules ? cBas    : zBasLien
+zHaut   = zonesSeules ? cHaut   : zHautLien
+zEcart  = zonesSeules ? float(na) : zEcartLien
 
 gV = "2 · ALIGN MTF v25"
 // Ces deux-là existent déjà dans le v25 (alertcondition) : rien à ajouter à son code.
@@ -62,6 +230,13 @@ suiveurPaliers = input.bool(true, "Stop suiveur par paliers de structure",
    + "suivante. Il ne recule jamais et ne descend jamais sous ton entrée. Rien ne bouge pendant les "
    + "15 premières minutes. Mesuré sur 70 jours d'or, trades indépendants : 41 gagnés / 31 perdus, "
    + "contre 37 / 45 avec le suivi continu. Décoché, on revient au suivi continu d'avant.")
+// Adel, 23 decembre : " quand je regarde le SL sur le dollar, ca devrait etre le point
+// d'entree ". L'alerte " Gain egal a un risque : remonte ton stop au prix d'entree, tu ne
+// peux plus perdre " partait bien, mais le panneau continuait d'afficher le stop d'origine :
+// deux verites differentes sur le meme ecran. Le suiveur ne bougeait que sur une cassure de
+// structure. Desormais, des que le prix a gagne une fois le risque, le stop affiche remonte
+// au point d'entree, meme sans cassure. Le panneau dit donc la meme chose que l'alerte.
+seuilEntree = input.float(1.0, "Remonter le stop au point d'entrée après un gain de (x le risque)", minval=0.0, maxval=3.0, step=0.1, group=gR, tooltip="Des que le prix a parcouru ce multiple du risque en ta faveur, le stop affiche remonte au point d'entree : la position ne peut plus perdre. C'est exactement ce que dit l'alerte \" Gain egal a un risque \". Mets 0 pour desactiver.")
 suiveurApresEntree = input.bool(true, "Stop suiveur jamais sous le point d'entrée",
    group=gR, tooltip="Demande d'Adel du 23 décembre. Tant que le stop suiveur serait sous ton prix "
    + "d'entrée, c'est le stop d'origine qui protège : le suiveur ne peut donc jamais te faire sortir "
@@ -452,6 +627,12 @@ if not na(pvEnt) and pvIssue == ""
         bool casseStruct = pvSens == 1 ? high > palHaut : low < palBas
         float margePal = nz(atrGest, 0.0) * 0.10
         brut := assezVieux and casseStruct ? (pvSens == 1 ? palBas - margePal : palHaut + margePal) : na
+    // Gain d'au moins une fois le risque : le stop remonte au point d'entree, sans attendre
+    // de cassure. C'est ce que l'alerte annonce deja ; le panneau doit dire la meme chose.
+    float risquePlan = f_distance(pvEnt, pvStop)
+    float gainFait = pvSens == 1 ? pvExtreme - pvEnt : pvEnt - pvExtreme
+    if seuilEntree > 0 and risquePlan > 0 and gainFait >= risquePlan * seuilEntree
+        brut := na(brut) ? pvEnt : (pvSens == 1 ? math.max(brut, pvEnt) : math.min(brut, pvEnt))
     pvSuiveur := na(brut) ? pvSuiveur
          : na(pvSuiveur) ? brut
          : (pvSens == 1 ? math.max(pvSuiveur, brut) : math.min(pvSuiveur, brut))
@@ -598,7 +779,11 @@ if not na(pvEnt) and not na(pvStop)
                  : "\n🛑 stop touché (" + sensMot + ") à " + f_prix(pvStop))
 
 // Le détail des liaisons : ce que l'arbitre lit VRAIMENT. Un branchement raté se voit tout de suite.
-if detail
+if detail and zonesSeules
+    // Plus aucune liaison : inutile d'afficher " non branché " pour des lignes qui ne servent plus.
+    texte := texte + "\n── source ──"
+         + "\nzones calculées ici, aucune liaison : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
+else if detail
     texte := texte + "\n── liaisons ──"
          + "\nzones : sens " + f_lu(zSens) + " · blocage " + f_lu_bloc(zBloque)
          + "\nv25 : sens " + f_lu(vSens) + " · achat " + f_lu(vAchat) + " · vente " + f_lu(vVente)
