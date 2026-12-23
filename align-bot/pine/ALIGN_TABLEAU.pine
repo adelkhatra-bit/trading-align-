@@ -27,10 +27,10 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // ═══════════════════════════════════════════════════════════════════════════════════════
 
 gA = "1 · Affichage"
-place      = input.string("Haut droite", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
-taille     = input.string("Petit", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)
+place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
+taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)
 voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le graphique", group=gA)
-voirZones  = input.bool(false, "Dessiner les zones (laisse decoche : ZONES HISTO les dessine deja)", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". ZONES HISTO continue de dessiner les zones sur le graphique ; ce tableau ne les redessine pas, pour ne pas creer de doublon. Coche seulement si tu retires ZONES HISTO.")
+voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistances", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". Cet indicateur les dessine lui-meme, exactement comme ZONES HISTO le faisait, pour que ZONES HISTO puisse etre retire sans rien perdre.")
 
 gS = "2 · Strategie"
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
@@ -384,10 +384,13 @@ if barstate.islast
     table.set_position(t, pos)
     table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
     table.merge_cells(t, 0, 0, 2, 0)
-    table.cell(t, 0, 1, raison, text_color=color.new(color.white, 20), text_size=size.tiny, text_halign=text.align_left, bgcolor=color.new(fond, 60))
+    string entete = raison
+         + "\nSens du marche : " + (sensFiltre == 1 ? "hausse" : sensFiltre == -1 ? "baisse" : "pas d'accord")
+         + "\n" + ligneSens
+         + "\n1 · 3 · 5 dernieres bougies : " + ligneMicro
+         + "\nTout est calcule ici, aucune liaison avec un autre indicateur."
+    table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 2, 1)
-    f_ligne(2, "Unites de temps", ligneSens, "")
-    f_ligne(3, "1 · 3 · 5 bougies", ligneMicro, "")
     f_ligne(4, "", "Graphique", estOr ? "TopStep" : "")
     f_ligne(5, "Prix", f_px(close), f_top(close))
     f_ligne(6, "Entree", f_px(pEnt), f_top(pEnt))
