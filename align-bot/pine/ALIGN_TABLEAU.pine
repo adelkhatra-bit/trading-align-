@@ -374,22 +374,8 @@ if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vDepuis := bar_index
 if vSens != 0
     vExt := vSens == 1 ? math.max(nz(vExt, high), high) : math.min(nz(vExt, low), low)
-    float rPlan = math.abs(vEnt - vStop)
-    float gainFait = vSens == 1 ? vExt - vEnt : vEnt - vExt
-    float brut = na
-    if rPlan > 0 and gainFait >= rPlan
-        brut := nz(vBE, vEnt)
-    float parStruct = vSens == 1 ? (na(pivotBas)  ? na : pivotBas  - margeStruct * nz(atr15, 0.0))
-                                 : (na(pivotHaut) ? na : pivotHaut + margeStruct * nz(atr15, 0.0))
-    // On ne retient la structure que si elle fait un vrai stop : du bon cote du prix.
-    if not na(parStruct) and (vSens == 1 ? parStruct < close : parStruct > close)
-        brut := na(brut) ? parStruct : (vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct))
-    if not na(brut)
-        vSui := na(vSui) ? brut : (vSens == 1 ? math.max(vSui, brut) : math.min(vSui, brut))
-    stopEff := na(vSui) ? vStop : (vSens == 1 ? math.max(vSui, vStop) : math.min(vSui, vStop))
     // Adel, 23 decembre : " des qu'on touche un TP tu peux l'enlever, mais on laisse les TP ".
-    // On marque chaque objectif touche, on efface sa barre, et on ne ferme la position
-    // qu'au dernier objectif ou au stop — plus a TP 1, comme la mesure le fait par tiers.
+    // On marque d'abord les objectifs touches : l'echelle ci-dessous s'en sert le tour meme.
     if vSens == 1
         vT1 := vT1 or (not na(vObj)  and high >= vObj)
         vT2 := vT2 or (not na(vObj2) and high >= vObj2)
@@ -398,6 +384,26 @@ if vSens != 0
         vT1 := vT1 or (not na(vObj)  and low <= vObj)
         vT2 := vT2 or (not na(vObj2) and low <= vObj2)
         vT3 := vT3 or (not na(vObj3) and low <= vObj3)
+    float rPlan = math.abs(vEnt - vStop)
+    float gainFait = vSens == 1 ? vExt - vEnt : vEnt - vExt
+    float brut = na
+    if rPlan > 0 and gainFait >= rPlan
+        brut := nz(vBE, vEnt)
+    // Adel, 23 decembre : " la regle, c'est quoi ? Quand on tape un TP, on met le SL au point
+    // d'entree. Et au fur et a mesure, on remonte. Le SL en dessous du TP. "
+    // L'echelle : TP 1 pris -> stop au point d'entree ; TP 2 pris -> stop sur TP 1 ;
+    // TP 3 pris -> stop sur TP 2. Chaque objectif atteint devient le plancher du suivant.
+    float parTp = vT3 and not na(vObj2) ? vObj2 : vT2 and not na(vObj) ? vObj : vT1 ? nz(vBE, vEnt) : na
+    if not na(parTp)
+        brut := na(brut) ? parTp : (vSens == 1 ? math.max(brut, parTp) : math.min(brut, parTp))
+    float parStruct = vSens == 1 ? (na(pivotBas)  ? na : pivotBas  - margeStruct * nz(atr15, 0.0))
+                                 : (na(pivotHaut) ? na : pivotHaut + margeStruct * nz(atr15, 0.0))
+    // On ne retient la structure que si elle fait un vrai stop : du bon cote du prix.
+    if not na(parStruct) and (vSens == 1 ? parStruct < close : parStruct > close)
+        brut := na(brut) ? parStruct : (vSens == 1 ? math.max(brut, parStruct) : math.min(brut, parStruct))
+    if not na(brut)
+        vSui := na(vSui) ? brut : (vSens == 1 ? math.max(vSui, brut) : math.min(vSui, brut))
+    stopEff := na(vSui) ? vStop : (vSens == 1 ? math.max(vSui, vStop) : math.min(vSui, vStop))
     bool tousTp = nbObj >= 3 and not na(vObj3) ? vT3 : nbObj >= 2 and not na(vObj2) ? vT2 : vT1
     if (vSens == 1 and low <= stopEff) or (vSens == -1 and high >= stopEff) or tousTp
         vSens := 0
@@ -540,7 +546,7 @@ if barstate.islast
     // Le stop suiveur en orange : il remonte au point d'entree a +1 fois le risque,
     // puis se pose sous chaque structure cassee, et ne redescend jamais.
     if voirLignes and vSens != 0 and not na(vSui)
-        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)")), color.orange, line.style_solid, 2)
+        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), color.orange, line.style_solid, 2)
         lSui := a0
         eSui := b0
     if voirLignes and aPlan
