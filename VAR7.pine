@@ -1349,6 +1349,89 @@ else
         zS := 1
         zE := high
         zT := time
+// Sorties comparees sur les MEMES entrees : 10 facons de sortir, jugees bougie par bougie, stop d'abord.
+var float[] yE = array.new<float>()
+var int[] yS = array.new<int>()
+var float[] yR = array.new<float>()
+var float[] yA = array.new<float>()
+var float[] yO = array.new<float>()
+var float[] yX = array.new<float>()
+var int[] yN = array.new<int>()
+var string[] yL = array.new<string>()
+var float[] yP = array.new<float>()
+var float[] yF = array.new<float>()
+int NV = 10
+f_stopV(int v, float e, int d, float r, float a, float x) =>
+    float k = v == 5 ? 1.5 : v == 6 ? 2.0 : 1.0
+    float st = e - d * k * r
+    if v == 7
+        st := d == 1 ? math.max(st, x - 3 * a) : math.min(st, x + 3 * a)
+    if v == 8 and (x - e) * d >= r
+        st := e
+    st
+f_tpV(int v, float e, int d, float r, float o) =>
+    v == 0 ? e + d * r : v == 1 ? e + d * 1.5 * r : v == 2 ? e + d * 2 * r : v == 3 ? e + d * 3 * r : v == 4 ? o : v == 5 ? e + d * 1.5 * r : v == 6 ? e + d * 2 * r : v == 8 ? e + d * 2 * r : na
+if array.size(yE) > 0
+    for q = array.size(yE) - 1 to 0
+        float e = array.get(yE, q)
+        int d = array.get(yS, q)
+        float r = array.get(yR, q)
+        float x = array.get(yX, q)
+        int nb = array.get(yN, q) + 1
+        array.set(yN, q, nb)
+        bool reste = false
+        for v = 0 to NV - 1
+            int iv = q * NV + v
+            if na(array.get(yP, iv))
+                float st = f_stopV(v, e, d, r, array.get(yA, q), x)
+                float tp = f_tpV(v, e, d, r, array.get(yO, q))
+                float res = na
+                if d == 1 ? low <= st : high >= st
+                    res := ((d == 1 ? math.min(st, open) : math.max(st, open)) - e) * d
+                else if not na(tp) and (d == 1 ? high >= tp : low <= tp)
+                    res := (tp - e) * d
+                else if ferme or nb >= 1380
+                    res := (close - e) * d
+                if na(res)
+                    reste := true
+                else
+                    array.set(yP, iv, res - hCout)
+        array.set(yX, q, d == 1 ? math.max(x, high) : math.min(x, low))
+        for f = 0 to 3
+            if nb == (f == 0 ? 15 : f == 1 ? 30 : f == 2 ? 60 : 120)
+                array.set(yF, q * 4 + f, (close - e) * d)
+        if not reste and nb >= 120
+            string t = array.get(yL, q)
+            for v = 0 to NV - 1
+                t += " " + str.tostring(array.get(yP, q * NV + v), "#.##")
+            for f = 0 to 3
+                t += " " + str.tostring(array.get(yF, q * 4 + f), "#.##")
+            log.info(t + " Z")
+            for v = 0 to NV - 1
+                array.remove(yP, q * NV)
+            for f = 0 to 3
+                array.remove(yF, q * 4)
+            array.remove(yE, q)
+            array.remove(yS, q)
+            array.remove(yR, q)
+            array.remove(yA, q)
+            array.remove(yO, q)
+            array.remove(yX, q)
+            array.remove(yN, q)
+            array.remove(yL, q)
+if aNouv and varB > 0
+    array.push(yE, aE)
+    array.push(yS, hSens)
+    array.push(yR, math.max(math.abs(aE - vStop), 0.05))
+    array.push(yA, nz(atr15))
+    array.push(yO, vObj)
+    array.push(yX, aE)
+    array.push(yN, 0)
+    array.push(yL, "Y " + str.format_time(time, "MM-dd'T'HH:mm", "UTC") + " " + str.tostring(hSens) + " " + str.tostring(hOrig) + " " + str.tostring(math.abs(aE - vStop), "#.##") + " " + str.tostring(nz(atr15), "#.##") + " " + str.tostring(nz(s1m)) + " " + str.tostring(nz(s3m)) + " " + str.tostring(nz(d5)) + " " + str.tostring(nz(d15)) + " " + str.tostring(nz(d60)) + " " + str.tostring(nz(d240)) + " " + str.tostring(nz(dD)) + " " + str.tostring(nz(dW)) + " " + str.tostring(nz(dS5)))
+    for v = 0 to NV - 1
+        array.push(yP, float(na))
+    for f = 0 to 3
+        array.push(yF, float(na))
 D = display.data_window
 plot(cBar, "H01 bougies", display=D)
 plot(debut, "H02 debut", display=D)
