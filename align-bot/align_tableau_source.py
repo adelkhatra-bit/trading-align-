@@ -31,7 +31,8 @@ PLAN = "PLAN"
 PLAN_EFFACE = "PLAN_EFFACE"
 TP_ATTEINTS = ("TP1", "TP2", "TP3")
 STOP_DEPLACE = "STOP_DEPLACE"
-EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE,)
+CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
+EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE,) + CASSURES
 
 SENS = ("LONG", "SHORT")
 
@@ -75,6 +76,15 @@ def normaliser(payload, recu_ms):
     if sens not in SENS:
         return None, "sens_inconnu"
     evt["sens"] = sens
+
+    if evenement in CASSURES:
+        niveau = _nombre(payload.get("niveau"))
+        if niveau is None:
+            return None, "niveau_cassure_absent"
+        if (sens == "LONG") != (evenement == "CASSURE_HAUT"):
+            return None, "sens_incoherent"
+        evt["niveau"] = niveau
+        return evt, None
 
     if evenement == STOP_DEPLACE:
         stop_suiveur = _nombre(payload.get("stop_suiveur"))
@@ -181,6 +191,9 @@ def lignes_message(evt):
     if ev == STOP_DEPLACE:
         return [f"🟠 {marche} — STOP DEPLACE",
                 f"Nouveau stop : {_px(evt.get('stop_suiveur'))}"]
+    if ev in CASSURES:
+        return [f"{'🔼' if ev == 'CASSURE_HAUT' else '🔽'} {marche} — RETOURNEMENT {'HAUSSIER' if ev == 'CASSURE_HAUT' else 'BAISSIER'}",
+                f"Ligne cassee : {_px(evt.get('niveau'))}"]
     if ev in TP_ATTEINTS:
         niveau = evt.get(ev.lower())
         return [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"Niveau : {_px(niveau)}"]

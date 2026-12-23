@@ -31,6 +31,9 @@ place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauch
 taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)
 voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le graphique", group=gA)
 voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistances", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". Cet indicateur les dessine lui-meme, exactement comme ZONES HISTO le faisait, pour que ZONES HISTO puisse etre retire sans rien perdre.")
+voirCassure= input.bool(true, "Tracer les lignes de retournement (dernier plus haut / plus bas)", group=gA, tooltip="Adel, 23 decembre : \" mets des lignes. Quand ca casse une ligne, on sait que ca repart. \" Rouge = dernier sommet confirme, verte = dernier creux. Une cloture au-dela = structure cassee.")
+entrerCassure = input.bool(true, "Donner une entree quand la ligne casse (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
+utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
 
 gS = "2 · Strategie"
 refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
@@ -38,7 +41,7 @@ sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M1
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
-envoyerJson = input.bool(true, "Envoyer le plan au Telegram (JSON)", group=gS, tooltip="Coche : l'alerte envoie le plan en JSON, lisible par le bot, donc Telegram recoit l'entree, le stop et les objectifs affiches ici. Decoche : l'alerte redevient le texte lisible dans la fenetre TradingView, mais Telegram ne recoit plus rien.")
+envoyerJson = input.bool(false, "Envoyer le plan au Telegram (JSON)", group=gS, tooltip="Coche : l'alerte envoie le plan en JSON, lisible par le bot, donc Telegram recoit l'entree, le stop et les objectifs affiches ici. Decoche : l'alerte redevient le texte lisible dans la fenetre TradingView, mais Telegram ne recoit plus rien.")
 suivreStruct= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
 margeStruct = input.float(0.10, "Si coche : stop pose au-dela de la structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
 margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
@@ -157,6 +160,48 @@ closes1h     = request.security(syminfo.tickerid, "60",  f_closes())
 atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14))
 [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
 
+// ───────────────────────────── retournement : la ligne qui casse ─────────────────────────────
+// Adel, 23 decembre : " mets des lignes. Quand ca casse une ligne, le marche se retourne.
+// Quand ca casse, automatiquement il met un point d'entree. Pareil long, pareil short. "
+// Ligne haute = dernier sommet confirme, ligne basse = dernier creux. Retournement = une
+// cloture au-dela de la ligne, dans le sens OPPOSE a la cassure precedente.
+f_struct() =>
+    var float ph  = na
+    var float pl  = na
+    var int   sens = 0
+    var int   tC  = na
+    var float niv = na
+    var float cC  = na
+    var float st  = na
+    float a = ta.pivothigh(high, 5, 5)
+    float b = ta.pivotlow(low, 5, 5)
+    float creux  = ta.lowest(low, 6)
+    float sommet = ta.highest(high, 6)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    if not na(ph) and close > ph and sens != 1
+        if sens == -1
+            tC  := time_close
+            niv := ph
+            cC  := close
+            st  := math.min(nz(pl, creux), creux)
+        sens := 1
+    else if not na(pl) and close < pl and sens != -1
+        if sens == 1
+            tC  := time_close
+            niv := pl
+            cC  := close
+            st  := math.max(nz(ph, sommet), sommet)
+        sens := -1
+    [ph[1], pl[1], sens[1], tC[1], niv[1], cC[1], st[1]]
+// [1] + lookahead_on : toujours la derniere bougie TERMINEE, le signal ne se redessine pas.
+[retHaut, retBas, retSens, retT, retNiv, retClose, retStop] = request.security(syminfo.tickerid, utCassure, f_struct(), lookahead=barmerge.lookahead_on)
+bool retFrais   = not na(retT) and time >= retT and time - retT < timeframe.in_seconds(utCassure) * 1000
+bool retNouveau = retFrais and nz(retT[1]) != retT
+string ligneRetour = na(retNiv) ? "—" : (retSens == 1 ? "HAUSSE, casse " : "BAISSE, casse ") + str.tostring(retNiv, format.mintick) + "  a " + str.format_time(retT, "HH:mm", "Europe/Paris")
+
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
     if not na(cl)
@@ -208,6 +253,8 @@ float pObj3 = na
 float zBas  = na
 float zHaut = na
 int   pAge  = na
+bool  parCassure = false
+var int cassurePrise = na
 bool  dansZone = false
 
 if barstate.islast and not na(atr15) and atr15 > 0
@@ -288,6 +335,13 @@ if barstate.islast and not na(atr15) and atr15 > 0
                     pStop := sc
                     zBas  := bas
                     zHaut := haut
+    // Pas de plan de zone : le retournement donne le sien, une seule fois par cassure.
+    if entrerCassure and retFrais and na(pEnt) and nz(cassurePrise) != retT and (retClose - retStop) * retSens > 0
+        parCassure := true
+        pSens := float(retSens)
+        pEnt  := retClose
+        pStop := retStop - retSens * margeConf * atr15
+        pAge  := 0
     // Les objectifs : les zones suivantes dans le sens du trade, a au moins une fois le risque.
     if not na(pEnt) and not na(pStop) and pSens != 0
         float r = math.abs(pEnt - pStop)
@@ -316,13 +370,13 @@ f_corps(int n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
 s1 = f_corps(1)
 s3 = f_corps(3)
 s5 = f_corps(5)
-microOk = not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
+microOk = parCassure or not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
 
 // ───────────────────────────── verdict ─────────────────────────────
 bool plan = not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
 float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
-bool sensOk  = not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
+bool sensOk  = parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
 
 string verdict = "⏳ ATTENDS"
 color  fond    = color.new(color.orange, 15)
@@ -343,7 +397,7 @@ else if plan
     verdict := pSens == 1 ? "🟢 ACHETE MAINTENANT" : "🔴 VENDS MAINTENANT"
     fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
     // Au bord, il n'y a pas de bougie de confirmation : le mot doit dire la verite.
-    raison := (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
+    raison := parCassure ? "Retournement : ligne cassee a " + str.tostring(retNiv, format.mintick) + " (regle non mesuree)" : (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
 else if refuserContre and grosseContre
     // On nomme celle qui s'oppose : un blocage sans raison lisible ne sert a rien.
     raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (nz(d240) == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + (nz(dW) == -sensAvant ? "semaine " : "") + "— contre le plan"
@@ -391,6 +445,8 @@ if not na(plStruct)
 
 if vSens == 0 and plan and sensOk and microOk and gain1 >= 1.0
     vSens := int(pSens)
+    if parCassure
+        cassurePrise := retT
     vEnt  := pEnt
     vStop := pStop
     vObj  := pObj1
@@ -503,7 +559,11 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 22, border_width=1)
+var table t = table.new(position.bottom_left, 2, 24, border_width=1)
+
+// Les deux lignes de retournement, visibles sur le graphique.
+plot(voirCassure ? retHaut : na, "Ligne de retournement haut", color=color.new(color.red, 20), style=plot.style_stepline, linewidth=1)
+plot(voirCassure ? retBas : na, "Ligne de retournement bas", color=color.new(color.green, 20), style=plot.style_stepline, linewidth=1)
 
 // ───────────────────────────── liquidite et desequilibres ─────────────────────────────
 // Adel, 23 decembre : " a quel endroit est recuperee la liquidite, a quel endroit le marche
@@ -572,21 +632,22 @@ if barstate.islast
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     f_ligne(11, "Liquidite", ligneLiq)
     f_ligne(12, "Desequilibre", ligneFvg)
+    f_ligne(13, "Retournement", ligneRetour)
     if ligneContrats != ""
-        f_ligne(13, "Contrats", ligneContrats)
+        f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
     if estOr
-        table.cell(t, 0, 14, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
-        table.merge_cells(t, 0, 14, 1, 14)
-        f_ligne(15, "Prix", f_top(close))
-        f_ligne(16, "Entree", f_top(aEnt))
-        f_ligne(17, "Stop", f_top(aStop))
-        f_ligne(18, "TP 1", f_top(aObj1))
+        table.cell(t, 0, 15, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+        table.merge_cells(t, 0, 15, 1, 15)
+        f_ligne(16, "Prix", f_top(close))
+        f_ligne(17, "Entree", f_top(aEnt))
+        f_ligne(18, "Stop", f_top(aStop))
+        f_ligne(19, "TP 1", f_top(aObj1))
         if nbObj >= 2
-            f_ligne(19, "TP 2", f_top(aObj2))
+            f_ligne(20, "TP 2", f_top(aObj2))
         if nbObj >= 3
-            f_ligne(20, "TP 3", f_top(aObj3))
-        f_ligne(21, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
+            f_ligne(21, "TP 3", f_top(aObj3))
+        f_ligne(22, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
 // Adel, 23 decembre : " il n'y a meme plus marque l'entree, si c'est un short, si c'est un
@@ -713,6 +774,11 @@ if planAffiche and not bipPlan
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
          + f_jtexte(tPlan)
     alert(envoyerJson ? jPlan : tPlan, alert.freq_once_per_bar_close)
+// 1 bis. la ligne de retournement vient de casser
+if retNouveau
+    string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
+         + "\nLigne cassee a " + f_px(retNiv) + f_bipTop(retNiv)
+    alert(envoyerJson ? f_jbase(retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS") + f_jsens(retSens) + f_jp("niveau", retNiv) + f_jtexte(tCas) : tCas, alert.freq_once_per_bar_close)
 // 2. le plan disparait : plus rien de trace, donc plus rien a suivre
 if bipPlan and not planAffiche
     string tFin = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
