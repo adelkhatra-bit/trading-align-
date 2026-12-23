@@ -438,6 +438,11 @@ if enPos
         raison := raison + "   ⚠ signal inverse"
 
 f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
+// Adel, 23 decembre : " et les montants qu'il m'a donnes ". Chaque ligne porte donc ce
+// qu'elle vaut en dollars par contrat, compte depuis l'entree et dans le sens du trade :
+// le stop en negatif, les objectifs en positif.
+f_mnt(float niveau, float entree, float sens) =>
+    na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * valeurPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * valeurPoint, "#.##") + " $" 
 f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
@@ -485,12 +490,12 @@ if barstate.islast
     table.merge_cells(t, 0, 1, 1, 1)
     f_ligne(2, "Prix", f_px(close))
     f_ligne(3, "Entree", f_px(aEnt))
-    f_ligne(4, "Stop", f_px(aStop))
-    f_ligne(5, "TP 1", enPos and vT1 ? "atteint " + f_px(aObj1) : f_px(aObj1))
+    f_ligne(4, "Stop", f_px(aStop) + f_mnt(aStop, aEnt, aSens))
+    f_ligne(5, "TP 1", (enPos and vT1 ? "atteint " + f_px(aObj1) : f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens))
     if nbObj >= 2
-        f_ligne(6, "TP 2", enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2))
+        f_ligne(6, "TP 2", (enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens))
     if nbObj >= 3
-        f_ligne(7, "TP 3", enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3))
+        f_ligne(7, "TP 3", (enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
