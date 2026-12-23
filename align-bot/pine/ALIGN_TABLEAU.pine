@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=8, max_boxes_count=24)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=24)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -36,6 +36,7 @@ voirCassure= input.bool(true, "Tracer les lignes de retournement (dernier plus h
 gS = "2 · Strategie"
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
+forceCassure = input.int(2, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
 refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
 sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
 entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
@@ -172,10 +173,10 @@ f_struct() =>
     var int   tC  = na
     var float niv = na
     var float st  = na
-    float a = ta.pivothigh(high, 5, 5)
-    float b = ta.pivotlow(low, 5, 5)
-    float creux  = ta.lowest(low, 6)
-    float sommet = ta.highest(high, 6)
+    float a = ta.pivothigh(high, forceCassure, forceCassure)
+    float b = ta.pivotlow(low, forceCassure, forceCassure)
+    float creux  = ta.lowest(low, forceCassure + 1)
+    float sommet = ta.highest(high, forceCassure + 1)
     if not na(a)
         ph := a
     if not na(b)
@@ -563,9 +564,22 @@ tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.
 
 var table t = table.new(position.bottom_left, 2, 24, border_width=1)
 
-// Les deux lignes de retournement, visibles sur le graphique.
-plot(voirCassure ? retHaut : na, "Ligne de retournement haut", color=color.new(color.red, 20), style=plot.style_stepline, linewidth=1)
-plot(voirCassure ? retBas : na, "Ligne de retournement bas", color=color.new(color.green, 20), style=plot.style_stepline, linewidth=1)
+// Adel, 23 decembre : " je comprends pas ta zone de retournement, elle est tout en bas. "
+// Une seule ligne utile a la fois : celle dont la cassure ferait tourner le marche. En hausse,
+// c'est le dernier creux ; en baisse, le dernier sommet. La ligne orange est l'entree au retest.
+float ligneAlerte = retSens == 1 ? retBas : retSens == -1 ? retHaut : na
+float ligneRetest = retAttente ? retNiv : na
+plot(voirCassure ? ligneAlerte : na, "Le marche tourne si ca casse", color=retSens != nz(retSens[1], retSens) ? na : retSens == 1 ? color.red : color.green, style=plot.style_linebr, linewidth=2, display=display.pane)
+plot(voirCassure ? ligneRetest : na, "Entree au retest", color=color.orange, style=plot.style_linebr, linewidth=1, display=display.pane)
+var label lbAlerte = na
+var label lbRetest = na
+if barstate.islast and voirCassure
+    label.delete(lbAlerte)
+    label.delete(lbRetest)
+    if not na(ligneAlerte)
+        lbAlerte := label.new(bar_index + 3, ligneAlerte, (retSens == 1 ? "Si ca casse ici = BAISSE  " : "Si ca casse ici = HAUSSE  ") + str.tostring(ligneAlerte, format.mintick), style=label.style_label_left, color=retSens == 1 ? color.red : color.green, textcolor=color.white, size=size.small)
+    if not na(ligneRetest)
+        lbRetest := label.new(bar_index + 3, ligneRetest, (retSens == 1 ? "ACHAT si le prix revient ici  " : "VENTE si le prix revient ici  ") + str.tostring(ligneRetest, format.mintick), style=label.style_label_left, color=color.orange, textcolor=color.black, size=size.small)
 plotshape(voirCassure and retNouveau and retSens == 1, "Cassure haussiere", shape.triangleup, location.belowbar, color.new(color.green, 0), text="CASSE", textcolor=color.green, size=size.tiny)
 plotshape(voirCassure and retNouveau and retSens == -1, "Cassure baissiere", shape.triangledown, location.abovebar, color.new(color.red, 0), text="CASSE", textcolor=color.red, size=size.tiny)
 plotshape(voirCassure and retTouche and retSens == 1, "Retest achat", shape.labelup, location.belowbar, color.new(color.green, 0), text="RETEST ACHAT", textcolor=color.white, size=size.small)
