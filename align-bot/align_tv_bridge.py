@@ -1019,6 +1019,16 @@ def make_handler(store: BridgeStore, micro=None):
                 status, payload = store.read(symbol)
                 self._send(status, payload)
                 return
+            if parsed.path == "/bridge/tableau":
+                auth = self.headers.get("Authorization", "")
+                supplied = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+                if not supplied or not hmac.compare_digest(supplied.encode(), store.read_token.encode()):
+                    self._send(401, {"ok": False, "error": "unauthorized"})
+                    return
+                symbol = (parse_qs(parsed.query).get("symbol") or [""])[0]
+                status, payload = tableau.read(symbol)
+                self._send(status, payload)
+                return
             if parsed.path == "/bridge/micropulse":
                 auth = self.headers.get("Authorization", "")
                 supplied = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""

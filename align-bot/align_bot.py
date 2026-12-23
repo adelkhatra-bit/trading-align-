@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import economic_news as economic_news
 import align_scalp_test
 import align_micropulse
+import align_tableau_source
 import align_arbitre
 import align_verificateur
 import align_zones_stops
@@ -4701,6 +4702,88 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
     if motif_dollar:
         return None, motif_dollar
     return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel"), None
+
+
+# ───────────────────────────── ALIGN TABLEAU → Telegram ─────────────────────────────
+# Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la source unique de vérité.
+# Le plan tracé sur le graphique part en JSON (source ALIGN_TABLEAU) et arrive ici avec
+# EXACTEMENT les niveaux affichés à l'écran : aucun niveau n'est recalculé côté bot.
+# INTERRUPTEUR FERME. L'envoi reel exige d'ouvrir le portail « rien de spontane sans choix »
+# (_telegram_sortant_autorise) a une nouvelle source, comme cela a ete fait pour MICROPULSE.
+# C'est une modification d'un garde-fou : elle se fait a tete reposee, pas en fin de session.
+# Tant que c'est False, cette chaine est inerte et ne peut envoyer aucun message.
+TABLEAU_TELEGRAM_ACTIF = False
+TABLEAU_SONDE_S = 20
+_TABLEAU_DERNIERE_SONDE = {"t": 0.0}
+
+
+def _telegram_envoyer_tableau(etat, cid, texte, marche):
+    """Envoie un plan ALIGN TABLEAU dans la chaine de SON marche uniquement. Aucun repli."""
+    cid, marche = str(cid), str(marche).upper()
+    if marche not in MARCHES or str((etat.get("canaux_marche") or {}).get(marche) or "") != cid:
+        return {"ok": False, "blocked_by_tableau_scope": True}
+    return _envoi_sur(cid, text=texte)
+
+
+def lire_tableau(marche):
+    """Plans ALIGN TABLEAU frais d'UN marché, lus sur le bridge local. Vide si non configuré."""
+    if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
+        return []
+    symbole = align_tableau_source.SYMBOLE_MARCHE.get(marche)
+    if not symbole:
+        return []
+    req = urllib.request.Request(
+        ALIGN_TV_API_URL + "/bridge/tableau?symbol=" + urllib.parse.quote(symbole),
+        headers={"Authorization": "Bearer " + ALIGN_TV_READ_TOKEN, "User-Agent": "ALIGN-MTF-BOT"})
+    try:
+        with urllib.request.urlopen(req, timeout=4) as reponse:
+            corps = json.loads(reponse.read().decode("utf-8"))
+    except Exception as ex:
+        print("ALIGN_TABLEAU_LECTURE_ECHEC", type(ex).__name__, flush=True)
+        return []
+    if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
+        return []
+    return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+
+
+def diffuser_tableau(etat, now=None, lecteur=None):
+    """Annonce les plans ALIGN TABLEAU dans la chaîne de leur marché. Retourne le nombre envoyé.
+
+    Marqué « vu » seulement après une livraison réussie : zéro doublon, zéro plan perdu.
+    GOLD hors séance CME : rien d'annoncé, comme pour le reste du bot."""
+    if not TABLEAU_TELEGRAM_ACTIF:
+        return 0
+    maintenant = time.time() if now is None else now
+    if lecteur is None:
+        if maintenant - _TABLEAU_DERNIERE_SONDE["t"] < TABLEAU_SONDE_S:
+            return 0
+        _TABLEAU_DERNIERE_SONDE["t"] = maintenant
+    lecteur = lecteur or lire_tableau
+    memoire = etat.setdefault("tableau_source", {})
+    envoyes = 0
+    for marche in MARCHES:
+        canal = str((etat.get("canaux_marche") or {}).get(marche) or "")
+        if not canal:
+            continue
+        if marche != "BTC" and not cme_ouvert(int(maintenant)):
+            continue
+        for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
+            if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
+                continue
+            try:
+                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not envoyer:
+                if raison != "doublon":
+                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
+                continue
+            texte = "\n".join(align_tableau_source.lignes_message(evt))
+            resultat = _telegram_envoyer_tableau(etat, canal, texte, marche)
+            if isinstance(resultat, dict) and resultat.get("ok") is True:
+                envoyes += 1
+                align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+    return envoyes
 
 
 # Décision d'Adel (21 déc. 2026) : MICROPULSE reste visible sur le graphique TradingView,
@@ -21761,6 +21844,7 @@ def main():
             try:
                 if TOKEN and MICROPULSE_TELEGRAM_ACTIF:
                     diffuser_micropulse(etat)
+                    diffuser_tableau(etat)
             except Exception as ex:   # Micropulse ne doit jamais casser le tour principal
                 print("ALIGN_MICROPULSE_ERREUR", type(ex).__name__, flush=True)
             for marche, derniere in list(DERNIERS.items()):
