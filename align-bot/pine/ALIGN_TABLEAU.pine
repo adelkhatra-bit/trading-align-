@@ -270,6 +270,41 @@ if barstate.islast and not na(atr15) and atr15 > 0
         pObj2 := na(o2) ? pObj1 + pSens * r * 1.5 : o2
         pObj3 := na(o3) ? pObj2 + pSens * r * 1.5 : o3
 
+// ───────────────────────────── micro bougies ─────────────────────────────
+f_corps(int n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
+s1 = f_corps(1)
+s3 = f_corps(3)
+s5 = f_corps(5)
+microOk = not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
+
+// ───────────────────────────── verdict ─────────────────────────────
+bool plan = not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
+float risque = plan ? math.abs(pEnt - pStop) : na
+float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
+bool sensOk  = not plan or sensFiltre == 0 or sensFiltre == int(pSens)
+
+string verdict = "⏳ ATTENDRE"
+color  fond    = color.new(color.orange, 15)
+string raison  = "Aucune confirmation : aucune bougie n'a touche une zone et n'en est repartie."
+if plan and not sensOk
+    verdict := "⛔ N'ENTRE PAS"
+    fond := color.new(color.red, 15)
+    raison := "Les unites de temps ne vont pas dans le sens du plan."
+else if plan and not microOk
+    verdict := "⛔ N'ENTRE PAS"
+    fond := color.new(color.red, 15)
+    raison := "Les 1, 3 et 5 dernieres bougies ne vont pas dans le sens."
+else if plan and gain1 < 1.0
+    verdict := "⛔ N'ENTRE PAS"
+    fond := color.new(color.red, 15)
+    raison := "Gain trop faible : " + str.tostring(gain1, "#.##") + " fois le risque."
+else if plan
+    verdict := pSens == 1 ? "🟢 ENTRE MAINTENANT — ACHAT" : "🔴 ENTRE MAINTENANT — VENTE"
+    fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
+    raison := "La bougie a touche la zone et est repartie sans la casser" + (nz(pAge) > 0 ? ", il y a " + str.tostring(nz(pAge) * 5) + " min." : ", a l'instant.")
+else if dansZone
+    raison := "Le prix est DANS une zone : on n'entre jamais dedans, attends qu'il en sorte."
+
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
 // il demarre une fois qu'on a passe l'entree ", et " quand je regarde le SL sur le dollar,
@@ -316,41 +351,6 @@ if vSens != 0
         vSens := 0
         vSui  := na
         vExt  := na
-
-// ───────────────────────────── micro bougies ─────────────────────────────
-f_corps(int n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
-s1 = f_corps(1)
-s3 = f_corps(3)
-s5 = f_corps(5)
-microOk = not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 and s3 >= 0 and s5 >= 0) : (s1 <= 0 and s3 <= 0 and s5 <= 0))
-
-// ───────────────────────────── verdict ─────────────────────────────
-bool plan = not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
-float risque = plan ? math.abs(pEnt - pStop) : na
-float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
-bool sensOk  = not plan or sensFiltre == 0 or sensFiltre == int(pSens)
-
-string verdict = "⏳ ATTENDRE"
-color  fond    = color.new(color.orange, 15)
-string raison  = "Aucune confirmation : aucune bougie n'a touche une zone et n'en est repartie."
-if plan and not sensOk
-    verdict := "⛔ N'ENTRE PAS"
-    fond := color.new(color.red, 15)
-    raison := "Les unites de temps ne vont pas dans le sens du plan."
-else if plan and not microOk
-    verdict := "⛔ N'ENTRE PAS"
-    fond := color.new(color.red, 15)
-    raison := "Les 1, 3 et 5 dernieres bougies ne vont pas dans le sens."
-else if plan and gain1 < 1.0
-    verdict := "⛔ N'ENTRE PAS"
-    fond := color.new(color.red, 15)
-    raison := "Gain trop faible : " + str.tostring(gain1, "#.##") + " fois le risque."
-else if plan
-    verdict := pSens == 1 ? "🟢 ENTRE MAINTENANT — ACHAT" : "🔴 ENTRE MAINTENANT — VENTE"
-    fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
-    raison := "La bougie a touche la zone et est repartie sans la casser" + (nz(pAge) > 0 ? ", il y a " + str.tostring(nz(pAge) * 5) + " min." : ", a l'instant.")
-else if dansZone
-    raison := "Le prix est DANS une zone : on n'entre jamais dedans, attends qu'il en sorte."
 
 // ───────────────────────────── affichage ─────────────────────────────
 f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
