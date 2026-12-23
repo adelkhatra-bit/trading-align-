@@ -411,7 +411,7 @@ float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0)
 float m1Large = m1Niv - m1Sens * margeSL * atr15
 float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15 ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
 var int m1Pris = na
-bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and not (f_bit(1) and nz(d5) == -m1Sens and nz(d15) == -m1Sens) and not (f_bit(4) and s3m == -m1Sens and s5m == -m1Sens) and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+bool m1Entre = nouveau and barstate.isconfirmed and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and not (f_bit(1) and h4Pour < 50) and not (f_bit(4) and nz(d240) == -m1Sens) and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 f_role(float bas, float haut, float seuil, array<float> cl) =>
     int role = 0
@@ -1222,8 +1222,9 @@ if hOuv and hZone
     aT1 := vObj
     hT := time
     aInit := vStop
-    aB := (nz(d5) == -hSens ? 1 : 0) + (nz(d15) == -hSens ? 1 : 0)
-    aC := 5 + (s3m == -hSens ? 1 : 0) + (s5m == -hSens ? 1 : 0)
+    aB := nz(d240) == hSens ? 0 : nz(d240) == 0 ? 1 : 2
+    float lu = hSens == 1 ? probaH4 : 100 - probaH4
+    aC := lu >= 60 ? 5 : lu >= 50 ? 6 : 7
     cN += 1
     cAch += hSens == 1 ? 1 : 0
     cRis += math.abs(aE - vStop)
