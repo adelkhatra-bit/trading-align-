@@ -44,7 +44,7 @@ gP = "3 · Taille de position (TopStep)"
 margeCompte = input.float(0.0, "Marge avant ta limite de perte (en $)", minval=0.0, step=10.0, group=gP, tooltip="Ton solde moins ta limite de perte, lu sur TopStep. Mets 0 pour ne rien afficher. Ce chiffre bouge a chaque trade.")
 valeurPoint = input.float(10.0, "Valeur d'un point, par contrat (en $)", minval=0.01, step=0.01, group=gP, tooltip="Micro or MGC : 10 $. Or complet GC : 100 $.")
 pireSerie   = input.float(11.0, "Pire serie de pertes a encaisser (x le risque)", minval=1.0, maxval=40.0, step=0.5, group=gP, tooltip="Mesure sur 70 jours d'or : objectif 1.5 x donne 7.5, objectif 3 x donne 11, trois objectifs donnent 19.2, objectif 10 x donne 31.")
-ecartTop    = input.float(16.3, "Ecart TopStep (en points)", step=0.1, group=gP, tooltip="Decalage entre XAUUSD et le contrat MGC de TopStep. A remesurer en comparant les deux prix au meme instant.")
+ecartTop    = input.float(18.6, "Ecart TopStep (en points)", step=0.1, group=gP, tooltip="Decalage entre XAUUSD et le contrat MGC de TopStep. Remesure le 23 decembre a 13h40 : un ordre execute a 3 617,3 sur TopStep pendant que le graphique affichait 3 598,68, soit 18,6 points. La valeur de 16,3 avait 2,3 points de retard. Cet ecart bouge : le remesurer en comparant un prix execute avec le graphique au meme instant.")
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 
@@ -427,27 +427,67 @@ if barstate.islast
             f_ligne(18, "TP 3", f_top(pObj3))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
-var line lEnt = na
-var line lSl  = na
-var line lT1  = na
-var line lT2  = na
-var line lT3  = na
+// Adel, 23 decembre : " il n'y a meme plus marque l'entree, si c'est un short, si c'est un
+// long. Le SL on ne voit meme plus la barre. Pourquoi tu as enleve toutes les ecritures ? "
+// Chaque barre porte donc son etiquette, comme l'ARBITRE le faisait.
+var line  lEnt = na
+var line  lSl  = na
+var line  lT1  = na
+var line  lT2  = na
+var line  lT3  = na
+var label eEnt = na
+var label eSl  = na
+var label eT1  = na
+var label eT2  = na
+var label eT3  = na
+var line  lSui = na
+var label eSui = na
+
+f_barre(float prix, string texte, color coul, string style, int epais) =>
+    x1 = bar_index - 40
+    x2 = bar_index + 14
+    l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
+    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=color.white, size=size.small)
+    [l, e]
+
 if barstate.islast
     line.delete(lEnt)
     line.delete(lSl)
     line.delete(lT1)
     line.delete(lT2)
     line.delete(lT3)
+    label.delete(eEnt)
+    label.delete(eSl)
+    label.delete(eT1)
+    label.delete(eT2)
+    label.delete(eT3)
+    line.delete(lSui)
+    label.delete(eSui)
+    // Le stop suiveur en orange : il remonte au point d'entree a +1 fois le risque,
+    // puis se pose sous chaque structure cassee, et ne redescend jamais.
+    if voirLignes and vSens != 0 and not na(vSui)
+        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (math.abs(vSui - vEnt) < syminfo.mintick ? "  (a l'entree)" : "  (sous la cassure)"), color.orange, line.style_solid, 2)
+        lSui := a0
+        eSui := b0
     if voirLignes and plan
-        x1 = bar_index - 30
-        x2 = bar_index + 12
-        lEnt := line.new(x1, pEnt,  x2, pEnt,  color=color.white,  width=2)
-        lSl  := line.new(x1, pStop, x2, pStop, color=color.red,    width=2, style=line.style_dashed)
-        lT1  := line.new(x1, pObj1, x2, pObj1, color=color.green,  width=1)
+        string sensMot = pSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
+        [a1, b1] = f_barre(pEnt, "ENTREE " + sensMot + "  " + f_px(pEnt) + (estOr ? "   |   TopStep " + f_top(pEnt) : ""), color.white, line.style_solid, 2)
+        lEnt := a1
+        eEnt := b1
+        [a2, b2] = f_barre(pStop, "STOP  " + f_px(pStop) + (estOr ? "   |   TopStep " + f_top(pStop) : ""), color.red, line.style_dashed, 2)
+        lSl := a2
+        eSl := b2
+        [a3, b3] = f_barre(pObj1, "TP 1  " + f_px(pObj1) + (estOr ? "   |   TopStep " + f_top(pObj1) : ""), color.green, line.style_solid, 1)
+        lT1 := a3
+        eT1 := b3
         if nbObj >= 2 and not na(pObj2)
-            lT2 := line.new(x1, pObj2, x2, pObj2, color=color.new(color.green, 40), width=1, style=line.style_dotted)
+            [a4, b4] = f_barre(pObj2, "TP 2  " + f_px(pObj2), color.new(color.green, 30), line.style_dotted, 1)
+            lT2 := a4
+            eT2 := b4
         if nbObj >= 3 and not na(pObj3)
-            lT3 := line.new(x1, pObj3, x2, pObj3, color=color.new(color.green, 60), width=1, style=line.style_dotted)
+            [a5, b5] = f_barre(pObj3, "TP 3  " + f_px(pObj3), color.new(color.green, 45), line.style_dotted, 1)
+            lT3 := a5
+            eT3 := b5
 
 // ───────────────────────────── alertes ─────────────────────────────
 // A creer une seule fois par graphique : clic droit sur le graphique, Ajouter une alerte,
