@@ -301,6 +301,13 @@ bool alRemonte = false
 bool alObjectif = false
 bool alStop = false
 var float pvEnt = na
+// Adel, 23 decembre 02h36 : TradingView a prevenu — « unR is declared in local scope,
+// obtaining its historical values may lead to unexpected results ». Le front montant
+// etait pris sur unR[1], une variable locale : l'alerte « remonte ton SL » pouvait
+// partir deux fois, ou pas du tout. Elle dit a Adel de bouger son stop : elle doit
+// etre juste. On memorise donc l'etat dans une variable globale, remise a zero a
+// chaque nouvelle position.
+var bool unRDejaVu = false
 var float pvStop = na
 var float pvObj = na
 var int   pvSens = 0
@@ -351,6 +358,7 @@ else if bougieDeFin and (na(monEntreeArmee) or monEntree != monEntreeArmee or se
     monSensArme := sensMoi
     pvEnt := monEntree
     pvSens := sensMoi
+    unRDejaVu := false
     // Si aucun indicateur ne donne de stop, on en pose un sur la structure recente plutot
     // que d'en inventer un : et on le dit, pour que tu saches d'ou il sort.
     stopDeStructure := na(nStop)
@@ -408,6 +416,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
     bool nouveau_plan = na(pvEnt) or pvIssue != "" or pvEnt != nEnt
     if franchi and nouveau_plan
         alEntree := true
+        unRDejaVu := false
         pvEnt := nEnt
         pvStop := nStop
         pvObj := nObj
@@ -443,8 +452,10 @@ if not na(pvEnt) and not na(pvStop)
         suiveur := pvSuiveur
         bool unR = risque > 0 and (pvSens == 1 ? pvExtreme >= pvEnt + risque
              : pvExtreme <= pvEnt - risque)
-        // Le front montant seulement : sinon l'alerte repartirait a chaque bougie.
-        alRemonte := unR and not unR[1]
+        // Une seule fois par position : la memoire est globale, donc fiable.
+        if unR and not unRDejaVu
+            alRemonte := true
+            unRDejaVu := true
         texte := titre + "\n" + raison
         f_ligne(maPosition ? "Mon entrée" : "Entrée du plan", pvEnt)
         f_ligne(unR ? "🔼 REMONTE TON SL À" : "Stop (SL)", unR ? pvEnt : pvStop)
