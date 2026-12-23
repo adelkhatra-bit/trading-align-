@@ -503,7 +503,47 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 20, border_width=1)
+var table t = table.new(position.bottom_left, 2, 22, border_width=1)
+
+// ───────────────────────────── liquidite et desequilibres ─────────────────────────────
+// Adel, 23 decembre : " a quel endroit est recuperee la liquidite, a quel endroit le marche
+// rebondit. La bataille, c'est les acheteurs contre les vendeurs. "
+// Un sommet (ou un creux) que le prix traverse en meche puis referme de l'autre cote, c'est
+// de la liquidite prise : les stops qui dormaient la ont ete ramasses. Un desequilibre (FVG)
+// est un trou de trois bougies que le prix a laisse derriere lui et vient souvent recombler.
+// AFFICHAGE SEULEMENT : ces deux lectures ne changent aucune entree tant qu'elles n'ont pas
+// ete mesurees sur l'historique.
+f_liq() =>
+    ph = ta.pivothigh(high, 5, 5)
+    pl = ta.pivotlow(low, 5, 5)
+    dh = ta.valuewhen(not na(ph), ph, 0)
+    db = ta.valuewhen(not na(pl), pl, 0)
+    hautPris = not na(dh) and high > dh and close < dh
+    basPris  = not na(db) and low  < db and close > db
+    [hautPris ? dh : na, basPris ? db : na]
+
+f_fvg() =>
+    hb = low > high[2]
+    bb = high < low[2]
+    [hb ? high[2] : na, hb ? low : na, bb ? high : na, bb ? low[2] : na]
+
+[liqH5,   liqB5]   = request.security(syminfo.tickerid, "5",   f_liq())
+[liqH60,  liqB60]  = request.security(syminfo.tickerid, "60",  f_liq())
+[liqH240, liqB240] = request.security(syminfo.tickerid, "240", f_liq())
+[fvgHb, fvgHh, fvgBb, fvgBh] = request.security(syminfo.tickerid, "60", f_fvg())
+
+// La grosse unite de temps parle en premier : 4 h, puis 1 h, puis 5 min.
+string ligneLiq = not na(liqH240) ? "prise en HAUT a " + str.tostring(liqH240, format.mintick) + "  (4h)"
+     : not na(liqB240) ? "prise en BAS a "  + str.tostring(liqB240, format.mintick) + "  (4h)"
+     : not na(liqH60)  ? "prise en HAUT a " + str.tostring(liqH60,  format.mintick) + "  (1h)"
+     : not na(liqB60)  ? "prise en BAS a "  + str.tostring(liqB60,  format.mintick) + "  (1h)"
+     : not na(liqH5)   ? "prise en HAUT a " + str.tostring(liqH5,   format.mintick) + "  (5m)"
+     : not na(liqB5)   ? "prise en BAS a "  + str.tostring(liqB5,   format.mintick) + "  (5m)"
+     : "—"
+
+string ligneFvg = not na(fvgHb) and not na(fvgHh) ? "haussier 1h  " + str.tostring(fvgHb, format.mintick) + " - " + str.tostring(fvgHh, format.mintick)
+     : not na(fvgBb) and not na(fvgBh) ? "baissier 1h  " + str.tostring(fvgBb, format.mintick) + " - " + str.tostring(fvgBh, format.mintick)
+     : "—"
 
 f_ligne(int r, string a, string b) =>
     table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
@@ -530,21 +570,23 @@ if barstate.islast
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
+    f_ligne(11, "Liquidite", ligneLiq)
+    f_ligne(12, "Desequilibre", ligneFvg)
     if ligneContrats != ""
-        f_ligne(11, "Contrats", ligneContrats)
+        f_ligne(13, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
     if estOr
-        table.cell(t, 0, 12, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
-        table.merge_cells(t, 0, 12, 1, 12)
-        f_ligne(13, "Prix", f_top(close))
-        f_ligne(14, "Entree", f_top(aEnt))
-        f_ligne(15, "Stop", f_top(aStop))
-        f_ligne(16, "TP 1", f_top(aObj1))
+        table.cell(t, 0, 14, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+        table.merge_cells(t, 0, 14, 1, 14)
+        f_ligne(15, "Prix", f_top(close))
+        f_ligne(16, "Entree", f_top(aEnt))
+        f_ligne(17, "Stop", f_top(aStop))
+        f_ligne(18, "TP 1", f_top(aObj1))
         if nbObj >= 2
-            f_ligne(17, "TP 2", f_top(aObj2))
+            f_ligne(19, "TP 2", f_top(aObj2))
         if nbObj >= 3
-            f_ligne(18, "TP 3", f_top(aObj3))
-        f_ligne(19, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
+            f_ligne(20, "TP 3", f_top(aObj3))
+        f_ligne(21, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
 // Adel, 23 decembre : " il n'y a meme plus marque l'entree, si c'est un short, si c'est un
