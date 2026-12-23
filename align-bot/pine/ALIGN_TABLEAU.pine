@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=40)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=40, max_polylines_count=2)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -796,6 +796,22 @@ if vSens != 0 and bar_index > vDepuis
         vSui  := na
         vExt  := na
 
+// Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
+// (ou descend) d'une marche a chaque deplacement reel.
+var array<chart.point> suiChemin = array.new<chart.point>()
+var int   suiPos = na
+var float suiNiv = na
+if vSens != 0
+    if na(suiPos) or suiPos != vDepuis
+        array.clear(suiChemin)
+        array.push(suiChemin, chart.point.from_index(vDepuis, vStop))
+        suiPos := vDepuis
+        suiNiv := vStop
+    if stopEff != suiNiv
+        array.push(suiChemin, chart.point.from_index(bar_index, suiNiv))
+        array.push(suiChemin, chart.point.from_index(bar_index, stopEff))
+        suiNiv := stopEff
+
 // ───────────────────────────── affichage ─────────────────────────────
 // Adel, 23 decembre : " pourquoi le stop suiveur est en bas ? " Parce que le tableau
 // montrait le plan candidat du moment pendant que le stop suivait la position deja
@@ -803,7 +819,8 @@ if vSens != 0 and bar_index > vDepuis
 // le panneau parle d'ELLE.
 bool  enPos = vSens != 0
 float aEnt  = enPos ? vEnt   : pEnt
-float aStop = enPos ? stopEff : pStop
+// Le STOP reste au niveau de depart ; seul le stop suiveur (orange) se deplace.
+float aStop = enPos ? vStop : pStop
 float aObj1 = enPos ? vObj   : pObj1
 float aObj2 = enPos ? vObj2  : pObj2
 float aObj3 = enPos ? vObj3  : pObj3
@@ -882,7 +899,7 @@ if barstate.islast
         f_ligne(6, "TP 2", (enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens))
     if nbObj >= 3
         f_ligne(7, "TP 3", (enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
-    f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
+    f_ligne(8, "Risque", enPos ? str.tostring(math.max((vEnt - stopEff) * vSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
@@ -915,11 +932,12 @@ var label eSl  = na
 var label eT1  = na
 var label eT2  = na
 var label eT3  = na
-var line  lSui = na
+var polyline lSui = na
 var label eSui = na
 
 f_barre(float prix, string texte, color coul, string style, int epais) =>
-    x1 = bar_index - 40
+    // En position, tous les traits partent de la bougie d'entree.
+    x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
     x2 = bar_index + 14
     l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
     e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=color.white, size=size.small)
@@ -936,20 +954,24 @@ if barstate.islast
     label.delete(eT1)
     label.delete(eT2)
     label.delete(eT3)
-    line.delete(lSui)
+    polyline.delete(lSui)
     label.delete(eSui)
     // Le stop suiveur en orange : il remonte au point d'entree a +1 fois le risque,
     // puis se pose sous chaque structure cassee, et ne redescend jamais.
-    if voirLignes and vSens != 0 and not na(vSui)
-        [a0, b0] = f_barre(vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), color.orange, line.style_solid, 2)
-        lSui := a0
-        eSui := b0
+    if voirLignes and vSens != 0 and array.size(suiChemin) > 0
+        array<chart.point> trace = array.copy(suiChemin)
+        array.push(trace, chart.point.from_index(bar_index + 14, stopEff))
+        lSui := polyline.new(trace, xloc=xloc.bar_index, line_color=color.orange, line_width=2)
+    // Tant que les deux niveaux se touchent, une seule etiquette : elles se recouvraient.
+    bool suiColle = not na(vSui) and math.abs(vSui - vStop) < 0.25 * nz(atr15)
+    if voirLignes and vSens != 0 and not na(vSui) and not suiColle
+        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=label.style_label_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
         [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (estOr ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)

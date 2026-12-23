@@ -109,6 +109,12 @@ class MoteurM1(unittest.TestCase):
     def test_pas_de_bip_quand_le_stop_ne_bouge_pas(self):
         self.assertIn("if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick", GESTION)
 
+    def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
+        self.assertIn("float aStop = enPos ? vStop : pStop", SRC)
+        self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
+        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
+        self.assertIn("(vEnt - stopEff) * vSens", SRC)
+
     def test_banc_absent_de_la_production(self):
         self.assertNotIn("BANC", SRC)
 
