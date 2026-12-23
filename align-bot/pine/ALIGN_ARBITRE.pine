@@ -209,13 +209,25 @@ texte := texte + "\n1 " + libUT + " " + f_fleche(s1) + "   3 " + libUT + " " + f
 
 // ── Quand le prix est dans une zone, on dit OÙ il doit sortir pour qu'on en reparle. ──
 bool zoneLue = not na(zBas) and not na(zHaut) and zHaut > zBas and zHaut - zBas < close * 0.1
-if blocage == 3 and zoneLue
+if zoneLue and blocage == 3
     texte := texte + "\nTu pourras regarder quand le prix sera"
     texte := texte + "\nsorti de la zone (bords ci-dessous)."
     // Adel, 23 decembre 00h08 : « bord », il a fallu qu'il demande ce que ca voulait dire.
     // Le mot decrivait une geometrie ; ce qu'il veut savoir, c'est par ou le prix doit sortir.
     f_ligne("Sorti vers le bas", zBas)
     f_ligne("Sorti vers le haut", zHaut)
+// Adel, 23 decembre 01h40 : « quand il approche une zone, ce serait bien qu'il l'allume,
+// on voit ou il vise ; qu'il ne l'allume pas a la derniere minute ». La zone etait deja lue
+// mais n'etait ecrite qu'une fois le prix DEDANS. On l'annonce donc en permanence, avec la
+// distance, et on l'allume des qu'il reste moins d'une hauteur de zone a parcourir.
+else if zoneLue and close < zBas
+    float dVersHaut = zBas - close
+    f_ligne((dVersHaut <= zHaut - zBas ? "⚡ " : "") + "Zone visée au-dessus (à "
+         + f_prix(dVersHaut) + ")", zBas)
+else if zoneLue and close > zHaut
+    float dVersBas = close - zHaut
+    f_ligne((dVersBas <= zHaut - zBas ? "⚡ " : "") + "Zone visée en dessous (à "
+         + f_prix(dVersBas) + ")", zHaut)
 
 // ── Les niveaux à tracer : le plan validé s'il existe, sinon celui qui est proposé. ──
 // Les mêmes chiffres servent au panneau et aux trois traits : une seule source, aucun écart possible.
@@ -556,6 +568,12 @@ if barstate.islast
     int drt = bar_index + 8
     styleTrait = valide ? line.style_solid : line.style_dashed
     mot = valide ? "" : " (en attente)"
+    // Adel, 23 decembre 02h04 : « normalement, s'il y a marque "tu gagnes ici", ca veut dire
+    // qu'il est rentre ». Il a raison, et c'est grave : ces mots decrivent un trade en cours.
+    // Tant que le plan n'est pas pris, ils font croire a une position qui n'existe pas —
+    // et ce soir le prix est monte jusqu'au TP sans jamais donner l'entree.
+    // On ne garde donc « TU PERDS / TU GAGNES » que lorsqu'une position est vraiment suivie.
+    bool enPosition = not na(pvEnt) and pvIssue == ""
     // Adel, 23 decembre 00h38 : « quand il n'y aura plus marque en attente, est-ce qu'il y
     // aura marque long ou short ? » Il lisait le trait blanc sans savoir dans quel sens
     // entrer. Le sens etait dans le panneau et dans le bandeau, jamais sur le trait.
@@ -575,7 +593,7 @@ if barstate.islast
     line.set_xy1(trStop, gch, pS), line.set_xy2(trStop, drt, pS)
     line.set_style(trStop, styleTrait), line.set_color(trStop, color.new(color.red, opS))
     label.set_xy(etStop, drt, pS)
-    label.set_text(etStop, "TU PERDS ICI " + f_prix(pS) + mot)
+    label.set_text(etStop, (enPosition ? "TU PERDS ICI " : "STOP SI TU ENTRES ") + f_prix(pS) + mot)
     label.set_color(etStop, color.new(color.red, opS))
     label.set_textcolor(etStop, color.new(color.white, opS))
 
@@ -584,7 +602,7 @@ if barstate.islast
     line.set_xy1(trObj, gch, pO), line.set_xy2(trObj, drt, pO)
     line.set_style(trObj, styleTrait), line.set_color(trObj, color.new(color.green, opO))
     label.set_xy(etObj, drt, pO)
-    label.set_text(etObj, "TU GAGNES ICI " + f_prix(pO) + mot)
+    label.set_text(etObj, (enPosition ? "TU GAGNES ICI " : "OBJECTIF SI TU ENTRES ") + f_prix(pO) + mot)
     label.set_color(etObj, color.new(color.green, opO))
     label.set_textcolor(etObj, color.new(color.white, opO))
 
