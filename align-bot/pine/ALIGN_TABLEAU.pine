@@ -244,15 +244,20 @@ if barstate.islast and not na(atr15) and atr15 > 0
                 dansZone := true
                 zBas  := bas
                 zHaut := haut
-            [ec, sc, ac] = f_conf(bas, haut, role, margeConf * atr15, fraicheur)
-            if not na(ec) and not na(sc) and (na(meilleurAge) or ac < meilleurAge)
-                meilleurAge := ac
-                pAge  := ac
-                pSens := float(role)
-                pEnt  := ec
-                pStop := sc
-                zBas  := bas
-                zHaut := haut
+            // Adel, 23 decembre : " il met toutes les fleches vers le bas, mais il propose
+            // un long ". La mesure des 70 jours ne prend AUCUN trade quand le sens est flou
+            // (FILTRE renvoie 0 -> on passe au suivant). On ne cherche donc une confirmation
+            // que dans le sens donne par les unites de temps : jamais contre, jamais si flou.
+            if sensFiltre != 0 and role == sensFiltre
+                [ec, sc, ac] = f_conf(bas, haut, role, margeConf * atr15, fraicheur)
+                if not na(ec) and not na(sc) and (na(meilleurAge) or ac < meilleurAge)
+                    meilleurAge := ac
+                    pAge  := ac
+                    pSens := float(role)
+                    pEnt  := ec
+                    pStop := sc
+                    zBas  := bas
+                    zHaut := haut
     // Les objectifs : les zones suivantes dans le sens du trade, a au moins une fois le risque.
     if not na(pEnt) and not na(pStop) and pSens != 0
         float r = math.abs(pEnt - pStop)
@@ -287,7 +292,7 @@ microOk = not exigerMicro or na(pSens) or pSens == 0 or (pSens == 1 ? (s1 >= 0 a
 bool plan = not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
 float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
-bool sensOk  = not plan or sensFiltre == 0 or sensFiltre == int(pSens)
+bool sensOk  = not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
 
 string verdict = "⏳ ATTENDS"
 color  fond    = color.new(color.orange, 15)
@@ -308,6 +313,8 @@ else if plan
     verdict := pSens == 1 ? "🟢 ACHETE MAINTENANT" : "🔴 VENDS MAINTENANT"
     fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
     raison := "Confirme " + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
+else if sensFiltre == 0
+    raison := "Sens flou — on ne prend pas"
 else if dansZone
     raison := "Prix DANS la zone — attends qu'il en sorte"
 
