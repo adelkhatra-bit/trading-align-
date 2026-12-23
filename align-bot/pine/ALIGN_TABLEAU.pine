@@ -33,6 +33,8 @@ voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le 
 voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistances", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". Cet indicateur les dessine lui-meme, exactement comme ZONES HISTO le faisait, pour que ZONES HISTO puisse etre retire sans rien perdre.")
 
 gS = "2 · Strategie"
+sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
+entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
 suivreStruct= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
@@ -66,7 +68,15 @@ d240= request.security(syminfo.tickerid, "240", f_dir())
 dD  = request.security(syminfo.tickerid, "D",   f_dir())
 
 // Le filtre mesure : M15 et M5 d'accord, et le journalier qui ne s'y oppose pas.
-sensFiltre = nz(d15) == 1 and nz(d5) == 1 and nz(dD) != -1 ? 1 : nz(d15) == -1 and nz(d5) == -1 and nz(dD) != 1 ? -1 : 0
+// Adel, 23 decembre : " les grosses unites de temps parlent, les petites font rentrer. "
+// H1 + H4 : le sens vient des deux heures, le 5 min doit etre d'accord pour entrer.
+// H4 seul : le sens vient des 4 h, le 5 min ET le 15 min doivent etre d'accord.
+// M15 + M5 : la regle d'origine, le journalier ne doit pas s'y opposer.
+sensFiltre = sensSource == "H1 + H4"
+     ? (nz(d60) != 0 and nz(d60) == nz(d240) and nz(d5) == nz(d60) ? nz(d60) : 0)
+     : sensSource == "H4 seul"
+     ? (nz(d240) != 0 and nz(d5) == nz(d240) and nz(d15) == nz(d240) ? nz(d240) : 0)
+     : (nz(d15) == 1 and nz(d5) == 1 and nz(dD) != -1 ? 1 : nz(d15) == -1 and nz(d5) == -1 and nz(dD) != 1 ? -1 : 0)
 
 // ───────────────────────────── zones, calculees ici ─────────────────────────────
 f_piv() =>
@@ -164,7 +174,14 @@ f_conf(float bas, float haut, int role, float marge, int nmax) =>
             bo = array.get(o5, k)
             bool touche = role == 1 ? (bl <= haut and av > haut) : (bh >= bas and av < bas)
             bool repart = role == 1 ? (bc > haut and bc > bo) : (bc < bas and bc < bo)
-            if touche and repart and na(e)
+            // Au bord : on entre des que le prix touche, sans attendre que la bougie
+            // reparte. Le stop ne peut alors s'appuyer que sur les bougies DEJA
+            // TERMINEES, puisque celle en cours n'a pas fini de faire son extreme.
+            if entreeAuBord and touche and na(e)
+                e := role == 1 ? haut : bas
+                s := role == 1 ? math.min(array.get(l5, k - 1), array.get(l5, math.max(0, k - 2))) - marge : math.max(array.get(h5, k - 1), array.get(h5, math.max(0, k - 2))) + marge
+                age := n - 1 - k
+            if not entreeAuBord and touche and repart and na(e)
                 e := bc
                 s := role == 1 ? math.min(bl, array.get(l5, k - 1)) - marge : math.max(bh, array.get(h5, k - 1)) + marge
                 age := n - 1 - k
@@ -315,7 +332,8 @@ else if plan and gain1 < 1.0
 else if plan
     verdict := pSens == 1 ? "🟢 ACHETE MAINTENANT" : "🔴 VENDS MAINTENANT"
     fond := pSens == 1 ? color.new(color.green, 15) : color.new(color.red, 15)
-    raison := "Confirme " + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
+    // Au bord, il n'y a pas de bougie de confirmation : le mot doit dire la verite.
+    raison := (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
 else if sensFiltre == 0
     raison := "Sens flou — on ne prend pas"
 else if dansZone
@@ -450,7 +468,7 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
 string entete = raison
-     + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + "   " + ligneSens
+     + "\n" + (sensFiltre == 1 ? "HAUSSE" : sensFiltre == -1 ? "BAISSE" : "SENS FLOU") + " selon " + (sensSource == "H1 + H4" ? "1h+4h" : sensSource == "H4 seul" ? "4h" : "15m+5m") + "   " + ligneSens
      + "\nBougies  " + ligneMicro
 string ligneContrats = ""
 if margeCompte > 0 and plan
