@@ -271,8 +271,7 @@ f_ob() =>
         uB := low
         uH := high
     if not na(aB) and close < aB
-        aB := (nz(d5) == -hSens ? 1 : 0) + (nz(d15) == -hSens ? 1 : 0)
-    aC := 5 + (s3m == -hSens ? 1 : 0) + (s5m == -hSens ? 1 : 0)
+        aB := na
         aH := na
     if not na(vH) and close > vH
         vB := na
@@ -1223,7 +1222,8 @@ if hOuv and hZone
     aT1 := vObj
     hT := time
     aInit := vStop
-    aB := (dS5 == -hSens ? 0 : dS5 == hSens ? 1 : 2) + (time < hMil ? 0 : 5)
+    aB := (nz(d5) == -hSens ? 1 : 0) + (nz(d15) == -hSens ? 1 : 0)
+    aC := 5 + (s3m == -hSens ? 1 : 0) + (s5m == -hSens ? 1 : 0)
     cN += 1
     cAch += hSens == 1 ? 1 : 0
     cRis += math.abs(aE - vStop)
