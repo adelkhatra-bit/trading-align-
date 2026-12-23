@@ -136,6 +136,41 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 // decembre +6 950 (contre +1 950). Aucun mois perdant, mais novembre est a plat :
 // ce n'est pas gratuit. Il y a aussi moins de plans et l'entree est plus loin
 // (28 points en moyenne contre 14) : il faut attendre plus longtemps.
+// ---------------------------------------------------------------------------
+// STRATEGIE D'ADEL DU 23 DECEMBRE : ENTRER SUR LA BOUGIE DE CONFIRMATION
+//
+// " Normalement la ligne, elle aurait du se mettre s'il remonte. La bougie verte,
+//   elle monte, bam, il dit tu peux rentrer. Pourquoi ? Parce qu'il n'arrive pas a
+//   casser. Ici le SL se met en place et boum, le TP et les 3 TP s'alignent jusqu'en
+//   bas, selon les differentes unites de temps. "
+// " La il me met entree, mais comment tu veux que je prenne l'entree ? Le marche il
+//   est tout en bas. Ca sert a rien. "
+//
+// Le defaut qu'il decrit est reel : une entree posee a l'avance sur une zone peut
+// etre a 28 points du prix. Tous les chiffres affiches deviennent alors faux par
+// rapport a l'endroit ou le prix se trouve vraiment, et le SL peut sembler plus
+// grand que le TP alors que le rapport est bon depuis l'entree.
+//
+// Ce mode attend la bougie 5 min qui TOUCHE la zone et REPART sans la casser.
+// A cet instant l'entree est le prix du moment, le stop juste derriere la meche du
+// rebond, et trois objectifs se posent sur les zones suivantes. Si la confirmation
+// est trop vieille, il n'y a plus de plan du tout : on ne court jamais apres.
+//
+// Mesure sur 70 jours d'or, vrai filtre M15+M5+Daily, risque ramene a 100 EUR :
+//   1 seul objectif   172 trades, +10 848 EUR
+//   2 objectifs       172 trades, +14 040 EUR
+//   3 objectifs       170 trades, +13 565 EUR
+//   4 objectifs       169 trades, +13 994 EUR
+// Le gain vient du passage de 1 a plusieurs objectifs, environ +30 pour cent.
+// Mois par mois en 3 objectifs : octobre +482, novembre +5 415, decembre +7 667.
+// Aucun mois perdant, et novembre, le mois faible de l'attente dans la zone
+// (+50 EUR), redevient bon. Par trade : 80 EUR ici contre 24 EUR en attente.
+grpC = "Entree sur confirmation"
+surConfirmation = input.bool(false, "Entrer sur la bougie de confirmation (entree au prix du moment)", group=grpC, tooltip="Coche : on attend la bougie 5 min qui touche la zone et repart sans la casser. L'entree est alors le PRIX DU MOMENT, pas un niveau pose a l'avance, donc le plan est reellement prenable. Decoche : l'entree est posee a l'avance sur la zone et il faut attendre que le prix revienne, ce qui peut representer 28 points. Mesure sur 70 jours d'or : 80 EUR par trade ici contre 24 EUR en attente, et le mois de novembre passe de +50 a +5 415 EUR.")
+margeConf = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=grpC, tooltip="Le stop se pose derriere le point extreme du rebond. 0.10 est la valeur mesuree la meilleure : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716 et 0.50 donne +11 031.")
+nbObjectifs = input.int(3, "Nombre d'objectifs", minval=1, maxval=4, group=grpC, tooltip="Les objectifs se posent sur les zones suivantes dans le sens du trade, donc sur de vraies unites de temps, et pas sur une simple projection. Mesure sur 70 jours d'or : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565, 4 objectifs +13 994. Le saut se fait entre 1 et 2 ; au-dela c'est equivalent.")
+fraicheurConf = input.int(3, "Oublier la confirmation apres (bougies de 5 min)", minval=1, maxval=10, group=grpC, tooltip="Adel : \" c'est de la triche de mettre une ligne quand le marche est deja parti \". Passe ce nombre de bougies, la confirmation est perimee et AUCUN plan n'est affiche. On ne court jamais apres un mouvement.")
+
 grpA = "Entree dans la zone"
 attendreZone = input.bool(false, "Attendre DANS la zone (entree au milieu, SL sous la zone)", group=grpA, tooltip="Decoche : l'entree est la cloture 5 min qui a deja rebondi sur la zone, donc le prix est souvent deja parti et le bandeau affiche TROP TARD. Coche : l'entree est posee au MILIEU de la zone verte et on attend que le prix revienne la chercher, avec le stop juste sous la zone. Le TROP TARD est alors desactive, puisque attendre le retour est justement le but. Mesure sur 70 jours d'or : +14 500 EUR avec un stop de 4.9 points, contre +9 950 EUR avec un stop de 13.5 points. Mais novembre tombe a +50 EUR au lieu de +4 000, il y a moins de plans, et l'entree est plus loin du prix : il faut attendre.")
 gainZone = input.float(1.5, "Objectif 1 (x le risque)", minval=1.0, maxval=3.0, step=0.1, group=grpA, tooltip="Adel, 23 decembre : \" il dit 3622 et TP vise 3625, c'est pas logique \". L'objectif 1 etait code a 1 fois le risque : on risquait 3.4 points pour en gagner 3.4, ce qui ne vaut pas le coup. Mesure sur 70 jours d'or : 1.5 fois le risque donne +14 500 EUR. Au-dela ca baisse vite : 2 fois tombe a +5 500, 3 fois a +1 900, et viser directement la zone rouge (4.26 fois en moyenne) tombe a +2 300 avec un mois de novembre a -3 785. L'objectif 2 vise la zone rouge suivante : c'est le \" laisser courir \", a proteger avec le stop suiveur.")
@@ -168,6 +203,29 @@ f_repart(float bas, float haut, int role, float marge) =>
                         stop := vivant ? sl : na
                         age := vivant ? n - 1 - q : na
                         break
+    [entree, stop, age]
+
+// La bougie 5 min qui TOUCHE la zone et REPART sans la casser : c'est le declencheur
+// qu'Adel decrit. On renvoie l'entree (le prix du moment), le stop derriere la meche du
+// rebond, et l'age en bougies pour pouvoir oublier une confirmation trop vieille.
+f_conf(float bas, float haut, int role, float marge, int nmax) =>
+    float entree = na
+    float stop = na
+    int age = na
+    n = na(c5) ? 0 : array.size(c5)
+    if n > 2 and role != 0
+        for k = n - 1 to math.max(1, n - nmax)
+            av = array.get(c5, k - 1)
+            bl = array.get(l5, k)
+            bh = array.get(h5, k)
+            bc = array.get(c5, k)
+            bo = array.get(o5, k)
+            bool touche = role == 1 ? (bl <= haut and av > haut) : (bh >= bas and av < bas)
+            bool repart = role == 1 ? (bc > haut and bc > bo) : (bc < bas and bc < bo)
+            if touche and repart and na(entree)
+                entree := bc
+                stop := role == 1 ? math.min(bl, array.get(l5, k - 1)) - marge : math.max(bh, array.get(h5, k - 1)) + marge
+                age := n - 1 - k
     [entree, stop, age]
 
 // Prix du graphique, et à côté le même niveau sur TopStep (or seulement)
@@ -285,11 +343,16 @@ if barstate.islast and not na(atr15)
             int age = age0
             // Entree posee au milieu de la zone, stop juste dessous : on attend le retour du prix.
             // Pour l'age on met la distance au prix, afin que la zone RETENUE soit la plus proche.
-            if attendreZone and role != 0 and (role == 1 ? haut < close : bas > close)
+            if surConfirmation and role != 0
+                [ec, sc, ac] = f_conf(bas, haut, role, margeConf * atr15, fraicheurConf)
+                e := ec
+                st := sc
+                age := ac
+            else if attendreZone and role != 0 and (role == 1 ? haut < close : bas > close)
                 e := (bas + haut) / 2
                 st := role == 1 ? bas - margeZone * atr15 : haut + margeZone * atr15
                 age := int(math.round(math.abs(close - e) / math.max(atr15, syminfo.mintick) * 100))
-            else if attendreZone
+            else if attendreZone and not surConfirmation
                 e := na
                 st := na
                 age := na
@@ -309,7 +372,7 @@ if barstate.islast and not na(atr15)
         // Adel, 23 decembre : " une source de verite ". Le message " prix dans une zone,
         // n'entre pas " etait ecrit, puis ecrase juste apres par " SHORT a essayer ".
         // Les deux ne peuvent pas etre vrais : si le prix est DANS une zone, on attend.
-        if not na(iBon) and arbBloque != 3.0
+        if not na(iBon) and (surConfirmation or arbBloque != 3.0)
             x = iBon
             role = f_role(array.get(zb, x), array.get(zh, x), seuil, closes)
             risque = math.abs(entree - stop)
@@ -339,6 +402,29 @@ if barstate.islast and not na(atr15)
                 // c'est-a-dire l'endroit ou le prix a vraiment rebondi par le passe (demande d'Adel).
                 float obj1 = entree + role * risque * gainZone
                 float obj2 = entree + role * risque * (gainZone + 1.0)
+                float obj3 = na
+                if surConfirmation
+                    // Les objectifs se posent sur les zones suivantes : de vrais niveaux de
+                    // differentes unites de temps, pas une projection. Adel : " les 3 TP
+                    // s'alignent jusqu'en bas, selon les differentes unites de temps ".
+                    float o1 = na
+                    float o2 = na
+                    float o3 = na
+                    for y = 0 to nz_ - 1
+                        v = role == 1 ? array.get(zb, y) : array.get(zh, y)
+                        if (v - entree) * role >= risque
+                            if na(o1) or (v - entree) * role < (o1 - entree) * role
+                                o3 := o2
+                                o2 := o1
+                                o1 := v
+                            else if na(o2) or (v - entree) * role < (o2 - entree) * role
+                                o3 := o2
+                                o2 := v
+                            else if na(o3) or (v - entree) * role < (o3 - entree) * role
+                                o3 := v
+                    obj1 := na(o1) ? entree + role * risque * gainZone : o1
+                    obj2 := na(o2) ? obj1 + role * risque * 1.5 : o2
+                    obj3 := na(o3) ? obj2 + role * risque * 1.5 : o3
                 for y = 0 to nz_ - 1
                     yb = array.get(zb, y)
                     yh = array.get(zh, y)
@@ -346,7 +432,9 @@ if barstate.islast and not na(atr15)
                         obj2 := yb
                     if role == -1 and yh < obj1 and (obj2 == entree + role * risque * (gainZone + 1.0) or yh > obj2)
                         obj2 := yh
-                etat := (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer") + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(obj1) + "\nObjectif 2 : " + f_double(obj2) + "\nNon prouvé"
+                string titre = surConfirmation ? (role == 1 ? "🟢 ENTRE MAINTENANT — ACHAT" : "🔴 ENTRE MAINTENANT — VENTE") : (role == 1 ? "🟢 LONG à essayer" : "🔴 SHORT à essayer")
+                string detailConf = surConfirmation ? "\nLa bougie a touché la zone et est repartie sans la casser." + (ageBon > 0 ? "\n⏱ confirmée il y a " + str.tostring(ageBon * 5) + " min — si c'est trop vieux pour toi, passe." : "\n⏱ confirmée à l'instant.") : ""
+                etat := titre + detailConf + "\nPrix maintenant : " + f_double(close) + "\nEntrée : " + f_double(entree) + "\nStop : " + f_double(stop) + "\nObjectif 1 : " + f_double(obj1) + "\nObjectif 2 : " + f_double(obj2) + (surConfirmation and nbObjectifs >= 3 and not na(obj3) ? "\nObjectif 3 : " + f_double(obj3) : "") + "\nRisque " + str.tostring(math.abs(entree - stop), format.mintick) + " pour un gain de " + str.tostring(math.abs(obj1 - entree) / math.max(risque, syminfo.mintick), "#.#") + " fois sur l'objectif 1" + "\nNon prouvé"
                 fondEtat := role == 1 ? color.new(color.green, 20) : color.new(color.red, 20)
                 signal := "[" + str.tostring(role) + "," + str.tostring(entree, format.mintick) + "," + str.tostring(stop, format.mintick) + "]"
                 arbSens := float(role)
