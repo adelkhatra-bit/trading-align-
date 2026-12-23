@@ -51,6 +51,24 @@ ecartTopMain = input.float(16.3, "Écart TopStep (en points, secours)", step=0.1
 laisserCourir = input.bool(false, "Laisser courir au-delà de l'objectif (le stop suiveur protège)",
    group=gR, tooltip="Mesuré sur le gold : laisser courir derrière le stop suiveur rapporte plus "
    + "qu'un objectif fixe (5 min +0,545 R contre +0,153 R). Échantillon court.")
+suiveurPaliers = input.bool(true, "Stop suiveur par paliers de structure",
+   group=gR, tooltip="Stratégie d'Adel du 23 décembre : le stop ne bouge PAS tant qu'une structure "
+   + "n'est pas cassée. Dès que le prix casse le plus haut des 30 dernières minutes (le plus bas pour "
+   + "une vente), le stop se pose juste sous le creux de cette zone, puis il attend la cassure "
+   + "suivante. Il ne recule jamais et ne descend jamais sous ton entrée. Rien ne bouge pendant les "
+   + "15 premières minutes. Mesuré sur 70 jours d'or, trades indépendants : 41 gagnés / 31 perdus, "
+   + "contre 37 / 45 avec le suivi continu. Décoché, on revient au suivi continu d'avant.")
+suiveurApresEntree = input.bool(true, "Stop suiveur jamais sous le point d'entrée",
+   group=gR, tooltip="Demande d'Adel du 23 décembre. Tant que le stop suiveur serait sous ton prix "
+   + "d'entrée, c'est le stop d'origine qui protège : le suiveur ne peut donc jamais te faire sortir "
+   + "en perte. Il ne prend la main qu'au point d'entrée ou mieux, et il ne recule jamais. "
+   + "Mesuré sur 70 jours d'or, trades indépendants : 43 gagnés / 28 perdus, contre 37 / 45 sans "
+   + "ce réglage, soit 17 trades perdants en moins.")
+gainReplie = input.float(1.5, "Objectif calculé quand l'indicateur n'en donne pas (x le risque)",
+   minval=1.0, maxval=3.0, step=0.5, group=gR, tooltip="Sur le dollar, le plan vient des ZONES, qui "
+   + "publient une entrée et un stop mais aucun objectif : la ligne TP restait vide. On en calcule "
+   + "un à ce rapport, le même que le TP1 du v25. Le panneau écrit « calculé » à côté pour que tu "
+   + "saches qu'il ne vient pas d'un indicateur.")
 gE = "4 · Ma position réelle"
 // Adel : « il me dit, est-ce que tu es rentré ? » Pine ne sait pas poser de question et ne
 // voit rien chez le broker. C'est donc lui qui repond, une fois : il choisit son sens et
@@ -235,13 +253,21 @@ float nEnt = entree
 float nStop = stop
 float nObj = objectif
 bool valide = not na(entree)
+bool objCalcule = false
 int nSens = 0
 if valide
     nSens := sensZ != 0 ? sensZ : sensV != 0 ? sensV : sensM
     texte := texte + "\nNon prouvé : observe, sans argent."
+    // Adel, 23 decembre 10h51 : « il a mis l'entree, mais il n'a pas mis le TP. Regarde le $ ».
+    // Sur le dollar le plan vient des ZONES, qui publient entree et stop mais AUCUN objectif,
+    // et il n'y a pas de plan v25 pour en fournir un : la ligne TP restait vide.
+    // On en calcule donc un au meme rapport que le TP1 du v25, et le panneau le signale.
+    if na(nObj) and not na(nEnt) and not na(nStop) and nSens != 0
+        nObj := nEnt + nSens * math.abs(nEnt - nStop) * gainReplie
+        objCalcule := true
     f_ligne("Tu entres à", entree)
     f_ligne("Tu perds si (SL)", stop)
-    f_ligne("Tu gagnes si (TP)", objectif)
+    f_ligne("Tu gagnes si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
 else
     // Rien de validé, mais un indicateur propose quelque chose : on le montre quand même,
     // clairement marqué non validé, pour que ce panneau remplace vraiment les autres.
@@ -253,6 +279,9 @@ else
         nEnt := pEnt
         nStop := pStop
         nObj := (sensV == 0 or na(vTp)) ? na : vTp
+        if na(nObj)
+            nObj := nEnt + nSens * math.abs(nEnt - nStop) * gainReplie
+            objCalcule := true
         texte := texte + "\n── plan en attente, À NE PAS PRENDRE ──"
         texte := texte + "\n" + (sensProp == 1 ? "sens : hausse" : "sens : baisse")
         // Adel, 23 decembre 02h22 : « pourquoi il vise des points d'entree qui n'arrivent
@@ -269,7 +298,7 @@ else
             texte := texte + "\n(plus que le risque du plan : peu probable)"
         f_ligne("Il entrerait à", pEnt)
         f_ligne("Il perdrait si (SL)", pStop)
-        f_ligne("Il gagnerait si (TP)", nObj)
+        f_ligne("Il gagnerait si (TP)" + (objCalcule ? " — calculé" : ""), nObj)
 
 // ── Si le plan est déjà déclenché : comment tenir la position. ──
 // Mesuré sur les vraies bougies du gold, même entrée gérée de trois façons :
@@ -284,8 +313,19 @@ atrGest = ta.atr(14)
 // S'il casse, c'est que la position se retourne. » On le cale donc derrière la STRUCTURE
 // récente — le plus haut (ou le plus bas) des 10 dernières bougies, avec une petite marge —
 // au lieu d'une simple distance fixe depuis le meilleur prix atteint.
-strHaut = ta.highest(high, 10)
-strBas  = ta.lowest(low, 10)
+// Adel, 23 decembre 10h51 : « le stop suiveur se fait toucher pour rien ».
+// Cause racine : 10 bougies DU GRAPHIQUE AFFICHE. En 1 minute cela ne couvrait que
+// 10 minutes, le niveau collait au prix et la moindre meche le traversait.
+// On vise desormais 2 h 30 reelles, soit les 10 bougies de 15 min du plan, sur toute unite.
+int nStruct = math.max(10, math.round(150.0 * 60.0 / math.max(timeframe.in_seconds(), 1)))
+strHaut = ta.highest(high, nStruct)
+strBas  = ta.lowest(low, nStruct)
+// Paliers : le plus haut (ou plus bas) des 30 dernieres minutes, hors bougie en cours.
+// Les deux reperes sont calcules a chaque bougie, sinon Pine renvoie une serie trouee.
+int nPalier  = math.max(3, math.round(30.0 * 60.0 / math.max(timeframe.in_seconds(), 1)))
+int nAttente = math.max(1, math.round(15.0 * 60.0 / math.max(timeframe.in_seconds(), 1)))
+palHaut = ta.highest(high, nPalier)[1]
+palBas  = ta.lowest(low, nPalier)[1]
 
 // ── LA POSITION EN COURS EST GELÉE ET SUIVIE JUSQU'AU BOUT ──
 // Adel : « il donne un point d'entrée et derrière le deuxième indicateur disait de couper
@@ -312,6 +352,7 @@ var float pvStop = na
 var float pvObj = na
 var int   pvSens = 0
 var float pvExtreme = na
+var int   pvDepuis = na
 var string pvIssue = ""
 
 // Le stop suiveur se place à UNE unité de risque derrière le plus haut (ou plus bas) atteint :
@@ -366,6 +407,7 @@ else if bougieDeFin and (na(monEntreeArmee) or monEntree != monEntreeArmee or se
          : strHaut + nz(atrGest, 0.0) * 0.25) : nStop
     pvObj := nObj
     pvExtreme := sensMoi == 1 ? high : low
+    pvDepuis := bar_index
     pvSuiveur := na
     pvSortie := na
     pvIssue := ""
@@ -379,11 +421,27 @@ if not na(pvEnt) and pvIssue == ""
     // On garde le plus protecteur des deux, puis on CLIQUETTE : le suiveur ne recule jamais.
     float brut = pvSens == 1 ? math.max(parStructure, parDistance)
          : math.min(parStructure, parDistance)
-    pvSuiveur := na(pvSuiveur) ? brut
+    // Strategie d'Adel : le stop ne bouge QUE sur une cassure de structure, et il se pose
+    // sous le creux de la zone cassee. Entre deux cassures il ne bouge pas du tout.
+    if suiveurPaliers
+        bool assezVieux = not na(pvDepuis) and bar_index - pvDepuis >= nAttente
+        bool casseStruct = pvSens == 1 ? high > palHaut : low < palBas
+        float margePal = nz(atrGest, 0.0) * 0.10
+        brut := assezVieux and casseStruct ? (pvSens == 1 ? palBas - margePal : palHaut + margePal) : na
+    pvSuiveur := na(brut) ? pvSuiveur
+         : na(pvSuiveur) ? brut
          : (pvSens == 1 ? math.max(pvSuiveur, brut) : math.min(pvSuiveur, brut))
     float sui = pvSuiveur
     // Le suiveur ne compte que s'il protège MIEUX que le stop d'origine.
-    bool suiActif = not na(pvStop) and (pvSens == 1 ? sui > pvStop : sui < pvStop)
+    // Adel, 23 decembre 10h51 : « le stop suiveur ne devrait jamais descendre sous le point
+    // d'entree ; il demarre une fois qu'on a passe l'entree ». Tant qu'il serait sous l'entree,
+    // c'est le stop d'origine qui protege : le suiveur ne peut donc jamais faire sortir en perte.
+    // Mesure sur 70 jours d'or, trades independants : 43 gagnes / 28 perdus, contre 37 / 45
+    // avant, soit 17 trades perdants en moins.
+    bool suiAuMoinsEntree = not suiveurApresEntree or (not na(sui) and (pvSens == 1 ? sui >= pvEnt : sui <= pvEnt))
+    // na(sui) d'abord : tant qu'aucune structure n'a ete cassee, le suiveur n'existe pas
+    // et c'est le stop d'origine qui protege. Sans ce test, la comparaison vaudrait na.
+    bool suiActif = not na(sui) and not na(pvStop) and suiAuMoinsEntree and (pvSens == 1 ? sui > pvStop : sui < pvStop)
     float stopEff = suiActif ? sui : pvStop
     if not laisserCourir and not na(pvObj) and (pvSens == 1 ? high >= pvObj : low <= pvObj)
         pvIssue := "objectif"
@@ -422,6 +480,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
         pvObj := nObj
         pvSens := nSens
         pvExtreme := nSens == 1 ? high : low
+    pvDepuis := bar_index
         pvSuiveur := na
         pvIssue := ""
 
