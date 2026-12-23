@@ -641,7 +641,7 @@ string ligneSui = vSens == 0 ? "—"
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
-var table t = table.new(position.bottom_left, 2, 26, border_width=0)
+var table t = table.new(position.bottom_left, 2, 26, border_width=1)
 
 // Adel, 23 decembre : " je comprends pas ta zone de retournement, elle est tout en bas. "
 // Une seule ligne utile a la fois : celle dont la cassure ferait tourner le marche. En hausse,
@@ -716,15 +716,14 @@ string ligneFvg = not na(fvgHb) and not na(fvgHh) ? "haussier 1h  " + str.tostri
      : not na(fvgBb) and not na(fvgBh) ? "baissier 1h  " + str.tostring(fvgBb, format.mintick) + " - " + str.tostring(fvgBh, format.mintick)
      : "—"
 
-f_ob2(string ut, float b, float h) => na(b) ? "" : ut + " " + str.tostring(b, "#.##") + "-" + str.tostring(h, "#.##")
-f_ob3(float b1, float h1, float b4, float h4, float bj, float hj) =>
-    string x = na(b1) ? (na(b4) ? f_ob2("J", bj, hj) : f_ob2("4h", b4, h4)) : f_ob2("1h", b1, h1) + (na(b4) ? "" : "  " + f_ob2("4h", b4, h4))
-    x == "" ? "—" : x
 f_ligne(int r, string a, string b) =>
-    // Une ligne vide ne prend pas de place : le tableau ne doit pas cacher le graphique.
+    table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+// Lignes ajoutees le 23 decembre : seulement si elles ont quelque chose a dire. Entree, stop,
+// objectifs et bloc TopStep, eux, restent TOUJOURS affiches, meme vides.
+f_ligneSi(int r, string a, string b) =>
     if b != "—"
-        table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left, bgcolor=color.new(color.black, 25))
-        table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=color.new(color.black, 25))
+        f_ligne(r, a, b)
 
 if barstate.islast
     table.clear(t, 0, 0, 1, 25)
@@ -747,16 +746,14 @@ if barstate.islast
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((aEnt - aStop) * aSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     f_ligne(10, "Zone", na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
-    f_ligne(11, "Liquidite", ligneLiq)
-    f_ligne(12, "Desequilibre", ligneFvg)
+    f_ligneSi(11, "Liquidite", ligneLiq)
+    f_ligneSi(12, "Desequilibre", ligneFvg)
     f_ligne(13, "Retournement", ligneRetour)
     f_ligne(25, "1m 3m 5m", lignePetites)
-    f_ligne(23, "OB achat", f_ob3(aB60, aH60, aB240, aH240, aBD, aHD))
-    f_ligne(24, "OB vente", f_ob3(vB60, vH60, vB240, vH240, vBD, vHD))
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
-    if estOr and aPlan
+    if estOr
         table.cell(t, 0, 15, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
         table.merge_cells(t, 0, 15, 1, 15)
         f_ligne(16, "Prix", f_top(close))
