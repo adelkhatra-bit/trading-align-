@@ -25,6 +25,7 @@ zStop   = input.source(close, "Zones · stop",    group=gZ, tooltip="ARBITRE zon
 zBloque = input.source(close, "Zones · blocage", group=gZ, tooltip="ARBITRE zones · blocage")
 zBas    = input.source(close, "Zones · bord bas",  group=gZ, tooltip="ARBITRE zones · zone bas")
 zHaut   = input.source(close, "Zones · bord haut", group=gZ, tooltip="ARBITRE zones · zone haut")
+zEcart  = input.source(close, "Zones · ecart TopStep", group=gZ, tooltip="ARBITRE zones · ecart TopStep")
 
 gV = "2 · ALIGN MTF v25"
 // Ces deux-là existent déjà dans le v25 (alertcondition) : rien à ajouter à son code.
@@ -42,7 +43,7 @@ mVente = input.source(close, "MTF · signal VENTE", group=gM, tooltip="ALIGN MTF
 
 gR = "3 · Règles"
 utRapides = input.bool(true,  "Exiger que les 1, 3 et 5 dernières bougies aillent dans le même sens", group=gR)
-ecartTop  = input.float(16.3, "Écart TopStep (en points)", step=0.1, group=gR,
+ecartTopMain = input.float(16.3, "Écart TopStep (en points, secours)", step=0.1, group=gR,
    tooltip="Décalage entre ce graphique (XAUUSD) et le contrat MGC de TopStep. Mesure du "
    + "22 decembre 2026 a 22h25 : 6 releves simultanes, de 16,12 a 16,40, moyenne 16,29. "
    + "Cet ecart bouge (base du future, roulement de contrat, decalage des flux) : "
@@ -90,6 +91,14 @@ s5 = f_corps(5)
 rapides = (s1 == s3 and s3 == s5 and s1 != 0) ? s1 : 0
 
 f_prix(v) => str.tostring(v, format.mintick)
+
+// ── L'ecart TopStep, mesure et non plus tape a la main. ──
+// Adel, 23 decembre 01h05 : le 16.58 etait saisi a la main et il derive a chaque roulement
+// de contrat. ZONES HISTO le mesure deja seul (COMEX:GC1! contre ce graphique, meme bougie
+// 1h terminee) : c'est lui qui avait raison quand les deux chiffres differaient.
+// Branche, on prend sa mesure. Non branche, la source vaut `close` : un prix, pas un ecart,
+// donc tout ce qui depasse 200 points est rejete et on retombe sur le nombre saisi.
+float ecartTop = (na(zEcart) or math.abs(zEcart) > 200 or zEcart == 0) ? ecartTopMain : zEcart
 
 // ── Les prix sont ranges en colonnes, jamais melanges au texte. ──
 // Adel, 22 decembre : « une rangee le prix du marche de TradingView, et une rangee

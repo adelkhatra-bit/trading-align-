@@ -344,3 +344,8 @@ plot(arbStop, "ARBITRE zones · stop", display=display.none)
 plot(arbBloque, "ARBITRE zones · blocage", display=display.none)
 plot(arbZoneBas, "ARBITRE zones · zone bas", display=display.none)
 plot(arbZoneHaut, "ARBITRE zones · zone haut", display=display.none)
+// Adel, 23 decembre 01h05 : l'ecart TopStep etait tape a la main dans l'arbitre (16.58) et
+// il derive des que le future roule. Ici il est deja mesure tout seul, sur la meme bougie 1h
+// terminee. On le publie pour que l'arbitre le lise au lieu de le faire saisir.
+// Hors or il vaut na : on publie 0, que l'arbitre comprend comme « pas d'ecart connu ».
+plot(nz(ecartTop, 0.0), "ARBITRE zones · ecart TopStep", display=display.none)
