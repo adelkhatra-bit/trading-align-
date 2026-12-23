@@ -2,6 +2,11 @@
 indicator("ALIGN ZONES HISTO", shorttitle="ZONES HISTO", overlay=true, max_boxes_count=20, max_labels_count=20)
 // Aucun signal. Une alerte facultative transmet seulement les zones affichées au bot (information). Même méthode que align_zones_stops.zones_historiques.
 nb = input.int(3, "Zones de chaque côté", minval=1, maxval=6)
+// Adel, 23 decembre : " j'arrive meme plus a voir les graphiques avec tous tes tableaux ".
+// Le tableau de cet indicateur fait doublon avec ALIGN TABLEAU, qui regroupe tout. On peut
+// donc l'eteindre ici tout en GARDANT les zones dessinees : " les order blocks, les
+// resistances, ca tu ne touches pas ".
+voirTableau = input.bool(true, "Afficher le tableau (decoche si tu utilises ALIGN TABLEAU)", tooltip="Decoche pour ne garder que les zones dessinees sur le graphique, sans aucun tableau. Les order blocks, supports et resistances restent affiches : seul le texte disparait.")
 seuilOr = input.float(5.0, "Or : clôture 1h nette au-delà (en $)", step=0.5)
 
 f_piv() =>
@@ -486,8 +491,9 @@ if barstate.islast and not na(atr15)
                 arbConf := surConfirmation ? 1.0 : 0.0
                 arbEntree := entree
                 arbStop := stop
-    table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
-    if aide
+    if voirTableau
+        table.cell(guide, 0, 0, etat, text_color=color.white, text_size=size.normal, text_halign=text.align_left, bgcolor=fondEtat)
+    if aide and voirTableau
         txtHaut = "⬆ Au-dessus : aucune zone connue"
         txtIci = "📍 Prix : entre deux zones"
         txtBas = "⬇ En dessous : aucune zone connue"
