@@ -1,0 +1,160 @@
+"""Garde-fous du moteur M1 du TABLEAU (demande d'Adel, 23 decembre 2026)."""
+import pathlib
+import re
+import unittest
+
+SRC = (pathlib.Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+
+def bloc(debut, fin):
+    i = SRC.index(debut)
+    return SRC[i:SRC.index(fin, i)]
+
+
+GESTION = bloc("// Rien ne compte sur la bougie d'entree", "// ───────────────────────────── affichage")
+
+
+class MoteurM1(unittest.TestCase):
+    def test_rien_n_est_compte_sur_la_bougie_d_entree(self):
+        self.assertIn("if vSens != 0 and bar_index > vDepuis", GESTION)
+        self.assertLess(GESTION.index("bar_index > vDepuis"), GESTION.index("vT1 := vT1 or"))
+        self.assertIn("vExt  := pEnt\n", SRC)
+
+    def test_le_stop_en_vigueur_est_juge_avant_les_objectifs(self):
+        self.assertLess(GESTION.index("bool stopTouche"), GESTION.index("vT1 := vT1 or"))
+        self.assertIn("if not stopTouche", GESTION)
+
+    def test_le_stop_ne_s_eloigne_jamais(self):
+        affectations = re.findall(r"vSui\s*:= (.+)", GESTION)
+        self.assertEqual(
+            affectations,
+            ["vSens == 1 ? math.max(stopEff, brut) : math.min(stopEff, brut)", "na"],
+        )
+
+    def test_tp1_reste_fixe(self):
+        self.assertNotRegex(GESTION, r"\bvObj\s*:=")
+
+    def test_entree_sur_bougie_m1_cloturee(self):
+        self.assertRegex(SRC, r"bool m1Entre = nouveau and barstate\.isconfirmed")
+
+    def test_m3_m5_renforcent_sans_bloquer(self):
+        entree = next(l for l in SRC.splitlines() if l.startswith("bool m1Entre"))
+        veto = next(l for l in SRC.splitlines() if l.startswith("bool m1Veto"))
+        for mot in ("s3m", "s5m"):
+            self.assertNotIn(mot, entree + veto)
+
+    def test_visuel_historique_sans_les_ajouts(self):
+        for mot in ("plotshape", "Si ca casse", "RETEST ACHAT", '"Retournement"', '"1m 3m 5m"',
+                    '"Liquidite"', '"Desequilibre"', "f_boxOB"):
+            self.assertNotIn(mot, SRC)
+        for mot in ('"Entree"', '"Stop"', '"TP 1"', '"TP 2"', '"TP 3"', "— TOPSTEP —", "SUPPORT", "RESISTANCE"):
+            self.assertIn(mot, SRC)
+
+    def test_ancien_moteur_toujours_disponible(self):
+        self.assertIn('options=["Nouveau (M1)", "Ancien"]', SRC)
+
+    def test_donnees_du_graphique_tradingview_uniquement(self):
+        self.assertNotIn("yahoo", SRC.lower())
+        for appel in re.findall(r"request\.\w+\(([^,]+),", SRC):
+            self.assertIn(appel, ("syminfo.tickerid", '"COMEX:GC1!"'))
+
+    def test_le_stop_suit_la_structure_avec_une_marge(self):
+        f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
+        for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
+            self.assertIn(niveau, f)
+        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)", GESTION)
+
+    def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
+        self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
+
+    def test_le_stop_n_utilise_que_des_bougies_terminees(self):
+        self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')
+        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 6)
+
+    def test_stop_precedent_toujours_disponible(self):
+        self.assertIn('options=["Structure", "Precedent"]', SRC)
+
+    def test_aucune_position_recreee_par_un_changement_de_moteur(self):
+        self.assertRegex(SRC, r"if vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
+
+    def test_une_seule_version_pour_l_ecran_et_les_bips(self):
+        self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 12)
+        self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
+        self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
+        self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
+
+    def test_position_reelle_jamais_melangee_au_plan(self):
+        self.assertIn('monSens   = input.string("—"', SRC)
+        self.assertIn("(monEntree - monStop) * sensReel > 0", SRC)
+        self.assertIn("vStop := monStop - ecartTop", SRC)
+        self.assertIn("VERIFIE TOPSTEP", SRC)
+
+    def test_a_plat_avant_la_fermeture_topstep(self):
+        self.assertIn(": 15 * 60 + 5\nbool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60", SRC)
+        self.assertIn("bool demiJour = (moisC == 12 and jourC == 24)", SRC)
+        self.assertIn("if stopTouche or tousTp or cloture", GESTION)
+
+    def test_le_dernier_objectif_est_annonce(self):
+        self.assertIn("int sensBip = vSens != 0 ? vSens : nz(vSens[1])", SRC)
+
+    def test_la_sortie_est_annoncee_clairement(self):
+        for mot in ("STOP TOUCHE", "DERNIER TP ATTEINT", "FERMETURE TOPSTEP", '", SORS — "'):
+            self.assertIn(mot, SRC)
+        self.assertLess(GESTION.index("finSens := vSens"), GESTION.index("vSens := 0"))
+
+    def test_le_retournement_avertit_sans_sortir(self):
+        self.assertIn("RETOURNEMENT CONTRE TA POSITION", SRC)
+        self.assertNotIn("m1Sens", GESTION)
+
+    def test_pas_de_bip_quand_le_stop_ne_bouge_pas(self):
+        self.assertIn("if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick", GESTION)
+
+    def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
+        self.assertIn("float aStop = enPos ? vStop : pStop", SRC)
+        self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
+        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
+        self.assertIn("(vEnt - stopEff) * vSens", SRC)
+
+    def test_la_pre_alerte_ne_donne_aucun_niveau(self):
+        bloc = SRC.split('string tPre = ', 1)[1].split("freq_once", 1)[0]
+        for mot in ("f_px", "f_bipTop", '"entry"', '"sl"'):
+            self.assertNotIn(mot, bloc)
+        self.assertIn("not m1Entre", SRC.split("bool preAlerte =", 1)[1].split("\n", 1)[0])
+
+    def test_aucun_bip_d_entree_sans_position_ouverte(self):
+        self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
+        self.assertIn("bool   planAffiche = aPlan and", SRC)
+        self.assertIn("bool pauseTop = ferme and nouveau and not reel", SRC)
+        self.assertIn("bool plan = not pauseTop and", SRC)
+
+    def test_banc_absent_de_la_production(self):
+        self.assertNotIn("BANC", SRC)
+
+
+class DeclencheurEtProtection(unittest.TestCase):
+    def test_or_en_1_min_btc_en_5_min_bougie_terminee(self):
+        self.assertIn('string utDecl  = estBtc ? "5" : "1"', SRC)
+        self.assertIn("and finDecl and m1Sens != 0", SRC)
+
+    def test_btc_sans_entree_au_retest_or_inchange(self):
+        self.assertIn("bool cassureActive = entrerCassure and not estBtc", SRC)
+        self.assertEqual(SRC.count("if cassureActive and retTouche"), 1)
+
+    def test_montants_jamais_ceux_de_l_or_sur_un_autre_marche(self):
+        self.assertIn("float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na", SRC)
+        self.assertEqual(SRC.count("* valeurPoint"), 1)          # seulement la taille de position, reservee a l'or
+
+    def test_chaque_evenement_de_position_rappelle_l_entree_et_le_stop(self):
+        self.assertEqual(SRC.count("+ f_jpos()"), 5)
+
+    def test_un_seul_rappel_de_pre_alerte(self):
+        self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
+
+    def test_plus_de_phrases_contradictoires(self):
+        self.assertNotIn("SENS FLOU", SRC)
+        self.assertNotIn("Attend la confirmation M1", SRC)
+
+
+if __name__ == "__main__":
+    unittest.main()
