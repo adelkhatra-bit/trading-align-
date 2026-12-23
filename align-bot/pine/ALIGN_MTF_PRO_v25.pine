@@ -7,6 +7,7 @@ minAlign = input.int(8, "UT alignées mini (sur 11)", minval=1, maxval=11, group
 minSqz   = input.int(4, "UT comprimées mini = SURCHARGE", minval=1, maxval=11, group=grpS)
 margeAtr = input.float(0.5, "Proximité d'une zone (x ATR)", step=0.1, group=grpS)
 gainMin  = input.float(1.5, "Gain minimum du TP1 (x le risque)", options=[1.0, 1.5, 2.0, 3.0], group=grpS)
+largeurStop = input.float(1.0, "Largeur du stop (x la distance normale)", minval=1.0, maxval=2.0, step=0.05, group=grpS, tooltip="1.0 = stop d'origine. Au-dessus, le stop est posé plus loin derrière la structure : moins de sorties pour rien, mais un stop plus large en points, donc MOINS DE CONTRATS pour risquer la même somme. Le TP suit automatiquement (il reste à 'Gain minimum du TP1' fois le risque). Mesuré sur 70 jours d'or : 1.5 fait passer les trades perdants de 349 à 236. ⚠️ Ne pas combiner avec une entrée rapprochée.")
 scoreMin = input.int(75, "Score minimum d'entrée (sur 100)", minval=75, maxval=90, step=5, group=grpS, tooltip="Seuil pour qu'un plan soit CONFIRMÉ et envoyé au bot. 75 = réglage d'origine (minimum). Plus haut = moins d'entrées mais plus sûres. 90 = maximum (DAY et SCALPING plafonnent à 90). Réglable séparément sur le graphique BTC et sur le graphique Gold. ⚠️ Après un changement, recréer l'alerte du graphique : une alerte garde l'ancien réglage.")
 grpP = "Technique"
 lenFast = input.int(20, "EMA rapide", group=grpP)
@@ -384,6 +385,8 @@ f_plan(d, sMin, sMax, cMin, cMax, refClose, refAtr, refLow10, refHigh10) =>
     aP = math.max(refAtr, nz(atr15, refAtr))
     e := d == 1 ? math.min(e, s + aP * 1.5) : math.max(e, s - aP * 1.5)
     s := d == 1 ? math.min(s, e - math.max(1.4 * aP, refClose * 0.0012)) : math.max(s, e + math.max(1.4 * aP, refClose * 0.0012))
+    // Stop posé plus loin derrière la structure. Le risque grandit en points : le TP suit, et la taille de position doit baisser d'autant.
+    s := e - d * math.abs(e - s) * largeurStop
     risque = math.max(math.abs(e - s), syminfo.mintick)
     [c1, nc1] = f_cible(d, e, risque * gainMin, cMin, cMax)
     t1 = na(c1) ? e + d * risque * gainMin : c1
