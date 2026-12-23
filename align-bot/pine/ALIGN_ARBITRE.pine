@@ -504,7 +504,7 @@ else if not na(nEnt) and not na(nStop) and nSens != 0
         pvObj := nObj
         pvSens := nSens
         pvExtreme := nSens == 1 ? high : low
-    pvDepuis := bar_index
+        pvDepuis := bar_index
         pvSuiveur := na
         pvIssue := ""
 
