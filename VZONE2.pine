@@ -1158,6 +1158,8 @@ f_moteur() =>
     var float kVu   = na
     var int   kVuT  = na
     bool kNeuf = false
+    float lo5 = ta.lowest(low, 5)
+    float hi5 = ta.highest(high, 5)
     if barstate.isconfirmed and kSens != 0
         if vSens != 0 or gSens != 0 or reel or ferme or time - kT > 60 * 60000 or (kEnt - close) * kSens > math.abs(kEnt - kStop) or (close - kEnt) * kSens > 2 * atr15 or nz(d240) == -kSens or (estOr and nz(d60) == -kSens)
             kSens := 0
@@ -1170,7 +1172,7 @@ f_moteur() =>
             float e = z == 1 ? h : b
             float loin = (close - e) * z
             bool deja = not na(kVu) and math.abs(e - kVu) <= atr15 and time - kVuT < 180 * 60000
-            if z != 0 and array.get(zt, x) >= (varK == 1 or varK == 5 or varK == 6 ? 4 : varK == 2 ? 5 : 3) and (varK < 3 or varK == 5 ? true : varK == 3 or varK == 6 ? loin <= 0 : (z == 1 ? ta.lowest(low, 5) <= h and close > open and close > high[1] : ta.highest(high, 5) >= b and close < open and close < low[1])) and (varK != 5 or loin <= 0.25 * atr15) and not deja and loin <= 0.5 * atr15 and close >= b - 0.5 * atr15 and close <= h + 0.5 * atr15 and (z == 1 ? close >= b : close <= h) and not f_contreJour(z, dD, d60)
+            if z != 0 and array.get(zt, x) >= (varK == 1 or varK == 5 or varK == 6 ? 4 : varK == 2 ? 5 : 3) and (varK < 3 or varK == 5 ? true : varK == 3 or varK == 6 ? loin <= 0 : (z == 1 ? lo5 <= h and close > open and close > high[1] : hi5 >= b and close < open and close < low[1])) and (varK != 5 or loin <= 0.25 * atr15) and not deja and loin <= 0.5 * atr15 and close >= b - 0.5 * atr15 and close <= h + 0.5 * atr15 and (z == 1 ? close >= b : close <= h) and not f_contreJour(z, dD, d60)
                 float st = z == 1 ? math.min(b - margeSL * atr15, e - 1.05 * atr15) : math.max(h + margeSL * atr15, e + 1.05 * atr15)
                 if math.abs(e - st) <= 2.5 * atr15 and f_accord(z, e, st, true, z, d60, d240, z, zb, zh, atr15, closes1h) == "" and (na(mieux) or math.abs(loin) < mieux)
                     mieux := math.abs(loin)
