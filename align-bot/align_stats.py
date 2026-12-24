@@ -135,9 +135,9 @@ MOTS = {
            "cours": "⏳ Position en cours", "avant": "🗂 Avant le nouveau réglage (non comptée)",
            "gagnantes": "🏆 POSITIONS GAGNANTES", "perdantes": "❌ POSITIONS PERDANTES", "aucune": "📭 Aucune pour l'instant",
            "autres": "⚪ NEUTRES OU NON REÇUES",
-           "pied": ["ℹ️ Une position est comptée une seule fois, à sa sortie, hors frais.",
-                    "🟠 Le stop suiveur suit le prix : touché en positif, c'est un gain, pas une perte.",
-                    "⚠️ Les résultats passés ne garantissent rien. Pas un conseil en investissement."]},
+           "pied": ["ℹ️ Comptée une fois, à la sortie, hors frais",
+                    "🟢 Stop suiveur touché en positif = gain, pas perte",
+                    "⚠️ Les résultats passés ne garantissent rien"]},
     "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached",
            "fermeture": "🌙 evening close", "suiveur+": "🟢 positive trailing stop: profit protected",
            "suiveur-": "🟠 negative trailing stop: smaller loss", "stop": "🛑 initial stop hit",
@@ -149,9 +149,9 @@ MOTS = {
            "cours": "⏳ Open position", "avant": "🗂 Before the new settings (not counted)",
            "gagnantes": "🏆 WINNING POSITIONS", "perdantes": "❌ LOSING POSITIONS", "aucune": "📭 None yet",
            "autres": "⚪ NEUTRAL OR NOT RECEIVED",
-           "pied": ["ℹ️ Each position is counted once, when it closes, before fees.",
-                    "🟠 The trailing stop follows price: if it is hit in profit, it is a win, not a loss.",
-                    "⚠️ Past results guarantee nothing. Not investment advice."]},
+           "pied": ["ℹ️ Counted once, at the exit, before fees",
+                    "🟢 Trailing stop hit in profit = a win, not a loss",
+                    "⚠️ Past results guarantee nothing"]},
 }
 
 
@@ -209,7 +209,7 @@ def texte_bilan(stats, now, anglais=False):
     w = _mots(anglais)
     toutes = [p for p in stats["fermees"] if comptee(p)]
     date = datetime.datetime.fromtimestamp(DEPUIS, PARIS)
-    lignes = [w["bilan"], f"{w['depuis']} " + (date.strftime("%d %B %Y") if anglais else date.strftime("%d/%m/%Y")), TRAIT]
+    lignes = [w["bilan"], f"{w['depuis']} " + (date.strftime("%d %B %Y") if anglais else date.strftime("%d/%m/%Y"))]
     if not toutes:
         lignes.append(w["vide"])
     for marche in MARCHES:

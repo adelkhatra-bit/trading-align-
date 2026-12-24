@@ -147,7 +147,7 @@ class MessageTelegram(unittest.TestCase):
         self.assertIn("ATTEINT", "\n".join(src.lignes_message(tp)))
         st, _ = src.normaliser({"source": "ALIGN_TABLEAU", "event": "STOP_DEPLACE", "tickerid": OR,
                                 "sens": "LONG", "stop_suiveur": 3582.0}, 1_000)
-        self.assertIn("STOP DEPLACE", "\n".join(src.lignes_message(st)))
+        self.assertIn("STOP DÉPLACÉ", "\n".join(src.lignes_message(st)))
 
 
 class AntiDoublon(unittest.TestCase):

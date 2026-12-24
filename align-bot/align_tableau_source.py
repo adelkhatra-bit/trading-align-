@@ -259,42 +259,75 @@ def lignes_message(evt):
     return _lignes_message(evt) + ["⚠️ " + a for a in avis]
 
 
+# Le graphique écrit sans accents : ils sont remis ici, à l'affichage seulement (aucun prix ni aucun mot de décision ne change).
+_PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
+            ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
+            ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
+            ("ont tourne", "ont tourné"))
+_MOTS = {a: b for a, b in (x.split(">") for x in (
+    "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée confirmee>confirmée CONFIRMEE>CONFIRMÉE "
+    "deja>déjà Deja>Déjà DEPLACE>DÉPLACÉ derniere>dernière derriere>derrière disparait>disparaît EFFACE>EFFACÉ entree>entrée Entree>Entrée "
+    "ENTREE>ENTRÉE ferie>férié haussiere>haussière meme>même memes>mêmes prevu>prévu prevue>prévue PREPARATION>PRÉPARATION protege>protège "
+    "reduite>réduite reelle>réelle REPOUSSE>REPOUSSÉ resistance>résistance Resistance>Résistance RESISTANCE>RÉSISTANCE systeme>système "
+    "TOUCHEE>TOUCHÉE touchee>touchée unites>unités mesuree>mesurée regle>règle Prepare>Prépare prete>prête cote>côté").split())}
+_MOT = re.compile(r"\b(" + "|".join(_MOTS) + r")\b")
+_ECART = re.compile(r"Ecart avec l'entree\s+([+-]?\d+(?:\.\d+)?) pts")
+_QUATRE_NEUTRE = re.compile(r"(4h neutre[^\n]*?) \(dans le sens de la 4h\)")
+
+
+def clarifier(texte):
+    """Français correct, et une sortie dit tout de suite si c'est un gain ou une perte (demande d'Adel, 24/12/2026)."""
+    ecart = _ECART.search(texte)
+    if ecart:
+        pts = float(ecart.group(1))
+        if pts > 0:
+            texte = texte.replace("🛑 STOP TOUCHE, SORS", "🟢 STOP SUIVEUR TOUCHE, SORS EN GAIN")
+        resultat = "✅ Gain" if pts > 0 else "❌ Perte" if pts < 0 else "⚪ Sortie à l'entrée"
+        texte = texte.replace(ecart.group(0), f"{resultat} : {pts:+.2f} pts")
+    texte = _QUATRE_NEUTRE.sub(r"\1", texte)
+    texte = texte.replace("STOP SUIVEUR TOUCHE,", "STOP SUIVEUR TOUCHÉ,")
+    for brut, juste in _PHRASES:
+        texte = texte.replace(brut, juste)
+    texte = _MOT.sub(lambda m: _MOTS[m.group(1)], texte)
+    return re.sub(r"(?i)pre-alerte", lambda m: "PRÉ-ALERTE" if m.group(0).isupper() else "pré-alerte", texte)
+
+
 def _lignes_message(evt):
     ev = evt.get("evenement")
     marche = evt.get("marche")
     # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
-    texte = [x.strip() for x in str(evt.get("texte") or "").replace("\n", " · ").split(" · ") if x.strip()]
+    texte = [x.strip() for x in clarifier(str(evt.get("texte") or "")).replace("\n", " · ").split(" · ") if x.strip()]
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
     if ev == PLAN:
         if any(x.startswith("TP 1") for x in texte):
-            return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [("🧭 " + x if x.startswith("Grosses") else x) for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
+            return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [("🧭 " + x if x.startswith("Grosses") else x) for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Exécution manuelle. En test : pas encore validé."]
     elif len(texte) > 1:
         return [titre] + texte
     if ev == PREPARATION:
-        return [f"👀 {marche} — PRE-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entree."]
+        return [f"👀 {marche} — PRÉ-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entrée."]
     if ev == OBJECTIF_DEPLACE:
-        return [f"🚀 {marche} — OBJECTIF REPOUSSE", f"TP 3 : {_px(evt.get('tp3'))}"]
+        return [f"🚀 {marche} — OBJECTIF REPOUSSÉ", f"TP 3 : {_px(evt.get('tp3'))}"]
     if ev in INFOS:
         return [f"🧭 {marche} — {'LA 4 H CHANGE DE SENS' if ev == 'TENDANCE' else 'ZONE CASSÉE' if ev == 'CASSURE_ZONE' else 'ZONE DE RETOURNEMENT TOUCHÉE'}", "Information seulement : attends ENTRY READY."]
     if ev == RETOURNEMENT:
-        return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le systeme reste en position."]
+        return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le système reste en position."]
     if ev == PLAN_EFFACE:
-        return [f"🧹 {marche} — PLAN EFFACE", "Le plan n'est plus trace sur le graphique."]
+        return [f"🧹 {marche} — PLAN EFFACÉ", "Le plan n'est plus tracé sur le graphique."]
     if ev == STOP_DEPLACE:
-        return [f"🟠 {marche} — STOP DEPLACE",
+        return [f"🟠 {marche} — STOP DÉPLACÉ",
                 f"Nouveau stop : {_px(evt.get('stop_suiveur'))}"]
     if ev in CASSURES:
         return [f"{'🔼' if ev == 'CASSURE_HAUT' else '🔽'} {marche} — RETOURNEMENT {'HAUSSIER' if ev == 'CASSURE_HAUT' else 'BAISSIER'}",
-                f"Ligne cassee : {_px(evt.get('niveau'))}"]
+                f"Ligne cassée : {_px(evt.get('niveau'))}"]
     if ev in TP_ATTEINTS:
         niveau = evt.get(ev.lower())
         return [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"Niveau : {_px(niveau)}"]
     sens = "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"
-    lignes = ["✅ ENTRY READY — entrée confirmée", f"{sens}  {marche}", f"Entree : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
+    lignes = ["✅ ENTRY READY — entrée confirmée", f"{sens}  {marche}", f"Entrée : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
     for cle, nom in (("tp1", "TP 1"), ("tp2", "TP 2"), ("tp3", "TP 3")):
         if evt.get(cle) is not None:
             lignes.append(f"{nom} : {_px(evt[cle])}")
     if evt.get("zone_low") is not None and evt.get("zone_high") is not None:
         lignes.append(f"Zone : {_px(evt['zone_low'])} - {_px(evt['zone_high'])}")
-    lignes.append("Niveaux du graphique ALIGN TABLEAU. Execution manuelle.")
+    lignes.append("Niveaux du graphique ALIGN TABLEAU. Exécution manuelle.")
     return lignes
