@@ -687,7 +687,7 @@ if f_recent() and not na(atr15) and atr15 > 0
         pStop := m1Stop
         pAge  := 0
     // La pre-alerte est confirmee : une bougie cloture au-dela du niveau prevu.
-    if (varB == 3 or varB == 4) and not parM1 and gSens != 0 and vSens == 0 and barstate.isconfirmed and finDecl and (close - gEnt) * gSens > 0 and (close - open) * gSens > 0 and nz(m1Pris) != gT and not f_contreJour(gSens)
+    if (varB == 3 or varB == 4) and not parM1 and gSens != 0 and barstate.isconfirmed and finDecl and (close - gEnt) * gSens > 0 and (close - open) * gSens > 0 and nz(m1Pris) != gT and not f_contreJour(gSens)
         float gs = f_elargi(close, f_stopM1(gExt, gSens, close, atr1), gSens)
         if f_stopLarge(close, gs) and math.abs(close - gs) <= 2 * atr15
             parM1 := true
