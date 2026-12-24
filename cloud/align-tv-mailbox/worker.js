@@ -96,8 +96,9 @@ export function nettoyerTableau(payload) {
     if (typeof payload[cle] === "number" && Number.isFinite(payload[cle])) propre[cle] = payload[cle];
   }
   if (payload.sens === "LONG" || payload.sens === "SHORT") propre.sens = payload.sens;
-  // Contexte du contrôle fait par le bot avant d'annoncer une entrée : sens du jour et ATR 15 min.
+  // Contexte du contrôle fait par le bot avant d'annoncer une entrée : sens du jour, sens de la 1 h et ATR 15 min.
   if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
+  if (payload.h1 === -1 || payload.h1 === 0 || payload.h1 === 1) propre.h1 = payload.h1;
   if (typeof payload.atr15 === "number" && Number.isFinite(payload.atr15) && payload.atr15 > 0) propre.atr15 = payload.atr15;
   propre.moteur = String(payload.moteur || "").slice(0, 40);
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);

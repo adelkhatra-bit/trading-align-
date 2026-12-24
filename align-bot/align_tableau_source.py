@@ -81,6 +81,8 @@ def normaliser(payload, recu_ms):
     # Contexte du graphique, pour le contrôle avant annonce (`_nombre` n'accepte que des prix positifs).
     if str(payload.get("jour")) in ("-1", "0", "1"):
         evt["jour"] = int(payload["jour"])
+    if str(payload.get("h1")) in ("-1", "0", "1"):
+        evt["h1"] = int(payload["h1"])
     if _nombre(payload.get("atr15")) is not None:
         evt["atr15"] = _nombre(payload.get("atr15"))
     if evenement == PLAN_EFFACE:
@@ -229,7 +231,7 @@ def version_attendue(chemin=PINE):
 def controler(evt, attendue=None):
     """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
 
-    refus : l'entrée viole une règle mesurée de l'or (contre le jour, stop trop serré). Rien n'est recalculé :
+    refus : l'entrée viole une règle mesurée de l'or (contre le jour sans la 1 h, stop trop serré). Rien n'est recalculé :
     on relit les valeurs envoyées par le graphique. Valeur absente = règle non jugée."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
         return [], []
@@ -239,7 +241,7 @@ def controler(evt, attendue=None):
         avis.append("Alerte TradingView pas à jour : dis-le à Claude")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
-        if evt.get("jour") == -sens:
+        if evt.get("jour") == -sens and evt.get("h1") != sens:      # même règle que f_contreJour ; 1 h absente = refus
             refus.append("contre la tendance du jour")
         if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
             refus.append("stop trop serré")

@@ -319,6 +319,11 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertIn("contre la tendance du jour", texte)
         self.assertNotIn("ENTRY READY", texte)
 
+    def test_contre_le_jour_accepte_seulement_avec_la_1h(self):
+        self.assertEqual(src.controler(self.evt(jour=-1, h1=1))[0], [])
+        for h1 in (0, -1):
+            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1))[0], ["contre la tendance du jour"])
+
     def test_stop_trop_serre_refuse(self):
         evt = self.evt(atr15=50.0)
         self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
