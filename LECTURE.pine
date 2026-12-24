@@ -1,0 +1,139 @@
+//@version=6
+indicator("LECTURE provisoire", shorttitle="LECTURE", overlay=true, max_bars_back=500)
+// Lecture seule : tendance, structure, order blocks, FVG non combles, niveaux touches. Une ligne au journal.
+float a14 = ta.atr(14)
+float e20 = ta.ema(close, 20)
+float e50 = ta.ema(close, 50)
+int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+// order blocks, meme definition que le tableau
+var float ph = na
+var float pl = na
+var float dB = na
+var float dH = na
+var float uB = na
+var float uH = na
+var float aB = na
+var float aH = na
+var float vB = na
+var float vH = na
+var float h1 = na
+var float h2 = na
+var float l1 = na
+var float l2 = na
+var array<float> niv = array.new<float>()
+var array<int> nt = array.new<int>()
+float pa = ta.pivothigh(high, 3, 3)
+float pb = ta.pivotlow(low, 3, 3)
+if not na(pa)
+    ph := pa
+    h2 := h1
+    h1 := pa
+    array.push(niv, pa)
+    array.push(nt, time[3])
+if not na(pb)
+    pl := pb
+    l2 := l1
+    l1 := pb
+    array.push(niv, pb)
+    array.push(nt, time[3])
+while array.size(niv) > 400
+    array.shift(niv)
+    array.shift(nt)
+if close < open
+    dB := low
+    dH := high
+else if close > open
+    uB := low
+    uH := high
+if not na(aB) and close < aB
+    aB := na
+    aH := na
+if not na(vH) and close > vH
+    vB := na
+    vH := na
+if not na(ph) and close > ph
+    aB := dB
+    aH := dH
+    ph := na
+if not na(pl) and close < pl
+    vB := uB
+    vH := uH
+    pl := na
+// FVG non combles
+var array<float> fb = array.new<float>()
+var array<float> fh = array.new<float>()
+var array<int> fs = array.new<int>()
+var array<int> ft = array.new<int>()
+int n = array.size(fb)
+if n > 0
+    for i = n - 1 to 0
+        float b = array.get(fb, i)
+        float h = array.get(fh, i)
+        if array.get(fs, i) == 1
+            if low <= b
+                array.remove(fb, i)
+                array.remove(fh, i)
+                array.remove(fs, i)
+                array.remove(ft, i)
+            else if low < h
+                array.set(fh, i, low)
+        else
+            if high >= h
+                array.remove(fb, i)
+                array.remove(fh, i)
+                array.remove(fs, i)
+                array.remove(ft, i)
+            else if high > b
+                array.set(fb, i, high)
+if low > high[2]
+    array.push(fb, high[2])
+    array.push(fh, low)
+    array.push(fs, 1)
+    array.push(ft, time[1])
+if high < low[2]
+    array.push(fb, high)
+    array.push(fh, low[2])
+    array.push(fs, -1)
+    array.push(ft, time[1])
+f(float x) => na(x) ? "-" : str.tostring(x, "#.##")
+g(int t) => str.format_time(t, "yy-MM-dd HH:mm", "Europe/Paris")
+f_fvg(bool haut) =>
+    string r = ""
+    float borne = close
+    for k = 1 to 3
+        int best = -1
+        float bd = na
+        int m = array.size(fb)
+        if m > 0
+            for i = 0 to m - 1
+                float b = array.get(fb, i)
+                float h = array.get(fh, i)
+                bool ok = haut ? b >= borne and (k == 1 or b > borne) : h <= borne and (k == 1 or h < borne)
+                float q = haut ? b - close : close - h
+                if ok and (na(bd) or q < bd)
+                    bd := q
+                    best := i
+        if best < 0
+            break
+        r += f(array.get(fb, best)) + "~" + f(array.get(fh, best)) + "(" + (array.get(fs, best) == 1 ? "h" : "b") + " " + g(array.get(ft, best)) + ") "
+        borne := haut ? array.get(fb, best) : array.get(fh, best)
+    r
+f_niv(bool haut) =>
+    float best = na
+    int m = array.size(niv)
+    if m > 0
+        for i = 0 to m - 1
+            float x = array.get(niv, i)
+            if (haut ? x > close + 0.15 * a14 : x < close - 0.15 * a14) and (na(best) or math.abs(x - close) < math.abs(best - close))
+                best := x
+    int c = 0
+    int t = 0
+    if not na(best)
+        for i = 0 to m - 1
+            if math.abs(array.get(niv, i) - best) <= 0.4 * a14
+                c += 1
+                t := math.max(t, array.get(nt, i))
+    f(best) + " x" + str.tostring(c) + " " + (t > 0 ? g(t) : "")
+if barstate.islastconfirmedhistory
+    log.info("L " + syminfo.ticker + " " + timeframe.period + " | " + g(time) + " | C " + f(close) + " dir " + str.tostring(d) + " atr " + f(a14) + " | bougies " + (close > open ? "+" : "-") + (close[1] > open[1] ? "+" : "-") + (close[2] > open[2] ? "+" : "-") + " | H " + f(h2) + ">" + f(h1) + " L " + f(l2) + ">" + f(l1) + " | OBa " + f(aB) + "~" + f(aH) + " OBv " + f(vB) + "~" + f(vH) + " | R " + f_niv(true) + " S " + f_niv(false) + " | FVGhaut " + f_fvg(true) + "| FVGbas " + f_fvg(false) + "| n" + str.tostring(bar_index) + " fin")
+plot(na)
