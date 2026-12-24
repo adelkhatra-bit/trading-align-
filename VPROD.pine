@@ -33,7 +33,7 @@ indicator("BANC verif", shorttitle="BANC", overlay=true, max_lines_count=12, max
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
 VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 17, 0, 0)
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 20, 0, 0)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
