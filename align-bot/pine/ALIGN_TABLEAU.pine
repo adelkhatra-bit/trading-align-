@@ -58,7 +58,7 @@ sensReglage = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M1
 bordReglage = input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
-envoyerJson = input.bool(true, "Envoyer aussi au Telegram", group=gS, tooltip="Coche : le bip reste lisible, et une derniere ligne technique permet au robot Telegram de recopier exactement les memes prix. Decoche : bip seul.")
+jsonReglage = input.bool(true, "Envoyer aussi au Telegram", group=gS, tooltip="Or et BTC : toujours actif, ce choix ne vaut que pour les autres marches. Coche : le bip reste lisible, et une derniere ligne technique permet au robot Telegram de recopier exactement les memes prix. Decoche : bip seul.")
 structReglage= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
 margeStruct = input.float(0.10, "Si coche : stop pose au-dela de la structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
 margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
@@ -105,6 +105,9 @@ bool bonneUT = timeframe.period == "1"
 // Il reste la tendance de fond, avec un seul bip quand la 4 h change de sens. Adel, 24 decembre.
 bool estDollar = str.contains(syminfo.ticker, "DXY")
 bool moteurActif = not estDollar
+// Or et BTC : toujours lisible par le robot. Le 24 decembre, une alerte refaite depuis un graphique ou la case etait
+// decochee a prive Telegram de trois deplacements de stop, pendant une position ouverte.
+bool envoyerJson = estOr or estBtc ? true : jsonReglage
 // Entree au retest : coupee sur le BTC. Mesure sur 9 semaines : 155 entrees, -2 917 points.
 bool cassureActive = entrerCassure and not estBtc
 // ───────────────────────────── une seule source de verite ─────────────────────────────

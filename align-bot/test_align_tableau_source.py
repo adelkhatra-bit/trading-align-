@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Source ALIGN_TABLEAU : le plan de l'indicateur unique arrive au bot sans niveau invente."""
+import pathlib
+import re
 import unittest
 
 import align_tableau_source as src
@@ -333,6 +335,29 @@ class ControleAvantAnnonce(unittest.TestCase):
     def test_sortie_et_stop_jamais_retenus(self):
         evt = dict(self.evt(jour=-1, moteur="vieux"), evenement="PLAN_EFFACE")
         self.assertEqual(src.controler(evt), ([], []))
+
+
+
+class MemeListePartout(unittest.TestCase):
+    """24/12 : le relais Cloudflare refusait ZONE, TENDANCE et CASSURE_ZONE, que le graphique envoyait et que le bot savait lire."""
+    RACINE = pathlib.Path(__file__).resolve().parents[1]
+
+    def test_relais_accepte_tous_les_evenements_du_bot(self):
+        js = (self.RACINE / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
+        liste = re.search(r"TABLEAU_EVENTS = new Set\(\[(.*?)\]\)", js, re.S).group(1)
+        self.assertEqual(set(re.findall(r'"([A-Z0-9_]+)"', liste)), set(src.EVENEMENTS))
+
+    def test_tout_evenement_du_graphique_est_connu_du_bot(self):
+        pine = (self.RACINE / "align-bot" / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+        envoyes = set()
+        for args in re.findall(r"f_jbase\(([^)]*)\)", pine):
+            envoyes |= set(re.findall(r'"([A-Z0-9_]+)"', args))
+        self.assertTrue(envoyes)
+        self.assertLessEqual(envoyes, set(src.EVENEMENTS))
+
+    def test_or_et_btc_envoient_toujours_au_robot(self):
+        pine = (self.RACINE / "align-bot" / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+        self.assertIn("bool envoyerJson = estOr or estBtc ? true : jsonReglage", pine)
 
 
 if __name__ == "__main__":

@@ -197,5 +197,13 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
   [s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 0, "TABLEAU : pas de fuite GOLD → BTC");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ tickerid: "TVC:DXY" }), TV); ok(s === 400, "TABLEAU : dollar refusé");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ interval: "5" }), TV); ok(s === 400, "TABLEAU : autre unité refusée");
+  // 24/12, 11 h 46 : « 400 Bad Request » sur une zone touchée, le message n'arrivait jamais sur Telegram.
+  for (const event of ["TENDANCE", "ZONE", "CASSURE_ZONE"]) {
+    [s, b] = await call("POST", "/ingest/tradingview", tab({ event, sens: "SHORT", jour: -1, atr15: 5.2 }), TV);
+    ok(s === 200 && b.event === event, "TABLEAU : " + event + " accepté");
+  }
+  [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
+  const cassure = b.events.map((e) => e.payload).find((p) => p.event === "CASSURE_ZONE");
+  ok(cassure.jour === -1 && cassure.atr15 === 5.2, "TABLEAU : jour et ATR transmis au contrôle du bot");
   [s, b] = await call("POST", "/ingest/tradingview", "🔄 RETOURNEMENT\nsimple texte", TV); ok(s === 202 && b.ignored, "texte sans JSON ignoré");
 }
