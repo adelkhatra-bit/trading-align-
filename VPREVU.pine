@@ -900,6 +900,60 @@ if vSens != 0 and bar_index > vDepuis
         vSui  := na
         vExt  := na
 
+// ───────────────────────────── cassures : zones, order blocks, FVG ─────────────────────────────
+// Adel, 24 decembre : " est-ce qu'on recoit un message pour dire que ca a casse la resistance ou l'OB, ou mange la FVG ? "
+// Tout est juge en CLOTURE de l'unite concernee, jamais sur une meche. Information seulement, aucune entree.
+f_fvg() =>
+    var float hB = na
+    var float hH = na
+    var float bB = na
+    var float bH = na
+    // Comblee : le prix a traverse tout le vide laisse par trois bougies.
+    if not na(hB) and low <= hB
+        hB := na
+        hH := na
+    if not na(bH) and high >= bH
+        bB := na
+        bH := na
+    if low > high[2] and close[1] > open[1]
+        hB := high[2]
+        hH := low
+    if high < low[2] and close[1] < open[1]
+        bB := high
+        bH := low[2]
+    [hB[1], hH[1], bB[1], bH[1]]
+[f60B, f60H, g60B, g60H]     = request.security(syminfo.tickerid, "60",  f_fvg(), lookahead=barmerge.lookahead_on)
+[f240B, f240H, g240B, g240H] = request.security(syminfo.tickerid, "240", f_fvg(), lookahead=barmerge.lookahead_on)
+f_bords(float bas, float haut) => str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+f_perdu(float bas, float avBas, float avHaut, string nom) => na(bas) and not na(avBas) ? "\n" + nom + "  " + f_bords(avBas, avHaut) : ""
+string casse = ""
+if moteurActif and barstate.isconfirmed
+    casse += f_perdu(aB60,  aB60[1],  aH60[1],  "🟥 Order block ACHAT 1 h casse a la baisse")
+    casse += f_perdu(aB240, aB240[1], aH240[1], "🟥 Order block ACHAT 4 h casse a la baisse")
+    casse += f_perdu(aBD,   aBD[1],   aHD[1],   "🟥 Order block ACHAT jour casse a la baisse")
+    casse += f_perdu(vB60,  vB60[1],  vH60[1],  "🟩 Order block VENTE 1 h casse a la hausse")
+    casse += f_perdu(vB240, vB240[1], vH240[1], "🟩 Order block VENTE 4 h casse a la hausse")
+    casse += f_perdu(vBD,   vBD[1],   vHD[1],   "🟩 Order block VENTE jour casse a la hausse")
+    casse += f_perdu(f60B,  f60B[1],  f60H[1],  "🧲 FVG haussiere 1 h comblee")
+    casse += f_perdu(f240B, f240B[1], f240H[1], "🧲 FVG haussiere 4 h comblee")
+    casse += f_perdu(g60B,  g60B[1],  g60H[1],  "🧲 FVG baissiere 1 h comblee")
+    casse += f_perdu(g240B, g240B[1], g240H[1], "🧲 FVG baissiere 4 h comblee")
+// Une resistance ou un support touche au moins 3 jours differents change de couleur : la derniere cloture 1 h l'a franchi.
+var float derC1h = na
+if moteurActif and barstate.isconfirmed and not na(closes1h)
+    if array.size(closes1h) > 1
+        float c1h = array.last(closes1h)
+        if not na(derC1h) and c1h != derC1h and array.size(zb) > 0
+            array<float> avant = array.copy(closes1h)
+            array.pop(avant)
+            float s1h = estOr ? seuilOr : atr15
+            for x = 0 to array.size(zb) - 1
+                int ra = f_role(array.get(zb, x), array.get(zh, x), s1h, avant)
+                int rb = f_role(array.get(zb, x), array.get(zh, x), s1h, closes1h)
+                if array.get(zt, x) >= 3 and ra * rb == -1
+                    casse += "\n" + (rb == 1 ? "🟩 RESISTANCE cassee, elle devient support  " : "🟥 SUPPORT casse, il devient resistance  ") + f_bords(array.get(zb, x), array.get(zh, x)) + " (" + str.tostring(array.get(zt, x)) + " jours)"
+        derC1h := c1h
+
 // ───────────────────────────── pre-alerte : les niveaux PREVUS ─────────────────────────────
 // Adel, 24 decembre : " quand il y a une prealerte, ce serait bien qu'il y ait le point d'entree, le SL et les TP ".
 // Entree prevue = le prix que la bougie doit franchir EN CLOTURE pour confirmer. Memes regles de stop et d'objectifs
@@ -1260,6 +1314,12 @@ if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and a
                  + "\n" + f_grosses(0)
                  + "\nN'entre pas encore : attends ENTRY READY."
             alert(f_bip(tz, f_jbase("ZONE") + f_jsens(zR) + f_jtexte(tz)), alert.freq_once_per_bar_close)
+// Une zone, un order block ou une FVG vient de ceder : un seul message par minute, tout regroupe.
+if bonneUT and barstate.isconfirmed and casse != ""
+    string tC = "🧨 CASSURE — " + syminfo.ticker + "  " + f_px(close) + casse
+         + "\n" + f_grosses(0)
+         + "\nCe n'est pas une entree : attends ENTRY READY."
+    alert(f_bip(tC, f_jbase("CASSURE_ZONE") + f_jsens(close >= open ? 1 : -1) + f_jtexte(tC)), alert.freq_once_per_bar_close)
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens

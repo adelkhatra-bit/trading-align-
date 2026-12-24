@@ -17,3 +17,9 @@ if barstate.islast
 f('/tmp/w/UNIQUE.pine','/tmp/w/bancwt/VUNI.pine')
 f('/tmp/w/PREVU.pine','/tmp/w/bancwt/VPREVU.pine')
 f('/home/claude/trading-align-/align-bot/pine/ALIGN_TABLEAU.pine','/tmp/w/bancwt/VPROD.pine')
+s=open('/tmp/w/bancwt/VUNI.pine').read()
+s+='''
+if casse != "" and time > timenow - 3 * 86400000
+    log.info("R BTC " + str.format_time(time, "dd-HH:mm", "Europe/Paris") + " px" + str.tostring(close, "#.##") + str.replace_all(casse, "\\n", " / ") + " FIN")
+'''
+open('/tmp/w/bancwt/VCAS.pine','w').write(s)
