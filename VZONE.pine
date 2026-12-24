@@ -1145,6 +1145,8 @@ f_moteur() =>
     // zone en question ". Des que le prix arrive pres d'une zone solide de la bonne couleur, avec les grosses unites qui ne
     // sont pas contre, les niveaux ESTIMES sont montres. Ce n'est pas une entree : la pre-alerte puis l'entree restent
     // decidees par le retournement, avec leurs propres niveaux. Rien ici ne change le moteur.
+    // Mesure sur 10 jours : environ 4 annonces par jour sur l'or et 6 sur le BTC ; une sur six est suivie d'une pre-alerte
+    // dans l'heure. C'est donc un moment pour se preparer, pas un signal. Au moins 4 jours de rebonds : a 3, deux fois plus.
     var int   kSens = 0
     var float kEnt  = na
     var float kStop = na
@@ -1169,7 +1171,7 @@ f_moteur() =>
             float e = z == 1 ? h : b
             float loin = (close - e) * z
             bool deja = not na(kVu) and math.abs(e - kVu) <= atr15 and time - kVuT < 180 * 60000
-            if z != 0 and array.get(zt, x) >= 3 and not deja and loin <= 0.5 * atr15 and close >= b - 0.5 * atr15 and close <= h + 0.5 * atr15 and (z == 1 ? close >= b : close <= h) and not f_contreJour(z, dD, d60)
+            if z != 0 and array.get(zt, x) >= 4 and not deja and loin <= 0.25 * atr15 and (z == 1 ? close >= b : close <= h) and not f_contreJour(z, dD, d60)
                 float st = z == 1 ? math.min(b - margeSL * atr15, e - 1.05 * atr15) : math.max(h + margeSL * atr15, e + 1.05 * atr15)
                 if math.abs(e - st) <= 2.5 * atr15 and f_accord(z, e, st, true, z, d60, d240, z, zb, zh, atr15, closes1h) == "" and (na(mieux) or math.abs(loin) < mieux)
                     mieux := math.abs(loin)
