@@ -360,6 +360,7 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
         role := close > haut ? 1 : close < bas ? -1 : 0
     role
 f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
+f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
 // ───────────────────────────── accord complet ─────────────────────────────
 // Adel, 24 decembre : " il ne faut pas que tu sois d'accord a moitie ". Une entree n'est annoncee que si tout la
 // confirme ; sinon le tableau dit ce qui manque. Rend "" quand tout est d'accord.
@@ -370,7 +371,12 @@ f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> clo
 f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     string m = ""
     if accordStrict and s != 0
-        if nz(x240) == -s
+        // Un plan de zone pouvait sortir avec un stop du mauvais cote (or, 23 decembre : vente 3585.56, stop 3584.28).
+        if (ent - st) * s <= 0
+            m := "le stop est du mauvais cote"
+        else if not f_stopLarge(ent, st, atr15)
+            m := "stop trop serre"
+        else if nz(x240) == -s
             m := "la 4 h est contre"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
@@ -441,7 +447,6 @@ f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, flo
     float large = f_structure(ext, sens, 0.0, false, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
     slStructure and not na(large) and math.abs(ent - large) <= 2 * atr15 ? (sens == 1 ? math.min(large, serre) : math.max(large, serre)) : serre
 f_contreJour(int s, int dD) => jourFiltre and s != 0 and nz(dD) == -s
-f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
 // La bougie 5 min qui touche la zone et repart sans la casser.
 f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, array<float> h5, array<float> l5, array<float> c5) =>
     float e = na

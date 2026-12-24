@@ -11,7 +11,11 @@ def patch(s,prod):
 f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     string m = ""
     if ACTIF and s != 0
-        if nz(x240) == -s
+        if (ent - st) * s <= 0
+            m := "le stop est du mauvais cote"
+        else if stopMini > 0 and math.abs(ent - st) < stopMini * nz(atr15)
+            m := "stop trop serre"
+        else if nz(x240) == -s
             m := "la 4 h est contre"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
