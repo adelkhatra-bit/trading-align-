@@ -1,32 +1,20 @@
-"""Régression : Gagnantes / Perdantes et le bilan n'affichent que BTC et GOLD (jamais NASDAQ)."""
+"""Régression : Gagnantes / Perdantes et le bilan n'affichent que BTC et GOLD (jamais NASDAQ) ; l'ancien historique est archivé."""
 import os, sys, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import align_bot as ab
-
-
-def _t(m, g, t):
-    return {"m": m, "d": -1, "e": 1.0, "s": 1.0, "g": g, "pips": 10, "t": t, "motif": "TP"}
+import align_stats
 
 
 class JournalSansNasdaq(unittest.TestCase):
-    def setUp(self):
-        self.etat = {"journal_trades": [_t("NASDAQ", 2.95, 1763300000), _t("BTC", 0.02, 1763280000),
-                                        _t("BTC", -0.5, 1763290000), _t("GOLD", -0.3, 1763295000)]}
-
-    def test_gagnantes_sans_nasdaq(self):
-        txt = ab.texte_journal(self.etat, True)
-        self.assertNotIn("NASDAQ", txt)
-        self.assertIn("BTC", txt)
-        self.assertIn("Bilan : 1 gagnées / 2 perdues", txt)
-
-    def test_perdantes_sans_nasdaq(self):
-        txt = ab.texte_journal(self.etat, False)
-        self.assertNotIn("NASDAQ", txt)
-        self.assertIn("Bilan : 1 gagnées / 2 perdues", txt)
-
-    def test_historique_conserve(self):
-        ab.texte_journal(self.etat, True)
-        self.assertEqual(len(self.etat["journal_trades"]), 4)
+    def test_ancien_journal_archive_et_jamais_affiche(self):
+        ancien = [{"m": m, "d": -1, "e": 1.0, "s": 1.0, "g": 2.0, "pips": 10, "t": 1763300000, "motif": "TP"} for m in ("NASDAQ", "BTC", "GOLD")]
+        etat = {"journal_trades": list(ancien)}
+        self.assertTrue(align_stats.migrer(etat))
+        for gagnantes in (True, False):
+            txt = ab.texte_journal(etat, gagnantes, cid="42")
+            self.assertNotIn("NASDAQ", txt)
+            self.assertIn("Aucune position terminée", txt)
+        self.assertEqual(etat[align_stats.ARCHIVE]["journal_trades"], ancien)      # mis de côté, jamais détruit
 
 
 if __name__ == "__main__":

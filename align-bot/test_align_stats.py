@@ -1,0 +1,108 @@
+"""Statistiques des positions du TABLEAU : TP, stops et stops suiveurs comptés tout seuls, visibles par tous (Adel, 24/12/2026)."""
+import os, re, sys, unittest
+from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import align_bot as ab
+import align_stats as st
+
+PINE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+T0 = st.DEPUIS + 600
+
+
+def evt(nom, t, marche="GOLD", sens="SHORT", texte="", **k):
+    return {"evenement": nom, "marche": marche, "sens": sens, "id": f"{marche}|{nom}|{t * 1000}", "texte": texte, "recu_ms": t * 1000, **k}
+
+
+def jouer(*evts):
+    s = st.nouveau()
+    for e in evts:
+        st.suivre(s, e)
+    return s
+
+
+def position(sortie, motif="STOP TOUCHE", marche="GOLD", avant=(), entry=3600.0):
+    return jouer(evt("PLAN", T0, marche, entry=entry), *[evt(n, T0 + 60 * (i + 1), marche) for i, n in enumerate(avant)],
+                 evt("PLAN_EFFACE", T0 + 900, marche, texte=f"{motif} — Sortie  {sortie}"))
+
+
+class Comptage(unittest.TestCase):
+    def test_stop_suiveur_positif_est_un_gain(self):
+        s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
+        self.assertEqual([(st.classer(p), st.points(p), p["tp"]) for p in s["fermees"]], [("gagnante", 10.0, 1)])
+        self.assertIn("gain protégé", st.nature(s["fermees"][0]))
+
+    def test_stop_suiveur_negatif_reste_une_perte(self):
+        p = position(3603.0, avant=("STOP_DEPLACE",))["fermees"][0]
+        self.assertEqual(st.classer(p), "perdante")
+        self.assertIn("perte réduite", st.nature(p))
+
+    def test_stop_origine_entree_et_dernier_tp(self):
+        self.assertIn("stop d'origine", st.nature(position(3612.0)["fermees"][0]))
+        self.assertEqual(st.classer(position(3599.8)["fermees"][0]), "neutre")
+        self.assertEqual(position(3570.0, "DERNIER TP ATTEINT")["fermees"][0]["tp"], 3)
+
+    def test_doublon_et_sortie_perdue(self):
+        plan = evt("PLAN", T0, entry=3600.0)
+        fin = evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590")
+        self.assertEqual(len(jouer(plan, fin, fin)["fermees"]), 1)
+        s = jouer(plan, evt("PLAN", T0 + 5000, entry=3500.0))
+        self.assertEqual(st.classer(s["fermees"][0]), "inconnue")
+        self.assertNotIn("+0.0 pts\n✅ Gagnantes   1", st.texte_bilan(s, T0 + 6000))
+
+    def test_position_d_avant_affichee_mais_non_comptee(self):
+        for t in (st.DEPUIS - 3600, None):
+            s = st.nouveau()
+            s["ouvertes"]["GOLD"] = {"m": "GOLD", "sens": "SHORT", "entry": 3648.0, "tp": 1, "suiveur": True, "t": t}
+            st.suivre(s, evt("PLAN_EFFACE", T0, texte="STOP TOUCHE Sortie  3641.4"))
+            txt = st.texte_bilan(s, T0 + 60)
+            self.assertIn("Aucune position terminée", txt)
+            self.assertIn("non comptée", txt)
+
+    def test_or_et_btc_jamais_additionnes(self):
+        s = position(3590.0)
+        b = position(80100.0, marche="BTC", entry=80000.0)
+        s["fermees"] += b["fermees"]
+        txt = st.texte_bilan(s, T0 + 1000)
+        self.assertIn("GOLD   +10.0 pts", txt)
+        self.assertIn("BTC   -100.0 pts", txt)
+        self.assertNotIn("-90", txt)
+
+
+class AccordAvecLeTableau(unittest.TestCase):
+    def test_date_et_mots_du_pine(self):
+        ligne = next(l for l in PINE.splitlines() if re.match(r"\s*(const |int |var )*.*DEBUT_ACCORD\s*=", l))
+        self.assertIn("2026, 12, 24, 12, 35", ligne)
+        self.assertIn("Sortie  ", PINE)
+        for cle, _ in st._MOTIFS:
+            self.assertIn(cle, PINE)
+
+
+class Telegram(unittest.TestCase):
+    def test_visibles_par_un_abonne_en_deux_langues(self):
+        etat = {"proprio": ["1"], "stats_tableau": position(3590.0, avant=("TP1", "STOP_DEPLACE"))}
+        fr = ab.texte_bilan(etat, "42")
+        self.assertIn("stop suiveur positif", fr)
+        with mock.patch.object(ab, "LANG_EN", {"42"}):
+            en = ab.texte_bilan(etat, "42")
+            liste = ab.texte_journal(etat, True, cid="42")
+        for txt in (en, liste):
+            self.assertIn("positive trailing stop", txt)
+            self.assertEqual(ab.traduire(txt), txt)          # déjà en anglais : le dictionnaire n'y touche pas
+            self.assertNotRegex(txt, r"[éèàçùê]| : ")
+
+    def test_migration_une_seule_fois(self):
+        etat = {"bilan": {"tp": 3}, "agenda_positions": {"GOLD": {"pos": {"sens": "SHORT", "entry": 3648.0, "barre": T0 * 1000, "tp": 1}}}}
+        self.assertTrue(st.migrer(etat))
+        self.assertFalse(st.migrer(etat))
+        self.assertEqual(etat[st.ARCHIVE], {"bilan": {"tp": 3}})
+        self.assertIn("GOLD", etat["stats_tableau"]["ouvertes"])
+
+    def test_plan_non_livre_jamais_compte(self):
+        etat = {"proprio": ["1"]}
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", return_value={"ok": False}):
+            ab.diffuser_tableau(etat, now=T0, lecteur=lambda m: [evt("PLAN", T0, m, entry=3600.0)] if m == "GOLD" else [])
+        self.assertFalse((etat.get("stats_tableau") or {}).get("ouvertes"))
+
+
+if __name__ == "__main__":
+    unittest.main()

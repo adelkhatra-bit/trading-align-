@@ -153,7 +153,7 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         self.assertIn("🏆 Gagnantes", labels)
         self.assertIn("❌ Perdantes", labels)
         self.assertIn("🧑‍🏫 Mon coach (gratuit)", labels)
-        self.assertTrue(any(url.endswith("?start=vip") for url in urls))
+        self.assertTrue(any(url.endswith("?start=stats") for url in urls))
         self.assertTrue(any(url.endswith("?start=live") for url in urls))
 
 

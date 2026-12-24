@@ -50,7 +50,7 @@ class AccueilGratuit(unittest.TestCase):
         self.assertEqual(len(self.envoyes), 2)
         self.assertEqual(self.envoyes[0][1]["reply_markup"], ab.CLAVIER_VISITEUR)
         pub = self.envoyes[1][1]
-        self.assertIn("Bienvenue sur ALIGN Gratuit", pub["text"])
+        self.assertIn("Bienvenue sur ALIGN\n🎁 100 % gratuit", pub["text"])
         self.assertNotIn("Bonjour", pub["text"])
         datas = {b.get("callback_data") for b in _boutons(pub)}
         self.assertTrue({"choixcanal:BTC", "choixcanal:GOLD", "choixcanal:BOTH"} <= datas)
@@ -121,8 +121,8 @@ class AccueilGratuit(unittest.TestCase):
     def test_refuser_garde_la_meme_pub_gratuite(self):
         ab.refuser({}, "42")
         self.assertEqual(self.envoyes[0][1]["text"], ab.ENTETE_SIGNAUX)
-        self.assertIn("Bienvenue sur ALIGN Gratuit", self.envoyes[1][1]["text"])
-        self.assertIn("Bouton ci-dessous", self.envoyes[1][1]["text"])
+        self.assertIn("Bienvenue sur ALIGN\n🎁 100 % gratuit", self.envoyes[1][1]["text"])
+        self.assertNotRegex(self.envoyes[1][1]["text"], "VIP|tu paies")
 
 
 if __name__ == "__main__":

@@ -1302,7 +1302,7 @@ class AlignMtfRulesTest(unittest.TestCase):
     def test_main_keyboards_show_gold_btc_and_markets_buttons(self):
         import json
         for keyboard, attendus in ((align_bot.CLAVIER, ("🥇 Analyse Gold", "🟠 Analyse BTC", "📡 Mes marchés", "📊 Faire une analyse")),
-                                   (align_bot.CLAVIER_VISITEUR, ("🥇 Analyse Gold", "🟠 Analyse BTC", "🎙 Mes chaînes", "💎 Devenir VIP", "🔴 Live"))):
+                                   (align_bot.CLAVIER_VISITEUR, ("🥇 Analyse Gold", "🟠 Analyse BTC", "🎙 Mes chaînes", "🏆 Statistiques", "🏦 Compte financé", "🔴 Live"))):
             parsed = json.loads(keyboard)
             labels = [b["text"] for row in parsed["keyboard"] for b in row]
             for attendu in attendus:
@@ -1588,6 +1588,7 @@ class AlignMtfRulesTest(unittest.TestCase):
         }}
         with (
             patch.object(align_bot, "autorise", return_value=False),
+            patch.object(align_bot, "TOUT_GRATUIT", False),
             patch.object(align_bot, "refuser") as refuse,
         ):
             align_bot.traiter({}, set(), [message])
@@ -3901,7 +3902,7 @@ class TestEveryMainButtonAnswers(unittest.TestCase):
     def test_member_vip_button_answers(self):
         for t in ("💎 Devenir VIP", "/vip"):
             out, _ = self._run(t)
-            self.assertTrue(out and "DÉJÀ VIP" in out[0]["text"])
+            self.assertTrue(out and "100 % GRATUIT" in out[0]["text"])
 
     def test_menu_vip_epingle_sans_indicateur_est_republie(self):
         # l'ancien menu VIP épinglé (avec « 🧩 Indicateur ») doit être retiré et republié sans le bouton

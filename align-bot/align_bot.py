@@ -10,6 +10,8 @@ import economic_news as economic_news
 import align_agenda
 import align_scalp_test
 import align_micropulse
+import align_stats
+import align_textes
 import align_tableau_source
 import align_arbitre
 import align_verificateur
@@ -1906,9 +1908,9 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
             else:
                 etat_pos = "🟡 PLAN PINE CONFIRMÉ — déclencheur d'entrée en attente"
         else:
-            etat_pos = ("🟢 Une position VIP est actuellement ouverte" if trade_ouvert else
-                        "🟡 Une opportunité VIP se prépare" if (cle or {}).get("ordre") and r["confirme"] else
-                        "⚪ Aucune position VIP pour le moment")
+            etat_pos = ("🟢 Une position est actuellement ouverte" if trade_ouvert else
+                        "🟡 Une opportunité se prépare" if (cle or {}).get("ordre") and r["confirme"] else
+                        "⚪ Aucune position pour le moment")
         lignes_vip = [entete] + ([prix_local_ligne] if prix_local_ligne else []) + [
             "━━━━━━━━━━━━━━━━━━", "📡 POINT DE MARCHÉ", etat_pos,
             r.get("news") or "📰 Calendrier économique indisponible", "━━━━━━━━━━━━━━━━━━"
@@ -3413,7 +3415,8 @@ TRAD.update({
 _CLES = sorted(TRAD, key=len, reverse=True)
 BOUTONS_FR = ["🤖 Mon bot", "📸 Partager mon gain", "🟠 Analyse BTC", "🥇 Analyse Gold", "✅ Je suis rentré", "🚪 Je suis sorti", "📈 Mes résultats",
               "🧩 Indicateur TradingView", "💎 Devenir VIP", "📡 Mes marchés", "❌ Non", "🎙 Mes chaînes"]
-INVERSE = {TRAD[b]: b for b in BOUTONS_FR}        # bouton anglais reçu → même action qu'en français
+INVERSE = {TRAD[b]: b for b in BOUTONS_FR}
+INVERSE.update({align_textes.EN[b]: b for b in (align_textes.BOUTON_STATS, align_textes.BOUTON_COMPTE)})        # bouton anglais reçu → même action qu'en français
 
 TRAD.update({
     " - EN ATTENTE": " - WAITING", "📉 Raison :": "📉 Reason:", "🚀 Déclencheur :": "🚀 Trigger:",
@@ -3637,6 +3640,7 @@ TRAD.update({   # Coach, résumé principal et vues individuelles en bridge Trad
     "🧭 Niveau pris dans le plan Pine M15 (rien d'inventé)": "🧭 Level taken from the Pine M15 plan (nothing invented)",
     "Déplace ton SL et ton TP (niveaux ci-dessus)": "Move your SL and your TP (levels above)",
 })
+TRAD.update(align_textes.EN)   # parcours public : accueil, menus, compte financé
 _CLES = sorted(TRAD, key=len, reverse=True)
 
 def traduire(t):
@@ -4765,6 +4769,18 @@ def lire_tableau(marche):
     return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
 
 
+def suivre_stats_tableau(etat, evt):
+    """Statistiques des positions du TABLEAU : jamais d'impact sur l'annonce elle-même."""
+    try:
+        align_stats.suivre(etat.setdefault("stats_tableau", align_stats.nouveau()), evt)
+    except (KeyError, TypeError, ValueError) as ex:
+        print("ALIGN_STATS_ERREUR", type(ex).__name__, flush=True)
+
+
+def stats_visibles(etat, cid):
+    return align_stats.PUBLIC or str(cid) in {str(x) for x in proprio(etat)}
+
+
 def diffuser_tableau(etat, now=None, lecteur=None):
     """Annonce les évènements ALIGN TABLEAU au propriétaire. Retourne le nombre d'évènements livrés.
 
@@ -4793,6 +4809,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
             except (KeyError, TypeError, ValueError) as ex:
                 print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
+            if evt.get("evenement") != align_tableau_source.PLAN:      # une entrée n'est comptée qu'une fois annoncée (plus bas)
+                suivre_stats_tableau(etat, evt)
             try:
                 envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000))
             except (KeyError, TypeError, ValueError):
@@ -4809,6 +4827,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
                 refus, avis = align_tableau_source.controler(evt)
+                if evt.get("evenement") == align_tableau_source.PLAN and not refus:
+                    suivre_stats_tableau(etat, evt)
                 if refus or avis:
                     print(f"ALIGN_TABLEAU_CONTROLE marche={marche} refus={len(refus)} version_ok={not avis}", flush=True)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:      # l'entrée confirmée sonne deux fois de plus
@@ -5565,6 +5585,7 @@ def telegram(methode, **params):
 # Décision d'Adel (15/11) : bouton « 🧩 Indicateur TradingView » retiré tant que l'indicateur n'est pas vendu (INDICATEUR_EN_VENTE=1 pour le remettre)
 INDICATEUR_EN_VENTE = os.environ.get("INDICATEUR_EN_VENTE", "0") == "1"
 CLAVIER = json.dumps({"keyboard": [[{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}],
+                                   [{"text": align_textes.BOUTON_STATS}, {"text": align_textes.BOUTON_COMPTE}],
                                    [{"text": "📊 Faire une analyse"}, {"text": "📡 Mes marchés"}, {"text": "🎙 Mes chaînes"}],
                                    [{"text": "📈 Mes résultats"}, {"text": "📸 Partager mon gain"}],
                                    ([{"text": "🧩 Indicateur TradingView"}] if INDICATEUR_EN_VENTE else []) + [{"text": "🌐 English"}],
@@ -5573,8 +5594,9 @@ CLAVIER = json.dumps({"keyboard": [[{"text": "🥇 Analyse Gold"}, {"text": "�
 # Bot gratuit = accueil / inscriptions : peu de boutons ; « 🎙 Mes chaînes » donne le lien de la chaîne du marché + le coach.
 # Les boutons qui vendent (VIP, Live) restent tout en bas, comme épinglés.
 CLAVIER_VISITEUR = json.dumps({"keyboard": [[{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}, ],
+                                            [{"text": align_textes.BOUTON_STATS}, {"text": align_textes.BOUTON_COMPTE}],
                                             [{"text": "🎙 Mes chaînes"}, {"text": "🌐 English"}],
-                                            [{"text": "💎 Devenir VIP"}, {"text": "🔴 Live"}]],
+                                            [{"text": "🔴 Live"}]],
                                "resize_keyboard": True, "is_persistent": True, "input_field_placeholder": "Choisis une action ALIGN"})
 AVERTISSEMENT = ("ℹ️ Ce sont MES positions personnelles, partagées à titre informatif et éducatif. "
                  "Ce n'est pas un conseil en investissement ni une recommandation personnalisée. "
@@ -5596,7 +5618,7 @@ REGLES = ("📌 RÈGLES — ALIGN Signaux\n"
           "7️⃣ ⚖️ Risque conseillé : 0,5 à 1 % du compte par position ; jamais sans SL\n"
           "8️⃣ ⚠️ Le trading peut faire perdre tout le capital\n"
           "━━━━━━━━━━━━\n"
-          "📰 News et IA en direct : dans ALIGN VIP 💎\n"
+          "🎁 Tout est gratuit : statistiques, analyses et chaînes\n"
           "🤖 Les abonnés au suivi sont enregistrés automatiquement à l'ouverture du signal.\n"
           "📈 Les résultats sont calculés à la clôture réellement constatée.\n"
           + ("🧩 Indicateur TradingView : bouton 🧩 en bas (ne signifie pas que ses signaux sont reçus automatiquement)\n" if INDICATEUR_EN_VENTE else "") +
@@ -5838,7 +5860,7 @@ def message_partage(etat):
     txt = ("🤝 Tu aimes ALIGN Signaux ?\n"
            "📤 Partage-le à tes amis, fais-les en profiter\n"
            f"👉 {lien}\n"
-           "🎁 Positions gratuites" + ("\n🧩 Indicateur TradingView 49,90 € / mois" if INDICATEUR_EN_VENTE else ""))
+           "🎁 100 % gratuit : statistiques, analyses et chaînes" + ("\n🧩 Indicateur TradingView 49,90 € / mois" if INDICATEUR_EN_VENTE else ""))
     url = "https://t.me/share/url?" + urllib.parse.urlencode({"url": lien, "text": "📈 Signaux BTC + Gold en direct, simples et clairs 👇"})
     return txt, json.dumps({"inline_keyboard": [[{"text": "📤 Partager à un ami", "url": url}]]})
 
@@ -6066,7 +6088,7 @@ def menu_canal_resultats(etat):
     kb = [[{"text": f"{ICONE.get(mk, '')} ALIGN {mk}", "url": liens[mk]} for mk in MARCHES if liens.get(mk)],
           [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}],
           [{"text": "🧑‍🏫 Mon coach perso (gratuit)", "url": BOT_LIEN}],
-          [{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "📺 Le live ALIGN", "url": LIVE_LIEN}]]
+          [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "📺 Le live ALIGN", "url": LIVE_LIEN}]]
     texte = "\n".join(["📌 ALIGN RÉSULTATS", "━━━━━━━━━━━━━━━", "🏆 Ici : les gains des membres", "📊 Les TP / SL du bot : dans chaque chaîne",
                         "📸 Ton gain : bouton Partager mon gain du coach", "⚠️ Pas un conseil financier | Not financial advice", RISQUE_COMPLET])
     try:
@@ -8618,7 +8640,7 @@ def menu_bot_gratuit(etat, cid):
     if dedans:
         lignes.append(f"🎯 En position : {', '.join(dedans)} (suivi jusqu'au TP / SL)")
     lignes += (["✅ Je te propose la prochaine position", "🙋 Tu choisis : tu la prends ou non"] if on else
-               ["⏸ Aucune position proposée", "🔒 Tu sais juste qu'une position VIP sort"])
+               ["⏸ Aucune position proposée", "🏆 Les statistiques et les analyses restent ouvertes"])
     lignes += ["━━━━━━━━━━━━", "🎁 Position du jour : " + ("déjà utilisée (nouvelle demain)" if utilise else "disponible"),
                "📡 Marchés : " + " + ".join(NOMS_MARCHES[m] for m in MARCHES if m in marches_choisis(etat, cid))]
     _envoi_sur(cid, text="\n".join(lignes) + "\n\n" + texte_suivi(etat, cid), reply_markup=json.dumps({"inline_keyboard": [
@@ -9423,18 +9445,20 @@ def menu_chaine(etat, m):
     autres = [mk for mk in MARCHES if mk != m and LIENS_CHAINES.get(mk)]
     texte = "\n".join([f"📌 ALIGN {ICONE.get(m, '')} {m}", "━━━━━━━━━━━━━━━", "🎙 Ici : le marché commenté en direct",
                         "🎯 TP / SL et résultats du bot ici", "🔕 Commentaires sans son, TP / SL avec son", "🧑‍🏫 Ton coach perso + niveaux : bouton 👇", "🔴 Le live : bouton 👇",
+                        "🎁 100 % gratuit | 100% free • 🇬🇧 English available in the bot",
                         "⚠️ Pas un conseil financier | Not financial advice", RISQUE_COMPLET])
     kb = [[{"text": "🧑‍🏫 Mon coach perso (gratuit)", "url": BOT_LIEN}],
+          [{"text": align_textes.BOUTON_COMPTE, "url": BOT_LIEN + "?start=topstep"}],
           [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}]]
     if autres:
         kb.append([{"text": f"{ICONE.get(mk, '')} ALIGN {mk}", "url": LIENS_CHAINES[mk]} for mk in autres])
-    kb.append([{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "📺 Le live ALIGN", "url": BOT_LIEN + "?start=live"}])   # Le live : choix BTC / Gold du bot en premier
+    kb.append([{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "📺 Le live ALIGN", "url": BOT_LIEN + "?start=live"}])   # Le live : choix BTC / Gold du bot en premier
     return texte, json.dumps({"inline_keyboard": kb})
 
 
-MENU_CHAINE_VERSION = 2
-MENU_COMMANDS_VERSION = 13  # Reinstall FR/EN Telegram commands for users on legacy menu version 12
-CLAVIER_VERSION = 6  # Telegram keyboard migration after removing legacy Mon bot / NASDAQ buttons
+MENU_CHAINE_VERSION = 3
+MENU_COMMANDS_VERSION = 14  # 24/12/2026 : Statistiques et Compte financé, plus de VIP, description FR et EN
+CLAVIER_VERSION = 7  # 24/12/2026 : Statistiques et Compte financé ; plus de bouton VIP
 
 def renvoyer_claviers(etat, chats, uniquement_chats=False):
     """Envoie le clavier courant aux chats dont la version est obsolète; valide la migration après succès Telegram."""
@@ -9449,7 +9473,7 @@ def renvoyer_claviers(etat, chats, uniquement_chats=False):
             continue
         en = cid in LANG_EN
         kb = CLAVIER if autorise(etat, cid, cid) else CLAVIER_VISITEUR
-        res = _envoi_sur(cid, text=("⬇️ New buttons, simpler 👇" if en else "⬇️ Nouveaux boutons, plus simples 👇"),
+        res = _envoi_sur(cid, text=("⬇️ New buttons: statistics and funded account 👇" if en else "⬇️ Nouveaux boutons : statistiques et compte financé 👇"),
                          reply_markup=traduire_clavier(kb) if en else kb, disable_notification="true")
         if isinstance(res, dict) and res.get("ok") is True:
             vus[cid] = CLAVIER_VERSION
@@ -9570,7 +9594,7 @@ def accueil_liens(etat, cid, choix):
         boutons.append([{"text": "👋 Je suis là", "callback_data": "present:x"}])
     _envoi_sur(cid, text="✅ C'EST PARTI\n━━━━━━━━━━━━━━━\n" + "\n".join(f"{ICONE.get(mk, '')} {mk} : suivi activé" for mk in marches)
                + ("\n👇 Rejoins ta chaîne commentateur" if boutons else "") + "\n🔔 Active la cloche de la chaîne : tu ne rates rien"
-               + "\n━━━━━━━━━━━━━━━\n🎙 Chaîne = commentateur en direct\n🧑‍🏫 Ici = ton coach perso, positions, live",
+               + "\n━━━━━━━━━━━━━━━\n🎙 Chaîne = commentateur en direct\n🧑‍🏫 Ici = ton coach perso, statistiques, live",
                **({"reply_markup": json.dumps({"inline_keyboard": boutons})} if boutons else {}))
 
 
@@ -10078,19 +10102,17 @@ def bilan_team(etat, gain, now=None):
                 _envoi_sur(canal, text=t + "\n⚠️ Ceci n'est pas un conseil en investissement (DYOR)")
     return t
 
-def texte_bilan(etat):
-    b = etat.get("bilan")
-    if not b or not (b["tp"] + b["sl"]):
-        return "🤖 Bilan du bot   en cours de construction"
-    n = b["tp"] + b["sl"]
-    return (f"🤖 Bilan du bot\n✅ TP   {b['tp']}\n❌ SL   {b['sl']}\n"
-            f"🎯 Réussite   {round(100 * b['tp'] / n)} %\n💰 Total   {b['pct']:+.2f} %")
+def texte_bilan(etat, cid=None):
+    """Bilan des positions du TABLEAU (les statistiques de l'ancien système sont archivées depuis le 24/12/2026)."""
+    if not stats_visibles(etat, cid):
+        return align_stats.TEXTE_ATTENTE
+    return align_stats.texte_bilan(etat.get("stats_tableau") or align_stats.nouveau(), time.time(), str(cid) in LANG_EN)
 
 def texte_resultats(etat, cid):
     sb = stats_bot(etat, cid)
     return (_texte_resultats(etat, cid) + "\n━━━━━━━━━━━━\n"
             + f"🤖 Mon bot   {'▶️ ON' if bot_on(etat, cid) else '⏸ OFF'}\n🤖 Positions prises par mon bot   {sb['auto']}\n⏸ Arrêts manuels   {sb['arrets']}\n━━━━━━━━━━━━\n"
-            + texte_bilan(etat) + "\n━━━━━━━━━━━━\n" + texte_memoire(etat))
+            + texte_bilan(etat, cid) + "\n━━━━━━━━━━━━\n" + texte_memoire(etat))
 
 def _texte_resultats(etat, cid):
     st = etat.get("stats", {}).get(cid)
@@ -10403,6 +10425,7 @@ def _traiter_payload_start_direct(etat, cid, charge):
 
 COMMANDES = {"/faire_analyse": "📊 Faire une analyse", "/analyse_btc": "🟠 Analyse BTC", "/analyse_gold": "🥇 Analyse Gold", "/mon_bot": "🤖 Mon bot",
              "/resultats": "📈 Mes résultats", "/gain": "📸 Partager mon gain", "/vip": "💎 Devenir VIP",
+             "/stats": align_textes.BOUTON_STATS, "/compte": align_textes.BOUTON_COMPTE,
              "/english": "🌐 English", "/francais": "🌐 Français", "/rentre": "✅ Je suis rentré", "/sorti": "🚪 Je suis sorti",
              **({"/indicateur": "🧩 Indicateur TradingView"} if INDICATEUR_EN_VENTE else {}), "/focus": "🎯 Où me concentrer ?",
              "/live": "🔴 Live", "/gagnantes": "🏆 Positions gagnantes", "/perdantes": "❌ Positions perdantes"}
@@ -10411,11 +10434,11 @@ def installer_menu(etat):
     """Bouton « Menu » à gauche du champ + description du bot (une seule fois par version)."""
     if etat.get("menu") == MENU_COMMANDS_VERSION:
         return
-    fr = [("faire_analyse", "📊 Faire une analyse"), ("mon_bot", "🤖 Mon bot ON / OFF"),
-          ("resultats", "📈 Mes résultats"), ("gain", "📸 Partager mon gain"), ("vip", "💎 Devenir VIP"),
+    fr = [("stats", "🏆 Statistiques"), ("compte", "🏦 Compte financé"), ("faire_analyse", "📊 Faire une analyse"), ("mon_bot", "🤖 Mon bot ON / OFF"),
+          ("resultats", "📈 Mes résultats"), ("gain", "📸 Partager mon gain"),
           ("live", "🔴 Le live"), ("gagnantes", "🏆 Positions gagnantes"), ("perdantes", "❌ Positions perdantes"), ("boutons", "⌨️ Faire revenir les boutons"), ("english", "🌐 English")]
-    en = [("faire_analyse", "📊 Run an analysis"), ("mon_bot", "🤖 My bot ON / OFF"),
-          ("resultats", "📈 My results"), ("gain", "📸 Share my profit"), ("vip", "💎 Become VIP"),
+    en = [("stats", "🏆 Statistics"), ("compte", "🏦 Funded account"), ("faire_analyse", "📊 Run an analysis"), ("mon_bot", "🤖 My bot ON / OFF"),
+          ("resultats", "📈 My results"), ("gain", "📸 Share my profit"),
           ("live", "🔴 The live"), ("gagnantes", "🏆 Winning trades"), ("perdantes", "❌ Losing trades"), ("boutons", "⌨️ Bring back the buttons"), ("francais", "🌐 Français")]
     try:
         res_fr = _telegram_configuration_bot("setMyCommands", commands=json.dumps([{"command": c, "description": d} for c, d in fr]))
@@ -10435,13 +10458,10 @@ def installer_menu(etat):
             pass
         except Exception as ex:
             print("nom", ex)
-        _telegram_configuration_bot("setMyShortDescription", short_description="🎁 ALIGN Gratuit : 1 position BTC / Gold proposée chaque jour • 💎 Tout le reste dans ALIGN VIP")
-        _telegram_configuration_bot("setMyDescription", description=("🎁 ALIGN Gratuit — BTC & Gold\n\n🎁 1 position proposée chaque jour, expliquée en bougies\n"
-                                                  "🔒 Les autres : tu sais qu'elles arrivent, sans le sens\n\n"
-                                                  "💎 ALIGN VIP 49,90 € / mois : toutes les positions, le sens, les niveaux et le coach (BE, TP)\n"
-                                                  "🤖 Les abonnés au suivi sont enregistrés automatiquement à l'ouverture du signal.\n"
-                                                  "📍 Suivi personnel : SL, BE, TP et sortie manuelle depuis Telegram.\n\n"
-                                                  "ℹ️ Mes positions perso, pas un conseil. Le trading comporte un risque de perte."))
+        _telegram_configuration_bot("setMyShortDescription", short_description=align_textes.DESCRIPTION_COURTE["fr"])
+        _telegram_configuration_bot("setMyDescription", description=align_textes.DESCRIPTION["fr"])
+        _telegram_configuration_bot("setMyShortDescription", short_description=align_textes.DESCRIPTION_COURTE["en"], language_code="en")
+        _telegram_configuration_bot("setMyDescription", description=align_textes.DESCRIPTION["en"], language_code="en")
         etat["menu"] = MENU_COMMANDS_VERSION
     except Exception as ex:
         # Ne pas marquer la version comme installée si Telegram a refusé les commandes.
@@ -10876,19 +10896,11 @@ def journal_trade(etat, m, tr, sortie, motif, gain):
     del j[:-100]
 
 
-def texte_journal(etat, gagnantes=True, n=10):
-    """Dernières positions du bot, gagnantes ou perdantes (une ligne par position, pips + %)."""
-    # Seuls les marchés actifs (BTC, GOLD) sont affichés et comptés : les anciennes positions NASDAQ restent
-    # dans l'historique mais ne doivent plus apparaître dans Gagnantes / Perdantes ni dans le bilan.
-    tous = [x for x in (etat.get("journal_trades") or []) if x.get("m") in MARCHES]
-    j = [x for x in tous if (x["g"] > 0) == gagnantes][-n:]
-    w = sum(1 for x in tous if x["g"] > 0)
-    tete = ["🏆 POSITIONS GAGNANTES" if gagnantes else "❌ POSITIONS PERDANTES", "━━━━━━━━━━━━━━━"]
-    if not j:
-        return "\n".join(tete + ["📭 Aucune pour l'instant"])
-    lignes = [f"{ICONE.get(x['m'], '')} {x['m']} {'🟢 LONG' if x['d'] == 1 else '🔴 SHORT'} • {'+' if x['g'] > 0 else '-'}{x['pips']} pips • {x['g']:+.2f} % • "
-              f"{datetime.datetime.fromtimestamp(x['t'], PARIS).strftime('%d/%m %H:%M')}" for x in reversed(j)]
-    return "\n".join(tete + lignes + ["━━━━━━━━━━━━━━━", f"📊 Bilan : {w} gagnées / {len(tous) - w} perdues"])
+def texte_journal(etat, gagnantes=True, n=10, cid=None):
+    """Dernières positions du TABLEAU, gagnantes ou perdantes, puis le bilan complet."""
+    if not stats_visibles(etat, cid):
+        return align_stats.TEXTE_ATTENTE
+    return align_stats.texte_liste(etat.get("stats_tableau") or align_stats.nouveau(), gagnantes, time.time(), n, str(cid) in LANG_EN)
 
 
 def boutons_menu_rapide(etat):
@@ -10907,7 +10919,7 @@ def boutons_menu_rapide(etat):
             [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if coach_a_position and live_actif(etat) else
            [[{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
         + [[{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]   # v8.9 : parrainage Topstep
-        + [[{"text": "💎 VIP", "url": BOT_LIEN + "?start=vip"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # VIP / Live toujours en bas : le Live ouvre le choix BTC / Gold du bot
+        + [[{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # Statistiques / Live toujours en bas : le Live ouvre le choix BTC / Gold du bot
 
 
 def publier_resultat(etat, m, tr, sortie, motif, gain):
@@ -11833,6 +11845,10 @@ def traiter(etat, chats, updates):
             anciens = {str(x) for x in (etat.get("bienvenue_pull_v1") or [])}
             clavier = CLAVIER if autorise(etat, cid, msg.get("from", {}).get("id")) else CLAVIER_VISITEUR
             if cid not in {str(x) for x in deja} and cid not in anciens:
+                langue = str((msg.get("from") or {}).get("language_code") or "").lower()
+                if langue and not langue.startswith("fr") and cid not in etat.setdefault("en", []):
+                    etat["en"].append(cid)            # téléphone non francophone : anglais d'office, « 🌐 Français » pour revenir
+                    LANG_EN.add(cid)
                 res_accueil = accueil_gratuit(etat, cid, clavier)
                 if isinstance(res_accueil, dict) and res_accueil.get("ok") is True:
                     deja.append(cid)
@@ -11859,7 +11875,16 @@ def traiter(etat, chats, updates):
             accueil_marches(etat, cid, questionnaire=False)
             continue
         if bas.strip() in ("🏆 positions gagnantes", "❌ positions perdantes"):
-            _envoi_sur(cid, text=texte_journal(etat, "gagnantes" in bas), reply_markup=boutons_menu_rapide(etat))
+            _envoi_sur(cid, text=texte_journal(etat, "gagnantes" in bas, cid=cid), reply_markup=boutons_menu_rapide(etat))
+            continue
+        if tx.strip() == align_textes.BOUTON_STATS:
+            _envoi_sur(cid, text=texte_bilan(etat, cid), reply_markup=boutons_menu_rapide(etat))
+            continue
+        if tx.strip() == align_textes.BOUTON_COMPTE:
+            _envoi_sur(cid, text=texte_compte_finance_court(), reply_markup=markup_compte_finance())
+            continue
+        if TOUT_GRATUIT and tx.strip() in ("💎 Devenir VIP", "💎 Become VIP"):      # anciens boutons et liens : il n'y a plus de VIP
+            _envoi_sur(cid, text=align_textes.GRATUIT, reply_markup=markup_compte_finance())
             continue
         if recevoir_gain(etat, cid, msg):
             continue
@@ -15872,37 +15897,25 @@ def analyse_visiteur(etat, cid, mq=None):
             print("analyse visiteur", ex)
 
 # Pub « ALIGN Gratuit » : un seul texte pour l'accueil (premier /start) et pour le refus (refuser)
-ENTETE_SIGNAUX = "👋 ALIGN Signaux — BTC + Gold\n⬆️⬇️ Les positions arrivent ici en direct"
-PITCH_GRATUIT = ("👋 Bienvenue sur ALIGN Gratuit 🎁\n"
-                 "🟠 BTC • 🥇 GOLD\n\n"
-                 "🎁 1 POSITION PROPOSÉE CHAQUE JOUR\n"
-                 "🙋 Tu choisis de la prendre ou non\n"
-                 "🕯 Expliquée en bougies (vue 15 min) + coach jusqu'au TP\n"
-                 "📡 Bouton Mes marchés : coche seulement ceux que tu trades\n"
-                 "🤖 Bouton Mon bot : ON / OFF quand tu veux\n\n"
-                 "🔒 Ensuite : tu sais qu'une position arrive, mais sans le sens ni les niveaux\n"
-                 "💎 VIP 49,90 € / mois : toutes les positions + le coach en direct\n")
+ENTETE_SIGNAUX = "⌨️ Tes boutons sont en bas 👇"
+PITCH_GRATUIT = align_textes.ACCUEIL
 
 def accueil_gratuit(etat, cid, clavier):
     """Premier /start : la pub ALIGN Gratuit et le choix du marché. Le choix donne le lien de la chaîne,
     puis l'info de chaque marché choisi (voir choixcanal) ; les boutons de la pub restent en bas."""
     _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=clavier)
-    boutons = [[{"text": "🟠 BTC", "callback_data": "choixcanal:BTC"}, {"text": "🥇 Gold", "callback_data": "choixcanal:GOLD"}],
+    boutons = [[{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}],
+               [{"text": "🟠 BTC", "callback_data": "choixcanal:BTC"}, {"text": "🥇 Gold", "callback_data": "choixcanal:GOLD"}],
                [{"text": "🔥 Les 2", "callback_data": "choixcanal:BOTH"}],
                [{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
                [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}]]
-    if etat.get("lien"):
-        boutons.append([{"text": "🔓 Débloquer les positions (49,90 € / mois)", "url": etat["lien"]}])
     boutons.append([{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}])
-    return _envoi_sur(cid, text=PITCH_GRATUIT + "\n👇 Qu'est-ce que tu veux suivre ?\n"
-                      "🔗 Le lien de la chaîne du marché, puis son info\n\n" + AVERTISSEMENT,
+    return _envoi_sur(cid, text=PITCH_GRATUIT + "\n👇 Quel marché veux-tu suivre ?\n\n" + AVERTISSEMENT,
                       reply_markup=json.dumps({"inline_keyboard": boutons}))
 
 def refuser(etat, cid):
     _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=CLAVIER_VISITEUR)
-    kw = {"reply_markup": bouton_payer(etat)} if etat.get("lien") else {}
-    _envoi_sur(cid, text=(PITCH_GRATUIT + "👉 Bouton ci-dessous : tu paies et tu entres directement dans le canal ALIGN VIP 💎\n\n"
-                          + AVERTISSEMENT), **kw)
+    _envoi_sur(cid, text=PITCH_GRATUIT + "\n" + AVERTISSEMENT, reply_markup=markup_compte_finance())
 
 def masquer(texte):
     """Cache tous les prix (entrée, stop, TP) pour les visiteurs non abonnés."""
@@ -15974,7 +15987,7 @@ def envoyer_prospects(etat, texte, signal, clavier=None):
             deja[cid] = m      # la position du jour est PROPOSÉE : il choisit de la prendre ou non
             txt = (("🎁 POSITION GRATUITE\n" if TOUT_GRATUIT else "🎁 TA POSITION GRATUITE DU JOUR\n") +
                    "🙋 Tu la prends ? Bouton 📍 ci-dessous (tu n'es pas obligé)\n━━━━━━━━━━━━\n" + texte
-                   + ("\n━━━━━━━━━━━━\n🎁 Tout est gratuit pour le moment" if TOUT_GRATUIT else "\n━━━━━━━━━━━━\n💎 Toutes les autres + le coach : VIP 49,90 € / mois"))
+                   + ("\n━━━━━━━━━━━━\n🎁 ALIGN est 100 % gratuit" if TOUT_GRATUIT else "\n━━━━━━━━━━━━\n💎 Toutes les autres + le coach : VIP 49,90 € / mois"))
             k = {"reply_markup": json.dumps({"inline_keyboard": [
                 [{"text": "📍 Je la prends", "callback_data": f"in:{m}"}],
                 [{"text": "⏸ Plus de positions", "callback_data": "botoff:x"}]]})}
@@ -16375,7 +16388,7 @@ def texte_suivi(etat, cid, now=None):
         elif isinstance(tr, dict) and m in choisis:
             etat_m = "🟢 confirmed signal — manual execution required; personal tracking not started" if anglais else "🟢 signal confirmé — exécution manuelle à effectuer ; suivi personnel pas encore démarré"
         elif m in choisis:
-            etat_m = "⏳ active monitoring — waiting for Pine v25 confirmation" if anglais else "⏳ surveillance active — attente de confirmation Pine v25"
+            etat_m = "⏳ active monitoring — waiting for confirmation" if anglais else "⏳ surveillance active — attente de confirmation"
         else:
             etat_m = "⬜ not followed" if anglais else "⬜ non suivi"
         lignes.append(f"{NOMS_MARCHES[m]} : {etat_m}")
@@ -16387,9 +16400,9 @@ def texte_suivi(etat, cid, now=None):
         lignes.append("⏸ Your bot is paused: 🤖 My bot to restart" if anglais
                       else "⏸ Ton bot est en pause : 🤖 Mon bot pour le relancer")
     else:
-        lignes.append("🔔 I alert you only after Pine v25 confirms the setup and ALIGN safety checks pass. A candle close is a review point, not a guaranteed entry time."
+        lignes.append("🔔 I alert you only once the setup is confirmed and the ALIGN safety checks pass. A candle close is a review point, not a guaranteed entry time."
                       if anglais else
-                      "🔔 Je t'alerte uniquement après confirmation Pine v25 et validation des contrôles ALIGN. Une clôture de bougie est un point de contrôle, pas une heure d'entrée garantie.")
+                      "🔔 Je t'alerte uniquement après confirmation et validation des contrôles ALIGN. Une clôture de bougie est un point de contrôle, pas une heure d'entrée garantie.")
     return "\n".join(lignes)
 def menu_marches(etat, cid, message_id=None):
     """Cases à cocher : les nouveaux abonnés choisissent explicitement leurs marchés; les anciens réglages restent inchangés."""
@@ -20562,11 +20575,11 @@ def promo_apres_tp(etat, m, now=None):
         return False
     etat.setdefault("promo_tp", {})[cle_] = now
     _envoi_sur(canal, text=("🔥 ENCORE UN TP POUR LA TEAM ALIGN !\n"
-                            "🤩 Toi aussi tu veux trader avec le capital d'une prop firm ?\n"
-                            "🆓 Commence par le COMPTE DÉMO gratuit, sans risque\n"
+                            "🏆 Toutes nos statistiques, gains et pertes : bouton du bot\n"
+                            "🆓 Pour t'entraîner : le COMPTE DÉMO gratuit, avec de l'argent fictif\n"
                             f"🎟 Codes promo : Topstep {TOPSTEP_CODE} • FundedNext {FUNDEDNEXT_CODE}\n"
-                            "⚠️ Ceci n'est pas un conseil en investissement (DYOR)\n"
-                            "🤝 Liens de parrainage : ALIGN reçoit un avantage si tu les utilises"),
+                            "⚠️ Risque de perte. Ceci n'est pas un conseil en investissement (DYOR)\n"
+                            + align_textes.PARTENAIRE),
                reply_markup=markup_compte_finance(), disable_notification="true")
     return True
 
@@ -20684,41 +20697,41 @@ COMPTE_PROMO_VERSION = "topstep-2"  # changer la valeur = republier + réépingl
 
 
 def texte_compte_finance():
-    """v8.9 (demande d'Adel) : message commercial « compte financé » (épinglé dans les chaînes + bouton du menu).
-    Conseil aux nouveaux + avertissement + transparence sur le parrainage (obligatoire)."""
-    return ("🏦 TRADE AVEC LE CAPITAL D'UNE PROP FIRM 🚀\n━━━━━━━━━━━━\n"
-            "💡 Pourquoi risquer tes économies ? Réussis le challenge, trade avec le capital de la prop firm "
-            "et garde l'essentiel des gains 💰\n"
-            f"🎟 -15 % sur ton 1er Trading Combine Topstep avec le code :\n👉 {TOPSTEP_CODE}\n"
-            f"⏳ Réservé aux 5 premiers nouveaux traders • valable jusqu'au {TOPSTEP_FIN}\n🔗 topstep.com\n━━━━━━━━━━━━\n"
-            f"🎟 -5 % chez FundedNext avec le code : 👉 {FUNDEDNEXT_CODE}\n🔗 fundednext.com\n"
-            "🆓 Pas prêt ? Commence par l'ESSAI GRATUIT / le compte démo : zéro risque pour apprendre 😉\n"
-            "🧠 Lequel choisir ?\n"
-            "🟢 Débutant → CFD (FundedNext / FTMO) : tu choisis ta taille en micro-lots, c'est plus doux pour apprendre\n"
-            "🔴 Confirmé → Futures (Topstep) : 1 seul contrat bouge déjà vite, il faut une vraie maîtrise\n━━━━━━━━━━━━\n"
+    """Page complète « compte financé » : fonctionnement, risque d'échec, codes et lien commercial dits clairement."""
+    return ("🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ\n━━━━━━━━━━━━\n"
+            "💡 Comment ça marche ? Tu paies une évaluation. Si tu respectes les règles et atteins l'objectif, "
+            "la société te confie un compte et partage les gains avec toi.\n"
+            "❗ Beaucoup de candidats échouent : le prix de l'évaluation peut être perdu.\n━━━━━━━━━━━━\n"
+            f"🎟 -15 % sur ta 1re évaluation Topstep (Trading Combine) avec le code :\n👉 {TOPSTEP_CODE}\n"
+            f"⏳ Réservé aux nouveaux traders • valable jusqu'au {TOPSTEP_FIN}\n🔗 topstep.com\n\n"
+            f"🎟 -5 % chez FundedNext avec le code :\n👉 {FUNDEDNEXT_CODE}\n🔗 fundednext.com\n\n"
+            "🆓 Pas prêt ? Commence par l'essai gratuit ou le compte démo : argent fictif, aucun risque.\n━━━━━━━━━━━━\n"
+            "🧠 LEQUEL CHOISIR ?\n"
+            "🟢 Débutant → CFD (FundedNext, FTMO) : tu choisis une très petite taille, c'est plus doux pour apprendre\n"
+            "🔴 Confirmé → Futures (Topstep) : un seul contrat bouge déjà vite, il faut de la maîtrise\n━━━━━━━━━━━━\n"
             "🧭 LA MÉTHODE ALIGN POUR BIEN DÉMARRER\n"
-            "1️⃣ Regarde d'abord une position ALIGN aller jusqu'au TP1 👀\n"
-            "2️⃣ Ensuite prends la suivante, toujours avec ton SL 🛡\n"
-            "3️⃣ Une position peut durer quelques heures à 2-3 jours : on ne court jamais après le prix 😎\n"
-            "4️⃣ UN SEUL LOT (petite taille) et UNE SEULE position à la fois, surtout sur FTMO / Topstep 🎯\n"
-            "5️⃣ Retardataire ? Fais comme sur le graphique : le prix peut être un peu différent selon ta plateforme 👀\n"
-            "6️⃣ Ne renforce JAMAIS une position (même si ALIGN le fait) : mieux vaut attendre la suivante 🚫\n"
-            "7️⃣ Pas besoin de rester collé à ton téléphone 📵 : active les notifications, ALIGN te prévient AVANT chaque position 🔔\n━━━━━━━━━━━━\n"
+            "1️⃣ Regarde d'abord plusieurs positions aller au bout, gagnantes comme perdantes\n"
+            "2️⃣ Toujours un stop, posé dès l'entrée\n"
+            "3️⃣ Prix déjà parti ? On ne court pas après, on attend la suivante\n"
+            "4️⃣ Petite taille et une seule position à la fois\n"
+            "5️⃣ Le prix peut différer selon ta plateforme : vérifie-le avant d'entrer\n"
+            "6️⃣ N'ajoute jamais à une position déjà ouverte\n"
+            "7️⃣ Respecte la perte maximale du jour de ta société\n━━━━━━━━━━━━\n"
             "⚠️ Ceci n'est pas un conseil en investissement. Le trading comporte un risque de perte en capital. "
-            "Fais tes propres recherches (DYOR).\n🤝 Liens de parrainage : ALIGN reçoit un avantage si tu utilises ces codes.")
+            "Fais tes propres recherches (DYOR).\n" + align_textes.PARTENAIRE)
 
 
 FTMO_LIEN = os.environ.get("FTMO_LIEN", "")   # lien d'affiliation FTMO d'Adel (à ajouter dans les variables GitHub quand il l'aura)
 
 def texte_compte_finance_court():
     """Version courte (demande d'Adel : pas trop de texte d'un coup) : l'essentiel + boutons, la suite sur « En savoir plus »."""
-    return ("🏦 TRADE AVEC LE CAPITAL D'UNE PROP FIRM 🚀\n"
+    return ("🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ\n"
             f"🎟 Topstep : -15 % avec le code 👉 {TOPSTEP_CODE}\n"
             f"🎟 FundedNext : -5 % avec le code 👉 {FUNDEDNEXT_CODE}\n"
-            "🆓 Commence par le COMPTE DÉMO gratuit pour te faire la main 😉\n"
-            "🎁 Toutes les positions ALIGN sont gratuites\n"
-            "⚠️ Ceci n'est pas un conseil en investissement (DYOR)\n"
-            "🤝 Liens de parrainage : ALIGN reçoit un avantage si tu les utilises")
+            "🆓 Commence par le COMPTE DÉMO gratuit pour t'entraîner\n"
+            "🎁 ALIGN est 100 % gratuit\n"
+            "⚠️ Risque de perte. Ceci n'est pas un conseil en investissement (DYOR)\n"
+            + align_textes.PARTENAIRE)
 
 def markup_compte_finance():
     l = [[{"text": "🏦 Topstep -15 %", "url": "https://www.topstep.com/"}],
@@ -21840,6 +21853,8 @@ def charger_etat():
     archive_nasdaq = migrer_scope_marches_btc_gold_only(etat)
     if archive_nasdaq:
         print("MARKET_SCOPE_MIGRATION=BTC,GOLD_ONLY; retired-market data purged from persisted state and archives", flush=True)
+    if align_stats.migrer(etat):
+        print("STATS_MIGRATION=nouveau compteur ; anciennes statistiques archivées", flush=True)
     etat["schema_version"] = STATE_SCHEMA_VERSION
     if version < STATE_SCHEMA_VERSION:
         print(f"STATE_MIGRATION={version}->{STATE_SCHEMA_VERSION} (conservation des données)", flush=True)
