@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-8"
+VERSION_MOTEUR = "M1-20261224-10"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 
@@ -113,14 +113,18 @@ bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEn
 // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
 // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
 // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-[tFut, cFut] = request.security("COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+[tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
 var float[] ecarts = array.new<float>()
-if estOr and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
+if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
     array.push(ecarts, cFut - close)
     if array.size(ecarts) > 10
         array.shift(ecarts)
 float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na
-float ecartTop = na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
+// BTC : contrat micro MBT du CME. Aucun ecart de secours : non mesure ou aberrant (plus de 3 %), rien n'est affiche.
+float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
+     : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
+bool aTop = estOr or (estBtc and not na(ecartTop))
+f_prixTop(float v) => estBtc ? str.tostring(math.round((v + ecartTop) / 5) * 5, "#") : str.tostring(v + ecartTop, format.mintick)
 
 // ───────────────────────────── direction par unite de temps ─────────────────────────────
 // Meme regle que le v25 : hausse si le prix est au-dessus de l'EMA 20 et l'EMA 20 au-dessus
@@ -904,7 +908,7 @@ f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
 // le stop en negatif, les objectifs en positif.
 f_mnt(float niveau, float entree, float sens) =>
     na(vPoint) or na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * vPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * vPoint, "#.##") + vUnite 
-f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
+f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
@@ -934,7 +938,7 @@ float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * vPoint
 string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat")
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
-     : f_px(vSui) + (estOr ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
+     : f_px(vSui) + (aTop ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
@@ -967,8 +971,8 @@ if barstate.islast
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
-    if estOr
-        table.cell(t, 0, 15, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+    if estOr or estBtc
+        table.cell(t, 0, 15, estBtc ? "— TOPSTEP MBT —" : "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
         table.merge_cells(t, 0, 15, 1, 15)
         f_ligne(16, "Prix", f_top(close))
         f_ligne(17, "Entree", f_top(aEnt))
@@ -1030,27 +1034,27 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (aTop ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
-        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (estOr ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
+        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (aTop ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
             label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (aTop ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)
-            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (estOr ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (aTop ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
             lT1 := a3
             eT1 := b3
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (estOr ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (aTop ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (estOr ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (aTop ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
 
@@ -1096,7 +1100,7 @@ f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"",
 // Rappel de la position en cours : le robot sait ainsi si elle est protegee avant une annonce ou une ouverture.
 f_jpos() => f_jp("entry", vEnt) + f_jp("sl", stopEff)
 
-f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
+f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
@@ -1108,6 +1112,40 @@ var float bipSui  = na
 bool   planAffiche = aPlan and not na(aEnt) and not na(aStop) and not na(aObj1)
 string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
 
+// Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
+f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
+f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
+     + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
+// La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
+var int sens4 = 0
+if (estOr or estBtc) and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
+    if sens4 != 0
+        string t4 = "🧭 LA 4 H PASSE EN " + f_mot(d240) + " — " + syminfo.ticker
+             + "\n" + f_grosses(0)
+             + "\nCe n'est pas une entree : attends ENTRY READY."
+        alert(f_bip(t4, f_jbase("TENDANCE") + f_jsens(d240) + f_jtexte(t4)), alert.freq_once_per_bar_close)
+    sens4 := int(d240)
+// Une zone touchee au moins 5 fois est de nouveau atteinte. Au plus un message par demi-heure, et par 3 h pour la meme zone.
+var int   zVue  = 0
+var float zVueN = na
+if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and array.size(zb) > 0
+    int zi = -1
+    for y = 0 to array.size(zb) - 1
+        if array.get(zt, y) >= 5 and high >= array.get(zb, y) and low <= array.get(zh, y) and (zi < 0 or array.get(zt, y) > array.get(zt, zi))
+            zi := y
+    if zi >= 0
+        float zB = array.get(zb, zi)
+        float zH = array.get(zh, zi)
+        int zR = f_role(zB, zH, estOr ? seuilOr : atr15, closes1h)
+        bool meme = not na(zVueN) and math.abs(zB - zVueN) <= nz(atr15)
+        if zR != 0 and time - zVue >= (meme ? 180 : 30) * 60000
+            zVue  := time
+            zVueN := zB
+            string tz = "🧱 ZONE DE RETOURNEMENT TOUCHEE — " + syminfo.ticker
+                 + "\n" + (zR == 1 ? "Support " : "Resistance ") + f_px(zB) + " - " + f_px(zH) + ", deja touche " + str.tostring(array.get(zt, zi)) + " jours"
+                 + "\n" + f_grosses(0)
+                 + "\nN'entre pas encore : attends ENTRY READY."
+            alert(f_bip(tz, f_jbase("ZONE") + f_jsens(zR) + f_jtexte(tz)), alert.freq_once_per_bar_close)
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
@@ -1116,6 +1154,7 @@ if planAffiche and not bipPlan
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_px(aObj2) + f_bipTop(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_px(aObj3) + f_bipTop(aObj3) : "")
+         + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
     string jPlan = f_jbase("PLAN") + f_jsens(aSens)
          + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)

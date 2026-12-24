@@ -39,7 +39,8 @@ CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
 PREPARATION = "PREPARATION"        # pre-alerte : aucun niveau, jamais une entree
 OBJECTIF_DEPLACE = "OBJECTIF_DEPLACE"      # la tendance continue : TP 2 / TP 3 repousses
 RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
-EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES
+INFOS = ("TENDANCE", "ZONE")      # la 4 h change de sens, zone de retournement touchee : jamais une entree
+EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES + INFOS
 
 SENS = ("LONG", "SHORT")
 
@@ -93,7 +94,7 @@ def normaliser(payload, recu_ms):
         for cle in ("entry", "sl"):
             if _nombre(payload.get(cle)) is not None:
                 evt[cle] = _nombre(payload.get(cle))
-    if evenement in (RETOURNEMENT, PREPARATION):
+    if evenement in (RETOURNEMENT, PREPARATION) + INFOS:
         return evt, None
     if evenement == OBJECTIF_DEPLACE:
         tp3 = _nombre(payload.get("tp3"))
@@ -266,13 +267,15 @@ def _lignes_message(evt):
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
     if ev == PLAN:
         if any(x.startswith("TP 1") for x in texte):
-            return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [x for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
+            return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [("🧭 " + x if x.startswith("Grosses") else x) for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Execution manuelle. En test : pas encore valide."]
     elif len(texte) > 1:
         return [titre] + texte
     if ev == PREPARATION:
         return [f"👀 {marche} — PRE-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entree."]
     if ev == OBJECTIF_DEPLACE:
         return [f"🚀 {marche} — OBJECTIF REPOUSSE", f"TP 3 : {_px(evt.get('tp3'))}"]
+    if ev in INFOS:
+        return [f"🧭 {marche} — {'LA 4 H CHANGE DE SENS' if ev == 'TENDANCE' else 'ZONE DE RETOURNEMENT TOUCHÉE'}", "Information seulement : attends ENTRY READY."]
     if ev == RETOURNEMENT:
         return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le systeme reste en position."]
     if ev == PLAN_EFFACE:

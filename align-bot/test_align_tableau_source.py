@@ -283,6 +283,18 @@ class Cassure(unittest.TestCase):
         self.assertEqual(self._evt("CASSURE_HAUT", "SHORT", niveau=3584.0)[1], "sens_incoherent")
 
 
+class InformationsGrossesUnites(unittest.TestCase):
+    def test_tendance_et_zone_acceptees_pour_les_deux_marches(self):
+        for symbole, marche in ((OR, "GOLD"), (BTC, "BTC")):
+            for ev in ("TENDANCE", "ZONE"):
+                evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "event": ev, "tickerid": symbole, "bar_time": "9",
+                                           "sens": "LONG", "texte": "titre · Grosses unites : 4h HAUSSE · N'entre pas"}, 1_000)
+                self.assertIsNone(err)
+                self.assertEqual(evt["marche"], marche)
+                self.assertNotIn("entry", evt)
+                self.assertNotIn("ENTRY READY — entrée confirmée", "\n".join(src.lignes_message(evt)))
+
+
 class ControleAvantAnnonce(unittest.TestCase):
     """24/12 : une erreur de réglage ne doit plus jamais arriver à Adel comme une vraie entrée."""
 
