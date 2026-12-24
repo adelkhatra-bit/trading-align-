@@ -953,7 +953,7 @@ f_moteur() =>
                 array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
     Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(dW), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, preSens, preExt, preT, m1Pris, m1Entre, preBon, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, vHeure, barstate.islast ? array.copy(zb) : na, barstate.islast ? array.copy(zh) : na, barstate.islast ? array.copy(zt) : na, zr)
 
-Etat lu = request.security(syminfo.tickerid, "1", f_moteur(), calc_bars_count=12000)
+Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
 bool ferme = etat.ferme
 bool reel = etat.reel
