@@ -9,9 +9,11 @@ if vSens != 0 and vSens[1] == 0
 if finPos != "" and timeframe.period == "1"
     log.info("R OR S" + str.format_time(time, "MM-dd-HH:mm", "Europe/Paris") + " p" + str.tostring(finPrix, "#.##") + " FIN")
 if barstate.islast
-    log.info("R NEST v" + str.tostring(vSens) + " e" + str.tostring(vEnt, "#.##") + " sl" + str.tostring(vStop, "#.##") + " sui" + str.tostring(stopEff, "#.##") + " t" + str.tostring(vObj, "#.##") + "/" + str.tostring(vObj2, "#.##") + "/" + str.tostring(vObj3, "#.##") + " zone" + str.tostring(zBas, "#.##") + " top" + str.tostring(ecartTop, "#.##") + " d" + str.tostring(d5) + str.tostring(d15) + str.tostring(d60) + str.tostring(d240) + str.tostring(dD) + str.tostring(dW) + " FIN")
+    log.info("R NEST v" + str.tostring(vSens) + " e" + str.tostring(vEnt, "#.##") + " sl" + str.tostring(vStop, "#.##") + " sui" + str.tostring(stopEff, "#.##") + " t" + str.tostring(vObj, "#.##") + "/" + str.tostring(vObj2, "#.##") + "/" + str.tostring(vObj3, "#.##") + " zone" + str.tostring(zBas, "#.##") + " top" + str.tostring(ecartTop, "#.##") + " g" + str.tostring(gSens) + "/" + str.tostring(gEnt, "#.##") + "/" + str.tostring(gStop, "#.##") + "/" + str.tostring(gO1, "#.##") + " d" + str.tostring(d5) + str.tostring(d15) + str.tostring(d60) + str.tostring(d240) + str.tostring(dD) + str.tostring(dW) + " FIN")
 '''
+    if 'gSens' not in open(src).read(): s=s.replace('" g" + str.tostring(gSens) + "/" + str.tostring(gEnt, "#.##") + "/" + str.tostring(gStop, "#.##") + "/" + str.tostring(gO1, "#.##") + ','')
     s=s.replace('VH','vHeure' if 'UNIQUE' in src else 'time')
     open(dst,'w').write(s)
 f('/tmp/w/UNIQUE.pine','/tmp/w/bancwt/VUNI.pine')
+f('/tmp/w/PREVU.pine','/tmp/w/bancwt/VPREVU.pine')
 f('/home/claude/trading-align-/align-bot/pine/ALIGN_TABLEAU.pine','/tmp/w/bancwt/VPROD.pine')
