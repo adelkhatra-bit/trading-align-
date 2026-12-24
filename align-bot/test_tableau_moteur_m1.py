@@ -148,6 +148,16 @@ class DeclencheurEtProtection(unittest.TestCase):
     def test_chaque_evenement_de_position_rappelle_l_entree_et_le_stop(self):
         self.assertEqual(SRC.count("+ f_jpos()"), 5)
 
+    def test_or_jamais_contre_le_jour(self):
+        """24/12 a 00 h 32 : achat d'or avec le jour en baisse, alors que la case de refus etait cochee."""
+        self.assertIn("bool jourFiltre = estOr and refuserContre", SRC)
+        self.assertIn("jourFiltre and s != 0 and nz(dD) == -s", SRC)
+        self.assertIn("    if m1Entre and not f_contreJour(m1Sens)\n", SRC)
+        self.assertIn("retTouche and not f_contreJour(retSens) and na(pEnt)", SRC)
+        self.assertIn("bool preBon = preSens != 0 and not f_contreJour(preSens)", SRC)
+        # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
+        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
+
     def test_un_seul_rappel_de_pre_alerte(self):
         self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
 
