@@ -39,8 +39,8 @@ class MoteurM1(unittest.TestCase):
         self.assertRegex(SRC, r"bool m1Entre = nouveau and barstate\.isconfirmed")
 
     def test_m3_m5_renforcent_sans_bloquer(self):
-        entree = next(l for l in SRC.splitlines() if l.startswith("bool m1Entre"))
-        veto = next(l for l in SRC.splitlines() if l.startswith("bool m1Veto"))
+        entree = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Entre ="))
+        veto = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Veto ="))
         for mot in ("s3m", "s5m"):
             self.assertNotIn(mot, entree + veto)
 
@@ -63,7 +63,7 @@ class MoteurM1(unittest.TestCase):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur) - vSens * margeSL * nz(atr15)", GESTION)
+        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - vSens * margeSL * nz(atr15)", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
         self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
@@ -92,7 +92,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("VERIFIE TOPSTEP", SRC)
 
     def test_a_plat_avant_la_fermeture_topstep(self):
-        self.assertIn(": 15 * 60 + 5\nbool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60", SRC)
+        self.assertIn(": 15 * 60 + 5\n    bool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60", SRC)
         self.assertIn("bool demiJour = (moisC == 12 and jourC == 24)", SRC)
         self.assertIn("if stopTouche or tousTp or cloture", GESTION)
 
@@ -166,32 +166,38 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 a 00 h 32 : achat d'or avec le jour en baisse, alors que la case de refus etait cochee."""
         self.assertIn("bool jourFiltre = estOr and refuserContre", SRC)
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s", SRC)
-        self.assertIn("    if m1Entre and not f_contreJour(m1Sens) and ", SRC)
-        self.assertIn("retTouche and not f_contreJour(retSens) and ", SRC)
-        self.assertIn("bool preBon = preSens != 0 and not f_contreJour(preSens)", SRC)
+        self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD) and ", SRC)
+        self.assertIn("retTouche and not f_contreJour(retSens, dD) and ", SRC)
+        self.assertIn("bool preBon = preSens != 0 and not f_contreJour(preSens, dD)", SRC)
         # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
         self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("and f_stopLarge(close, m1Stop) and f_bonneZone(m1Sens, m1Ext)\n        parM1 := true", SRC)
-        self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt)", SRC)
+        self.assertIn("and f_stopLarge(close, m1Stop, atr15) and f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)\n            parM1 := true", SRC)
+        self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
     def test_btc_zones_de_la_bonne_couleur_or_inchange(self):
         """24/12 a 01 h 45 : le suiveur du BTC etait pose devant une zone rouge, pas derriere la verte."""
         self.assertIn("bool zoneCouleur = estBtc\n", SRC)
-        self.assertIn("if not memeCouleur or f_couleur(y) == sens", SRC)
-        self.assertIn("f_structure(ext, sens, 0.0, false)", SRC)      # stop de depart inchange
+        self.assertIn("if not memeCouleur or f_couleur(y, zb, zh, atr15, closes1h) == sens", SRC)
+        self.assertIn("f_structure(ext, sens, 0.0, false, ", SRC)      # stop de depart inchange
         self.assertEqual(SRC.count("f_role(float bas"), 1)                # une seule regle de couleur
 
-    def test_aucune_position_hors_de_la_minute(self):
-        """24/12 a 09 h 57 : graphique en 10 min, vente affichee que l'alerte n'avait jamais annoncee."""
-        self.assertIn('bool bonneUT = timeframe.period == "1"', SRC)
-        self.assertIn("bool plan = not pauseTop and moteurActif and ", SRC)
-        self.assertIn("bool preAlerte = moteurActif and ", SRC)
-        self.assertIn("PASSE EN 1 MINUTE", SRC)
-        self.assertIn("bool moteurActif = bonneUT and not estDollar", SRC)   # dollar : tendance seulement
+    def test_la_meme_position_dans_toutes_les_unites_de_temps(self):
+        """24/12 : en 10 min, le graphique inventait une vente que l'alerte n'avait jamais annoncée."""
+        self.assertEqual(SRC.count('request.security(syminfo.tickerid, "1", f_moteur())'), 1)   # une seule source
+        moteur = SRC.split("f_moteur() =>\n", 1)[1].split("\nEtat lu = ", 1)[0]
+        for ligne in moteur.splitlines():
+            self.assertTrue(not ligne or ligne.startswith("    "), ligne)      # tout le moteur est dedans
+        for mot in ("bonneUT", "alert(", "line.new", "label.new", "box.new", "table."):
+            self.assertNotIn(mot, moteur)                                      # ni affichage ni bip dans le moteur
+        self.assertEqual(SRC.count("vSens := int(pSens)"), 1)
+        self.assertIn("vEnt = etat.vEnt", SRC)
+        self.assertIn("< int(time / 86400000) - 60", SRC)                      # mêmes zones partout
+        self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
+        self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 
     def test_reglages_or_et_btc_verrouilles(self):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
