@@ -4808,7 +4808,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 envoyes += 1
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
-                if evt.get("evenement") == align_tableau_source.PLAN:      # l'entrée confirmée sonne deux fois de plus
+                refus, avis = align_tableau_source.controler(evt)
+                if refus or avis:
+                    print(f"ALIGN_TABLEAU_CONTROLE marche={marche} refus={len(refus)} version_ok={not avis}", flush=True)
+                if evt.get("evenement") == align_tableau_source.PLAN and not refus:      # l'entrée confirmée sonne deux fois de plus
                     bip = f"✅ ENTRY READY {marche} {'ACHAT' if evt['sens'] == 'LONG' else 'VENTE'} — entrée {align_agenda._px(evt['entry'])}"
                     programmer_bips(etat, marche, [bip, bip], maintenant)
             else:

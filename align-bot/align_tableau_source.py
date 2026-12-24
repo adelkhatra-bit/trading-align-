@@ -13,6 +13,8 @@ annoncé (fail-closed).
 """
 from __future__ import annotations
 
+import os
+import re
 import threading
 import time
 from collections import deque
@@ -73,7 +75,13 @@ def normaliser(payload, recu_ms):
         "evenement": evenement,
         "recu_ms": int(recu_ms),
         "texte": str(payload.get("texte") or "").strip()[:600],
+        "moteur": str(payload.get("moteur") or "").strip()[:40],
     }
+    # Contexte du graphique, pour le contrôle avant annonce (`_nombre` n'accepte que des prix positifs).
+    if str(payload.get("jour")) in ("-1", "0", "1"):
+        evt["jour"] = int(payload["jour"])
+    if _nombre(payload.get("atr15")) is not None:
+        evt["atr15"] = _nombre(payload.get("atr15"))
     if evenement == PLAN_EFFACE:
         return evt, None
 
@@ -201,12 +209,56 @@ def valider_envoi(memoire, evt, now_ms):
 ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 
+PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
+_VERSION = {}
+
+
+def version_attendue(chemin=PINE):
+    """Version du tableau dans le dépôt, ou None si illisible (dans le doute, on n'accuse pas l'alerte)."""
+    if chemin not in _VERSION:
+        try:
+            with open(chemin, encoding="utf-8") as f:
+                trouve = re.search(r'^VERSION_MOTEUR = "([^"]+)"', f.read(), re.M)
+            _VERSION[chemin] = trouve.group(1) if trouve else None
+        except OSError:
+            _VERSION[chemin] = None
+    return _VERSION[chemin]
+
+
+def controler(evt, attendue=None):
+    """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
+
+    refus : l'entrée viole une règle mesurée de l'or (contre le jour, stop trop serré). Rien n'est recalculé :
+    on relit les valeurs envoyées par le graphique. Valeur absente = règle non jugée."""
+    if evt.get("evenement") not in (PLAN, PREPARATION):
+        return [], []
+    refus, avis = [], []
+    attendue = attendue or version_attendue()
+    if attendue and evt.get("moteur") != attendue:
+        avis.append("Alerte TradingView pas à jour : dis-le à Claude")
+    if evt["marche"] == "GOLD":
+        sens = 1 if evt.get("sens") == "LONG" else -1
+        if evt.get("jour") == -sens:
+            refus.append("contre la tendance du jour")
+        if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
+            refus.append("stop trop serré")
+    return refus, avis
+
+
 def _px(x):
     return "—" if x is None else ("%.5f" % x).rstrip("0").rstrip(".")
 
 
 def lignes_message(evt):
-    """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique."""
+    """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique, après contrôle."""
+    refus, avis = controler(evt)
+    if refus:
+        return [f"{ICONES.get(evt['marche'], '')} {evt['marche']} — ALIGN TABLEAU".strip(), "⛔ SIGNAL REFUSÉ — n'entre pas",
+                "Raison : " + " et ".join(refus)] + ["⚠️ " + a for a in avis]
+    return _lignes_message(evt) + ["⚠️ " + a for a in avis]
+
+
+def _lignes_message(evt):
     ev = evt.get("evenement")
     marche = evt.get("marche")
     # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.

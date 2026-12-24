@@ -164,6 +164,19 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
+    def test_reglages_or_et_btc_verrouilles(self):
+        """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
+        self.assertIn('string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage', SRC)
+        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage", SRC)
+        self.assertIn("bool suivreStruct = estOr ? true : estBtc ? false : structReglage", SRC)
+        for reglage in ("sensReglage", "bordReglage", "structReglage"):      # jamais relu ailleurs que dans le verrou
+            self.assertEqual(SRC.count(reglage), 2)
+
+    def test_chaque_bip_porte_de_quoi_etre_controle(self):
+        base = SRC.split("f_jbase(string evenement) =>", 1)[1].split("f_jsens", 1)[0]
+        for champ in ("moteur", "jour", "atr15"):
+            self.assertIn('\\"%s\\"' % champ, base)
+
     def test_un_seul_rappel_de_pre_alerte(self):
         self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
 
