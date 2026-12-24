@@ -80,7 +80,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 16)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 17)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -126,7 +126,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick", GESTION)
 
     def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
-        self.assertIn("float aStop = enPos ? vStop : gOn ? gStop : pStop", SRC)
+        self.assertIn("float aStop = enPos ? vStop : gOn ? gStop : kOn ? kStop : pStop", SRC)
         self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
         self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
         self.assertIn("(vEnt - stopEff) * vSens", SRC)
@@ -138,11 +138,24 @@ class MoteurM1(unittest.TestCase):
             self.assertNotIn(mot, bloc)
         self.assertIn("Stop prevu", bloc)
         self.assertIn("N'entre pas encore : attends que le prix revienne a l'entree.", bloc)
-        self.assertEqual(SRC.count('"PREVU · '), 5)                    # entrée, stop, trois objectifs
+        self.assertEqual(SRC.count('mot + " · '), 5)                    # entrée, stop, trois objectifs
+        self.assertIn('string mot = gOn ? "PREVU" : "ESTIME"', SRC)
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
         # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
         self.assertEqual(SRC.count("f_stopM1("), 2)
-        self.assertEqual(SRC.count("f_objectifs("), 2)
+        self.assertEqual(SRC.count("f_objectifs("), 3)                  # définition, plan, estimation de la zone en vue
+
+    def test_zone_en_vue_prepare_sans_jamais_donner_d_entree(self):
+        """Adel, 24/12 15 h 21 : montrer la vision dès que la zone est en question ; ce n'est pas une entrée."""
+        moteur = SRC.split("zone en vue ───", 1)[1].split("    // Les zones ne voyagent que", 1)[0]
+        for interdit in ("vSens :=", "gSens :=", "pSens :=", "pEnt  :=", "ouvrir"):      # le moteur n'est jamais modifié
+            self.assertNotIn(interdit, moteur)
+        self.assertIn("kSens == 0 and vSens == 0 and gSens == 0", moteur)
+        bloc = SRC.split("string tK = ", 1)[1].split("freq_once", 1)[0]
+        for mot in ('"entry"', '"sl"', '"tp1"'):                       # aucun niveau exécutable transmis au robot
+            self.assertNotIn(mot, bloc)
+        self.assertIn("N'ENTRE PAS", bloc)
+        self.assertIn("bool  kOn   = not enPos and not gOn and kSens != 0", SRC)
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
         self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
@@ -225,8 +238,9 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_grosses_unites_et_zones_sur_les_deux_marches(self):
         self.assertIn('"\\n" + f_grosses(aSens)', SRC)
-        for evenement in ("TENDANCE", "ZONE"):
-            self.assertEqual(SRC.count('f_jbase("%s")' % evenement), 1)
+        self.assertEqual(SRC.count('f_jbase("TENDANCE")'), 1)
+        self.assertEqual(SRC.count('f_jbase("ZONE")'), 2)              # zone en vue avec niveaux estimés, zone touchée
+        self.assertIn("vSens == 0 and kSens == 0 and not ferme and not na(zb)", SRC)   # jamais les deux pour la même zone
         self.assertEqual(SRC.count("if (estOr or estBtc) and barstate.isconfirmed and"), 2)
         self.assertIn("if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240)", SRC)
 
@@ -237,7 +251,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         for motif in ("le stop est du mauvais cote", "stop trop serre", "la 4 h est contre", "la 1 h est contre", "la 15 min ne confirme pas",
                       "le stop tombe au milieu d'une zone", "un support est juste devant", "une resistance est juste devant"):
             self.assertIn(motif, accord)
-        self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
+        self.assertEqual(SRC.count("f_accord("), 4)                # définition, verrou du plan, motif affiché, zone en vue
         # Le verrou vient après le choix du plan et avant les objectifs : aucun plan n'y échappe.
         self.assertLess(SRC.index("parM1 := true"), SRC.index("if strict and f_accord(int(pSens)"))
         self.assertLess(SRC.index("if strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3] = f_objectifs("))

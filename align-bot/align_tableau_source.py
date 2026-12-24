@@ -262,7 +262,7 @@ def lignes_message(evt):
 
 
 # Le graphique écrit sans accents : ils sont remis ici, à l'affichage seulement (aucun prix ni aucun mot de décision ne change).
-_PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
+_PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"), ("Prepare-toi", "Prépare-toi"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
             ("ont tourne", "ont tourné"))
@@ -271,7 +271,7 @@ _MOTS = {a: b for a, b in (x.split(">") for x in (
     "deja>déjà Deja>Déjà DEPLACE>DÉPLACÉ derniere>dernière derriere>derrière disparait>disparaît EFFACE>EFFACÉ entree>entrée Entree>Entrée "
     "ENTREE>ENTRÉE ferie>férié haussiere>haussière meme>même memes>mêmes prevu>prévu prevue>prévue PREPARATION>PRÉPARATION protege>protège "
     "reduite>réduite reelle>réelle REPOUSSE>REPOUSSÉ resistance>résistance Resistance>Résistance RESISTANCE>RÉSISTANCE systeme>système "
-    "TOUCHEE>TOUCHÉE touchee>touchée unites>unités mesuree>mesurée regle>règle Prepare>Prépare prete>prête cote>côté").split())}
+    "estimee>estimée estime>estimé estimes>estimés TOUCHEE>TOUCHÉE touchee>touchée unites>unités mesuree>mesurée regle>règle prete>prête cote>côté").split())}
 _MOT = re.compile(r"\b(" + "|".join(_MOTS) + r")\b")
 _ECART = re.compile(r"Ecart avec l'entree\s+([+-]?\d+(?:\.\d+)?) pts")
 _QUATRE_NEUTRE = re.compile(r"(4h neutre[^\n]*?) \(dans le sens de la 4h\)")
