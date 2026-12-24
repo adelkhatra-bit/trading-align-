@@ -10,11 +10,17 @@ class EcranVersTelegram(unittest.TestCase):
 
     def test_message_detaille_couleur_et_sans_plan(self):
         t = ab.texte_ecran("BTC", "pression", -1, 7, self.r(), {})
-        self.assertIn("🔴 GROSSE DISTRIBUTION", t)
+        self.assertIn("🔴 MOUVEMENT FORT POSSIBLE : vers le bas, ce n'est pas une entrée", t)
         self.assertIn("dans 7 min", t)
         self.assertIn("Dernier plus bas 15 min", t)
         self.assertIn("pas une entrée", t.lower().replace("ce n'est ", ""))
         self.assertNotIn("Telegram", t)
+
+    def test_ton_calme_dans_les_deux_sens(self):      # Adel, 24/12/2026 : plus de « ça va péter »
+        for d, sens in ((1, "vers le haut"), (-1, "vers le bas")):
+            t = ab.texte_ecran("GOLD", "pression", d, 7, self.r(), {})
+            self.assertNotRegex(t, "PÉTER|GROSSE DISTRIBUTION")
+            self.assertIn(f"MOUVEMENT FORT POSSIBLE : {sens}, ce n'est pas une entrée", t.split("\n")[1])
 
     def test_publie_dans_la_chaine_une_fois(self):
         envois = []
