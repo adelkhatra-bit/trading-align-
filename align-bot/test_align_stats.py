@@ -49,6 +49,11 @@ class Comptage(unittest.TestCase):
         self.assertEqual(st.classer(s["fermees"][0]), "inconnue")
         self.assertNotIn("+0.0 pts\n✅ Gagnantes   1", st.texte_bilan(s, T0 + 6000))
 
+    def test_tp_recu_apres_la_sortie_de_la_meme_bougie(self):
+        plan, fin = evt("PLAN", T0, entry=3600.0), evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590")
+        self.assertEqual(jouer(plan, fin, evt("TP1", T0 + 900))["fermees"][0]["tp"], 1)
+        self.assertEqual(jouer(plan, fin, evt("TP1", T0 + 960))["fermees"][0]["tp"], 0)      # autre bougie : rien n'est inventé
+
     def test_position_d_avant_affichee_mais_non_comptee(self):
         for t in (st.DEPUIS - 3600, None):
             s = st.nouveau()
