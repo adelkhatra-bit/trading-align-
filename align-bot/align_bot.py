@@ -20350,7 +20350,8 @@ def live_agenda(etat, maintenant):
 # dans la chaîne du marché : quoi, pourquoi, quand (clôture 15 min), où regarder. Le plan précis reste dans le bot.
 _ECRAN_T = [0.0]
 ECRAN_TITRES = {
-    "pression": ("🔴 GROSSE DISTRIBUTION EN VUE", "🟢 ÇA VA PÉTER EN L'AIR"),
+    "pression": ("🔴 MOUVEMENT FORT POSSIBLE : vers le bas, ce n'est pas une entrée",
+                 "🟢 MOUVEMENT FORT POSSIBLE : vers le haut, ce n'est pas une entrée"),
     "manip": ("🔴 MANIPULATION : les gros piègent les acheteurs", "🟢 MANIPULATION : les gros piègent les vendeurs"),
     "casse": ("🔴 ÇA CASSE : dernier plus bas cassé", "🟢 ÇA CASSE : dernier plus haut cassé"),
     "acc": ("🔴 ÇA ACCÉLÈRE vers le bas", "🟢 ÇA ACCÉLÈRE vers le haut"),

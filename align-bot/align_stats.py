@@ -89,6 +89,11 @@ def suivre(stats, evt):
         stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
                                      "suiveur": False, "t": t}
         return None
+    if pos is None and nom in ("TP1", "TP2", "TP3"):      # TP et sortie sur la même bougie : le TP peut arriver juste après
+        derniere = next((p for p in reversed(stats["fermees"]) if p["m"] == marche), None)
+        if derniere and derniere.get("fin") == t and derniere["sens"] == evt.get("sens"):
+            derniere["tp"] = max(derniere["tp"], int(nom[2]))
+        return None
     if pos is None or (pos.get("t") and t < pos["t"]):
         return None
     if nom == "PLAN_EFFACE":
