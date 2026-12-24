@@ -111,7 +111,10 @@ class MoteurM1(unittest.TestCase):
     def test_les_cassures_sont_annoncees_en_cloture(self):
         """Adel, 24/12 : « un message pour dire que ça a cassé la résistance ou l'OB, ou mangé la FVG »."""
         self.assertEqual(SRC.count('f_jbase("CASSURE_ZONE")'), 1)
-        self.assertIn('if bonneUT and barstate.isconfirmed and casse != ""', SRC)
+        self.assertIn('string casseAv = casse[1]\nif bonneUT and barstate.isconfirmed and not na(casseAv) and casseAv != ""', SRC)
+        for titre in ("CASSURE VERS LE HAUT", "CASSURE VERS LE BAS", "VIDE DE PRIX COMBLE"):      # le sens est dans le titre
+            self.assertIn(titre, SRC)
+        self.assertIn("and ra * rb == -1 and not dite", SRC)      # la même cassure n'est pas répétée
         for ut in ("60", "240"):                    # dernière bougie terminée : rien ne se redessine
             self.assertRegex(SRC, r'request\.security\(syminfo\.tickerid, "%s", +f_fvg\(\), lookahead=barmerge\.lookahead_on\)' % ut)
         self.assertIn("[hB[1], hH[1], bB[1], bH[1]]", SRC)

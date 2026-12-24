@@ -220,9 +220,9 @@ class EnvoiProprietaire(unittest.TestCase):
         self._brancher()
         self.assertEqual(self._diffuser(etat, [self._evt()], self.t + 20), 1)
 
-    def test_chaine_publique_et_inconnu_refuses(self):
+    def test_autre_chaine_et_inconnu_refuses(self):
         self._brancher()
-        for cid in ("-1001", "222"):
+        for cid in ("-1002", "222"):      # la chaîne BTC ne reçoit jamais l'or
             self.assertTrue(self.ab._telegram_envoyer_tableau(self._etat(), cid, "x", "GOLD").get("blocked_by_tableau_scope"))
         self.assertEqual(self.envois, [])
 

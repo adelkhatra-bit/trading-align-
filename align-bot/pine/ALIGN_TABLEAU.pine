@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-12"
+VERSION_MOTEUR = "M1-20261224-13"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
@@ -1098,7 +1098,11 @@ f_moteur() =>
         casse += f_perdu(g60B,  g60B[1],  g60H[1],  "🧲 FVG baissiere 1 h comblee")
         casse += f_perdu(g240B, g240B[1], g240H[1], "🧲 FVG baissiere 4 h comblee")
     // Une resistance ou un support touche au moins 3 jours differents change de couleur : la derniere cloture 1 h l'a franchi.
+    // Les bords d'une zone bougent un peu a chaque calcul : la meme cassure n'est dite qu'une fois en 24 h.
     var float derC1h = na
+    var array<float> casN = array.new<float>()
+    var array<int>   casS = array.new<int>()
+    var array<int>   casT = array.new<int>()
     if moteurActif and barstate.isconfirmed and not na(closes1h)
         if array.size(closes1h) > 1
             float c1h = array.last(closes1h)
@@ -1109,7 +1113,21 @@ f_moteur() =>
                 for x = 0 to array.size(zb) - 1
                     int ra = f_role(array.get(zb, x), array.get(zh, x), s1h, avant)
                     int rb = f_role(array.get(zb, x), array.get(zh, x), s1h, closes1h)
-                    if array.get(zt, x) >= 3 and ra * rb == -1
+                    float mil = (array.get(zb, x) + array.get(zh, x)) / 2
+                    bool dite = false
+                    if array.size(casN) > 0
+                        for q = array.size(casN) - 1 to 0
+                            if math.abs(array.get(casN, q) - mil) <= nz(atr15) and time - array.get(casT, q) < 24 * 3600000
+                                dite := array.get(casS, q) == rb
+                                break
+                    if array.get(zt, x) >= 3 and ra * rb == -1 and not dite
+                        array.push(casN, mil)
+                        array.push(casS, rb)
+                        array.push(casT, time)
+                        if array.size(casN) > 30
+                            array.shift(casN)
+                            array.shift(casS)
+                            array.shift(casT)
                         casse += "\n" + (rb == 1 ? "🟩 RESISTANCE cassee, elle devient support  " : "🟥 SUPPORT casse, il devient resistance  ") + f_bords(array.get(zb, x), array.get(zh, x)) + " (" + str.tostring(array.get(zt, x)) + " jours)"
             derC1h := c1h
 
@@ -1567,12 +1585,17 @@ if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and n
                  + "\n" + f_grosses(0)
                  + "\nN'entre pas encore : attends ENTRY READY."
             alert(f_bip(tz, f_jbase("ZONE") + f_jsens(zR) + f_jtexte(tz)), alert.freq_once_per_bar_close)
-// Une zone, un order block ou une FVG vient de ceder : un seul message par minute, tout regroupe.
-if bonneUT and barstate.isconfirmed and casse != ""
-    string tC = "🧨 CASSURE — " + syminfo.ticker + "  " + f_px(close) + casse
+// Une zone, un order block ou une FVG vient de ceder : un seul message par minute, tout regroupe. Le titre dit le sens.
+// Envoye une bougie plus tard : a la cloture de 1 h, la tendance 1 h affichee est alors la nouvelle, pas l'ancienne.
+string casseAv = casse[1]
+if bonneUT and barstate.isconfirmed and not na(casseAv) and casseAv != ""
+    bool casH = str.contains(casseAv, "🟩")
+    bool casB = str.contains(casseAv, "🟥")
+    string tC = (casH and casB ? "↕️ CASSURES DANS LES DEUX SENS" : casH ? "🟢⬆️ CASSURE VERS LE HAUT" : casB ? "🔴⬇️ CASSURE VERS LE BAS" : "🧲 VIDE DE PRIX COMBLE")
+         + " — " + syminfo.ticker + "  " + f_px(close) + casseAv
          + "\n" + f_grosses(0)
          + "\nCe n'est pas une entree : attends ENTRY READY."
-    alert(f_bip(tC, f_jbase("CASSURE_ZONE") + f_jsens(close >= open ? 1 : -1) + f_jtexte(tC)), alert.freq_once_per_bar_close)
+    alert(f_bip(tC, f_jbase("CASSURE_ZONE") + f_jsens(casH and not casB ? 1 : casB and not casH ? -1 : close >= open ? 1 : -1) + f_jtexte(tC)), alert.freq_once_per_bar_close)
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
