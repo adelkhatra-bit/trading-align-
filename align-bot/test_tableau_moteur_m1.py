@@ -80,7 +80,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 15)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 16)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -107,6 +107,15 @@ class MoteurM1(unittest.TestCase):
     def test_le_retournement_avertit_sans_sortir(self):
         self.assertIn("RETOURNEMENT CONTRE TA POSITION", SRC)
         self.assertNotIn("m1Sens", GESTION)
+
+    def test_les_cassures_sont_annoncees_en_cloture(self):
+        """Adel, 24/12 : « un message pour dire que ça a cassé la résistance ou l'OB, ou mangé la FVG »."""
+        self.assertEqual(SRC.count('f_jbase("CASSURE_ZONE")'), 1)
+        self.assertIn('if bonneUT and barstate.isconfirmed and casse != ""', SRC)
+        for ut in ("60", "240"):                    # dernière bougie terminée : rien ne se redessine
+            self.assertRegex(SRC, r'request\.security\(syminfo\.tickerid, "%s", +f_fvg\(\), lookahead=barmerge\.lookahead_on\)' % ut)
+        self.assertIn("[hB[1], hH[1], bB[1], bH[1]]", SRC)
+        self.assertIn("Ce n'est pas une entree : attends ENTRY READY.", SRC.split("string tC = ", 1)[1][:400])
 
     def test_un_refus_est_explique(self):
         """24/12 à 10 h 13 : vente confirmée, refusée pour un stop trop serré, sans un mot à l'écran."""

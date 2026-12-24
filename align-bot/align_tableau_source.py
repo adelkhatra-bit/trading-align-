@@ -39,7 +39,7 @@ CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
 PREPARATION = "PREPARATION"        # pre-alerte : aucun niveau, jamais une entree
 OBJECTIF_DEPLACE = "OBJECTIF_DEPLACE"      # la tendance continue : TP 2 / TP 3 repousses
 RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
-INFOS = ("TENDANCE", "ZONE")      # la 4 h change de sens, zone de retournement touchee : jamais une entree
+INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE")      # la 4 h change de sens, zone touchee, zone / order block / FVG casse : jamais une entree
 EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES + INFOS
 
 SENS = ("LONG", "SHORT")
@@ -275,7 +275,7 @@ def _lignes_message(evt):
     if ev == OBJECTIF_DEPLACE:
         return [f"🚀 {marche} — OBJECTIF REPOUSSE", f"TP 3 : {_px(evt.get('tp3'))}"]
     if ev in INFOS:
-        return [f"🧭 {marche} — {'LA 4 H CHANGE DE SENS' if ev == 'TENDANCE' else 'ZONE DE RETOURNEMENT TOUCHÉE'}", "Information seulement : attends ENTRY READY."]
+        return [f"🧭 {marche} — {'LA 4 H CHANGE DE SENS' if ev == 'TENDANCE' else 'ZONE CASSÉE' if ev == 'CASSURE_ZONE' else 'ZONE DE RETOURNEMENT TOUCHÉE'}", "Information seulement : attends ENTRY READY."]
     if ev == RETOURNEMENT:
         return [f"🔄 {marche} — RETOURNEMENT CONTRE TA POSITION", "Avertissement : le systeme reste en position."]
     if ev == PLAN_EFFACE:
