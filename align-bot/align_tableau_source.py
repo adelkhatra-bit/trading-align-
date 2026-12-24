@@ -252,13 +252,23 @@ def _px(x):
     return "—" if x is None else ("%.5f" % x).rstrip("0").rstrip(".")
 
 
-def lignes_message(evt):
-    """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique, après contrôle."""
+RISQUE = "⚠️ Information, pas un conseil en investissement : tu peux perdre. En test, pas encore validé."
+
+
+def lignes_message(evt, public=False):
+    """Le message Telegram, avec EXACTEMENT les niveaux affiches sur le graphique, après contrôle.
+
+    public : version des abonnés, mêmes prix, sans les notes techniques destinées à Adel."""
     refus, avis = controler(evt)
+    if public:
+        avis = []
     if refus:
         return [f"{ICONES.get(evt['marche'], '')} {evt['marche']} — ALIGN TABLEAU".strip(), "⛔ SIGNAL REFUSÉ — n'entre pas",
                 "Raison : " + " et ".join(refus)] + ["⚠️ " + a for a in avis]
-    return _lignes_message(evt) + ["⚠️ " + a for a in avis]
+    lignes = _lignes_message(evt)
+    if public and evt.get("evenement") == PLAN:
+        lignes = [x for x in lignes if not x.startswith("⚠️")] + [RISQUE]
+    return lignes + ["⚠️ " + a for a in avis]
 
 
 # Le graphique écrit sans accents : ils sont remis ici, à l'affichage seulement (aucun prix ni aucun mot de décision ne change).
@@ -267,7 +277,7 @@ _PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
             ("ont tourne", "ont tourné"))
 _MOTS = {a: b for a, b in (x.split(">") for x in (
-    "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée confirmee>confirmée CONFIRMEE>CONFIRMÉE "
+    "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée COMBLE>COMBLÉ confirmee>confirmée CONFIRMEE>CONFIRMÉE "
     "deja>déjà Deja>Déjà DEPLACE>DÉPLACÉ derniere>dernière derriere>derrière disparait>disparaît EFFACE>EFFACÉ entree>entrée Entree>Entrée "
     "ENTREE>ENTRÉE ferie>férié haussiere>haussière meme>même memes>mêmes prevu>prévu prevue>prévue PREPARATION>PRÉPARATION protege>protège "
     "reduite>réduite reelle>réelle REPOUSSE>REPOUSSÉ resistance>résistance Resistance>Résistance RESISTANCE>RÉSISTANCE systeme>système "
@@ -275,6 +285,19 @@ _MOTS = {a: b for a, b in (x.split(">") for x in (
 _MOT = re.compile(r"\b(" + "|".join(_MOTS) + r")\b")
 _ECART = re.compile(r"Ecart avec l'entree\s+([+-]?\d+(?:\.\d+)?) pts")
 _QUATRE_NEUTRE = re.compile(r"(4h neutre[^\n]*?) \(dans le sens de la 4h\)")
+
+
+_CASSURE = re.compile(r"🧨 CASSURE — (\S+)")
+
+
+def sens_cassure(texte):
+    """Le titre dit tout de suite dans quel sens ça casse (demande d'Adel, 24/12/2026), d'après les zones citées.
+
+    Une FVG comblée n'est pas une cassure : le prix est seulement revenu dans un vide laissé derrière lui."""
+    haut, bas = "🟩" in texte, "🟥" in texte
+    titre = ("↕️ CASSURES DANS LES DEUX SENS" if haut and bas else "🟢⬆️ CASSURE VERS LE HAUT" if haut
+             else "🔴⬇️ CASSURE VERS LE BAS" if bas else "🧲 VIDE DE PRIX COMBLÉ")
+    return _CASSURE.sub(lambda m: f"{titre} — {m.group(1)}", texte)
 
 
 def clarifier(texte):
@@ -287,11 +310,140 @@ def clarifier(texte):
         resultat = "✅ Gain" if pts > 0 else "❌ Perte" if pts < 0 else "⚪ Sortie à l'entrée"
         texte = texte.replace(ecart.group(0), f"{resultat} : {pts:+.2f} pts")
     texte = _QUATRE_NEUTRE.sub(r"\1", texte)
+    texte = sens_cassure(texte)
     texte = texte.replace("STOP SUIVEUR TOUCHE,", "STOP SUIVEUR TOUCHÉ,")
     for brut, juste in _PHRASES:
         texte = texte.replace(brut, juste)
     texte = _MOT.sub(lambda m: _MOTS[m.group(1)], texte)
     return re.sub(r"(?i)pre-alerte", lambda m: "PRÉ-ALERTE" if m.group(0).isupper() else "pré-alerte", texte)
+
+
+# Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
+_EN = tuple(sorted((x.split("|") for x in """\
+ENTRY READY — entrée confirmée|ENTRY READY — entry confirmed
+👉 ENTRE TOUT DE SUITE, le prix a touché l'entrée annoncée|👉 ENTER NOW, price has reached the announced entry
+👉 ENTRE TOUT DE SUITE, au prix du marche|👉 ENTER NOW, at market price
+Le message ENTRE TOUT DE SUITE arrive.|The ENTER NOW message is coming.
+N'entre pas encore : attends que le prix revienne à l'entrée.|Do not enter yet: wait for price to come back to the entry.
+N'entre pas encore : attends que le prix revienne a l'entrée.|Do not enter yet: wait for price to come back to the entry.
+N'entre pas encore : attends ENTRE TOUT DE SUITE.|Do not enter yet: wait for ENTER NOW.
+N'entre pas encore : attends ENTRY READY.|Do not enter yet: wait for ENTRY READY.
+N'entre pas encore : attends le message d'entrée.|Do not enter yet: wait for the entry message.
+N'entre pas encore : attends le retest de la ligne.|Do not enter yet: wait for the line to be retested.
+N'entre pas. Si tu as placé un ordre, retire-le.|Do not enter. If you placed an order, remove it.
+Ce n'est pas une entrée : attends ENTRY READY.|This is not an entry: wait for ENTRY READY.
+Information seulement : attends ENTRY READY.|Information only: wait for ENTRY READY.
+⛔ SIGNAL REFUSÉ — n'entre pas|⛔ SIGNAL REJECTED — do not enter
+Raison : |Reason: 
+ et stop trop serré| and stop too tight
+PAS D'ENTRÉE|NO ENTRY
+pré-alerte annulée|pre-alert cancelled
+le marche ferme|the market is closing
+TP 1 atteint sans revenir sur l'entrée|TP 1 reached without coming back to the entry
+le prix n'est pas revenu en 15 min|price did not come back within 15 min
+TOUJOURS EN PRÉPARATION|STILL PREPARING
+PRÉ-ALERTE|PRE-ALERT
+tout est d'accord|everything agrees
+Entrée prévue|Planned entry
+Stop prévu|Planned stop
+ prévu | planned 
+RETOURNEMENT CONTRE TA POSITION|REVERSAL AGAINST YOUR POSITION
+Avertissement : le système reste en position.|Warning: the system stays in the position.
+Le système reste en position.|The system stays in the position.
+La 1 min se retourne|The 1 min is turning
+La 5 min se retourne|The 5 min is turning
+ à la HAUSSE.| UP.
+ à la BAISSE.| DOWN.
+Stop à respecter|Stop to respect
+STOP SUIVEUR TOUCHÉ, SORS EN GAIN|TRAILING STOP HIT, EXIT IN PROFIT
+STOP TOUCHÉ, SORS|STOP HIT, EXIT
+DERNIER TP ATTEINT, SORS|LAST TP HIT, EXIT
+FERMETURE TOPSTEP, SORS|TOPSTEP CLOSE, EXIT
+Sortie à l'entrée|Exit at entry
+Gain : |Profit: 
+Perte : |Loss: 
+Sortie |Exit 
+Ecart avec l'entrée|Distance from entry
+Sa barre disparaît du graphique ; le stop suiveur protège le reste.|Its bar leaves the chart; the trailing stop protects the rest.
+Tous les objectifs sont pris.|All targets are hit.
+ ATTEINT| HIT
+OBJECTIF REPOUSSÉ|TARGET MOVED FURTHER
+STOP SUIVEUR DÉPLACÉ|TRAILING STOP MOVED
+STOP DÉPLACÉ|STOP MOVED
+Nouveau stop|New stop
+Il est au-dessus de ton entrée : tu ne peux plus perdre.|It is above your entry: you can no longer lose.
+Il est en dessous de ton entrée : tu ne peux plus perdre.|It is below your entry: you can no longer lose.
+Il est sous la dernière structure.|It is below the last structure.
+Il est au-dessus de la dernière structure.|It is above the last structure.
+Déjà à l'abri : |Already secured: 
+Perte possible réduite à : |Possible loss reduced to: 
+$/contrat|$/contract
+PLAN EFFACÉ|PLAN CLEARED
+Le plan n'est plus tracé sur le graphique.|The plan is no longer drawn on the chart.
+LA 4 H CHANGE DE SENS|THE 4H CHANGES DIRECTION
+LA 4 H PASSE EN HAUSSE|THE 4H TURNS UP
+LA 4 H PASSE EN BAISSE|THE 4H TURNS DOWN
+ZONE DE RETOURNEMENT TOUCHÉE|REVERSAL ZONE TOUCHED
+ZONE CASSÉE|ZONE BROKEN
+déjà touché |already touched on 
+CASSURES DANS LES DEUX SENS|BREAKOUTS IN BOTH DIRECTIONS
+CASSURE VERS LE HAUT|UPWARD BREAKOUT
+CASSURE VERS LE BAS|DOWNWARD BREAKOUT
+VIDE DE PRIX COMBLÉ|PRICE GAP FILLED
+RÉSISTANCE cassée, elle devient support|RESISTANCE broken, now support
+SUPPORT cassé, il devient résistance|SUPPORT broken, now resistance
+Order block ACHAT 1 h cassé à la baisse|1h BUY order block broken downwards
+Order block ACHAT 4 h cassé à la baisse|4h BUY order block broken downwards
+Order block ACHAT jour cassé à la baisse|daily BUY order block broken downwards
+Order block VENTE 1 h cassé à la hausse|1h SELL order block broken upwards
+Order block VENTE 4 h cassé à la hausse|4h SELL order block broken upwards
+Order block VENTE jour cassé à la hausse|daily SELL order block broken upwards
+FVG haussière 1 h comblée|1h bullish FVG filled
+FVG haussière 4 h comblée|4h bullish FVG filled
+FVG baissière 1 h comblée|1h bearish FVG filled
+FVG baissière 4 h comblée|4h bearish FVG filled
+Grosses unités|Higher timeframes
+(dans le sens de la 4h)|(with the 4h)
+(CONTRE la 4h)|(AGAINST the 4h)
+, jour |, day 
+, semaine |, week 
+ jours)| days)
+ jours| days
+RETOURNEMENT HAUSSIER|BULLISH REVERSAL
+RETOURNEMENT BAISSIER|BEARISH REVERSAL
+Ligne cassée|Broken line
+Niveau : |Level: 
+Résistance |Resistance 
+Entrée|Entry
+ACHAT|BUY
+VENTE|SELL
+HAUSSE|UP
+BAISSE|DOWN
+neutre|neutral
+Retournement confirmé en M1, confiance |M1 reversal confirmed, confidence 
+Retournement confirme en M1, confiance |M1 reversal confirmed, confidence 
+le stop est du mauvais côté|the stop is on the wrong side
+stop trop serré|stop too tight
+contre la tendance du jour|against the daily trend
+la 4 h est contre|the 4h is against it
+la 1 h est contre|the 1h is against it
+la 15 min ne confirme pas|the 15 min does not confirm
+pas de retournement confirmé en 5 min|no confirmed 5 min reversal
+pas de retournement confirme en 5 min|no confirmed 5 min reversal
+le stop tombe au milieu d'une zone|the stop falls in the middle of a zone
+une résistance est juste devant|a resistance is right ahead
+un support est juste devant|a support is right ahead
+ refusé : | rejected: 
+Niveaux du graphique ALIGN TABLEAU. Exécution manuelle.|Levels from the ALIGN TABLEAU chart. Manual execution.
+⚠️ Information, pas un conseil en investissement : tu peux perdre. En test, pas encore validé.|⚠️ Information, not investment advice: you can lose money. In testing, not validated yet.
+""".splitlines()), key=lambda x: -len(x[0])))
+
+
+def en_anglais(texte):
+    """Le même message, mêmes prix, en anglais."""
+    for fr, en in _EN:
+        texte = texte.replace(fr, en)
+    return texte
 
 
 def _lignes_message(evt):

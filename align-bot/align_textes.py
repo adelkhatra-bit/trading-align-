@@ -15,7 +15,7 @@ ACCUEIL = ("👋 Bienvenue sur ALIGN\n"
            "🎁 100 % gratuit • 🟠 BTC • 🥇 Or\n\n"
            "🏆 Nos statistiques : gains ET pertes, visibles par tous\n"
            "🔎 Une analyse BTC ou Or quand tu la demandes\n"
-           "🎙 Une chaîne par marché, commentée en direct\n\n"
+           "🔔 Pré-alertes, entrées, stops et TP en direct dans la chaîne de chaque marché\n\n"
            "🧭 PAR OÙ COMMENCER ?\n"
            "1️⃣ Regarde nos statistiques\n"
            "2️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif\n"
@@ -35,13 +35,13 @@ DESCRIPTION = {
     "fr": ("👋 ALIGN — Bitcoin et Or, 100 % gratuit\n\n"
            "🏆 Nos statistiques : gains ET pertes, visibles par tous\n"
            "🔎 Une analyse quand tu la demandes\n"
-           "🎙 Une chaîne par marché, commentée en direct\n"
+           "🔔 Pré-alertes, entrées, stops et TP en direct dans la chaîne de chaque marché\n"
            "🏦 Comptes financés : codes partenaires (publicité)\n\n"
            "⚠️ Contenu éducatif, pas un conseil en investissement. Le trading peut faire perdre tout le capital."),
     "en": ("👋 ALIGN — Bitcoin and Gold, 100% free\n\n"
            "🏆 Our statistics: wins AND losses, visible to everyone\n"
            "🔎 An analysis whenever you ask\n"
-           "🎙 One channel per market, with live commentary\n"
+           "🔔 Pre-alerts, entries, stops and TPs live in each market's channel\n"
            "🏦 Funded accounts: partner codes (advertising)\n\n"
            "⚠️ Educational content, not investment advice. Trading can lose all your capital."),
 }
@@ -59,7 +59,7 @@ EN = {
     "🎁 100 % gratuit • 🟠 BTC • 🥇 Or": "🎁 100% free • 🟠 BTC • 🥇 Gold",
     "🏆 Nos statistiques : gains ET pertes, visibles par tous": "🏆 Our statistics: wins AND losses, visible to everyone",
     "🔎 Une analyse BTC ou Or quand tu la demandes": "🔎 A BTC or Gold analysis whenever you ask",
-    "🎙 Une chaîne par marché, commentée en direct": "🎙 One channel per market, with live commentary",
+    "🔔 Pré-alertes, entrées, stops et TP en direct dans la chaîne de chaque marché": "🔔 Pre-alerts, entries, stops and TPs live in each market's channel",
     "🧭 PAR OÙ COMMENCER ?": "🧭 WHERE TO START?",
     "1️⃣ Regarde nos statistiques": "1️⃣ Look at our statistics",
     "2️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif": "2️⃣ Practise on a demo account, with virtual money",

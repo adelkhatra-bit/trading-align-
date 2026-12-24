@@ -4725,27 +4725,82 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
 # Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la source unique de vérité.
 # Le plan tracé sur le graphique part en JSON (source ALIGN_TABLEAU) et arrive ici avec
 # EXACTEMENT les niveaux affichés à l'écran : aucun niveau n'est recalculé côté bot.
-# Ouvert le 23 déc. 2026 à la demande d'Adel (« bien branché sur le Telegram »). Destination : le ou les
-# chats PROPRIETAIRES uniquement. Les chaînes publiques restent coupées tant qu'Adel ne l'a pas décidé.
+# Ouvert le 23 déc. 2026 à la demande d'Adel (« bien branché sur le Telegram ») pour le propriétaire, puis le 24 déc. à
+# tous (« assure-toi que les utilisateurs qui ont les Telegram ont tout ») : la chaîne du marché et les privés abonnés.
 TABLEAU_TELEGRAM_ACTIF = True
+TABLEAU_PUBLIC_ACTIF = True
 TABLEAU_SONDE_S = 20
 _TABLEAU_DERNIERE_SONDE = {"t": 0.0}
 
 
-def _telegram_envoyer_tableau(etat, cid, texte, marche):
-    """Envoie un évènement ALIGN TABLEAU à un chat propriétaire uniquement. Aucun repli, aucune chaîne."""
+def abonnes_tableau(etat, marche):
+    """Qui reçoit le TABLEAU en plus du propriétaire : la chaîne de CE marché, puis les privés qui ont activé leur coach."""
+    if not TABLEAU_PUBLIC_ACTIF or marche not in MARCHES:
+        return []
+    exclus = {str(x) for x in (etat.get("proprio") or [])} | {str(x) for x in (etat.get("quiet") or [])}
+    suivis = [str(x) for x in ((etat.get("auto") or {}).get(marche) or [])]
+    suivis += [str(x) for x in ((etat.get("coach_live") or {}).get(marche) or {})]
+    chaine = str((etat.get("canaux_marche") or {}).get(marche) or "")
+    prives = [c for c in suivis if c.isdecimal() and c not in exclus and bot_on(etat, c) and marche in marches_choisis(etat, c)]
+    return list(dict.fromkeys(([chaine] if chaine else []) + prives))
+
+
+def _telegram_envoyer_tableau(etat, cid, texte, marche, sonner=None):
+    """Envoie un évènement ALIGN TABLEAU au propriétaire ou à un abonné de CE marché. Aucun repli."""
     cid, marche = str(cid), str(marche).upper()
-    if marche not in MARCHES or not cid.isdecimal() or cid not in {str(x) for x in (etat.get("proprio") or [])}:
+    permis = {x for x in (str(y) for y in (etat.get("proprio") or [])) if x.isdecimal()} | set(abonnes_tableau(etat, marche))
+    if marche not in MARCHES or cid not in permis:
         return {"ok": False, "blocked_by_tableau_scope": True}
     ancien = getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
     TELEGRAM_PULL_CONTEXT.tableau_envoi = (cid, texte)
     try:
-        return telegram("sendMessage", chat_id=cid, text=texte)
+        options = {} if sonner is None else {"disable_notification": "false" if sonner else "true"}
+        return telegram("sendMessage", chat_id=cid, text=texte, **options)
     except Exception as ex:
         print("ALIGN_TABLEAU_ENVOI_ERREUR", type(ex).__name__, flush=True)
-        return None
+        return {"ok": False, "erreur": str(ex).lower()[:200]}
     finally:
         TELEGRAM_PULL_CONTEXT.tableau_envoi = ancien
+
+
+def mettre_en_file_abonnes(etat, evt, now):
+    """Le même message pour les abonnés, dans la langue de chacun. Gardé dans l'état : un redémarrage ne perd rien."""
+    marche, ev = evt["marche"], evt.get("evenement")
+    fr = "\n".join(align_tableau_source.lignes_message(evt, public=True))
+    # Le délai court à partir de la réception du signal : une entrée ne part jamais plus de trois minutes après.
+    duree = align_tableau_source.MAX_AGE_PLAN_MS if ev in (align_tableau_source.PLAN, align_tableau_source.PREPARATION) else align_tableau_source.MAX_AGE_MS
+    file = etat.setdefault("tableau_abonnes", [])
+    for cid in abonnes_tableau(etat, marche):
+        file.append({"cid": cid, "m": marche, "fin": (int(evt.get("recu_ms") or 0) + duree) / 1000,
+                     "texte": align_tableau_source.en_anglais(fr) if cid in LANG_EN else fr,
+                     "sonner": ev not in align_tableau_source.INFOS})
+    del file[:-400]
+
+
+def livrer_abonnes(etat, now):
+    """Vide la file des abonnés. Un échec garde l'ordre : la suite attend pour cette personne, jamais pour les autres."""
+    reste, bloques, livres = [], set(), 0
+    for x in etat.get("tableau_abonnes") or []:
+        if now > x["fin"]:
+            print(f"ALIGN_TABLEAU_ABONNE_PERIME marche={x['m']}", flush=True)
+            continue
+        cle = (x["cid"], x["m"])
+        if cle in bloques:
+            reste.append(x)
+            continue
+        rep = _telegram_envoyer_tableau(etat, x["cid"], x["texte"], x["m"], x["sonner"])
+        if isinstance(rep, dict) and rep.get("ok") is True:
+            livres += 1
+        elif isinstance(rep, dict) and (rep.get("blocked_by_tableau_scope") or any(
+                k in str(rep.get("erreur") or "") for k in ("http error 400", "http error 403", "blocked", "chat not found", "deactivated", "bad request"))):
+            print(f"ALIGN_TABLEAU_ABONNE_ABANDON marche={x['m']}", flush=True)      # désabonné ou injoignable : inutile d'insister
+        else:
+            bloques.add(cle)
+            reste.append(x)
+    etat["tableau_abonnes"] = reste
+    if livres:
+        print(f"ALIGN_TABLEAU_ABONNES livres={livres} attente={len(reste)}", flush=True)
+    return livres
 
 
 def lire_tableau(marche):
@@ -4782,7 +4837,7 @@ def stats_visibles(etat, cid):
 
 
 def diffuser_tableau(etat, now=None, lecteur=None):
-    """Annonce les évènements ALIGN TABLEAU au propriétaire. Retourne le nombre d'évènements livrés.
+    """Annonce les évènements ALIGN TABLEAU au propriétaire, puis aux abonnés. Retourne le nombre livré au propriétaire.
 
     Marqué « vu » seulement après une livraison réussie : zéro doublon, zéro plan perdu.
     GOLD hors séance CME : rien d'annoncé, comme pour le reste du bot."""
@@ -4825,6 +4880,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if livres:
                 envoyes += 1
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+                try:      # les abonnés n'empêchent jamais l'annonce au propriétaire
+                    mettre_en_file_abonnes(etat, evt, maintenant)
+                except (KeyError, TypeError, ValueError, AttributeError) as ex:
+                    print("ALIGN_TABLEAU_ABONNES_ERREUR", type(ex).__name__, flush=True)
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
                 refus, avis = align_tableau_source.controler(evt)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:
@@ -4836,6 +4895,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     programmer_bips(etat, marche, [bip, bip], maintenant)
             else:
                 print(f"ALIGN_TABLEAU_ENVOI_ECHEC marche={marche}", flush=True)
+    livrer_abonnes(etat, maintenant)
     return envoyes
 
 
@@ -5266,9 +5326,10 @@ def _telegram_sortant_autorise(methode, params):
             and "ENTRY READY" not in texte.upper() and not est_entree(texte)
             and "POSITION ALIGN" not in texte.upper()):
         return True
-    # ALIGN TABLEAU (Adel, 23 déc.) : texte exact, chat propriétaire exact, pendant son envoi seulement.
-    if (method == "sendMessage" and cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}
-            and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None) == (cid, texte)):
+    # ALIGN TABLEAU (Adel, 23 et 24 déc.) : texte exact, propriétaire ou abonné du marché, pendant son envoi seulement.
+    if (method == "sendMessage" and cid and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None) == (cid, texte)
+            and ((cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])})
+                 or any(cid in abonnes_tableau(etat, m_) for m_ in MARCHES))):
         return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
@@ -5451,8 +5512,11 @@ def telegram(methode, **params):
     if methode in ("sendMessage", "editMessageText") and "%%AGENT:" in str(params.get("text", "")):
         t_ = str(params["text"]); mk_ = re.search(r"📍 (\w+) - ", t_)
         params["text"] = re.sub(r"%%AGENT:(\w+)%%", lambda g: agent_pour(DERNIER_ETAT or {}, params.get("chat_id"), mk_.group(1) if mk_ else "", g.group(1)), t_)
+    # ALIGN TABLEAU : prix sur une seule ligne et TP jamais repliés, donc aucune mise en page automatique ; déjà traduit.
+    tel_quel = (methode == "sendMessage" and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
+                == (str(params.get("chat_id") or ""), str(params.get("text") or "")))
     if methode in ("sendMessage", "editMessageText", "sendPhoto") and str(params.get("chat_id")) in LANG_EN:
-        if "text" in params:
+        if "text" in params and not tel_quel:
             params["text"] = traduire(params["text"])
         if "caption" in params:
             params["caption"] = traduire(params["caption"])
@@ -5467,9 +5531,6 @@ def telegram(methode, **params):
         kb_ = boutons_auto_chaine(DERNIER_ETAT or {}, params.get("chat_id"))
         if kb_:
             params["reply_markup"] = kb_
-    # ALIGN TABLEAU : prix sur une seule ligne et TP jamais repliés, donc aucune mise en page automatique.
-    tel_quel = (methode == "sendMessage" and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
-                == (str(params.get("chat_id") or ""), str(params.get("text") or "")))
     if methode in ("sendMessage", "editMessageText", "sendPhoto") and not tel_quel:      # traduit d'abord, rangé ensuite
         # Ce que montre la notification (2 lignes) : calculé sur le message d'origine, posé tout en haut
         # APRÈS la mise en page, pour qu'aucun séparateur ne s'intercale entre les deux lignes.
