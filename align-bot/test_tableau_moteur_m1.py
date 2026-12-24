@@ -152,11 +152,17 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 a 00 h 32 : achat d'or avec le jour en baisse, alors que la case de refus etait cochee."""
         self.assertIn("bool jourFiltre = estOr and refuserContre", SRC)
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s", SRC)
-        self.assertIn("    if m1Entre and not f_contreJour(m1Sens)\n", SRC)
-        self.assertIn("retTouche and not f_contreJour(retSens) and na(pEnt)", SRC)
+        self.assertIn("    if m1Entre and not f_contreJour(m1Sens) and ", SRC)
+        self.assertIn("retTouche and not f_contreJour(retSens) and ", SRC)
         self.assertIn("bool preBon = preSens != 0 and not f_contreJour(preSens)", SRC)
         # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
         self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
+
+    def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
+        self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
+        self.assertIn("and f_stopLarge(close, m1Stop)\n        parM1 := true", SRC)
+        self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt)", SRC)
+        self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
     def test_un_seul_rappel_de_pre_alerte(self):
         self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
