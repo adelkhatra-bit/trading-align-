@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-11"
+VERSION_MOTEUR = "M1-20261224-12"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
@@ -452,7 +452,12 @@ f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, flo
     // Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
     float large = f_structure(ext, sens, 0.0, false, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
     slStructure and not na(large) and math.abs(ent - large) <= 2 * atr15 ? (sens == 1 ? math.min(large, serre) : math.max(large, serre)) : serre
-f_contreJour(int s, int dD) => jourFiltre and s != 0 and nz(dD) == -s
+// Adel, 24 decembre 14 h 33 : l'or est reparti de son support sans que le systeme l'anticipe. Contre le jour, l'entree
+// reste refusee SAUF si la 1 h a deja tourne dans son sens (la 4 h contre, la 15 min absente ou un stop dans une zone la
+// refusent toujours, voir f_accord). Mesure moteur complet, frais compris, 19 octobre - 24 decembre 2026, cinq periodes :
+// avant 148 entrees +511 points (creux 74), apres 168 entrees +573 (creux 74). Les 20 entrees ajoutees : 45 % gagnantes,
+// +61 points, portes par trois d'entre elles : gain modeste, a surveiller. Sans la condition 1 h : 175 entrees, +539.
+f_contreJour(int s, int dD, float d60) => jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s
 // La bougie 5 min qui touche la zone et repart sans la casser.
 f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, array<float> h5, array<float> l5, array<float> c5) =>
     float e = na
@@ -796,14 +801,14 @@ f_moteur() =>
                         zBas  := bas
                         zHaut := haut
         // Pas de plan de zone : le retournement donne le sien, une seule fois par cassure.
-        if cassureActive and retTouche and not f_contreJour(retSens, dD) and f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt) and (retNiv - retStop) * retSens > 0
+        if cassureActive and retTouche and not f_contreJour(retSens, dD, d60) and f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt) and (retNiv - retStop) * retSens > 0
             parCassure := true
             pSens := float(retSens)
             pEnt  := retNiv
             pStop := retStop - retSens * margeConf * atr15
             pAge  := 0
         // Nouveau moteur : la confirmation M1 passe avant tout, au prix de cloture de la bougie.
-        if m1Entre and not f_contreJour(m1Sens, dD) and f_stopLarge(close, m1Stop, atr15) and f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)
+        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)
             parM1 := true
             parCassure := false
             pSens := float(m1Sens)
@@ -869,7 +874,7 @@ f_moteur() =>
 
     // Nouveau moteur, sans plan : le bandeau dit ce que voit l'anticipation H4, rien de plus.
     if not plan and nouveau
-        raison := "Pas d'entree : signal " + nomDecl + " attendu" + (jourFiltre and nz(dD) != 0 ? (dD == 1 ? ", achats seulement (jour en hausse)" : ", ventes seulement (jour en baisse)") : math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
+        raison := "Pas d'entree : signal " + nomDecl + " attendu" + (jourFiltre and nz(dD) != 0 and nz(d60) != -nz(dD) ? (dD == 1 ? ", achats seulement (jour en hausse)" : ", ventes seulement (jour en baisse)") : math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
 
     if pauseTop
         raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
@@ -1118,7 +1123,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_contreJour(m1Sens, dD) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -1500,13 +1505,16 @@ f_jn(float v) => na(v) ? "null" : str.tostring(v, format.mintick)
 f_jp(string cle, float v) => na(v) ? "" : ",\"" + cle + "\":" + f_jn(v)
 // L'ATR du moment de l'annonce : le robot juge le stop avec la mesure qui a servi a l'accepter.
 var float atrAnnonce = na
+var float h1Annonce  = na      // meme raison : la 1 h du moment de l'annonce
 if gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
     atrAnnonce := atr15
+    h1Annonce  := d60
 float atrBip = accordStrict and (enPos or gOn) ? nz(atrAnnonce, atr15) : atr15
+float h1Bip  = accordStrict and (enPos or gOn) ? nz(h1Annonce, d60) : d60
 f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VERSION_MOTEUR + "\",\"event\":\"" + evenement
      + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
      + "\",\"bar_time\":\"" + str.tostring(time) + "\""
-     + ",\"jour\":" + str.tostring(nz(dD), "#") + (na(atrBip) ? "" : ",\"atr15\":" + str.tostring(atrBip, "#.#####"))
+     + ",\"jour\":" + str.tostring(nz(dD), "#") + ",\"h1\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\"atr15\":" + str.tostring(atrBip, "#.#####"))
 f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
 f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
 

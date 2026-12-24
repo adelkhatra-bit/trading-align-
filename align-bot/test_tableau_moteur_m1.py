@@ -170,12 +170,12 @@ class DeclencheurEtProtection(unittest.TestCase):
     def test_chaque_evenement_de_position_rappelle_l_entree_et_le_stop(self):
         self.assertEqual(SRC.count("+ f_jpos()"), 5)
 
-    def test_or_jamais_contre_le_jour(self):
+    def test_or_contre_le_jour_seulement_avec_la_1h(self):
         """24/12 a 00 h 32 : achat d'or avec le jour en baisse, alors que la case de refus etait cochee."""
         self.assertIn("bool jourFiltre = estOr and refuserContre", SRC)
-        self.assertIn("jourFiltre and s != 0 and nz(dD) == -s", SRC)
-        self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD) and ", SRC)
-        self.assertIn("retTouche and not f_contreJour(retSens, dD) and ", SRC)
+        self.assertIn("jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s", SRC)
+        self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD, d60) and ", SRC)
+        self.assertIn("retTouche and not f_contreJour(retSens, dD, d60) and ", SRC)
         # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
         self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
 
