@@ -735,11 +735,11 @@ if f_recent() and not na(atr15) and atr15 > 0
             pObj2 := o1 + pSens * 1.0 * rO
             pObj3 := o1 + pSens * 2.0 * rO
         if vTp == 3
-            pObj1 := pEnt + pSens * 1.0 * rO
+            pObj1 := pEnt + pSens * 1.01 * rO
             pObj2 := pEnt + pSens * 1.5 * rO
             pObj3 := pEnt + pSens * 2.5 * rO
         if vTp == 4
-            pObj1 := pEnt + pSens * 1.0 * rO
+            pObj1 := pEnt + pSens * 1.01 * rO
             pObj2 := o1 > 0 and math.abs(o1 - pEnt) > 1.2 * rO ? o1 : o2
             pObj3 := math.abs(o1 - pEnt) > 1.2 * rO ? o2 : o3
 
