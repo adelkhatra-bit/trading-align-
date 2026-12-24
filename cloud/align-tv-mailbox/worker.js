@@ -26,7 +26,8 @@ const SOURCE = "ALIGN_MTF_PRO_V25";
 const MICRO_SOURCE = "MICROPULSE_SIMPLE";
 const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT"]);
 const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)
-const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT", "PREPARATION", "OBJECTIF_DEPLACE"]);
+const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT", "PREPARATION", "OBJECTIF_DEPLACE",
+  "TENDANCE", "ZONE", "CASSURE_ZONE"]); // même liste que EVENEMENTS dans align_tableau_source.py (contrôlée par un test)
 const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
@@ -95,6 +96,9 @@ export function nettoyerTableau(payload) {
     if (typeof payload[cle] === "number" && Number.isFinite(payload[cle])) propre[cle] = payload[cle];
   }
   if (payload.sens === "LONG" || payload.sens === "SHORT") propre.sens = payload.sens;
+  // Contexte du contrôle fait par le bot avant d'annoncer une entrée : sens du jour et ATR 15 min.
+  if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
+  if (typeof payload.atr15 === "number" && Number.isFinite(payload.atr15) && payload.atr15 > 0) propre.atr15 = payload.atr15;
   propre.moteur = String(payload.moteur || "").slice(0, 40);
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
   propre.texte = String(payload.texte || "").slice(0, 600);
