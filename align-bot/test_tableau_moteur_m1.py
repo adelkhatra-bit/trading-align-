@@ -11,7 +11,7 @@ def bloc(debut, fin):
     return SRC[i:SRC.index(fin, i)]
 
 
-GESTION = (bloc("// Rien ne compte sur la bougie d'entree", "// ───────────────────────────── pre-alerte")
+GESTION = (bloc("// Rien ne compte sur la bougie d'entree", "// ───────────────────────────── cassures")
            + bloc("// Le chemin du stop suiveur", "// ───────────────────────────── affichage"))
 
 
@@ -76,7 +76,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
 
     def test_aucune_position_recreee_par_un_changement_de_moteur(self):
-        self.assertRegex(SRC, r"if moteurActif and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
+        self.assertRegex(SRC, r"bool pret = moteurActif and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
@@ -137,13 +137,12 @@ class MoteurM1(unittest.TestCase):
         for mot in ('"entry"', '"sl"', '"tp1"'):                       # le robot ne reçoit aucun niveau exécutable
             self.assertNotIn(mot, bloc)
         self.assertIn("Stop prevu", bloc)
-        self.assertIn("N'entre pas encore : attends ENTRY READY.", bloc)
+        self.assertIn("N'entre pas encore : attends que le prix revienne a l'entree.", bloc)
         self.assertEqual(SRC.count('"PREVU · '), 5)                    # entrée, stop, trois objectifs
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
-        # mêmes règles de stop et d'objectifs que la vraie entrée
-        self.assertEqual(SRC.count("f_stopM1("), 3)
-        self.assertEqual(SRC.count("f_objectifs("), 3)
-        self.assertIn("not m1Entre", SRC.split("bool preAlerte =", 1)[1].split("\n", 1)[0])
+        # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
+        self.assertEqual(SRC.count("f_stopM1("), 2)
+        self.assertEqual(SRC.count("f_objectifs("), 2)
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
         self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
@@ -177,7 +176,6 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s", SRC)
         self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD) and ", SRC)
         self.assertIn("retTouche and not f_contreJour(retSens, dD) and ", SRC)
-        self.assertIn("bool preBon = preSens != 0 and not f_contreJour(preSens, dD)", SRC)
         # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
         self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
 
@@ -204,7 +202,7 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertNotIn(mot, moteur)                                      # ni affichage ni bip dans le moteur
         self.assertEqual(SRC.count("vSens := int(pSens)"), 1)
         self.assertIn("vEnt = etat.vEnt", SRC)
-        self.assertIn("< int(time / 86400000) - 60", SRC)                      # mêmes zones partout
+        self.assertIn("< int(time / 86400000) - (estBtc ? 5000 : 60)", SRC)    # or : mêmes zones partout ; BTC : tout l'historique
         self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
         self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 
@@ -231,6 +229,30 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertEqual(SRC.count('f_jbase("%s")' % evenement), 1)
         self.assertEqual(SRC.count("if (estOr or estBtc) and barstate.isconfirmed and"), 2)
         self.assertIn("if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240)", SRC)
+
+    def test_accord_complet_avant_toute_annonce(self):
+        """24/12 : « il ne faut pas que tu sois d'accord à moitié, il faut que tu sois d'accord à 100 % »."""
+        self.assertIn("bool accordStrict = estOr or estBtc", SRC)
+        accord = SRC.split("f_accord(int s", 1)[1].split("// L'extreme du retournement", 1)[0]
+        for motif in ("le stop est du mauvais cote", "stop trop serre", "la 4 h est contre", "la 1 h est contre", "la 15 min ne confirme pas",
+                      "le stop tombe au milieu d'une zone", "un support est juste devant", "une resistance est juste devant"):
+            self.assertIn(motif, accord)
+        self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
+        # Le verrou vient après le choix du plan et avant les objectifs : aucun plan n'y échappe.
+        self.assertLess(SRC.index("parM1 := true"), SRC.index("if strict and f_accord(int(pSens)"))
+        self.assertLess(SRC.index("if strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3] = f_objectifs("))
+
+    def test_annonce_puis_entree_au_prix_annonce(self):
+        """24/12 : pré-alerte avec les niveaux, puis « entre tout de suite » quand le prix touche l'entrée."""
+        entree = SRC.split("annoncer, puis entrer", 1)[1].split("    // Position REELLE", 1)[0]
+        self.assertIn("bool ouvrir = pret and not strict", entree)
+        self.assertIn("bool strict = accordStrict and time >= DEBUT_ACCORD", SRC)   # une position ouverte avant reste suivie
+        self.assertLess(entree.index("if gSens != 0"), entree.index("if pret and not ouvrir"))   # jamais la même bougie
+        for niveau in ("pEnt  := gEnt", "pStop := gStop", "pObj1 := gO1"):
+            self.assertIn(niveau, entree)
+        self.assertIn("time - gT > 15 * 60000", entree)
+        self.assertIn('refus  := "pre-alerte annulee, " + annule', SRC)
+        self.assertIn("float atrBip = accordStrict and (enPos or gOn)", SRC)   # le robot juge avec l'ATR de l'annonce
 
     def test_un_seul_rappel_de_pre_alerte(self):
         self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)
