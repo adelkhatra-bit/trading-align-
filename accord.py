@@ -13,7 +13,7 @@ f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, flo
     if ACTIF and s != 0
         if (ent - st) * s <= 0
             m := "le stop est du mauvais cote"
-        else if stopMini > 0 and math.abs(ent - st) < stopMini * nz(atr15)
+        else if estOr and math.abs(ent - st) < nz(atr15)
             m := "stop trop serre"
         else if nz(x240) == -s
             m := "la 4 h est contre"
