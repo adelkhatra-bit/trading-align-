@@ -286,7 +286,7 @@ class Cassure(unittest.TestCase):
 class InformationsGrossesUnites(unittest.TestCase):
     def test_tendance_et_zone_acceptees_pour_les_deux_marches(self):
         for symbole, marche in ((OR, "GOLD"), (BTC, "BTC")):
-            for ev in ("TENDANCE", "ZONE"):
+            for ev in ("TENDANCE", "ZONE", "CASSURE_ZONE"):
                 evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "event": ev, "tickerid": symbole, "bar_time": "9",
                                            "sens": "LONG", "texte": "titre · Grosses unites : 4h HAUSSE · N'entre pas"}, 1_000)
                 self.assertIsNone(err)
