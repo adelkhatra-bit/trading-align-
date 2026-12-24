@@ -8,19 +8,34 @@ Chaque texte français a sa version anglaise ici, ligne par ligne : un test refu
 
 BOUTON_STATS = "🏆 Statistiques"
 BOUTON_COMPTE = "🏦 Compte financé"
+BOUTON_COMMENTATEUR = "🎙 Commentateur en direct"
+BOUTON_ALERTES = "🔕 Alertes ON / OFF"
+OUVRIR_COMMENTATEUR = {"GOLD": "🥇 Ouvrir le commentateur Or", "BTC": "🟠 Ouvrir le commentateur BTC"}
 
 PARTENAIRE = "🤝 Publicité : liens de parrainage. ALIGN peut recevoir un avantage si tu utilises nos codes."
 
 ACCUEIL = ("👋 Bienvenue sur ALIGN\n"
            "🎁 100 % gratuit • 🟠 BTC • 🥇 Or\n\n"
-           "🏆 Nos statistiques : gains ET pertes, visibles par tous\n"
-           "🔎 Une analyse BTC ou Or quand tu la demandes\n"
-           "🔔 Pré-alertes, entrées, stops et TP en direct dans la chaîne de chaque marché\n\n"
+           "📍 TROIS ENDROITS, PAS PLUS\n"
+           "🥇 Commentateur Or : le marché en direct\n"
+           "🟠 Commentateur BTC : la même chose pour le Bitcoin\n"
+           "🤖 Ce bot : statistiques, analyses, compte financé\n\n"
+           "🔔 Pré-alertes, entrées, stops et TP arrivent chez les commentateurs\n"
+           "🔕 Tu peux tout arrêter quand tu veux\n\n"
            "🧭 PAR OÙ COMMENCER ?\n"
-           "1️⃣ Regarde nos statistiques\n"
-           "2️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif\n"
-           "3️⃣ Tu es régulier ? Passe l'évaluation d'un compte financé\n\n"
+           "1️⃣ Ouvre un commentateur avec les boutons ci-dessous 👇\n"
+           "2️⃣ Regarde nos statistiques : gains ET pertes\n"
+           "3️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif\n"
+           "4️⃣ Tu es régulier ? Passe l'évaluation d'un compte financé\n\n"
            + PARTENAIRE + "\n")
+
+COMMENTATEUR = ("🎙 LE COMMENTATEUR EN DIRECT\n"
+                "Il te raconte le marché, dans une chaîne gratuite par marché.\n\n"
+                "🕯 Un commentaire à chaque clôture 15 min\n"
+                "🔔 Pré-alertes, entrées, stops et TP : avec son\n"
+                "🔕 Commentaires : sans son\n\n"
+                "👇 Ouvre la chaîne, puis appuie sur Rejoindre\n"
+                "🚪 Trop de messages ? Coupe le son ou quitte la chaîne quand tu veux")
 
 GRATUIT = ("🎁 ALIGN EST 100 % GRATUIT\n"
            "✅ Rien à payer, aucun abonnement\n"
@@ -61,9 +76,29 @@ EN = {
     "🔎 Une analyse BTC ou Or quand tu la demandes": "🔎 A BTC or Gold analysis whenever you ask",
     "🔔 Pré-alertes, entrées, stops et TP en direct dans la chaîne de chaque marché": "🔔 Pre-alerts, entries, stops and TPs live in each market's channel",
     "🧭 PAR OÙ COMMENCER ?": "🧭 WHERE TO START?",
-    "1️⃣ Regarde nos statistiques": "1️⃣ Look at our statistics",
-    "2️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif": "2️⃣ Practise on a demo account, with virtual money",
-    "3️⃣ Tu es régulier ? Passe l'évaluation d'un compte financé": "3️⃣ Consistent? Take a funded account evaluation",
+    BOUTON_COMMENTATEUR: "🎙 Live commentator",
+    BOUTON_ALERTES: "🔕 Alerts ON / OFF",
+    OUVRIR_COMMENTATEUR["GOLD"]: "🥇 Open the Gold commentator",
+    OUVRIR_COMMENTATEUR["BTC"]: "🟠 Open the BTC commentator",
+    "📍 TROIS ENDROITS, PAS PLUS": "📍 THREE PLACES, NO MORE",
+    "🥇 Commentateur Or : le marché en direct": "🥇 Gold commentator: the market live",
+    "🟠 Commentateur BTC : la même chose pour le Bitcoin": "🟠 BTC commentator: the same for Bitcoin",
+    "🤖 Ce bot : statistiques, analyses, compte financé": "🤖 This bot: statistics, analyses, funded account",
+    "🔔 Pré-alertes, entrées, stops et TP arrivent chez les commentateurs": "🔔 Pre-alerts, entries, stops and TPs arrive in the commentator channels",
+    "🔕 Tu peux tout arrêter quand tu veux": "🔕 You can stop everything whenever you want",
+    "1️⃣ Ouvre un commentateur avec les boutons ci-dessous 👇": "1️⃣ Open a commentator with the buttons below 👇",
+    "2️⃣ Regarde nos statistiques : gains ET pertes": "2️⃣ Look at our statistics: wins AND losses",
+    "3️⃣ Entraîne-toi sur un compte démo, avec de l'argent fictif": "3️⃣ Practise on a demo account, with virtual money",
+    "4️⃣ Tu es régulier ? Passe l'évaluation d'un compte financé": "4️⃣ Consistent? Take a funded account evaluation",
+    "🎙 LE COMMENTATEUR EN DIRECT": "🎙 THE LIVE COMMENTATOR",
+    "Il te raconte le marché, dans une chaîne gratuite par marché.": "It walks you through the market, in one free channel per market.",
+    "🕯 Un commentaire à chaque clôture 15 min": "🕯 One comment at every 15-min close",
+    "🔔 Pré-alertes, entrées, stops et TP : avec son": "🔔 Pre-alerts, entries, stops and TPs: with sound",
+    "🔕 Commentaires : sans son": "🔕 Comments: silent",
+    "👇 Ouvre la chaîne, puis appuie sur Rejoindre": "👇 Open the channel, then tap Join",
+    "🚪 Trop de messages ? Coupe le son ou quitte la chaîne quand tu veux": "🚪 Too many messages? Mute or leave the channel whenever you want",
+    "🤖 Le bot ALIGN": "🤖 The ALIGN bot", "📺 Le live": "📺 The live",
+    "👉 Suis-les en direct dans ta chaîne : bouton 🎙 Commentateur en direct": "👉 Follow them live in your channel: 🎙 Live commentator button",
     "🎁 ALIGN EST 100 % GRATUIT": "🎁 ALIGN IS 100% FREE",
     "🎁 ALIGN est 100 % gratuit": "🎁 ALIGN is 100% free",
     "✅ Rien à payer, aucun abonnement": "✅ Nothing to pay, no subscription",

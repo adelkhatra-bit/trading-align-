@@ -74,9 +74,9 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         self.assertTrue(any(url.endswith("?start=rentre") for url in urls))
         self.assertTrue(any(url.endswith("?start=pasrentre") for url in urls))
         labels = {button["text"] for button in buttons}
-        self.assertIn("🏆 Gagnantes", labels)
-        self.assertIn("❌ Perdantes", labels)
-        self.assertIn("🧑‍🏫 Mon coach (gratuit)", labels)
+        self.assertIn("🏆 Statistiques", labels)
+        self.assertIn("🏦 Compte financé -15 %", labels)
+        self.assertIn("🤖 Le bot ALIGN", labels)
         self.assertIn("✅ Je suis rentré", labels)
         self.assertIn("🙅 Pas rentré", labels)
 
@@ -150,9 +150,9 @@ class TelegramStartDeepLinkTests(unittest.TestCase):
         buttons = [button for row in markup["inline_keyboard"] for button in row]
         labels = {button["text"] for button in buttons}
         urls = [button.get("url", "") for button in buttons]
-        self.assertIn("🏆 Gagnantes", labels)
-        self.assertIn("❌ Perdantes", labels)
-        self.assertIn("🧑‍🏫 Mon coach (gratuit)", labels)
+        self.assertIn("🏆 Statistiques", labels)
+        self.assertIn("🏦 Compte financé -15 %", labels)
+        self.assertIn("🤖 Le bot ALIGN", labels)
         self.assertTrue(any(url.endswith("?start=stats") for url in urls))
         self.assertTrue(any(url.endswith("?start=live") for url in urls))
 

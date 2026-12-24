@@ -52,8 +52,10 @@ class AccueilGratuit(unittest.TestCase):
         pub = self.envoyes[1][1]
         self.assertIn("Bienvenue sur ALIGN\n🎁 100 % gratuit", pub["text"])
         self.assertNotIn("Bonjour", pub["text"])
-        datas = {b.get("callback_data") for b in _boutons(pub)}
-        self.assertTrue({"choixcanal:BTC", "choixcanal:GOLD", "choixcanal:BOTH"} <= datas)
+        self.assertIn("TROIS ENDROITS, PAS PLUS", pub["text"])
+        premiers = _boutons(pub)[:2]      # les commentateurs s'ouvrent directement, tout en haut
+        self.assertEqual([b["url"] for b in premiers], [ab.LIENS_CHAINES["GOLD"], ab.LIENS_CHAINES["BTC"]])
+        self.assertTrue(all("commentateur" in b["text"] for b in premiers))
         self.assertEqual(etat["accueil_gratuit_v1"], ["42"])
 
     def test_premier_start_abonne_recoit_le_clavier_abonne(self):

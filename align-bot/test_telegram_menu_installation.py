@@ -129,7 +129,7 @@ class TelegramMenuInstallationTests(unittest.TestCase):
         }}
         with patch.object(ab, "autorise", return_value=True), \
              patch.object(ab, "texte_journal", return_value="journal pertes"), \
-             patch.object(ab, "boutons_menu_rapide", return_value="keyboard"), \
+             patch.object(ab, "boutons_statistiques", return_value="keyboard"), \
              patch.object(ab, "_envoi_sur") as send:
             ab.traiter(etat, {"101"}, [update])
 

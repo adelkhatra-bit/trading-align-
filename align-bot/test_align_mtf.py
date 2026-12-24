@@ -1301,13 +1301,14 @@ class AlignMtfRulesTest(unittest.TestCase):
 
     def test_main_keyboards_show_gold_btc_and_markets_buttons(self):
         import json
-        for keyboard, attendus in ((align_bot.CLAVIER, ("🥇 Analyse Gold", "🟠 Analyse BTC", "📡 Mes marchés", "📊 Faire une analyse")),
-                                   (align_bot.CLAVIER_VISITEUR, ("🥇 Analyse Gold", "🟠 Analyse BTC", "🎙 Mes chaînes", "🏆 Statistiques", "🏦 Compte financé", "🔴 Live"))):
+        for keyboard, attendus in ((align_bot.CLAVIER, ("🥇 Analyse Gold", "🟠 Analyse BTC", "📡 Mes marchés", "🎙 Commentateur en direct", "🔕 Alertes ON / OFF")),
+                                   (align_bot.CLAVIER_VISITEUR, ("🥇 Analyse Gold", "🟠 Analyse BTC", "🎙 Commentateur en direct", "🔕 Alertes ON / OFF", "🏆 Statistiques", "🏦 Compte financé", "🔴 Live"))):
             parsed = json.loads(keyboard)
             labels = [b["text"] for row in parsed["keyboard"] for b in row]
             for attendu in attendus:
                 self.assertIn(attendu, labels)
             self.assertEqual(len(labels), len(set(labels)))   # aucun doublon
+            self.assertEqual(parsed["keyboard"][0], [{"text": "🎙 Commentateur en direct"}])   # tout en haut, seul sur sa ligne
 
 
     def test_user_facing_ai_commentary_uses_internal_analysis_when_providers_fail(self):

@@ -115,8 +115,10 @@ class TpFrole(unittest.TestCase):
 
     def test_boutons_chaine_vip_et_live_en_bas(self):
         import json
-        kb = json.loads(ab.boutons_menu_rapide({}))["inline_keyboard"]
-        self.assertIn("Statistiques", kb[-1][0]["text"])
+        with mock.patch.object(ab, "live_actif", return_value=False):
+            kb = json.loads(ab.boutons_menu_rapide({}))["inline_keyboard"]
+        self.assertIn("Statistiques", kb[0][0]["text"])
+        self.assertLessEqual(len([b for l in kb for b in l]), 4)      # quatre boutons, pas plus
         self.assertTrue(any("live" in b["text"].lower() for b in kb[-1]))
 
     def test_nouveau_clavier_envoye_une_seule_fois(self):

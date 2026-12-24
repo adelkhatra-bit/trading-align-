@@ -80,7 +80,7 @@ class Diffusion(unittest.TestCase):
         self.etat = {"proprio": ["111"], "canaux_marche": {"GOLD": "-1001", "BTC": "-1002"}, "en": ["333"],
                      "auto": {"GOLD": ["222", "444"], "BTC": ["555"]}, "coach_live": {"GOLD": {"333": {}, "222": {}, "111": {}}},
                      "marches_par_chat": {"222": ["GOLD"]}, "bot_off": ["444"]}
-        self.envois, self.echec = [], {}
+        self.envois, self.echec, self.claviers = [], {}, {}
         for cible, valeur in ((ab, {"telegram": self._telegram, "DERNIER_ETAT": self.etat, "TELEGRAM_PULL_MODE": True, "cme_ouvert": lambda t: True}),):
             for k, v in valeur.items():
                 p = mock.patch.object(cible, k, v); p.start(); self.addCleanup(p.stop)
@@ -93,6 +93,7 @@ class Diffusion(unittest.TestCase):
         if not ab._telegram_sortant_autorise(methode, params):
             return {"ok": False, "blocked_by_pull_mode": True}
         self.envois.append((cid, params["text"], params.get("disable_notification")))
+        self.claviers[cid] = params.get("reply_markup") or ""
         return {"ok": True}
 
     def _tour(self, evts=(), dt=0):
@@ -108,6 +109,11 @@ class Diffusion(unittest.TestCase):
         public = dict((c, t) for c, t, _ in self.envois)["-1001"]
         for mot in ("ENTRY READY", "3634.63", "3626.74", "3642.00", "3650.00", "pas un conseil"):
             self.assertIn(mot, public)
+
+    def test_abonne_prive_peut_arreter_en_un_clic(self):
+        self._tour([plan()])
+        self.assertIn("botoff:x", self.claviers["222"])
+        self.assertNotIn("botoff", self.claviers["111"] + self.claviers["-1001"])
 
     def test_entree_sonne_information_silencieuse(self):
         self._tour([plan()])
