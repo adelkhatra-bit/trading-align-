@@ -31,9 +31,9 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-6"
-// Or : filtre du jour depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
-int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 24, 1, 15)
+VERSION_MOTEUR = "M1-20261224-7"
+// Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
+int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -444,6 +444,11 @@ bool finDecl = utDecl == timeframe.period or time_close(utDecl) == time_close
 // Mieux sur trois periodes, moins bien sur deux : ecart modeste, a surveiller. Decocher la case annule la regle.
 bool jourFiltre = estOr and refuserContre
 f_contreJour(int s) => jourFiltre and s != 0 and nz(dD) == -s
+// Or : pas d'entree si le stop est plus serre qu'un ATR 15 min ; le marche le touche en respirant normalement.
+// On refuse l'entree, on ne deplace jamais le stop. Mesure moteur complet, memes cinq periodes, avec la regle du jour :
+// 576 entrees +674 points (creux 172, 288 pertes) -> 419 entrees +761 points (creux 78, 219 pertes).
+float stopMini = estOr ? 1.0 : 0.0
+f_stopLarge(float ent, float st) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
 bool m1Entre = nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 // La pre-alerte n'annonce jamais de niveau : seulement un retournement qui commence dans un order block
@@ -594,14 +599,14 @@ if f_recent() and not na(atr15) and atr15 > 0
                     zBas  := bas
                     zHaut := haut
     // Pas de plan de zone : le retournement donne le sien, une seule fois par cassure.
-    if cassureActive and retTouche and not f_contreJour(retSens) and na(pEnt) and (retNiv - retStop) * retSens > 0
+    if cassureActive and retTouche and not f_contreJour(retSens) and f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt) and (retNiv - retStop) * retSens > 0
         parCassure := true
         pSens := float(retSens)
         pEnt  := retNiv
         pStop := retStop - retSens * margeConf * atr15
         pAge  := 0
     // Nouveau moteur : la confirmation M1 passe avant tout, au prix de cloture de la bougie.
-    if m1Entre and not f_contreJour(m1Sens)
+    if m1Entre and not f_contreJour(m1Sens) and f_stopLarge(close, m1Stop)
         parM1 := true
         parCassure := false
         pSens := float(m1Sens)
