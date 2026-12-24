@@ -80,7 +80,7 @@ o+=['    // Les zones ne voyagent que sur la derniere bougie : c\'est la seule o
 '    f_recent() ? Etat.new('+', '.join(('int('+n+')' if n in('d5','d15','d60','d240','dD','sensFiltre') else n) for t,n,d in champs)+', vHeure, barstate.islast ? array.copy(zb) : na, barstate.islast ? array.copy(zh) : na, barstate.islast ? array.copy(zt) : na, zr) : na','',
 'Etat lu = request.security(syminfo.tickerid, "1", f_moteur())','Etat etat = na(lu) ? Etat.new() : lu']
 o+=[f'{t} {n} = etat.{n}' for t,n,d in champs+extra]
-o+=['// La semaine demande trop d\'historique pour le moteur : lue ici, elle sert a l\'affichage seulement.','int dW = request.security(syminfo.tickerid, "W", f_dir()[1], lookahead=barmerge.lookahead_on)','// La bougie d\'entree, reperee sur le graphique affiche.','var int vDepuis = na','if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))','    vDepuis := bar_index',prix,'']
+o+=['// La semaine demande trop d\'historique pour le moteur : lue ici, elle sert a l\'affichage seulement.','int dW = request.security(syminfo.tickerid, "W", f_dir()[1], lookahead=barmerge.lookahead_on, calc_bars_count=300)','// La bougie d\'entree, reperee sur le graphique affiche.','var int vDepuis = na','if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))','    vDepuis := bar_index',prix,'']
 d=dess.rstrip('\n').split('\n')
 o+=['// Les zones, dessinees sur le graphique affiche.','var box[] boites = array.new<box>()','if barstate.islast','    while array.size(boites) > 0','        box.delete(array.pop(boites))',
 '    if voirZones and not na(zb) and array.size(zb) > 0','        for x = 0 to array.size(zb) - 1','            float bas = array.get(zb, x)','            float haut = array.get(zh, x)','            int role = array.get(zr, x)',
@@ -89,6 +89,10 @@ rest=rest.replace('int zR = f_role(zB, zH, estOr ? seuilOr : atr15, closes1h)','
 assert 'array.get(zr, zi)' in rest and 'closes1h' not in rest
 tete='\n'.join(L[:a]).replace('bool moteurActif = bonneUT and not estDollar','bool moteurActif = not estDollar')
 rest=rest.replace('bool preAlerte = moteurActif and','bool preAlerte = bonneUT and moteurActif and')
+tete=tete.replace('''// Hors 1 minute : zones et tendances seulement, aucune position ni pre-alerte.
+''','''// Il est donc toujours calcule sur la 1 minute (voir f_moteur), et chaque unite de temps relit la meme position.
+// Les bips, eux, ne partent que d'un graphique en 1 minute.
+''')
 s=tete+'\n'+'\n'.join(o)+'\n'+rest
 
 open('/tmp/w/UNIQUE.pine','w').write(s); print(len(s.split('\n')))

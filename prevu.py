@@ -1,6 +1,7 @@
 # Ajoute le trace PREVU des pre-alertes au script officiel, avant la mise en moteur unique.
-P='/home/claude/trading-align-/align-bot/pine/ALIGN_TABLEAU.pine'
-s=open(P).read()
+import subprocess
+src=subprocess.check_output(['git','-C','/home/claude/trading-align-','show','bbe9eba7334be88cebb9c3fa42a8d31dcd81c947:align-bot/pine/ALIGN_TABLEAU.pine'],text=True)
+s=src
 def r(a,b,n=1):
     global s
     assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)
@@ -139,4 +140,8 @@ if bonneUT and refusNeuf
          + "\\nLa pre-alerte est annulee : n'entre pas."
     alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(m1Sens) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
 // Un seul rappel, 3 a 10 minutes apres,''')
+r('''    string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
+''','''    string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
+         + "\\n👉 ENTRE TOUT DE SUITE, au prix du marche"
+''')
 open('/tmp/w/PREVU.pine','w').write(s); print('ok',len(s.split('\n')))

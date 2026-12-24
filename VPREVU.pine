@@ -1263,6 +1263,7 @@ if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and a
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
+         + "\n👉 ENTRE TOUT DE SUITE, au prix du marche"
          + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
          + "\nStop  "   + f_px(aStop) + f_bipTop(aStop)
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)

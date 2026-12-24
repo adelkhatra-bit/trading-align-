@@ -95,7 +95,8 @@ string utDecl  = estBtc ? "5" : "1"
 string nomDecl = estBtc ? "5 min" : "1 min"
 // Le moteur, ses mesures et les alertes tournent sur les bougies de 1 minute. Affiche en 10 min ou en 4 h, il
 // rejouait avec d'autres bougies et inventait une position jamais annoncee (or, 24 decembre, vente a 3 653,88).
-// Hors 1 minute : zones et tendances seulement, aucune position ni pre-alerte.
+// Il est donc toujours calcule sur la 1 minute (voir f_moteur), et chaque unite de temps relit la meme position.
+// Les bips, eux, ne partent que d'un graphique en 1 minute.
 bool bonneUT = timeframe.period == "1"
 // Dollar : aucune position ni pre-alerte, son moteur 1 min n'a jamais ete mesure et ses bips brouillaient l'or.
 // Il reste la tendance de fond, avec un seul bip quand la 4 h change de sens. Adel, 24 decembre.
@@ -1091,7 +1092,7 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-int dW = request.security(syminfo.tickerid, "W", f_dir()[1], lookahead=barmerge.lookahead_on)
+int dW = request.security(syminfo.tickerid, "W", f_dir()[1], lookahead=barmerge.lookahead_on, calc_bars_count=300)
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -1439,6 +1440,7 @@ if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and n
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
+         + "\n👉 ENTRE TOUT DE SUITE, au prix du marche"
          + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
          + "\nStop  "   + f_px(aStop) + f_bipTop(aStop)
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
