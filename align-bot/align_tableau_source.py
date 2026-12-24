@@ -300,6 +300,21 @@ def sens_cassure(texte):
     return _CASSURE.sub(lambda m: f"{titre} — {m.group(1)}", texte)
 
 
+_ZONE_TOUCHEE = re.compile(r"(Support|Resistance) ([\d.]+ - [\d.]+), deja touche (\d+) jours")
+_CASSEE_JOURS = re.compile(r"(🟩|🟥)([^\n·]*?) \((\d+) jours\)")
+
+
+def expliquer_zone(texte):
+    """« déjà touché 5 jours » n'était pas compris (Adel, 24/12/2026) : on dit ce que la zone peut faire et ce que vaut ce chiffre."""
+    def touchee(m):
+        haut = m.group(1) == "Support"
+        return (f"{'🟩 Support' if haut else '🟥 Résistance'} : {m.group(2)}\n"
+                f"{'↗️ Le prix peut rebondir vers le haut ici' if haut else '↘️ Le prix peut repartir vers le bas ici'}\n"
+                f"💪 Il s'est déjà retourné dans cette zone {m.group(3)} jours différents")
+    texte = _ZONE_TOUCHEE.sub(touchee, texte)
+    return _CASSEE_JOURS.sub(lambda m: f"{m.group(1)}{m.group(2)}\n💪 Le prix s'y était déjà retourné {m.group(3)} jours différents", texte)
+
+
 def clarifier(texte):
     """Français correct, et une sortie dit tout de suite si c'est un gain ou une perte (demande d'Adel, 24/12/2026)."""
     ecart = _ECART.search(texte)
@@ -310,7 +325,7 @@ def clarifier(texte):
         resultat = "✅ Gain" if pts > 0 else "❌ Perte" if pts < 0 else "⚪ Sortie à l'entrée"
         texte = texte.replace(ecart.group(0), f"{resultat} : {pts:+.2f} pts")
     texte = _QUATRE_NEUTRE.sub(r"\1", texte)
-    texte = sens_cassure(texte)
+    texte = expliquer_zone(sens_cassure(texte))
     texte = texte.replace("STOP SUIVEUR TOUCHE,", "STOP SUIVEUR TOUCHÉ,")
     for brut, juste in _PHRASES:
         texte = texte.replace(brut, juste)
@@ -385,7 +400,13 @@ LA 4 H PASSE EN HAUSSE|THE 4H TURNS UP
 LA 4 H PASSE EN BAISSE|THE 4H TURNS DOWN
 ZONE DE RETOURNEMENT TOUCHÉE|REVERSAL ZONE TOUCHED
 ZONE CASSÉE|ZONE BROKEN
-déjà touché |already touched on 
+🟩 Support : |🟩 Support: 
+🟥 Résistance : |🟥 Resistance: 
+↗️ Le prix peut rebondir vers le haut ici|↗️ Price may bounce up here
+↘️ Le prix peut repartir vers le bas ici|↘️ Price may turn back down here
+💪 Il s'est déjà retourné dans cette zone |💪 It has already reversed in this zone on 
+💪 Le prix s'y était déjà retourné |💪 Price had already reversed there on 
+ jours différents| different days
 CASSURES DANS LES DEUX SENS|BREAKOUTS IN BOTH DIRECTIONS
 CASSURE VERS LE HAUT|UPWARD BREAKOUT
 CASSURE VERS LE BAS|DOWNWARD BREAKOUT

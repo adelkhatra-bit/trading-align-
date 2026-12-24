@@ -65,6 +65,21 @@ class SensDeLaCassure(unittest.TestCase):
         self.assertEqual(lu.count("CASSURE VERS LE BAS"), 1)
 
 
+class ZoneExpliquee(unittest.TestCase):
+    def test_zone_touchee(self):
+        lu = "\n".join(src.lignes_message(evenement("ZONE", "🧱 ZONE DE RETOURNEMENT TOUCHEE — XAUUSD\nSupport 3635.92 - 3641.57, deja touche 5 jours\nN'entre pas encore : attends ENTRY READY.")))
+        for mot in ("🟩 Support : 3635.92 - 3641.57", "rebondir vers le haut", "retourné dans cette zone 5 jours différents", "attends ENTRY READY"):
+            self.assertIn(mot, lu)
+        self.assertNotIn("touché 5 jours", lu)
+        lu = "\n".join(src.lignes_message(evenement("ZONE", "🧱 ZONE DE RETOURNEMENT TOUCHEE — BTCUSD\nResistance 49000.00 - 49100.00, deja touche 7 jours", BTC)))
+        self.assertIn("🟥 Résistance : 49000.00 - 49100.00", lu)
+        self.assertIn("repartir vers le bas", lu)
+
+    def test_cassure(self):
+        lu = "\n".join(src.lignes_message(evenement(*MESSAGES[17])))
+        self.assertIn("3643.72 - 3648.36\n💪 Le prix s'y était déjà retourné 6 jours différents", lu)
+
+
 class Anglais(unittest.TestCase):
     def test_aucun_francais_et_memes_prix(self):
         for evt in [evenement(e, t) for e, t in MESSAGES] + [plan()]:
