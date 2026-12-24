@@ -56,13 +56,13 @@ class MoteurM1(unittest.TestCase):
     def test_donnees_du_graphique_tradingview_uniquement(self):
         self.assertNotIn("yahoo", SRC.lower())
         for appel in re.findall(r"request\.\w+\(([^,]+),", SRC):
-            self.assertIn(appel, ("syminfo.tickerid", '"COMEX:GC1!"'))
+            self.assertIn(appel, ("syminfo.tickerid", 'estBtc ? "CME:MBT1!" : "COMEX:GC1!"'))
 
     def test_le_stop_suit_la_structure_avec_une_marge(self):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)", GESTION)
+        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur) - vSens * margeSL * nz(atr15)", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
         self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
@@ -79,7 +79,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 12)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 14)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -160,9 +160,39 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("and f_stopLarge(close, m1Stop)\n        parM1 := true", SRC)
+        self.assertIn("and f_stopLarge(close, m1Stop) and f_bonneZone(m1Sens, m1Ext)\n        parM1 := true", SRC)
         self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
+
+    def test_btc_zones_de_la_bonne_couleur_or_inchange(self):
+        """24/12 a 01 h 45 : le suiveur du BTC etait pose devant une zone rouge, pas derriere la verte."""
+        self.assertIn("bool zoneCouleur = estBtc\n", SRC)
+        self.assertIn("if not memeCouleur or f_couleur(y) == sens", SRC)
+        self.assertIn("f_structure(m1Ext, m1Sens, 0.0, false)", SRC)      # stop de depart inchange
+        self.assertEqual(SRC.count("f_role(float bas"), 1)                # une seule regle de couleur
+
+    def test_reglages_or_et_btc_verrouilles(self):
+        """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
+        self.assertIn('string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage', SRC)
+        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage", SRC)
+        self.assertIn("bool suivreStruct = estOr ? true : estBtc ? false : structReglage", SRC)
+        for reglage in ("sensReglage", "bordReglage", "structReglage"):      # jamais relu ailleurs que dans le verrou
+            self.assertEqual(SRC.count(reglage), 2)
+
+    def test_chaque_bip_porte_de_quoi_etre_controle(self):
+        base = SRC.split("f_jbase(string evenement) =>", 1)[1].split("f_jsens", 1)[0]
+        for champ in ("moteur", "jour", "atr15"):
+            self.assertIn('\\"%s\\"' % champ, base)
+
+    def test_prix_topstep_du_btc_mesure_ou_absent(self):
+        self.assertIn('estBtc ? "CME:MBT1!" : "COMEX:GC1!"', SRC)
+        self.assertIn("math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure", SRC)      # jamais l'ecart de l'or
+
+    def test_grosses_unites_et_zones_sur_les_deux_marches(self):
+        self.assertIn('"\\n" + f_grosses(aSens)', SRC)
+        for evenement in ("TENDANCE", "ZONE"):
+            self.assertEqual(SRC.count('f_jbase("%s")' % evenement), 1)
+        self.assertEqual(SRC.count("if (estOr or estBtc) and barstate.isconfirmed and"), 3)
 
     def test_un_seul_rappel_de_pre_alerte(self):
         self.assertEqual(SRC.count("TOUJOURS EN PREPARATION"), 1)

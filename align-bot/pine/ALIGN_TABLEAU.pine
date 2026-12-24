@@ -31,9 +31,9 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-7"
+VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
-int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
+int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -51,12 +51,12 @@ utCassure   = input.string("5", "Unite de temps des lignes de retournement (minu
 exigerOB    = input.bool(true, "Retournement : n'entrer que si ca part d'un ORDER BLOCK 1h / 4h / jour", group=gS, tooltip="Adel, 23 decembre : \" les grandes unites de temps donnent les order blocks, les petites font rentrer \". Achat : le creux doit etre dans un order block d'achat. Vente : le sommet doit etre dans un order block de vente. Regle pas encore mesuree.")
 forceCassure = input.int(1, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
 refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
-sensSource  = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
-entreeAuBord= input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
+sensReglage = input.string("M15 + M5 (actuel)", "Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
+bordReglage = input.bool(false, "Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
 nbObj       = input.int(3, "Nombre d'objectifs", minval=1, maxval=3, group=gS, tooltip="Les objectifs se posent sur les zones suivantes, donc sur de vraies unites de temps. Mesure : 1 objectif +10 848 EUR, 2 objectifs +14 040, 3 objectifs +13 565.")
 envoyerJson = input.bool(true, "Envoyer aussi au Telegram", group=gS, tooltip="Coche : le bip reste lisible, et une derniere ligne technique permet au robot Telegram de recopier exactement les memes prix. Decoche : bip seul.")
-suivreStruct= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
+structReglage= input.bool(false, "En plus de l'echelle, coller le stop a la derniere structure", group=gS, tooltip="Mesure sur 70 jours d'or, risque 100 EUR, echelle des objectifs active dans les deux cas : sans ce suivi +13 518 EUR avec un creux de 1 417 EUR ; avec, a 0.10 ATR, +12 707 EUR et un creux de 1 665 EUR. Le stop colle a la structure sort trop tot : il coute 811 EUR et creuse davantage. Laisse-le decoche, sauf si tu veux volontairement sortir au premier rebond.")
 margeStruct = input.float(0.10, "Si coche : stop pose au-dela de la structure de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" le stop, il ne suit pas. Normalement il devrait descendre. \" Le stop se cale sur la derniere structure confirmee et se range juste au-dela : au-dessus du dernier sommet sur une vente, sous le dernier creux sur un achat.")
 margeBE     = input.float(0.10, "Stop verrouille au-dela de l'entree de (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS, tooltip="Adel, 23 decembre : \" il devrait etre juste au-dessus de l'entree, comme ca je peux couvrir mes pertes \". A 0 le stop revient pile a l'entree (zero risque, zero gain). A 0.10 il se pose un peu au-dessus : la position est deja gagnante meme si elle est touchee.")
 gainMini    = input.float(3.0, "Gain minimum de l'objectif 1 (x le risque)", minval=1.0, maxval=5.0, step=0.5, group=gS, tooltip="Sert quand aucune zone ne se trouve assez loin. Mesure sur 70 jours d'or : 1.5 donne +9 349 EUR avec une pire serie de 7 pertes, 3 donne +11 800 avec 11 pertes, 10 donne +14 900 mais avec 31 pertes d'affilee et 3 100 EUR de creux, ce qui ferme un compte a limite de perte.")
@@ -78,6 +78,11 @@ monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entre
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
+// Verrou : or et BTC gardent TOUJOURS les reglages mesures pour eux, quoi que dise la fenetre de reglages.
+// Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
+string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
+bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage
+bool suivreStruct = estOr ? true : estBtc ? false : structReglage
 // Le reglage " valeur d'un point " est celui du micro or. BTC : montants pour 1 BTC entier. Ailleurs : aucun montant.
 float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na
 string vUnite = estBtc ? " $/BTC" : " $"
@@ -108,14 +113,18 @@ bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEn
 // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
 // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
 // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-[tFut, cFut] = request.security("COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+[tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
 var float[] ecarts = array.new<float>()
-if estOr and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
+if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
     array.push(ecarts, cFut - close)
     if array.size(ecarts) > 10
         array.shift(ecarts)
 float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na
-float ecartTop = na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
+// BTC : contrat micro MBT du CME. Aucun ecart de secours : non mesure ou aberrant (plus de 3 %), rien n'est affiche.
+float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
+     : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
+bool aTop = estOr or (estBtc and not na(ecartTop))
+f_prixTop(float v) => estBtc ? str.tostring(math.round((v + ecartTop) / 5) * 5, "#") : str.tostring(v + ecartTop, format.mintick)
 
 // ───────────────────────────── direction par unite de temps ─────────────────────────────
 // Meme regle que le v25 : hausse si le prix est au-dessus de l'EMA 20 et l'EMA 20 au-dessus
@@ -353,10 +362,46 @@ f_sig() =>
 [sigH, sigB] = request.security(syminfo.tickerid, "5", f_sig(), lookahead=barmerge.lookahead_on)
 [aB5, aH5, vB5, vH5]     = request.security(syminfo.tickerid, "5",  f_ob(), lookahead=barmerge.lookahead_on)
 [aB15, aH15, vB15, vH15] = request.security(syminfo.tickerid, "15", f_ob(), lookahead=barmerge.lookahead_on)
+// Couleur d'une zone : 1 = verte (achat), -1 = rouge (vente). La derniere cloture 1 h nette decide.
+f_role(float bas, float haut, float seuil, array<float> cl) =>
+    int role = 0
+    if not na(cl)
+        // La derniere cloture nette decide : on part donc de la fin et on s'arrete a la premiere.
+        int nCl = array.size(cl)
+        if nCl > 0
+            for q = nCl - 1 to 0
+                float c = array.get(cl, q)
+                if c <= bas - seuil
+                    role := -1
+                    break
+                if c >= haut + seuil
+                    role := 1
+                    break
+    if role == 0
+        role := close > haut ? 1 : close < bas ? -1 : 0
+    role
+
+// BTC : le stop suiveur ne se cache plus que derriere une zone de SA couleur, et on n'achete que sur une
+// reaction en zone verte, on ne vend que sur une reaction en zone rouge. Adel, 24 decembre : " il se cache derriere
+// un order block quand ca casse une resistance " ; " attendre d'arriver sur les blocs verts ".
+// Mesure moteur complet, 2 novembre - 24 decembre 2026, 30 points de frais, sept semaines :
+// avant 320 entrees +12 348 points (creux 3 698, 193 pertes) ; apres 198 entrees +14 420 (creux 2 026, 118 pertes).
+// Or : meme regle mesuree sur trois periodes, 502 points avant contre 56 apres : l'or garde ses regles.
+bool zoneCouleur = estBtc
+f_couleur(int y) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
+// L'extreme du retournement est dans une zone de sa couleur, ou a moins d'un quart d'ATR 15 min.
+f_bonneZone(int s, float ext) =>
+    bool ok = not zoneCouleur
+    int n = array.size(zb)
+    if not ok and s != 0 and n > 0
+        for y = 0 to n - 1
+            if f_couleur(y) == s and ext >= array.get(zb, y) - 0.25 * atr15 and ext <= array.get(zh, y) + 0.25 * atr15
+                ok := true
+    ok
 // Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
 f_plusProche(float retenu, float niveau, float px, int sens, float ecart) =>
     not na(niveau) and (px - niveau) * sens >= ecart and (na(retenu) or (niveau - retenu) * sens > 0) ? niveau : retenu
-f_structure(float px, int sens, float ecart) =>
+f_structure(float px, int sens, float ecart, bool memeCouleur) =>
     float r = na
     r := f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
     r := f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
@@ -365,7 +410,8 @@ f_structure(float px, int sens, float ecart) =>
     int n = array.size(zb)
     if n > 0
         for y = 0 to n - 1
-            r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
+            if not memeCouleur or f_couleur(y) == sens
+                r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
     r
 
 // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
@@ -430,7 +476,7 @@ int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansO
 bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
 // Stop derriere l'extreme, jamais plus serre qu'un ATR M1 ; trop loin, on ne prend pas.
 float m1Serre = m1Sens == 0 ? na : m1Sens == 1 ? math.min(m1Ext - margeConf * atr15, close - atr1) : math.max(m1Ext + margeConf * atr15, close + atr1)
-float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0)
+float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0, false)
 // Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
 float m1Large = m1Niv - m1Sens * margeSL * atr15
 float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15 ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
@@ -455,25 +501,7 @@ bool m1Entre = nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and 
 // ou dans le sens que la bougie de 4 h dessine deja.
 bool preOB = preSens == 1 ? f_dedansA(preExt, aBD, aHD) or f_dedansA(preExt, aB240, aH240) or f_dedansA(preExt, aB60, aH60)
      : preSens == -1 ? f_dedansV(preExt, vBD, vHD) or f_dedansV(preExt, vB240, vH240) or f_dedansV(preExt, vB60, vH60) : false
-bool preBon = preSens != 0 and not f_contreJour(preSens) and (preOB or (preSens == 1 ? probaH4 : 100 - probaH4) >= 60)
-
-f_role(float bas, float haut, float seuil, array<float> cl) =>
-    int role = 0
-    if not na(cl)
-        // La derniere cloture nette decide : on part donc de la fin et on s'arrete a la premiere.
-        int nCl = array.size(cl)
-        if nCl > 0
-            for q = nCl - 1 to 0
-                float c = array.get(cl, q)
-                if c <= bas - seuil
-                    role := -1
-                    break
-                if c >= haut + seuil
-                    role := 1
-                    break
-    if role == 0
-        role := close > haut ? 1 : close < bas ? -1 : 0
-    role
+bool preBon = preSens != 0 and not f_contreJour(preSens) and (preOB or (preSens == 1 ? probaH4 : 100 - probaH4) >= 60) and f_bonneZone(preSens, preExt)
 
 // La bougie 5 min qui touche la zone et repart sans la casser.
 f_conf(float bas, float haut, int role, float marge, int nmax) =>
@@ -606,7 +634,7 @@ if f_recent() and not na(atr15) and atr15 > 0
         pStop := retStop - retSens * margeConf * atr15
         pAge  := 0
     // Nouveau moteur : la confirmation M1 passe avant tout, au prix de cloture de la bougie.
-    if m1Entre and not f_contreJour(m1Sens) and f_stopLarge(close, m1Stop)
+    if m1Entre and not f_contreJour(m1Sens) and f_stopLarge(close, m1Stop) and f_bonneZone(m1Sens, m1Ext)
         parM1 := true
         parCassure := false
         pSens := float(m1Sens)
@@ -815,7 +843,7 @@ if vSens != 0 and bar_index > vDepuis
         // structure la plus proche, a au moins un demi ATR 15 min du prix.
         if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0
             vExtSL := vExt
-            float niv = f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)
+            float niv = f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur) - vSens * margeSL * nz(atr15)
             if not na(niv)
                 brut := na(brut) ? niv : vSens == 1 ? math.max(brut, niv) : math.min(brut, niv)
         // Cliquet : le stop ne s'eloigne jamais.
@@ -899,7 +927,7 @@ f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
 // le stop en negatif, les objectifs en positif.
 f_mnt(float niveau, float entree, float sens) =>
     na(vPoint) or na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * vPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * vPoint, "#.##") + vUnite 
-f_top(float v) => na(v) or not estOr ? "—" : str.tostring(v + ecartTop, format.mintick)
+f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
@@ -929,7 +957,7 @@ float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * vPoint
 string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat")
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
-     : f_px(vSui) + (estOr ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
+     : f_px(vSui) + (aTop ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
@@ -962,8 +990,8 @@ if barstate.islast
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
-    if estOr
-        table.cell(t, 0, 15, "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+    if estOr or estBtc
+        table.cell(t, 0, 15, estBtc ? "— TOPSTEP MBT —" : "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
         table.merge_cells(t, 0, 15, 1, 15)
         f_ligne(16, "Prix", f_top(close))
         f_ligne(17, "Entree", f_top(aEnt))
@@ -1025,27 +1053,27 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (estOr ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (aTop ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
-        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (estOr ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
+        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (aTop ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
             label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (estOr ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (aTop ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)
-            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (estOr ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (aTop ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
             lT1 := a3
             eT1 := b3
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (estOr ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (aTop ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (estOr ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (aTop ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
 
@@ -1084,13 +1112,14 @@ f_jp(string cle, float v) => na(v) ? "" : ",\"" + cle + "\":" + f_jn(v)
 f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VERSION_MOTEUR + "\",\"event\":\"" + evenement
      + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
      + "\",\"bar_time\":\"" + str.tostring(time) + "\""
+     + ",\"jour\":" + str.tostring(nz(dD), "#") + (na(atr15) ? "" : ",\"atr15\":" + str.tostring(atr15, "#.#####"))
 f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
 f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
 
 // Rappel de la position en cours : le robot sait ainsi si elle est protegee avant une annonce ou une ouverture.
 f_jpos() => f_jp("entry", vEnt) + f_jp("sl", stopEff)
 
-f_bipTop(float v) => estOr and not na(v) ? "  (TopStep " + str.tostring(v + ecartTop, format.mintick) + ")" : ""
+f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
@@ -1102,6 +1131,40 @@ var float bipSui  = na
 bool   planAffiche = aPlan and not na(aEnt) and not na(aStop) and not na(aObj1)
 string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
 
+// Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
+f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
+f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
+     + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
+// La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
+var int sens4 = 0
+if (estOr or estBtc) and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
+    if sens4 != 0
+        string t4 = "🧭 LA 4 H PASSE EN " + f_mot(d240) + " — " + syminfo.ticker
+             + "\n" + f_grosses(0)
+             + "\nCe n'est pas une entree : attends ENTRY READY."
+        alert(f_bip(t4, f_jbase("TENDANCE") + f_jsens(d240) + f_jtexte(t4)), alert.freq_once_per_bar_close)
+    sens4 := int(d240)
+// Une zone touchee au moins 5 fois est de nouveau atteinte. Au plus un message par demi-heure, et par 3 h pour la meme zone.
+var int   zVue  = 0
+var float zVueN = na
+if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and array.size(zb) > 0
+    int zi = -1
+    for y = 0 to array.size(zb) - 1
+        if array.get(zt, y) >= 5 and high >= array.get(zb, y) and low <= array.get(zh, y) and (zi < 0 or array.get(zt, y) > array.get(zt, zi))
+            zi := y
+    if zi >= 0
+        float zB = array.get(zb, zi)
+        float zH = array.get(zh, zi)
+        int zR = f_role(zB, zH, estOr ? seuilOr : atr15, closes1h)
+        bool meme = not na(zVueN) and math.abs(zB - zVueN) <= nz(atr15)
+        if zR != 0 and time - zVue >= (meme ? 180 : 30) * 60000
+            zVue  := time
+            zVueN := zB
+            string tz = "🧱 ZONE DE RETOURNEMENT TOUCHEE — " + syminfo.ticker
+                 + "\n" + (zR == 1 ? "Support " : "Resistance ") + f_px(zB) + " - " + f_px(zH) + ", deja touche " + str.tostring(array.get(zt, zi)) + " jours"
+                 + "\n" + f_grosses(0)
+                 + "\nN'entre pas encore : attends ENTRY READY."
+            alert(f_bip(tz, f_jbase("ZONE") + f_jsens(zR) + f_jtexte(tz)), alert.freq_once_per_bar_close)
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
@@ -1110,6 +1173,7 @@ if planAffiche and not bipPlan
          + "\nTP 1  "   + f_px(aObj1) + f_bipTop(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_px(aObj2) + f_bipTop(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_px(aObj3) + f_bipTop(aObj3) : "")
+         + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
     string jPlan = f_jbase("PLAN") + f_jsens(aSens)
          + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)

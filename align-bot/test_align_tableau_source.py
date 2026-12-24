@@ -283,5 +283,57 @@ class Cassure(unittest.TestCase):
         self.assertEqual(self._evt("CASSURE_HAUT", "SHORT", niveau=3584.0)[1], "sens_incoherent")
 
 
+class InformationsGrossesUnites(unittest.TestCase):
+    def test_tendance_et_zone_acceptees_pour_les_deux_marches(self):
+        for symbole, marche in ((OR, "GOLD"), (BTC, "BTC")):
+            for ev in ("TENDANCE", "ZONE"):
+                evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "event": ev, "tickerid": symbole, "bar_time": "9",
+                                           "sens": "LONG", "texte": "titre · Grosses unites : 4h HAUSSE · N'entre pas"}, 1_000)
+                self.assertIsNone(err)
+                self.assertEqual(evt["marche"], marche)
+                self.assertNotIn("entry", evt)
+                self.assertNotIn("ENTRY READY — entrée confirmée", "\n".join(src.lignes_message(evt)))
+
+
+class ControleAvantAnnonce(unittest.TestCase):
+    """24/12 : une erreur de réglage ne doit plus jamais arriver à Adel comme une vraie entrée."""
+
+    def evt(self, **extra):
+        base = {"moteur": src.version_attendue(), "jour": 1, "atr15": 5.0}
+        base.update(extra)
+        return src.normaliser(plan(texte=PLAN_TEXTE, **base), 1_000)[0]
+
+    def test_version_lue_dans_le_vrai_tableau(self):
+        self.assertRegex(src.version_attendue(), r"^M1-\d{8}-\d+$")
+        self.assertIsNone(src.version_attendue("/absent.pine"))
+
+    def test_entree_conforme_inchangee(self):
+        self.assertEqual(src.controler(self.evt()), ([], []))
+        self.assertIn("ENTRY READY", "\n".join(src.lignes_message(self.evt())))
+
+    def test_contre_le_jour_refuse(self):
+        texte = "\n".join(src.lignes_message(self.evt(jour=-1)))
+        self.assertIn("SIGNAL REFUSÉ", texte)
+        self.assertIn("contre la tendance du jour", texte)
+        self.assertNotIn("ENTRY READY", texte)
+
+    def test_stop_trop_serre_refuse(self):
+        evt = self.evt(atr15=50.0)
+        self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
+
+    def test_vieille_alerte_signalee_sans_perdre_l_entree(self):
+        texte = "\n".join(src.lignes_message(self.evt(moteur="M1-20261223-4")))
+        self.assertIn("ENTRY READY", texte)
+        self.assertIn("pas à jour", texte)
+
+    def test_btc_jamais_juge_avec_les_regles_de_l_or(self):
+        evt = dict(self.evt(jour=-1, atr15=50.0), marche="BTC")
+        self.assertEqual(src.controler(evt)[0], [])
+
+    def test_sortie_et_stop_jamais_retenus(self):
+        evt = dict(self.evt(jour=-1, moteur="vieux"), evenement="PLAN_EFFACE")
+        self.assertEqual(src.controler(evt), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
