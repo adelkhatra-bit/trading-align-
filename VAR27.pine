@@ -37,7 +37,8 @@ int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris
 
 varIn = input.int(0, "BANC variante", minval=0, maxval=99999)
 int varB = varIn % 100
-int vHor = int(varIn / 100) == 1 ? 120 : int(varIn / 100) == 2 ? 250 : int(varIn / 100) == 3 ? 5000 : 60
+int vTp = int(varIn / 100)
+int vHor = str.contains(syminfo.ticker, "BTC") ? 5000 : 60
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
 taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Petit", "Normal"], group=gA)

@@ -5,7 +5,7 @@ s=patch(open('/tmp/w/PREVU.pine').read(),False).replace('ACTIF','(varB >= 2)',1)
 def r(a,b,n=1):
     global s
     assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)
-r('gA = "1 · Affichage"','varIn = input.int(0, "BANC variante", minval=0, maxval=99999)\nint varB = varIn % 100\nint vHor = int(varIn / 100) == 1 ? 120 : int(varIn / 100) == 2 ? 250 : int(varIn / 100) == 3 ? 5000 : 60\ngA = "1 · Affichage"')
+r('gA = "1 · Affichage"','varIn = input.int(0, "BANC variante", minval=0, maxval=99999)\nint varB = varIn % 100\nint vTp = int(varIn / 100)\nint vHor = str.contains(syminfo.ticker, "BTC") ? 5000 : 60\ngA = "1 · Affichage"')
 r('and time >= DEBUT_MOTEUR and','and (varB > 0 or time >= DEBUT_MOTEUR) and')
 r('timenow - 30 * 86400000','timenow - 80 * 86400000')
 r('        while array.size(p) > 150\n','        while array.size(p) > 150 or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - vHor)\n')
