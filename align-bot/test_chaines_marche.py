@@ -116,7 +116,7 @@ class TpFrole(unittest.TestCase):
     def test_boutons_chaine_vip_et_live_en_bas(self):
         import json
         kb = json.loads(ab.boutons_menu_rapide({}))["inline_keyboard"]
-        self.assertIn("VIP", kb[-1][0]["text"])
+        self.assertIn("Statistiques", kb[-1][0]["text"])
         self.assertTrue(any("live" in b["text"].lower() for b in kb[-1]))
 
     def test_nouveau_clavier_envoye_une_seule_fois(self):
@@ -162,8 +162,9 @@ class TpFrole(unittest.TestCase):
         etat = {"canal": "-1", "canal_preuves": "-2", "canaux_marche": {"BTC": "-3"}}
         vip = json.dumps(json.loads(ab.boutons_auto_chaine(etat, "-1")))
         self.assertIn("Gagnantes", vip); self.assertNotIn("start=vip", vip)
-        self.assertIn("start=vip", ab.boutons_auto_chaine(etat, "-2"))
-        self.assertIn("start=vip", ab.boutons_auto_chaine(etat, "-3"))
+        self.assertIn("start=stats", ab.boutons_auto_chaine(etat, "-2"))
+        self.assertIn("start=stats", ab.boutons_auto_chaine(etat, "-3"))
+        self.assertNotIn("start=vip", ab.boutons_auto_chaine(etat, "-3"))
         self.assertIsNone(ab.boutons_auto_chaine(etat, "123"))       # conversation privée : jamais touchée
 
     def test_menu_resultats_une_seule_fois(self):

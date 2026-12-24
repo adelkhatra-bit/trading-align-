@@ -67,14 +67,6 @@ class ClotureUnique(unittest.TestCase):
         self.assertFalse(ab.deja_cloture(etat, "BTC", tr))
 
     def test_journal(self):
-        etat = {}
-        ab.journal_trade(etat, "GOLD", {"d": -1, "e": 3891.0}, 3880.0, "TP", 0.28)
-        ab.journal_trade(etat, "BTC", {"d": -1, "e": 65303.25}, 65625.61, "STOP", -0.49)
-        g = ab.texte_journal(etat, True)
-        self.assertIn("110 pips", g)
-        self.assertIn("1 gagnées / 1 perdues", g)
-        p = ab.texte_journal(etat, False)
-        self.assertIn("-322 pips", p)
         import json
         kb = json.loads(ab.boutons_menu_rapide({}))["inline_keyboard"]
         urls = [b["url"] for l in kb for b in l]

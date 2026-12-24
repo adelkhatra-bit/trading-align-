@@ -118,7 +118,7 @@ class TelegramMenuInstallationTests(unittest.TestCase):
             ab.traiter(etat, {"101"}, [update])
 
         send.assert_called_once()
-        self.assertIn("DÉJÀ VIP", send.call_args.kwargs["text"])
+        self.assertIn("100 % GRATUIT", send.call_args.kwargs["text"])
 
     def test_losing_trades_menu_command_reaches_history_handler(self):
         etat = {"proprio": ["101"]}

@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""ALIGN — statistiques des positions annoncées par le TABLEAU.
+
+Demande d'Adel (24 déc. 2026) : les TP, les stops et les stops suiveurs alimentent les statistiques tout seuls, et un
+stop suiveur touché en positif n'est pas une perte. Les anciennes statistiques (ancien système) sont mises de côté.
+
+Règles :
+- une position est comptée UNE fois, à sa sortie, sur sa sortie réelle moins son entrée (hors frais) ;
+- seules les positions réellement annoncées sur Telegram sont comptées, gagnantes comme perdantes ;
+- une sortie jamais reçue est affichée comme telle : aucun résultat n'est inventé ;
+- or et BTC ne sont jamais additionnés ;
+- une position ouverte avant le nouveau réglage est affichée mais n'entre dans aucun total.
+"""
+from __future__ import annotations
+
+import datetime
+import re
+from zoneinfo import ZoneInfo
+
+PARIS = ZoneInfo("Europe/Paris")
+# Premier instant du nouveau réglage : DEBUT_ACCORD dans ALIGN_TABLEAU.pine (même date, contrôlée par un test).
+DEPUIS = int(datetime.datetime(2026, 12, 24, 12, 35, tzinfo=PARIS).timestamp())
+# Décision d'Adel (24 déc. 2026, 13:48) : statistiques visibles par tous les utilisateurs. False = propriétaire seul.
+PUBLIC = True
+GARDER = 2000
+# Sortie « à l'entrée » : à moins de ces points, le résultat couvre à peine les frais. Ni gagnée, ni perdue.
+NEUTRE = {"GOLD": 0.5, "BTC": 30.0}
+ICONES = {"GOLD": "🥇", "BTC": "🟠"}
+MARCHES = ("GOLD", "BTC")
+TRAIT = "━━━━━━━━━━━━━━━"
+
+_SORTIE = re.compile(r"Sortie\s+(-?\d+(?:\.\d+)?)")
+_MOTIFS = (("STOP TOUCHE", "stop"), ("DERNIER TP ATTEINT", "tp"), ("FERMETURE TOPSTEP", "fermeture"))
+
+
+def nouveau():
+    return {"ouvertes": {}, "fermees": [], "vus": []}
+
+
+def _barre(evt):
+    """Heure de la bougie (secondes) ; à défaut, l'heure de réception."""
+    brut = str(evt.get("id") or "").rsplit("|", 1)[-1]
+    if brut.isdigit() and len(brut) >= 12:
+        return int(brut) // 1000
+    return int(evt.get("recu_ms") or 0) // 1000
+
+
+def reprendre(positions_agenda):
+    """Positions déjà suivies par l'agenda au moment de la mise en service : reprises telles quelles."""
+    stats = nouveau()
+    for marche, fiche in (positions_agenda or {}).items():
+        pos = (fiche or {}).get("pos") if isinstance(fiche, dict) else None
+        if marche not in MARCHES or not isinstance(pos, dict) or pos.get("entry") is None:
+            continue
+        barre = int(pos.get("barre") or 0)
+        barre = barre // 1000 if barre > 10 ** 11 else barre
+        stats["ouvertes"][marche] = {
+            "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
+            "suiveur": pos.get("sl") is None or pos.get("stop") != pos.get("sl"), "t": barre or None}
+    return stats
+
+
+def _fermer(stats, marche, sortie, motif, t):
+    pos = stats["ouvertes"].pop(marche, None)
+    if pos is None:
+        return None
+    pos.update({"sortie": sortie, "motif": motif, "fin": t})
+    if motif == "tp":
+        pos["tp"] = max(pos["tp"], 3)
+    stats["fermees"].append(pos)
+    del stats["fermees"][:-GARDER]
+    return pos
+
+
+def suivre(stats, evt):
+    """Fait avancer les statistiques avec un évènement du TABLEAU. Un PLAN n'est transmis ici qu'une fois annoncé."""
+    marche, nom, ident = evt.get("marche"), evt.get("evenement"), evt.get("id")
+    if marche not in MARCHES or ident in stats["vus"]:
+        return None
+    if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3"):
+        return None
+    stats["vus"].append(ident)
+    del stats["vus"][:-200]
+    t = _barre(evt)
+    pos = stats["ouvertes"].get(marche)
+    if nom == "PLAN":
+        if pos is not None:                       # la sortie précédente n'est jamais arrivée : on le dit, on ne l'invente pas
+            _fermer(stats, marche, None, "inconnu", t)
+        stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
+                                     "suiveur": False, "t": t}
+        return None
+    if pos is None or (pos.get("t") and t < pos["t"]):
+        return None
+    if nom == "PLAN_EFFACE":
+        texte = str(evt.get("texte") or "")
+        motif = next((m for cle, m in _MOTIFS if cle in texte), None)
+        prix = _SORTIE.search(texte)
+        if motif is None or prix is None:
+            return _fermer(stats, marche, None, "inconnu", t)
+        return _fermer(stats, marche, float(prix.group(1)), motif, t)
+    if evt.get("sens") != pos["sens"]:
+        return None
+    if nom == "STOP_DEPLACE":
+        pos["suiveur"] = True
+    else:
+        pos["tp"] = max(pos["tp"], int(nom[2]))
+    return None
+
+
+def points(pos):
+    if pos.get("sortie") is None:
+        return None
+    return round((pos["sortie"] - pos["entry"]) * (1 if pos["sens"] == "LONG" else -1), 2)
+
+
+def classer(pos):
+    """gagnante, neutre, perdante ou inconnue : la sortie réelle décide, jamais le mot « stop »."""
+    pts = points(pos)
+    if pts is None:
+        return "inconnue"
+    if abs(pts) < NEUTRE[pos["m"]]:
+        return "neutre"
+    return "gagnante" if pts > 0 else "perdante"
+
+
+MOTS = {
+    "fr": {"inconnue": "❔ sortie non reçue, non comptée", "neutre": "⚪ sortie à l'entrée", "tp": "🎯 dernier TP atteint",
+           "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 stop suiveur positif : gain protégé",
+           "suiveur-": "🟠 stop suiveur négatif : perte réduite", "stop": "🛑 stop d'origine touché",
+           "LONG": "🟢 ACHAT", "SHORT": "🔴 VENTE", "touche": "touché",
+           "bilan": "🏆 STATISTIQUES ALIGN", "depuis": "📅 Depuis le", "vide": "📭 Aucune position terminée pour l'instant",
+           "g": "✅ Gagnantes", "n": "⚪ Neutres", "p": "❌ Perdantes", "taux": "📈 Réussite",
+           "protegees": "dont {} par le stop suiveur positif", "reduites": "dont {} à perte réduite par le stop suiveur",
+           "atteints": "🎯 TP touchés", "recues": "❔ Sorties non reçues", "jour": "Aujourd'hui", "semaine": "Cette semaine", "mois": "Ce mois",
+           "cours": "⏳ Position en cours", "avant": "🗂 Avant le nouveau réglage (non comptée)",
+           "gagnantes": "🏆 POSITIONS GAGNANTES", "perdantes": "❌ POSITIONS PERDANTES", "aucune": "📭 Aucune pour l'instant",
+           "autres": "⚪ NEUTRES OU NON REÇUES",
+           "pied": ["ℹ️ Une position est comptée une seule fois, à sa sortie, hors frais.",
+                    "🟠 Le stop suiveur suit le prix : touché en positif, c'est un gain, pas une perte.",
+                    "⚠️ Les résultats passés ne garantissent rien. Pas un conseil en investissement."]},
+    "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached",
+           "fermeture": "🌙 evening close", "suiveur+": "🟢 positive trailing stop: profit protected",
+           "suiveur-": "🟠 negative trailing stop: smaller loss", "stop": "🛑 initial stop hit",
+           "LONG": "🟢 BUY", "SHORT": "🔴 SELL", "touche": "hit",
+           "bilan": "🏆 ALIGN STATISTICS", "depuis": "📅 Since", "vide": "📭 No closed position yet",
+           "g": "✅ Winners", "n": "⚪ Neutral", "p": "❌ Losers", "taux": "📈 Win rate",
+           "protegees": "{} via a positive trailing stop", "reduites": "{} made smaller by the trailing stop",
+           "atteints": "🎯 TPs hit", "recues": "❔ Exits not received", "jour": "Today", "semaine": "This week", "mois": "This month",
+           "cours": "⏳ Open position", "avant": "🗂 Before the new settings (not counted)",
+           "gagnantes": "🏆 WINNING POSITIONS", "perdantes": "❌ LOSING POSITIONS", "aucune": "📭 None yet",
+           "autres": "⚪ NEUTRAL OR NOT RECEIVED",
+           "pied": ["ℹ️ Each position is counted once, when it closes, before fees.",
+                    "🟠 The trailing stop follows price: if it is hit in profit, it is a win, not a loss.",
+                    "⚠️ Past results guarantee nothing. Not investment advice."]},
+}
+
+
+def _mots(anglais):
+    return MOTS["en" if anglais else "fr"]
+
+
+def nature(pos, anglais=False):
+    w, classe = _mots(anglais), classer(pos)
+    if classe in ("inconnue", "neutre"):
+        return w[classe]
+    if pos["motif"] in ("tp", "fermeture"):
+        return w[pos["motif"]]
+    if classe == "gagnante":
+        return w["suiveur+"]
+    return w["suiveur-"] if pos.get("suiveur") else w["stop"]
+
+
+def comptee(pos):
+    return bool(pos.get("t")) and pos["t"] >= DEPUIS
+
+
+def _prix(v):
+    return f"{v:,.2f}".replace(",", " ").rstrip("0").rstrip(".")
+
+
+def _pts(v):
+    return f"{v:+,.1f} pts".replace(",", " ")
+
+
+def _resume(liste):
+    n = {c: sum(1 for p in liste if classer(p) == c) for c in ("gagnante", "neutre", "perdante")}
+    return n, sum(points(p) or 0.0 for p in liste)
+
+
+def _periodes(now):
+    jour = datetime.datetime.fromtimestamp(now, PARIS).replace(hour=0, minute=0, second=0, microsecond=0)
+    return (("jour", jour), ("semaine", jour - datetime.timedelta(days=jour.weekday())), ("mois", jour.replace(day=1)))
+
+
+def _ligne(pos, anglais=False):
+    w, pts = _mots(anglais), points(pos)
+    heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
+    tp = f" · TP{pos['tp']} {w['touche']}" if pos["tp"] and pos["motif"] != "tp" else ""
+    return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
+            + (f"  {_pts(pts)}" if pts is not None else "") + f"\n   {nature(pos, anglais)}{tp} · {heure}")
+
+
+def _avant(stats, anglais):
+    avant = [p for p in stats["fermees"] if not comptee(p)]
+    return ["", _mots(anglais)["avant"], _ligne(avant[-1], anglais)] if avant else []
+
+
+def texte_bilan(stats, now, anglais=False):
+    w = _mots(anglais)
+    toutes = [p for p in stats["fermees"] if comptee(p)]
+    date = datetime.datetime.fromtimestamp(DEPUIS, PARIS)
+    lignes = [w["bilan"], f"{w['depuis']} " + (date.strftime("%d %B %Y") if anglais else date.strftime("%d/%m/%Y")), TRAIT]
+    if not toutes:
+        lignes.append(w["vide"])
+    for marche in MARCHES:
+        siennes = [p for p in toutes if p["m"] == marche]
+        if not siennes:
+            continue
+        n, total = _resume(siennes)
+        protegees = sum(1 for p in siennes if classer(p) == "gagnante" and p["motif"] == "stop")
+        reduites = sum(1 for p in siennes if classer(p) == "perdante" and p["motif"] == "stop" and p.get("suiveur"))
+        inconnues = sum(1 for p in siennes if classer(p) == "inconnue")
+        comptes = sum(n.values())
+        lignes += [f"{ICONES[marche]} {marche}   {_pts(total)}",
+                   f"{w['g']}   {n['gagnante']}" + (f"   ({w['protegees'].format(protegees)})" if protegees else ""),
+                   f"{w['n']}   {n['neutre']}",
+                   f"{w['p']}   {n['perdante']}" + (f"   ({w['reduites'].format(reduites)})" if reduites else "")]
+        if comptes:
+            lignes.append(f"{w['taux']}   {round(100 * n['gagnante'] / comptes)}" + ("%" if anglais else " %") + f"   ({n['gagnante']}/{comptes})")
+        lignes.append(w["atteints"] + "   " + " · ".join(f"TP{k} : {sum(1 for p in siennes if p['tp'] >= k)}" for k in (1, 2, 3)))
+        if inconnues:
+            lignes.append(f"{w['recues']}   {inconnues}")
+        for nom, debut in _periodes(now):
+            k, tot = _resume([p for p in siennes if p["fin"] >= debut.timestamp()])
+            lignes.append(f"• {w[nom]} : ✅ {k['gagnante']} ⚪ {k['neutre']} ❌ {k['perdante']}   {_pts(tot)}")
+        lignes.append("")
+    if lignes[-1] == "":
+        lignes.pop()
+    en_cours = [f"{w['cours']} : {ICONES[p['m']]} {p['m']}" for p in stats["ouvertes"].values()]
+    if anglais:
+        lignes, en_cours = ([l.replace(" : ", ": ") for l in x] for x in (lignes, en_cours))
+    return "\n".join(lignes + ([""] + en_cours if en_cours else []) + _avant(stats, anglais) + [TRAIT] + w["pied"])
+
+
+def texte_liste(stats, gagnantes, now, n=10, anglais=False):
+    w = _mots(anglais)
+    toutes = [p for p in stats["fermees"] if comptee(p)]
+    choix = [p for p in toutes if classer(p) == ("gagnante" if gagnantes else "perdante")][-n:]
+    lignes = [w["gagnantes" if gagnantes else "perdantes"], TRAIT] + ([_ligne(p, anglais) for p in reversed(choix)] or [w["aucune"]])
+    neutres = [p for p in toutes if classer(p) in ("neutre", "inconnue")][-n:]
+    if neutres and not gagnantes:
+        lignes += ["", w["autres"]] + [_ligne(p, anglais) for p in reversed(neutres)]
+    return "\n".join(lignes + ["", texte_bilan(stats, now, anglais)])
+
+
+TEXTE_ATTENTE = "📊 Nouvelles statistiques en préparation\nOn repart sur du propre depuis le 24/12/2026."
+ANCIENNES = ("journal_trades", "bilan", "bilan_jour", "stats")
+ARCHIVE = "archive_stats_avant_20261224"
+
+
+def migrer(etat):
+    """Une seule fois : les statistiques de l'ancien système sont mises de côté (jamais détruites), le nouveau compteur démarre."""
+    if isinstance(etat.get("stats_tableau"), dict):
+        return False
+    etat[ARCHIVE] = {cle: etat.pop(cle) for cle in ANCIENNES if cle in etat}
+    etat["stats_tableau"] = reprendre(etat.get("agenda_positions"))
+    return True
