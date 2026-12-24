@@ -75,7 +75,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
 
     def test_aucune_position_recreee_par_un_changement_de_moteur(self):
-        self.assertRegex(SRC, r"if vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
+        self.assertRegex(SRC, r"if bonneUT and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
@@ -170,6 +170,13 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("if not memeCouleur or f_couleur(y) == sens", SRC)
         self.assertIn("f_structure(m1Ext, m1Sens, 0.0, false)", SRC)      # stop de depart inchange
         self.assertEqual(SRC.count("f_role(float bas"), 1)                # une seule regle de couleur
+
+    def test_aucune_position_hors_de_la_minute(self):
+        """24/12 a 09 h 57 : graphique en 10 min, vente affichee que l'alerte n'avait jamais annoncee."""
+        self.assertIn('bool bonneUT = timeframe.period == "1"', SRC)
+        self.assertIn("bool plan = not pauseTop and bonneUT and ", SRC)
+        self.assertIn("bool preAlerte = bonneUT and ", SRC)
+        self.assertIn("PASSE EN 1 MINUTE", SRC)
 
     def test_reglages_or_et_btc_verrouilles(self):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""

@@ -93,6 +93,10 @@ string vUnite = estBtc ? " $/BTC" : " $"
 //   5 min sans entree au retest      399 trades, +11 293 points, 7 semaines gagnantes sur 9  <- retenu, EN TEST
 string utDecl  = estBtc ? "5" : "1"
 string nomDecl = estBtc ? "5 min" : "1 min"
+// Le moteur, ses mesures et les alertes tournent sur les bougies de 1 minute. Affiche en 10 min ou en 4 h, il
+// rejouait avec d'autres bougies et inventait une position jamais annoncee (or, 24 decembre, vente a 3 653,88).
+// Hors 1 minute : zones et tendances seulement, aucune position ni pre-alerte.
+bool bonneUT = timeframe.period == "1"
 // Entree au retest : coupee sur le BTC. Mesure sur 9 semaines : 155 entrees, -2 917 points.
 bool cassureActive = entrerCassure and not estBtc
 // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
@@ -674,7 +678,7 @@ microOk = parM1 or parCassure or not exigerMicro or na(pSens) or pSens == 0 or (
 // ───────────────────────────── verdict ─────────────────────────────
 // Apres la fermeture TopStep, aucun plan : le 23 decembre a 22 h 20, un bip d'achat est parti sans position ouverte.
 bool pauseTop = ferme and nouveau and not reel
-bool plan = not pauseTop and (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
+bool plan = not pauseTop and bonneUT and (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
 float risque = plan ? math.abs(pEnt - pStop) : na
 float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
 bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
@@ -713,6 +717,10 @@ if not plan and nouveau
 
 if pauseTop
     raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
+if not bonneUT
+    verdict := "🕐 PASSE EN 1 MINUTE"
+    fond    := color.new(color.gray, 15)
+    raison  := "Entree, stop et TP se lisent en 1 minute, comme sur Telegram"
 
 // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
 // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
@@ -754,7 +762,7 @@ if not na(phStruct)
 if not na(plStruct)
     pivotBas := plStruct
 
-if vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
+if bonneUT and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
     vSens := int(pSens)
     vEnt  := pEnt
     vStop := pStop
@@ -1187,7 +1195,7 @@ if not nouveau and prepareNeuf
          + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // Pre-alerte du moteur M1 : une seule par sommet ou creux, jamais en position ni quand l'entree part deja.
 var int preDite = na
-bool preAlerte = nouveau and barstate.isconfirmed and preBon and vSens == 0 and not reel and not ferme and not m1Entre and finPos == "" and nz(preDite) != preT and nz(m1Pris) != preT
+bool preAlerte = bonneUT and nouveau and barstate.isconfirmed and preBon and vSens == 0 and not reel and not ferme and not m1Entre and finPos == "" and nz(preDite) != preT and nz(m1Pris) != preT
 if preAlerte
     preDite := preT
     string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + (preSens == 1 ? "ACHAT" : "VENTE") + " possible"
