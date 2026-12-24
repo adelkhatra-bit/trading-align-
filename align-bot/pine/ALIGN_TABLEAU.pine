@@ -31,9 +31,9 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-10"
+VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
-int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 0, 40) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
+int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -362,10 +362,46 @@ f_sig() =>
 [sigH, sigB] = request.security(syminfo.tickerid, "5", f_sig(), lookahead=barmerge.lookahead_on)
 [aB5, aH5, vB5, vH5]     = request.security(syminfo.tickerid, "5",  f_ob(), lookahead=barmerge.lookahead_on)
 [aB15, aH15, vB15, vH15] = request.security(syminfo.tickerid, "15", f_ob(), lookahead=barmerge.lookahead_on)
+// Couleur d'une zone : 1 = verte (achat), -1 = rouge (vente). La derniere cloture 1 h nette decide.
+f_role(float bas, float haut, float seuil, array<float> cl) =>
+    int role = 0
+    if not na(cl)
+        // La derniere cloture nette decide : on part donc de la fin et on s'arrete a la premiere.
+        int nCl = array.size(cl)
+        if nCl > 0
+            for q = nCl - 1 to 0
+                float c = array.get(cl, q)
+                if c <= bas - seuil
+                    role := -1
+                    break
+                if c >= haut + seuil
+                    role := 1
+                    break
+    if role == 0
+        role := close > haut ? 1 : close < bas ? -1 : 0
+    role
+
+// BTC : le stop suiveur ne se cache plus que derriere une zone de SA couleur, et on n'achete que sur une
+// reaction en zone verte, on ne vend que sur une reaction en zone rouge. Adel, 24 decembre : " il se cache derriere
+// un order block quand ca casse une resistance " ; " attendre d'arriver sur les blocs verts ".
+// Mesure moteur complet, 2 novembre - 24 decembre 2026, 30 points de frais, sept semaines :
+// avant 320 entrees +12 348 points (creux 3 698, 193 pertes) ; apres 198 entrees +14 420 (creux 2 026, 118 pertes).
+// Or : meme regle mesuree sur trois periodes, 502 points avant contre 56 apres : l'or garde ses regles.
+bool zoneCouleur = estBtc
+f_couleur(int y) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
+// L'extreme du retournement est dans une zone de sa couleur, ou a moins d'un quart d'ATR 15 min.
+f_bonneZone(int s, float ext) =>
+    bool ok = not zoneCouleur
+    int n = array.size(zb)
+    if not ok and s != 0 and n > 0
+        for y = 0 to n - 1
+            if f_couleur(y) == s and ext >= array.get(zb, y) - 0.25 * atr15 and ext <= array.get(zh, y) + 0.25 * atr15
+                ok := true
+    ok
 // Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
 f_plusProche(float retenu, float niveau, float px, int sens, float ecart) =>
     not na(niveau) and (px - niveau) * sens >= ecart and (na(retenu) or (niveau - retenu) * sens > 0) ? niveau : retenu
-f_structure(float px, int sens, float ecart) =>
+f_structure(float px, int sens, float ecart, bool memeCouleur) =>
     float r = na
     r := f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
     r := f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
@@ -374,7 +410,8 @@ f_structure(float px, int sens, float ecart) =>
     int n = array.size(zb)
     if n > 0
         for y = 0 to n - 1
-            r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
+            if not memeCouleur or f_couleur(y) == sens
+                r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
     r
 
 // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
@@ -439,7 +476,7 @@ int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansO
 bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
 // Stop derriere l'extreme, jamais plus serre qu'un ATR M1 ; trop loin, on ne prend pas.
 float m1Serre = m1Sens == 0 ? na : m1Sens == 1 ? math.min(m1Ext - margeConf * atr15, close - atr1) : math.max(m1Ext + margeConf * atr15, close + atr1)
-float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0)
+float m1Niv  = m1Sens == 0 ? na : f_structure(m1Ext, m1Sens, 0.0, false)
 // Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
 float m1Large = m1Niv - m1Sens * margeSL * atr15
 float m1Stop = slStructure and not na(m1Large) and math.abs(close - m1Large) <= 2 * atr15 ? (m1Sens == 1 ? math.min(m1Large, m1Serre) : math.max(m1Large, m1Serre)) : m1Serre
@@ -464,25 +501,7 @@ bool m1Entre = nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and 
 // ou dans le sens que la bougie de 4 h dessine deja.
 bool preOB = preSens == 1 ? f_dedansA(preExt, aBD, aHD) or f_dedansA(preExt, aB240, aH240) or f_dedansA(preExt, aB60, aH60)
      : preSens == -1 ? f_dedansV(preExt, vBD, vHD) or f_dedansV(preExt, vB240, vH240) or f_dedansV(preExt, vB60, vH60) : false
-bool preBon = preSens != 0 and not f_contreJour(preSens) and (preOB or (preSens == 1 ? probaH4 : 100 - probaH4) >= 60)
-
-f_role(float bas, float haut, float seuil, array<float> cl) =>
-    int role = 0
-    if not na(cl)
-        // La derniere cloture nette decide : on part donc de la fin et on s'arrete a la premiere.
-        int nCl = array.size(cl)
-        if nCl > 0
-            for q = nCl - 1 to 0
-                float c = array.get(cl, q)
-                if c <= bas - seuil
-                    role := -1
-                    break
-                if c >= haut + seuil
-                    role := 1
-                    break
-    if role == 0
-        role := close > haut ? 1 : close < bas ? -1 : 0
-    role
+bool preBon = preSens != 0 and not f_contreJour(preSens) and (preOB or (preSens == 1 ? probaH4 : 100 - probaH4) >= 60) and f_bonneZone(preSens, preExt)
 
 // La bougie 5 min qui touche la zone et repart sans la casser.
 f_conf(float bas, float haut, int role, float marge, int nmax) =>
@@ -615,7 +634,7 @@ if f_recent() and not na(atr15) and atr15 > 0
         pStop := retStop - retSens * margeConf * atr15
         pAge  := 0
     // Nouveau moteur : la confirmation M1 passe avant tout, au prix de cloture de la bougie.
-    if m1Entre and not f_contreJour(m1Sens) and f_stopLarge(close, m1Stop)
+    if m1Entre and not f_contreJour(m1Sens) and f_stopLarge(close, m1Stop) and f_bonneZone(m1Sens, m1Ext)
         parM1 := true
         parCassure := false
         pSens := float(m1Sens)
@@ -824,7 +843,7 @@ if vSens != 0 and bar_index > vDepuis
         // structure la plus proche, a au moins un demi ATR 15 min du prix.
         if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0
             vExtSL := vExt
-            float niv = f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)
+            float niv = f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur) - vSens * margeSL * nz(atr15)
             if not na(niv)
                 brut := na(brut) ? niv : vSens == 1 ? math.max(brut, niv) : math.min(brut, niv)
         // Cliquet : le stop ne s'eloigne jamais.

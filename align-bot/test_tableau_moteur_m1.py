@@ -62,7 +62,7 @@ class MoteurM1(unittest.TestCase):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15)) - vSens * margeSL * nz(atr15)", GESTION)
+        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur) - vSens * margeSL * nz(atr15)", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
         self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
@@ -160,9 +160,16 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("and f_stopLarge(close, m1Stop)\n        parM1 := true", SRC)
+        self.assertIn("and f_stopLarge(close, m1Stop) and f_bonneZone(m1Sens, m1Ext)\n        parM1 := true", SRC)
         self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
+
+    def test_btc_zones_de_la_bonne_couleur_or_inchange(self):
+        """24/12 a 01 h 45 : le suiveur du BTC etait pose devant une zone rouge, pas derriere la verte."""
+        self.assertIn("bool zoneCouleur = estBtc\n", SRC)
+        self.assertIn("if not memeCouleur or f_couleur(y) == sens", SRC)
+        self.assertIn("f_structure(m1Ext, m1Sens, 0.0, false)", SRC)      # stop de depart inchange
+        self.assertEqual(SRC.count("f_role(float bas"), 1)                # une seule regle de couleur
 
     def test_reglages_or_et_btc_verrouilles(self):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
