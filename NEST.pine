@@ -1,0 +1,24 @@
+//@version=6
+indicator("BANC imbrique", shorttitle="BANC", overlay=true)
+type Etat
+    int n = 0
+    float e = na
+    int t = 0
+f_z(array<float> z, float x) => array.size(z) > 0 ? array.get(z, 0) + x : na
+f_mot() =>
+    float a15 = request.security(syminfo.tickerid, "15", ta.atr(14)[1], lookahead=barmerge.lookahead_on)
+    float e240 = request.security(syminfo.tickerid, "240", ta.ema(close,20)[1], lookahead=barmerge.lookahead_on)
+    var array<float> z = array.new<float>()
+    var int n = 0
+    var float e = na
+    var int t = 0
+    if barstate.isconfirmed
+        n += 1
+        if close > open and close[1] < open[1]
+            array.unshift(z, close)
+            e := f_z(z, a15)
+            t := time
+    [n, e, t, a15, e240]
+[n1, x1, t1, a1, b1] = request.security(syminfo.tickerid, "1", f_mot())
+if barstate.islast
+    log.info("R NEST n=" + str.tostring(n1) + " e=" + str.tostring(x1) + " t=" + str.format_time(t1, "MM-dd HH:mm", "Europe/Paris") + " a15=" + str.tostring(a1) + " e240=" + str.tostring(b1) + " FIN")
