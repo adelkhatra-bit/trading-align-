@@ -11,7 +11,8 @@ def bloc(debut, fin):
     return SRC[i:SRC.index(fin, i)]
 
 
-GESTION = bloc("// Rien ne compte sur la bougie d'entree", "// ───────────────────────────── affichage")
+GESTION = (bloc("// Rien ne compte sur la bougie d'entree", "// ───────────────────────────── pre-alerte")
+           + bloc("// Le chemin du stop suiveur", "// ───────────────────────────── affichage"))
 
 
 class MoteurM1(unittest.TestCase):
@@ -79,7 +80,7 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 14)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 15)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -107,19 +108,32 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("RETOURNEMENT CONTRE TA POSITION", SRC)
         self.assertNotIn("m1Sens", GESTION)
 
+    def test_un_refus_est_explique(self):
+        """24/12 à 10 h 13 : vente confirmée, refusée pour un stop trop serré, sans un mot à l'écran."""
+        self.assertIn('"stop trop serre"', SRC)
+        self.assertIn("if bonneUT and refusNeuf", SRC)
+
     def test_pas_de_bip_quand_le_stop_ne_bouge_pas(self):
         self.assertIn("if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick", GESTION)
 
     def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
-        self.assertIn("float aStop = enPos ? vStop : pStop", SRC)
+        self.assertIn("float aStop = enPos ? vStop : gOn ? gStop : pStop", SRC)
         self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
         self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
         self.assertIn("(vEnt - stopEff) * vSens", SRC)
 
-    def test_la_pre_alerte_ne_donne_aucun_niveau(self):
+    def test_la_pre_alerte_montre_des_niveaux_prevus_jamais_une_entree(self):
+        """Adel, 24/12 : une pré-alerte montre l'entrée, le SL et les TP, mais prévus : rien n'est ouvert."""
         bloc = SRC.split('string tPre = ', 1)[1].split("freq_once", 1)[0]
-        for mot in ("f_px", "f_bipTop", '"entry"', '"sl"'):
+        for mot in ('"entry"', '"sl"', '"tp1"'):                       # le robot ne reçoit aucun niveau exécutable
             self.assertNotIn(mot, bloc)
+        self.assertIn("Stop prevu", bloc)
+        self.assertIn("N'entre pas encore : attends ENTRY READY.", bloc)
+        self.assertEqual(SRC.count('"PREVU · '), 5)                    # entrée, stop, trois objectifs
+        self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
+        # mêmes règles de stop et d'objectifs que la vraie entrée
+        self.assertEqual(SRC.count("f_stopM1("), 3)
+        self.assertEqual(SRC.count("f_objectifs("), 3)
         self.assertIn("not m1Entre", SRC.split("bool preAlerte =", 1)[1].split("\n", 1)[0])
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
@@ -168,7 +182,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 a 01 h 45 : le suiveur du BTC etait pose devant une zone rouge, pas derriere la verte."""
         self.assertIn("bool zoneCouleur = estBtc\n", SRC)
         self.assertIn("if not memeCouleur or f_couleur(y) == sens", SRC)
-        self.assertIn("f_structure(m1Ext, m1Sens, 0.0, false)", SRC)      # stop de depart inchange
+        self.assertIn("f_structure(ext, sens, 0.0, false)", SRC)      # stop de depart inchange
         self.assertEqual(SRC.count("f_role(float bas"), 1)                # une seule regle de couleur
 
     def test_aucune_position_hors_de_la_minute(self):
