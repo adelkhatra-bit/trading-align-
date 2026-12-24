@@ -31,7 +31,7 @@ indicator("BANC verif", shorttitle="BANC", overlay=true, max_lines_count=12, max
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-12"
+VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 20, 0, 0)
 
@@ -924,6 +924,20 @@ if moteurActif and nouveau and barstate.isconfirmed and preBon and vSens == 0 an
     gO3 := q3
 else if gSens != 0 and (vSens != 0 or m1Entre or ferme or (close - gExt) * gSens < 0 or time - gT > 15 * 60000)
     gSens := 0
+// Le retournement est confirme mais l'entree est refusee : on dit pourquoi, au lieu de laisser la pre-alerte sans suite.
+var string refus  = ""
+var int    refusT = na
+var int    refusM = na
+bool refusNeuf = false
+if moteurActif and m1Entre and vSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
+    string motif = f_contreJour(m1Sens) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext) ? "pas parti d'une zone de la bonne couleur" : ""
+    if motif != ""
+        refusNeuf := gSens[1] == m1Sens
+        refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
+        refusT := time
+        refusM := m1T
+if vSens != 0 or gSens != 0 or (not na(refusT) and time - refusT > 15 * 60000)
+    refus := ""
 
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
@@ -971,6 +985,11 @@ if gOn
     verdict := gSens == 1 ? "👀 PRE-ALERTE ACHAT" : "👀 PRE-ALERTE VENTE"
     fond    := color.new(color.gray, 15)
     raison  := "N'ENTRE PAS ENCORE : attends une cloture " + (gSens == 1 ? "au-dessus de " : "sous ") + str.tostring(gEnt, format.mintick) + ", puis ENTRY READY"
+
+if not enPos and not gOn and refus != ""
+    verdict := "⛔ PAS D'ENTREE"
+    fond    := color.new(color.gray, 15)
+    raison  := refus + ". N'entre pas"
 
 if reel and reelPris and not enPos
     verdict := "🏦 VERIFIE TOPSTEP"
@@ -1272,6 +1291,11 @@ if preAlerte
          + "\nStop prevu  " + f_px(gStop) + f_bipTop(gStop) + "\nTP 1 prevu  " + f_px(gO1) + f_bipTop(gO1) : "")
          + "\nN'entre pas encore : attends ENTRY READY."
     alert(f_bip(tPre, f_jbase("PREPARATION") + f_jsens(preSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
+// La pre-alerte annoncee est confirmee par la bougie mais refusee par une regle mesuree : le dire une fois.
+if bonneUT and refusNeuf
+    string tRef = "⛔ PAS D'ENTREE — " + syminfo.ticker + "  " + refus
+         + "\nLa pre-alerte est annulee : n'entre pas."
+    alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(m1Sens) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
 // Un seul rappel, 3 a 10 minutes apres, si le prix est toujours pres de la zone sans entree ni cassure.
 var int   relSens = 0
 var float relNiv  = na

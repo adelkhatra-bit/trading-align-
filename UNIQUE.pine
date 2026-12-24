@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=1
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261224-12"
+VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
 
@@ -175,6 +175,8 @@ type Etat
     float gO1 = na
     float gO2 = na
     float gO3 = na
+    string refus = ""
+    bool refusNeuf = false
     int vHeure = na
     array<float> zb = na
     array<float> zh = na
@@ -987,6 +989,20 @@ f_moteur() =>
         gO3 := q3
     else if gSens != 0 and (vSens != 0 or m1Entre or ferme or (close - gExt) * gSens < 0 or time - gT > 15 * 60000)
         gSens := 0
+    // Le retournement est confirme mais l'entree est refusee : on dit pourquoi, au lieu de laisser la pre-alerte sans suite.
+    var string refus  = ""
+    var int    refusT = na
+    var int    refusM = na
+    bool refusNeuf = false
+    if moteurActif and m1Entre and vSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
+        string motif = f_contreJour(m1Sens, dD) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h) ? "pas parti d'une zone de la bonne couleur" : ""
+        if motif != ""
+            refusNeuf := gSens[1] == m1Sens
+            refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
+            refusT := time
+            refusM := m1T
+    if vSens != 0 or gSens != 0 or (not na(refusT) and time - refusT > 15 * 60000)
+        refus := ""
 
     // Les zones ne voyagent que sur la derniere bougie : c'est la seule ou elles sont dessinees.
     array<int> zr = na
@@ -995,7 +1011,7 @@ f_moteur() =>
         if array.size(zb) > 0
             for x = 0 to array.size(zb) - 1
                 array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, preSens, preExt, preT, m1Pris, m1Entre, preBon, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, vHeure, barstate.islast ? array.copy(zb) : na, barstate.islast ? array.copy(zh) : na, barstate.islast ? array.copy(zt) : na, zr) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, preSens, preExt, preT, m1Pris, m1Entre, preBon, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, vHeure, barstate.islast ? array.copy(zb) : na, barstate.islast ? array.copy(zh) : na, barstate.islast ? array.copy(zt) : na, zr) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1067,6 +1083,8 @@ float gStop = etat.gStop
 float gO1 = etat.gO1
 float gO2 = etat.gO2
 float gO3 = etat.gO3
+string refus = etat.refus
+bool refusNeuf = etat.refusNeuf
 int vHeure = etat.vHeure
 array<float> zb = etat.zb
 array<float> zh = etat.zh
@@ -1143,6 +1161,11 @@ if gOn
     verdict := gSens == 1 ? "👀 PRE-ALERTE ACHAT" : "👀 PRE-ALERTE VENTE"
     fond    := color.new(color.gray, 15)
     raison  := "N'ENTRE PAS ENCORE : attends une cloture " + (gSens == 1 ? "au-dessus de " : "sous ") + str.tostring(gEnt, format.mintick) + ", puis ENTRY READY"
+
+if not enPos and not gOn and refus != ""
+    verdict := "⛔ PAS D'ENTREE"
+    fond    := color.new(color.gray, 15)
+    raison  := refus + ". N'entre pas"
 
 if reel and reelPris and not enPos
     verdict := "🏦 VERIFIE TOPSTEP"
@@ -1444,6 +1467,11 @@ if preAlerte
          + "\nStop prevu  " + f_px(gStop) + f_bipTop(gStop) + "\nTP 1 prevu  " + f_px(gO1) + f_bipTop(gO1) : "")
          + "\nN'entre pas encore : attends ENTRY READY."
     alert(f_bip(tPre, f_jbase("PREPARATION") + f_jsens(preSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
+// La pre-alerte annoncee est confirmee par la bougie mais refusee par une regle mesuree : le dire une fois.
+if bonneUT and refusNeuf
+    string tRef = "⛔ PAS D'ENTREE — " + syminfo.ticker + "  " + refus
+         + "\nLa pre-alerte est annulee : n'entre pas."
+    alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(m1Sens) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
 // Un seul rappel, 3 a 10 minutes apres, si le prix est toujours pres de la zone sans entree ni cassure.
 var int   relSens = 0
 var float relNiv  = na

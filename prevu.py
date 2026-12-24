@@ -70,6 +70,20 @@ if moteurActif and nouveau and barstate.isconfirmed and preBon and vSens == 0 an
     gO3 := q3
 else if gSens != 0 and (vSens != 0 or m1Entre or ferme or (close - gExt) * gSens < 0 or time - gT > 15 * 60000)
     gSens := 0
+// Le retournement est confirme mais l'entree est refusee : on dit pourquoi, au lieu de laisser la pre-alerte sans suite.
+var string refus  = ""
+var int    refusT = na
+var int    refusM = na
+bool refusNeuf = false
+if moteurActif and m1Entre and vSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
+    string motif = f_contreJour(m1Sens) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext) ? "pas parti d'une zone de la bonne couleur" : ""
+    if motif != ""
+        refusNeuf := gSens[1] == m1Sens
+        refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
+        refusT := time
+        refusM := m1T
+if vSens != 0 or gSens != 0 or (not na(refusT) and time - refusT > 15 * 60000)
+    refus := ""
 
 // Le chemin du stop suiveur :''')
 r('float aEnt  = enPos ? vEnt   : pEnt','bool  gOn   = not enPos and gSens != 0\nfloat aEnt  = enPos ? vEnt   : gOn ? gEnt : pEnt')
@@ -82,6 +96,11 @@ r('if reel and reelPris and not enPos\n','''if gOn
     verdict := gSens == 1 ? "👀 PRE-ALERTE ACHAT" : "👀 PRE-ALERTE VENTE"
     fond    := color.new(color.gray, 15)
     raison  := "N'ENTRE PAS ENCORE : attends une cloture " + (gSens == 1 ? "au-dessus de " : "sous ") + str.tostring(gEnt, format.mintick) + ", puis ENTRY READY"
+
+if not enPos and not gOn and refus != ""
+    verdict := "⛔ PAS D'ENTREE"
+    fond    := color.new(color.gray, 15)
+    raison  := refus + ". N'entre pas"
 
 if reel and reelPris and not enPos
 ''')
@@ -114,5 +133,10 @@ r('''(preSens == 1 ? "HAUSSE" : "BAISSE") + "."
          + (gOn ? "\\nPrevu, si la bougie cloture " + (gSens == 1 ? "au-dessus de " : "sous ") + f_px(gEnt) + f_bipTop(gEnt)
          + "\\nStop prevu  " + f_px(gStop) + f_bipTop(gStop) + "\\nTP 1 prevu  " + f_px(gO1) + f_bipTop(gO1) : "")
          + "\\nN'entre pas encore : attends ENTRY READY."''')
-r('VERSION_MOTEUR = "M1-20261224-11"','VERSION_MOTEUR = "M1-20261224-12"')
+r('// Un seul rappel, 3 a 10 minutes apres,','''// La pre-alerte annoncee est confirmee par la bougie mais refusee par une regle mesuree : le dire une fois.
+if bonneUT and refusNeuf
+    string tRef = "⛔ PAS D'ENTREE — " + syminfo.ticker + "  " + refus
+         + "\\nLa pre-alerte est annulee : n'entre pas."
+    alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(m1Sens) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
+// Un seul rappel, 3 a 10 minutes apres,''')
 open('/tmp/w/PREVU.pine','w').write(s); print('ok',len(s.split('\n')))
