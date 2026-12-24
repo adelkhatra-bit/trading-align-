@@ -34,6 +34,9 @@ indicator("BANC verif", shorttitle="BANC", overlay=true, max_lines_count=12, max
 VERSION_MOTEUR = "M1-20261224-11"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 19, 0, 0)
+// DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
+// garde son suivi : changer de regles ne l'efface jamais de l'ecran.
+int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 19, 0, 0)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -365,12 +368,12 @@ f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent -
 // Adel, 24 decembre : " il ne faut pas que tu sois d'accord a moitie ". Une entree n'est annoncee que si tout la
 // confirme ; sinon le tableau dit ce qui manque. Rend "" quand tout est d'accord.
 // Mesure moteur complet, frais compris, avec l'entree au retour sur le niveau annonce :
-// or, 19 octobre - 24 decembre 2026 : avant 408 entrees +605 points (47 % gagnantes, creux 102) ; apres 152 entrees
-// +516 points (55 % gagnantes, creux 74). BTC, 26 octobre - 24 decembre : avant 226 entrees +11 839 points (creux 2 106) ;
+// or, 19 octobre - 24 decembre 2026 : avant 408 entrees +605 points (47 % gagnantes, creux 102) ; apres 148 entrees
+// +511 points (55 % gagnantes, creux 74). BTC, 26 octobre - 24 decembre : avant 226 entrees +11 839 points (creux 2 106) ;
 // apres 179 entrees +15 037 (creux 2 571). Les entrees retirees sur l'or ne rapportaient rien au total.
 f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     string m = ""
-    if accordStrict and s != 0
+    if s != 0
         // Un plan de zone pouvait sortir avec un stop du mauvais cote (or, 23 decembre : vente 3585.56, stop 3584.28).
         if (ent - st) * s <= 0
             m := "le stop est du mauvais cote"
@@ -533,6 +536,7 @@ f_bords(float bas, float haut) => str.tostring(bas, format.mintick) + " - " + st
 f_perdu(float bas, float avBas, float avHaut, string nom) => na(bas) and not na(avBas) ? "\n" + nom + "  " + f_bords(avBas, avHaut) : ""
 
 f_moteur() =>
+    bool strict = accordStrict and time >= DEBUT_ACCORD
     // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
     // n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
     int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
@@ -805,7 +809,7 @@ f_moteur() =>
             pAge  := 0
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -927,8 +931,8 @@ f_moteur() =>
     var bool  gM1   = false
     string annule = ""
     bool pret = moteurActif and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
-    bool ouvrir = pret and not accordStrict
-    if accordStrict and barstate.isconfirmed
+    bool ouvrir = pret and not strict
+    if strict and barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
             bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
@@ -976,7 +980,7 @@ f_moteur() =>
         vExtSL := pEnt
         vDepuis := bar_index
         vHeure := time
-        if parM1 and not accordStrict
+        if parM1 and not strict
             m1Pris := m1T
 
     // Position REELLE saisie : le tableau suit celle-la, avec son vrai prix et son vrai stop, une seule fois.
@@ -1111,7 +1115,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_contreJour(m1Sens, dD) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h) ? "pas parti d'une zone de la bonne couleur" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_contreJour(m1Sens, dD) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
