@@ -30,9 +30,9 @@ No process can mathematically guarantee that regressions will never occur. These
 - If the repository, product, symbol, indicator, branch, or requested scope is ambiguous, stop and ask the owner. Do not infer identity from a local folder, open port, process name, browser tab, or historical branch label.
 3. Canonical architecture and sources
 Read docs/ALIGN_SOURCE_DE_VERITE.md first and follow its current architecture map. The known canonical components are:
-- Pine data/bridge indicator: align-bot/pine/ALIGN_MTF_PRO_v25.pine, TradingView title ALIGN MTF PRO v25 (Inside). It is the only indicator authorized to publish snapshots consumed by ROBOT V12.
+- Pine data/bridge indicator: align-bot/pine/ALIGN_TABLEAU.pine, TradingView title ALIGN TABLEAU. It is the only indicator authorized to publish snapshots consumed by ROBOT V12.
 - Visual companion: align-bot/pine/ALIGN_MTF_PRO_v24.pine. It is candle-close visuals only: no alert(), no alertcondition(), no webhook/bridge output, and no ROBOT V12 consumption. Other v24 variants, proposals, and proposition files are historical unless the current source-of-truth document explicitly changes this.
-- TradingView bridge chain, as currently documented: TradingView Pine v25 → Cloudflare Worker align-tv-mailbox → Durable Object mailbox → align_tv_mailbox_feeder.py → align-bot/align_tv_bridge.py in the GitHub runner → ROBOT V12 MTF endpoint → align-bot/align_bot.py → Telegram and generated live data.
+- TradingView bridge chain, as currently documented: TradingView ALIGN TABLEAU → Cloudflare Worker align-tv-mailbox → Durable Object mailbox → align_tv_mailbox_feeder.py → align-bot/align_tv_bridge.py in the GitHub runner → ROBOT V12 MTF endpoint → align-bot/align_bot.py → Telegram and generated live data.
 - Telegram bot: @align_mtf_adel_bot.
 - Public generated data: live-data/live.json and, when produced by the bot, live-data/fermes.json.
 - Main live TradingView visual overlay: Tampermonkey userscript docs/live/align-bande-live.user.js, running on TradingView chart pages.
@@ -41,7 +41,7 @@ Read docs/ALIGN_SOURCE_DE_VERITE.md first and follow its current architecture ma
 - The bot also depends on its AI-provider routing/fallback, news and risk filters, persistence/state handling, GitHub Actions, and publication path. Verify actual consumers before changing any shared interface.
 If this file and the current source-of-truth documentation or implementation disagree, do not guess. Record the conflict, inspect the latest relevant commits and tests, and ask the owner when the intended behavior cannot be proven.
 4. Indicator, market-data, and signal authority
-1. Pine v25 is the canonical source for TradingView bridge snapshots and the trade plan. Never substitute a local estimate, an old Pine variant, or an unverified external source for a canonical Pine plan.
+1. ALIGN TABLEAU is the canonical source for TradingView bridge snapshots and the trade plan. Never substitute a local estimate, an old Pine variant, or an unverified external source for a canonical Pine plan.
 2. Keep these concepts distinct in code and user-facing messages:
    - TradingView/Pine price and snapshot provenance;
    - local bot price/calculations;
@@ -51,7 +51,7 @@ If this file and the current source-of-truth documentation or implementation dis
    - closed-candle entry-trigger confirmation;
    - actual price-in-entry-zone validation.
 3. The local price may be displayed as secondary context, but must not be presented as the TradingView reference price. Label the source clearly.
-4. Entry, SL, TP1, TP2, and entry zone must come from the valid canonical Pine v25 plan. Do not manufacture or silently replace those values with local estimates.
+4. Entry, SL, TP1, TP2, and entry zone must come from the valid canonical ALIGN TABLEAU plan. Do not manufacture or silently replace those values with local estimates.
 5. Distinguish a valid MTF-confirmed plan from an entry trigger that has actually closed and confirmed. A prepared plan is not an executable entry signal.
 6. If the required TradingView snapshot is missing, stale, malformed, symbol-mismatched, timeframe-mismatched, internally contradictory, or outside its validity window, do not present its levels as a live confirmed plan. Use the project's safe waiting state, including DIVERGENCE DES SOURCES — ATTENTE where appropriate.
 7. Never convert a local bias, forecast, proxy candle, or AI opinion into a confirmed trade entry. AI commentary may explain verified data but may not override signal authority or invent prices/levels.
@@ -124,7 +124,7 @@ For each defect or improvement:
 10. Handoff: report evidence, unresolved checks, residual risks, and rollback. Do not describe the task as complete if any required gate is missing.
 8. Zero-regression and preservation requirements
 Preserve all verified and intended functionality, including:
-- Pine v25 calculations, alerts, payload schema, signal logic, closed-candle/MTF rules, Entry/SL/TP, and market-specific behavior;
+- ALIGN TABLEAU calculations, alerts, payload schema, signal logic, closed-candle/MTF rules, Entry/SL/TP, and market-specific behavior;
 - ROBOT V12 strategy and risk controls;
 - TradingView bridge, Cloudflare mailbox, feeder, runner endpoint, and data freshness/identity checks;
 - Telegram bot commands, callbacks, buttons, user preferences, opt-in cadence, deduplication, retry behavior, and signal/message semantics;
@@ -145,7 +145,7 @@ Python/BOT
 - Verify BTC and GOLD paths separately where market-specific behavior is involved.
 Pine/TradingView
 - Run repository Pine/source validators and relevant static tests.
-- Verify only canonical Pine v25 publishes bridge data.
+- Verify only canonical ALIGN TABLEAU publishes bridge data.
 - Verify symbol/timeframe identity, snapshot freshness, schema, closed-candle behavior, MTF direction, plan confirmation, trigger confirmation, Entry/SL/TP1/TP2, and zone validation.
 - Do not claim TradingView compilation or chart execution unless actually tested in TradingView or through an authoritative available check.
 JavaScript/overlay
