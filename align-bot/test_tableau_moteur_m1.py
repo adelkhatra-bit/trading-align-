@@ -222,7 +222,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
         self.assertIn('string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage', SRC)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage", SRC)
-        self.assertIn("bool suivreStruct = estOr ? true : estBtc ? false : structReglage", SRC)
+        # 25/12 : l'or suivait la structure alors que sa propre mesure dit que ça sort trop tôt
+        # (+12 707 € au lieu de +13 518 €). Les deux marchés sont désormais verrouillés à false.
+        self.assertIn("bool suivreStruct = estOr ? false : estBtc ? false : structReglage", SRC)
         for reglage in ("sensReglage", "bordReglage", "structReglage"):      # jamais relu ailleurs que dans le verrou
             self.assertEqual(SRC.count(reglage), 2)
 
@@ -262,7 +264,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertLess(entree.index("if gSens != 0"), entree.index("if pret and not ouvrir"))   # jamais la même bougie
         for niveau in ("pEnt  := gEnt", "pStop := gStop", "pObj1 := gO1"):
             self.assertIn(niveau, entree)
-        self.assertIn("time - gT > 15 * 60000", entree)
+        # 25/12 : la pré-alerte vit 60 min par défaut, le prix doit avoir le temps d'atteindre la zone.
+        self.assertIn("time - gT > dureePre * 60000", entree)
+        self.assertIn('dureePre = input.int(60,', SRC)                             # défaut 60 minutes
         self.assertIn('refus  := "pre-alerte annulee, " + annule', SRC)
         self.assertIn("float atrBip = accordStrict and (enPos or gOn)", SRC)   # le robot juge avec l'ATR de l'annonce
 
