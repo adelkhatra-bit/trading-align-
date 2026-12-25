@@ -262,12 +262,13 @@ def cle_setup(evt):
 
 
 def meme_zone(cle, deja, atr15):
-    """Deux zones sont la meme tant qu'elles restent a moins d'un ATR l'une de l'autre.
+    """Meme seuil que le Pine : les deux bords doivent rester dans 0,25 ATR.
 
-    Un seau fixe avait un defaut : deux bords voisins pouvaient tomber de part et d'autre
-    d'une frontiere et paraitre differents. Une tolerance n'a pas de frontiere.
+    Le Pine mémorise une zone comme identique à 0,25 ATR. Le bot utilisait 1 ATR :
+    il pouvait donc supprimer une zone distincte que TradingView venait d'annoncer.
+    La tolérance reste symétrique sur les deux bords et indépendante du sens.
     """
-    tol = max(float(atr15 or 0), 1e-9)
+    tol = max(0.25 * float(atr15 or 0), 1e-9)
     for vu in deja:
         if len(vu) != 3 or vu[0] != cle[0]:
             continue
