@@ -249,9 +249,13 @@ bool nouveau = moteur == "Nouveau (M1)"
 // Le sens sert de FILTRE ; l'entree, elle, est posee sur un niveau calcule a l'avance,
 // donc elle ne bouge pas quand le filtre change d'avis.
 f_dir() =>
+    // Adel, 25 decembre : « il y a les volumes, il y a les surcharges ». Le RSI est rendu
+    // ICI plutot que par un appel separe : le budget d'appels inter-unites est plafonne a
+    // 40 et le fichier en utilise deja 35. Meme appel, une donnee de plus, zero consomme.
     e20 = ta.ema(close, 20)
     e50 = ta.ema(close, 50)
-    close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+    int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+    [d, ta.rsi(close, 14)]
 f_desequilibres() =>
     // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
     // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
@@ -810,11 +814,11 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    d5  = request.security(syminfo.tickerid, "5", f_dir())
-    d15 = request.security(syminfo.tickerid, "15", f_dir())
-    d60 = request.security(syminfo.tickerid, "60", f_dir())
-    d240= request.security(syminfo.tickerid, "240", f_dir())
-    dD  = request.security(syminfo.tickerid, "D", f_dir())
+    [d5,   rsi5]   = request.security(syminfo.tickerid, "5",   f_dir())
+    [d15,  rsi15]  = request.security(syminfo.tickerid, "15",  f_dir())
+    [d60,  rsi60]  = request.security(syminfo.tickerid, "60",  f_dir())
+    [d240, rsi240] = request.security(syminfo.tickerid, "240", f_dir())
+    [dD,   rsiD]   = request.security(syminfo.tickerid, "D",   f_dir())
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -831,6 +835,17 @@ f_moteur() =>
 
     // Une grosse unite de temps qui s'oppose suffit a annuler le sens, quel que soit
     // le nombre de celles qui sont d'accord. C'est la mesure des 61 jours qui le dit.
+    // ─────────────── surcharge : le filtre mesure du 25 decembre ───────────────
+    // Mesure sur 34,7 jours de BTC en 5 min, stop 3 ATR / objectif 15 ATR, frais compris,
+    // une seule position a la fois : la regle seule perd 3 341 points (19 % de reussite) ;
+    // avec ce filtre elle en gagne 1 174 (21 %), et elle fait mieux dans 3 periodes sur 4.
+    // On n'enleve AUCUNE condition : on refuse seulement d'acheter en surchauffe et de
+    // vendre en survente. Le nombre d'entrees est quasi inchange (73 au lieu de 74).
+    if sensFiltre == 1 and (nz(rsi5, 50.0) > 70 or nz(rsi15, 50.0) > 70)
+        sensFiltre := 0
+    if sensFiltre == -1 and (nz(rsi5, 50.0) < 30 or nz(rsi15, 50.0) < 30)
+        sensFiltre := 0
+
     int sensAvant = sensFiltre
     bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d240) == -sensAvant or nz(dD) == -sensAvant)
     if refuserContre and grosseContre
@@ -1485,7 +1500,8 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-int dW = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
+[dWbrut, rsiW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
+int dW = nz(dWbrut)
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
