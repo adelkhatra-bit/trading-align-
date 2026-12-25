@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Optional Playwright browser. Uses a dedicated profile and explicit host allowlist.
+"""Optional Playwright browser. Dedicated profile and explicit HTTPS host allowlist.
 
-This module never submits forms, uploads files, purchases, publishes, or deletes.
+Only reads pages, follows allowlisted links, and fills fields. Never submits forms.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def browser_action(action: str, url: str, text: str | None = None) -> str:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        raise RuntimeError("Install browser extras: pip install playwright; then run playwright install chromium") from exc
+        raise RuntimeError("Install browser extras: pip install -r jarvis/requirements.txt; then playwright install chromium") from exc
     target = validate_url(url)
     profile = Path(os.getenv("JARVIS_BROWSER_PROFILE", "jarvis-data/browser-profile")).resolve()
     profile.mkdir(parents=True, exist_ok=True)
@@ -40,13 +40,15 @@ def browser_action(action: str, url: str, text: str | None = None) -> str:
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.goto(target, wait_until="domcontentloaded", timeout=30000)
+            validate_url(page.url)
             if action == "read":
                 return (page.title() + "\n" + page.locator("body").inner_text(timeout=10000))[:16000]
             if action == "click":
                 if not text:
-                    raise ValueError("Provide visible button/link text")
-                page.get_by_text(text, exact=True).first.click(timeout=10000)
-                return "Clicked matching visible text. No form submission was initiated."
+                    raise ValueError("Provide visible link text")
+                page.get_by_role("link", name=text, exact=True).first.click(timeout=10000)
+                validate_url(page.url)
+                return "Followed an allowlisted link. No form submission was initiated."
             if action == "fill":
                 if not text or "||" not in text:
                     raise ValueError("Fill format: CSS_SELECTOR||VALUE")
