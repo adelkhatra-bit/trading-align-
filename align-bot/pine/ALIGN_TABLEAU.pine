@@ -1426,11 +1426,26 @@ if barstate.islast
     while array.size(boites) > 0
         box.delete(array.pop(boites))
     if voirZones and not na(zb) and array.size(zb) > 0
+        // Adel, 25 decembre : « regarde la merde qu'il nous a donnee ». Jusqu'a 38 zones
+        // s'empilaient et le graphique devenait illisible. Avant, la limite de 40 boites
+        // les tronquait au hasard ; depuis qu'elle est passee a 60 pour loger les nouveaux
+        // dessins, elles sortaient toutes. On garde desormais les PLUS PROCHES du prix,
+        // « normalement on devrait en avoir une vingtaine » (son reglage d'origine).
+        int maxZones = 20
+        array<float> ecarts = array.new<float>()
+        for x = 0 to array.size(zb) - 1
+            float milieu = (array.get(zb, x) + array.get(zh, x)) / 2
+            float ecart = math.abs(close - milieu)
+            if ecart < porteeZones * atr15
+                array.push(ecarts, ecart)
+        if array.size(ecarts) > 1
+            array.sort(ecarts, order.ascending)
+        float seuilZone = array.size(ecarts) > maxZones ? array.get(ecarts, maxZones - 1) : porteeZones * atr15
         for x = 0 to array.size(zb) - 1
             float bas = array.get(zb, x)
             float haut = array.get(zh, x)
             int role = array.get(zr, x)
-            if math.abs(close - (bas + haut) / 2) < porteeZones * atr15 and array.size(boites) < 38
+            if math.abs(close - (bas + haut) / 2) <= seuilZone and array.size(boites) < maxZones
                 col = role == 1 ? color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
