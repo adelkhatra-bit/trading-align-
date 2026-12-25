@@ -101,6 +101,9 @@ les plus proches du prix · budget `request.security` 40, dont 35 utilisés.
 1. **Le commentateur ne parle que lorsqu'il y a une position.** Pas de « recherche en cours »,
    pas de flash, pas de bilan de bougie hors position. L'annonce de la position qui s'ouvre, elle,
    doit passer : c'est le seul moment où il doit parler sans qu'on le lui demande.
+   Appliqué le 25 décembre dans `notifier_coach_live` par une porte unique (`if not trade: continue`)
+   et verrouillé par un test qui exige le silence. Attention au piège : `commentaire_autorise` ne
+   couvre que la veille de clôture et le radar — ce n'est **pas** la porte du commentateur.
 2. **Aucun niveau exécutable dans une pré-alerte.** Les niveaux PRÉVUS sont affichés, mais ne
    partent pas comme un ordre.
 3. **Prix TradingView et prix TopStep sont toujours étiquetés.** Adel a déjà comparé les deux
@@ -149,7 +152,11 @@ TradingView. À revalider sur un an de bougies TradingView.
    4 signaux de vente sur 5 pendant une hausse.
 2. **Les objectifs ne visent pas la liquidité.** Le moteur calcule déjà les creux jamais cassés
    et les trous non comblés, mais ne s'en sert que pour dessiner.
-3. **L'or n'est pas mesuré** sur les sorties larges.
+3. **L'or n'est pas mesuré** sur les sorties larges, et il a reçu le 25 décembre un changement
+   qui n'a été mesuré que sur le BTC : le sens des grosses unités de temps lu **en direct**.
+   Sur l'or ce point compte davantage que sur le BTC, parce que l'or entre **au bord de la zone**
+   sans attendre la bougie de confirmation : un biais 1 h qui bascule en cours de bougie peut donc
+   déclencher une entrée que l'ancien calcul aurait refusée. À mesurer avant de conclure.
 4. **Les mesures ne portent pas sur les bougies d'Adel** (export TradingView à faire).
 
 ---
