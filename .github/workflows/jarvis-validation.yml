@@ -35,4 +35,4 @@ jobs:
         run: python -m compileall -q jarvis
       - name: Run JARVIS unit tests
         working-directory: jarvis
-        run: python -m unittest -v test_token_ledger.py test_runtime.py
+        run: python -m unittest -v test_token_ledger.py test_runtime.py test_telegram_adapter.py
