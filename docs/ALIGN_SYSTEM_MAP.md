@@ -7,7 +7,7 @@
 
 ```mermaid
 flowchart TD
-  TV[TradingView · Pine v25] -->|Alert webhook| MB[Mailbox Cloudflare]
+  TV[TradingView · ALIGN TABLEAU] -->|Alert webhook| MB[Mailbox Cloudflare]
   MB -->|relais authentifié| BR[Bridge ROBOT V12 · port 4100]
   BR -->|Snapshots MTF réels| CORE[align-bot/align_bot.py]
   CORE --> DEC[Validation · stratégie · risque · WAIT]
@@ -35,7 +35,7 @@ L'IA de commentaire marché utilisée par `align_bot.py` est un fournisseur runt
 
 | Composant | Responsabilité unique | Échec sûr attendu |
 |---|---|---|
-| Pine v25 | Calculer signal, plan M15, déclencheur et snapshots UT | Pas de payload incomplet présenté comme valide |
+| ALIGN TABLEAU | Calculer signal, plan M15, déclencheur et snapshots UT | Pas de payload incomplet présenté comme valide |
 | Mailbox Cloudflare | Transport des alertes | Refuser authentification invalide et payload malformé |
 | Bridge ROBOT V12 | Valider symbole, timestamps, MTF, déclencheur; conserver snapshots valides | Refuser/downgrader un plan invalide; aucune fabrication |
 | Bot `align_bot.py` | Analyse, règles, mémoire, commandes et orchestration | `WAIT` si données/prérequis insuffisants |
@@ -47,7 +47,7 @@ L'IA de commentaire marché utilisée par `align_bot.py` est un fournisseur runt
 
 ## 3. Source de vérité — fichiers principaux
 
-- `align-bot/pine/ALIGN_MTF_PRO_V25.pine` : indicateur actif.
+- `align-bot/pine/ALIGN_TABLEAU.pine` : indicateur actif.
 - `align-bot/align_tv_bridge.py` : contrat et stockage snapshots bridge.
 - `align-bot/align_tv_mailbox_feeder.py` : relais mailbox.
 - `align-bot/align_bot.py` : bot, traitement et commandes.
