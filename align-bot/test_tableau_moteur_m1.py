@@ -466,6 +466,47 @@ class ZoneApprochee(unittest.TestCase):
         self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
         self.assertNotIn("r * gainMini", self.src)
 
+    def test_la_troisieme_zone_est_affichee_des_deux_cotes(self):
+        """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
+        Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
+        self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
+        self.assertEqual(self.src.count("f_zoneRang(close"), 2,
+                         "il faut EXACTEMENT deux appels : un cote achat, un cote short")
+        self.assertIn("zb, zh, zt,  1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
+        self.assertIn("zb, zh, zt, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
+        self.assertIn("int   rangZone = (estBtc or estOr) ? 3 : 1", self.src,
+                      "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
+        for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
+            self.assertIn(v, self.src, v + " a disparu")
+
+    def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
+        """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
+        confirme, ces niveaux ne servent QU'A AFFICHER. Aucune entree, aucune alerte, aucun JSON
+        ne doit les lire. Ce test attrape le jour ou quelqu'un les brancherait sans mesurer."""
+        lignes = self.src.split("\n")
+        for v in ("achEnt", "shoEnt", "achStop", "shoStop", "achBas", "shoBas", "shoHaut", "achHaut"):
+            for i, l in enumerate(lignes, 1):
+                if v not in l:
+                    continue
+                nu = l.lstrip()
+                permis = ("f_zoneRang" in l or nu.startswith("float ach") or nu.startswith("float sho")
+                          or "line.new" in l or "label.new" in l or l.lstrip().startswith("//")
+                          or l.lstrip().startswith("if voirZones"))   # garde d'affichage
+                self.assertTrue(permis,
+                                "ligne %d : « %s » sort de l'affichage -> %s" % (i, v, l.strip()[:90]))
+        for v in ("achEnt", "shoEnt"):
+            self.assertNotIn("f_jtexte(" + v, self.src, v + " ne doit jamais partir dans une alerte")
+
+    def test_tout_reglage_verrouille_le_dit_dans_son_infobulle(self):
+        """Adel, 25 decembre : « cherche la confusion ».
+        Sept reglages du panneau etaient modifiables alors que le code les ecrase sur BTC et sur l'or :
+        on tourne le bouton, rien ne bouge, et rien ne le dit. Ce test attrape le prochain verrou muet."""
+        verrous = re.findall(r"^\w[\w ]*?\w+\s*=\s*est(?:Or|Btc)[^\n]*?:\s*(\w+)\s*$", self.src, re.M)
+        reglages = dict(re.findall(r"^(\w+)\s*=\s*input\.\w+\((.*)$", self.src, re.M))
+        muets = [n for n in set(verrous)
+                 if reglages.get(n) is not None and "VERROUILLE sur" not in reglages[n]]
+        self.assertEqual(muets, [], "reglages ecrases par un verrou sans le dire : " + ", ".join(muets))
+
     def test_seules_les_zones_les_plus_proches_sont_dessinees(self):
         """Adel, 25 decembre : « regarde la merde qu'il nous a donnee ». Jusqu'a 38 zones
         s'empilaient. Il en veut « une vingtaine », et les plus proches du prix."""
