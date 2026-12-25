@@ -80,7 +80,10 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 16)
+        # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
+        # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
+        # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 17)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -406,3 +409,50 @@ class PrixTopStepDansLAlerte(unittest.TestCase):
     def test_la_v25_n_est_plus_annoncee_aux_utilisateurs(self):
         """Adel : « la V25, elle n'existe plus, tu la supprimes du systeme »."""
         self.assertNotIn("PLAN CANONIQUE PINE v25", self.bot)
+
+
+class ZoneApprochee(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'on arrive a anticiper ». Mesure du
+    jour : la pre-alerte part quand le prix est DEJA sur la zone (zero
+    preparation sur le BTC). Ce signal part avant, sans annoncer d'entree."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_la_fonction_existe_une_seule_fois(self):
+        self.assertEqual(self.src.count("f_zoneDevant(float px"), 1)
+        self.assertEqual(self.src.count("bool zoneApprochee ="), 1)
+
+    def test_n_annonce_ni_entree_ni_stop_ni_objectif(self):
+        """Le coeur de la regle : c'est un radar, pas un plan."""
+        i = self.src.index("bool zoneApprochee =")
+        bloc = self.src[i:i + 1600]
+        self.assertIn("Ce n'est PAS une entree", bloc)
+        for interdit in ('f_jp("entry"', 'f_jp("sl"', 'f_jp("tp1"', "pEnt", "pStop", "pObj1"):
+            self.assertNotIn(interdit, bloc)
+
+    def test_se_tait_si_une_position_ou_un_plan_existe_deja(self):
+        """Il ne doit jamais doubler une pre-alerte ni parler en position."""
+        ligne = next(l for l in self.src.splitlines() if l.startswith("bool zoneApprochee ="))
+        self.assertIn("not enPos", ligne)
+        self.assertIn("not gOn", ligne)
+
+    def test_ne_parle_que_d_un_niveau_qui_a_une_histoire(self):
+        ligne = next(l for l in self.src.splitlines() if l.startswith("bool zoneApprochee ="))
+        self.assertIn("apTouches >= 3", ligne)
+
+    def test_ne_parle_que_si_le_prix_s_en_rapproche(self):
+        self.assertIn("apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant", self.src)
+
+    def test_une_seule_annonce_par_zone(self):
+        """Sinon Adel recoit le meme message a chaque bougie."""
+        self.assertIn("apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut)", self.src)
+
+    def test_aucun_signal_existant_n_est_touche(self):
+        self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
+        self.assertIn("bool  gOn   = not enPos and gSens != 0", self.src)
+        self.assertIn('f_jp("top_entry", f_topNum(aEnt))', self.src)
+
+    def test_budget_security_respecte(self):
+        self.assertLessEqual(self.src.count("request.security"), 40)

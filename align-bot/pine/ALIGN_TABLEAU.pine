@@ -47,6 +47,7 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 porteeZones = input.int(40, "Portee d'affichage des zones (x ATR 15 min)", minval=6, maxval=400, group=gA, tooltip="Adel, 25 decembre : \" normalement on devrait en avoir une vingtaine \". Avant, seules les zones a moins de 6 ATR du prix etaient DESSINEES : les grosses resistances plus loin etaient calculees mais invisibles. Affichage seul : ne change aucune entree ni aucun objectif.")
 joursOr = input.int(60, "Historique des zones de l'or (jours)", minval=60, maxval=1825, group=gA, tooltip="Le BTC garde 5000 jours, l'or 60 par defaut (choix mesure : memes zones, memes trades). Monter cette valeur CHANGE les zones de l'or, donc ses entrees et ses objectifs : a mesurer avant de garder.")
 pivotsMax = input.int(150, "Pivots gardes par unite de temps", minval=150, maxval=600, group=gA, tooltip="Nombre de sommets et creux conserves par unite de temps. Monter cette valeur CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
+approcheZone = input.float(2.0, "Zone approchee : prevenir a (x ATR 15 min)", minval=0.5, maxval=10.0, step=0.5, group=gA, tooltip="Adel, 25 decembre : « il faut qu'on arrive a anticiper le marche ». Mesure du jour sur 1 an : la pre-alerte part quand le prix est DEJA sur la zone (le reglage de fraicheur l'impose), donc zero minute de preparation sur le BTC. Ce signal-ci part AVANT, pendant que la zone est encore intacte devant le prix. Il n'annonce AUCUNE entree, AUCUN stop et AUCUN objectif : seulement que ca approche. Il ne change aucun signal existant.")
 dureePre = input.int(60, "Duree de vie d'une pre-alerte (minutes)", minval=15, maxval=240, group=gA, tooltip="Adel, 25 decembre : le prix doit avoir le temps d'atteindre la zone annoncee. A 15 minutes, une pre-alerte posee sur une zone encore loin etait annulee avant que le marche y arrive.")
 zonesSemaine = input.bool(false, "Ajouter les pivots de la semaine aux zones", group=gA, tooltip="Les zones viennent de 30 min, 1 h, 4 h et jour. La semaine porte les plus gros niveaux sur 2 ans. L'activer CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
 gS = "2 · Strategie"
@@ -299,6 +300,28 @@ f_liquidite() =>
             if v < close and (na(en) or v > en)
                 en := v
     [au, en]
+
+f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt) =>
+    // Renvoie la zone intacte la plus proche DEVANT le prix (le prix n'est pas encore dedans).
+    // sens : -1 = zone au-dessus (resistance, short possible), +1 = zone en dessous (support, long possible).
+    float rb = na
+    float rh = na
+    int   rt = 0
+    int   rs = 0
+    float rd = na
+    if not na(px) and not na(a15) and a15 > 0 and not na(bb) and array.size(bb) > 0
+        for i = 0 to array.size(bb) - 1
+            float bas  = array.get(bb, i)
+            float haut = array.size(hh) > i ? array.get(hh, i) : na
+            if not na(bas) and not na(haut)
+                float d = px < bas ? bas - px : px > haut ? px - haut : na
+                if not na(d) and d <= portee * a15 and (na(rd) or d < rd)
+                    rd := d
+                    rb := bas
+                    rh := haut
+                    rt := array.size(tt) > i ? array.get(tt, i) : 0
+                    rs := px < bas ? -1 : 1
+    [rb, rh, rt, rs, rd]
 
 f_recent() => barstate.islast or time > timenow - 5 * 86400000
 f_piv() =>
@@ -1787,6 +1810,37 @@ if not nouveau and prepareNeuf
          + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // Pre-alerte : tout est d'accord, les niveaux sont traces en gris pointille. Une seule par plan annonce.
 var int   preBar = na
+// ═══════════════════════════════════════════════════════════════════════
+// ZONE APPROCHEE — Adel, 25 decembre : « il faut qu'on arrive a anticiper ».
+// Mesure du jour sur 1 an : la pre-alerte part quand le prix est DEJA sur la
+// zone, donc zero preparation sur le BTC et 5 a 15 minutes sur l'or.
+// Ce signal part AVANT, pendant que la zone est encore intacte devant le prix.
+// Il n'annonce NI entree, NI stop, NI objectif : Adel decide lui-meme.
+// AJOUT PUR : il ne touche aucun calcul d'entree et ne change aucun signal.
+// ═══════════════════════════════════════════════════════════════════════
+[apBas, apHaut, apTouches, apSens, apDist] = f_zoneDevant(close, atr15, approcheZone, zb, zh, zt)
+var float apDistAvant = na
+var float apVuBas     = na
+var float apVuHaut    = na
+bool apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant
+bool apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut)
+// Au moins 3 rebonds : on ne derange pas Adel pour un niveau sans histoire.
+bool zoneApprochee = bonneUT and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3
+if zoneApprochee
+    apVuBas  := apBas
+    apVuHaut := apHaut
+    string nomAp = apSens == 1 ? "SUPPORT" : "RESISTANCE"
+    string possible = apSens == 1 ? "un ACHAT (long) deviendrait possible" : "une VENTE (short) deviendrait possible"
+    string tAp = "🔭 ZONE APPROCHEE — " + syminfo.ticker
+         + "\nLe prix se dirige vers le " + nomAp + "  " + f_px(apBas) + " - " + f_px(apHaut)
+         + "  (" + str.tostring(apTouches) + " rebonds)"
+         + (aTop ? "\nTopStep  " + f_top(apBas) + " - " + f_top(apHaut) : "")
+         + "\nDistance  " + str.tostring(apDist, format.mintick) + "  —  la-bas, " + possible
+         + "\nCe n'est PAS une entree : ni stop, ni objectif. Juste de quoi te preparer."
+    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jsens(apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut) + f_jp("touches", apTouches) + f_jtexte(tAp)), alert.freq_once_per_bar_close)
+if barstate.isconfirmed
+    apDistAvant := apDist
+
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
     preBar := bar_index

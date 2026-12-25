@@ -39,7 +39,9 @@ CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
 PREPARATION = "PREPARATION"        # pre-alerte : aucun niveau, jamais une entree
 OBJECTIF_DEPLACE = "OBJECTIF_DEPLACE"      # la tendance continue : TP 2 / TP 3 repousses
 RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
-INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE")      # la 4 h change de sens, zone touchee, zone / order block / FVG casse : jamais une entree
+INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE", "ZONE_APPROCHEE")      # la 4 h change de sens, zone touchee, zone / order block / FVG casse,
+# et ZONE_APPROCHEE : le prix se dirige vers une zone encore intacte. Adel, 25 decembre : « il faut qu'on arrive a anticiper ».
+# Comme les autres INFOS, il ne porte AUCUN niveau et n'est JAMAIS une entree.
 EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES + INFOS
 
 SENS = ("LONG", "SHORT")
