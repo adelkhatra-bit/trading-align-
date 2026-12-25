@@ -722,7 +722,10 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
             self.assertTrue(denied_quiet.get("blocked_by_pull_mode"))
 
     def test_candle_close_push_requires_exact_veille_cloture_opt_in(self):
-        state = {"veille_cloture": {"BTC": {"101": {"tf": "15m"}}}}
+        # Adel, 25/12 : « il doit commenter le marché lorsqu'on est en position ».
+        # Le commentaire de clôture exige donc une position OUVERTE sur ce marché.
+        state = {"veille_cloture": {"BTC": {"101": {"tf": "15m"}}},
+                 "BTC": {"trade": {"qui": {"101": {"sens": 1}}}}}
         with patch.object(ab, "TOKEN", "test-token"), \
              patch.object(ab, "TELEGRAM_PULL_MODE", True), \
              patch.object(ab, "DERNIER_ETAT", state), \
@@ -738,8 +741,26 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertTrue(wrong_user.get("blocked_by_pull_mode"))
         self.assertEqual(request.call_count, 1)
 
+    def test_candle_close_push_is_silent_without_open_position(self):
+        """Adel, 25/12 : « ça ne sert à rien qu'il envoie des messages s'il n'y a pas de position ».
+        Position fermée (TP ou SL tombé) : le commentateur se tait jusqu'à la prochaine entrée."""
+        state = {"veille_cloture": {"BTC": {"101": {"tf": "15m"}}},
+                 "BTC": {"trade": {"qui": {"101": {"sens": 1, "fini": True}}}}}
+        with patch.object(ab, "TOKEN", "test-token"), \
+             patch.object(ab, "TELEGRAM_PULL_MODE", True), \
+             patch.object(ab, "DERNIER_ETAT", state), \
+             patch.object(ab, "coach_actif", return_value=True), \
+             patch.object(ab, "marche_autorise", return_value=True), \
+             patch.object(ab, "autorise", return_value=False), \
+             patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 53}}) as request:
+            mute = ab._telegram_envoyer_veille_cloture(state, "101", "BTC", "🕯 Clôture 15 min : biais inchangé")
+        self.assertTrue(mute.get("blocked_by_pull_mode"))
+        self.assertEqual(request.call_count, 0)
+
     def test_radar_send_edit_delete_are_scoped_to_opted_in_user_and_exact_message(self):
-        state = {"radar_mem": {"101": {"mid": 42}}}
+        # Le RADAR est du commentaire : il exige lui aussi une position ouverte (Adel, 25/12).
+        state = {"radar_mem": {"101": {"mid": 42}},
+                 "BTC": {"trade": {"qui": {"101": {"sens": 1}}}}}
         with patch.object(ab, "TOKEN", "test-token"), \
              patch.object(ab, "TELEGRAM_PULL_MODE", True), \
              patch.object(ab, "DERNIER_ETAT", state), \
