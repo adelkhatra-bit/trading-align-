@@ -251,10 +251,10 @@ jobs:
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
         run: python3 ai_healthcheck.py
 
-      - name: Démarrer le bridge local + relais de la boîte aux lettres TradingView
-        # Chaîne réelle : alertes du Pine v25 → Worker Cloudflare (IP TradingView uniquement)
-        # → relais (lecture avec jeton dérivé de CLOUDFLARE_API_TOKEN) → align_tv_bridge.py
-        # (127.0.0.1:4100, seule validation) → bot. Jetons locaux aléatoires, masqués, propres au run.
+      - name: Démarrer le bridge local + relais ALIGN TABLEAU
+        # Chaîne réelle : ALIGN_TABLEAU → Worker Cloudflare → GET /tableau
+        # → feeder → TableauStore dans align_tv_bridge.py → /bridge/tableau → bot.
+        # Micropulse reste dans sa boîte séparée. Jetons locaux aléatoires, masqués, propres au run.
         # Sans secret Cloudflare (ou si ALIGN_TV_API_URL est déjà fourni), l'étape ne fait rien.
         if: ${{ always() }}
         env:
@@ -280,19 +280,56 @@ jobs:
           echo "Bridge local prêt (127.0.0.1:4100) ; dernier relevé du relais :"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true
 
-      - name: Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD)
+      - name: Vérifier le transport canonique ALIGN TABLEAU (BTC + GOLD)
         id: bridge
         # Contrôle strict et inchangé des données TradingView/ROBOT V12. S'il échoue : MODE SANS SIGNAL.
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
         run: |
-          # Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la seule source. On ne l'attend plus.
-          # ALIGN_TV_BRIDGE_PRET reste à 0 : le bot n'émet toujours AUCUN signal calculé par lui-même.
-          if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.V25_RETIRE else 1)"; then
-            echo "ALIGN_V25_RETIRE=1" >> "$GITHUB_OUTPUT"
+          # ALIGN_TABLEAU est la source canonique. Le chemin MTF V25 reste bloqué :
+          # ALIGN_TV_BRIDGE_PRET=0 empêche toute réactivation accidentelle des anciens signaux.
+          if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.ALIGN_TABLEAU_CANONIQUE else 1)"; then
+            echo "ALIGN_TABLEAU_CANONIQUE=1" >> "$GITHUB_OUTPUT"
             echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
-            echo "SOURCE UNIQUE : ALIGN TABLEAU ; analyse v25 retirée, aucun signal calculé par le bot."
+            echo "ALIGN_TABLEAU_TRANSPORT_PRET=0" >> "$GITHUB_OUTPUT"
+            if python3 - <<'PY'
+          import json, os, time, urllib.request
+          base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
+          token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
+          if not base or not token:
+              raise SystemExit("ÉCHEC: URL ou jeton du bridge ALIGN TABLEAU absent.")
+          for symbol, market in (("BTCUSD", "BTC"), ("XAUUSD", "GOLD")):
+              req = urllib.request.Request(
+                  base + "/bridge/tableau?symbol=" + symbol,
+                  headers={"Authorization": "Bearer " + token, "User-Agent": "ALIGN-tableau-preflight"},
+              )
+              with urllib.request.urlopen(req, timeout=12) as response:
+                  body = json.loads(response.read().decode("utf-8"))
+              if not isinstance(body, dict) or body.get("ok") is not True or body.get("market") != market:
+                  raise SystemExit("ÉCHEC: endpoint ALIGN TABLEAU invalide pour " + symbol)
+              events = body.get("events")
+              if not isinstance(events, list):
+                  raise SystemExit("ÉCHEC: liste events absente pour " + symbol)
+              now_ms = int(time.time() * 1000)
+              for event in events:
+                  if not isinstance(event, dict) or event.get("marche") != market or event.get("symbole") != symbol:
+                      raise SystemExit("ÉCHEC: mélange de marché dans ALIGN TABLEAU pour " + symbol)
+                  try:
+                      age_ms = now_ms - int(event.get("recu_ms"))
+                  except (TypeError, ValueError):
+                      raise SystemExit("ÉCHEC: horodatage d'événement absent pour " + symbol)
+                  if age_ms < -5000 or age_ms > 900000:
+                      raise SystemExit("ÉCHEC: événement ALIGN TABLEAU périmé/futur pour " + symbol)
+              print("TABLEAU_TRANSPORT_OK symbol=" + symbol + " events=" + str(len(events)), flush=True)
+          PY
+            then
+              echo "ALIGN_TABLEAU_TRANSPORT_PRET=1" >> "$GITHUB_OUTPUT"
+              echo "SOURCE UNIQUE : ALIGN_TABLEAU ; ancienne lecture MTF V25 désactivée."
+            else
+              echo "ÉCHEC: transport ALIGN TABLEAU non prêt." 
+              exit 1
+            fi
             exit 0
           fi
           if python3 - <<'PY'
@@ -588,7 +625,7 @@ jobs:
           if not base or not token:
               raise SystemExit("ÉCHEC FINAL: URL ou jeton du bridge TradingView absent.")
 
-          if align_bot.V25_RETIRE:
+          if align_bot.ALIGN_TABLEAU_CANONIQUE:
               # Source unique : le pont ALIGN TABLEAU doit répondre pour chaque marché, sinon le run est en échec.
               for symbol in ("BTCUSD", "XAUUSD"):
                   req = urllib.request.Request(base + "/bridge/tableau?symbol=" + symbol,
@@ -741,17 +778,16 @@ jobs:
                   time.sleep(min(10.0, remaining))
           PY
 
-      - name: Bridge TradingView obligatoire — échec signalé
-        # Le bot a tourné sans émettre de signal ; le run reste rouge tant que le bridge n'est pas branché.
-        # Si la vérification du bridge a été sautée (étape précédente en échec), le message le dit au lieu d'accuser le bridge.
-        if: ${{ always() && ((steps.bridge.outputs.ALIGN_TV_BRIDGE_PRET != '1' && steps.bridge.outputs.ALIGN_V25_RETIRE != '1') || steps.bridge_final.outcome != 'success') }}
+      - name: Bridge ALIGN TABLEAU obligatoire — échec signalé
+        # Le bot ne diffuse aucun plan si le transport canonique n'est pas vérifié ; le run reste rouge.
+        if: ${{ always() && (steps.bridge.outputs.ALIGN_TABLEAU_CANONIQUE != '1' || steps.bridge.outputs.ALIGN_TABLEAU_TRANSPORT_PRET != '1' || steps.bridge_final.outcome != 'success') }}
         env:
           BRIDGE_OUTCOME: ${{ steps.bridge.outcome }}
         run: |
           if [ "$BRIDGE_OUTCOME" = "skipped" ]; then
             echo "ÉCHEC: bridge TradingView non vérifié, une étape précédente du run a échoué (voir le journal). Aucun signal n'a été émis."
           else
-            echo "ÉCHEC: bridge TradingView ROBOT V12 indisponible (secrets ALIGN_TV_* absents ou données invalides). Aucun signal n'a été émis."
+            echo "ÉCHEC: transport ALIGN TABLEAU indisponible (secrets ALIGN_TV_* absents ou données invalides). Aucun signal n'a été émis."
           fi
           exit 1
 
