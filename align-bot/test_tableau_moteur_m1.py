@@ -148,7 +148,9 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
         # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
         self.assertEqual(SRC.count("f_stopM1("), 2)
-        self.assertEqual(SRC.count("f_objectifs("), 2)
+        # 3 appels : definition, plan du moteur, et plan PREVU de la zone approchee
+        # (Adel, 25/12 : « il met les TP directement pour ne pas louper l'entree »).
+        self.assertEqual(SRC.count("f_objectifs("), 3)
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
         self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
@@ -424,13 +426,37 @@ class ZoneApprochee(unittest.TestCase):
         self.assertEqual(self.src.count("f_zoneDevant(float px"), 1)
         self.assertEqual(self.src.count("bool zoneApprochee ="), 1)
 
-    def test_n_annonce_ni_entree_ni_stop_ni_objectif(self):
-        """Le coeur de la regle : c'est un radar, pas un plan."""
+    def test_donne_les_niveaux_mais_toujours_marques_prevus(self):
+        """Adel, 25/12 : « il met la ligne d'entree directement, le SL il l'active, et
+        il met les TP directement pour ne pas louper l'entree. Il faut oser. »
+        Les niveaux sont donnes A L'AVANCE, mais jamais presentes comme une entree
+        validee : le moteur n'a rien confirme, c'est Adel qui decide."""
         i = self.src.index("bool zoneApprochee =")
-        bloc = self.src[i:i + 1600]
-        self.assertIn("Ce n'est PAS une entree", bloc)
-        for interdit in ('f_jp("entry"', 'f_jp("sl"', 'f_jp("tp1"', "pEnt", "pStop", "pObj1"):
+        bloc = self.src[i:i + 6000]
+        for attendu in ("PREVU \u00b7 Entree", "PREVU \u00b7 Stop", "PREVU \u00b7 TP 1", "PREVU \u00b7 TP 2"):
+            self.assertIn(attendu, bloc)
+        self.assertIn("Niveaux PREVUS, non valides", bloc)
+        # Le robot ne recoit AUCUN niveau executable : seulement des niveaux prevus.
+        for interdit in ('f_jp("entry"', 'f_jp("sl"', 'f_jp("tp1"'):
             self.assertNotIn(interdit, bloc)
+        # Les variables du moteur ne sont jamais relues ici (mot entier : apEnt est autorise).
+        for interdit in ("pEnt", "pStop", "pObj1"):
+            self.assertIsNone(re.search(r"\b" + interdit + r"\b", bloc), interdit)
+
+    def test_ne_choisit_aucun_sens_quand_le_prix_est_entre_deux_zones(self):
+        """Adel, 25/12 : « il marque zone en approche longue, zone en approche short.
+        Il est en pleine hesitation. » Un seul message, sans sens, et sans niveaux."""
+        self.assertIn("bool entreDeux = not na(apBas) and not na(opBas)", self.src)
+        i = self.src.index("string tInd =")
+        bloc = self.src[i:i + 1200]
+        self.assertIn("MARCHE INDECIS", bloc)
+        self.assertIn("aucun sens a privilegier", bloc)
+        self.assertIn("Il faut patienter", bloc)
+        for interdit in ("ACHAT (long)", "VENTE (short)", "PREVU"):
+            self.assertNotIn(interdit, bloc)
+        # indecis : le sens envoye au robot vaut 0, et aucun niveau n'est transmis
+        self.assertIn("f_jsens(entreDeux ? 0 : apSens)", self.src)
+        self.assertIn("entreDeux ? \"\" : f_jp(\"prevu_entree\"", self.src)
 
     def test_se_tait_si_une_position_ou_un_plan_existe_deja(self):
         """Il ne doit jamais doubler une pre-alerte ni parler en position."""
@@ -447,7 +473,8 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_une_seule_annonce_par_zone(self):
         """Sinon Adel recoit le meme message a chaque bougie."""
-        self.assertIn("apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut)", self.src)
+        self.assertIn("apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut"
+                      " or apVuOpp != nz(opBas, -1))", self.src)
 
     def test_aucun_signal_existant_n_est_touche(self):
         self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
