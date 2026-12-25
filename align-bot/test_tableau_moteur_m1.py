@@ -456,3 +456,41 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_budget_security_respecte(self):
         self.assertLessEqual(self.src.count("request.security"), 40)
+
+
+class ZoneApprocheeVisuelEtSens(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'il dise si c'est pour un short ou pour
+    un long », et « sur le visuel, il doit le mettre en grisonnant parce qu'il
+    n'est pas validé »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_le_sens_est_dans_le_titre(self):
+        self.assertIn('"🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker', self.src)
+        self.assertIn('string sensAp = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"', self.src)
+
+    def test_les_deux_prix_sont_etiquetes(self):
+        """Adel a compare le prix TopStep a son graphique et s'est demande
+        pourquoi ils differaient. Chaque prix doit porter son nom."""
+        self.assertIn('"\\nTradingView  " + f_px(apBas)', self.src)
+        self.assertIn('"\\nTopStep      " + f_top(apBas)', self.src)
+        self.assertIn('"   (ecart " + f_px(f_topNum(apBas) - apBas) + ")"', self.src)
+
+    def test_le_dessin_est_gris_et_marque_non_valide(self):
+        self.assertIn("NON VALIDEE", self.src)
+        self.assertIn("border_color=color.new(color.gray, 20), border_style=line.style_dotted", self.src)
+
+    def test_le_dessin_disparait_quand_un_plan_existe(self):
+        """Grise = pas valide. Des qu'un vrai plan existe, le gris s'efface."""
+        self.assertIn("if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3", self.src)
+
+    def test_assez_de_place_pour_tout_dessiner(self):
+        """38 zones + 2 trous + 1 zone approchee : la limite doit suivre,
+        sinon TradingView efface les plus anciennes sans prevenir."""
+        import re
+        boites = int(re.search(r"max_boxes_count=(\d+)", self.src).group(1))
+        self.assertGreaterEqual(boites, 41)
+        etiq = int(re.search(r"max_labels_count=(\d+)", self.src).group(1))
+        self.assertGreaterEqual(etiq, 21)
