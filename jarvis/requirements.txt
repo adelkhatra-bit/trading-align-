@@ -1,0 +1,2 @@
+# Optional browser automation. Core local assistant uses Python standard library only.
+playwright>=1.50,<2
