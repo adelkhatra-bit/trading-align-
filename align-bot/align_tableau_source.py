@@ -252,7 +252,13 @@ def cle_setup(evt):
     bas, haut = evt.get("zone_low"), evt.get("zone_high")
     if bas is None or haut is None:
         return None          # rien de fiable : on ne bloque jamais au hasard
-    return (evt.get("marche"), evt.get("sens"), bas, haut)
+    # Adel, 25 decembre 22 h, ses 4 dernieres alertes : la MEME zone 49329.65-49473.57
+    # annoncee en SHORT puis en LONG, prix 49437 DEJA dedans. « Je comprends plus rien. »
+    # ZONE_APPROCHEE nomme la zone par sa POSITION par rapport au prix : quand le prix
+    # passe dessous puis dedans, la meme bande change de sens et repart. Le sens ne fait
+    # donc PAS partie de l'identite d'une zone : une bande de prix est une bande de prix.
+    # (Une vraie entree, elle, garde son sens : sa cle est faite de ses prix exacts.)
+    return (evt.get("marche"), bas, haut)
 
 
 def meme_zone(cle, deja, atr15):
@@ -263,9 +269,9 @@ def meme_zone(cle, deja, atr15):
     """
     tol = max(float(atr15 or 0), 1e-9)
     for vu in deja:
-        if len(vu) != 4 or vu[0] != cle[0] or vu[1] != cle[1]:
+        if len(vu) != 3 or vu[0] != cle[0]:
             continue
-        if abs(float(vu[2]) - float(cle[2])) <= tol and abs(float(vu[3]) - float(cle[3])) <= tol:
+        if abs(float(vu[1]) - float(cle[1])) <= tol and abs(float(vu[2]) - float(cle[2])) <= tol:
             return True
     return False
 
