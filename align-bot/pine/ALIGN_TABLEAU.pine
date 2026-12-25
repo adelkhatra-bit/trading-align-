@@ -100,9 +100,16 @@ bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage
 bool suivreStruct = estOr ? false : estBtc ? false : structReglage
 // Adel, 25 decembre : « stop 3 ATR / objectif 15 ATR ». Mesure du jour, 30 jours de
 // BTC en 5 min, memes signaux, seules les sorties changent :
-//   stop 0.6 ATR / objectif 1.1 ATR   501 trades  -17 449 points  33 % gagnants
-//   stop 2.0 ATR / objectif 10 ATR    501 trades  +14 708 points  23 % gagnants
-//   stop 3.0 ATR / objectif 15 ATR    501 trades  +33 195 points  24 % gagnants
+// CHIFFRES CORRIGES le 25 decembre. La premiere mesure laissait les positions SE
+// CHEVAUCHER (jusqu'a 40 ouvertes en meme temps) et annoncait +33 195 : un chiffre
+// impossible a realiser. Refaite avec UNE SEULE position a la fois, comme dans la vraie vie :
+//   stop 0.6 ATR / objectif 1.1 ATR   -14 085 points   (pire creux -14 291)
+//   stop 1.0 ATR / objectif  3 ATR    -10 342 points
+//   stop 2.0 ATR / objectif 10 ATR     -3 544 points
+//   stop 3.0 ATR / objectif 15 ATR     +3 886 points   (pire creux  -5 633)  <- retenu
+//   stop 4.0 ATR / objectif 20 ATR     +4 120 points   (pire creux  -9 546)
+// La conclusion ne change pas (les sorties serrees perdent, 3/15 a le plus petit creux),
+// mais le gain est 8,5 fois plus petit qu'annonce. Toujours mesurer en sequentiel.
 // Le signal n'etait pas le probleme : les sorties l'etaient. Un stop serre se fait
 // toucher presque a tous les coups (le prix revient a l'entree dans 98 % des cas),
 // et les frais mangent le reste.
