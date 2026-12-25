@@ -150,6 +150,8 @@ def _telegram_audit(event, action=None, detail=None):
 MARCHES = {"BTC": "XBTUSD", "GOLD": "XAUUSD"}  # Périmètre opérationnel ALIGN : BTC + GOLD uniquement
 PLATEFORMES_EXTERNES_ACTIVES = False  # Verrou temporaire : aucune connexion broker depuis le bot Telegram.
 MARCHES_HISTORIQUES = tuple(MARCHES)  # Seuls BTC et GOLD restent actifs, y compris dans le suivi des positions
+# Le mot " explosion " n'est employe qu'au-dela de ce nombre d'ATR 15 min parcourus (Adel, 25 dec.).
+EXPLOSION_MIN_ATR = 5.0
 MIN_ALIGN, MIN_SQZ, MARGE_ATR, GAIN_MIN = 8, 4, 0.5, 1.5   # = réglages par défaut de l'indicateur ALIGN MTF PRO v24
 # Décision trader : gain/risque minimum 1:2 pour AUTORISER une entrée (sinon ATTENTE). GAIN_MIN reste celui de l'indicateur (parité Pine).
 RR_MIN_ENTREE = 2.0
@@ -1243,6 +1245,12 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     fortBas = rsiVente and rsiOS < 3 and bear > bull and bear >= MIN_ALIGN - 2 and (comp >= MIN_SQZ or bear >= MIN_ALIGN)
     explHaut = sqzC1 == 1 and sqzC == 0 and mom > 0 and bull > bear
     explBas = sqzC1 == 1 and sqzC == 0 and mom < 0 and bear > bull
+    # Adel, 25 decembre : " s'il dit marche va exploser [...] c'est une belle explosion, ce n'est pas
+    # une explosion de 2-3 pips ". La sortie de compression ne dit RIEN de la taille du mouvement :
+    # on garde le signal inchange, mais le MOT " explosion " n'est employe que si le marche a
+    # reellement parcouru au moins EXPLOSION_MIN_ATR fois l'ATR 15 min (~800 points sur le BTC).
+    ampleur10 = (haut10 - bas10) if (haut10 is not None and bas10 is not None) else None
+    vraie_explosion = bool(a15) and ampleur10 is not None and ampleur10 >= EXPLOSION_MIN_ATR * a15
     sigHaut = (((fortHaut or explHaut) and longT >= 1) or (zoneHaut and longT >= 0))
     sigBas = (((fortBas or explBas) and longT <= -1) or (zoneBas and longT <= 0))
     if market == "GOLD":
@@ -1261,8 +1269,8 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     dirPlan = direction_plan_autorisee(market, dirPlan, dirs_cloturees, ctx_live)
     dirs_strategie = dirs_cloturees if market == "GOLD" else dirs
     strat_plan = strategie_alignement(dirs_strategie, dirPlan, dW_signal, market)[0]
-    nom = ("★ ACHAT FORT" if fortHaut else "EXPLOSION ▲" if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
-          ("★ VENTE FORTE" if fortBas else "EXPLOSION ▼" if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
+    nom = ("★ ACHAT FORT" if fortHaut else ("EXPLOSION ▲" if vraie_explosion else "SORTIE DE COMPRESSION ▲") if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
+          ("★ VENTE FORTE" if fortBas else ("EXPLOSION ▼" if vraie_explosion else "SORTIE DE COMPRESSION ▼") if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
     # ═══ STRATÉGIE : 4h = tendance principale, 1h = confirmation ═══
     d1h, d4h = dirs[7], dirs[9]
     # BTC conserve sa règle historique. GOLD : seules les clôtures M5/M15/H1/H4 concordantes arment une direction.

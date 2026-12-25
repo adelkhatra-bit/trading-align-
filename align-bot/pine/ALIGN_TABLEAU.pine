@@ -47,6 +47,7 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 porteeZones = input.int(40, "Portee d'affichage des zones (x ATR 15 min)", minval=6, maxval=400, group=gA, tooltip="Adel, 25 decembre : \" normalement on devrait en avoir une vingtaine \". Avant, seules les zones a moins de 6 ATR du prix etaient DESSINEES : les grosses resistances plus loin etaient calculees mais invisibles. Affichage seul : ne change aucune entree ni aucun objectif.")
 joursOr = input.int(60, "Historique des zones de l'or (jours)", minval=60, maxval=1825, group=gA, tooltip="Le BTC garde 5000 jours, l'or 60 par defaut (choix mesure : memes zones, memes trades). Monter cette valeur CHANGE les zones de l'or, donc ses entrees et ses objectifs : a mesurer avant de garder.")
 pivotsMax = input.int(150, "Pivots gardes par unite de temps", minval=150, maxval=600, group=gA, tooltip="Nombre de sommets et creux conserves par unite de temps. Monter cette valeur CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
+dureePre = input.int(60, "Duree de vie d'une pre-alerte (minutes)", minval=15, maxval=240, group=gA, tooltip="Adel, 25 decembre : le prix doit avoir le temps d'atteindre la zone annoncee. A 15 minutes, une pre-alerte posee sur une zone encore loin etait annulee avant que le marche y arrive.")
 zonesSemaine = input.bool(false, "Ajouter les pivots de la semaine aux zones", group=gA, tooltip="Les zones viennent de 30 min, 1 h, 4 h et jour. La semaine porte les plus gros niveaux sur 2 ans. L'activer CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
 gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : la confirmation M1 declenche, M3, M5, order blocks et H4 donnent une note de confiance. Ancien : zones et retest seulement.")
@@ -89,7 +90,13 @@ bool estBtc = str.contains(syminfo.ticker, "BTC")
 // Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
 string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
 bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage
-bool suivreStruct = estOr ? true : estBtc ? false : structReglage
+// Adel, 25 decembre : " hier j'avais pris une belle position sur le gold et je me suis fait SL,
+// ensuite le marche a fait le TP3. Le stop suiveur etait descendu trop bas. "
+// La mesure de l'infobulle le disait deja : coller le stop a la structure SORT TROP TOT, coute 811 EUR
+// sur 70 jours d'or (+12 707 au lieu de +13 518) et creuse davantage (1 665 au lieu de 1 417).
+// L'or etait pourtant force a true : il tournait contre sa propre mesure. Les deux marches suivent
+// desormais l'echelle des objectifs seule, comme le BTC le faisait deja.
+bool suivreStruct = estOr ? false : estBtc ? false : structReglage
 // Zones : chaque marche garde les siennes, quoi que dise la fenetre de reglages. Adel, 25 decembre :
 // " fais en sorte que ca soit automatique [...] je n'ai pas besoin de reprendre les reglages a chaque fois ".
 // BTC : 600 pivots et la semaine, pour retrouver ses grosses resistances (3 zones -> plus de 20).
@@ -958,7 +965,7 @@ f_moteur() =>
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
             bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
-            if vSens != 0 or reel or ferme or parti or time - gT > 15 * 60000
+            if vSens != 0 or reel or ferme or parti or time - gT > dureePre * 60000
                 annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en 15 min"
                 gSens := 0
             else if touche
