@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=20, max_labels_count=30, max_boxes_count=60, max_polylines_count=2)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=40, max_labels_count=30, max_boxes_count=60, max_polylines_count=2)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -322,6 +322,28 @@ f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh
                     rt := array.size(tt) > i ? array.get(tt, i) : 0
                     rs := px < bas ? -1 : 1
     [rb, rh, rt, rs, rd]
+
+f_zoneOppose(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt, int sensDeja) =>
+    // Adel, 25 decembre : « il est en pleine hesitation, il est entre deux zones ».
+    // Renvoie la zone intacte la plus proche de l'AUTRE cote du prix. Si elle
+    // existe, le prix est pris en tenaille : on n'annonce alors AUCUN sens.
+    float rb = na
+    float rh = na
+    int   rt = 0
+    float rd = na
+    if not na(px) and not na(a15) and a15 > 0 and not na(bb) and array.size(bb) > 0
+        for i = 0 to array.size(bb) - 1
+            float bas  = array.get(bb, i)
+            float haut = array.size(hh) > i ? array.get(hh, i) : na
+            if not na(bas) and not na(haut)
+                int   sc = px < bas ? -1 : px > haut ? 1 : 0
+                float d  = px < bas ? bas - px : px > haut ? px - haut : na
+                if sc != 0 and sc != sensDeja and not na(d) and d <= portee * a15 and (na(rd) or d < rd)
+                    rd := d
+                    rb := bas
+                    rh := haut
+                    rt := array.size(tt) > i ? array.get(tt, i) : 0
+    [rb, rh, rt, rd]
 
 f_recent() => barstate.islast or time > timenow - 5 * 86400000
 f_piv() =>
@@ -1819,36 +1841,94 @@ var int   preBar = na
 // AJOUT PUR : il ne touche aucun calcul d'entree et ne change aucun signal.
 // ═══════════════════════════════════════════════════════════════════════
 [apBas, apHaut, apTouches, apSens, apDist] = f_zoneDevant(close, atr15, approcheZone, zb, zh, zt)
+[opBas, opHaut, opTouches, opDist] = f_zoneOppose(close, atr15, approcheZone, zb, zh, zt, apSens)
+// Pris entre deux zones serieuses : annoncer un sens serait mentir a Adel.
+bool entreDeux = not na(apBas) and not na(opBas) and apTouches >= 3 and opTouches >= 3
+// Les niveaux PREVUS de la zone approchee, calcules UNE SEULE FOIS ici : le message
+// Telegram et les traits blancs du graphique lisent exactement les memes valeurs.
+// Adel : « une seule source de verite » — jamais deux calculs qui pourraient diverger.
+float apEnt  = na(apBas) ? na : apSens == -1 ? apBas : apHaut
+float apStop = na(apBas) ? na : apSens == -1 ? apHaut + margeConf * atr15 : apBas - margeConf * atr15
+[apO1, apO2, apO3] = f_objectifs(apEnt, apStop, float(apSens), zb, zh)
+float apRisque = math.abs(apEnt - apStop)
 var float apDistAvant = na
 var float apVuBas     = na
 var float apVuHaut    = na
+var float apVuOpp     = na
 bool apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant
-bool apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut)
+bool apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut or apVuOpp != nz(opBas, -1))
 // Au moins 3 rebonds : on ne derange pas Adel pour un niveau sans histoire.
 bool zoneApprochee = bonneUT and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3
 if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
+    apVuOpp  := nz(opBas, -1)
+    // Quand le prix est pris entre deux zones, on range laquelle est au-dessus
+    // et laquelle est en dessous, pour les nommer sans jamais choisir un sens.
+    float zhBas  = apSens == -1 ? apBas    : opBas
+    float zhHaut = apSens == -1 ? apHaut   : opHaut
+    int   zhT    = apSens == -1 ? apTouches : opTouches
+    float zbBas  = apSens == -1 ? opBas    : apBas
+    float zbHaut = apSens == -1 ? opHaut   : apHaut
+    int   zbT    = apSens == -1 ? opTouches : apTouches
+    // Adel, 25 decembre : « il met la ligne d'entree directement, le SL il l'active,
+    // et il met les TP directement pour ne pas louper l'entree. Il faut oser. »
+    // Les niveaux sont calcules des maintenant, AVANT que le prix touche la zone.
+    // Ils sont marques PREVU : le moteur n'a rien valide, c'est Adel qui decide.
+    // AJOUT PUR : aucune de ces valeurs n'entre dans une decision du robot.
     string nomAp = apSens == 1 ? "SUPPORT" : "RESISTANCE"
     string article = apSens == 1 ? "le " : "la "
     // Adel, 25 decembre : « il faut qu'il dise si c'est pour un short ou pour un long ».
     // Le sens passe dans le TITRE : c'est la premiere chose qu'il doit lire.
     string sensAp = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
     string possible = apSens == 1 ? "un ACHAT (long) deviendrait possible" : "une VENTE (short) deviendrait possible"
-    string tAp = "🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker
+    // Adel, 25 decembre : « au lieu d'envoyer ca, il vaut mieux envoyer : le marche
+    // est en pleine hesitation entre le long et le short, il faut patienter ».
+    // Sinon l'abonne recoit un message ACHAT puis un message VENTE et ne sait plus quoi faire.
+    string tInd = "⏸️ MARCHE INDECIS — " + syminfo.ticker
+         + "\nLe prix est pris entre deux zones : aucun sens a privilegier."
+         + "\nAu-dessus   " + f_px(zhBas) + " - " + f_px(zhHaut) + "   (" + str.tostring(zhT) + " rebonds)"
+         + "\nEn dessous  " + f_px(zbBas) + " - " + f_px(zbHaut) + "   (" + str.tostring(zbT) + " rebonds)"
+         + (aTop ? "\nTopStep     au-dessus " + f_top(zhBas) + " - " + f_top(zhHaut) + "  /  en dessous " + f_top(zbBas) + " - " + f_top(zbHaut) : "")
+         + "\nIl faut patienter : le marche doit sortir d'un cote avant qu'un plan ait du sens."
+         + "\nCe n'est PAS une entree : ni stop, ni objectif."
+    string tDir = "🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker
          + "\nLe prix se dirige vers " + article + nomAp + "  (" + str.tostring(apTouches) + " rebonds)"
          // Adel, 25 decembre : il a compare le prix TopStep a son graphique et s'est
          // demande pourquoi ils differaient. Les deux lignes sont desormais ETIQUETEES.
          + "\nTradingView  " + f_px(apBas) + " - " + f_px(apHaut)
          + (aTop ? "\nTopStep      " + f_top(apBas) + " - " + f_top(apHaut) + "   (ecart " + f_px(f_topNum(apBas) - apBas) + ")" : "")
          + "\nDistance  " + str.tostring(apDist, format.mintick) + "  —  la-bas, " + possible
-         + "\nCe n'est PAS une entree : ni stop, ni objectif. Juste de quoi te preparer."
-    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jsens(apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut) + f_jp("touches", apTouches) + f_jtexte(tAp)), alert.freq_once_per_bar_close)
+         + "\n\nPREVU · Entree  " + f_px(apEnt) + "   (au contact de la zone)"
+         + "\nPREVU · Stop    " + f_px(apStop) + "   (risque " + f_px(apRisque) + ")"
+         + (na(apO1) ? "" : "\nPREVU · TP 1    " + f_px(apO1))
+         + (na(apO2) ? "" : "\nPREVU · TP 2    " + f_px(apO2))
+         + (na(apO3) ? "" : "\nPREVU · TP 3    " + f_px(apO3))
+         + (aTop ? "\nTopStep · Entree " + f_top(apEnt) + "  Stop " + f_top(apStop)
+                   + (na(apO1) ? "" : "  TP 1 " + f_top(apO1)) + (na(apO2) ? "" : "  TP 2 " + f_top(apO2)) : "")
+         + "\nNiveaux PREVUS, non valides : le robot n'a pas confirme, c'est toi qui decides."
+    string tAp = entreDeux ? tInd : tDir
+    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jsens(entreDeux ? 0 : apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut)
+         + (entreDeux ? "" : f_jp("prevu_entree", apEnt) + f_jp("prevu_stop", apStop)
+                             + f_jp("prevu_tp1", apO1) + f_jp("prevu_tp2", apO2)
+                             + f_jp("top_entry", f_topNum(apEnt)) + f_jp("top_sl", f_topNum(apStop))
+                             + f_jp("top_tp1", f_topNum(apO1))) + f_jp("touches", apTouches) + f_jtexte(tAp)), alert.freq_once_per_bar_close)
 // Adel, 25 decembre : « sur le visuel, il doit le mettre en grisonnant parce
 // qu'il n'est pas validé ». Meme gris pointille que les niveaux PREVUS : Adel
 // voit d'un coup d'oeil que rien n'est valide, qu'il n'y a pas d'entree.
+// Adel, 25 decembre : « maintenant tu mets le trait complet en blanc. Le TP, les SL. »
+// Les niveaux PREVUS sont traces en blanc des que la zone est reperee, pour qu'Adel
+// voie son entree, son stop et ses objectifs AVANT que le prix arrive.
 var box   boiteAp = na
 var label etiqAp  = na
+var line  trEnt   = na
+var line  trStop  = na
+var line  trTp1   = na
+var line  trTp2   = na
+f_effacer(line l) =>
+    if not na(l)
+        line.delete(l)
+    line(na)
 if barstate.islast
     if not na(boiteAp)
         box.delete(boiteAp)
@@ -1856,9 +1936,22 @@ if barstate.islast
     if not na(etiqAp)
         label.delete(etiqAp)
         etiqAp := na
+    trEnt  := f_effacer(trEnt)
+    trStop := f_effacer(trStop)
+    trTp1  := f_effacer(trTp1)
+    trTp2  := f_effacer(trTp2)
     if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
-        string sensVu = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
+        string sensVu = entreDeux ? "INDECIS — PATIENTE" : apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
         boiteAp := box.new(bar_index - 30, apHaut, bar_index + 12, apBas, border_color=color.new(color.gray, 20), border_style=line.style_dotted, bgcolor=color.new(color.gray, 90))
+        // Les traits blancs ne sont pas traces quand le marche est indecis :
+        // sans sens, une entree et un stop n'auraient aucune signification.
+        if not entreDeux
+            trEnt  := line.new(bar_index - 30, apEnt, bar_index + 30, apEnt, xloc=xloc.bar_index, color=color.new(color.white, 0), width=2)
+            trStop := line.new(bar_index - 30, apStop, bar_index + 30, apStop, xloc=xloc.bar_index, color=color.new(color.white, 35), style=line.style_dashed)
+            if not na(apO1)
+                trTp1 := line.new(bar_index - 30, apO1, bar_index + 30, apO1, xloc=xloc.bar_index, color=color.new(color.white, 35), style=line.style_dotted)
+            if not na(apO2)
+                trTp2 := line.new(bar_index - 30, apO2, bar_index + 30, apO2, xloc=xloc.bar_index, color=color.new(color.white, 55), style=line.style_dotted)
         etiqAp  := label.new(bar_index + 12, apSens == 1 ? apBas : apHaut, "ZONE APPROCHEE · " + sensVu + "  —  NON VALIDEE", xloc=xloc.bar_index, style=apSens == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.gray, 25), textcolor=color.new(color.white, 10), size=size.tiny)
 
 if barstate.isconfirmed
