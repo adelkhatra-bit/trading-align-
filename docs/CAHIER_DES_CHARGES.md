@@ -24,6 +24,11 @@ portent leur périmètre : sans périmètre, un chiffre ne vaut rien.
    message est avalé en silence et le journal affiche quand même « envoyé ».
 6. **Mesurer avant de changer une règle de trading.** Une intuition n'est pas une mesure.
    Une mesure sans son périmètre n'est pas une mesure.
+7. **Une mesure se fait à UNE SEULE POSITION À LA FOIS.** Le 25 décembre, une mesure qui
+   laissait les positions se chevaucher a annoncé +33 195 points là où la réalité donne
+   +3 886 : un facteur 8,5. Le chevauchement suppose qu'on tient 40 positions en même temps,
+   ce qu'aucun compte ne fait. Toute mesure doit aussi donner son **pire creux**, parce qu'un
+   compte à limite de perte se ferme sur le creux, pas sur le total.
 
 ---
 
@@ -116,15 +121,23 @@ les plus proches du prix · budget `request.security` 40, dont 35 utilisés.
 
 ## 5. Ce qui est mesuré
 
-**Sorties — 30 jours de BTC en 5 min, mêmes signaux, frais 30 points :**
+**Sorties — 30 jours de BTC en 5 min, mêmes signaux, frais 30 points,
+une seule position à la fois :**
 
-| stop | objectif | trades | résultat | gagnants |
-|---|---|---|---|---|
-| 0,6 ATR | 1,1 ATR | 501 | −17 449 | 33 % |
-| 2,0 ATR | 10 ATR | 501 | +14 708 | 23 % |
-| 3,0 ATR | 15 ATR | 501 | +33 195 | 24 % |
+| stop | objectif | trades | résultat | gagnants | pire creux |
+|---|---|---|---|---|---|
+| 0,6 ATR | 1,1 ATR | 375 | −14 085 | 33 % | −14 291 |
+| 1,0 ATR | 3,0 ATR | 303 | −10 342 | 25 % | −11 661 |
+| 2,0 ATR | 10 ATR | 110 | −3 544 | 19 % | −10 864 |
+| **3,0 ATR** | **15 ATR** | 67 | **+3 886** | 22 % | **−5 633** |
+| 4,0 ATR | 20 ATR | 51 | +4 120 | 25 % | −9 546 |
 
-Le signal n'était pas le problème : les sorties l'étaient.
+Le signal n'était pas le problème : les sorties l'étaient. 3 ATR / 15 ATR est retenu parce
+qu'il gagne **et** parce qu'il a le plus petit creux — ce qui compte le plus sur un compte à
+limite de perte. 4 ATR / 20 ATR gagne à peine plus mais creuse presque deux fois plus.
+
+Une première version de cette mesure, faite avec des positions qui se chevauchaient,
+annonçait +33 195 au lieu de +3 886. Chiffres corrigés le 25 décembre.
 
 **Autres mesures du 25 décembre, mêmes données :**
 - Le prix revient toucher l'entrée dans **98 %** des cas → un stop serré est touché presque à coup sûr.
@@ -148,8 +161,13 @@ TradingView. À revalider sur un an de bougies TradingView.
 
 1. **Aucun déclencheur de continuation.** Le moteur sait attraper les retournements, puis le
    filtre de tendance les refuse. Il n'a aucune façon d'entrer **dans le sens** de la tendance.
-   C'est le trou principal : le 25 décembre, 1 265 points de hausse sans une seule position,
-   4 signaux de vente sur 5 pendant une hausse.
+   Le 25 décembre, 1 265 points de hausse sans une seule position, 4 signaux de vente sur 5
+   pendant une hausse.
+   **Un premier essai a été mesuré et REFUSÉ** : repli puis reprise dans le sens de la 4 h donne
+   +796 points pour un creux de −10 272, bien pire que le retournement seul (+3 886, creux
+   −5 633). Les deux déclencheurs ensemble donnent +11 673 avec un creux de −7 376, ce qui est
+   prometteur mais repose sur 67 trades — trop peu pour conclure. À reprendre quand l'archive
+   des bougies sera fournie.
 2. **Les objectifs ne visent pas la liquidité.** Le moteur calcule déjà les creux jamais cassés
    et les trous non comblés, mais ne s'en sert que pour dessiner.
 3. **L'or n'est pas mesuré** sur les sorties larges, et il a reçu le 25 décembre un changement
