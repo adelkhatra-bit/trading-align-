@@ -418,9 +418,6 @@ jobs:
             echo "MODE SANS SIGNAL : bridge TradingView indisponible, aucun signal émis ; Telegram, commandes et news actifs."
           fi
 
-      - name: Installer la dépendance WebSocket du détecteur rapide
-        run: python3 -m pip install --disable-pip-version-check -r requirements-fast-detector.txt
-
       - name: Restaurer le journal des alertes rapides
         uses: actions/cache/restore@v5
         with:
