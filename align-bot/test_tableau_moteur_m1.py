@@ -451,6 +451,19 @@ class ZoneApprochee(unittest.TestCase):
         for interdit in ("pEnt", "pStop", "pObj1"):
             self.assertIsNone(re.search(r"\b" + interdit + r"\b", bloc), interdit)
 
+    def test_les_objectifs_ne_sont_calcules_que_s_il_y_a_des_zones(self):
+        """RE10052, 25 decembre : l'indicateur plantait sur les deux marches.
+        f_objectifs lit les tableaux de zones ; sur les bougies anciennes ces
+        tableaux valent na, et array.size sur un tableau na arrete tout le script."""
+        i = self.src.index("float apO1 = na")
+        bloc = self.src[i:i + 500]
+        self.assertIn("if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0", bloc)
+        self.assertIn("f_objectifs(apEnt, apStop, float(apSens), zb, zh)", bloc)
+        # l'appel ne doit JAMAIS etre au niveau global, sans garde
+        for ligne in self.src.splitlines():
+            if "f_objectifs(apEnt" in ligne:
+                self.assertTrue(ligne.startswith("    "), "appel non garde : " + ligne)
+
     def test_ne_choisit_aucun_sens_quand_le_prix_est_entre_deux_zones(self):
         """Adel, 25/12 : « il marque zone en approche longue, zone en approche short.
         Il est en pleine hesitation. » Un seul message, sans sens, et sans niveaux."""
