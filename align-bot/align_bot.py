@@ -7018,7 +7018,12 @@ def avis_ia(etat, m, r, cle, anglais=False):
     t = ia(etat, consigne, donnees, cle_cache=cle_c, premium=True, recherche=True)
     t = compacter_ia(t)
     if t:
-        titre = "🧠 ALIGN AI opinion" if anglais else "🧠 L'avis de l'IA ALIGN"
+        # Adel, 25 decembre : « installe-moi Jarvis ». Il l'avait deja : c'est cette
+        # fonction, qui appelle une vraie IA. Mais les deux titres se ressemblaient trop
+        # (« l'avis de l'IA ALIGN » / « l'avis ALIGN (analyse interne) ») : impossible de
+        # savoir si l'IA avait parle ou si le bot avait comble le silence. Le titre dit
+        # desormais QUI parle, sans un mot de technique (la panne reste dans les journaux).
+        titre = "🧠 JARVIS — AI opinion" if anglais else "🧠 JARVIS — l'avis de l'IA"
         fournisseur = etat.get("ia_dernier_fournisseur")
         modele = etat.get("ia_dernier_modele")
         # Le fournisseur n'est affiché que si un appel externe réel a abouti.
@@ -7029,8 +7034,8 @@ def avis_ia(etat, m, r, cle, anglais=False):
     # Toutes les IA en panne : l'analyse interne du bot répond (jamais de silence)
     titre, raison = verdict(r, cle)
     if anglais:
-        return "🧠 ALIGN internal analysis\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
-    return "🧠 L'avis ALIGN (analyse interne)\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
+        return "🤖 INTERNAL ANALYSIS — Jarvis could not answer\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
+    return "🤖 ANALYSE INTERNE DU BOT — Jarvis n'a pas pu repondre\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
 
 def url_tradingview(m, timeframe):
     """Ouvre le bon instrument et la bonne unité ; ne pilote pas le graphique déjà ouvert."""
