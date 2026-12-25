@@ -3,23 +3,16 @@
 // Le Worker valide l'identité du marché et le schéma de transport ; le bridge Python valide les événements.
 // L'ancien flux Pine v25 est retiré et n'est plus accepté.
 //
-// Stockage : un Durable Object par marché (lecture toujours à jour, contrairement
-// à KV dont le cache peut dépasser la fenêtre de fraîcheur de 30 s du bridge).
-// Dans chaque marché, un emplacement par timeframe (« tf:<TF> ») : une alerte M1 ou M3 n'écrase
-// jamais le dernier plan M15, car les alertes de tous les graphiques partent à la même minute.
+// Stockage : un Durable Object isolé par source et marché, un emplacement par événement.
+// Les objectifs, plans et événements de contexte ne s'écrasent pas entre eux.
 //
 // Routes :
-//   POST /ingest/tradingview                  ← webhook TradingView, SANS jeton dans l'URL :
-//                                               accepté seulement depuis les 4 IP officielles de TradingView
+//   POST /ingest/tradingview                  ← webhook TradingView, SANS jeton dans l'URL, IP officielles uniquement
 //   POST /ingest/<ALIGN_TV_INGEST_TOKEN>      ← envoi manuel / tests (jeton)
-//   GET  /mailbox?symbol=BTCUSD               ← lecture (Authorization: Bearer <ALIGN_TV_MAILBOX_TOKEN>) :
-//                                               « payloads » = dernier message de CHAQUE timeframe ;
-//                                               « payload » = le plus récent (compatibilité)
-//   GET  /micropulse?symbol=BTCUSD            ← lecture des événements MICROPULSE_SIMPLE (même jeton que /mailbox)
-//   GET  /tableau?symbol=XAUUSD               ← lecture des événements ALIGN_TABLEAU (même jeton)
-//   GET  /health                              ← santé, sans secret
-// Source MICROPULSE_SIMPLE (scalp M1, indicateur indépendant) : boîte SÉPARÉE (« MICRO:<symbole> »), jamais mélangée
-// aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
+//   GET  /tableau?symbol=BTCUSD               ← événements ALIGN_TABLEAU (Bearer ALIGN_TV_MAILBOX_TOKEN)
+//   GET  /micropulse?symbol=BTCUSD            ← événements MICROPULSE_SIMPLE (même jeton, boîte séparée)
+//   GET  /health                              ← identité des sources actives, sans secret
+// ALIGN_TABLEAU et MICROPULSE_SIMPLE sont isolés par marché et par source ; le tickerid réel est obligatoire.
 // Liaison : ALIGN_TV_MAILBOX (Durable Object). Secrets : ALIGN_TV_INGEST_TOKEN, ALIGN_TV_MAILBOX_TOKEN.
 
 const RETIRED_SOURCE = "ALIGN_MTF_PRO_V25";
@@ -33,9 +26,7 @@ const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STO
 const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
-const MAX_AGE_MS = 10 * 60 * 1000; // au-delà de 10 min, le message n'est plus servi
 const MICRO_MAX_AGE_MS = 10 * 60 * 1000; // idem pour Micropulse (le bot, lui, n'annonce rien au-delà de 3 min)
-const SANS_TIMEFRAME = "SANS_TF"; // alerte sans timeframe lisible : rangée à part, jamais écrasée
 // Canal séparé pour la scène Thomas/Leïla. Il utilise un ID DO distinct de BTCUSD/XAUUSD.
 const SHOW_ORIGIN = "https://adelkhatra-bit.github.io";
 const SHOW_MAX_AGE_MS = 60 * 1000;
@@ -215,17 +206,6 @@ export class AlignMailbox {
   }
 }
 
-function box(env, symbol) {
-  return env.ALIGN_TV_MAILBOX.get(env.ALIGN_TV_MAILBOX.idFromName(symbol));
-}
-
-// Un emplacement par timeframe : les alertes de tous les graphiques partent à la même minute ;
-// une alerte M1 ou M3 ne doit jamais écraser le dernier plan M15 (le bridge en a besoin).
-function emplacementTimeframe(payload) {
-  const tf = String(payload.timeframe || "").trim().toUpperCase();
-  return /^[A-Z0-9]{1,8}$/.test(tf) ? tf : SANS_TIMEFRAME;
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -328,55 +308,6 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/health") {
       return json(200, { ok: true, service: "align-tv-mailbox", source: TABLEAU_SOURCE, sources: [TABLEAU_SOURCE, MICRO_SOURCE] });
-    }
-
-    // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
-    // Authentification : même jeton que /mailbox.
-    if (request.method === "GET" && url.pathname === "/stats") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const maintenant = Date.now();
-      const stats = {};
-      for (const symbol of SYMBOLS) {
-        const res = await box(env, symbol).fetch("https://box/all");
-        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-        stats[symbol] = {
-          count: emplacements.length,
-          timeframes: emplacements.map((e) => ({
-            tf: e?.payload?.timeframe || "?",
-            age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
-            fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
-          })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity)),
-        };
-      }
-      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, stats });
-    }
-
-    // /debug : dump complet de tous les payloads stockés (timeframe + age + contenu).
-    // Authentification : même jeton que /mailbox.
-    if (request.method === "GET" && url.pathname === "/debug") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
-      const symbols = symbol && SYMBOLS.has(symbol) ? [symbol] : [...SYMBOLS];
-      const maintenant = Date.now();
-      const dump = {};
-      for (const sym of symbols) {
-        const res = await box(env, sym).fetch("https://box/all");
-        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-        dump[sym] = emplacements.map((e) => ({
-          tf: e?.payload?.timeframe || "?",
-          receivedAt: e?.receivedAt,
-          age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
-          fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
-          payload: e?.payload ?? null,
-        })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity));
-      }
-      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, dump });
     }
 
     if (request.method === "POST" && url.pathname.startsWith("/ingest/")) {
