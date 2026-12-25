@@ -193,7 +193,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("retTouche and not f_contreJour(retSens, dD, d60) and ", SRC)
         # Le jour est lu EN DIRECT (25 decembre) : un biais vieux de 24 heures bloquait
         # des entrees pour rien. Pas de lookahead, donc aucune lecture du futur.
-        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\)')
+        # 25 decembre : f_dir() rend desormais [sens, RSI] pour le filtre de surcharge,
+        # sans consommer d'appel supplementaire. L'appel du jour existe toujours.
+        self.assertRegex(SRC, r'\[dD,\s*rsiD\]\s*= request\.security\(syminfo\.tickerid, "D",\s*f_dir\(\)\)')
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
