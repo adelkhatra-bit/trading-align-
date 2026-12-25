@@ -1486,6 +1486,8 @@ utFvg = "240"
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
+// La liquidite est en BLEU : l'orange est deja la couleur du STOP SUIVEUR,
+// et Adel lit son stop a sa couleur. Deux oranges = confusion dangereuse.
 var array<line> niveauxLiq = array.new<line>()
 if barstate.islast and voirZones
     if array.size(niveauxLiq) > 0
@@ -1493,9 +1495,9 @@ if barstate.islast and voirZones
             line.delete(array.get(niveauxLiq, i))
         array.clear(niveauxLiq)
     if not na(liqAu)
-        array.push(niveauxLiq, line.new(bar_index - 60, liqAu, bar_index + 15, liqAu, color=color.new(color.orange, 20), style=line.style_dotted, width=1))
+        array.push(niveauxLiq, line.new(bar_index - 60, liqAu, bar_index + 15, liqAu, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
     if not na(liqEn)
-        array.push(niveauxLiq, line.new(bar_index - 60, liqEn, bar_index + 15, liqEn, color=color.new(color.orange, 20), style=line.style_dotted, width=1))
+        array.push(niveauxLiq, line.new(bar_index - 60, liqEn, bar_index + 15, liqEn, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
 var array<box> trous = array.new<box>()
 if barstate.islast and voirZones

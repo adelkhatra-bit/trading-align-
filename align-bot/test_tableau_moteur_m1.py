@@ -314,6 +314,26 @@ class DesequilibresEtLiquidite(unittest.TestCase):
         self.assertIn("request.security(syminfo.tickerid, utFvg, f_desequilibres())", self.src)
         self.assertIn("request.security(syminfo.tickerid, utFvg, f_liquidite())", self.src)
 
+    def test_orange_reste_reserve_au_stop_suiveur(self):
+        """Adel lit son stop suiveur a sa couleur orange. La liquidite doit etre
+        d'une autre couleur, sinon il confond les deux sur le graphique."""
+        self.assertIn("line_color=color.orange", self.src)          # le stop suiveur
+        self.assertIn("color=color.new(color.aqua, 25)", self.src)  # la liquidite
+        self.assertNotIn("color=color.new(color.orange, 20), style=line.style_dotted", self.src)
+
+    def test_la_position_est_la_meme_dans_toutes_les_unites_de_temps(self):
+        """Adel : « en 1 minute, en 3 minutes, en 5 minutes, il me donne la meme
+        chose ». Tout le moteur est calcule UNE fois sur la 1 minute et chaque
+        unite de temps relit ce resultat : il ne peut pas diverger."""
+        self.assertIn('Etat lu = request.security(syminfo.tickerid, "1", f_moteur())', self.src)
+        self.assertIn("Etat etat = na(lu) ? Etat.new() : lu", self.src)
+        # une seule origine : une seule definition, un seul appel, et cet appel
+        # est TOUJOURS fige sur la 1 minute (sinon chaque ecran recalculerait)
+        lignes = [l for l in self.src.splitlines() if "f_moteur()" in l and not l.strip().startswith("//")]
+        self.assertEqual(len(lignes), 2, lignes)
+        self.assertTrue(lignes[0].startswith("f_moteur() =>"), lignes[0])
+        self.assertIn('request.security(syminfo.tickerid, "1", f_moteur())', lignes[1])
+
     def test_le_tableau_valide_n_est_pas_touche(self):
         """Adel : « ne change pas le visuel ». Le tableau garde ses lignes ;
         la liquidite et les trous se tracent SUR LE GRAPHIQUE."""

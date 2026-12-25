@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ALIGN MTF BOT — même logique que l'indicateur TradingView ALIGN MTF PRO.
-Prix gratuits : BTC = Kraken XBTUSD, Gold = XAUUSD spot (bougies COMEX Yahoo recalées sur le prix spot Swissquote).
+Signaux : TradingView uniquement, via les alertes ALIGN TABLEAU et le bridge (fail-closed : pas de bridge, pas de signal).
 Tourne toutes les 5 minutes (GitHub Actions). Aucune dépendance externe."""
 import json, unicodedata, os, re, time, hashlib, urllib.request, urllib.error, urllib.parse, datetime, threading, queue, signal, email.utils, math, traceback
 from zoneinfo import ZoneInfo
