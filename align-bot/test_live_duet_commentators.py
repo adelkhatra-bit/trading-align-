@@ -141,7 +141,9 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn('bridge = r.get("tv_indicator_mtf") or {}', bot)
         self.assertIn("plan = plan_indicateur(r)", bot)
         self.assertIn('if not complet:', bot)
-        self.assertIn('etat_l = "ferme" if statut == "ferme" else "perime"', bot)
+        # ALIGN TABLEAU est la source unique : « perime » reste réservé au flux de prix
+        # réellement en retard, l'absence de plan n'est plus une panne.
+        self.assertIn('"perime" if statut == "perime" else "calme")', bot)
 
     def test_voice_relay_is_separate_from_market_mailboxes_and_ntfy(self):
         worker = (ROOT.parent / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
