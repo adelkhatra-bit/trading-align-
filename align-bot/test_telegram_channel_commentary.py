@@ -871,6 +871,9 @@ class BattementDeCoeurChaineTests(unittest.TestCase):
 
     def setUp(self):
         self._sauve = {k: dict(v) for k, v in ab.CHAINE.items()}
+        self._bat = dict(ab._BATTEMENT)
+        self._pull = ab.TELEGRAM_PULL_MODE
+        self._dernier = ab.DERNIER_ETAT
         ab.CHAINE["lu"].clear()
         ab.CHAINE["recu"].clear()
 
@@ -878,44 +881,119 @@ class BattementDeCoeurChaineTests(unittest.TestCase):
         for k, v in self._sauve.items():
             ab.CHAINE[k].clear()
             ab.CHAINE[k].update(v)
+        ab._BATTEMENT.clear()
+        ab._BATTEMENT.update(self._bat)
+        ab.TELEGRAM_PULL_MODE = self._pull
+        ab.DERNIER_ETAT = self._dernier
 
-    def test_bridge_injoignable_est_signale_marche_par_marche(self):
-        texte = ab.texte_battement(1000.0)
+    def _tout_frais(self, t):
+        for marche in ab.MARCHES:
+            ab.CHAINE["lu"][marche] = t
+            ab.CHAINE["recu"][marche] = t
+
+    def test_relais_injoignable_est_signale_marche_par_marche(self):
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            texte = ab.texte_battement(1000.0)
         self.assertIn("QUELQUE CHOSE CLOCHE", texte)
         for marche in ab.MARCHES:
             self.assertIn(marche, texte)
 
     def test_chaine_vivante_quand_chaque_marche_a_recu_recemment(self):
-        for marche in ab.MARCHES:
-            ab.CHAINE["lu"][marche] = 1000.0
-            ab.CHAINE["recu"][marche] = 1000.0 - 60
-        texte = ab.texte_battement(1000.0)
+        self._tout_frais(1000.0 - 60)
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            texte = ab.texte_battement(1000.0)
         self.assertIn("CHAINE OK", texte)
         self.assertNotIn("CLOCHE", texte)
 
-    def test_silence_trop_long_est_signale_sans_etre_confondu_avec_une_panne(self):
+    def test_marche_calme_au_demarrage_n_est_pas_une_panne(self):
+        """Le relais repond mais rien n'est tombe : ce n'est pas un probleme."""
+        ab._BATTEMENT["demarrage"] = 1000.0
         for marche in ab.MARCHES:
             ab.CHAINE["lu"][marche] = 1000.0
-            ab.CHAINE["recu"][marche] = 1000.0 - ab.BATTEMENT_MUET_S - 1
-        texte = ab.texte_battement(1000.0)
-        self.assertIn("anormalement long", texte)
-        self.assertNotIn("ne joint pas le bridge", texte)
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            texte = ab.texte_battement(1000.0 + 60)
+        self.assertIn("CHAINE OK", texte)
+        self.assertIn("rien a signaler", texte)
 
-    def test_le_battement_ne_porte_jamais_de_signal_de_trading(self):
+    def test_or_hors_seance_n_est_jamais_annonce_en_panne(self):
+        """Le robot n'interroge pas l'or hors seance : l'annoncer serait du bruit."""
+        ab.CHAINE["lu"]["BTC"] = 1000.0
+        ab.CHAINE["recu"]["BTC"] = 1000.0
+        with patch.object(ab, "cme_ouvert", return_value=False):
+            texte = ab.texte_battement(1000.0)
         for marche in ab.MARCHES:
-            ab.CHAINE["lu"][marche] = 1000.0
-            ab.CHAINE["recu"][marche] = 1000.0
-        texte = ab.texte_battement(1000.0).lower()
-        for interdit in ("entree", "stop", "tp1", "achat", "vente", "long", "short"):
-            self.assertNotIn(interdit, texte)
+            if marche != "BTC":
+                self.assertIn("hors seance", texte)
+        self.assertNotIn("CLOCHE", texte)
+
+    def test_silence_trop_long_est_signale_sans_etre_confondu_avec_une_panne(self):
+        self._tout_frais(1000.0)
+        for marche in ab.MARCHES:
+            ab.CHAINE["recu"][marche] = 1000.0 - ab.BATTEMENT_MUET_S - 1
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            texte = ab.texte_battement(1000.0)
+        self.assertIn("silence inhabituel", texte)
+        self.assertNotIn("ne joint pas le relais", texte)
+
+    def test_aucun_mot_de_trading_dans_aucun_des_etats(self):
+        """Verrou elargi : les QUATRE etats, pas seulement celui qui va bien.
+        Un mot comme « long » declencherait en plus la clause de risque."""
+        etats = []
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            etats.append(ab.texte_battement(1000.0))
+            for marche in ab.MARCHES:
+                ab.CHAINE["lu"][marche] = 1000.0
+            etats.append(ab.texte_battement(1000.0))
+            for marche in ab.MARCHES:
+                ab.CHAINE["recu"][marche] = 1000.0 - ab.BATTEMENT_MUET_S - 1
+            etats.append(ab.texte_battement(1000.0))
+            self._tout_frais(1000.0)
+            etats.append(ab.texte_battement(1000.0))
+        self.assertEqual(len(etats), 4)
+        for texte in etats:
+            self.assertTrue(texte.strip(), "un etat ne doit jamais etre vide")
+            self.assertIsNone(ab._MOTS_TRADING.search(texte), texte)
+            self.assertEqual(ab.avec_risque(texte), texte,
+                             "le battement ne doit pas declencher la clause de risque")
+
+    def test_le_message_part_vraiment_meme_en_mode_pull(self):
+        """Le defaut qui avait echappe a toute la suite : en production le mode
+        pull avalait le battement en silence, et le robot se croyait en train de veiller."""
+        etat = {"proprio": ["42"]}
+        ab.DERNIER_ETAT = etat
+        self._tout_frais(1000.0)
+        for mode in (False, True):
+            ab.TELEGRAM_PULL_MODE = mode
+            ab._BATTEMENT.update(t=0.0, essai=0.0, demarrage=0.0)
+            appels = []
+            with patch.object(ab, "cme_ouvert", return_value=True), \
+                 patch.object(ab, "http_json", side_effect=lambda *a, **k: (appels.append(1), {"ok": True})[1]):
+                envoyes = ab.diffuser_battement(etat, 99999.0)
+            self.assertEqual(envoyes, 1, f"mode pull={mode}")
+            self.assertEqual(len(appels), 1, f"aucun appel HTTP reel en mode pull={mode}")
+
+    def test_telegram_en_panne_ne_fait_pas_taire_le_battement_une_heure(self):
+        """Une panne Telegram est justement ce que ce message doit reveler."""
+        etat = {"proprio": ["42"]}
+        ab.DERNIER_ETAT = etat
+        ab.TELEGRAM_PULL_MODE = True
+        self._tout_frais(1000.0)
+        ab._BATTEMENT.update(t=0.0, essai=0.0, demarrage=0.0)
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            with patch.object(ab, "http_json", return_value={"ok": False}):
+                self.assertEqual(ab.diffuser_battement(etat, 10000.0), 0)
+            with patch.object(ab, "http_json", return_value={"ok": True}):
+                self.assertEqual(ab.diffuser_battement(etat, 10000.0 + 60), 0)
+                self.assertEqual(ab.diffuser_battement(etat, 10000.0 + ab.BATTEMENT_RETENTE_S + 1), 1)
 
     def test_une_seule_diffusion_par_periode(self):
         etat = {"proprio": ["42"]}
-        for marche in ab.MARCHES:
-            ab.CHAINE["lu"][marche] = 1000.0
-            ab.CHAINE["recu"][marche] = 1000.0
-        ab._BATTEMENT["t"] = 0.0
-        with patch.object(ab, "_envoi_sur", return_value={"ok": True}) as envoi:
+        ab.DERNIER_ETAT = etat
+        ab.TELEGRAM_PULL_MODE = False
+        self._tout_frais(1000.0)
+        ab._BATTEMENT.update(t=0.0, essai=0.0, demarrage=0.0)
+        with patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "_envoi_sur", return_value={"ok": True}), \
+             patch.object(ab, "http_json", return_value={"ok": True}):
             self.assertEqual(ab.diffuser_battement(etat, 10000.0), 1)
             self.assertEqual(ab.diffuser_battement(etat, 10000.0 + 60), 0)
-        self.assertEqual(envoi.call_count, 1)
