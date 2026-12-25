@@ -6,6 +6,7 @@ quelques jours — c'est ainsi que la racine s'est retrouvee avec 78 fichiers pe
 Ces tests lient le document au code : si l'un change sans l'autre, la suite casse.
 """
 import pathlib
+import os
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -93,6 +94,14 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
         self.assertIn("pire creux", CAHIER)
         # l'ancien chiffre trompeur ne doit plus etre presente comme un resultat
         self.assertNotIn("| 3,0 ATR | 15 ATR | 501 | +33 195", CAHIER)
+        # le meme chiffre trainait encore dans l'indicateur le 25 decembre au soir :
+        # le cahier etait corrige, pas le Pine. Les deux sont desormais tenus.
+        import io as _io
+        pine = _io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine",
+                                     "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+        self.assertNotIn("+33 195 points", pine,
+                         "l'indicateur annonce encore le chiffre a chevauchement")
+        self.assertIn("+3 886 points", pine, "le vrai chiffre sequentiel a disparu du Pine")
 
     def test_chaque_mesure_porte_son_perimetre(self):
         """Un chiffre sans perimetre ne vaut rien : la regle est dans le document."""
