@@ -289,5 +289,59 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertNotIn("Attend la confirmation M1", SRC)
 
 
+
+
+class DesequilibresEtLiquidite(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'on arrive a anticiper le marche...
+    regarde les endroits ou il faut aller recuperer la liquidite »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_les_deux_fonctions_existent(self):
+        self.assertIn("f_desequilibres() =>", self.src)
+        self.assertIn("f_liquidite() =>", self.src)
+
+    def test_une_seule_definition_de_chaque(self):
+        """Adel interdit les doublons."""
+        self.assertEqual(self.src.count("f_desequilibres() =>"), 1)
+        self.assertEqual(self.src.count("f_liquidite() =>"), 1)
+
+    def test_lues_en_4h(self):
+        """« Va te mettre sur la 4 heures, regarde les grosses unites de temps »."""
+        self.assertIn('utFvg = "240"', self.src)
+        self.assertIn("request.security(syminfo.tickerid, utFvg, f_desequilibres())", self.src)
+        self.assertIn("request.security(syminfo.tickerid, utFvg, f_liquidite())", self.src)
+
+    def test_le_tableau_valide_n_est_pas_touche(self):
+        """Adel : « ne change pas le visuel ». Le tableau garde ses lignes ;
+        la liquidite et les trous se tracent SUR LE GRAPHIQUE."""
+        self.assertNotIn('"Liquidite"', self.src)
+        self.assertNotIn('"Desequilibre"', self.src)
+        self.assertIn("line.new(bar_index - 60, liqAu", self.src)
+        self.assertIn('text="TROU A COMBLER"', self.src)
+
+    def test_budget_security_respecte(self):
+        """TradingView refuse le script au-dela de 40 appels."""
+        self.assertLessEqual(self.src.count("request.security"), 40)
+
+    def test_dessin_soumis_a_l_interrupteur_existant(self):
+        """Ne doit pas inventer un interrupteur : voirZones existe deja."""
+        self.assertIn("if barstate.islast and voirZones", self.src)
+        self.assertNotIn("montrerZones", self.src)
+
+    def test_aucun_calcul_d_entree_touche(self):
+        """AJOUT PUR : le filtre de sens et la validation du plan restent intacts."""
+        self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
+        self.assertIn("close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0", self.src)
+
+    def test_boucles_protegees_contre_les_tableaux_vides(self):
+        """En Pine, `for i = 0 to size-1` sur un tableau vide compte a l'envers."""
+        for garde in ("if array.size(hb) > 0", "if array.size(bb) > 0",
+                      "if array.size(sh) > 0", "if array.size(sl) > 0"):
+            self.assertIn(garde, self.src)
+
+
 if __name__ == "__main__":
     unittest.main()

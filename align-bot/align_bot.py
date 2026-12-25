@@ -14773,7 +14773,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
         cloture = (f"closes {cote_en} {px(z['decision'])}" if z["decision"] is not None else f"closes in the {sens} direction")
         lignes = ["🎯 How to enter (strategy)",
                   f"1️⃣ Open your chart on 15 min: the zone is {px(z['bas'])} → {px(z['haut'])}.",
-                  f"2️⃣ Wait for price to come and test it (now {px(z['prix'])}, {ecart_en} • source {source_prix}).",
+                  f"2️⃣ Wait for price to come and test it (now {px(z['prix'])}, {ecart_en}).",
                   f"3️⃣ Switch to the {unite} view ({profil_en}): this is the confirmation timeframe.",
                   f"4️⃣ Wait for the CLOSE of a {unite} candle that touched the zone and {cloture}. A wick alone does not count.",
                   f"5️⃣ If everything checks out, the bot sends « ENTRY {sens} » with entry, SL and targets. Do not enter before that message.",
@@ -14784,7 +14784,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
     cloture = (f"ferme {cote_fr} {px(z['decision'])}" if z["decision"] is not None else f"ferme dans le sens {sens}")
     lignes = ["🎯 Comment entrer (stratégie)",
               f"1️⃣ Mets ton graphique en 15 min : la zone est {px(z['bas'])} → {px(z['haut'])}.",
-              f"2️⃣ Attends que le prix vienne la tester (il est à {px(z['prix'])}, {ecart_fr} • source {source_prix}).",
+              f"2️⃣ Attends que le prix vienne la tester (il est à {px(z['prix'])}, {ecart_fr}).",
               f"3️⃣ Passe en vue {unite} ({profil_fr}) : c'est l'unité de validation.",
               f"4️⃣ Attends la CLÔTURE d'une bougie {unite} qui a touché la zone et {cloture}. Une mèche seule ne compte pas.",
               f"5️⃣ Si tout est validé, le bot envoie « ENTRÉE {sens} » avec entrée, SL et objectifs. N'entre pas avant ce message.",
@@ -14960,7 +14960,7 @@ def _fast_store_detail(etat, market, state, event):
     lines = [f"🧠 ALIGN FAST — EXPLICATION {market}"] + vu_fr
     if price is not None:
         try:
-            lines.append(f"💵 Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
+            lines.append(f"💵 Prix observé : {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
@@ -15038,7 +15038,7 @@ def _fast_store_detail(etat, market, state, event):
     lines_en = [f"🧠 ALIGN FAST — {market} EXPLANATION"] + vu_en
     if price is not None:
         try:
-            lines_en.append(f"💵 Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
+            lines_en.append(f"💵 Observed price: {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
@@ -15130,7 +15130,6 @@ def _evenement_fast_vers_telegram(etat, event):
         return ({market}, fr, en, None, False)
 
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
-        feed = str(event.get("feed_source") or "flux externe")
         direction = str(event.get("indicator_direction") or "INDECIS").upper()
         m15 = "LONG" if event.get("m15_direction") == 1 else "SHORT" if event.get("m15_direction") == -1 else "NEUTRE"
         def _micro_label(value):
@@ -15167,7 +15166,7 @@ def _evenement_fast_vers_telegram(etat, event):
             h4 = _micro_label(event.get("h4_direction"))
             fr = [
                 f"🟠 ALIGN FAST — {market} RETRACEMENT POSSIBLE • BIAIS {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Fond : H4 {h4} • H1 {h1} | correction M15 {m15} • {micro}",
                 "⏳ Correction possible, pas un retournement confirmé. Attendre une clôture M5 dans le sens H1/H4, puis le déclencheur Pine. Aucune entrée immédiate • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Contexte H1/H4 opposé à la correction M15."),
@@ -15175,7 +15174,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"🟠 ALIGN FAST — {market} POSSIBLE PULLBACK • {direction} BIAS",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Higher-timeframe bias: H4 {h4} • H1 {h1} | M15 correction {m15} • {micro}",
                 "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry • 🧠 Learn more",
                 str(event.get("indicator_reason_en") or "H1/H4 context opposes the M15 correction."),
@@ -15184,7 +15183,7 @@ def _evenement_fast_vers_telegram(etat, event):
         elif state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
@@ -15192,7 +15191,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
@@ -15200,7 +15199,7 @@ def _evenement_fast_vers_telegram(etat, event):
         else:
             fr = [
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Indicateurs clôturés : {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
@@ -15208,7 +15207,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Closed indicators: {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
@@ -15282,13 +15281,13 @@ def _evenement_fast_vers_telegram(etat, event):
 
         fr = [
             f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
-            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • {net_text} en {window_s:.0f} s • amplitude {range_text}",
+            f"💵 {price_text} • {net_text} en {window_s:.0f} s • amplitude {range_text}",
             plan_fr,
             "⏳ Pas une entrée • j'attends la zone • aucun ordre broker",
         ]
         en = [
             f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
-            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • {net_text} in {window_s:.0f}s • range {range_text}",
+            f"💵 {price_text} • {net_text} in {window_s:.0f}s • range {range_text}",
             plan_en,
             "⏳ Not an entry • waiting for the zone • no broker order",
         ]
@@ -15363,7 +15362,6 @@ def _evenement_fast_vers_telegram(etat, event):
 
     price = event.get("price")
     distance = event.get("distance_pct")
-    feed = str(event.get("feed_source") or "flux externe")
     plan = event.get("plan")
     direction = str(getattr(plan, "direction", "") or "?")
     candidate_only = bool(getattr(plan, "candidate_only", False))
@@ -15383,14 +15381,14 @@ def _evenement_fast_vers_telegram(etat, event):
     if state == "PREALERTE":
         fr = [
             f"🟡 ALIGN FAST — {market} PRÉALERTE",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📍 Approche de la zone Pine M15 • distance {distance_text}",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Signal non validé : attendre la confirmation Pine.",
         ]
         en = [
             f"🟡 ALIGN FAST — {market} PRE-ALERT",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📍 Approaching the Pine M15 zone • distance {distance_text}",
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: wait for Pine confirmation.",
@@ -15407,14 +15405,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "SETUP":
         fr = [
             f"🟠 ALIGN FAST — {market} SETUP",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Zone Pine M15 proche ou atteinte",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Déclencheur non confirmé : aucune entrée autorisée.",
         ]
         en = [
             f"🟠 ALIGN FAST — {market} SETUP",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Pine M15 zone near or reached",
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: no entry authorized.",
@@ -15431,14 +15429,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "RETRACEMENT":
         fr = [
             f"🟠 ALIGN FAST — {market} RETRACEMENT M1/M3",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📉 M1 et M3 corrigent contre le biais {direction} du plan M15 confirmé.",
             "⏳ Surveillance uniquement : attendre la reprise M1/M3 dans le sens du plan avant tout signal.",
             "ℹ️ Aucun ordre broker n'est envoyé.",
         ]
         en = [
             f"🟠 ALIGN FAST — {market} M1/M3 PULLBACK",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📉 M1 and M3 are pulling back against the confirmed M15 {direction} plan.",
             "⏳ Watch only: wait for M1/M3 to resume the plan direction before a signal.",
             "ℹ️ No broker order is sent.",
@@ -15448,14 +15446,14 @@ def _evenement_fast_vers_telegram(etat, event):
         timeframe = str(getattr(plan, "active_timeframe", "") or "M1").upper()
         fr = [
             f"🔵 ALIGN FAST — {market} CONTACT {timeframe}",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📍 Contact TradingView confirmé sur {timeframe} dans la zone Pine M15",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Pré-alerte uniquement : attendre le déclencheur Pine. Aucune entrée autorisée.",
         ]
         en = [
             f"🔵 ALIGN FAST — {market} {timeframe} TOUCH",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📍 TradingView contact confirmed on {timeframe} inside the Pine M15 zone",
             f"🧭 Direction watched: {direction}",
             "⏳ Watch alert only: wait for the Pine trigger. No entry authorized.",
@@ -15463,14 +15461,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "MTF_TOUCH":
         fr = [
             f"🟣 ALIGN FAST — {market} CONFLUENCE M1/M3/M5",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée.",
         ]
         en = [
             f"🟣 ALIGN FAST — {market} M1/M3/M5 CONFLUENCE",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Pine M15 zone touched • closed M1/M3/M5 point in the same direction",
             f"🧭 Direction watched: {direction}",
             "⏳ M15 plan confirmed; wait for the final Pine trigger. No entry authorized yet.",
@@ -15478,14 +15476,14 @@ def _evenement_fast_vers_telegram(etat, event):
     else:
         fr = [
             f"⏳ ALIGN FAST — {market} PLAN M15 PÉRIMÉ",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Ancienne zone atteinte ; niveaux masqués",
             "🔄 Attente d'un nouveau plan TradingView M15 frais",
             "⛔ Aucune entrée autorisée.",
         ]
         en = [
             f"⏳ ALIGN FAST — {market} M15 PLAN STALE",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Previous zone reached; levels hidden",
             "🔄 Waiting for a fresh TradingView M15 plan",
             "⛔ No entry authorized.",
