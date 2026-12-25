@@ -1970,8 +1970,6 @@ float apRisque = math.abs(apEnt - apStop)
 var float apDistAvant = na
 var float apVuBas     = na
 var float apVuHaut    = na
-var int   apVuSens    = 0
-var bool  apVuDeux    = false
 var int   apVuT       = na
 bool apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant
 // Adel, 25 decembre : « j'arrete pas de recevoir des notifications. C'est vraiment incoherent. »
@@ -1982,17 +1980,25 @@ bool apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistA
 // Desormais deux zones sont la meme si leurs bords tiennent dans un quart d'ATR 15 min,
 // et il faut au moins 10 minutes entre deux messages. Un vrai changement de sens, ou le
 // passage en marche indecis, reste annonce : c'est une information, pas une repetition.
+// Adel, 25 decembre, en voyant ses messages : « il dit ca approche une zone de vente et
+// on est dans une zone verte. C'est vraiment incoherent. »
+// Sequence reelle : 16h17 ACHAT vers le support 49034-49260, 16h23 VENTE vers la resistance
+// 49305-49530, 16h28 la MEME zone 49305-49530 annoncee comme un SUPPORT, 16h29 ACHAT a nouveau.
+// CAUSE : une zone est nommee par sa POSITION (en dessous = support, au-dessus = resistance).
+// Quand le prix oscille autour d'elle, la meme zone devient vente puis achat, et un autre
+// message la nomme par sa COULEUR : deux systemes de noms pour un seul niveau.
+// REGLE : une zone deja annoncee ne repart JAMAIS, quel que soit le sens. Seule une zone
+// vraiment differente (bords au-dela d'un quart d'ATR 15 min) peut etre annoncee, et pas
+// avant 10 minutes. Mieux vaut un message de moins qu'un message qui se contredit.
 float apTol = 0.25 * nz(atr15)
 bool apMemeZone = not na(apVuBas) and not na(apBas) and math.abs(apVuBas - apBas) <= apTol
-     and math.abs(apVuHaut - apHaut) <= apTol and apVuSens == apSens and apVuDeux == entreDeux
+     and math.abs(apVuHaut - apHaut) <= apTol
 bool apNouvelle = not na(apBas) and not apMemeZone and (na(apVuT) or time - apVuT >= 10 * 60000)
 // Au moins 3 rebonds : on ne derange pas Adel pour un niveau sans histoire.
 bool zoneApprochee = bonneUT and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3
 if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
-    apVuSens := apSens
-    apVuDeux := entreDeux
     apVuT    := time
     // Quand le prix est pris entre deux zones, on range laquelle est au-dessus
     // et laquelle est en dessous, pour les nommer sans jamais choisir un sens.

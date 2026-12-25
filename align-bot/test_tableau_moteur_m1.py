@@ -476,10 +476,21 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("apMemeZone", self.src, "la comparaison avec tolerance a disparu")
         self.assertIn("0.25 * nz(atr15)", self.src, "la tolerance d'un quart d'ATR a disparu")
         self.assertIn("time - apVuT >= 10 * 60000", self.src, "le delai minimum entre deux messages a disparu")
-        # un vrai changement doit rester annonce : sens et marche indecis font partie de l'identite
-        self.assertIn("apVuSens == apSens", self.src, "un changement de sens doit rester annonce")
-        self.assertIn("apVuDeux == entreDeux", self.src, "le passage en marche indecis doit rester annonce")
         self.assertIn("apVuT    := time", self.src, "l'heure du dernier message n'est pas enregistree")
+
+    def test_une_zone_ne_repart_jamais_dans_l_autre_sens(self):
+        """Adel, 25 decembre : « il dit ca approche une zone de vente et on est dans une zone verte.
+        C'est vraiment incoherent. » Sequence reelle : 16h17 ACHAT vers 49034-49260, 16h23 VENTE vers
+        49305-49530, 16h28 la MEME zone annoncee SUPPORT, 16h29 ACHAT. Une zone est nommee par sa
+        position, donc le prix qui oscille autour la fait changer de camp. L'identite d'une zone ne
+        tient DESORMAIS qu'a ses bords : deja annoncee, elle ne repart jamais, dans aucun sens."""
+        self.assertNotIn("apVuSens", self.src,
+                         "le sens est revenu dans l'identite d'une zone : la contradiction reviendra")
+        self.assertNotIn("apVuDeux", self.src, "variable morte reintroduite")
+        bloc = self.src.split("bool apMemeZone", 1)[1].split("bool apNouvelle", 1)[0]
+        self.assertIn("math.abs(apVuBas - apBas) <= apTol", bloc)
+        self.assertIn("math.abs(apVuHaut - apHaut) <= apTol", bloc)
+        self.assertNotIn("apSens", bloc, "l'identite d'une zone ne doit tenir qu'a ses bords")
 
     def test_la_troisieme_zone_est_affichee_des_deux_cotes(self):
         """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
