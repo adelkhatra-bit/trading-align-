@@ -101,6 +101,15 @@ def normaliser(payload, recu_ms):
         evt["h1"] = int(payload["h1"])
     if _nombre(payload.get("atr15")) is not None:
         evt["atr15"] = _nombre(payload.get("atr15"))
+    # Contexte technique additif : jamais utilise pour recalculer ou modifier les niveaux.
+    for cle in ("rsi_m5", "rsi_m15"):
+        valeur = _nombre(payload.get(cle))
+        if valeur is not None and 0 <= valeur <= 100:
+            evt[cle] = valeur
+    for cle in ("volume_ratio_m5", "volume_ratio_m15"):
+        valeur = _nombre(payload.get(cle))
+        if valeur is not None and 0 <= valeur <= 1000:
+            evt[cle] = valeur
     if evenement == PLAN_EFFACE:
         return evt, None
 
