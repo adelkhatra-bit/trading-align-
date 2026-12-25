@@ -451,6 +451,16 @@ class ZoneApprochee(unittest.TestCase):
         for interdit in ("pEnt", "pStop", "pObj1"):
             self.assertIsNone(re.search(r"\b" + interdit + r"\b", bloc), interdit)
 
+    def test_seules_les_zones_les_plus_proches_sont_dessinees(self):
+        """Adel, 25 decembre : « regarde la merde qu'il nous a donnee ». Jusqu'a 38 zones
+        s'empilaient. Il en veut « une vingtaine », et les plus proches du prix."""
+        self.assertIn("int maxZones = 20", self.src)
+        self.assertIn("array.sort(ecarts, order.ascending)", self.src)
+        self.assertIn("array.size(boites) < maxZones", self.src)
+        self.assertNotIn("array.size(boites) < 38", self.src)
+        # le seuil vient du 20e ecart trie, pas d'un simple compteur
+        self.assertIn("float seuilZone = array.size(ecarts) > maxZones ? array.get(ecarts, maxZones - 1)", self.src)
+
     def test_les_objectifs_ne_sont_calcules_que_s_il_y_a_des_zones(self):
         """RE10052, 25 decembre : l'indicateur plantait sur les deux marches.
         f_objectifs lit les tableaux de zones ; sur les bougies anciennes ces
