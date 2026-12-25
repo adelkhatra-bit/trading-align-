@@ -4832,6 +4832,65 @@ def livrer_abonnes(etat, now):
     return livres
 
 
+# ─────────────────────── battement de coeur de la chaine ───────────────────────
+# Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
+# Ce matin il n'a rien recu pendant une heure sans aucun moyen de savoir si la
+# chaine etait morte ou s'il n'y avait simplement rien a dire. Ce message repond
+# a cette question, et a elle seule : il ne porte jamais de signal.
+CHAINE = {"lu": {}, "recu": {}}
+BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
+BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
+_BATTEMENT = {"t": 0.0}
+
+
+def _depuis(t, maintenant):
+    """« il y a 12 min », ou « jamais » si rien n'est encore arrive."""
+    if not t:
+        return "jamais"
+    m = int(max(0, maintenant - t) // 60)
+    if m < 1:
+        return "a l'instant"
+    return "il y a " + str(m) + " min" if m < 120 else "il y a " + str(m // 60) + " h"
+
+
+def texte_battement(maintenant=None):
+    """Une ligne par marche. Dit OK quand tout va, et dit OU ca coince sinon."""
+    maintenant = time.time() if maintenant is None else maintenant
+    lignes, souci = [], False
+    for m in MARCHES:
+        lu, recu = CHAINE["lu"].get(m), CHAINE["recu"].get(m)
+        if lu is None:
+            lignes.append("\u274c " + m + " : le robot ne joint pas le bridge")
+            souci = True
+        elif recu is None:
+            lignes.append("\u26a0\ufe0f " + m + " : bridge joint, aucune alerte depuis le demarrage")
+            souci = True
+        elif (maintenant - recu) > BATTEMENT_MUET_S:
+            lignes.append("\u26a0\ufe0f " + m + " : derniere alerte " + _depuis(recu, maintenant) + " \u2014 anormalement long")
+            souci = True
+        else:
+            lignes.append("\u2705 " + m + " : derniere alerte " + _depuis(recu, maintenant))
+    tete = "\U0001f534 CHAINE : QUELQUE CHOSE CLOCHE" if souci else "\u2705 CHAINE OK"
+    return "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
+                      + ["", "Ce message ne porte aucun signal : il dit seulement que la chaine est vivante."])
+
+
+def diffuser_battement(etat, maintenant=None):
+    """Envoie le battement aux proprietaires, au plus une fois par periode."""
+    maintenant = time.time() if maintenant is None else maintenant
+    if maintenant - _BATTEMENT["t"] < BATTEMENT_PERIODE_S:
+        return 0
+    cibles = [str(c) for c in proprio(etat)]
+    if not cibles:
+        return 0
+    _BATTEMENT["t"] = maintenant
+    texte, envoyes = texte_battement(maintenant), 0
+    for cid in cibles:
+        if _envoi_sur(cid, text=texte) is not None:
+            envoyes += 1
+    return envoyes
+
+
 def lire_tableau(marche):
     """Plans ALIGN TABLEAU frais d'UN marché, lus sur le bridge local. Vide si non configuré."""
     if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
@@ -4850,7 +4909,13 @@ def lire_tableau(marche):
         return []
     if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
         return []
-    return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+    # Sante de la chaine : « lu » dit que le bridge a REPONDU, « recu » qu'il a
+    # livre un evenement. Les deux ne disent pas la meme chose, d'ou deux dates.
+    CHAINE["lu"][marche] = time.time()
+    evenements = [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+    if evenements:
+        CHAINE["recu"][marche] = time.time()
+    return evenements
 
 
 def suivre_stats_tableau(etat, evt):
@@ -22097,6 +22162,11 @@ def main():
                     diffuser_tableau(etat)
             except Exception as ex:   # le TABLEAU non plus
                 print("ALIGN_TABLEAU_ERREUR", type(ex).__name__, flush=True)
+            try:
+                if TOKEN:
+                    diffuser_battement(etat)
+            except Exception as ex:   # le battement ne doit jamais casser le tour
+                print("ALIGN_BATTEMENT_ERREUR", type(ex).__name__, flush=True)
             try:
                 if TOKEN:
                     diffuser_agenda(etat)

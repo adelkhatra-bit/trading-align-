@@ -864,3 +864,58 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BattementDeCoeurChaineTests(unittest.TestCase):
+    """Adel, 25 decembre : savoir si la chaine est vivante, sans aucun signal dedans."""
+
+    def setUp(self):
+        self._sauve = {k: dict(v) for k, v in ab.CHAINE.items()}
+        ab.CHAINE["lu"].clear()
+        ab.CHAINE["recu"].clear()
+
+    def tearDown(self):
+        for k, v in self._sauve.items():
+            ab.CHAINE[k].clear()
+            ab.CHAINE[k].update(v)
+
+    def test_bridge_injoignable_est_signale_marche_par_marche(self):
+        texte = ab.texte_battement(1000.0)
+        self.assertIn("QUELQUE CHOSE CLOCHE", texte)
+        for marche in ab.MARCHES:
+            self.assertIn(marche, texte)
+
+    def test_chaine_vivante_quand_chaque_marche_a_recu_recemment(self):
+        for marche in ab.MARCHES:
+            ab.CHAINE["lu"][marche] = 1000.0
+            ab.CHAINE["recu"][marche] = 1000.0 - 60
+        texte = ab.texte_battement(1000.0)
+        self.assertIn("CHAINE OK", texte)
+        self.assertNotIn("CLOCHE", texte)
+
+    def test_silence_trop_long_est_signale_sans_etre_confondu_avec_une_panne(self):
+        for marche in ab.MARCHES:
+            ab.CHAINE["lu"][marche] = 1000.0
+            ab.CHAINE["recu"][marche] = 1000.0 - ab.BATTEMENT_MUET_S - 1
+        texte = ab.texte_battement(1000.0)
+        self.assertIn("anormalement long", texte)
+        self.assertNotIn("ne joint pas le bridge", texte)
+
+    def test_le_battement_ne_porte_jamais_de_signal_de_trading(self):
+        for marche in ab.MARCHES:
+            ab.CHAINE["lu"][marche] = 1000.0
+            ab.CHAINE["recu"][marche] = 1000.0
+        texte = ab.texte_battement(1000.0).lower()
+        for interdit in ("entree", "stop", "tp1", "achat", "vente", "long", "short"):
+            self.assertNotIn(interdit, texte)
+
+    def test_une_seule_diffusion_par_periode(self):
+        etat = {"proprio": ["42"]}
+        for marche in ab.MARCHES:
+            ab.CHAINE["lu"][marche] = 1000.0
+            ab.CHAINE["recu"][marche] = 1000.0
+        ab._BATTEMENT["t"] = 0.0
+        with patch.object(ab, "_envoi_sur", return_value={"ok": True}) as envoi:
+            self.assertEqual(ab.diffuser_battement(etat, 10000.0), 1)
+            self.assertEqual(ab.diffuser_battement(etat, 10000.0 + 60), 0)
+        self.assertEqual(envoi.call_count, 1)
