@@ -282,23 +282,19 @@ jobs:
 
       - name: Vérifier le transport canonique ALIGN TABLEAU (BTC + GOLD)
         id: bridge
-        # Contrôle strict et inchangé des données TradingView/ROBOT V12. S'il échoue : MODE SANS SIGNAL.
-        # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
-        # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
-        # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
+        # Le chemin MTF V25 est désactivé ; seule la route Tableau autorise la diffusion des plans.
         run: |
-          # ALIGN_TABLEAU est la source canonique. Le chemin MTF V25 reste bloqué :
-          # ALIGN_TV_BRIDGE_PRET=0 empêche toute réactivation accidentelle des anciens signaux.
-          if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.ALIGN_TABLEAU_CANONIQUE else 1)"; then
-            echo "ALIGN_TABLEAU_CANONIQUE=1" >> "$GITHUB_OUTPUT"
-            echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
-            echo "ALIGN_TABLEAU_TRANSPORT_PRET=0" >> "$GITHUB_OUTPUT"
-            if python3 - <<'PY'
+          python3 - <<'PY'
           import json, os, time, urllib.request
+          import align_bot
+
+          if align_bot.ALIGN_TABLEAU_CANONIQUE is not True:
+              raise SystemExit("ÉCHEC: ALIGN_TABLEAU n'est pas déclaré comme source canonique.")
           base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
           token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
           if not base or not token:
               raise SystemExit("ÉCHEC: URL ou jeton du bridge ALIGN TABLEAU absent.")
+
           for symbol, market in (("BTCUSD", "BTC"), ("XAUUSD", "GOLD")):
               req = urllib.request.Request(
                   base + "/bridge/tableau?symbol=" + symbol,
@@ -323,137 +319,10 @@ jobs:
                       raise SystemExit("ÉCHEC: événement ALIGN TABLEAU périmé/futur pour " + symbol)
               print("TABLEAU_TRANSPORT_OK symbol=" + symbol + " events=" + str(len(events)), flush=True)
           PY
-            then
-              echo "ALIGN_TABLEAU_TRANSPORT_PRET=1" >> "$GITHUB_OUTPUT"
-              echo "SOURCE UNIQUE : ALIGN_TABLEAU ; ancienne lecture MTF V25 désactivée."
-            else
-              echo "ÉCHEC: transport ALIGN TABLEAU non prêt." 
-              exit 1
-            fi
-            exit 0
-          fi
-          if python3 - <<'PY'
-          import json, math, os, time, urllib.parse, urllib.request
-          import align_bot
-          required_symbols = align_bot.symboles_bridge_obligatoires(time.time())
-          if "XAUUSD" not in required_symbols:
-              print("BRIDGE_SESSION_CLOSED symbol=XAUUSD; BTC remains required, GOLD entries remain fail-closed")
-          base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
-          token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
-          if not base or not token:
-              raise SystemExit("ÉCHEC: secrets ALIGN_TV_API_URL / ALIGN_TV_READ_TOKEN absents; bridge TradingView obligatoire, analyse Telegram bloquée.")
-          def verifier_symbol(symbol):
-              url = base + "/bridge/robot-v12/mtf?symbol=" + urllib.parse.quote(symbol)
-              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "User-Agent": "ALIGN-bridge-preflight"})
-              with urllib.request.urlopen(req, timeout=12) as response:
-                  payload = json.loads(response.read().decode("utf-8"))
-              if not isinstance(payload, dict):
-                  raise RuntimeError("ÉCHEC: réponse bridge JSON non-objet pour " + symbol)
-              snapshots = payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {}
-              required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")
-              def get_tf(tf):
-                  return snapshots.get(tf) or snapshots.get(tf.lower()) or {}
-              missing = [tf for tf in required if not isinstance(get_tf(tf), dict) or not get_tf(tf)]
-              stale = [tf for tf in required if get_tf(tf).get("fresh") is not True]
-              ages = [f"{tf}={get_tf(tf).get('ageMs', 'unknown')}ms" for tf in stale]
-              rejection = payload.get("lastRejection") if isinstance(payload.get("lastRejection"), dict) else {}
-              rejection_text = str(rejection.get("error") or "none")
-              if payload.get("ok") is not True or not isinstance(payload.get("snapshots"), dict):
-                  active_hint = str(payload.get("activeTimeframe") or "none")
-                  active_age = payload.get("activeTimeframeAgeMs")
-                  raise RuntimeError(
-                      "ÉCHEC: bridge invalide pour " + symbol
-                      + "; active=" + active_hint + "; active_age_ms=" + str(active_age)
-                      + "; UT_périmées=" + (",".join(ages) if ages else "none")
-                      + "; last_rejection=" + rejection_text
-                  )
-              active = str(payload.get("activeTimeframe") or "").upper()
-              if payload.get("activeTimeframeFresh") is not True or active not in {"M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1"}:
-                  raise RuntimeError("ÉCHEC: aucune unité TradingView active et fraîche pour " + symbol)
-              snap = snapshots.get(active) or {}
-              # Le prix affiché sur TradingView doit être présent, positif et reçu depuis moins de 90 secondes
-              # (même limite que ACTIVE_MAX_AGE_MS du bridge : TradingView n'alerte qu'une fois par minute).
-              try:
-                  price = float(snap.get("price"))
-                  price_updated_at = snap.get("updatedAt")
-                  price_updated_ms = float(price_updated_at)
-                  if not math.isfinite(price_updated_ms):
-                      raise RuntimeError("ÉCHEC: horodatage TradingView invalide pour " + symbol)
-                  if price_updated_ms < 100000000000:
-                      price_updated_ms *= 1000
-                  price_age_ms = time.time() * 1000 - price_updated_ms
-              except (TypeError, ValueError):
-                  raise RuntimeError("ÉCHEC: prix TradingView ou horodatage absent pour " + symbol)
-              if not math.isfinite(price) or price <= 0 or not math.isfinite(price_age_ms) or price_age_ms < 0 or price_age_ms > 150000:
-                  raise RuntimeError("ÉCHEC: prix TradingView invalide ou périmé pour " + symbol)
-              canonical = snapshots.get("M15") or {}
-              if (payload.get("canonicalPlanTimeframe") != "M15"
-                      or payload.get("canonicalPlanFresh") is not True
-                      or canonical.get("fresh") is not True
-                      or canonical.get("robotFresh") is not True):
-                  raise RuntimeError("ÉCHEC: plan ROBOT V12 canonique M15 absent ou périmé pour " + symbol)
-              try:
-                  plan_price = float(canonical.get("price"))
-                  plan_updated_ms = float(canonical.get("robotUpdatedAt"))
-                  if plan_updated_ms < 100000000000:
-                      plan_updated_ms *= 1000
-                  plan_age_ms = time.time() * 1000 - plan_updated_ms
-              except (TypeError, ValueError):
-                  raise RuntimeError("ÉCHEC: prix ou horodatage du plan M15 absent pour " + symbol)
-              if not math.isfinite(plan_price) or plan_price <= 0 or not math.isfinite(plan_age_ms) or not 0 <= plan_age_ms <= 150000:
-                  raise RuntimeError("ÉCHEC: prix du plan M15 périmé ou invalide pour " + symbol)
-              robot = canonical.get("robotV12") or {}
-              if not isinstance(robot, dict) or not robot:
-                  raise RuntimeError("ÉCHEC: données ROBOT V12 du plan M15 absentes pour " + symbol)
-              directions = [robot.get(k) for k in ("lecture_1m", "lecture_5m", "lecture_15m", "lecture_60m")]
-              if not any(v not in (None, "") for v in directions):
-                  raise RuntimeError("ÉCHEC: aucune lecture MTF ROBOT V12 exploitable dans le plan M15 pour " + symbol)
-              # Les 12 UT doivent être présentes pour le diagnostic, mais une UT secondaire
-              # périmée ne bloque plus la surveillance d'un plan M15 canonique frais.
-              # La validation de l'UT de déclenchement reste obligatoire avant ENTRY_READY.
-              if missing:
-                  raise RuntimeError("ÉCHEC: snapshots TradingView absents pour " + symbol + " : " + ",".join(missing))
-              print(f"BRIDGE_CONFIRMED symbol={symbol} active={active} age_ms={payload.get('activeTimeframeAgeMs')} received={','.join(payload.get('receivedTimeframes', []))} stale_secondary={','.join(stale) or 'none'} canonical_m15_fresh=true robot_v12=true")
-              
-          # Liste requise recalculée à chaque tour, et fenêtre de 120 s propre à chaque symbole :
-          # si la session CME s'ouvre pendant l'attente de BTC, GOLD devient obligatoire et est vérifié.
-          verifies = set()
-          while True:
-              requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]
-              if not requis:
-                  break
-              symbol = requis[0]
-              deadline = time.monotonic() + 120
-              while True:
-                  try:
-                      verifier_symbol(symbol)
-                      verifies.add(symbol)
-                      break
-                  except urllib.error.HTTPError as exc:
-                      if exc.code in (401, 403, 404):
-                          raise SystemExit("ÉCHEC: accès bridge refusé (HTTP " + str(exc.code) + ")")
-                      reason = "HTTP " + str(exc.code)
-                  except Exception as exc:
-                      reason = str(exc).replace("\n", " ")[:400] or type(exc).__name__
-                  remaining = deadline - time.monotonic()
-                  if remaining <= 0:
-                      raise SystemExit(
-                          "ÉCHEC: bridge TradingView non prêt après 120 s pour " + symbol
-                          + "; dernier contrôle: " + reason
-                      )
-                  print(
-                      f"BRIDGE_WAIT symbol={symbol} remaining_sec={int(remaining)} reason={reason}",
-                      flush=True,
-                  )
-                  time.sleep(min(10.0, remaining))
-          
-          PY
-          then
-            echo "ALIGN_TV_BRIDGE_PRET=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
-            echo "MODE SANS SIGNAL : bridge TradingView indisponible, aucun signal émis ; Telegram, commandes et news actifs."
-          fi
+          # Toujours bloquer l'ancien lecteur V25 : ALIGN TABLEAU livre ses événements directement au bot.
+          echo "ALIGN_TABLEAU_CANONIQUE=1" >> "$GITHUB_OUTPUT"
+          echo "ALIGN_TABLEAU_TRANSPORT_PRET=1" >> "$GITHUB_OUTPUT"
+          echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
 
       - name: Restaurer le journal des alertes rapides
         uses: actions/cache/restore@v5
