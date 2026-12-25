@@ -53,13 +53,22 @@ class DiffusionFiltree(unittest.TestCase):
         self.assertEqual(envoyes, 2, "6 messages contradictoires attendus reduits a 2, obtenu {}".format(envoyes))
 
     def test_les_bords_qui_derivent_restent_la_meme_zone(self):
-        """Les zones sont rebaties toutes les 5 min ; une derive de 13 points n'est pas une zone neuve."""
+        """Les zones sont rebaties ; une derive cumulee de 9 points reste sous 0,25 ATR."""
         envoyes = 0
         for i in range(4):
-            evt = evenement("ZONE_APPROCHEE", n=i, zone_low=49305.0 + 13 * i, zone_high=49530.0 + 13 * i)
+            evt = evenement("ZONE_APPROCHEE", n=i, zone_low=49305.0 + 3 * i, zone_high=49530.0 + 3 * i)
             ok, _ = self.envoyer(evt, decalage_ms=i * 660_000)
             envoyes += 1 if ok else 0
         self.assertEqual(envoyes, 1, "la meme resistance a ete annoncee {} fois".format(envoyes))
+
+    def test_deux_zones_distinctes_a_moins_d_un_atr_ne_sont_pas_fusionnees(self):
+        """A 0,5 ATR d'ecart, deux bandes distinctes doivent toutes deux passer."""
+        envoyes = 0
+        for i, (bas, haut) in enumerate(((100.0, 110.0), (125.0, 135.0))):
+            evt = evenement("ZONE_APPROCHEE", n=i, zone_low=bas, zone_high=haut, atr15=50.0)
+            ok, _ = self.envoyer(evt, decalage_ms=i * 660_000)
+            envoyes += 1 if ok else 0
+        self.assertEqual(envoyes, 2, "les deux zones distinctes ont ete fusionnees : {}".format(envoyes))
 
     def test_les_informations_de_marche_ne_sont_plus_diffusees(self):
         """TENDANCE, ZONE, CASSURE_ZONE, CASSURE_HAUT/BAS : internes, jamais aux abonnes."""
