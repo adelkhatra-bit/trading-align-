@@ -85,6 +85,15 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
         self.assertIn("def enregistrer_bougies(market, S):", BOT)
         self.assertIn('BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")', BOT)
 
+    def test_la_regle_des_mesures_sequentielles_est_ecrite(self):
+        """Le 25 decembre, une mesure a chevauchement a annonce +33 195 la ou la realite
+        donne +3 886. La regle doit rester ecrite pour que ca ne se reproduise pas."""
+        self.assertIn("Une mesure se fait à UNE SEULE POSITION À LA FOIS", CAHIER)
+        self.assertIn("une seule position à la fois", CAHIER)
+        self.assertIn("pire creux", CAHIER)
+        # l'ancien chiffre trompeur ne doit plus etre presente comme un resultat
+        self.assertNotIn("| 3,0 ATR | 15 ATR | 501 | +33 195", CAHIER)
+
     def test_chaque_mesure_porte_son_perimetre(self):
         """Un chiffre sans perimetre ne vaut rien : la regle est dans le document."""
         self.assertIn("30 jours de BTC en 5 min", CAHIER)
