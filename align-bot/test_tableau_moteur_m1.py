@@ -215,6 +215,13 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine', SRC)
         self.assertIn('while array.size(p) > pivotsGardes or', SRC)               # le verrou est bien celui utilisé
         self.assertIn('if semaineDansZones and not na(pW)', SRC)
+        # 25/12 : un plafond tapé 4 fois dans la même matinée doit devenir une zone.
+        # Avant, la règle comptait les JOURS : un niveau intraday était invisible, donc
+        # aucun short ni aucun long n'était proposé dessus (manque à gagner signalé par Adel).
+        self.assertIn('request.security(syminfo.tickerid, "5",   f_piv())', SRC)    # 5 min : voit un plafond de 2 h
+        self.assertIn('request.security(syminfo.tickerid, "15",  f_piv())', SRC)    # 15 min
+        self.assertIn("if array.size(jours) >= 2 or touches >= 3", SRC)             # 3 touches suffisent
+        self.assertIn("array.push(zt, touches)", SRC)                               # « rebonds » = les touches
         self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
         self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 

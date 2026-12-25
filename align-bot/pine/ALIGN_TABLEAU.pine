@@ -625,6 +625,11 @@ f_moteur() =>
 
 
 
+    // Adel, 25 decembre : " il a tape 1 fois, 2 fois, 3 fois, 4 fois [...] il manque une ligne ".
+    // Un plafond bati en 2 heures ne fait que 4 bougies de 30 min : impossible d'y former un pivot
+    // (il en faut 11). Les unites 5 et 15 min le voient, elles.
+    [p5z, j5z]   = request.security(syminfo.tickerid, "5",   f_piv())
+    [p15z, j15z] = request.security(syminfo.tickerid, "15",  f_piv())
     [p30, j30]   = request.security(syminfo.tickerid, "30",  f_piv())
     [p60, j60]   = request.security(syminfo.tickerid, "60",  f_piv())
     [p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
@@ -757,6 +762,12 @@ f_moteur() =>
         if timeframe.change("5") or array.size(zb) == 0
             prix = array.new<float>()
             jour = array.new<int>()
+            if not na(p5z)
+                array.concat(prix, p5z)
+                array.concat(jour, j5z)
+            if not na(p15z)
+                array.concat(prix, p15z)
+                array.concat(jour, j15z)
             if not na(p30)
                 array.concat(prix, p30)
                 array.concat(jour, j30)
@@ -782,6 +793,7 @@ f_moteur() =>
                 debut = array.get(prix, array.get(ordre, i))
                 fin = debut
                 jours = array.new<int>()
+                int touches = 0
                 while i < nT
                     k = array.get(ordre, i)
                     v = array.get(prix, k)
@@ -790,12 +802,16 @@ f_moteur() =>
                     fin := v
                     if not array.includes(jours, array.get(jour, k))
                         array.push(jours, array.get(jour, k))
+                    touches += 1
                     i += 1
-                if array.size(jours) >= 2
+                // Avant : il fallait 2 JOURS differents. Un plafond tape 4 fois dans la meme
+                // matinee ne devenait donc JAMAIS une zone, et aucun short n'etait propose.
+                // Desormais 3 touches suffisent, meme dans la journee. " rebonds " = les touches.
+                if array.size(jours) >= 2 or touches >= 3
                     large = fin - debut >= marge
                     array.push(zb, large ? debut : debut - marge / 2)
                     array.push(zh, large ? fin : fin + marge / 2)
-                    array.push(zt, array.size(jours))
+                    array.push(zt, touches)
         nz_ = array.size(zb)
         int meilleurAge = na
         for x = 0 to (nz_ > 0 ? nz_ - 1 : 0)
