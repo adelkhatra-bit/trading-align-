@@ -90,6 +90,12 @@ bool estBtc = str.contains(syminfo.ticker, "BTC")
 string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
 bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage
 bool suivreStruct = estOr ? true : estBtc ? false : structReglage
+// Zones : chaque marche garde les siennes, quoi que dise la fenetre de reglages. Adel, 25 decembre :
+// " fais en sorte que ca soit automatique [...] je n'ai pas besoin de reprendre les reglages a chaque fois ".
+// BTC : 600 pivots et la semaine, pour retrouver ses grosses resistances (3 zones -> plus de 20).
+// Or : 150 pivots et pas de semaine, le reglage MESURE (+575 points du 19 octobre au 24 decembre).
+int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax
+bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine
 // Le reglage " valeur d'un point " est celui du micro or. BTC : montants pour 1 BTC entier. Ailleurs : aucun montant.
 float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na
 string vUnite = estBtc ? " $/BTC" : " $"
@@ -218,7 +224,7 @@ f_piv() =>
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
         // BTC : tout l'historique. Du 3 au 6 decembre 2026 il evoluait sous ses 60 derniers jours : sans zone, plus une
         // seule entree, et +515 points au lieu de +5 856 sur la semaine.
-        while array.size(p) > pivotsMax or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
+        while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
             array.shift(p)
             array.shift(j)
     // Copie figee a chaque bougie : l'historique relit exactement ce qui etait connu ce jour-la.
@@ -756,7 +762,7 @@ f_moteur() =>
             if not na(pD)
                 array.concat(prix, pD)
                 array.concat(jour, jD)
-            if zonesSemaine and not na(pW)
+            if semaineDansZones and not na(pW)
                 array.concat(prix, pW)
                 array.concat(jour, jW)
             ordre = array.sort_indices(prix)

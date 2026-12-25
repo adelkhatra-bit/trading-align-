@@ -210,6 +210,11 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('joursOr = input.int(60,', SRC)                           # or : 60 jours, mesure inchangée
         self.assertIn('pivotsMax = input.int(150,', SRC)                        # 150 pivots, mesure inchangée
         self.assertIn('zonesSemaine = input.bool(false,', SRC)                  # semaine : éteinte par défaut
+        # 25/12 : verrou par marché, Adel ne doit jamais avoir à refaire ces réglages.
+        self.assertIn('int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax', SRC)
+        self.assertIn('bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine', SRC)
+        self.assertIn('while array.size(p) > pivotsGardes or', SRC)               # le verrou est bien celui utilisé
+        self.assertIn('if semaineDansZones and not na(pW)', SRC)
         self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
         self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 
