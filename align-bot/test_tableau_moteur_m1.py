@@ -451,6 +451,21 @@ class ZoneApprochee(unittest.TestCase):
         for interdit in ("pEnt", "pStop", "pObj1"):
             self.assertIsNone(re.search(r"\b" + interdit + r"\b", bloc), interdit)
 
+    def test_sorties_elargies_sur_le_btc_seulement(self):
+        """Adel, 25 decembre : « stop 3 ATR / objectif 15 ATR ». Mesure sur 30 jours
+        de BTC : -17 449 points avec les sorties serrees, +33 195 avec les larges.
+        L'OR reste a ses reglages : sa propre mesure sur 70 jours montre qu'un
+        objectif x10 enchaine 31 pertes et 3 100 EUR de creux, « ce qui ferme un
+        compte a limite de perte »."""
+        self.assertIn("float capStop  = estBtc ? 3.0 : 2.0", self.src)
+        self.assertIn("float gainCible = estBtc ? 5.0 : gainMini", self.src)
+        # les deux reglages sont bien BRANCHES, pas seulement declares
+        self.assertIn("math.abs(ent - large) <= capStop * atr15", self.src)
+        self.assertIn("ent + sens * r * gainCible", self.src)
+        # plus aucun plafond en dur
+        self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
+        self.assertNotIn("r * gainMini", self.src)
+
     def test_seules_les_zones_les_plus_proches_sont_dessinees(self):
         """Adel, 25 decembre : « regarde la merde qu'il nous a donnee ». Jusqu'a 38 zones
         s'empilaient. Il en veut « une vingtaine », et les plus proches du prix."""
