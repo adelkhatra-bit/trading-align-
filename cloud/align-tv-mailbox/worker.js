@@ -1,7 +1,7 @@
-// ALIGN — boîte aux lettres TradingView (Cloudflare Worker + Durable Object).
-// Rôle UNIQUE : recevoir les alertes JSON du Pine v25 et garder la dernière par marché.
-// Aucune validation métier ici : la seule source de validation reste
-// align-bot/align_tv_bridge.py (BridgeStore), exécuté dans GitHub Actions.
+// ALIGN — transport des événements ALIGN_TABLEAU et MICROPULSE_SIMPLE (Cloudflare Worker + Durable Object).
+// ALIGN_TABLEAU est la source canonique des plans et événements envoyés au BOT.
+// Le Worker valide l'identité du marché et le schéma de transport ; le bridge Python valide les événements.
+// L'ancien flux Pine v25 est retiré et n'est plus accepté.
 //
 // Stockage : un Durable Object par marché (lecture toujours à jour, contrairement
 // à KV dont le cache peut dépasser la fenêtre de fraîcheur de 30 s du bridge).
@@ -22,10 +22,10 @@
 // aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
 // Liaison : ALIGN_TV_MAILBOX (Durable Object). Secrets : ALIGN_TV_INGEST_TOKEN, ALIGN_TV_MAILBOX_TOKEN.
 
-const SOURCE = "ALIGN_MTF_PRO_V25";
+const RETIRED_SOURCE = "ALIGN_MTF_PRO_V25";
 const MICRO_SOURCE = "MICROPULSE_SIMPLE";
 const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT"]);
-const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)
+const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte dédiée (« TABLEAU:<symbole> »)
 const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT", "PREPARATION", "OBJECTIF_DEPLACE",
   "TENDANCE", "ZONE", "CASSURE_ZONE",
   "ZONE_APPROCHEE",
@@ -327,7 +327,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, sources: [SOURCE, MICRO_SOURCE] });
+      return json(200, { ok: true, service: "align-tv-mailbox", source: TABLEAU_SOURCE, sources: [TABLEAU_SOURCE, MICRO_SOURCE] });
     }
 
     // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
@@ -402,34 +402,11 @@ export default {
           { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload: propre }) });
         return json(200, { ok: true, symbol: propre.symbol, event: propre.event });
       }
-      if (!payload || payload.source !== SOURCE) return json(202, { ok: true, ignored: true, reason: "not_an_align_snapshot" });
-      const symbol = String(payload.symbol || "").toUpperCase();
-      if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      if (!tickerMatchesSymbol(symbol, payload.tickerid)) {
-        return json(400, { ok: false, error: "symbol_tickerid_mismatch", symbol });
-      }
-      await box(env, symbol).fetch("https://box/tf/" + emplacementTimeframe(payload),
-        { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload }) });
-      return json(200, { ok: true, symbol });
-    }
-
-    if (request.method === "GET" && url.pathname === "/mailbox") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
-      if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      // Un message par timeframe, le plus récent d'abord. Au-delà de MAX_AGE_MS, rien n'est servi.
-      const res = await box(env, symbol).fetch("https://box/all");
-      const maintenant = Date.now();
-      const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-      const frais = emplacements
-        .filter((e) => e && e.payload && maintenant - Number(e.receivedAt) <= MAX_AGE_MS)
-        .sort((a, b) => Number(b.receivedAt) - Number(a.receivedAt));
-      if (frais.length === 0) return json(200, { ok: false, symbol, error: "empty" });
-      return json(200, { ok: true, symbol, receivedAt: frais[0].receivedAt, payload: frais[0].payload,
-        payloads: frais.map((e) => e.payload) });
+      return json(202, {
+        ok: true,
+        ignored: true,
+        reason: payload && payload.source === RETIRED_SOURCE ? "retired_source" : "unsupported_source",
+      });
     }
 
     if (request.method === "GET" && (url.pathname === "/micropulse" || url.pathname === "/tableau")) {
