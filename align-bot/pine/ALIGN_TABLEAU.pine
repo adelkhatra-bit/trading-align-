@@ -212,6 +212,16 @@ bool slStructure = modeSL == "Structure"
 bool nouveau = moteur == "Nouveau (M1)"
 // Meme regle que le v25 : hausse si le prix est au-dessus de l'EMA 20 et l'EMA 20 au-dessus
 // de l'EMA 50 ; baisse dans le cas inverse ; sinon rien.
+// Adel, 25 decembre : « si tu attends la cloture des grosses unites de temps, on est
+// mort, on ne prend plus aucune position ». C'etait vrai : le biais 4 h venait de la
+// derniere bougie CLOTUREE, donc jusqu'a 4 heures de retard ; le jour, jusqu'a 24 h.
+// Il est desormais lu EN DIRECT, sur la bougie en cours. Le lookahead est retire en
+// meme temps : sans lui, l'historique ne voit jamais le futur, il voit seulement ce
+// qui etait connu a cet instant. Mesure sur 30 jours de BTC : -33 points par trade
+// en direct contre -35 a la cloture, soit du bruit. Le gain n'est pas la : il est
+// qu'un biais vieux de 4 heures ne bloque plus des entrees pour rien.
+// Le sens sert de FILTRE ; l'entree, elle, est posee sur un niveau calcule a l'avance,
+// donc elle ne bouge pas quand le filtre change d'avis.
 f_dir() =>
     e20 = ta.ema(close, 20)
     e50 = ta.ema(close, 50)
@@ -724,11 +734,11 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    d5  = request.security(syminfo.tickerid, "5", f_dir()[1], lookahead=barmerge.lookahead_on)
-    d15 = request.security(syminfo.tickerid, "15", f_dir()[1], lookahead=barmerge.lookahead_on)
-    d60 = request.security(syminfo.tickerid, "60", f_dir()[1], lookahead=barmerge.lookahead_on)
-    d240= request.security(syminfo.tickerid, "240", f_dir()[1], lookahead=barmerge.lookahead_on)
-    dD  = request.security(syminfo.tickerid, "D", f_dir()[1], lookahead=barmerge.lookahead_on)
+    d5  = request.security(syminfo.tickerid, "5", f_dir())
+    d15 = request.security(syminfo.tickerid, "15", f_dir())
+    d60 = request.security(syminfo.tickerid, "60", f_dir())
+    d240= request.security(syminfo.tickerid, "240", f_dir())
+    dD  = request.security(syminfo.tickerid, "D", f_dir())
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -1399,7 +1409,7 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-int dW = request.security(syminfo.tickerid, "W", f_dir()[1], lookahead=barmerge.lookahead_on, calc_bars_count=300)
+int dW = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))

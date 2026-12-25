@@ -70,7 +70,14 @@ class MoteurM1(unittest.TestCase):
 
     def test_le_stop_n_utilise_que_des_bougies_terminees(self):
         self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')
-        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 6)
+        # Le sens des grosses unites de temps est lu EN DIRECT depuis le 25 decembre
+        # (Adel : « si tu attends la cloture, on ne prend plus aucune position »).
+        # Ce qui doit rester sur bougies terminees, c'est l'ATR qui calcule le STOP,
+        # verrouille par la ligne du dessus. Les deux ne sont pas la meme chose.
+        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 0)
+        # Sans lookahead, l'historique ne voit jamais le futur : il voit seulement ce
+        # qui etait connu a cet instant. Un seul lookahead subsiste, celui de l'ATR.
+        self.assertNotIn("f_dir(), lookahead", SRC)
 
     def test_stop_precedent_toujours_disponible(self):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
@@ -184,8 +191,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s", SRC)
         self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD, d60) and ", SRC)
         self.assertIn("retTouche and not f_contreJour(retSens, dD, d60) and ", SRC)
-        # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
-        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
+        # Le jour est lu EN DIRECT (25 decembre) : un biais vieux de 24 heures bloquait
+        # des entrees pour rien. Pas de lookahead, donc aucune lecture du futur.
+        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\)')
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
