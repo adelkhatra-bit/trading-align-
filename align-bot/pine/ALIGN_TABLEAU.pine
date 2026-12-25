@@ -1859,7 +1859,18 @@ bool entreDeux = not na(apBas) and not na(opBas) and apTouches >= 3 and opTouche
 // Adel : « une seule source de verite » — jamais deux calculs qui pourraient diverger.
 float apEnt  = na(apBas) ? na : apSens == -1 ? apBas : apHaut
 float apStop = na(apBas) ? na : apSens == -1 ? apHaut + margeConf * atr15 : apBas - margeConf * atr15
-[apO1, apO2, apO3] = f_objectifs(apEnt, apStop, float(apSens), zb, zh)
+// RE10052 (25 decembre) : f_objectifs lit les tableaux de zones. Sur les bougies
+// anciennes ces tableaux valent na (f_piv ne les recopie que sur la periode recente),
+// et appeler array.size sur un tableau na fait planter tout l'indicateur. On ne
+// calcule donc les objectifs que lorsqu'il y a vraiment des zones a lire.
+float apO1 = na
+float apO2 = na
+float apO3 = na
+if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0
+    [o1Ap, o2Ap, o3Ap] = f_objectifs(apEnt, apStop, float(apSens), zb, zh)
+    apO1 := o1Ap
+    apO2 := o2Ap
+    apO3 := o3Ap
 float apRisque = math.abs(apEnt - apStop)
 var float apDistAvant = na
 var float apVuBas     = na
