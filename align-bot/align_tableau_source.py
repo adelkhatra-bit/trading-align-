@@ -44,6 +44,20 @@ INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE", "ZONE_APPROCHEE")      # la 4 h cha
 # Comme les autres INFOS, il ne porte AUCUN niveau et n'est JAMAIS une entree.
 EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES + INFOS
 
+# ───────────────── diffusion vers les abonnes ─────────────────
+# Adel, 25 decembre, journal reel de ses alertes : 50 declenchements, dont 42 ZONE_APPROCHEE
+# (84 %) pour UNE SEULE vraie entree. « J'arrete pas de recevoir des notifications. »
+# Le moteur, l'agenda et les statistiques continuent de recevoir TOUS les evenements :
+# ce classement ne concerne QUE ce qui part sur Telegram.
+ZONE_APPROCHEE = "ZONE_APPROCHEE"
+PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamais un ordre
+ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
+# Simple information de marche : utile au moteur, bruit pour un abonne.
+INTERNE_NON_DIFFUSE = ("TENDANCE", "ZONE", "CASSURE_ZONE") + CASSURES
+# Le stop suiveur se recalait a chaque tick : jusqu'a 60 messages par heure pendant une position.
+STOP_INTERVALLE_MIN_S = 300
+SETUPS_MAX = 40
+
 SENS = ("LONG", "SHORT")
 
 
@@ -99,6 +113,11 @@ def normaliser(payload, recu_ms):
             if _nombre(payload.get(cle)) is not None:
                 evt[cle] = _nombre(payload.get(cle))
     if evenement in (RETOURNEMENT, PREPARATION) + INFOS:
+        # La zone sert a reconnaitre un setup deja annonce. Ce sont des reperes,
+        # jamais des niveaux d'entree : _lignes_message ne les presente pas comme tels.
+        for cle in ("zone_low", "zone_high"):
+            if _nombre(payload.get(cle)) is not None:
+                evt[cle] = _nombre(payload.get(cle))
         return evt, None
     if evenement == OBJECTIF_DEPLACE:
         tp3 = _nombre(payload.get("tp3"))
@@ -193,12 +212,62 @@ def decider(memoire, evt, now_ms):
         return False, "doublon"
     if now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION) else MAX_AGE_MS):
         return False, "perime"
-    if evt.get("evenement") != PLAN:      # sortie, TP et stop : jamais retardés
+    ev = evt.get("evenement")
+    # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
+    if ev in INTERNE_NON_DIFFUSE:
+        return False, "information_interne"
+    if ev == STOP_DEPLACE:
+        dernier = int(marche.get("stop_ms") or 0)
+        if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
+            return False, "stop_trop_rapproche"
         return True, "ok"
+    if ev in PRE_ENTREE:
+        cle = cle_setup(evt)
+        if cle is not None and meme_zone(cle, marche.get("setups_pre") or [], evt.get("atr15")):
+            return False, "setup_deja_annonce"
+        return True, "ok"
+    if ev != PLAN:                       # sortie, TP et retournement : jamais retardés
+        return True, "ok"
+    # Une vraie entree n'est bloquee que si l'entree ET le stop sont identiques au centime.
+    cle = cle_setup(evt)
+    if cle is not None and list(cle) in (marche.get("setups_entree") or []):
+        return False, "entree_deja_annoncee"
     dernier = int(marche.get("dernier_ms") or 0)
     if dernier and (now_ms - dernier) < INTERVALLE_MIN_S * 1000:
         return False, "trop_rapproche"
     return True, "ok"
+
+
+def cle_setup(evt):
+    """Ce qui distingue deux setups. None quand il n'y a rien de fiable a comparer.
+
+    Une entree est identifiee par ses PRIX EXACTS : deux entrees ne sont « la meme »
+    que si l'entree et le stop sont identiques au centime. Une pre-entree est identifiee
+    par un SEAU autour de sa zone : les zones sont rebaties toutes les 5 minutes et leurs
+    bords derivent, un seau reste stable la ou une comparaison de proximite ne l'est pas.
+    """
+    ev = evt.get("evenement")
+    if ev in ENTREE_CONFIRMEE:
+        return (evt.get("marche"), evt.get("sens"), evt.get("entry"), evt.get("sl"))
+    bas, haut = evt.get("zone_low"), evt.get("zone_high")
+    if bas is None or haut is None:
+        return None          # rien de fiable : on ne bloque jamais au hasard
+    return (evt.get("marche"), evt.get("sens"), bas, haut)
+
+
+def meme_zone(cle, deja, atr15):
+    """Deux zones sont la meme tant qu'elles restent a moins d'un ATR l'une de l'autre.
+
+    Un seau fixe avait un defaut : deux bords voisins pouvaient tomber de part et d'autre
+    d'une frontiere et paraitre differents. Une tolerance n'a pas de frontiere.
+    """
+    tol = max(float(atr15 or 0), 1e-9)
+    for vu in deja:
+        if len(vu) != 4 or vu[0] != cle[0] or vu[1] != cle[1]:
+            continue
+        if abs(float(vu[2]) - float(cle[2])) <= tol and abs(float(vu[3]) - float(cle[3])) <= tol:
+            return True
+    return False
 
 
 def valider_envoi(memoire, evt, now_ms):
@@ -207,8 +276,26 @@ def valider_envoi(memoire, evt, now_ms):
     vus = marche.setdefault("vus", [])
     vus.append(evt["id"])
     del vus[:-VUS_MAX]
-    if evt.get("evenement") == PLAN:
+    ev = evt.get("evenement")
+    if ev == PLAN:
         marche["dernier_ms"] = int(now_ms)
+    if ev == STOP_DEPLACE:
+        marche["stop_ms"] = int(now_ms)
+    # Position terminee : le prochain setup repart neuf, rien ne peut rester bloque.
+    if ev == PLAN_EFFACE:
+        marche["setups_pre"] = []
+        marche["setups_entree"] = []
+        return
+    cle = cle_setup(evt)
+    if cle is None:
+        return
+    boite = "setups_entree" if ev in ENTREE_CONFIRMEE else "setups_pre" if ev in PRE_ENTREE else None
+    if boite is None:
+        return
+    liste = marche.setdefault(boite, [])
+    if list(cle) not in liste:
+        liste.append(list(cle))
+    del liste[:-SETUPS_MAX]
 
 
 ICONES = {"GOLD": "🥇", "BTC": "🟠"}
@@ -454,11 +541,26 @@ def _lignes_message(evt):
     # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
     texte = [x.strip() for x in clarifier(str(evt.get("texte") or "")).replace("\n", " · ").split(" · ") if x.strip()]
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
+    # Adel, 25 decembre : le texte du graphique d'une zone approchee contient
+    # « PREVU · Entree / Stop / TP ». Ce sont des reperes que le moteur n'a PAS valides.
+    # Recopie tel quel, ce texte ressemblait a un plan confirme. On le remplace par un
+    # message court qui dit ce que c'est : une zone, et rien d'autre.
+    if ev == ZONE_APPROCHEE:
+        lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
+        if evt.get("zone_low") is not None and evt.get("zone_high") is not None:
+            lignes.append(f"Zone : {_px(evt['zone_low'])} - {_px(evt['zone_high'])}")
+        lignes.append("Repère indicatif, aucun niveau officiel. Attends le message d'entrée.")
+        return lignes
     if ev == PLAN:
         if any(x.startswith("TP 1") for x in texte):
             return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [("🧭 " + x if x.startswith("Grosses") else x) for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Exécution manuelle. En test : pas encore validé."]
     elif len(texte) > 1:
-        return [titre] + texte
+        lignes = [titre] + texte
+        # Une pre-entree recopiee telle quelle perdait sa phrase de securite : le texte du
+        # graphique devenait indiscernable d'une entree confirmee. On la garantit ici.
+        if ev in PRE_ENTREE and not any("attends" in x.lower() for x in lignes):
+            lignes.append("N'entre pas encore : attends le message d'entrée.")
+        return lignes
     if ev == PREPARATION:
         return [f"👀 {marche} — PRÉ-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entrée."]
     if ev == OBJECTIF_DEPLACE:
