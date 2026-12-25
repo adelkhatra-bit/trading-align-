@@ -466,6 +466,21 @@ class ZoneApprochee(unittest.TestCase):
         self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
         self.assertNotIn("r * gainMini", self.src)
 
+    def test_la_zone_approchee_ne_se_repete_pas(self):
+        """Adel, 25 decembre : « j'arrete pas de recevoir des notifications. C'est vraiment incoherent. »
+        Les zones sont rebaties toutes les 5 min et leurs bords bougent de quelques centimes.
+        Une comparaison EXACTE voyait une zone neuve a chaque recalcul : le meme support
+        repartait en boucle. Tolerance + delai minimum, et ce test interdit le retour en arriere."""
+        self.assertNotIn("apVuBas != apBas", self.src,
+                         "comparaison exacte revenue : le spam de notifications reviendra avec elle")
+        self.assertIn("apMemeZone", self.src, "la comparaison avec tolerance a disparu")
+        self.assertIn("0.25 * nz(atr15)", self.src, "la tolerance d'un quart d'ATR a disparu")
+        self.assertIn("time - apVuT >= 10 * 60000", self.src, "le delai minimum entre deux messages a disparu")
+        # un vrai changement doit rester annonce : sens et marche indecis font partie de l'identite
+        self.assertIn("apVuSens == apSens", self.src, "un changement de sens doit rester annonce")
+        self.assertIn("apVuDeux == entreDeux", self.src, "le passage en marche indecis doit rester annonce")
+        self.assertIn("apVuT    := time", self.src, "l'heure du dernier message n'est pas enregistree")
+
     def test_la_troisieme_zone_est_affichee_des_deux_cotes(self):
         """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
         Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
@@ -559,9 +574,11 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant", self.src)
 
     def test_une_seule_annonce_par_zone(self):
-        """Sinon Adel recoit le meme message a chaque bougie."""
-        self.assertIn("apNouvelle    = not na(apBas) and (na(apVuBas) or apVuBas != apBas or apVuHaut != apHaut"
-                      " or apVuOpp != nz(opBas, -1))", self.src)
+        """Sinon Adel recoit le meme message a chaque bougie.
+        Le 25 decembre il en a recu en rafale : la comparaison au centime pres voyait une
+        zone neuve a chaque recalcul. L'identite d'une zone tolere maintenant un quart d'ATR."""
+        self.assertIn("bool apNouvelle = not na(apBas) and not apMemeZone", self.src)
+        self.assertIn("bool apMemeZone", self.src)
 
     def test_aucun_signal_existant_n_est_touche(self):
         self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
