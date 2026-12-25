@@ -139,3 +139,40 @@ class DiffusionFiltree(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZoneReelleDAdel(unittest.TestCase):
+    """Ses 4 vraies alertes du 25 decembre 22 h, prix BTC 49 437,42.
+
+    La MEME bande 49329.65-49473.57 annoncee en SHORT puis en LONG, et le prix
+    deja DEDANS. « Il m'a marque zone de support, point d'entree. On est loin
+    de la zone, je comprends plus rien. »
+    """
+
+    def test_la_meme_bande_dans_les_deux_sens_ne_part_qu_une_fois(self):
+        mem, t = {}, 1_700_000_000_000
+        reelles = [("SHORT", 49329.65, 49473.57),
+                   ("LONG", 49179.21, 49313.19),
+                   ("SHORT", 49502.35, 49646.85),
+                   ("LONG", 49329.65, 49473.57)]
+        envoyes = []
+        for i, (sens, bas, haut) in enumerate(reelles):
+            evt = evenement(S.ZONE_APPROCHEE, n=i, sens=sens, zone_low=bas,
+                            zone_high=haut, atr15=148.6)
+            ok, _ = S.decider(mem, evt, t + i * 240_000)
+            if ok:
+                S.valider_envoi(mem, evt, t + i * 240_000)
+                envoyes.append((sens, bas))
+        self.assertNotIn(("LONG", 49329.65), envoyes,
+                         "la bande annoncee en SHORT repart en LONG : la contradiction d'Adel")
+        self.assertLessEqual(len(envoyes), 3, "trop de messages : {}".format(envoyes))
+
+    def test_une_vraie_entree_garde_son_sens(self):
+        """Retirer le sens des ZONES ne doit pas melanger deux entrees opposees."""
+        mem, t = {}, 1_700_000_000_000
+        achat = evenement(S.PLAN, n=1, sens="LONG", entry=49300.0, sl=49100.0, tp1=49600.0)
+        vente = evenement(S.PLAN, n=2, sens="SHORT", entry=49300.0, sl=49500.0, tp1=49000.0)
+        ok1, _ = S.decider(mem, achat, t); S.valider_envoi(mem, achat, t)
+        ok2, raison = S.decider(mem, vente, t + 120_000)
+        self.assertTrue(ok1)
+        self.assertTrue(ok2, "une vente a ete prise pour un doublon d'achat : {}".format(raison))
