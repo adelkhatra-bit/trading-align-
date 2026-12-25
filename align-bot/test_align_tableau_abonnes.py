@@ -65,7 +65,28 @@ class SensDeLaCassure(unittest.TestCase):
         self.assertEqual(lu.count("CASSURE VERS LE BAS"), 1)
 
 
+class ZoneExpliquee(unittest.TestCase):
+    def test_zone_touchee(self):
+        lu = "\n".join(src.lignes_message(evenement("ZONE", "🧱 ZONE DE RETOURNEMENT TOUCHEE — XAUUSD\nSupport 3635.92 - 3641.57, deja touche 5 jours\nN'entre pas encore : attends ENTRY READY.")))
+        for mot in ("🟩 Support : 3635.92 - 3641.57", "rebondir vers le haut", "retourné dans cette zone 5 jours différents", "attends ENTRY READY"):
+            self.assertIn(mot, lu)
+        self.assertNotIn("touché 5 jours", lu)
+        lu = "\n".join(src.lignes_message(evenement("ZONE", "🧱 ZONE DE RETOURNEMENT TOUCHEE — BTCUSD\nResistance 49000.00 - 49100.00, deja touche 7 jours", BTC)))
+        self.assertIn("🟥 Résistance : 49000.00 - 49100.00", lu)
+        self.assertIn("repartir vers le bas", lu)
+
+    def test_cassure(self):
+        lu = "\n".join(src.lignes_message(evenement(*MESSAGES[17])))
+        self.assertIn("3643.72 - 3648.36\n💪 Le prix s'y était déjà retourné 6 jours différents", lu)
+
+
 class Anglais(unittest.TestCase):
+    def test_zone_approchee_aussi(self):
+        fr = "\n".join(src.lignes_message(evenement("ZONE_APPROCHEE", "x", zone_low=3635.92, zone_high=3641.57), public=True))
+        en = src.en_anglais(fr)
+        self.assertIn("3635.92", en)
+        self.assertIsNone(FRANCAIS.search(en), en)
+
     def test_aucun_francais_et_memes_prix(self):
         for evt in [evenement(e, t) for e, t in MESSAGES] + [plan()]:
             fr = "\n".join(src.lignes_message(evt, public=True))
@@ -80,7 +101,7 @@ class Diffusion(unittest.TestCase):
         self.etat = {"proprio": ["111"], "canaux_marche": {"GOLD": "-1001", "BTC": "-1002"}, "en": ["333"],
                      "auto": {"GOLD": ["222", "444"], "BTC": ["555"]}, "coach_live": {"GOLD": {"333": {}, "222": {}, "111": {}}},
                      "marches_par_chat": {"222": ["GOLD"]}, "bot_off": ["444"]}
-        self.envois, self.echec = [], {}
+        self.envois, self.echec, self.claviers = [], {}, {}
         for cible, valeur in ((ab, {"telegram": self._telegram, "DERNIER_ETAT": self.etat, "TELEGRAM_PULL_MODE": True, "cme_ouvert": lambda t: True}),):
             for k, v in valeur.items():
                 p = mock.patch.object(cible, k, v); p.start(); self.addCleanup(p.stop)
@@ -93,6 +114,7 @@ class Diffusion(unittest.TestCase):
         if not ab._telegram_sortant_autorise(methode, params):
             return {"ok": False, "blocked_by_pull_mode": True}
         self.envois.append((cid, params["text"], params.get("disable_notification")))
+        self.claviers[cid] = params.get("reply_markup") or ""
         return {"ok": True}
 
     def _tour(self, evts=(), dt=0):
@@ -108,6 +130,11 @@ class Diffusion(unittest.TestCase):
         public = dict((c, t) for c, t, _ in self.envois)["-1001"]
         for mot in ("ENTRY READY", "3634.63", "3626.74", "3642.00", "3650.00", "pas un conseil"):
             self.assertIn(mot, public)
+
+    def test_abonne_prive_peut_arreter_en_un_clic(self):
+        self._tour([plan()])
+        self.assertIn("botoff:x", self.claviers["222"])
+        self.assertNotIn("botoff", self.claviers["111"] + self.claviers["-1001"])
 
     def test_entree_sonne_information_plus_diffusee(self):
         """Adel, 25 decembre, journal reel : 42 ZONE_APPROCHEE pour UNE entree.

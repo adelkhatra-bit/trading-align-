@@ -30,7 +30,7 @@ class Parcours(unittest.TestCase):
 
     def parcours(self):
         for t in ("/start", "/start vip", "/start topstep", "/start financeplus", tx.BOUTON_STATS, tx.BOUTON_COMPTE,
-                  "🏆 Positions gagnantes", "❌ Positions perdantes", "🎙 Mes chaînes", "📡 Mes marchés", "🔴 Live"):
+                  "🏆 Positions gagnantes", "❌ Positions perdantes", "🎙 Mes chaînes", tx.BOUTON_COMMENTATEUR, tx.BOUTON_ALERTES, "📡 Mes marchés", "🔴 Live"):
             self.ecrire(t)
         ab.accueil_liens({}, "42", "BOTH"); ab.refuser({}, "42")
         ab.menu_bot({}, "42")
@@ -70,6 +70,15 @@ class Parcours(unittest.TestCase):
         self.assertEqual(self.envois[-1]["text"], ab.texte_compte_finance_court())
         self.ecrire("🏆 Statistics")
         self.assertIn("STATISTIQUES ALIGN", self.envois[-1]["text"])
+
+    def test_commentateur_un_clic_et_arret(self):
+        for t in (tx.BOUTON_COMMENTATEUR, "🎙 Live commentator", "🎙 Mes chaînes", "/commentateur"):
+            self.ecrire(t)
+            self.assertEqual(self.envois[-1]["text"], tx.COMMENTATEUR)
+            self.assertEqual([b.get("url") for b in boutons(self.envois[-1]["reply_markup"])][:2], [ab.LIENS_CHAINES["GOLD"], ab.LIENS_CHAINES["BTC"]])
+        for t in (tx.BOUTON_ALERTES, "/stop"):
+            self.ecrire(t)
+            self.assertIn("botoff:x", self.envois[-1]["reply_markup"])
 
     def test_limites_telegram(self):
         for v in tx.DESCRIPTION_COURTE.values():

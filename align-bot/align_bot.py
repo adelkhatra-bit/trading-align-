@@ -3511,7 +3511,7 @@ _CLES = sorted(TRAD, key=len, reverse=True)
 BOUTONS_FR = ["🤖 Mon bot", "📸 Partager mon gain", "🟠 Analyse BTC", "🥇 Analyse Gold", "✅ Je suis rentré", "🚪 Je suis sorti", "📈 Mes résultats",
               "🧩 Indicateur TradingView", "💎 Devenir VIP", "📡 Mes marchés", "❌ Non", "🎙 Mes chaînes"]
 INVERSE = {TRAD[b]: b for b in BOUTONS_FR}
-INVERSE.update({align_textes.EN[b]: b for b in (align_textes.BOUTON_STATS, align_textes.BOUTON_COMPTE)})        # bouton anglais reçu → même action qu'en français
+INVERSE.update({align_textes.EN[b]: b for b in (align_textes.BOUTON_STATS, align_textes.BOUTON_COMPTE, align_textes.BOUTON_COMMENTATEUR, align_textes.BOUTON_ALERTES)})        # bouton anglais reçu → même action qu'en français
 
 TRAD.update({
     " - EN ATTENTE": " - WAITING", "📉 Raison :": "📉 Reason:", "🚀 Déclencheur :": "🚀 Trigger:",
@@ -4840,6 +4840,9 @@ def abonnes_tableau(etat, marche):
     return list(dict.fromkeys(([chaine] if chaine else []) + prives))
 
 
+ARRET_ALERTES = json.dumps({"inline_keyboard": [[{"text": "🔕 Suspendre les alertes", "callback_data": "botoff:x"}]]})
+
+
 def _sans_jeton(texte):
     """Retire le jeton Telegram d'un texte avant de le journaliser.
 
@@ -4862,6 +4865,8 @@ def _telegram_envoyer_tableau(etat, cid, texte, marche, sonner=None):
     TELEGRAM_PULL_CONTEXT.tableau_envoi = (cid, texte)
     try:
         options = {} if sonner is None else {"disable_notification": "false" if sonner else "true"}
+        if cid.isdecimal() and cid not in {str(x) for x in (etat.get("proprio") or [])}:
+            options["reply_markup"] = ARRET_ALERTES      # un abonné privé peut arrêter en un clic
         return telegram("sendMessage", chat_id=cid, text=texte, **options)
     except Exception as ex:
         # Adel, 25 decembre : le journal de production montre 4 TypeError et 3 RuntimeError
@@ -5875,18 +5880,21 @@ def telegram(methode, **params):
 # ───────── Boutons et jauge ─────────
 # Décision d'Adel (15/11) : bouton « 🧩 Indicateur TradingView » retiré tant que l'indicateur n'est pas vendu (INDICATEUR_EN_VENTE=1 pour le remettre)
 INDICATEUR_EN_VENTE = os.environ.get("INDICATEUR_EN_VENTE", "0") == "1"
-CLAVIER = json.dumps({"keyboard": [[{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}],
+# 24/12/2026 : des utilisateurs voyaient « Analyse BTC / Gold » mais pas le commentateur → il passe tout en haut, seul sur sa ligne.
+CLAVIER = json.dumps({"keyboard": [[{"text": align_textes.BOUTON_COMMENTATEUR}],
+                                   [{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}],
                                    [{"text": align_textes.BOUTON_STATS}, {"text": align_textes.BOUTON_COMPTE}],
-                                   [{"text": "📊 Faire une analyse"}, {"text": "📡 Mes marchés"}, {"text": "🎙 Mes chaînes"}],
+                                   [{"text": "📡 Mes marchés"}, {"text": align_textes.BOUTON_ALERTES}],
                                    [{"text": "📈 Mes résultats"}, {"text": "📸 Partager mon gain"}],
                                    ([{"text": "🧩 Indicateur TradingView"}] if INDICATEUR_EN_VENTE else []) + [{"text": "🌐 English"}],
                                    [{"text": "🔴 Live"}]],
                       "resize_keyboard": True, "is_persistent": True, "input_field_placeholder": "Choisis une action ALIGN"})
-# Bot gratuit = accueil / inscriptions : peu de boutons ; « 🎙 Mes chaînes » donne le lien de la chaîne du marché + le coach.
+# Bot gratuit = accueil / inscriptions : peu de boutons ; le commentateur donne les liens directs des deux chaînes.
 # Les boutons qui vendent (VIP, Live) restent tout en bas, comme épinglés.
-CLAVIER_VISITEUR = json.dumps({"keyboard": [[{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}, ],
+CLAVIER_VISITEUR = json.dumps({"keyboard": [[{"text": align_textes.BOUTON_COMMENTATEUR}],
+                                            [{"text": "🥇 Analyse Gold"}, {"text": "🟠 Analyse BTC"}],
                                             [{"text": align_textes.BOUTON_STATS}, {"text": align_textes.BOUTON_COMPTE}],
-                                            [{"text": "🎙 Mes chaînes"}, {"text": "🌐 English"}],
+                                            [{"text": align_textes.BOUTON_ALERTES}, {"text": "🌐 English"}],
                                             [{"text": "🔴 Live"}]],
                                "resize_keyboard": True, "is_persistent": True, "input_field_placeholder": "Choisis une action ALIGN"})
 AVERTISSEMENT = ("ℹ️ Ce sont MES positions personnelles, partagées à titre informatif et éducatif. "
@@ -9739,22 +9747,20 @@ def boutons_chaine_marche(etat):
 def menu_chaine(etat, m):
     """Message épinglé en haut de chaque chaîne : à quoi sert la chaîne + les boutons (coach, live, autres marchés)."""
     autres = [mk for mk in MARCHES if mk != m and LIENS_CHAINES.get(mk)]
-    texte = "\n".join([f"📌 ALIGN {ICONE.get(m, '')} {m}", "━━━━━━━━━━━━━━━", "🎙 Ici : le marché commenté en direct",
-                        "🎯 TP / SL et résultats du bot ici", "🔕 Commentaires sans son, TP / SL avec son", "🧑‍🏫 Ton coach perso + niveaux : bouton 👇", "🔴 Le live : bouton 👇",
+    texte = "\n".join([f"📌 ALIGN {ICONE.get(m, '')} {m} : COMMENTATEUR EN DIRECT", "━━━━━━━━━━━━━━━", "🎙 Ici : le marché commenté en direct",
+                        "🔔 Pré-alertes, entrées, stops et TP : avec son", "🔕 Commentaires : sans son",
+                        "🚪 Trop de messages ? Coupe le son ou quitte la chaîne quand tu veux",
                         "🎁 100 % gratuit | 100% free • 🇬🇧 English available in the bot",
                         "⚠️ Pas un conseil financier | Not financial advice", RISQUE_COMPLET])
-    kb = [[{"text": "🧑‍🏫 Mon coach perso (gratuit)", "url": BOT_LIEN}],
-          [{"text": align_textes.BOUTON_COMPTE, "url": BOT_LIEN + "?start=topstep"}],
-          [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}]]
-    if autres:
-        kb.append([{"text": f"{ICONE.get(mk, '')} ALIGN {mk}", "url": LIENS_CHAINES[mk]} for mk in autres])
-    kb.append([{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "📺 Le live ALIGN", "url": BOT_LIEN + "?start=live"}])   # Le live : choix BTC / Gold du bot en premier
+    kb = [[{"text": f"{ICONE.get(mk, '')} Commentateur {mk}", "url": LIENS_CHAINES[mk]} for mk in autres]] if autres else []
+    kb += [[{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": align_textes.BOUTON_COMPTE, "url": BOT_LIEN + "?start=topstep"}],
+           [{"text": "🤖 Le bot ALIGN", "url": BOT_LIEN}, {"text": "📺 Le live ALIGN", "url": BOT_LIEN + "?start=live"}]]   # Le live : choix BTC / Gold du bot en premier
     return texte, json.dumps({"inline_keyboard": kb})
 
 
-MENU_CHAINE_VERSION = 3
-MENU_COMMANDS_VERSION = 14  # 24/12/2026 : Statistiques et Compte financé, plus de VIP, description FR et EN
-CLAVIER_VERSION = 7  # 24/12/2026 : Statistiques et Compte financé ; plus de bouton VIP
+MENU_CHAINE_VERSION = 4  # 24/12/2026 : le mot « commentateur » et les alertes sont dits clairement
+MENU_COMMANDS_VERSION = 15  # commentateur et alertes ON / OFF en commandes ; # 24/12/2026 : Statistiques et Compte financé, plus de VIP, description FR et EN
+CLAVIER_VERSION = 8  # commentateur en haut, alertes ON / OFF ; # 24/12/2026 : Statistiques et Compte financé ; plus de bouton VIP
 
 def renvoyer_claviers(etat, chats, uniquement_chats=False):
     """Envoie le clavier courant aux chats dont la version est obsolète; valide la migration après succès Telegram."""
@@ -9870,6 +9876,18 @@ def accueil_questionnaire(etat, cid):
                    [{"text": "🏆 Confirmé", "callback_data": "niveau:3"}]]}))
 
 
+def liens_commentateurs(etat):
+    """Les deux chaînes, en boutons qui s'ouvrent directement : rien à choisir avant."""
+    liens = {**LIENS_CHAINES, **(etat.get("liens_marche") or {})}
+    return [[{"text": align_textes.OUVRIR_COMMENTATEUR[mk], "url": liens[mk]}] for mk in ("GOLD", "BTC") if liens.get(mk)]
+
+
+def page_commentateur(etat, cid):
+    """Bouton « Commentateur en direct » : à quoi il sert, les liens des chaînes, et comment arrêter."""
+    return _envoi_sur(cid, text=align_textes.COMMENTATEUR,
+                      reply_markup=json.dumps({"inline_keyboard": liens_commentateurs(etat) + [[{"text": "🔴 Le live", "callback_data": "menulive:x"}]]}))
+
+
 def accueil_marches(etat, cid, questionnaire=True):
     # « Question 2/2 » seulement dans l'accueil (après la question 1/2) ; pas depuis le bouton « Mes chaînes ».
     entete = "❓ Question 2/2\n" if questionnaire else "🎙 MES CHAÎNES\n━━━━━━━━━━━━━━━\n"
@@ -9895,8 +9913,8 @@ def accueil_liens(etat, cid, choix):
 
 
 DESCRIPTIONS_CHAINES = {
-    "BTC": "🎙 Le Bitcoin commenté en direct, à chaque clôture 15 min.\n🧑‍🏫 Coach perso + niveaux : @align_mtf_adel_bot\n⚠️ Pas un conseil financier.",
-    "GOLD": "🎙 Le Gold commenté en direct, à chaque clôture 15 min.\n🧑‍🏫 Coach perso + niveaux : @align_mtf_adel_bot\n⚠️ Pas un conseil financier.",
+    "BTC": "🎙 COMMENTATEUR BITCOIN EN DIRECT, à chaque clôture 15 min.\n🔔 Pré-alertes, entrées, stops et TP.\n🤖 Statistiques et analyses : @align_mtf_adel_bot\n⚠️ Pas un conseil financier.",
+    "GOLD": "🎙 COMMENTATEUR OR EN DIRECT, à chaque clôture 15 min.\n🔔 Pré-alertes, entrées, stops et TP.\n🤖 Statistiques et analyses : @align_mtf_adel_bot\n⚠️ Pas un conseil financier.",
 }
 
 
@@ -10720,6 +10738,7 @@ def _traiter_payload_start_direct(etat, cid, charge):
 COMMANDES = {"/faire_analyse": "📊 Faire une analyse", "/analyse_btc": "🟠 Analyse BTC", "/analyse_gold": "🥇 Analyse Gold", "/mon_bot": "🤖 Mon bot",
              "/resultats": "📈 Mes résultats", "/gain": "📸 Partager mon gain", "/vip": "💎 Devenir VIP",
              "/stats": align_textes.BOUTON_STATS, "/compte": align_textes.BOUTON_COMPTE,
+             "/commentateur": align_textes.BOUTON_COMMENTATEUR, "/stop": align_textes.BOUTON_ALERTES,
              "/english": "🌐 English", "/francais": "🌐 Français", "/rentre": "✅ Je suis rentré", "/sorti": "🚪 Je suis sorti",
              **({"/indicateur": "🧩 Indicateur TradingView"} if INDICATEUR_EN_VENTE else {}), "/focus": "🎯 Où me concentrer ?",
              "/live": "🔴 Live", "/gagnantes": "🏆 Positions gagnantes", "/perdantes": "❌ Positions perdantes"}
@@ -10728,10 +10747,10 @@ def installer_menu(etat):
     """Bouton « Menu » à gauche du champ + description du bot (une seule fois par version)."""
     if etat.get("menu") == MENU_COMMANDS_VERSION:
         return
-    fr = [("stats", "🏆 Statistiques"), ("compte", "🏦 Compte financé"), ("faire_analyse", "📊 Faire une analyse"), ("mon_bot", "🤖 Mon bot ON / OFF"),
+    fr = [("commentateur", "🎙 Commentateur en direct"), ("stop", "🔕 Alertes ON / OFF"), ("stats", "🏆 Statistiques"), ("compte", "🏦 Compte financé"), ("faire_analyse", "📊 Faire une analyse"),
           ("resultats", "📈 Mes résultats"), ("gain", "📸 Partager mon gain"),
           ("live", "🔴 Le live"), ("gagnantes", "🏆 Positions gagnantes"), ("perdantes", "❌ Positions perdantes"), ("boutons", "⌨️ Faire revenir les boutons"), ("english", "🌐 English")]
-    en = [("stats", "🏆 Statistics"), ("compte", "🏦 Funded account"), ("faire_analyse", "📊 Run an analysis"), ("mon_bot", "🤖 My bot ON / OFF"),
+    en = [("commentateur", "🎙 Live commentator"), ("stop", "🔕 Alerts ON / OFF"), ("stats", "🏆 Statistics"), ("compte", "🏦 Funded account"), ("faire_analyse", "📊 Run an analysis"),
           ("resultats", "📈 My results"), ("gain", "📸 Share my profit"),
           ("live", "🔴 The live"), ("gagnantes", "🏆 Winning trades"), ("perdantes", "❌ Losing trades"), ("boutons", "⌨️ Bring back the buttons"), ("francais", "🌐 Français")]
     try:
@@ -11198,22 +11217,28 @@ def texte_journal(etat, gagnantes=True, n=10, cid=None):
 
 
 def boutons_menu_rapide(etat):
-    """Boutons sous les messages (chaînes + bot) : positions gagnantes / perdantes, live, coach. Liens vers le bot (marchent depuis une chaîne)."""
+    """Boutons sous les messages (chaînes + bot) : statistiques, compte financé, bot, live. Liens vers le bot (marchent depuis une chaîne).
+    24/12/2026 : quatre boutons au lieu de sept ; gagnantes et perdantes sont sous les statistiques."""
     # "Je suis rentré" / "Pas rentré" : uniquement quand le coach a proposé un trade actif non clôturé
     coach_a_position = any(
         isinstance((etat.get(m) or {}).get("trade"), dict) and not (etat.get(m) or {}).get("trade", {}).get("fini")
         for m in MARCHES
     )
     return json.dumps({"inline_keyboard": [
-        [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}],
-        [{"text": "🧑‍🏫 Mon coach (gratuit)", "url": BOT_LIEN}]]
+        [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]
         # v8.9 (demande d'Adel) : boutons rapides → l'écran du live le dit tout de suite (anti-spam : 1 fois / 10 min / personne)
         # v9.0 (fix Adel) : "Je suis rentré" uniquement si le coach a un trade actif ouvert (coach_a_position) ET que le live est actif
         + ([[{"text": "✅ Je suis rentré", "url": BOT_LIEN + "?start=rentre"}, {"text": "🙅 Pas rentré", "url": BOT_LIEN + "?start=pasrentre"}],
             [{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if coach_a_position and live_actif(etat) else
            [[{"text": "👋 Je regarde le live", "url": BOT_LIEN + "?start=present"}]] if live_actif(etat) else [])
-        + [[{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]   # v8.9 : parrainage Topstep
-        + [[{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # Statistiques / Live toujours en bas : le Live ouvre le choix BTC / Gold du bot
+        + [[{"text": "🤖 Le bot ALIGN", "url": BOT_LIEN}, {"text": "🔴 Live" if live_actif(etat) else "📺 Le live", "url": BOT_LIEN + "?start=live"}]]})   # le Live, toujours en bas, ouvre le choix BTC / Gold
+
+
+def boutons_statistiques(etat):
+    """Sous les statistiques : le détail des positions gagnantes et perdantes, puis les boutons habituels."""
+    kb = json.loads(boutons_menu_rapide(etat))
+    kb["inline_keyboard"].insert(0, [{"text": "🏆 Gagnantes", "url": BOT_LIEN + "?start=gagnantes"}, {"text": "❌ Perdantes", "url": BOT_LIEN + "?start=perdantes"}])
+    return json.dumps(kb)
 
 
 def publier_resultat(etat, m, tr, sortie, motif, gain):
@@ -12165,14 +12190,17 @@ def traiter(etat, chats, updates):
         if "live tiktok" in bas or bas.strip() == "🔴 live" or cmd == "/live":
             menu_live(etat, cid)
             continue
-        if bas.strip() == "🎙 mes chaînes":
-            accueil_marches(etat, cid, questionnaire=False)
+        if tx.strip() in (align_textes.BOUTON_COMMENTATEUR, "🎙 Mes chaînes"):      # ancien bouton : même page
+            page_commentateur(etat, cid)
+            continue
+        if tx.strip() == align_textes.BOUTON_ALERTES:
+            menu_bot(etat, cid)
             continue
         if bas.strip() in ("🏆 positions gagnantes", "❌ positions perdantes"):
-            _envoi_sur(cid, text=texte_journal(etat, "gagnantes" in bas, cid=cid), reply_markup=boutons_menu_rapide(etat))
+            _envoi_sur(cid, text=texte_journal(etat, "gagnantes" in bas, cid=cid), reply_markup=boutons_statistiques(etat))
             continue
         if tx.strip() == align_textes.BOUTON_STATS:
-            _envoi_sur(cid, text=texte_bilan(etat, cid), reply_markup=boutons_menu_rapide(etat))
+            _envoi_sur(cid, text=texte_bilan(etat, cid), reply_markup=boutons_statistiques(etat))
             continue
         if tx.strip() == align_textes.BOUTON_COMPTE:
             _envoi_sur(cid, text=texte_compte_finance_court(), reply_markup=markup_compte_finance())
@@ -12432,7 +12460,7 @@ def menu_indicateur(etat, cid, user):
         _envoi_sur(cid, reply_markup=CLAVIER, text=(
             "🧩 L'indicateur n'est pas disponible pour le moment\n"
             "🎁 Toutes les positions ALIGN restent gratuites\n"
-            "👉 Suis-les en direct dans ta chaîne : bouton 🎙 Mes chaînes"))
+            "👉 Suis-les en direct dans ta chaîne : bouton 🎙 Commentateur en direct"))
         return
     if a_indicateur(etat, cid):
         if info.get("ok"):
@@ -16221,21 +16249,17 @@ ENTETE_SIGNAUX = "⌨️ Tes boutons sont en bas 👇"
 PITCH_GRATUIT = align_textes.ACCUEIL
 
 def accueil_gratuit(etat, cid, clavier):
-    """Premier /start : la pub ALIGN Gratuit et le choix du marché. Le choix donne le lien de la chaîne,
-    puis l'info de chaque marché choisi (voir choixcanal) ; les boutons de la pub restent en bas."""
+    """Premier /start : trois endroits, pas plus (commentateur Or, commentateur BTC, ce bot), avec les liens directs."""
     _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=clavier)
-    boutons = [[{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}],
-               [{"text": "🟠 BTC", "callback_data": "choixcanal:BTC"}, {"text": "🥇 Gold", "callback_data": "choixcanal:GOLD"}],
-               [{"text": "🔥 Les 2", "callback_data": "choixcanal:BOTH"}],
-               [{"text": "🎯 Trouve-moi une position", "callback_data": "searchpos:BOTH"}],
-               [{"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}]]
-    boutons.append([{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}])
-    return _envoi_sur(cid, text=PITCH_GRATUIT + "\n👇 Quel marché veux-tu suivre ?\n\n" + AVERTISSEMENT,
+    boutons = liens_commentateurs(etat) + [
+        [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
+        [{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}, {"text": "🔴 Le live", "callback_data": "menulive:x"}]]
+    return _envoi_sur(cid, text=PITCH_GRATUIT + "\n" + AVERTISSEMENT,
                       reply_markup=json.dumps({"inline_keyboard": boutons}))
 
 def refuser(etat, cid):
     _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=CLAVIER_VISITEUR)
-    _envoi_sur(cid, text=PITCH_GRATUIT + "\n" + AVERTISSEMENT, reply_markup=markup_compte_finance())
+    _envoi_sur(cid, text=PITCH_GRATUIT + "\n" + AVERTISSEMENT, reply_markup=json.dumps({"inline_keyboard": liens_commentateurs(etat) + json.loads(markup_compte_finance())["inline_keyboard"]}))
 
 def masquer(texte):
     """Cache tous les prix (entrée, stop, TP) pour les visiteurs non abonnés."""
