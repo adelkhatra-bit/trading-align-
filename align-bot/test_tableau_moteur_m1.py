@@ -365,3 +365,44 @@ class DesequilibresEtLiquidite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrixTopStepDansLAlerte(unittest.TestCase):
+    """Adel, 25 decembre : « on leur donne le montant de top step pour les
+    points d'entree, les SL et les TP »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.pine = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+        self.bot = (Path(__file__).parent / "align_bot.py").read_text(encoding="utf-8")
+
+    def test_l_indicateur_envoie_les_prix_topstep(self):
+        for cle in ("top_entry", "top_sl", "top_tp1", "top_tp2", "top_tp3"):
+            self.assertIn('f_jp("%s"' % cle, self.pine)
+
+    def test_une_seule_conversion_topstep(self):
+        """Pas de doublon : une seule definition de la conversion numerique."""
+        self.assertEqual(self.pine.count("f_topNum(float v) =>"), 1)
+
+    def test_le_robot_ne_recalcule_jamais_un_prix_topstep(self):
+        """Il transporte ce que l'indicateur envoie. Un prix invente ferait
+        entrer Adel au mauvais endroit sur son vrai compte."""
+        self.assertIn('"top_entry": _nombre_ou_rien(robot.get("top_entry"))', self.bot)
+        self.assertNotIn("ecartRegle", self.bot)
+
+    def test_pas_de_ligne_topstep_sans_prix(self):
+        import align_bot as ab
+        self.assertIsNone(ab.ligne_topstep({"entry": 100.0}))
+        self.assertIsNone(ab.ligne_topstep(None))
+        self.assertIsNone(ab.ligne_topstep({"top_entry": 1.0, "top_sl": 2.0}))
+
+    def test_la_ligne_topstep_montre_les_trois_niveaux(self):
+        import align_bot as ab
+        t = ab.ligne_topstep({"top_entry": 3654.0, "top_sl": 3648.0, "top_tp1": 3666.0})
+        self.assertIn("TopStep", t)
+        for n in ("Entrée", "SL", "TP1"):
+            self.assertIn(n, t)
+
+    def test_la_v25_n_est_plus_annoncee_aux_utilisateurs(self):
+        """Adel : « la V25, elle n'existe plus, tu la supprimes du systeme »."""
+        self.assertNotIn("PLAN CANONIQUE PINE v25", self.bot)
