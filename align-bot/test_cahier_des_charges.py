@@ -59,6 +59,18 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
         self.assertIn("Il ne porte aucun signal", CAHIER)
         self.assertIn("Ce message ne porte aucun signal", BOT)
 
+    def test_le_commentateur_se_tait_hors_position_comme_annonce(self):
+        """Adel y est revenu trois fois. Ce test ferme le sujet."""
+        self.assertIn("Le commentateur ne parle que lorsqu'il y a une position", CAHIER)
+        self.assertIn("if not trade:\n            continue", BOT)
+        # le pouls « recherche en cours » ne doit jamais revenir
+        self.assertNotIn("🔎 Recherche en cours", BOT)
+
+    def test_le_piege_du_commentateur_est_documente(self):
+        """commentaire_autorise n'est PAS la porte du commentateur : c'est ce qui m'a
+        fait croire que c'etait corrige alors que ca ne l'etait pas."""
+        self.assertIn("ce n'est **pas** la porte du commentateur", CAHIER)
+
     def test_les_trous_connus_sont_ecrits_noir_sur_blanc(self):
         """Un cahier des charges qui cache ce qui manque ne sert a rien."""
         for trou in ("Aucun déclencheur de continuation",
