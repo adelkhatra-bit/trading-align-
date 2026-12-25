@@ -1484,7 +1484,7 @@ if barstate.islast
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
         eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (aTop ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
-        string sensMot = aSens == 1 ? "ACHAT HAUSSE" : "VENTE BAISSE"
+        string sensMot = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
         [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (aTop ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
@@ -1508,7 +1508,7 @@ if barstate.islast
     // Les niveaux prevus, en gris pointille : jamais confondus avec une position ouverte.
     if voirLignes and gOn
         color gris = color.new(color.gray, 25)
-        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT  " : "VENTE  ") + f_px(gEnt) + (aTop ? "   |   TopStep " + f_top(gEnt) : ""), gris, line.style_dotted, 2)
+        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (aTop ? "   |   TopStep " + f_top(gEnt) : ""), gris, line.style_dotted, 2)
         lEnt := a1
         eEnt := b1
         [a2, b2] = f_barre(gStop, "PREVU · STOP  " + f_px(gStop), gris, line.style_dotted, 1)
@@ -1586,7 +1586,7 @@ var bool  bipPlan = false
 var float bipSui  = na
 
 bool   planAffiche = aPlan and not na(aEnt) and not na(aStop) and not na(aObj1)
-string bipSens     = aSens == 1 ? "ACHAT" : "VENTE"
+string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 
 // Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
 f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
@@ -1659,7 +1659,7 @@ var int   preBar = na
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
     preBar := bar_index
-    string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + (gSens == 1 ? "ACHAT" : "VENTE") + ", tout est d'accord"
+    string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + (gSens == 1 ? "ACHAT (long)" : "VENTE (short)") + ", tout est d'accord"
          + "\nEntree prevue  " + f_px(gEnt) + f_bipTop(gEnt)
          + "\nStop prevu  " + f_px(gStop) + f_bipTop(gStop)
          + "\nTP 1 prevu  " + f_px(gO1) + f_bipTop(gO1)
@@ -1675,7 +1675,7 @@ if bonneUT and refusNeuf
     alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(nz(gSens[1])) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
 // Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
 if bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
-    string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + (gSens == 1 ? "ACHAT" : "VENTE")
+    string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + (gSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + "\nEntree prevue  " + f_px(gEnt) + f_bipTop(gEnt)
          + "\nN'entre pas encore : attends ENTRE TOUT DE SUITE."
     alert(f_bip(tRel, f_jbase("PREPARATION") + f_jsens(gSens) + f_jtexte(tRel)), alert.freq_once_per_bar_close)
