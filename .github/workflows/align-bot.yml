@@ -320,9 +320,11 @@ jobs:
               print("TABLEAU_TRANSPORT_OK symbol=" + symbol + " events=" + str(len(events)), flush=True)
           PY
           # Toujours bloquer l'ancien lecteur V25 : ALIGN TABLEAU livre ses événements directement au bot.
-          echo "ALIGN_TABLEAU_CANONIQUE=1" >> "$GITHUB_OUTPUT"
-          echo "ALIGN_TABLEAU_TRANSPORT_PRET=1" >> "$GITHUB_OUTPUT"
-          echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
+          {
+            echo "ALIGN_TABLEAU_CANONIQUE=1"
+            echo "ALIGN_TABLEAU_TRANSPORT_PRET=1"
+            echo "ALIGN_TV_BRIDGE_PRET=0"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Restaurer le journal des alertes rapides
         uses: actions/cache/restore@v5
