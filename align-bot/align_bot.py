@@ -5397,14 +5397,14 @@ def _telegram_sortant_autorise(methode, params):
     veille_suivi = (etat.get("veille_cloture") or {}).get(veille_market, {}).get(cid) if veille_market in MARCHES else None
     if (methode == "sendMessage" and cid.isdecimal() and cid == veille_chat
             and veille_market in MARCHES and isinstance(veille_suivi, dict)
-            and marche_autorise(etat, cid, veille_market) and coach_actif(etat, cid, veille_market)
+            and marche_autorise(etat, cid, veille_market) and commentaire_autorise(etat, cid, veille_market)
             and (not contient_niveaux(texte) or autorise(etat, cid, cid))):
         return True
     # RADAR privé : opt-in coach du marché ; les niveaux ne sont visibles qu'aux VIP.
     radar_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "radar_chat_id", "") or "")
     radar_mid = str(getattr(TELEGRAM_PULL_CONTEXT, "radar_message_id", "") or "")
     radar_mem = (etat.get("radar_mem") or {}).get(cid) or {}
-    radar_actif = cid.isdecimal() and any(coach_actif(etat, cid, m) for m in MARCHES)
+    radar_actif = cid.isdecimal() and any(commentaire_autorise(etat, cid, m) for m in MARCHES)
     if methode == "sendMessage" and cid == radar_chat and radar_actif:
         if not contient_niveaux(texte) or autorise(etat, cid, cid):
             return True
@@ -16601,6 +16601,19 @@ def coach_actif(etat, cid, marche):
     cid = str(cid)
     silencieux = {str(x) for x in (etat.get("quiet") or [])}
     return bot_on(etat, cid) and cid not in silencieux and cid in {str(x) for x in (etat.get("auto", {}).get(marche) or [])}
+
+
+def commentaire_autorise(etat, cid, marche):
+    """Adel, 25 décembre : « il doit commenter le marché lorsqu'on est en position. S'il n'a pas
+    donné d'entrée, ce n'est pas la peine de commenter un marché où il n'y a pas d'entrée. »
+
+    Le commentaire en direct exige donc DEUX choses : le coach activé pour ce marché, ET une
+    position ouverte. Dès que le TP ou le SL tombe, la position passe à « fini » et le
+    commentateur se tait tout seul, jusqu'à la prochaine entrée.
+
+    Les PRÉ-ALERTES et les ENTRÉES ne passent pas par ici : elles continuent d'arriver.
+    """
+    return coach_actif(etat, cid, marche) and marche in en_position(etat, cid)
 
 
 _NIVEAU_RE = re.compile(r"(\bentry\b|\bentr[ée]e\b|\bSL\b|\bTP ?\d?\b|\bstop(?:\s*loss)?\b|\btake\s*profit\b|\bobjectif\b)[^\n]*\d", re.I)
