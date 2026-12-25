@@ -22,7 +22,9 @@ from urllib.parse import parse_qs, urlsplit
 import align_micropulse  # source MICROPULSE_SIMPLE : boîte séparée, sans lien avec BridgeStore
 import align_tableau_source  # source ALIGN_TABLEAU : plan de l'indicateur unique, boîte séparée
 
-SOURCE = "ALIGN_MTF_PRO_V25"
+LEGACY_SOURCE = "ALIGN_MTF_PRO_V25"
+SOURCE = LEGACY_SOURCE  # alias de compatibilité pour les tests du contrat historique, jamais utilisé en production
+TABLEAU_SOURCE = align_tableau_source.SOURCE
 ALLOWED_SYMBOLS = {"BTCUSD", "XAUUSD"}
 # Le symbole exporté par Pine est déduit du ticker du graphique ; le bridge vérifie
 # indépendamment syminfo.tickerid pour interdire tout mélange BTC / GOLD.
@@ -1005,7 +1007,8 @@ class BridgeStore:
 
 
 def make_handler(store: BridgeStore, micro=None):
-    # Source MICROPULSE_SIMPLE : boîte séparée, jamais mélangée au plan canonique Pine v25 (BridgeStore).
+    # ALIGN_TABLEAU est la source canonique ; Micropulse reste dans une boîte séparée.
+    # BridgeStore n'est conservé que pour la compatibilité des tests historiques, sans route active.
     micro = micro if micro is not None else align_micropulse.MicropulseStore()
     tableau = align_tableau_source.TableauStore()
 
@@ -1024,19 +1027,16 @@ def make_handler(store: BridgeStore, micro=None):
         def do_GET(self):  # noqa: N802
             parsed = urlsplit(self.path)
             if parsed.path == "/health":
-                self._send(200, store.health())
+                self._send(200, {
+                    "ok": True,
+                    "service": "align-tv-bridge",
+                    "source": TABLEAU_SOURCE,
+                    "sources": [TABLEAU_SOURCE, align_micropulse.SOURCE],
+                    "legacy_mtf_enabled": False,
+                })
                 return
             if parsed.path == "/bridge/robot-v12/mtf":
-                auth = self.headers.get("Authorization", "")
-                prefix = "Bearer "
-                supplied = auth[len(prefix):].strip() if auth.startswith(prefix) else ""
-                if not supplied or not hmac.compare_digest(supplied.encode(), store.read_token.encode()):
-                    self._send(401, {"ok": False, "error": "unauthorized"})
-                    return
-                query = parse_qs(parsed.query)
-                symbol = (query.get("symbol") or [""])[0]
-                status, payload = store.read(symbol)
-                self._send(status, payload)
+                self._send(410, {"ok": False, "error": "retired_source", "source": TABLEAU_SOURCE})
                 return
             if parsed.path == "/bridge/tableau":
                 auth = self.headers.get("Authorization", "")
@@ -1096,8 +1096,13 @@ def make_handler(store: BridgeStore, micro=None):
                 status, result = micro.ingest(payload)
                 self._send(status, result)
                 return
-            status, result = store.ingest(payload, parts[1])
-            self._send(status, result)
+            if isinstance(payload, dict) and payload.get("source") == LEGACY_SOURCE:
+                if not hmac.compare_digest(parts[1].encode(), store.ingest_token.encode()):
+                    self._send(401, {"ok": False, "error": "unauthorized"})
+                    return
+                self._send(202, {"ok": True, "ignored": True, "reason": "retired_source"})
+                return
+            self._send(202, {"ok": True, "ignored": True, "reason": "unsupported_source"})
 
         def log_message(self, fmt, *args):
             # Never log request paths: /ingest/<token> contains the private ingress token.
