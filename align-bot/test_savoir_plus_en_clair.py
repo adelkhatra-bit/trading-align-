@@ -56,7 +56,12 @@ class PrealerteEnClair(unittest.TestCase):
 
     def test_details_techniques_conserves_apres_le_clair(self):
         fr, en = _detail("INDICATOR_WATCH")
-        for attendu in ("Biais M15 : SHORT", "RSI M15 : 47.9/100", "valide seul une entrée", "source Bybit BTCUSDT"):
+        # Adel, 25 decembre : « c'est pas la peine de le mettre dans les messages.
+        # Les utilisateurs, ils n'ont pas besoin de savoir. » Le nom de la place de
+        # marche qui fournit le tick ne doit plus apparaitre nulle part.
+        self.assertNotIn("Bybit", fr)
+        self.assertNotIn("source ", fr)
+        for attendu in ("Biais M15 : SHORT", "RSI M15 : 47.9/100", "valide seul une entrée"):
             self.assertIn(attendu, fr)
         for attendu in ("M15 bias: SHORT", "RSI M15: 47.9/100", "neither confirms an entry"):
             self.assertIn(attendu, en)

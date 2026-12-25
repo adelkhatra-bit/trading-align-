@@ -215,6 +215,91 @@ f_dir() =>
     e20 = ta.ema(close, 20)
     e50 = ta.ema(close, 50)
     close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+f_desequilibres() =>
+    // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
+    // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
+    // d'avant-hier. Le marche revient presque toujours boucher ce trou.
+    var array<float> hb = array.new<float>()
+    var array<float> hh = array.new<float>()
+    var array<float> bb = array.new<float>()
+    var array<float> bh = array.new<float>()
+    if barstate.isconfirmed and bar_index > 2
+        if low > high[2]
+            array.push(hb, high[2])
+            array.push(hh, low)
+        if high < low[2]
+            array.push(bb, high)
+            array.push(bh, low[2])
+        int i = 0
+        while i < array.size(hb)
+            if low <= array.get(hb, i)
+                array.remove(hb, i)
+                array.remove(hh, i)
+            else
+                i += 1
+        int j = 0
+        while j < array.size(bb)
+            if high >= array.get(bh, j)
+                array.remove(bb, j)
+                array.remove(bh, j)
+            else
+                j += 1
+    float sousBas = na
+    float sousHaut = na
+    if array.size(hb) > 0
+        for i = 0 to array.size(hb) - 1
+            float v = array.get(hh, i)
+            if v < close and (na(sousHaut) or v > sousHaut)
+                sousHaut := v
+                sousBas := array.get(hb, i)
+    float surBas = na
+    float surHaut = na
+    if array.size(bb) > 0
+        for j = 0 to array.size(bb) - 1
+            float v = array.get(bb, j)
+            if v > close and (na(surBas) or v < surBas)
+                surBas := v
+                surHaut := array.get(bh, j)
+    [sousBas, sousHaut, surBas, surHaut]
+
+f_liquidite() =>
+    // Adel : " regarde les endroits ou il faut aller recuperer la liquidite ".
+    // Un sommet jamais depasse = les stops des vendeurs dorment juste au-dessus.
+    // Un creux jamais casse = les stops des acheteurs dorment juste en dessous.
+    var array<float> sh = array.new<float>()
+    var array<float> sl = array.new<float>()
+    float ph = ta.pivothigh(high, 5, 5)
+    float pl = ta.pivotlow(low, 5, 5)
+    if not na(ph)
+        array.push(sh, ph)
+    if not na(pl)
+        array.push(sl, pl)
+    int i = 0
+    while i < array.size(sh)
+        if high > array.get(sh, i)
+            array.remove(sh, i)
+        else
+            i += 1
+    int j = 0
+    while j < array.size(sl)
+        if low < array.get(sl, j)
+            array.remove(sl, j)
+        else
+            j += 1
+    float au = na
+    if array.size(sh) > 0
+        for i2 = 0 to array.size(sh) - 1
+            float v = array.get(sh, i2)
+            if v > close and (na(au) or v < au)
+                au := v
+    float en = na
+    if array.size(sl) > 0
+        for j2 = 0 to array.size(sl) - 1
+            float v = array.get(sl, j2)
+            if v < close and (na(en) or v > en)
+                en := v
+    [au, en]
+
 f_recent() => barstate.islast or time > timenow - 5 * 86400000
 f_piv() =>
     var array<float> p = array.new<float>()
@@ -1387,6 +1472,42 @@ string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + s
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
      : f_px(vSui) + (aTop ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
+// ═══════════════════════════════════════════════════════════════════════
+// Adel, 25 decembre : " il faut qu'on arrive a anticiper le marche...
+// regarde les endroits ou il faut aller recuperer la liquidite ".
+// AJOUT PUR : ces lignes n'entrent dans AUCUN calcul d'entree, de stop
+// ni de TP, et ne changent aucun signal. Elles affichent deux
+// informations de plus, c'est tout.
+// ═══════════════════════════════════════════════════════════════════════
+// Adel : " va te mettre sur la 4 heures, regarde les grosses unites de temps ".
+utFvg = "240"
+[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut] = request.security(syminfo.tickerid, utFvg, f_desequilibres())
+[liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_liquidite())
+
+// Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
+// informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
+var array<line> niveauxLiq = array.new<line>()
+if barstate.islast and voirZones
+    if array.size(niveauxLiq) > 0
+        for i = 0 to array.size(niveauxLiq) - 1
+            line.delete(array.get(niveauxLiq, i))
+        array.clear(niveauxLiq)
+    if not na(liqAu)
+        array.push(niveauxLiq, line.new(bar_index - 60, liqAu, bar_index + 15, liqAu, color=color.new(color.orange, 20), style=line.style_dotted, width=1))
+    if not na(liqEn)
+        array.push(niveauxLiq, line.new(bar_index - 60, liqEn, bar_index + 15, liqEn, color=color.new(color.orange, 20), style=line.style_dotted, width=1))
+
+var array<box> trous = array.new<box>()
+if barstate.islast and voirZones
+    if array.size(trous) > 0
+        for i = 0 to array.size(trous) - 1
+            box.delete(array.get(trous, i))
+        array.clear(trous)
+    if not na(fvgSousHaut)
+        array.push(trous, box.new(bar_index - 40, fvgSousHaut, bar_index + 10, fvgSousBas, border_color=color.new(color.teal, 40), bgcolor=color.new(color.teal, 88), text="TROU A COMBLER", text_color=color.new(color.teal, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=text.align_bottom))
+    if not na(fvgSurBas)
+        array.push(trous, box.new(bar_index - 40, fvgSurHaut, bar_index + 10, fvgSurBas, border_color=color.new(color.maroon, 40), bgcolor=color.new(color.maroon, 88), text="TROU A COMBLER", text_color=color.new(color.maroon, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=text.align_top))
+
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
 
