@@ -4840,6 +4840,18 @@ def abonnes_tableau(etat, marche):
     return list(dict.fromkeys(([chaine] if chaine else []) + prives))
 
 
+def _sans_jeton(texte):
+    """Retire le jeton Telegram d'un texte avant de le journaliser.
+
+    Une exception reseau porte souvent l'URL appelee, et cette URL contient le jeton.
+    Regle d'Adel : aucun secret dans les logs, jamais.
+    """
+    propre = str(texte)
+    if TOKEN:
+        propre = propre.replace(TOKEN, "<jeton masque>")
+    return re.sub(r"\d{6,}:[A-Za-z0-9_-]{20,}", "<jeton masque>", propre)
+
+
 def _telegram_envoyer_tableau(etat, cid, texte, marche, sonner=None):
     """Envoie un évènement ALIGN TABLEAU au propriétaire ou à un abonné de CE marché. Aucun repli."""
     cid, marche = str(cid), str(marche).upper()
@@ -4852,8 +4864,13 @@ def _telegram_envoyer_tableau(etat, cid, texte, marche, sonner=None):
         options = {} if sonner is None else {"disable_notification": "false" if sonner else "true"}
         return telegram("sendMessage", chat_id=cid, text=texte, **options)
     except Exception as ex:
-        print("ALIGN_TABLEAU_ENVOI_ERREUR", type(ex).__name__, flush=True)
-        return {"ok": False, "erreur": str(ex).lower()[:200]}
+        # Adel, 25 decembre : le journal de production montre 4 TypeError et 3 RuntimeError
+        # sur des envois TABLEAU. Seul le TYPE etait imprime : impossible de savoir quel
+        # marche, quel evenement, ni pourquoi. On ajoute de quoi diagnostiquer, en retirant
+        # le jeton Telegram, qui peut apparaitre dans l'URL portee par l'exception.
+        print("ALIGN_TABLEAU_ENVOI_ERREUR", type(ex).__name__,
+              "marche=" + str(marche), _sans_jeton(str(ex))[:160], flush=True)
+        return {"ok": False, "erreur": _sans_jeton(str(ex)).lower()[:200]}
     finally:
         TELEGRAM_PULL_CONTEXT.tableau_envoi = ancien
 
