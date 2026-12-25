@@ -103,6 +103,24 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
                          "l'indicateur annonce encore le chiffre a chevauchement")
         self.assertIn("+3 886 points", pine, "le vrai chiffre sequentiel a disparu du Pine")
 
+    def test_la_patience_sur_les_zones_reste_debranchee_et_on_sait_pourquoi(self):
+        """25 decembre, 17 h 35. La premiere mesure comparait « entrer a la zone situee 3 crans
+        SOUS le prix » : la 3e zone y gagnait partout. Mais le moteur ne sait pas faire cela, il
+        entre sur la zone que le prix TOUCHE. Refaite avec la vraie regle (refuser les 2 premieres
+        zones touchees) : la 1re zone gagne dans les 4 reglages, la 3e perd dans trois. Adel avait
+        dit « branche », sur la foi du premier chiffre. Ce test garde la correction visible pour
+        que personne ne rebranche la patience sur un chiffre qui ne mesurait pas la bonne regle."""
+        import io as _io
+        pine = _io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine",
+                                     "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+        self.assertNotIn("est positif dans LES QUATRE", pine,
+                         "l'indicateur vante encore la 3e zone avec la mesure qui ne correspond "
+                         "pas a ce que le moteur sait faire")
+        self.assertIn("La 1re zone gagne dans LES QUATRE", pine,
+                      "le resultat de la mesure fidele au moteur a disparu du Pine")
+        self.assertIn("on ne branche PAS", pine,
+                      "la conclusion (ne pas brancher la patience) a disparu du Pine")
+
     def test_chaque_mesure_porte_son_perimetre(self):
         """Un chiffre sans perimetre ne vaut rien : la regle est dans le document."""
         self.assertIn("30 jours de BTC en 5 min", CAHIER)
