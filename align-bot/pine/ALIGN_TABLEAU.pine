@@ -1360,6 +1360,10 @@ var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
 f_prixTop(float v) => estBtc ? str.tostring(math.round((v + ecartTop) / 5) * 5, "#") : str.tostring(v + ecartTop, format.mintick)
+// Adel, 25 decembre : " on leur donne le montant de top step pour les points
+// d'entree, les SL et les TP ". Meme conversion, mais en NOMBRE, pour pouvoir
+// la mettre dans le message que le robot Telegram relit.
+f_topNum(float v) => na(v) or not aTop ? na : (estBtc ? math.round((v + ecartTop) / 5) * 5 : v + ecartTop)
 
 // Les zones, dessinees sur le graphique affiche.
 var box[] boites = array.new<box>()
@@ -1771,6 +1775,10 @@ if planAffiche and not bipPlan
          + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)
          + (nbObj >= 2 ? f_jp("tp2", aObj2) : "") + (nbObj >= 3 ? f_jp("tp3", aObj3) : "")
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
+         + f_jp("top_entry", f_topNum(aEnt)) + f_jp("top_sl", f_topNum(aStop))
+         + f_jp("top_tp1", f_topNum(aObj1))
+         + (nbObj >= 2 ? f_jp("top_tp2", f_topNum(aObj2)) : "")
+         + (nbObj >= 3 ? f_jp("top_tp3", f_topNum(aObj3)) : "")
          + f_jtexte(tPlan)
     alert(f_bip(tPlan, jPlan), alert.freq_once_per_bar_close)
 // 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare

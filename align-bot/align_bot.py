@@ -339,6 +339,17 @@ def prix_tradingview_dans_zone(prix, zone_low, zone_high):
     return all(math.isfinite(x) for x in (p, low, high)) and low <= p <= high
 
 
+
+def _nombre_ou_rien(v):
+    """Un prix TopStep envoye par l'indicateur, ou None s'il n'y en a pas.
+    Adel ne doit jamais voir un prix invente : si l'alerte ne le donne pas,
+    on n'affiche rien plutot que de le recalculer de notre cote."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if x > 0 else None
+
 def plan_indicateur(r):
     """Plan Pine canonique M15 + bougie clôturée de déclenchement stratégie."""
     bridge = r.get("tv_indicator_mtf") or {}
@@ -446,6 +457,14 @@ def plan_indicateur(r):
         "timeframe": plan_tf, "active_timeframe": active_tf, "plan_timeframe": "M15", "entry_timeframe": entry_tf,
         "strategy": strategy, "available": True, "direction": direction,
         "entry": entry, "sl": sl, "tp": tp1, "tp1": tp1, "tp2": tp2,
+        # Adel, 25 decembre : « on leur donne le montant de top step pour les points
+        # d'entree, les SL et les TP ». L'indicateur les calcule et les envoie dans
+        # l'alerte ; on les transporte tels quels, sans jamais les recalculer ici.
+        "top_entry": _nombre_ou_rien(robot.get("top_entry")),
+        "top_sl": _nombre_ou_rien(robot.get("top_sl")),
+        "top_tp1": _nombre_ou_rien(robot.get("top_tp1")),
+        "top_tp2": _nombre_ou_rien(robot.get("top_tp2")),
+        "top_tp3": _nombre_ou_rien(robot.get("top_tp3")),
         "zone_low": zone_low, "zone_high": zone_high, "decision": decision,
         "price": current_price, "price_in_zone": prix_tradingview_dans_zone(current_price, zone_low, zone_high),
         "price_on_decision_side": price_on_decision_side,
@@ -1964,7 +1983,7 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
         age_txt = (f"âge plan M15 : {max(0, int(float(age_ms) / 1000))} s"
                    if isinstance(age_ms, (int, float)) and math.isfinite(float(age_ms)) else
                    "âge plan M15 : indisponible")
-        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN CANONIQUE PINE v25",
+        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN ALIGN TABLEAU (TradingView)",
               "Plan de niveaux : M15 (indépendant de l'unité du graphique)",
               age_txt,
               f"Motif Pine v25 : {tv_plan.get('verdict') or 'Plan confirmé'}",
@@ -1972,17 +1991,19 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
               f"Entrée : {px(tv_plan['entry'])} • SL : {px(tv_plan['sl'])} • TP1 : {px(tv_plan['tp1'])}" +
               (f" • TP2 : {px(tv_plan['tp2'])}" if tv_plan.get("tp2") is not None else " • TP2 : non fourni par le bridge"),
               f"Zone verte : {px(tv_plan['zone_low'])} → {px(tv_plan['zone_high'])} • Décision : {px(tv_plan['decision'])}",
+              *( [ligne_topstep(tv_plan)] if ligne_topstep(tv_plan) else [] ),
               "Clôture MTF Pine : CONFIRMÉE",
               "Déclencheur clôturé : " + ("VALIDÉ" if tv_plan.get("triggered") else "EN ATTENTE"),
               "⚠️ Les filtres de sécurité ALIGN peuvent refuser l'entrée sans modifier les niveaux Pine."]
     elif isinstance(tv_plan, dict) and tv_plan.get("available"):
         # Hors bridge obligatoire, préserver le rendu historique du rapport TradingView.
-        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN CANONIQUE PINE v25",
+        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN ALIGN TABLEAU (TradingView)",
               "Plan de niveaux : M15 (indépendant de l'unité du graphique)",
               f"Unité de validation : {tv_plan['entry_timeframe']} ({tv_plan['strategy']})",
               f"Entrée : {px(tv_plan['entry'])} • SL : {px(tv_plan['sl'])} • TP1 : {px(tv_plan['tp1'])}" +
               (f" • TP2 : {px(tv_plan['tp2'])}" if tv_plan.get("tp2") is not None else " • TP2 : non fourni par le bridge"),
               f"Zone verte : {px(tv_plan['zone_low'])} → {px(tv_plan['zone_high'])} • Décision : {px(tv_plan['decision'])}",
+              *( [ligne_topstep(tv_plan)] if ligne_topstep(tv_plan) else [] ),
               "Clôture MTF Pine : " + ("CONFIRMÉE" if tv_plan.get("confirmed") else "EN ATTENTE"),
               "Déclencheur clôturé : " + ("VALIDÉ" if tv_plan.get("triggered") else "EN ATTENTE"),
               "⚠️ Les filtres de sécurité ALIGN peuvent refuser l'entrée sans modifier les niveaux Pine."]
@@ -14744,6 +14765,23 @@ def ligne_zone_m15_veille(plan, anglais=False):
     ligne = f" • ⚪ ligne blanche : {px(blanche)}" if blanche is not None else ""
     return f"📍 Zone à attendre : {px(bas)} → {px(haut)}{ligne} • plan {sens} non confirmé{zones}"
 
+
+
+def ligne_topstep(plan):
+    """La meme position, au prix du contrat TopStep. Adel, 25 decembre :
+    « on leur donne le montant de top step pour les points d'entree, les SL
+    et les TP ». Les prix viennent de l'indicateur : on n'en invente aucun,
+    et s'il n'en envoie pas, la ligne n'apparait pas."""
+    if not isinstance(plan, dict):
+        return None
+    e, sl, tp1 = plan.get("top_entry"), plan.get("top_sl"), plan.get("top_tp1")
+    if e is None or sl is None or tp1 is None:
+        return None
+    bouts = [f"Entrée : {px(e)}", f"SL : {px(sl)}", f"TP1 : {px(tp1)}"]
+    for cle, nom in (("top_tp2", "TP2"), ("top_tp3", "TP3")):
+        if plan.get(cle) is not None:
+            bouts.append(f"{nom} : {px(plan[cle])}")
+    return "🏦 TopStep — " + " • ".join(bouts)
 
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
     """Bloc « Comment entrer » du « Savoir plus » : quelle vue, quelle bougie attendre, quand le bot dit ENTRÉE.
