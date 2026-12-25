@@ -1,0 +1,78 @@
+"""Le cahier des charges doit dire la verite sur le code.
+
+Adel, 25 decembre : « un putain de cahier des charges, qu'on n'ait plus jamais ces
+problemes dans tout le systeme ». Un document que personne ne verifie devient faux en
+quelques jours — c'est ainsi que la racine s'est retrouvee avec 78 fichiers perimes.
+Ces tests lient le document au code : si l'un change sans l'autre, la suite casse.
+"""
+import pathlib
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CAHIER = (ROOT / "docs" / "CAHIER_DES_CHARGES.md").read_text(encoding="utf-8")
+PINE = (ROOT / "align-bot" / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+BOT = (ROOT / "align-bot" / "align_bot.py").read_text(encoding="utf-8")
+
+
+class CahierDesChargesDitLaVerite(unittest.TestCase):
+
+    def test_les_verrous_par_marche_annonces_sont_ceux_du_code(self):
+        """Le tableau des verrous du document doit correspondre au Pine, ligne par ligne."""
+        for annonce, reel in (
+            ("| Unité du déclencheur | 5 min | 1 min |", 'string utDecl  = estBtc ? "5" : "1"'),
+            ("| Plafond du stop (`capStop`) | 3,0 ATR | 2,0 ATR |", "float capStop  = estBtc ? 3.0 : 2.0"),
+            ("| Objectif de secours (`gainCible`) | 5× le risque | réglage d'Adel |",
+             "float gainCible = estBtc ? 5.0 : gainMini"),
+            ("| Pivots gardés | 600 | 150 |", "int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax"),
+            ("| Entrée au bord de la zone | non | oui |",
+             "bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage"),
+            ("| Couleur de zone exigée | oui | non |", "bool zoneCouleur = estBtc"),
+        ):
+            self.assertIn(annonce, CAHIER, "le document ne porte plus cette ligne : " + annonce)
+            self.assertIn(reel, PINE, "le code ne correspond plus au document : " + reel)
+
+    def test_le_budget_security_annonce_est_le_vrai(self):
+        self.assertIn("budget `request.security` 40, dont 35 utilisés", CAHIER)
+        self.assertEqual(PINE.count("request.security"), 35)
+
+    def test_la_limite_de_zones_annoncee_est_la_vraie(self):
+        self.assertIn("20 zones dessinées au maximum", CAHIER)
+        self.assertIn("int maxZones = 20", PINE)
+
+    def test_le_sens_est_lu_en_direct_comme_annonce(self):
+        self.assertIn("**Lues en direct**", CAHIER)
+        self.assertEqual(PINE.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 0)
+        self.assertNotIn("f_dir(), lookahead", PINE)
+
+    def test_l_atr_du_stop_reste_sur_bougies_terminees_comme_annonce(self):
+        self.assertIn("l'ATR qui calcule le stop", CAHIER)
+        self.assertIn('ta.atr(14)[1], lookahead=barmerge.lookahead_on', PINE)
+
+    def test_aucune_source_interdite_n_est_appelee(self):
+        """Le document promet TradingView seul. Les noms peuvent rester dans les
+        commentaires qui expliquent leur retrait, mais aucune couche externe active."""
+        self.assertIn("Une seule source de vérité : TradingView", CAHIER)
+        self.assertIn("PLATEFORMES_EXTERNES_ACTIVES = False", BOT)
+        self.assertIn('os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "0")) != "1"', BOT)
+
+    def test_le_battement_de_coeur_ne_porte_aucun_signal_comme_annonce(self):
+        self.assertIn("Il ne porte aucun signal", CAHIER)
+        self.assertIn("Ce message ne porte aucun signal", BOT)
+
+    def test_les_trous_connus_sont_ecrits_noir_sur_blanc(self):
+        """Un cahier des charges qui cache ce qui manque ne sert a rien."""
+        for trou in ("Aucun déclencheur de continuation",
+                     "Les objectifs ne visent pas la liquidité",
+                     "L'or n'est pas mesuré",
+                     "Les mesures ne portent pas sur les bougies d'Adel"):
+            self.assertIn(trou, CAHIER)
+
+    def test_chaque_mesure_porte_son_perimetre(self):
+        """Un chiffre sans perimetre ne vaut rien : la regle est dans le document."""
+        self.assertIn("30 jours de BTC en 5 min", CAHIER)
+        self.assertIn("frais 30 points", CAHIER)
+        self.assertIn("données qui ne viennent pas de", CAHIER)
+
+
+if __name__ == "__main__":
+    unittest.main()

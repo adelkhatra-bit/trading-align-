@@ -1,0 +1,165 @@
+# Cahier des charges — ALIGN
+
+Document de référence du système. Écrit le 25 décembre 2026 à la demande d'Adel :
+« un putain de cahier des charges, qu'on n'ait plus jamais ces problèmes dans tout le système ».
+
+Toute valeur citée ici a été relevée dans le code, pas inventée. Les chiffres de mesure
+portent leur périmètre : sans périmètre, un chiffre ne vaut rien.
+
+---
+
+## 1. Les règles qui ne se discutent pas
+
+1. **Une seule source de vérité : TradingView.** Pas de Yahoo, pas de Bybit, pas de Binance,
+   pas de Bitfinex. Si la source réelle est indisponible, le système échoue — il n'invente pas
+   de repli.
+2. **Aucune régression.** Une modification qui casse un comportement existant est refusée,
+   même si elle améliore autre chose.
+3. **Aucun doublon.** Avant d'écrire une fonction, vérifier qu'aucune du même rôle n'existe.
+   Avant d'ouvrir une branche ou une PR, vérifier ce qui existe déjà.
+4. **Aucun prix écrit en dur.** Un objectif, un niveau, une zone se calculent. Le jour où le
+   marché change, un prix gravé dans le code devient faux et personne ne le voit.
+5. **Rien ne part vers Telegram sans autorisation explicite.** Le robot tourne en mode pull :
+   tout message spontané doit avoir sa clause dans `_telegram_sortant_autorise`. Sans elle, le
+   message est avalé en silence et le journal affiche quand même « envoyé ».
+6. **Mesurer avant de changer une règle de trading.** Une intuition n'est pas une mesure.
+   Une mesure sans son périmètre n'est pas une mesure.
+
+---
+
+## 2. La stratégie, étape par étape
+
+### 2.1 Les zones
+Sommets et creux relevés sur 30 min, 1 h, 4 h et jour (+ semaine sur BTC) deviennent des
+**supports** et **résistances**. Le nombre de rebonds mesure la solidité.
+
+### 2.2 Le sens des unités de temps
+5 min, 15 min, 1 h, 4 h, jour, semaine → HAUSSE / BAISSE / NEUTRE, par moyennes mobiles 20 et 50.
+
+**Lues en direct**, sur la bougie en cours, sans `lookahead`. Avant le 25 décembre elles lisaient
+la dernière bougie **clôturée** : le biais 4 h avait jusqu'à 4 heures de retard et le biais du
+jour jusqu'à 24 heures, ce qui bloquait des entrées pour rien.
+
+Ce qui reste volontairement sur bougies terminées : **l'ATR qui calcule le stop**. Un sens est un
+filtre, un stop est un prix — les deux n'ont pas les mêmes exigences.
+
+### 2.3 ZONE APPROCHÉE — le radar
+Quand le prix se dirige vers une zone intacte d'au moins **3 rebonds**, hors position et hors plan :
+annonce de la zone, du sens, et des niveaux **PRÉVUS** (entrée, stop, objectifs), tracés en blanc.
+
+- Les niveaux sont calculés **une seule fois** et relus par le message ET par le tracé.
+- Ils sont marqués PRÉVU : le moteur n'a rien validé, c'est Adel qui décide.
+- **Prix pris entre deux zones sérieuses → MARCHÉ INDÉCIS** : aucun sens annoncé, aucun niveau,
+  « il faut patienter ». Annoncer tantôt un achat tantôt une vente selon la zone la plus proche
+  est interdit.
+
+### 2.4 Le déclencheur — 8 conditions
+Pour une vente (symétrique pour un achat) :
+le pic date d'au moins 2 bougies · c'est le plus haut sur 8 · il est à moins d'un ATR du plus haut
+sur 20 · l'amplitude atteint 2,5 ATR · la clôture passe sous le creux de la bougie du pic ·
+bougie rouge · au moins 2 rouges · repli réel depuis le pic.
+
+### 2.5 L'accord — ce qui annule un plan
+- stop du mauvais côté de l'entrée
+- stop trop serré
+- **la 4 h est contre le sens**
+- (BTC) pas de retournement confirmé sur le déclencheur
+- (Or) la 1 h est contre, ou la 15 min ne confirme pas
+- stop qui tombe au milieu d'une zone
+- (BTC) le pic doit être dans une zone **de la couleur du sens** : pas de vente dans un support
+
+### 2.6 Pré-alerte, puis entrée
+Pré-alerte quand le plan est formé et valide. Entrée sur la zone, stop derrière la structure,
+objectifs sur les zones suivantes.
+
+---
+
+## 3. Verrous par marché
+
+Ces valeurs sont **imposées par le code**, quoi que disent les réglages affichés. Adel ne doit
+jamais avoir à les régler à la main.
+
+| Réglage | BTC | Or |
+|---|---|---|
+| Source du sens | M15 + M5 | H1 + H4 |
+| Entrée au bord de la zone | non | oui |
+| Stop collé à la structure | non | non |
+| Pivots gardés | 600 | 150 |
+| Semaine dans les zones | oui | non |
+| Unité du déclencheur | 5 min | 1 min |
+| Plafond du stop (`capStop`) | 3,0 ATR | 2,0 ATR |
+| Objectif de secours (`gainCible`) | 5× le risque | réglage d'Adel |
+| Couleur de zone exigée | oui | non |
+
+Communs : fraîcheur 3 bougies de 5 min · radar à 2,0 ATR · 20 zones dessinées au maximum,
+les plus proches du prix · budget `request.security` 40, dont 35 utilisés.
+
+---
+
+## 4. Telegram
+
+1. **Le commentateur ne parle que lorsqu'il y a une position.** Pas de « recherche en cours »,
+   pas de flash, pas de bilan de bougie hors position. L'annonce de la position qui s'ouvre, elle,
+   doit passer : c'est le seul moment où il doit parler sans qu'on le lui demande.
+2. **Aucun niveau exécutable dans une pré-alerte.** Les niveaux PRÉVUS sont affichés, mais ne
+   partent pas comme un ordre.
+3. **Prix TradingView et prix TopStep sont toujours étiquetés.** Adel a déjà comparé les deux
+   sans savoir lequel était lequel.
+4. **Le nom de la source n'apparaît jamais dans un message.** L'abonné n'a pas à le savoir.
+5. **Battement de cœur** : une fois par heure au propriétaire, muet quand tout va bien, sonnant
+   quand ça cloche. Il ne porte aucun signal. Hors séance CME, l'or n'est pas jugé.
+
+---
+
+## 5. Ce qui est mesuré
+
+**Sorties — 30 jours de BTC en 5 min, mêmes signaux, frais 30 points :**
+
+| stop | objectif | trades | résultat | gagnants |
+|---|---|---|---|---|
+| 0,6 ATR | 1,1 ATR | 501 | −17 449 | 33 % |
+| 2,0 ATR | 10 ATR | 501 | +14 708 | 23 % |
+| 3,0 ATR | 15 ATR | 501 | +33 195 | 24 % |
+
+Le signal n'était pas le problème : les sorties l'étaient.
+
+**Autres mesures du 25 décembre, mêmes données :**
+- Le prix revient toucher l'entrée dans **98 %** des cas → un stop serré est touché presque à coup sûr.
+- Plus une zone a de rebonds, **pire** est le résultat (5+ rebonds : 31 % de gagnants, le plus mauvais groupe).
+- Retirer le veto « la 4 h est contre » **empire** le résultat avec des sorties serrées
+  (−25 838 contre −17 449) et n'aide qu'avec des sorties larges.
+- Biais 4 h en direct contre biais à la clôture : −33 contre −35 points par trade. Du bruit.
+  Le gain du direct n'est pas dans le résultat, il est qu'un biais périmé ne bloque plus d'entrées.
+
+**Mesure historique sur l'or, 70 jours (infobulle `gainMini`) :** objectif ×10 rapporte plus
+(+14 900 €) mais enchaîne **31 pertes d'affilée et 3 100 € de creux**, « ce qui ferme un compte à
+limite de perte ». C'est pourquoi les sorties larges sont verrouillées **sur le BTC seul** tant que
+l'or n'a pas été mesuré à son tour.
+
+**Limites à dire à chaque fois :** 30 jours, un seul marché, données qui ne viennent pas de
+TradingView. À revalider sur un an de bougies TradingView.
+
+---
+
+## 6. Ce qui manque, au 25 décembre
+
+1. **Aucun déclencheur de continuation.** Le moteur sait attraper les retournements, puis le
+   filtre de tendance les refuse. Il n'a aucune façon d'entrer **dans le sens** de la tendance.
+   C'est le trou principal : le 25 décembre, 1 265 points de hausse sans une seule position,
+   4 signaux de vente sur 5 pendant une hausse.
+2. **Les objectifs ne visent pas la liquidité.** Le moteur calcule déjà les creux jamais cassés
+   et les trous non comblés, mais ne s'en sert que pour dessiner.
+3. **L'or n'est pas mesuré** sur les sorties larges.
+4. **Les mesures ne portent pas sur les bougies d'Adel** (export TradingView à faire).
+
+---
+
+## 7. Comment on change quelque chose
+
+1. Lire ce document.
+2. Vérifier qu'aucun doublon n'existe (`grep -c`).
+3. Mesurer, avec le périmètre.
+4. Écrire le test **avant** ou **avec** le changement.
+5. Suite complète verte, zéro régression.
+6. PR avec la mesure et sa limite écrites dedans.
+7. Mettre ce document à jour dans la même PR.
