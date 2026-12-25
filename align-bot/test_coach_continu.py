@@ -34,22 +34,20 @@ class TestCoachContinu(unittest.TestCase):
             self.addCleanup(p.stop)
         self.now = time.time()
 
-    def test_pouls_toutes_les_5_min_sans_position_sans_nouvelle_bougie(self):
+    def test_aucun_message_tant_qu_il_n_y_a_pas_de_position(self):
+        """Adel, 25 decembre : « le commentateur se met en place uniquement lorsque le
+        marche envoie une position. Sinon, ce n'est pas la peine qu'il parle. »
+        Avant, le coach envoyait un pouls « recherche en cours » toutes les 5 minutes,
+        plus un flash, plus le bilan de chaque bougie M1 — sans la moindre position.
+        Ce test verrouille le silence."""
         etat = {"coach_live": {"BTC": {"111": {"started_t": self.now - 10, "dernier_t": 0}}}, "quiet": []}
         r = {"m1": _m1(5, self.now)}
         clock = [self.now]
         with mock.patch.object(ab.time, "time", side_effect=lambda: clock[0]):
-            ab.notifier_coach_live(etat, "BTC", r, {"trade": None})       # bougie consommée
-            n0 = len(self.sent)
-            ab.notifier_coach_live(etat, "BTC", r, {"trade": None})       # trop tôt : rien
-            self.assertEqual(len(self.sent), n0)
-            clock[0] += ab.COACH_POULS_SEC                                 # 5 min plus tard
-            ab.notifier_coach_live(etat, "BTC", r, {"trade": None})
-            self.assertEqual(len(self.sent), n0 + 1)
-            self.assertTrue(self.sent[-1].startswith("🔎 Recherche en cours"))
-            clock[0] += 10
-            ab.notifier_coach_live(etat, "BTC", r, {"trade": None})       # pas de doublon
-            self.assertEqual(len(self.sent), n0 + 1)
+            for _ in range(3):
+                ab.notifier_coach_live(etat, "BTC", r, {"trade": None})
+                clock[0] += ab.COACH_POULS_SEC + 10      # bien au-dela de l'ancien pouls
+        self.assertEqual(self.sent, [], "le coach doit se taire tant qu'aucune position n'est ouverte")
 
     def test_pas_de_pouls_quand_position_ouverte(self):
         etat = {"coach_live": {"BTC": {"111": {"started_t": self.now - 10, "dernier_t": 0}}}, "quiet": []}
