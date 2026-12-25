@@ -1,0 +1,38 @@
+name: JARVIS validation
+
+on:
+  pull_request:
+    paths:
+      - "jarvis/**"
+      - ".github/workflows/jarvis-validation.yml"
+  push:
+    branches:
+      - "feat/align-jarvis-agent-20261225"
+    paths:
+      - "jarvis/**"
+      - ".github/workflows/jarvis-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: JARVIS Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile JARVIS Python files
+        run: python -m compileall -q jarvis
+      - name: Run JARVIS unit tests
+        working-directory: jarvis
+        run: python -m unittest -v test_token_ledger.py
