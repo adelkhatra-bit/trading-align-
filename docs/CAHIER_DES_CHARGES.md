@@ -157,7 +157,12 @@ TradingView. À revalider sur un an de bougies TradingView.
    Sur l'or ce point compte davantage que sur le BTC, parce que l'or entre **au bord de la zone**
    sans attendre la bougie de confirmation : un biais 1 h qui bascule en cours de bougie peut donc
    déclencher une entrée que l'ancien calcul aurait refusée. À mesurer avant de conclure.
-4. **Les mesures ne portent pas sur les bougies d'Adel** (export TradingView à faire).
+4. **Les mesures ne portent pas encore sur les bougies d'Adel.** TradingView refuse l'export
+   sur l'abonnement Essential (« Upgrade your plan »), verifie le 25 decembre. Depuis ce jour,
+   le robot **archive lui-meme** les bougies qu'il recoit, deja recalees sur la reference
+   TradingView, dans `bougies/<marche>_<ut>.jsonl` (m5, m15, h1, h4, jour). L'archive se
+   remplit a partir du 25 decembre : elle ne remonte pas dans le passe. Tant qu'elle est
+   courte, chaque mesure doit continuer a porter sa limite.
 
 ---
 

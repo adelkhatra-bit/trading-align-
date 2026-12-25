@@ -1119,6 +1119,68 @@ def decaler(bars, e):
         return bars
     return [dict(b, o=b["o"] + e, h=b["h"] + e, l=b["l"] + e, c=b["c"] + e) for b in bars]
 
+# ─────────────────── archive des bougies TradingView ───────────────────
+# Adel, 25 decembre : TradingView refuse l'export des donnees sur son abonnement
+# Essential (« Upgrade your plan »). Resultat : impossible de mesurer quoi que ce
+# soit sur SES bougies, et toutes nos mesures portent sur des donnees d'ailleurs.
+# Mais le robot RECOIT deja ces bougies a chaque tour, et recalees sur la reference
+# TradingView. On les ecrit au passage : dans un mois il y a un mois de vraies
+# donnees, dans un an une annee complete, sans rien payer et sans rien demander.
+# Append seulement, jamais de reecriture : une archive ne se corrige pas.
+BOUGIES_DOSSIER = os.environ.get("ALIGN_BOUGIES_DIR", "bougies")
+BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")   # m1 exclu : enorme, et m5 est l'UT de travail
+_BOUGIES_DERNIERE = {}
+
+
+def _bougies_dernier_t(chemin):
+    """Derniere date deja archivee, relue du fichier : un redemarrage ne duplique rien."""
+    try:
+        with open(chemin, "rb") as f:
+            try:
+                f.seek(-4096, os.SEEK_END)
+            except OSError:
+                f.seek(0)
+            lignes = [x for x in f.read().decode("utf-8", "ignore").splitlines() if x.strip()]
+        return int(json.loads(lignes[-1])[0]) if lignes else 0
+    except Exception:
+        return 0
+
+
+def enregistrer_bougies(market, S):
+    """Ajoute les bougies CLOTUREES que l'archive n'a pas encore. Rend le nombre ecrit."""
+    if not market or not BOUGIES_DOSSIER:
+        return 0
+    try:
+        os.makedirs(BOUGIES_DOSSIER, exist_ok=True)
+    except Exception as ex:
+        print("ALIGN_BOUGIES_DOSSIER_ECHEC", type(ex).__name__, flush=True)
+        return 0
+    ecrites = 0
+    for ut in BOUGIES_UT:
+        serie = S.get(ut) or []
+        if len(serie) < 2:
+            continue
+        chemin = os.path.join(BOUGIES_DOSSIER, str(market) + "_" + ut + ".jsonl")
+        cle = str(market) + "/" + ut
+        if cle not in _BOUGIES_DERNIERE:
+            _BOUGIES_DERNIERE[cle] = _bougies_dernier_t(chemin)
+        depuis = _BOUGIES_DERNIERE[cle]
+        # la derniere bougie est en formation : on ne l'archive jamais
+        neuves = [b for b in serie[:-1] if int(b.get("t") or 0) > depuis]
+        if not neuves:
+            continue
+        try:
+            with open(chemin, "a", encoding="utf-8") as f:
+                for b in neuves:
+                    f.write(json.dumps([int(b["t"]), b.get("o"), b.get("h"), b.get("l"), b.get("c")],
+                                       separators=(",", ":")) + "\n")
+            _BOUGIES_DERNIERE[cle] = int(neuves[-1]["t"])
+            ecrites += len(neuves)
+        except Exception as ex:
+            print("ALIGN_BOUGIES_ECRITURE_ECHEC", cle, type(ex).__name__, flush=True)
+    return ecrites
+
+
 def analyser(pair, mem=None, market=None):
     """Télécharge les bougies puis calcule l'analyse (logique identique à l'indicateur Pine ALIGN MTF PRO v24).
     mem = mémoire persistante du marché (sens stable, plan figé, retournement) ; sans mémoire : calcul instantané."""
@@ -1133,6 +1195,10 @@ def analyser(pair, mem=None, market=None):
         e = 0.0
     if e:
         S = {k: decaler(v, e) for k, v in S.items()}
+    try:
+        enregistrer_bougies(market, S)   # archive : ne doit jamais casser l'analyse
+    except Exception as ex:
+        print("ALIGN_BOUGIES_ERREUR", type(ex).__name__, flush=True)
     r = analyser_avec_memoire(S, mem, market)
     r["ecart_tv"] = e
     r["historique"] = {u: S.get(u) for u in ("m30", "h1", "h4", "d1", "w1")}   # observation des zones de support / résistance du passé
