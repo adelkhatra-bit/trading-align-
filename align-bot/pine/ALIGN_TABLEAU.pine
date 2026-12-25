@@ -44,6 +44,10 @@ taille     = input.string("Normal", "Taille du texte", options=["Minuscule", "Pe
 voirLignes = input.bool(true, "Tracer l'entree, le stop et les objectifs sur le graphique", group=gA)
 voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistances", group=gA, tooltip="Adel, 23 decembre : \" les order blocks, les resistances, ca tu ne touches pas \". Cet indicateur les dessine lui-meme, exactement comme ZONES HISTO le faisait, pour que ZONES HISTO puisse etre retire sans rien perdre.")
 
+porteeZones = input.int(40, "Portee d'affichage des zones (x ATR 15 min)", minval=6, maxval=400, group=gA, tooltip="Adel, 25 decembre : \" normalement on devrait en avoir une vingtaine \". Avant, seules les zones a moins de 6 ATR du prix etaient DESSINEES : les grosses resistances plus loin etaient calculees mais invisibles. Affichage seul : ne change aucune entree ni aucun objectif.")
+joursOr = input.int(60, "Historique des zones de l'or (jours)", minval=60, maxval=1825, group=gA, tooltip="Le BTC garde 5000 jours, l'or 60 par defaut (choix mesure : memes zones, memes trades). Monter cette valeur CHANGE les zones de l'or, donc ses entrees et ses objectifs : a mesurer avant de garder.")
+pivotsMax = input.int(150, "Pivots gardes par unite de temps", minval=150, maxval=600, group=gA, tooltip="Nombre de sommets et creux conserves par unite de temps. Monter cette valeur CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
+zonesSemaine = input.bool(false, "Ajouter les pivots de la semaine aux zones", group=gA, tooltip="Les zones viennent de 30 min, 1 h, 4 h et jour. La semaine porte les plus gros niveaux sur 2 ans. L'activer CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
 gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : la confirmation M1 declenche, M3, M5, order blocks et H4 donnent une note de confiance. Ancien : zones et retest seulement.")
 modeSL = input.string("Structure", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
@@ -214,7 +218,7 @@ f_piv() =>
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
         // BTC : tout l'historique. Du 3 au 6 decembre 2026 il evoluait sous ses 60 derniers jours : sans zone, plus une
         // seule entree, et +515 points au lieu de +5 856 sur la semaine.
-        while array.size(p) > 150 or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : 60))
+        while array.size(p) > pivotsMax or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
             array.shift(p)
             array.shift(j)
     // Copie figee a chaque bougie : l'historique relit exactement ce qui etait connu ce jour-la.
@@ -612,6 +616,7 @@ f_moteur() =>
     [p60, j60]   = request.security(syminfo.tickerid, "60",  f_piv())
     [p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
     [pD, jD]     = request.security(syminfo.tickerid, "D",   f_piv())
+    [pW, jW]     = request.security(syminfo.tickerid, "W",   f_piv())
     closes1h     = request.security(syminfo.tickerid, "60",  f_closes())
     atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)
     [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
@@ -751,6 +756,9 @@ f_moteur() =>
             if not na(pD)
                 array.concat(prix, pD)
                 array.concat(jour, jD)
+            if zonesSemaine and not na(pW)
+                array.concat(prix, pW)
+                array.concat(jour, jW)
             ordre = array.sort_indices(prix)
             nT = array.size(ordre)
             array.clear(zb)
@@ -1249,7 +1257,7 @@ if barstate.islast
             float bas = array.get(zb, x)
             float haut = array.get(zh, x)
             int role = array.get(zr, x)
-            if math.abs(close - (bas + haut) / 2) < 6 * atr15
+            if math.abs(close - (bas + haut) / 2) < porteeZones * atr15 and array.size(boites) < 38
                 col = role == 1 ? color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
