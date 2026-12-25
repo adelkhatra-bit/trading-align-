@@ -15827,7 +15827,12 @@ def construire_live(etat, derniers, now=None):
             if not complet:
                 # Jamais de biais/compteur local lorsque Pine est obligatoire ou que M15/UT active est périmée.
                 sens, nb_ut, profil = 0, 0, "aucun"
-                etat_l = "ferme" if statut == "ferme" else "perime"
+                # Adel, 25 déc. 2026 : ALIGN TABLEAU est la source unique ; les instantanés
+                # par unité de temps du v25 retiré n'arrivent plus jamais. L'absence de plan
+                # n'est donc pas une panne : « perime » reste réservé au flux de prix
+                # réellement en retard (etat_marche_hb), sinon le marché est simplement calme.
+                etat_l = ("ferme" if statut == "ferme" else
+                          "perime" if statut == "perime" else "calme")
             else:
                 directions = [
                     snapshots[tf].get("direction")
