@@ -1,21 +1,22 @@
-# ALIGN — mailbox TradingView (Worker Cloudflare)
+# ALIGN — transport TradingView (Worker Cloudflare)
 
 ## Rôle
 
-Le Worker `align-tv-mailbox` est un **transport**, pas un second bridge de validation. Il reçoit l'alerte TradingView et conserve, dans un Durable Object distinct par marché, le dernier JSON brut reçu. Il héberge aussi un canal de présentation séparé pour la scène ALIGN LIVE (Thomas/Leïla), isolé dans l'ID Durable Object `LIVE_SHOW`.
+Le Worker `align-tv-mailbox` transporte les événements de l'indicateur canonique `ALIGN_TABLEAU` et de la source séparée `MICROPULSE_SIMPLE`. Il vérifie l'identité du marché et le schéma de transport, puis conserve les événements dans des Durable Objects séparés par source et marché. Il héberge également le canal de présentation ALIGN LIVE (`LIVE_SHOW`), isolé des données de trading.
 
-La seule validation MTF du BOT est dans `align-bot/align_tv_bridge.py` (`BridgeStore`). Le Worker ne calcule pas, ne complète pas, ne convertit pas et ne valide pas les timeframes. Le canal `LIVE_SHOW` ne participe jamais aux décisions, aux signaux, aux niveaux ou à la mémoire du BOT.
+Le Worker ne calcule aucun plan et ne modifie aucun niveau. Le bridge Python `align-bot/align_tv_bridge.py` valide les événements ALIGN TABLEAU via `TableauStore`. Les anciens snapshots MTF V25 ne sont plus un contrat actif : un payload `ALIGN_MTF_PRO_V25` est ignoré avec `reason: retired_source`.
 
-## Chaîne runtime
+## Chaîne runtime canonique
 
 ```
-TradingView · Pine v25 · BTCUSD / XAUUSD
+TradingView · ALIGN_TABLEAU · BTCUSD / XAUUSD
   → POST /ingest/tradingview sur ce Worker
-  → Durable Object · payload brut + receivedAt par symbole
-  → align_tv_mailbox_feeder.py dans le runner GitHub
+  → Durable Object « TABLEAU:<symbole> » · événements + receivedAt
+  → align_tv_mailbox_feeder.py dans le runner GitHub · GET /tableau
   → POST inchangé vers align_tv_bridge.py sur 127.0.0.1:4100
-  → BridgeStore · validation unique des 12 UT
-  → align_bot.py
+  → TableauStore · validation d'événement, marché, fraîcheur et niveaux
+  → GET /bridge/tableau par align_bot.py
+  → diffusion Telegram et publication live-data/live.json
 ```
 
 Le bridge sur 4100 démarre dans le même runner GitHub que le BOT. Il est éphémère ; il n'exige ni PC allumé, ni service Node local, ni tunnel vers le port 4100. Les jetons du bridge local sont générés aléatoirement et masqués à chaque run.
@@ -24,31 +25,30 @@ Le bridge sur 4100 démarre dans le même runner GitHub que le BOT. Il est éph�
 
 | Méthode / route | Appelant | Fonction |
 |---|---|---|
-| `POST /ingest/tradingview` | TradingView, depuis l'une des quatre IP officielles autorisées | Reçoit le JSON des alertes ; aucun jeton dans l'URL |
+| `POST /ingest/tradingview` | TradingView, depuis l'une des quatre IP officielles autorisées | Reçoit les événements ALIGN_TABLEAU et MICROPULSE_SIMPLE ; aucun jeton dans l'URL |
 | `POST /ingest/<ALIGN_TV_INGEST_TOKEN>` | Envoi manuel ou tests autorisés | Route à jeton, pas l'URL webhook de production TradingView |
-| `GET /mailbox?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit, pour le symbole, le dernier payload de **chaque timeframe** (`payloads`) ; `payload` reste le plus récent (compatibilité). Idem pour `XAUUSD` |
-| `GET /micropulse?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit les événements de la source séparée `MICROPULSE_SIMPLE` (scalp M1), boîte `MICRO:<symbole>` distincte des boîtes ALIGN ; le marché vient du `tickerid`. Jamais servi par `/mailbox` |
-| `GET /health` | Contrôle technique | Retourne l'identité et l'état du Worker, sans exposer de secret |
+| `GET /tableau?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit les événements `ALIGN_TABLEAU` de la boîte `TABLEAU:BTCUSD`. Idem pour XAUUSD |
+| `GET /micropulse?symbol=BTCUSD` | Feeder GitHub Actions, Bearer `ALIGN_TV_MAILBOX_TOKEN` | Lit les événements `MICROPULSE_SIMPLE` de la boîte `MICRO:BTCUSD`, séparée de Tableau |
+| `GET /health` | Contrôle technique | Retourne `source: ALIGN_TABLEAU` et les sources actives, sans exposer de secret |
 | `GET /show/publish?message=<JSON>` | Page ALIGN LIVE, origine GitHub Pages autorisée | Publie une paire de répliques Thomas/Leïla ; validation stricte et cadence minimale |
 | `GET /show/state` | Page ALIGN LIVE et userscript TradingView | Lit la dernière paire, l'état du bouton vocal et le dernier événement de voix |
 | `GET /show/voice?message=<JSON>` | Userscript Tampermonkey | Publie le locuteur, la langue, le texte prononcé et la durée pour synchroniser la bouche |
 | `GET /show/coach?enabled=1|0` | Userscript Tampermonkey | Propage l'état ON/OFF du coach vocal à la scène |
 
-Webhook TradingView configuré dans les alertes v25 :
+Webhook TradingView :
 
 `https://align-tv-mailbox.adel-khatra.workers.dev/ingest/tradingview`
 
-Les seuls symboles acceptés sont `BTCUSD` et `XAUUSD`. Le Worker rejette un symbole absent ou incohérent. Il ne remplace pas un payload MTF incomplet par une autre source.
+Les seuls symboles acceptés sont `BTCUSD` et `XAUUSD`. Le marché vient du `tickerid` réel du graphique, jamais d'un champ de symbole libre. BTC et GOLD restent strictement séparés.
 
 ## Stockage et fraîcheur
 
-- Durable Object : un espace de stockage isolé par symbole, avec **un emplacement par timeframe** (`tf:M1`, `tf:M3`, `tf:M15`…). Les alertes de tous les graphiques partent à la même minute : avec un seul emplacement, une alerte M1 ou M3 effaçait le plan M15 avant que le feeder ne le relaie (« plan ROBOT V12 M15 absent ou périmé »). Une alerte sans timeframe lisible est rangée à part (`SANS_TF`).
-- Le feeder relaie chaque emplacement à chaque cycle. Il n'envoie pas un message plus vieux que la fenêtre du bridge (150 s) et signale `stale_skipped` au lieu d'un faux rejet.
-- La scène utilise un ID distinct `LIVE_SHOW` dans le même namespace ; son objet `show/voice/voiceEnabled` ne touche jamais les boîtes `BTCUSD` ou `XAUUSD`.
-- Le JSON marché est conservé brut avec `receivedAt`.
-- Le Worker ne sert pas un message de plus de **10 minutes** : il retourne `ok:false, error:"empty"`.
-- La fraîcheur de 10 minutes est uniquement la durée de conservation mailbox. Le bridge Python applique ses propres exigences de fraîcheur, plus strictes, à chaque UT et au prix actif.
-- KV n'est pas utilisé pour le dernier snapshot ; le namespace historique `align-tv-mailbox-kv` n'est pas la source du BOT.
+- `TABLEAU:<symbole>` stocke les événements ALIGN TABLEAU par type d'événement. Un nouveau TP ne remplace donc pas le plan ou les autres événements.
+- `MICRO:<symbole>` stocke les événements Micropulse dans un namespace distinct ; aucune lecture ne mélange les sources.
+- Chaque événement porte un `receivedAt` côté Worker. Les événements trop anciens ne sont pas servis.
+- Le bridge `TableauStore` applique ses propres délais de validité : les événements d'information et les plans n'ont pas la même durée de vie.
+- `LIVE_SHOW` utilise un ID distinct ; ses répliques et événements vocaux ne touchent jamais les boîtes de trading.
+- KV n'est pas utilisé pour les événements actifs ; le namespace historique `align-tv-mailbox-kv` n'est pas une source de trading.
 
 ## Configuration runtime du relais
 
@@ -56,41 +56,39 @@ Les seuls symboles acceptés sont `BTCUSD` et `XAUUSD`. Le Worker rejette un sym
 
 - `ALIGN_TV_MAILBOX_URL` : URL de ce Worker (valeur par défaut dans le feeder).
 - `ALIGN_TV_MAILBOX_TOKEN` : jeton de lecture direct si fourni ; sinon le feeder dérive le jeton HMAC-SHA256 depuis `CLOUDFLARE_API_TOKEN`.
-- `CLOUDFLARE_API_TOKEN` : secret racine utilisé pour dériver le jeton de lecture lorsqu'aucun jeton direct n'est fourni. Sa valeur n'est jamais journalisée.
+- `CLOUDFLARE_API_TOKEN` : secret racine utilisé pour dériver le jeton de lecture. Sa valeur n'est jamais journalisée.
 - `ALIGN_TV_LOCAL_URL` : bridge Python local au runner, par défaut `http://127.0.0.1:4100`.
 - `ALIGN_TV_INGEST_TOKEN` : jeton aléatoire propre au run, utilisé par le feeder pour poster dans le bridge Python local.
 
 Le workflow `.github/workflows/align-bot.yml` démarre le bridge et le feeder lorsqu'aucun override externe `ALIGN_TV_API_URL` n'est fourni et que le secret Cloudflare requis est disponible. Il génère séparément les jetons locaux de lecture et d'ingestion. Ces jetons ne doivent jamais être copiés dans TradingView, un commit, un log public ou un message.
 
-Si `ALIGN_TV_API_URL` / `ALIGN_TV_READ_TOKEN` sont configurés comme secrets du BOT, le workflow peut utiliser un bridge HTTPS externe au lieu de la mailbox. Il faut alors vérifier explicitement l'identité de cet endpoint et de son stockage : le seul nom de route `/bridge/robot-v12/mtf` ne suffit pas.
+Si `ALIGN_TV_API_URL` / `ALIGN_TV_READ_TOKEN` sont configurés comme secrets du BOT, le bridge HTTPS externe doit implémenter `/bridge/tableau` et `/bridge/micropulse`. La seule route historique `/bridge/robot-v12/mtf` ne suffit plus.
 
-## Contrat de données : 12 unités obligatoires
+## Contrat ALIGN TABLEAU
 
-Le JSON `payload.mtf` transmis par Pine doit contenir douze snapshots indépendants :
+Le Worker n'accepte que les sources actives `ALIGN_TABLEAU` et `MICROPULSE_SIMPLE`. Les événements Tableau doivent appartenir à la liste autorisée, utiliser `interval = 1`, présenter un `tickerid` cohérent et contenir des champs de niveaux connus et numériques lorsque l'événement les exige.
 
-`M1, M3, M5, M10, M15, M30, M45, H1, H2, H4, D1, W1`.
+Le Worker ne crée jamais de niveaux. `TableauStore` réalise la validation métier avant que le bot ne puisse annoncer un plan. Les événements `PREPARATION`, `ZONE`, `TENDANCE` et autres messages d'information ne sont jamais transformés en entrée.
 
-Le Worker ne modifie pas ces clés. Le feeder transmet le payload tel quel. Le bridge Python rejette la requête si une clé obligatoire manque ou si son snapshot est invalide/périmé.
-
-Un message de rejet tel que `missing_mtf_timeframe:tf=M3` signifie que M3 manque déjà dans l'objet JSON reçu par le bridge. Ce n'est pas une erreur de validation du Worker, et le relais ne synthétise pas M3. Vérifier le script Pine et la copie serveur enregistrée dans l'alerte TradingView ; recréer uniquement l'alerte ALIGN du marché affecté après une modification du script ou de ses paramètres. Ne jamais substituer M5 à M3.
+Le flux V25 MTF et son ancienne route `/mailbox` sont retirés. Une requête vers `/mailbox` retourne 404 ; un ancien payload V25 est ignoré et ne remplit aucune boîte.
 
 ## Différence avec le serveur historique du port 4000
 
-Le serveur Node `server.js` et l'extension `tradingview-analyzer` sont un chemin historique distinct :
+Le serveur Node `server.js` et l'extension `tradingview-analyzer` étaient un chemin historique distinct :
 
 ```
 Extension TradingView · scrape du graphique
   → POST http://127.0.0.1:4000/tradingview/live
   → cache Node tradingview-mtf-cache.json
-  → route Node /bridge/robot-v12/mtf
 ```
 
-Ce chemin n'est pas le Worker mailbox et son cache n'est pas le `BridgeStore` Python du runner. Il ne doit pas être utilisé comme preuve que le BOT consomme les snapshots mailbox. Le présent document ne demande aucun arrêt, changement de port, redirection ou modification du serveur 4000.
+Ce chemin n'est ni le Worker Cloudflare ni le bridge Python du runner. Il ne doit pas être utilisé comme preuve que le BOT consomme les événements ALIGN TABLEAU.
 
 ## Tests
 
-- `node cloud/align-tv-mailbox/test_worker.mjs` : routes, authentification, isolement des marchés, fraîcheur mailbox, CORS GitHub Pages et relais isolé de la scène vocale.
-- `python -m unittest discover -s align-bot -p "test_align_tv_mailbox_feeder.py" -v` : lecture, transfert inchangé et réponse BridgeStore.
-- `python -m unittest discover -s align-bot -p "test_align_tv_bridge.py" -v` : contrat de validation unique, dont le rejet des UT manquantes.
+- `node cloud/align-tv-mailbox/test_worker.mjs` : routes, authentification, isolement des marchés/sources, rejet du V25, CORS GitHub Pages et canal vocal.
+- `python -m unittest discover -s align-bot -p "test_align_tv_mailbox_feeder.py" -v` : tests historiques du relais MTF et tests actifs du relais d'événements.
+- `python -m unittest discover -s align-bot -p "test_align_tableau_source.py" -v` : validation des événements et des plans ALIGN TABLEAU.
+- `python -m unittest discover -s align-bot -p "test_align_tv_bridge.py" -v` : tests du bridge historique ; ne constituent pas une preuve du chemin Tableau à eux seuls.
 
-Les tests locaux/CI valident le code et le contrat. Les journaux du BOT #1075 (24/11/2026) confirment la lecture mailbox et le transfert jusqu'au bridge runner ; ils montrent aussi que les deux payloads reçus ont été rejetés parce que M3 était absent. Cela ne valide pas les deux alertes TradingView : leur copie serveur doit être vérifiée séparément.
+Les tests locaux/CI valident le code et le contrat. Ils ne prouvent pas que les deux alertes TradingView sont configurées ou que les événements sont reçus en production ; cette vérification doit être faite séparément et en lecture seule.
