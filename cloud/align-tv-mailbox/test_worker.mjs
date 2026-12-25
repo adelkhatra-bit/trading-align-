@@ -111,8 +111,8 @@ ok(s === 200 && b.voiceEnabled && b.voice.speaker === "l", "état vocal et locut
 ok(s === 200 && !b.voiceEnabled, "désactivation coach vocal propagée à la scène");
 [s, b] = await call("GET", "/show/state", undefined, { origin: "https://adelkhatra-bit.github.io" });
 ok(s === 200 && !b.voiceEnabled && b.voice === null, "désactivation arrête aussi l'avatar");
-[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
-ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la boîte BTC");
+[s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH);
+ok(s === 200 && b.events.length === 0, "spectacle isolé de la boîte ALIGN TABLEAU BTC");
 // « je suis là » : jeton en en-tête uniquement, marché validé, présence isolée de l'état d'affichage
 {
   const pr = async (q, headers = {}) => { const r = await w.fetch(new Request("https://x/show/presence?" + q, { method: "GET", headers }), env); return [r.status, await r.json()]; };
