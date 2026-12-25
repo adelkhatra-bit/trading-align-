@@ -2142,7 +2142,8 @@ class AlignSoundAndAiBudgetTest(unittest.TestCase):
                         silencieux.add(f.name)
         # règles/menu épinglés, chrono et jauge modifiés en place, changement de langue : jamais prépare-toi / entrée / TP / SL
         self.assertEqual(silencieux, {"epingler", "epingler_menus_chaines", "epingler_compte_finance", "promo_apres_tp", "menu_canal_vip", "_editer_chrono_ou_recreer", "_lancer_chrono_verrouille", "changer_langue", "maj_jauge",
-                                      "notifier_canal_marche", "renvoyer_claviers", "menu_canal_resultats", "ecran_vers_telegram"})   # événements écran : AVEC son ; commentaires de chaîne et nouveau clavier : sans son
+                                      "notifier_canal_marche", "renvoyer_claviers", "menu_canal_resultats", "ecran_vers_telegram",
+                                  "_telegram_envoyer_battement"})   # battement de cœur : muet quand la chaîne va bien, sonne quand elle cloche   # événements écran : AVEC son ; commentaires de chaîne et nouveau clavier : sans son
 
     def test_sound_asset_and_menu_button(self):
         from unittest.mock import patch

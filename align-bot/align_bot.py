@@ -4834,13 +4834,15 @@ def livrer_abonnes(etat, now):
 
 # ─────────────────────── battement de coeur de la chaine ───────────────────────
 # Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
-# Ce matin il n'a rien recu pendant une heure sans aucun moyen de savoir si la
-# chaine etait morte ou s'il n'y avait simplement rien a dire. Ce message repond
-# a cette question, et a elle seule : il ne porte jamais de signal.
+# Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
+# dire. Ce message repond a cette question, et a elle seule : jamais de signal.
 CHAINE = {"lu": {}, "recu": {}}
 BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
 BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
-_BATTEMENT = {"t": 0.0}
+BATTEMENT_RETENTE_S = 300          # Telegram muet : on retente vite, pas dans une heure
+# « t » = dernier battement REELLEMENT parti. « demarrage » sert de repere tant
+# qu'aucune alerte n'est encore tombee, pour ne pas crier au loup des la 1re minute.
+_BATTEMENT = {"t": time.time(), "essai": 0.0, "demarrage": time.time()}
 
 
 def _depuis(t, maintenant):
@@ -4853,41 +4855,87 @@ def _depuis(t, maintenant):
     return "il y a " + str(m) + " min" if m < 120 else "il y a " + str(m // 60) + " h"
 
 
-def texte_battement(maintenant=None):
-    """Une ligne par marche. Dit OK quand tout va, et dit OU ca coince sinon."""
+def _ligne_battement(marche, maintenant):
+    """Une ligne pour un marche. Rend (texte, souci)."""
+    # Hors seance CME, le robot n'interroge volontairement pas l'or : ce n'est pas
+    # une panne, et l'annoncer chaque heure la nuit et le week-end serait du bruit.
+    if marche != "BTC" and not cme_ouvert(int(maintenant)):
+        return "\u23f8\ufe0f " + marche + " : hors seance, rien a surveiller", False
+    lu, recu = CHAINE["lu"].get(marche), CHAINE["recu"].get(marche)
+    if lu is None:
+        return "\u274c " + marche + " : le robot ne joint pas le relais", True
+    if recu is None:
+        # Le relais repond mais n'a encore rien livre : normal sur un marche calme.
+        if (maintenant - _BATTEMENT["demarrage"]) > BATTEMENT_MUET_S:
+            return "\u26a0\ufe0f " + marche + " : relais joint, mais aucune alerte depuis le demarrage", True
+        return "\u2705 " + marche + " : relais joint, rien a signaler", False
+    if (maintenant - recu) > BATTEMENT_MUET_S:
+        return "\u26a0\ufe0f " + marche + " : derniere alerte " + _depuis(recu, maintenant) + " \u2014 silence inhabituel", True
+    return "\u2705 " + marche + " : derniere alerte " + _depuis(recu, maintenant), False
+
+
+def etat_battement(maintenant=None):
+    """Rend (texte, souci). « souci » decide si le telephone doit sonner."""
     maintenant = time.time() if maintenant is None else maintenant
     lignes, souci = [], False
-    for m in MARCHES:
-        lu, recu = CHAINE["lu"].get(m), CHAINE["recu"].get(m)
-        if lu is None:
-            lignes.append("\u274c " + m + " : le robot ne joint pas le bridge")
-            souci = True
-        elif recu is None:
-            lignes.append("\u26a0\ufe0f " + m + " : bridge joint, aucune alerte depuis le demarrage")
-            souci = True
-        elif (maintenant - recu) > BATTEMENT_MUET_S:
-            lignes.append("\u26a0\ufe0f " + m + " : derniere alerte " + _depuis(recu, maintenant) + " \u2014 anormalement long")
-            souci = True
-        else:
-            lignes.append("\u2705 " + m + " : derniere alerte " + _depuis(recu, maintenant))
+    for marche in MARCHES:
+        ligne, ko = _ligne_battement(marche, maintenant)
+        lignes.append(ligne)
+        souci = souci or ko
     tete = "\U0001f534 CHAINE : QUELQUE CHOSE CLOCHE" if souci else "\u2705 CHAINE OK"
-    return "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
-                      + ["", "Ce message ne porte aucun signal : il dit seulement que la chaine est vivante."])
+    texte = "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
+                       + ["", "Ce message ne porte aucun signal : il dit seulement que la chaine est vivante."])
+    return texte, souci
+
+
+def texte_battement(maintenant=None):
+    """Une ligne par marche. Dit OK quand tout va, et dit OU ca coince sinon.
+    Aucun mot de trading : ce message ne doit jamais ressembler a un signal."""
+    return etat_battement(maintenant)[0]
+
+
+def _telegram_envoyer_battement(etat, cid, texte, sonner=False):
+    """Le mode pull bloque tout message spontane : on s'autorise explicitement,
+    pour ce destinataire et ce texte exact, le temps de l'envoi. Sans ca le
+    battement est avale en silence et le robot se croit a tort en train de veiller."""
+    cid = str(cid)
+    if not (cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}):
+        return {"ok": False, "blocked_by_battement_scope": True}
+    ancien = getattr(TELEGRAM_PULL_CONTEXT, "battement_envoi", None)
+    TELEGRAM_PULL_CONTEXT.battement_envoi = (cid, texte)
+    try:
+        # Un battement qui va bien ne doit pas faire sonner le telephone toutes les
+        # heures ; un battement qui annonce une panne, si.
+        return telegram("sendMessage", chat_id=cid, text=texte,
+                        disable_notification="false" if sonner else "true")
+    except Exception as ex:
+        print("ALIGN_BATTEMENT_ENVOI_ERREUR", type(ex).__name__, flush=True)
+        return {"ok": False, "erreur": str(ex).lower()[:200]}
+    finally:
+        TELEGRAM_PULL_CONTEXT.battement_envoi = ancien
 
 
 def diffuser_battement(etat, maintenant=None):
-    """Envoie le battement aux proprietaires, au plus une fois par periode."""
+    """Envoie le battement aux proprietaires, au plus une fois par periode.
+    La date n'avance que si Telegram a VRAIMENT accepte : une panne Telegram est
+    precisement ce que ce message doit reveler, il ne doit pas se taire une heure."""
     maintenant = time.time() if maintenant is None else maintenant
     if maintenant - _BATTEMENT["t"] < BATTEMENT_PERIODE_S:
+        return 0
+    if maintenant - _BATTEMENT["essai"] < BATTEMENT_RETENTE_S:
         return 0
     cibles = [str(c) for c in proprio(etat)]
     if not cibles:
         return 0
-    _BATTEMENT["t"] = maintenant
-    texte, envoyes = texte_battement(maintenant), 0
+    _BATTEMENT["essai"] = maintenant
+    texte, souci = etat_battement(maintenant)
+    envoyes = 0
     for cid in cibles:
-        if _envoi_sur(cid, text=texte) is not None:
+        r = _telegram_envoyer_battement(etat, cid, texte, sonner=souci)
+        if isinstance(r, dict) and r.get("ok") is True:
             envoyes += 1
+    if envoyes:
+        _BATTEMENT["t"] = maintenant
     return envoyes
 
 
@@ -4907,11 +4955,12 @@ def lire_tableau(marche):
     except Exception as ex:
         print("ALIGN_TABLEAU_LECTURE_ECHEC", type(ex).__name__, flush=True)
         return []
+    # Sante de la chaine : « lu » dit que le bridge a REPONDU (meme mal), « recu »
+    # qu'il a livre un evenement. Un bridge qui repond de travers n'est pas une
+    # panne de liaison : il ne doit pas etre annonce comme injoignable.
+    CHAINE["lu"][marche] = time.time()
     if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
         return []
-    # Sante de la chaine : « lu » dit que le bridge a REPONDU, « recu » qu'il a
-    # livre un evenement. Les deux ne disent pas la meme chose, d'ou deux dates.
-    CHAINE["lu"][marche] = time.time()
     evenements = [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
     if evenements:
         CHAINE["recu"][marche] = time.time()
@@ -5424,6 +5473,10 @@ def _telegram_sortant_autorise(methode, params):
     if (method == "sendMessage" and cid and getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None) == (cid, texte)
             and ((cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])})
                  or any(cid in abonnes_tableau(etat, m_) for m_ in MARCHES))):
+        return True
+    # Battement de coeur (Adel, 25 déc.) : texte exact, propriétaire seul, pendant son envoi.
+    if (method == "sendMessage" and cid and getattr(TELEGRAM_PULL_CONTEXT, "battement_envoi", None) == (cid, texte)
+            and cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}):
         return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
