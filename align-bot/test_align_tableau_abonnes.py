@@ -109,12 +109,19 @@ class Diffusion(unittest.TestCase):
         for mot in ("ENTRY READY", "3634.63", "3626.74", "3642.00", "3650.00", "pas un conseil"):
             self.assertIn(mot, public)
 
-    def test_entree_sonne_information_silencieuse(self):
+    def test_entree_sonne_information_plus_diffusee(self):
+        """Adel, 25 decembre, journal reel : 42 ZONE_APPROCHEE pour UNE entree.
+
+        Avant, une simple information de marche partait aux abonnes en silencieux.
+        Elle ne part plus du tout : le moteur la recoit toujours, l'abonne non.
+        Une vraie entree, elle, part et sonne.
+        """
         self._tour([plan()])
         self.assertEqual([s for c, _, s in self.envois if c == "-1001"], ["false"])
         self.envois.clear()
         self._tour([evenement(*MESSAGES[17])])
-        self.assertEqual([s for c, _, s in self.envois if c == "-1001"], ["true"])
+        self.assertEqual([s for c, _, s in self.envois if c == "-1001"], [],
+                         "une information de marche est encore diffusee aux abonnes")
 
     def test_note_technique_jamais_publique(self):
         evt = plan(); evt["moteur"] = "ancien"
