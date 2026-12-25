@@ -205,7 +205,11 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertNotIn(mot, moteur)                                      # ni affichage ni bip dans le moteur
         self.assertEqual(SRC.count("vSens := int(pSens)"), 1)
         self.assertIn("vEnt = etat.vEnt", SRC)
-        self.assertIn("< int(time / 86400000) - (estBtc ? 5000 : 60)", SRC)    # or : mêmes zones partout ; BTC : tout l'historique
+        self.assertIn("< int(time / 86400000) - (estBtc ? 5000 : joursOr)", SRC)  # or : réglable ; BTC : tout l'historique
+        # Les réglages ajoutés le 25/12 gardent EXACTEMENT le comportement mesuré par défaut.
+        self.assertIn('joursOr = input.int(60,', SRC)                           # or : 60 jours, mesure inchangée
+        self.assertIn('pivotsMax = input.int(150,', SRC)                        # 150 pivots, mesure inchangée
+        self.assertIn('zonesSemaine = input.bool(false,', SRC)                  # semaine : éteinte par défaut
         self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
         self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 
