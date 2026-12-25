@@ -9964,18 +9964,16 @@ def notifier_coach_live(etat, m, r, cle):
         consommee = int(info.get("dernier_m1_t", info.get("dernier_t", 0))) >= int(b["t"])
         if not consommee and b_bilan is None:
             continue                          # nouvelle clôture périmée : rien à commenter
+        # Adel, 25 décembre : « le commentateur se met en place uniquement lorsque le marché
+        # envoie une position. Sinon, ce n'est pas la peine qu'il parle. »
+        # Trois choses partaient quand même sans position : le pouls « recherche en cours »
+        # toutes les 5 min, le flash, et le bilan de chaque bougie M1. Les trois sont fermées.
+        # L'annonce de la position qui s'ouvre, juste au-dessus, n'est pas touchée : c'est
+        # précisément le moment où il doit parler.
+        if not trade:
+            continue
         if consommee:
-            # Recherche sans position : le coach continue de parler toutes les 5 min,
-            # même entre deux bougies M1, tant que ALIGN n'a pas trouvé d'entrée.
             maintenant = time.time()
-            if not trade and maintenant - float(info.get("pouls_t", 0)) >= COACH_POULS_SEC:
-                resultat = _telegram_envoyer_commentaire_coach_prive(
-                    # Sans position : aucun niveau (entrée/SL/TP) dans ce message, la règle privée le bloquerait.
-                    etat, cid, m, f"🔎 Recherche en cours — {ICONE.get(m, '')} {m} : pas encore de position confirmée, je continue de surveiller.",
-                    reply_markup=markup_analyse(etat, m, r, cid)
-                )
-                if isinstance(resultat, dict) and resultat.get("ok") is True:
-                    info["pouls_t"] = maintenant
             flash = flash_commentateur(m, r, cle)
             if flash and maintenant - float(info.get("flash_t", 0)) >= 300:
                 if _telegram_envoyer_commentaire_coach_prive(etat, cid, m, flash) is not None:

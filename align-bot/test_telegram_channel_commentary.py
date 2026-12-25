@@ -64,7 +64,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
                 ab.TELEGRAM_PULL_CONTEXT.market_commentary_market = old_market
 
     def test_private_live_coach_commentary_reaches_only_opted_in_subscriber(self):
-        state = {"coach_live": {"BTC": {"101": {"started_t": 1000}}}}
+        state = {"coach_live": {"BTC": {"101": {"started_t": 1, "position_key": "1|100.0|99.0|102.0|104.0"}}}}
         result = {"m1": [{"t": 2000, "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.5}]}
 
         with patch.object(ab, "TOKEN", "test-token"), \
@@ -75,7 +75,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
              patch.object(ab, "texte_coach_live_m1", return_value="🎙 COACH COMMENTATEUR\nℹ️ Info, pas une entrée"), \
              patch.object(ab, "markup_analyse", return_value=None), \
              patch.object(ab.time, "time", return_value=2060):
-            ab.notifier_coach_live(state, "BTC", result, {})
+            ab.notifier_coach_live(state, "BTC", result, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
 
         self.assertEqual(request.call_count, 1)
         self.assertIn("101", str(request.call_args))
@@ -278,7 +278,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
 
 
     def test_private_coach_position_requires_exact_opt_in_and_confirmed_position_text(self):
-        state = {"coach_live": {"BTC": {"101": {"started_t": 1000}}}}
+        state = {"coach_live": {"BTC": {"101": {"started_t": 1, "position_key": "1|100.0|99.0|102.0|104.0"}}}}
         old_chat = getattr(ab.TELEGRAM_PULL_CONTEXT, "coach_commentary_chat_id", None)
         old_market = getattr(ab.TELEGRAM_PULL_CONTEXT, "coach_commentary_market", None)
         with patch.object(ab, "TELEGRAM_PULL_MODE", True), patch.object(ab, "DERNIER_ETAT", state):

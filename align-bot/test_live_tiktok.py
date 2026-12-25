@@ -560,7 +560,7 @@ class LiveOutbox(unittest.TestCase):
         market = "BTC"
         cid = "user-42"
         candle = {"t": 300, "o": 100, "h": 102, "l": 99, "c": 101}   # M1 clôturée à 360 s, fraîche à 380 s
-        state = {"coach_live": {market: {cid: {"expire": 1, "dernier_t": 0}}}}
+        state = {"coach_live": {market: {cid: {"started_t": 1, "position_key": "1|100.0|99.0|102.0|104.0", "expire": 1, "dernier_t": 0}}}}
         sent = []
         with mock.patch.object(ab, "bot_on", return_value=True), \
              mock.patch.object(ab, "dans_chaine", return_value=False), \
@@ -569,7 +569,7 @@ class LiveOutbox(unittest.TestCase):
              mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "positions_bot", return_value=[]), \
              mock.patch.object(ab.time, "time", return_value=380):
-            ab.notifier_coach_live(state, market, {"m1": [candle, {"t": 600, "o": 1, "h": 1, "l": 1, "c": 1, "forming": True}]}, {})
+            ab.notifier_coach_live(state, market, {"m1": [candle, {"t": 600, "o": 1, "h": 1, "l": 1, "c": 1, "forming": True}]}, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
         self.assertIn(cid, state["coach_live"][market])
         self.assertTrue(any("COACH BTC" in str(item) for item in sent))
         self.assertFalse(any("COACH EN DIRECT TERMINÉ" in str(item) for item in sent))
