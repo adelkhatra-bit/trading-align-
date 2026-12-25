@@ -76,8 +76,14 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
         for trou in ("Aucun déclencheur de continuation",
                      "Les objectifs ne visent pas la liquidité",
                      "L'or n'est pas mesuré",
-                     "Les mesures ne portent pas sur les bougies d'Adel"):
+                     "Les mesures ne portent pas encore sur les bougies d'Adel"):
             self.assertIn(trou, CAHIER)
+
+    def test_l_archive_des_bougies_annoncee_existe_vraiment(self):
+        """TradingView refuse l'export : le robot archive lui-meme ce qu'il recoit."""
+        self.assertIn("bougies/", CAHIER)
+        self.assertIn("def enregistrer_bougies(market, S):", BOT)
+        self.assertIn('BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")', BOT)
 
     def test_chaque_mesure_porte_son_perimetre(self):
         """Un chiffre sans perimetre ne vaut rien : la regle est dans le document."""
