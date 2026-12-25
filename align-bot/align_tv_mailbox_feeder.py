@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""ALIGN — relais boîte aux lettres Cloudflare → bridge Python local.
+"""ALIGN — relais des événements ALIGN_TABLEAU et MICROPULSE_SIMPLE vers le bridge local.
 
-La boîte aux lettres (cloud/align-tv-mailbox/worker.js) ne valide rien : elle garde
-le dernier message TradingView par marché. Ce relais le transmet au bridge
-align_tv_bridge.py qui tourne dans le runner (127.0.0.1:4100). La seule
-validation reste donc celle de BridgeStore : un seul bridge, aucune copie.
+Le Worker conserve les événements par marché. Le feeder les transmet sans recalcul
+au bridge Python du runner ; ALIGN_TABLEAU est la source canonique des plans.
+L'ancien relais MTF V25 n'est plus exécuté en production.
 """
 from __future__ import annotations
 
@@ -206,13 +205,6 @@ def main():
         print("ÉCHEC: ALIGN_TV_MAILBOX_URL / ALIGN_TV_MAILBOX_TOKEN / ALIGN_TV_INGEST_TOKEN manquants.")
         return 1
 
-    def fetch(symbol):
-        status, body = _http_json(mailbox_url + "/mailbox?symbol=" + symbol,
-                                  headers={"Authorization": "Bearer " + mailbox_token})
-        body = body if isinstance(body, dict) else {}
-        body["_http_status"] = status
-        return body
-
     def ingest(payload):
         return _http_json(local_url + "/ingest/" + local_ingest, method="POST",
                           data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
@@ -234,18 +226,17 @@ def main():
     interval = float(os.environ.get("ALIGN_TV_RELAY_INTERVAL", "10"))
     once = "--once" in sys.argv
     while True:
-        results = relay_once(fetch, ingest)
         try:
             micro = relay_micropulse_once(fetch_micro, ingest)
-        except Exception as exc:  # jamais d'impact sur le relais ALIGN
+        except Exception as exc:
             micro = {"error": type(exc).__name__}
-        try:      # ALIGN TABLEAU : même relais d'événements que Micropulse, boîte à part
+        try:
             tableau = relay_micropulse_once(fetch_tableau, ingest)
         except Exception as exc:
             tableau = {"error": type(exc).__name__}
-        print(json.dumps({"relay": results, "micropulse": micro, "tableau": tableau}), flush=True)
+        print(json.dumps({"micropulse": micro, "tableau": tableau}), flush=True)
         if once:
-            return 1 if relay_failed(results) else 0
+            return 1 if relay_failed(micro) or relay_failed(tableau) else 0
         time.sleep(interval)
 
 
