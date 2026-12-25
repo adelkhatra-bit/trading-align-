@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=12, max_labels_count=20, max_boxes_count=40, max_polylines_count=2)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=20, max_labels_count=30, max_boxes_count=60, max_polylines_count=2)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -1830,14 +1830,37 @@ if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
     string nomAp = apSens == 1 ? "SUPPORT" : "RESISTANCE"
+    string article = apSens == 1 ? "le " : "la "
+    // Adel, 25 decembre : « il faut qu'il dise si c'est pour un short ou pour un long ».
+    // Le sens passe dans le TITRE : c'est la premiere chose qu'il doit lire.
+    string sensAp = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
     string possible = apSens == 1 ? "un ACHAT (long) deviendrait possible" : "une VENTE (short) deviendrait possible"
-    string tAp = "🔭 ZONE APPROCHEE — " + syminfo.ticker
-         + "\nLe prix se dirige vers le " + nomAp + "  " + f_px(apBas) + " - " + f_px(apHaut)
-         + "  (" + str.tostring(apTouches) + " rebonds)"
-         + (aTop ? "\nTopStep  " + f_top(apBas) + " - " + f_top(apHaut) : "")
+    string tAp = "🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker
+         + "\nLe prix se dirige vers " + article + nomAp + "  (" + str.tostring(apTouches) + " rebonds)"
+         // Adel, 25 decembre : il a compare le prix TopStep a son graphique et s'est
+         // demande pourquoi ils differaient. Les deux lignes sont desormais ETIQUETEES.
+         + "\nTradingView  " + f_px(apBas) + " - " + f_px(apHaut)
+         + (aTop ? "\nTopStep      " + f_top(apBas) + " - " + f_top(apHaut) + "   (ecart " + f_px(f_topNum(apBas) - apBas) + ")" : "")
          + "\nDistance  " + str.tostring(apDist, format.mintick) + "  —  la-bas, " + possible
          + "\nCe n'est PAS une entree : ni stop, ni objectif. Juste de quoi te preparer."
     alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jsens(apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut) + f_jp("touches", apTouches) + f_jtexte(tAp)), alert.freq_once_per_bar_close)
+// Adel, 25 decembre : « sur le visuel, il doit le mettre en grisonnant parce
+// qu'il n'est pas validé ». Meme gris pointille que les niveaux PREVUS : Adel
+// voit d'un coup d'oeil que rien n'est valide, qu'il n'y a pas d'entree.
+var box   boiteAp = na
+var label etiqAp  = na
+if barstate.islast
+    if not na(boiteAp)
+        box.delete(boiteAp)
+        boiteAp := na
+    if not na(etiqAp)
+        label.delete(etiqAp)
+        etiqAp := na
+    if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
+        string sensVu = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
+        boiteAp := box.new(bar_index - 30, apHaut, bar_index + 12, apBas, border_color=color.new(color.gray, 20), border_style=line.style_dotted, bgcolor=color.new(color.gray, 90))
+        etiqAp  := label.new(bar_index + 12, apSens == 1 ? apBas : apHaut, "ZONE APPROCHEE · " + sensVu + "  —  NON VALIDEE", xloc=xloc.bar_index, style=apSens == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.gray, 25), textcolor=color.new(color.white, 10), size=size.tiny)
+
 if barstate.isconfirmed
     apDistAvant := apDist
 
