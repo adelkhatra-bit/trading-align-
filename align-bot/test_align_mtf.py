@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import sys
+import io
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -766,6 +767,20 @@ class AlignMtfRulesTest(unittest.TestCase):
             self.assertIn("RIEN N'A BOUGÉ", texte)
             self.assertIn("15m ➖", texte)
 
+    def test_on_sait_toujours_qui_parle_dans_l_analyse(self):
+        """Adel, 25 decembre : « installe-moi Jarvis ». Il l'avait deja : avis_ia appelle une
+        vraie IA. Mais « l'avis de l'IA ALIGN » et « l'avis ALIGN (analyse interne) » se
+        ressemblaient trop : impossible de savoir si l'IA avait parle. Les deux titres doivent
+        rester NETTEMENT differents, sans un mot de technique (la panne reste dans les journaux)."""
+        import align_bot
+        src = io.open(align_bot.__file__, encoding="utf-8").read()
+        self.assertIn("🧠 JARVIS — l'avis de l'IA", src, "le titre de la vraie IA a disparu")
+        self.assertIn("🤖 ANALYSE INTERNE DU BOT", src, "le titre du repli a disparu")
+        self.assertNotIn("L'avis ALIGN (analyse interne)", src, "l'ancien titre ambigu est revenu")
+        # jamais de detail technique cote Telegram
+        for interdit in ("ALL_EXTERNAL_PROVIDERS_FAILED\\n", "NO_CREDIT\\n", "ia_err"):
+            self.assertNotIn('"🤖 ANALYSE INTERNE DU BOT' + interdit, src)
+
     def test_ai_commentary_uses_english_for_english_subscribers(self):
         from unittest.mock import patch
         state = {}
@@ -776,7 +791,7 @@ class AlignMtfRulesTest(unittest.TestCase):
             patch.object(align_bot, "ia", return_value="Gold is neutral; wait for a confirmed 4h close.") as call,
         ):
             message = align_bot.avis_ia(state, "GOLD", r, {}, anglais=True)
-        self.assertIn("ALIGN AI opinion", message)
+        self.assertIn("JARVIS — AI opinion", message)
         self.assertIn("Gold is neutral", message)
         self.assertIn("English", call.call_args.args[1])
 
@@ -1326,7 +1341,8 @@ class AlignMtfRulesTest(unittest.TestCase):
              patch.object(align_bot, "strategie_mtf", return_value=["Tendance 4h", "Confirmation 1h"]), \
              patch.object(align_bot, "verdict", return_value=("ATTENDRE", "Pas de confirmation")):
             message = align_bot.avis_ia({}, "GOLD", r, {})
-        self.assertIn("L'avis ALIGN (analyse interne)", message)
+        self.assertIn("ANALYSE INTERNE DU BOT", message)
+        self.assertIn("Jarvis n'a pas pu repondre", message)
         self.assertIn("Tendance 4h", message)
         self.assertIn("ATTENDRE", message)
         self.assertNotIn("L'avis de l'IA ALIGN", message)
@@ -2143,7 +2159,8 @@ class AlignSoundAndAiBudgetTest(unittest.TestCase):
                         silencieux.add(f.name)
         # règles/menu épinglés, chrono et jauge modifiés en place, changement de langue : jamais prépare-toi / entrée / TP / SL
         self.assertEqual(silencieux, {"epingler", "epingler_menus_chaines", "epingler_compte_finance", "promo_apres_tp", "menu_canal_vip", "_editer_chrono_ou_recreer", "_lancer_chrono_verrouille", "changer_langue", "maj_jauge",
-                                      "notifier_canal_marche", "renvoyer_claviers", "menu_canal_resultats", "ecran_vers_telegram"})   # événements écran : AVEC son ; commentaires de chaîne et nouveau clavier : sans son
+                                      "notifier_canal_marche", "renvoyer_claviers", "menu_canal_resultats", "ecran_vers_telegram",
+                                  "_telegram_envoyer_battement"})   # battement de cœur : muet quand la chaîne va bien, sonne quand elle cloche   # événements écran : AVEC son ; commentaires de chaîne et nouveau clavier : sans son
 
     def test_sound_asset_and_menu_button(self):
         from unittest.mock import patch

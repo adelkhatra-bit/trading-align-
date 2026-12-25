@@ -276,22 +276,31 @@ def _safe_robot(payload, price, received_at_ms):
     entry = _finite_number(payload.get("entry"))
     stop = _finite_number(payload.get("sl"))
     tp1 = _finite_number(payload.get("tp1", payload.get("tp")))
+    # Adel, 25 decembre : « Ne recalcule jamais Entry, SL ou TP pendant le transport. »
+    # Avant, un tp2 absent etait remplace par tp1 : quand le graphique n'affichait qu'un
+    # seul objectif, Telegram montrait un « TP2 » au prix exact du TP1. Un chiffre invente.
+    # Desormais un objectif absent reste absent, et le plan reste valide pour autant.
     tp2 = _finite_number(payload.get("tp2"))
-    if tp2 is None:
-        tp2 = tp1
+    tp3 = _finite_number(payload.get("tp3"))
 
-    plan_valid = signal in {"LONG", "SHORT"} and None not in (entry, stop, tp1, tp2)
+    plan_valid = signal in {"LONG", "SHORT"} and None not in (entry, stop, tp1)
     if plan_valid and signal == "LONG":
-        plan_valid = stop < entry < tp1 and tp2 >= tp1
+        plan_valid = stop < entry < tp1 and (tp2 is None or tp2 >= tp1)
     elif plan_valid and signal == "SHORT":
-        plan_valid = tp1 < entry < stop and tp2 <= tp1
+        plan_valid = tp1 < entry < stop and (tp2 is None or tp2 <= tp1)
+    # Un 3e objectif hors d'ordre est ecarte, mais il n'invalide jamais le plan :
+    # le graphique reste maitre, on refuse seulement de transporter un chiffre incoherent.
+    if tp3 is not None and plan_valid:
+        reference = tp2 if tp2 is not None else tp1
+        if (signal == "LONG" and tp3 < reference) or (signal == "SHORT" and tp3 > reference):
+            tp3 = None
     # Reject implausibly distant plans without discarding the fresh market snapshot.
     if plan_valid and abs(entry - price) / price > 0.10:
         plan_valid = False
 
     if not plan_valid:
         signal = "WAIT"
-        entry = stop = tp1 = tp2 = None
+        entry = stop = tp1 = tp2 = tp3 = None
 
     lectures = {}
     for key in ("lecture_1m", "lecture_5m", "lecture_15m", "lecture_60m"):
@@ -325,6 +334,16 @@ def _safe_robot(payload, price, received_at_ms):
         "tp": tp1,
         "tp1": tp1,
         "tp2": tp2,
+        "tp3": tp3,
+        # Les prix du contrat TopStep sont calcules par l'indicateur (f_topNum) et
+        # transportes tels quels : le bridge n'en convertit ni n'en recalcule aucun.
+        # Sans eux, ligne_topstep() du bot renvoyait toujours None et la ligne
+        # « TopStep » demandee le 25 decembre ne pouvait jamais s'afficher.
+        "top_entry": _finite_number(payload.get("top_entry")) if plan_valid else None,
+        "top_sl": _finite_number(payload.get("top_sl")) if plan_valid else None,
+        "top_tp1": _finite_number(payload.get("top_tp1")) if plan_valid else None,
+        "top_tp2": _finite_number(payload.get("top_tp2")) if plan_valid else None,
+        "top_tp3": _finite_number(payload.get("top_tp3")) if plan_valid else None,
         "rrRatio": rr_ratio,
         "macro_bull": int(macro_bull) if macro_bull is not None else None,
         "macro_bear": int(macro_bear) if macro_bear is not None else None,

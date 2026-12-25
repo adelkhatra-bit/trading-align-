@@ -31,21 +31,21 @@ class ApprocheTP(unittest.TestCase):
 class CoachEnDirect(unittest.TestCase):
     def test_carte_a_chaque_cloture_puis_pas_de_doublon(self):
         envoyes = []
-        etat = {"coach_live": {"BTC": {"9": {"expire": 9e12, "dernier_t": 0}}}}
+        etat = {"coach_live": {"BTC": {"9": {"started_t": 1, "position_key": "1|100.0|99.0|102.0|104.0", "expire": 9e12, "dernier_t": 0}}}}
         now = ab.time.time()
         m1 = [dict(t=int(now) - 60 * (5 - i), o=100, h=101, l=98, c=99) for i in range(5)]
         r = {"m1": m1, "confirme": -1, "dirs": [0] * 11}
         with mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), \
              mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH M1\nBougie en baisse — M1 clôturée\nBILAN M1"):
-            ab.notifier_coach_live(etat, "BTC", r, {})
-            ab.notifier_coach_live(etat, "BTC", r, {})
+            ab.notifier_coach_live(etat, "BTC", r, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
+            ab.notifier_coach_live(etat, "BTC", r, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
         self.assertEqual(len(envoyes), 1)
         self.assertIn("COACH M1", envoyes[0]); self.assertIn("Bougie en baisse", envoyes[0]); self.assertIn("BILAN M1", envoyes[0])
 
     def test_une_nouvelle_cloture_m1_declenche_le_point_suivant(self):
         envoyes = []
         now = 1_800_000_000
-        etat = {"coach_live": {"BTC": {"9": {"dernier_m1_t": now - 60, "pouls_t": now}}}}   # un message vient d'être envoyé
+        etat = {"coach_live": {"BTC": {"9": {"started_t": 1, "position_key": "1|100.0|99.0|102.0|104.0", "dernier_m1_t": now - 60, "pouls_t": now}}}}   # un message vient d'être envoyé
         premiere = [
             dict(t=now - 60, o=100, h=101, l=99, c=101),
             dict(t=now, o=101, h=102, l=100, c=101, forming=True),
@@ -61,9 +61,9 @@ class CoachEnDirect(unittest.TestCase):
              mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH M1"), mock.patch.object(ab, "markup_analyse", return_value=None), \
              mock.patch.object(ab, "flash_commentateur", return_value=None), \
              mock.patch.object(ab.time, "time", side_effect=lambda: horloge[0]):
-            ab.notifier_coach_live(etat, "BTC", {"m1": premiere}, {})
+            ab.notifier_coach_live(etat, "BTC", {"m1": premiere}, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
             horloge[0] = now + 60          # la bougie suivante vient de se clôturer
-            ab.notifier_coach_live(etat, "BTC", {"m1": seconde}, {})
+            ab.notifier_coach_live(etat, "BTC", {"m1": seconde}, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
         self.assertEqual(len(envoyes), 1)
         self.assertIn("COACH M1", envoyes[0])
         self.assertEqual(etat["coach_live"]["BTC"]["9"]["dernier_m1_t"], now)
@@ -73,7 +73,7 @@ class CoachEnDirect(unittest.TestCase):
         etat = {"coach_live": {"GOLD": {"9": {"expire": 0, "dernier_t": 0}}}}
         r = {"m1": [dict(t=900, o=1, h=1, l=1, c=1)]}
         with mock.patch.object(ab, "bot_on", return_value=True), mock.patch.object(ab, "dans_chaine", return_value=False), mock.patch.object(ab, "_envoi_sur", side_effect=lambda cid, **k: envoyes.append(k["text"]) or {"ok": True}), mock.patch.object(ab, "texte_coach_live_m1", return_value="COACH GOLD M1"), mock.patch.object(ab, "markup_analyse", return_value=None), mock.patch.object(ab, "positions_bot", return_value=[]), mock.patch.object(ab.time, "time", return_value=1000):
-            ab.notifier_coach_live(etat, "GOLD", r, {})
+            ab.notifier_coach_live(etat, "GOLD", r, {"trade": {"d": 1, "e": 100.0, "sl": 99.0, "tp1": 102.0, "tp2": 104.0, "ouvert_t": 9e11}})
         self.assertIn("9", etat["coach_live"]["GOLD"])
         self.assertFalse(any("TERMINÉ" in x for x in envoyes))
 

@@ -70,7 +70,14 @@ class MoteurM1(unittest.TestCase):
 
     def test_le_stop_n_utilise_que_des_bougies_terminees(self):
         self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')
-        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 6)
+        # Le sens des grosses unites de temps est lu EN DIRECT depuis le 25 decembre
+        # (Adel : « si tu attends la cloture, on ne prend plus aucune position »).
+        # Ce qui doit rester sur bougies terminees, c'est l'ATR qui calcule le STOP,
+        # verrouille par la ligne du dessus. Les deux ne sont pas la meme chose.
+        self.assertEqual(SRC.count("f_dir()[1], lookahead=barmerge.lookahead_on"), 0)
+        # Sans lookahead, l'historique ne voit jamais le futur : il voit seulement ce
+        # qui etait connu a cet instant. Un seul lookahead subsiste, celui de l'ATR.
+        self.assertNotIn("f_dir(), lookahead", SRC)
 
     def test_stop_precedent_toujours_disponible(self):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
@@ -80,7 +87,10 @@ class MoteurM1(unittest.TestCase):
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 16)
+        # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
+        # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
+        # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 17)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -145,7 +155,9 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
         # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
         self.assertEqual(SRC.count("f_stopM1("), 2)
-        self.assertEqual(SRC.count("f_objectifs("), 2)
+        # 3 appels : definition, plan du moteur, et plan PREVU de la zone approchee
+        # (Adel, 25/12 : « il met les TP directement pour ne pas louper l'entree »).
+        self.assertEqual(SRC.count("f_objectifs("), 3)
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
         self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
@@ -179,8 +191,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s", SRC)
         self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD, d60) and ", SRC)
         self.assertIn("retTouche and not f_contreJour(retSens, dD, d60) and ", SRC)
-        # Le jour lu est la derniere bougie terminee : rien ne se redessine apres coup.
-        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\[1\], lookahead=barmerge\.lookahead_on\)')
+        # Le jour est lu EN DIRECT (25 decembre) : un biais vieux de 24 heures bloquait
+        # des entrees pour rien. Pas de lookahead, donc aucune lecture du futur.
+        self.assertRegex(SRC, r'dD\s*= request\.security\(syminfo\.tickerid, "D", f_dir\(\)\)')
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
@@ -205,7 +218,23 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertNotIn(mot, moteur)                                      # ni affichage ni bip dans le moteur
         self.assertEqual(SRC.count("vSens := int(pSens)"), 1)
         self.assertIn("vEnt = etat.vEnt", SRC)
-        self.assertIn("< int(time / 86400000) - (estBtc ? 5000 : 60)", SRC)    # or : mêmes zones partout ; BTC : tout l'historique
+        self.assertIn("< int(time / 86400000) - (estBtc ? 5000 : joursOr)", SRC)  # or : réglable ; BTC : tout l'historique
+        # Les réglages ajoutés le 25/12 gardent EXACTEMENT le comportement mesuré par défaut.
+        self.assertIn('joursOr = input.int(60,', SRC)                           # or : 60 jours, mesure inchangée
+        self.assertIn('pivotsMax = input.int(150,', SRC)                        # 150 pivots, mesure inchangée
+        self.assertIn('zonesSemaine = input.bool(false,', SRC)                  # semaine : éteinte par défaut
+        # 25/12 : verrou par marché, Adel ne doit jamais avoir à refaire ces réglages.
+        self.assertIn('int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax', SRC)
+        self.assertIn('bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine', SRC)
+        self.assertIn('while array.size(p) > pivotsGardes or', SRC)               # le verrou est bien celui utilisé
+        self.assertIn('if semaineDansZones and not na(pW)', SRC)
+        # 25/12 : un plafond tapé 4 fois dans la même matinée doit devenir une zone.
+        # Avant, la règle comptait les JOURS : un niveau intraday était invisible, donc
+        # aucun short ni aucun long n'était proposé dessus (manque à gagner signalé par Adel).
+        self.assertIn('request.security(syminfo.tickerid, "5",   f_piv())', SRC)    # 5 min : voit un plafond de 2 h
+        self.assertIn('request.security(syminfo.tickerid, "15",  f_piv())', SRC)    # 15 min
+        self.assertIn("if array.size(jours) >= 2 or touches >= 3", SRC)             # 3 touches suffisent
+        self.assertIn("array.push(zt, touches)", SRC)                               # « rebonds » = les touches
         self.assertIn("bool preAlerte = bonneUT and moteurActif and ", SRC)    # pas de bip en double
         self.assertIn("bool moteurActif = not estDollar", SRC)                 # dollar : tendance seulement
 
@@ -213,7 +242,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
         self.assertIn('string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage', SRC)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage", SRC)
-        self.assertIn("bool suivreStruct = estOr ? true : estBtc ? false : structReglage", SRC)
+        # 25/12 : l'or suivait la structure alors que sa propre mesure dit que ça sort trop tôt
+        # (+12 707 € au lieu de +13 518 €). Les deux marchés sont désormais verrouillés à false.
+        self.assertIn("bool suivreStruct = estOr ? false : estBtc ? false : structReglage", SRC)
         for reglage in ("sensReglage", "bordReglage", "structReglage"):      # jamais relu ailleurs que dans le verrou
             self.assertEqual(SRC.count(reglage), 2)
 
@@ -253,7 +284,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertLess(entree.index("if gSens != 0"), entree.index("if pret and not ouvrir"))   # jamais la même bougie
         for niveau in ("pEnt  := gEnt", "pStop := gStop", "pObj1 := gO1"):
             self.assertIn(niveau, entree)
-        self.assertIn("time - gT > 15 * 60000", entree)
+        # 25/12 : la pré-alerte vit 60 min par défaut, le prix doit avoir le temps d'atteindre la zone.
+        self.assertIn("time - gT > dureePre * 60000", entree)
+        self.assertIn('dureePre = input.int(60,', SRC)                             # défaut 60 minutes
         self.assertIn('refus  := "pre-alerte annulee, " + annule', SRC)
         self.assertIn("float atrBip = accordStrict and (enPos or gOn)", SRC)   # le robot juge avec l'ATR de l'annonce
 
@@ -269,5 +302,337 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertNotIn("Attend la confirmation M1", SRC)
 
 
+
+
+class DesequilibresEtLiquidite(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'on arrive a anticiper le marche...
+    regarde les endroits ou il faut aller recuperer la liquidite »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_les_deux_fonctions_existent(self):
+        self.assertIn("f_desequilibres() =>", self.src)
+        self.assertIn("f_liquidite() =>", self.src)
+
+    def test_une_seule_definition_de_chaque(self):
+        """Adel interdit les doublons."""
+        self.assertEqual(self.src.count("f_desequilibres() =>"), 1)
+        self.assertEqual(self.src.count("f_liquidite() =>"), 1)
+
+    def test_lues_en_4h(self):
+        """« Va te mettre sur la 4 heures, regarde les grosses unites de temps »."""
+        self.assertIn('utFvg = "240"', self.src)
+        self.assertIn("request.security(syminfo.tickerid, utFvg, f_desequilibres())", self.src)
+        self.assertIn("request.security(syminfo.tickerid, utFvg, f_liquidite())", self.src)
+
+    def test_orange_reste_reserve_au_stop_suiveur(self):
+        """Adel lit son stop suiveur a sa couleur orange. La liquidite doit etre
+        d'une autre couleur, sinon il confond les deux sur le graphique."""
+        self.assertIn("line_color=color.orange", self.src)          # le stop suiveur
+        self.assertIn("color=color.new(color.aqua, 25)", self.src)  # la liquidite
+        self.assertNotIn("color=color.new(color.orange, 20), style=line.style_dotted", self.src)
+
+    def test_la_position_est_la_meme_dans_toutes_les_unites_de_temps(self):
+        """Adel : « en 1 minute, en 3 minutes, en 5 minutes, il me donne la meme
+        chose ». Tout le moteur est calcule UNE fois sur la 1 minute et chaque
+        unite de temps relit ce resultat : il ne peut pas diverger."""
+        self.assertIn('Etat lu = request.security(syminfo.tickerid, "1", f_moteur())', self.src)
+        self.assertIn("Etat etat = na(lu) ? Etat.new() : lu", self.src)
+        # une seule origine : une seule definition, un seul appel, et cet appel
+        # est TOUJOURS fige sur la 1 minute (sinon chaque ecran recalculerait)
+        lignes = [l for l in self.src.splitlines() if "f_moteur()" in l and not l.strip().startswith("//")]
+        self.assertEqual(len(lignes), 2, lignes)
+        self.assertTrue(lignes[0].startswith("f_moteur() =>"), lignes[0])
+        self.assertIn('request.security(syminfo.tickerid, "1", f_moteur())', lignes[1])
+
+    def test_le_tableau_valide_n_est_pas_touche(self):
+        """Adel : « ne change pas le visuel ». Le tableau garde ses lignes ;
+        la liquidite et les trous se tracent SUR LE GRAPHIQUE."""
+        self.assertNotIn('"Liquidite"', self.src)
+        self.assertNotIn('"Desequilibre"', self.src)
+        self.assertIn("line.new(bar_index - 60, liqAu", self.src)
+        self.assertIn('text="TROU A COMBLER"', self.src)
+
+    def test_budget_security_respecte(self):
+        """TradingView refuse le script au-dela de 40 appels."""
+        self.assertLessEqual(self.src.count("request.security"), 40)
+
+    def test_dessin_soumis_a_l_interrupteur_existant(self):
+        """Ne doit pas inventer un interrupteur : voirZones existe deja."""
+        self.assertIn("if barstate.islast and voirZones", self.src)
+        self.assertNotIn("montrerZones", self.src)
+
+    def test_aucun_calcul_d_entree_touche(self):
+        """AJOUT PUR : le filtre de sens et la validation du plan restent intacts."""
+        self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
+        self.assertIn("close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0", self.src)
+
+    def test_boucles_protegees_contre_les_tableaux_vides(self):
+        """En Pine, `for i = 0 to size-1` sur un tableau vide compte a l'envers."""
+        for garde in ("if array.size(hb) > 0", "if array.size(bb) > 0",
+                      "if array.size(sh) > 0", "if array.size(sl) > 0"):
+            self.assertIn(garde, self.src)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrixTopStepDansLAlerte(unittest.TestCase):
+    """Adel, 25 decembre : « on leur donne le montant de top step pour les
+    points d'entree, les SL et les TP »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.pine = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+        self.bot = (Path(__file__).parent / "align_bot.py").read_text(encoding="utf-8")
+
+    def test_l_indicateur_envoie_les_prix_topstep(self):
+        for cle in ("top_entry", "top_sl", "top_tp1", "top_tp2", "top_tp3"):
+            self.assertIn('f_jp("%s"' % cle, self.pine)
+
+    def test_une_seule_conversion_topstep(self):
+        """Pas de doublon : une seule definition de la conversion numerique."""
+        self.assertEqual(self.pine.count("f_topNum(float v) =>"), 1)
+
+    def test_le_robot_ne_recalcule_jamais_un_prix_topstep(self):
+        """Il transporte ce que l'indicateur envoie. Un prix invente ferait
+        entrer Adel au mauvais endroit sur son vrai compte."""
+        self.assertIn('"top_entry": _nombre_ou_rien(robot.get("top_entry"))', self.bot)
+        self.assertNotIn("ecartRegle", self.bot)
+
+    def test_pas_de_ligne_topstep_sans_prix(self):
+        import align_bot as ab
+        self.assertIsNone(ab.ligne_topstep({"entry": 100.0}))
+        self.assertIsNone(ab.ligne_topstep(None))
+        self.assertIsNone(ab.ligne_topstep({"top_entry": 1.0, "top_sl": 2.0}))
+
+    def test_la_ligne_topstep_montre_les_trois_niveaux(self):
+        import align_bot as ab
+        t = ab.ligne_topstep({"top_entry": 3654.0, "top_sl": 3648.0, "top_tp1": 3666.0})
+        self.assertIn("TopStep", t)
+        for n in ("Entrée", "SL", "TP1"):
+            self.assertIn(n, t)
+
+    def test_la_v25_n_est_plus_annoncee_aux_utilisateurs(self):
+        """Adel : « la V25, elle n'existe plus, tu la supprimes du systeme »."""
+        self.assertNotIn("PLAN CANONIQUE PINE v25", self.bot)
+
+
+class ZoneApprochee(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'on arrive a anticiper ». Mesure du
+    jour : la pre-alerte part quand le prix est DEJA sur la zone (zero
+    preparation sur le BTC). Ce signal part avant, sans annoncer d'entree."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_la_fonction_existe_une_seule_fois(self):
+        self.assertEqual(self.src.count("f_zoneDevant(float px"), 1)
+        self.assertEqual(self.src.count("bool zoneApprochee ="), 1)
+
+    def test_donne_les_niveaux_mais_toujours_marques_prevus(self):
+        """Adel, 25/12 : « il met la ligne d'entree directement, le SL il l'active, et
+        il met les TP directement pour ne pas louper l'entree. Il faut oser. »
+        Les niveaux sont donnes A L'AVANCE, mais jamais presentes comme une entree
+        validee : le moteur n'a rien confirme, c'est Adel qui decide."""
+        i = self.src.index("bool zoneApprochee =")
+        bloc = self.src[i:i + 6000]
+        for attendu in ("PREVU \u00b7 Entree", "PREVU \u00b7 Stop", "PREVU \u00b7 TP 1", "PREVU \u00b7 TP 2"):
+            self.assertIn(attendu, bloc)
+        self.assertIn("Niveaux PREVUS, non valides", bloc)
+        # Le robot ne recoit AUCUN niveau executable : seulement des niveaux prevus.
+        for interdit in ('f_jp("entry"', 'f_jp("sl"', 'f_jp("tp1"'):
+            self.assertNotIn(interdit, bloc)
+        # Les variables du moteur ne sont jamais relues ici (mot entier : apEnt est autorise).
+        for interdit in ("pEnt", "pStop", "pObj1"):
+            self.assertIsNone(re.search(r"\b" + interdit + r"\b", bloc), interdit)
+
+    def test_sorties_elargies_sur_le_btc_seulement(self):
+        """Adel, 25 decembre : « stop 3 ATR / objectif 15 ATR ». Mesure sur 30 jours
+        de BTC : -17 449 points avec les sorties serrees, +33 195 avec les larges.
+        L'OR reste a ses reglages : sa propre mesure sur 70 jours montre qu'un
+        objectif x10 enchaine 31 pertes et 3 100 EUR de creux, « ce qui ferme un
+        compte a limite de perte »."""
+        self.assertIn("float capStop  = estBtc ? 3.0 : 2.0", self.src)
+        self.assertIn("float gainCible = estBtc ? 5.0 : gainMini", self.src)
+        # les deux reglages sont bien BRANCHES, pas seulement declares
+        self.assertIn("math.abs(ent - large) <= capStop * atr15", self.src)
+        self.assertIn("ent + sens * r * gainCible", self.src)
+        # plus aucun plafond en dur
+        self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
+        self.assertNotIn("r * gainMini", self.src)
+
+    def test_la_zone_approchee_ne_se_repete_pas(self):
+        """Adel, 25 decembre : « j'arrete pas de recevoir des notifications. C'est vraiment incoherent. »
+        Les zones sont rebaties toutes les 5 min et leurs bords bougent de quelques centimes.
+        Une comparaison EXACTE voyait une zone neuve a chaque recalcul : le meme support
+        repartait en boucle. Tolerance + delai minimum, et ce test interdit le retour en arriere."""
+        self.assertNotIn("apVuBas != apBas", self.src,
+                         "comparaison exacte revenue : le spam de notifications reviendra avec elle")
+        self.assertIn("apMemeZone", self.src, "la comparaison avec tolerance a disparu")
+        self.assertIn("0.25 * nz(atr15)", self.src, "la tolerance d'un quart d'ATR a disparu")
+        self.assertIn("time - apVuT >= 10 * 60000", self.src, "le delai minimum entre deux messages a disparu")
+        self.assertIn("apVuT    := time", self.src, "l'heure du dernier message n'est pas enregistree")
+
+    def test_une_zone_ne_repart_jamais_dans_l_autre_sens(self):
+        """Adel, 25 decembre : « il dit ca approche une zone de vente et on est dans une zone verte.
+        C'est vraiment incoherent. » Sequence reelle : 16h17 ACHAT vers 49034-49260, 16h23 VENTE vers
+        49305-49530, 16h28 la MEME zone annoncee SUPPORT, 16h29 ACHAT. Une zone est nommee par sa
+        position, donc le prix qui oscille autour la fait changer de camp. L'identite d'une zone ne
+        tient DESORMAIS qu'a ses bords : deja annoncee, elle ne repart jamais, dans aucun sens."""
+        self.assertNotIn("apVuSens", self.src,
+                         "le sens est revenu dans l'identite d'une zone : la contradiction reviendra")
+        self.assertNotIn("apVuDeux", self.src, "variable morte reintroduite")
+        bloc = self.src.split("bool apMemeZone", 1)[1].split("bool apNouvelle", 1)[0]
+        self.assertIn("math.abs(apVuBas - apBas) <= apTol", bloc)
+        self.assertIn("math.abs(apVuHaut - apHaut) <= apTol", bloc)
+        self.assertNotIn("apSens", bloc, "l'identite d'une zone ne doit tenir qu'a ses bords")
+
+    def test_la_troisieme_zone_est_affichee_des_deux_cotes(self):
+        """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
+        Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
+        self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
+        self.assertEqual(self.src.count("f_zoneRang(close"), 2,
+                         "il faut EXACTEMENT deux appels : un cote achat, un cote short")
+        self.assertIn("zb, zh, zt,  1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
+        self.assertIn("zb, zh, zt, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
+        self.assertIn("int   rangZone = (estBtc or estOr) ? 3 : 1", self.src,
+                      "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
+        for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
+            self.assertIn(v, self.src, v + " a disparu")
+
+    def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
+        """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
+        confirme, ces niveaux ne servent QU'A AFFICHER. Aucune entree, aucune alerte, aucun JSON
+        ne doit les lire. Ce test attrape le jour ou quelqu'un les brancherait sans mesurer."""
+        lignes = self.src.split("\n")
+        for v in ("achEnt", "shoEnt", "achStop", "shoStop", "achBas", "shoBas", "shoHaut", "achHaut"):
+            for i, l in enumerate(lignes, 1):
+                if v not in l:
+                    continue
+                nu = l.lstrip()
+                permis = ("f_zoneRang" in l or nu.startswith("float ach") or nu.startswith("float sho")
+                          or "line.new" in l or "label.new" in l or l.lstrip().startswith("//")
+                          or l.lstrip().startswith("if voirZones"))   # garde d'affichage
+                self.assertTrue(permis,
+                                "ligne %d : « %s » sort de l'affichage -> %s" % (i, v, l.strip()[:90]))
+        for v in ("achEnt", "shoEnt"):
+            self.assertNotIn("f_jtexte(" + v, self.src, v + " ne doit jamais partir dans une alerte")
+
+    def test_tout_reglage_verrouille_le_dit_dans_son_infobulle(self):
+        """Adel, 25 decembre : « cherche la confusion ».
+        Sept reglages du panneau etaient modifiables alors que le code les ecrase sur BTC et sur l'or :
+        on tourne le bouton, rien ne bouge, et rien ne le dit. Ce test attrape le prochain verrou muet."""
+        verrous = re.findall(r"^\w[\w ]*?\w+\s*=\s*est(?:Or|Btc)[^\n]*?:\s*(\w+)\s*$", self.src, re.M)
+        reglages = dict(re.findall(r"^(\w+)\s*=\s*input\.\w+\((.*)$", self.src, re.M))
+        muets = [n for n in set(verrous)
+                 if reglages.get(n) is not None and "VERROUILLE sur" not in reglages[n]]
+        self.assertEqual(muets, [], "reglages ecrases par un verrou sans le dire : " + ", ".join(muets))
+
+    def test_seules_les_zones_les_plus_proches_sont_dessinees(self):
+        """Adel, 25 decembre : « regarde la merde qu'il nous a donnee ». Jusqu'a 38 zones
+        s'empilaient. Il en veut « une vingtaine », et les plus proches du prix."""
+        self.assertIn("int maxZones = 20", self.src)
+        self.assertIn("array.sort(ecarts, order.ascending)", self.src)
+        self.assertIn("array.size(boites) < maxZones", self.src)
+        self.assertNotIn("array.size(boites) < 38", self.src)
+        # le seuil vient du 20e ecart trie, pas d'un simple compteur
+        self.assertIn("float seuilZone = array.size(ecarts) > maxZones ? array.get(ecarts, maxZones - 1)", self.src)
+
+    def test_les_objectifs_ne_sont_calcules_que_s_il_y_a_des_zones(self):
+        """RE10052, 25 decembre : l'indicateur plantait sur les deux marches.
+        f_objectifs lit les tableaux de zones ; sur les bougies anciennes ces
+        tableaux valent na, et array.size sur un tableau na arrete tout le script."""
+        i = self.src.index("float apO1 = na")
+        bloc = self.src[i:i + 500]
+        self.assertIn("if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0", bloc)
+        self.assertIn("f_objectifs(apEnt, apStop, float(apSens), zb, zh)", bloc)
+        # l'appel ne doit JAMAIS etre au niveau global, sans garde
+        for ligne in self.src.splitlines():
+            if "f_objectifs(apEnt" in ligne:
+                self.assertTrue(ligne.startswith("    "), "appel non garde : " + ligne)
+
+    def test_ne_choisit_aucun_sens_quand_le_prix_est_entre_deux_zones(self):
+        """Adel, 25/12 : « il marque zone en approche longue, zone en approche short.
+        Il est en pleine hesitation. » Un seul message, sans sens, et sans niveaux."""
+        self.assertIn("bool entreDeux = not na(apBas) and not na(opBas)", self.src)
+        i = self.src.index("string tInd =")
+        bloc = self.src[i:i + 1200]
+        self.assertIn("MARCHE INDECIS", bloc)
+        self.assertIn("aucun sens a privilegier", bloc)
+        self.assertIn("Il faut patienter", bloc)
+        for interdit in ("ACHAT (long)", "VENTE (short)", "PREVU"):
+            self.assertNotIn(interdit, bloc)
+        # indecis : le sens envoye au robot vaut 0, et aucun niveau n'est transmis
+        self.assertIn("f_jsens(entreDeux ? 0 : apSens)", self.src)
+        self.assertIn("entreDeux ? \"\" : f_jp(\"prevu_entree\"", self.src)
+
+    def test_se_tait_si_une_position_ou_un_plan_existe_deja(self):
+        """Il ne doit jamais doubler une pre-alerte ni parler en position."""
+        ligne = next(l for l in self.src.splitlines() if l.startswith("bool zoneApprochee ="))
+        self.assertIn("not enPos", ligne)
+        self.assertIn("not gOn", ligne)
+
+    def test_ne_parle_que_d_un_niveau_qui_a_une_histoire(self):
+        ligne = next(l for l in self.src.splitlines() if l.startswith("bool zoneApprochee ="))
+        self.assertIn("apTouches >= 3", ligne)
+
+    def test_ne_parle_que_si_le_prix_s_en_rapproche(self):
+        self.assertIn("apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant", self.src)
+
+    def test_une_seule_annonce_par_zone(self):
+        """Sinon Adel recoit le meme message a chaque bougie.
+        Le 25 decembre il en a recu en rafale : la comparaison au centime pres voyait une
+        zone neuve a chaque recalcul. L'identite d'une zone tolere maintenant un quart d'ATR."""
+        self.assertIn("bool apNouvelle = not na(apBas) and not apMemeZone", self.src)
+        self.assertIn("bool apMemeZone", self.src)
+
+    def test_aucun_signal_existant_n_est_touche(self):
+        self.assertIn("bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))", self.src)
+        self.assertIn("bool  gOn   = not enPos and gSens != 0", self.src)
+        self.assertIn('f_jp("top_entry", f_topNum(aEnt))', self.src)
+
+    def test_budget_security_respecte(self):
+        self.assertLessEqual(self.src.count("request.security"), 40)
+
+
+class ZoneApprocheeVisuelEtSens(unittest.TestCase):
+    """Adel, 25 decembre : « il faut qu'il dise si c'est pour un short ou pour
+    un long », et « sur le visuel, il doit le mettre en grisonnant parce qu'il
+    n'est pas validé »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_le_sens_est_dans_le_titre(self):
+        self.assertIn('"🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker', self.src)
+        self.assertIn('string sensAp = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"', self.src)
+
+    def test_les_deux_prix_sont_etiquetes(self):
+        """Adel a compare le prix TopStep a son graphique et s'est demande
+        pourquoi ils differaient. Chaque prix doit porter son nom."""
+        self.assertIn('"\\nTradingView  " + f_px(apBas)', self.src)
+        self.assertIn('"\\nTopStep      " + f_top(apBas)', self.src)
+        self.assertIn('"   (ecart " + f_px(f_topNum(apBas) - apBas) + ")"', self.src)
+
+    def test_le_dessin_est_gris_et_marque_non_valide(self):
+        self.assertIn("NON VALIDEE", self.src)
+        self.assertIn("border_color=color.new(color.gray, 20), border_style=line.style_dotted", self.src)
+
+    def test_le_dessin_disparait_quand_un_plan_existe(self):
+        """Grise = pas valide. Des qu'un vrai plan existe, le gris s'efface."""
+        self.assertIn("if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3", self.src)
+
+    def test_assez_de_place_pour_tout_dessiner(self):
+        """38 zones + 2 trous + 1 zone approchee : la limite doit suivre,
+        sinon TradingView efface les plus anciennes sans prevenir."""
+        import re
+        boites = int(re.search(r"max_boxes_count=(\d+)", self.src).group(1))
+        self.assertGreaterEqual(boites, 41)
+        etiq = int(re.search(r"max_labels_count=(\d+)", self.src).group(1))
+        self.assertGreaterEqual(etiq, 21)

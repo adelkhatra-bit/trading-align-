@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ALIGN MTF BOT — même logique que l'indicateur TradingView ALIGN MTF PRO.
-Prix gratuits : BTC = Kraken XBTUSD, Gold = XAUUSD spot (bougies COMEX Yahoo recalées sur le prix spot Swissquote).
+Signaux : TradingView uniquement, via les alertes ALIGN TABLEAU et le bridge (fail-closed : pas de bridge, pas de signal).
 Tourne toutes les 5 minutes (GitHub Actions). Aucune dépendance externe."""
 import json, unicodedata, os, re, time, hashlib, urllib.request, urllib.error, urllib.parse, datetime, threading, queue, signal, email.utils, math, traceback
 from zoneinfo import ZoneInfo
@@ -150,6 +150,8 @@ def _telegram_audit(event, action=None, detail=None):
 MARCHES = {"BTC": "XBTUSD", "GOLD": "XAUUSD"}  # Périmètre opérationnel ALIGN : BTC + GOLD uniquement
 PLATEFORMES_EXTERNES_ACTIVES = False  # Verrou temporaire : aucune connexion broker depuis le bot Telegram.
 MARCHES_HISTORIQUES = tuple(MARCHES)  # Seuls BTC et GOLD restent actifs, y compris dans le suivi des positions
+# Le mot " explosion " n'est employe qu'au-dela de ce nombre d'ATR 15 min parcourus (Adel, 25 dec.).
+EXPLOSION_MIN_ATR = 5.0
 MIN_ALIGN, MIN_SQZ, MARGE_ATR, GAIN_MIN = 8, 4, 0.5, 1.5   # = réglages par défaut de l'indicateur ALIGN MTF PRO v24
 # Décision trader : gain/risque minimum 1:2 pour AUTORISER une entrée (sinon ATTENTE). GAIN_MIN reste celui de l'indicateur (parité Pine).
 RR_MIN_ENTREE = 2.0
@@ -337,6 +339,17 @@ def prix_tradingview_dans_zone(prix, zone_low, zone_high):
     return all(math.isfinite(x) for x in (p, low, high)) and low <= p <= high
 
 
+
+def _nombre_ou_rien(v):
+    """Un prix TopStep envoye par l'indicateur, ou None s'il n'y en a pas.
+    Adel ne doit jamais voir un prix invente : si l'alerte ne le donne pas,
+    on n'affiche rien plutot que de le recalculer de notre cote."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if x > 0 else None
+
 def plan_indicateur(r):
     """Plan Pine canonique M15 + bougie clôturée de déclenchement stratégie."""
     bridge = r.get("tv_indicator_mtf") or {}
@@ -444,6 +457,14 @@ def plan_indicateur(r):
         "timeframe": plan_tf, "active_timeframe": active_tf, "plan_timeframe": "M15", "entry_timeframe": entry_tf,
         "strategy": strategy, "available": True, "direction": direction,
         "entry": entry, "sl": sl, "tp": tp1, "tp1": tp1, "tp2": tp2,
+        # Adel, 25 decembre : « on leur donne le montant de top step pour les points
+        # d'entree, les SL et les TP ». L'indicateur les calcule et les envoie dans
+        # l'alerte ; on les transporte tels quels, sans jamais les recalculer ici.
+        "top_entry": _nombre_ou_rien(robot.get("top_entry")),
+        "top_sl": _nombre_ou_rien(robot.get("top_sl")),
+        "top_tp1": _nombre_ou_rien(robot.get("top_tp1")),
+        "top_tp2": _nombre_ou_rien(robot.get("top_tp2")),
+        "top_tp3": _nombre_ou_rien(robot.get("top_tp3")),
         "zone_low": zone_low, "zone_high": zone_high, "decision": decision,
         "price": current_price, "price_in_zone": prix_tradingview_dans_zone(current_price, zone_low, zone_high),
         "price_on_decision_side": price_on_decision_side,
@@ -1098,6 +1119,68 @@ def decaler(bars, e):
         return bars
     return [dict(b, o=b["o"] + e, h=b["h"] + e, l=b["l"] + e, c=b["c"] + e) for b in bars]
 
+# ─────────────────── archive des bougies TradingView ───────────────────
+# Adel, 25 decembre : TradingView refuse l'export des donnees sur son abonnement
+# Essential (« Upgrade your plan »). Resultat : impossible de mesurer quoi que ce
+# soit sur SES bougies, et toutes nos mesures portent sur des donnees d'ailleurs.
+# Mais le robot RECOIT deja ces bougies a chaque tour, et recalees sur la reference
+# TradingView. On les ecrit au passage : dans un mois il y a un mois de vraies
+# donnees, dans un an une annee complete, sans rien payer et sans rien demander.
+# Append seulement, jamais de reecriture : une archive ne se corrige pas.
+BOUGIES_DOSSIER = os.environ.get("ALIGN_BOUGIES_DIR", "bougies")
+BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")   # m1 exclu : enorme, et m5 est l'UT de travail
+_BOUGIES_DERNIERE = {}
+
+
+def _bougies_dernier_t(chemin):
+    """Derniere date deja archivee, relue du fichier : un redemarrage ne duplique rien."""
+    try:
+        with open(chemin, "rb") as f:
+            try:
+                f.seek(-4096, os.SEEK_END)
+            except OSError:
+                f.seek(0)
+            lignes = [x for x in f.read().decode("utf-8", "ignore").splitlines() if x.strip()]
+        return int(json.loads(lignes[-1])[0]) if lignes else 0
+    except Exception:
+        return 0
+
+
+def enregistrer_bougies(market, S):
+    """Ajoute les bougies CLOTUREES que l'archive n'a pas encore. Rend le nombre ecrit."""
+    if not market or not BOUGIES_DOSSIER:
+        return 0
+    try:
+        os.makedirs(BOUGIES_DOSSIER, exist_ok=True)
+    except Exception as ex:
+        print("ALIGN_BOUGIES_DOSSIER_ECHEC", type(ex).__name__, flush=True)
+        return 0
+    ecrites = 0
+    for ut in BOUGIES_UT:
+        serie = S.get(ut) or []
+        if len(serie) < 2:
+            continue
+        chemin = os.path.join(BOUGIES_DOSSIER, str(market) + "_" + ut + ".jsonl")
+        cle = str(market) + "/" + ut
+        if cle not in _BOUGIES_DERNIERE:
+            _BOUGIES_DERNIERE[cle] = _bougies_dernier_t(chemin)
+        depuis = _BOUGIES_DERNIERE[cle]
+        # la derniere bougie est en formation : on ne l'archive jamais
+        neuves = [b for b in serie[:-1] if int(b.get("t") or 0) > depuis]
+        if not neuves:
+            continue
+        try:
+            with open(chemin, "a", encoding="utf-8") as f:
+                for b in neuves:
+                    f.write(json.dumps([int(b["t"]), b.get("o"), b.get("h"), b.get("l"), b.get("c")],
+                                       separators=(",", ":")) + "\n")
+            _BOUGIES_DERNIERE[cle] = int(neuves[-1]["t"])
+            ecrites += len(neuves)
+        except Exception as ex:
+            print("ALIGN_BOUGIES_ECRITURE_ECHEC", cle, type(ex).__name__, flush=True)
+    return ecrites
+
+
 def analyser(pair, mem=None, market=None):
     """Télécharge les bougies puis calcule l'analyse (logique identique à l'indicateur Pine ALIGN MTF PRO v24).
     mem = mémoire persistante du marché (sens stable, plan figé, retournement) ; sans mémoire : calcul instantané."""
@@ -1112,6 +1195,10 @@ def analyser(pair, mem=None, market=None):
         e = 0.0
     if e:
         S = {k: decaler(v, e) for k, v in S.items()}
+    try:
+        enregistrer_bougies(market, S)   # archive : ne doit jamais casser l'analyse
+    except Exception as ex:
+        print("ALIGN_BOUGIES_ERREUR", type(ex).__name__, flush=True)
     r = analyser_avec_memoire(S, mem, market)
     r["ecart_tv"] = e
     r["historique"] = {u: S.get(u) for u in ("m30", "h1", "h4", "d1", "w1")}   # observation des zones de support / résistance du passé
@@ -1243,6 +1330,12 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     fortBas = rsiVente and rsiOS < 3 and bear > bull and bear >= MIN_ALIGN - 2 and (comp >= MIN_SQZ or bear >= MIN_ALIGN)
     explHaut = sqzC1 == 1 and sqzC == 0 and mom > 0 and bull > bear
     explBas = sqzC1 == 1 and sqzC == 0 and mom < 0 and bear > bull
+    # Adel, 25 decembre : " s'il dit marche va exploser [...] c'est une belle explosion, ce n'est pas
+    # une explosion de 2-3 pips ". La sortie de compression ne dit RIEN de la taille du mouvement :
+    # on garde le signal inchange, mais le MOT " explosion " n'est employe que si le marche a
+    # reellement parcouru au moins EXPLOSION_MIN_ATR fois l'ATR 15 min (~800 points sur le BTC).
+    ampleur10 = (haut10 - bas10) if (haut10 is not None and bas10 is not None) else None
+    vraie_explosion = bool(a15) and ampleur10 is not None and ampleur10 >= EXPLOSION_MIN_ATR * a15
     sigHaut = (((fortHaut or explHaut) and longT >= 1) or (zoneHaut and longT >= 0))
     sigBas = (((fortBas or explBas) and longT <= -1) or (zoneBas and longT <= 0))
     if market == "GOLD":
@@ -1261,8 +1354,8 @@ def calculer_analyse(S, stable=None, comp_prev=None, market=None):
     dirPlan = direction_plan_autorisee(market, dirPlan, dirs_cloturees, ctx_live)
     dirs_strategie = dirs_cloturees if market == "GOLD" else dirs
     strat_plan = strategie_alignement(dirs_strategie, dirPlan, dW_signal, market)[0]
-    nom = ("★ ACHAT FORT" if fortHaut else "EXPLOSION ▲" if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
-          ("★ VENTE FORTE" if fortBas else "EXPLOSION ▼" if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
+    nom = ("★ ACHAT FORT" if fortHaut else ("EXPLOSION ▲" if vraie_explosion else "SORTIE DE COMPRESSION ▲") if explHaut else "ZONE DE REBOND ▲") if sigHaut else \
+          ("★ VENTE FORTE" if fortBas else ("EXPLOSION ▼" if vraie_explosion else "SORTIE DE COMPRESSION ▼") if explBas else "ZONE DE RETOURNEMENT ▼") if sigBas else ""
     # ═══ STRATÉGIE : 4h = tendance principale, 1h = confirmation ═══
     d1h, d4h = dirs[7], dirs[9]
     # BTC conserve sa règle historique. GOLD : seules les clôtures M5/M15/H1/H4 concordantes arment une direction.
@@ -1956,7 +2049,7 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
         age_txt = (f"âge plan M15 : {max(0, int(float(age_ms) / 1000))} s"
                    if isinstance(age_ms, (int, float)) and math.isfinite(float(age_ms)) else
                    "âge plan M15 : indisponible")
-        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN CANONIQUE PINE v25",
+        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN ALIGN TABLEAU (TradingView)",
               "Plan de niveaux : M15 (indépendant de l'unité du graphique)",
               age_txt,
               f"Motif Pine v25 : {tv_plan.get('verdict') or 'Plan confirmé'}",
@@ -1964,17 +2057,19 @@ def texte_etat(nom_marche, r, cle=None, vip=True):
               f"Entrée : {px(tv_plan['entry'])} • SL : {px(tv_plan['sl'])} • TP1 : {px(tv_plan['tp1'])}" +
               (f" • TP2 : {px(tv_plan['tp2'])}" if tv_plan.get("tp2") is not None else " • TP2 : non fourni par le bridge"),
               f"Zone verte : {px(tv_plan['zone_low'])} → {px(tv_plan['zone_high'])} • Décision : {px(tv_plan['decision'])}",
+              *( [ligne_topstep(tv_plan)] if ligne_topstep(tv_plan) else [] ),
               "Clôture MTF Pine : CONFIRMÉE",
               "Déclencheur clôturé : " + ("VALIDÉ" if tv_plan.get("triggered") else "EN ATTENTE"),
               "⚠️ Les filtres de sécurité ALIGN peuvent refuser l'entrée sans modifier les niveaux Pine."]
     elif isinstance(tv_plan, dict) and tv_plan.get("available"):
         # Hors bridge obligatoire, préserver le rendu historique du rapport TradingView.
-        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN CANONIQUE PINE v25",
+        l += ["━━━━━━━━━━━━━━━━━━", "📡 PLAN ALIGN TABLEAU (TradingView)",
               "Plan de niveaux : M15 (indépendant de l'unité du graphique)",
               f"Unité de validation : {tv_plan['entry_timeframe']} ({tv_plan['strategy']})",
               f"Entrée : {px(tv_plan['entry'])} • SL : {px(tv_plan['sl'])} • TP1 : {px(tv_plan['tp1'])}" +
               (f" • TP2 : {px(tv_plan['tp2'])}" if tv_plan.get("tp2") is not None else " • TP2 : non fourni par le bridge"),
               f"Zone verte : {px(tv_plan['zone_low'])} → {px(tv_plan['zone_high'])} • Décision : {px(tv_plan['decision'])}",
+              *( [ligne_topstep(tv_plan)] if ligne_topstep(tv_plan) else [] ),
               "Clôture MTF Pine : " + ("CONFIRMÉE" if tv_plan.get("confirmed") else "EN ATTENTE"),
               "Déclencheur clôturé : " + ("VALIDÉ" if tv_plan.get("triggered") else "EN ATTENTE"),
               "⚠️ Les filtres de sécurité ALIGN peuvent refuser l'entrée sans modifier les niveaux Pine."]
@@ -4808,6 +4903,113 @@ def livrer_abonnes(etat, now):
     return livres
 
 
+# ─────────────────────── battement de coeur de la chaine ───────────────────────
+# Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
+# Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
+# dire. Ce message repond a cette question, et a elle seule : jamais de signal.
+CHAINE = {"lu": {}, "recu": {}}
+BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
+BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
+BATTEMENT_RETENTE_S = 300          # Telegram muet : on retente vite, pas dans une heure
+# « t » = dernier battement REELLEMENT parti. « demarrage » sert de repere tant
+# qu'aucune alerte n'est encore tombee, pour ne pas crier au loup des la 1re minute.
+_BATTEMENT = {"t": time.time(), "essai": 0.0, "demarrage": time.time()}
+
+
+def _depuis(t, maintenant):
+    """« il y a 12 min », ou « jamais » si rien n'est encore arrive."""
+    if not t:
+        return "jamais"
+    m = int(max(0, maintenant - t) // 60)
+    if m < 1:
+        return "a l'instant"
+    return "il y a " + str(m) + " min" if m < 120 else "il y a " + str(m // 60) + " h"
+
+
+def _ligne_battement(marche, maintenant):
+    """Une ligne pour un marche. Rend (texte, souci)."""
+    # Hors seance CME, le robot n'interroge volontairement pas l'or : ce n'est pas
+    # une panne, et l'annoncer chaque heure la nuit et le week-end serait du bruit.
+    if marche != "BTC" and not cme_ouvert(int(maintenant)):
+        return "\u23f8\ufe0f " + marche + " : hors seance, rien a surveiller", False
+    lu, recu = CHAINE["lu"].get(marche), CHAINE["recu"].get(marche)
+    if lu is None:
+        return "\u274c " + marche + " : le robot ne joint pas le relais", True
+    if recu is None:
+        # Le relais repond mais n'a encore rien livre : normal sur un marche calme.
+        if (maintenant - _BATTEMENT["demarrage"]) > BATTEMENT_MUET_S:
+            return "\u26a0\ufe0f " + marche + " : relais joint, mais aucune alerte depuis le demarrage", True
+        return "\u2705 " + marche + " : relais joint, rien a signaler", False
+    if (maintenant - recu) > BATTEMENT_MUET_S:
+        return "\u26a0\ufe0f " + marche + " : derniere alerte " + _depuis(recu, maintenant) + " \u2014 silence inhabituel", True
+    return "\u2705 " + marche + " : derniere alerte " + _depuis(recu, maintenant), False
+
+
+def etat_battement(maintenant=None):
+    """Rend (texte, souci). « souci » decide si le telephone doit sonner."""
+    maintenant = time.time() if maintenant is None else maintenant
+    lignes, souci = [], False
+    for marche in MARCHES:
+        ligne, ko = _ligne_battement(marche, maintenant)
+        lignes.append(ligne)
+        souci = souci or ko
+    tete = "\U0001f534 CHAINE : QUELQUE CHOSE CLOCHE" if souci else "\u2705 CHAINE OK"
+    texte = "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
+                       + ["", "Ce message ne porte aucun signal : il dit seulement que la chaine est vivante."])
+    return texte, souci
+
+
+def texte_battement(maintenant=None):
+    """Une ligne par marche. Dit OK quand tout va, et dit OU ca coince sinon.
+    Aucun mot de trading : ce message ne doit jamais ressembler a un signal."""
+    return etat_battement(maintenant)[0]
+
+
+def _telegram_envoyer_battement(etat, cid, texte, sonner=False):
+    """Le mode pull bloque tout message spontane : on s'autorise explicitement,
+    pour ce destinataire et ce texte exact, le temps de l'envoi. Sans ca le
+    battement est avale en silence et le robot se croit a tort en train de veiller."""
+    cid = str(cid)
+    if not (cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}):
+        return {"ok": False, "blocked_by_battement_scope": True}
+    ancien = getattr(TELEGRAM_PULL_CONTEXT, "battement_envoi", None)
+    TELEGRAM_PULL_CONTEXT.battement_envoi = (cid, texte)
+    try:
+        # Un battement qui va bien ne doit pas faire sonner le telephone toutes les
+        # heures ; un battement qui annonce une panne, si.
+        return telegram("sendMessage", chat_id=cid, text=texte,
+                        disable_notification="false" if sonner else "true")
+    except Exception as ex:
+        print("ALIGN_BATTEMENT_ENVOI_ERREUR", type(ex).__name__, flush=True)
+        return {"ok": False, "erreur": str(ex).lower()[:200]}
+    finally:
+        TELEGRAM_PULL_CONTEXT.battement_envoi = ancien
+
+
+def diffuser_battement(etat, maintenant=None):
+    """Envoie le battement aux proprietaires, au plus une fois par periode.
+    La date n'avance que si Telegram a VRAIMENT accepte : une panne Telegram est
+    precisement ce que ce message doit reveler, il ne doit pas se taire une heure."""
+    maintenant = time.time() if maintenant is None else maintenant
+    if maintenant - _BATTEMENT["t"] < BATTEMENT_PERIODE_S:
+        return 0
+    if maintenant - _BATTEMENT["essai"] < BATTEMENT_RETENTE_S:
+        return 0
+    cibles = [str(c) for c in proprio(etat)]
+    if not cibles:
+        return 0
+    _BATTEMENT["essai"] = maintenant
+    texte, souci = etat_battement(maintenant)
+    envoyes = 0
+    for cid in cibles:
+        r = _telegram_envoyer_battement(etat, cid, texte, sonner=souci)
+        if isinstance(r, dict) and r.get("ok") is True:
+            envoyes += 1
+    if envoyes:
+        _BATTEMENT["t"] = maintenant
+    return envoyes
+
+
 def lire_tableau(marche):
     """Plans ALIGN TABLEAU frais d'UN marché, lus sur le bridge local. Vide si non configuré."""
     if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
@@ -4824,9 +5026,16 @@ def lire_tableau(marche):
     except Exception as ex:
         print("ALIGN_TABLEAU_LECTURE_ECHEC", type(ex).__name__, flush=True)
         return []
+    # Sante de la chaine : « lu » dit que le bridge a REPONDU (meme mal), « recu »
+    # qu'il a livre un evenement. Un bridge qui repond de travers n'est pas une
+    # panne de liaison : il ne doit pas etre annonce comme injoignable.
+    CHAINE["lu"][marche] = time.time()
     if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
         return []
-    return [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+    evenements = [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+    if evenements:
+        CHAINE["recu"][marche] = time.time()
+    return evenements
 
 
 def suivre_stats_tableau(etat, evt):
@@ -5336,6 +5545,10 @@ def _telegram_sortant_autorise(methode, params):
             and ((cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])})
                  or any(cid in abonnes_tableau(etat, m_) for m_ in MARCHES))):
         return True
+    # Battement de coeur (Adel, 25 déc.) : texte exact, propriétaire seul, pendant son envoi.
+    if (method == "sendMessage" and cid and getattr(TELEGRAM_PULL_CONTEXT, "battement_envoi", None) == (cid, texte)
+            and cid.isdecimal() and cid in {str(x) for x in (etat.get("proprio") or [])}):
+        return True
     # NEWS urgente : autoriser uniquement le canal sélectionné pendant son envoi.
     news_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", "") or "")
     canaux_news = {str(v) for v in (etat.get("canaux_marche") or {}).values() if v}
@@ -5394,14 +5607,14 @@ def _telegram_sortant_autorise(methode, params):
     veille_suivi = (etat.get("veille_cloture") or {}).get(veille_market, {}).get(cid) if veille_market in MARCHES else None
     if (methode == "sendMessage" and cid.isdecimal() and cid == veille_chat
             and veille_market in MARCHES and isinstance(veille_suivi, dict)
-            and marche_autorise(etat, cid, veille_market) and coach_actif(etat, cid, veille_market)
+            and marche_autorise(etat, cid, veille_market) and commentaire_autorise(etat, cid, veille_market)
             and (not contient_niveaux(texte) or autorise(etat, cid, cid))):
         return True
     # RADAR privé : opt-in coach du marché ; les niveaux ne sont visibles qu'aux VIP.
     radar_chat = str(getattr(TELEGRAM_PULL_CONTEXT, "radar_chat_id", "") or "")
     radar_mid = str(getattr(TELEGRAM_PULL_CONTEXT, "radar_message_id", "") or "")
     radar_mem = (etat.get("radar_mem") or {}).get(cid) or {}
-    radar_actif = cid.isdecimal() and any(coach_actif(etat, cid, m) for m in MARCHES)
+    radar_actif = cid.isdecimal() and any(commentaire_autorise(etat, cid, m) for m in MARCHES)
     if methode == "sendMessage" and cid == radar_chat and radar_actif:
         if not contient_niveaux(texte) or autorise(etat, cid, cid):
             return True
@@ -6813,7 +7026,12 @@ def avis_ia(etat, m, r, cle, anglais=False):
     t = ia(etat, consigne, donnees, cle_cache=cle_c, premium=True, recherche=True)
     t = compacter_ia(t)
     if t:
-        titre = "🧠 ALIGN AI opinion" if anglais else "🧠 L'avis de l'IA ALIGN"
+        # Adel, 25 decembre : « installe-moi Jarvis ». Il l'avait deja : c'est cette
+        # fonction, qui appelle une vraie IA. Mais les deux titres se ressemblaient trop
+        # (« l'avis de l'IA ALIGN » / « l'avis ALIGN (analyse interne) ») : impossible de
+        # savoir si l'IA avait parle ou si le bot avait comble le silence. Le titre dit
+        # desormais QUI parle, sans un mot de technique (la panne reste dans les journaux).
+        titre = "🧠 JARVIS — AI opinion" if anglais else "🧠 JARVIS — l'avis de l'IA"
         fournisseur = etat.get("ia_dernier_fournisseur")
         modele = etat.get("ia_dernier_modele")
         # Le fournisseur n'est affiché que si un appel externe réel a abouti.
@@ -6824,8 +7042,8 @@ def avis_ia(etat, m, r, cle, anglais=False):
     # Toutes les IA en panne : l'analyse interne du bot répond (jamais de silence)
     titre, raison = verdict(r, cle)
     if anglais:
-        return "🧠 ALIGN internal analysis\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
-    return "🧠 L'avis ALIGN (analyse interne)\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
+        return "🤖 INTERNAL ANALYSIS — Jarvis could not answer\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
+    return "🤖 ANALYSE INTERNE DU BOT — Jarvis n'a pas pu repondre\n" + "\n".join(strategie_mtf(r)[-2:]) + f"\n{titre}"
 
 def url_tradingview(m, timeframe):
     """Ouvre le bon instrument et la bonne unité ; ne pilote pas le graphique déjà ouvert."""
@@ -9835,18 +10053,16 @@ def notifier_coach_live(etat, m, r, cle):
         consommee = int(info.get("dernier_m1_t", info.get("dernier_t", 0))) >= int(b["t"])
         if not consommee and b_bilan is None:
             continue                          # nouvelle clôture périmée : rien à commenter
+        # Adel, 25 décembre : « le commentateur se met en place uniquement lorsque le marché
+        # envoie une position. Sinon, ce n'est pas la peine qu'il parle. »
+        # Trois choses partaient quand même sans position : le pouls « recherche en cours »
+        # toutes les 5 min, le flash, et le bilan de chaque bougie M1. Les trois sont fermées.
+        # L'annonce de la position qui s'ouvre, juste au-dessus, n'est pas touchée : c'est
+        # précisément le moment où il doit parler.
+        if not trade:
+            continue
         if consommee:
-            # Recherche sans position : le coach continue de parler toutes les 5 min,
-            # même entre deux bougies M1, tant que ALIGN n'a pas trouvé d'entrée.
             maintenant = time.time()
-            if not trade and maintenant - float(info.get("pouls_t", 0)) >= COACH_POULS_SEC:
-                resultat = _telegram_envoyer_commentaire_coach_prive(
-                    # Sans position : aucun niveau (entrée/SL/TP) dans ce message, la règle privée le bloquerait.
-                    etat, cid, m, f"🔎 Recherche en cours — {ICONE.get(m, '')} {m} : pas encore de position confirmée, je continue de surveiller.",
-                    reply_markup=markup_analyse(etat, m, r, cid)
-                )
-                if isinstance(resultat, dict) and resultat.get("ok") is True:
-                    info["pouls_t"] = maintenant
             flash = flash_commentateur(m, r, cle)
             if flash and maintenant - float(info.get("flash_t", 0)) >= 300:
                 if _telegram_envoyer_commentaire_coach_prive(etat, cid, m, flash) is not None:
@@ -14328,7 +14544,13 @@ def diffuser_evenements(etat, chats, evts):
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
     global FAST_LAYER_THREAD
-    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "1")) != "1":
+    # Adel, 25 decembre : " on n'utilise plus Yahoo ou Bybit. On utilise uniquement
+    # la source de verite TradingView. " Ce detecteur se connecte a Bybit pour les
+    # ticks BTC et or : il est donc ETEINT par defaut. Il ne produisait aucun point
+    # d'entree, aucun SL et aucun TP (ceux-la viennent des alertes TradingView par
+    # le bridge) ; il n'alimentait que le commentaire tick par tick, qui s'arrete.
+    # Pour le rallumer un jour : ALIGN_FAST_LAYER_ENABLED=1.
+    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "0")) != "1":
         print("ALIGN_FAST_LAYER_DISABLED=1", flush=True)
         return False
     if FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive():
@@ -14759,6 +14981,23 @@ def ligne_zone_m15_veille(plan, anglais=False):
     return f"📍 Zone à attendre : {px(bas)} → {px(haut)}{ligne} • plan {sens} non confirmé{zones}"
 
 
+
+def ligne_topstep(plan):
+    """La meme position, au prix du contrat TopStep. Adel, 25 decembre :
+    « on leur donne le montant de top step pour les points d'entree, les SL
+    et les TP ». Les prix viennent de l'indicateur : on n'en invente aucun,
+    et s'il n'en envoie pas, la ligne n'apparait pas."""
+    if not isinstance(plan, dict):
+        return None
+    e, sl, tp1 = plan.get("top_entry"), plan.get("top_sl"), plan.get("top_tp1")
+    if e is None or sl is None or tp1 is None:
+        return None
+    bouts = [f"Entrée : {px(e)}", f"SL : {px(sl)}", f"TP1 : {px(tp1)}"]
+    for cle, nom in (("top_tp2", "TP2"), ("top_tp3", "TP3")):
+        if plan.get(cle) is not None:
+            bouts.append(f"{nom} : {px(plan[cle])}")
+    return "🏦 TopStep — " + " • ".join(bouts)
+
 def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="TradingView"):
     """Bloc « Comment entrer » du « Savoir plus » : quelle vue, quelle bougie attendre, quand le bot dit ENTRÉE.
     Reprend les règles réelles du bot (zone M15 touchée + clôture de l'unité de validation 1 min / 5 min / 1 h selon le profil,
@@ -14793,7 +15032,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
         cloture = (f"closes {cote_en} {px(z['decision'])}" if z["decision"] is not None else f"closes in the {sens} direction")
         lignes = ["🎯 How to enter (strategy)",
                   f"1️⃣ Open your chart on 15 min: the zone is {px(z['bas'])} → {px(z['haut'])}.",
-                  f"2️⃣ Wait for price to come and test it (now {px(z['prix'])}, {ecart_en} • source {source_prix}).",
+                  f"2️⃣ Wait for price to come and test it (now {px(z['prix'])}, {ecart_en}).",
                   f"3️⃣ Switch to the {unite} view ({profil_en}): this is the confirmation timeframe.",
                   f"4️⃣ Wait for the CLOSE of a {unite} candle that touched the zone and {cloture}. A wick alone does not count.",
                   f"5️⃣ If everything checks out, the bot sends « ENTRY {sens} » with entry, SL and targets. Do not enter before that message.",
@@ -14804,7 +15043,7 @@ def lignes_strategie_entree(plan, direction=None, anglais=False, source_prix="Tr
     cloture = (f"ferme {cote_fr} {px(z['decision'])}" if z["decision"] is not None else f"ferme dans le sens {sens}")
     lignes = ["🎯 Comment entrer (stratégie)",
               f"1️⃣ Mets ton graphique en 15 min : la zone est {px(z['bas'])} → {px(z['haut'])}.",
-              f"2️⃣ Attends que le prix vienne la tester (il est à {px(z['prix'])}, {ecart_fr} • source {source_prix}).",
+              f"2️⃣ Attends que le prix vienne la tester (il est à {px(z['prix'])}, {ecart_fr}).",
               f"3️⃣ Passe en vue {unite} ({profil_fr}) : c'est l'unité de validation.",
               f"4️⃣ Attends la CLÔTURE d'une bougie {unite} qui a touché la zone et {cloture}. Une mèche seule ne compte pas.",
               f"5️⃣ Si tout est validé, le bot envoie « ENTRÉE {sens} » avec entrée, SL et objectifs. N'entre pas avant ce message.",
@@ -14980,7 +15219,7 @@ def _fast_store_detail(etat, market, state, event):
     lines = [f"🧠 ALIGN FAST — EXPLICATION {market}"] + vu_fr
     if price is not None:
         try:
-            lines.append(f"💵 Prix observé : {float(price):,.2f} • source {event.get('feed_source') or 'flux non précisé'}.")
+            lines.append(f"💵 Prix observé : {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
@@ -15058,7 +15297,7 @@ def _fast_store_detail(etat, market, state, event):
     lines_en = [f"🧠 ALIGN FAST — {market} EXPLANATION"] + vu_en
     if price is not None:
         try:
-            lines_en.append(f"💵 Observed price: {float(price):,.2f} • source {event.get('feed_source') or 'unspecified feed'}.")
+            lines_en.append(f"💵 Observed price: {float(price):,.2f}.")
         except (TypeError, ValueError, OverflowError):
             pass
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
@@ -15150,7 +15389,6 @@ def _evenement_fast_vers_telegram(etat, event):
         return ({market}, fr, en, None, False)
 
     if state in {"INDICATOR_WATCH", "REVERSAL_WATCH", "RETRACEMENT_WATCH"}:
-        feed = str(event.get("feed_source") or "flux externe")
         direction = str(event.get("indicator_direction") or "INDECIS").upper()
         m15 = "LONG" if event.get("m15_direction") == 1 else "SHORT" if event.get("m15_direction") == -1 else "NEUTRE"
         def _micro_label(value):
@@ -15187,7 +15425,7 @@ def _evenement_fast_vers_telegram(etat, event):
             h4 = _micro_label(event.get("h4_direction"))
             fr = [
                 f"🟠 ALIGN FAST — {market} RETRACEMENT POSSIBLE • BIAIS {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Fond : H4 {h4} • H1 {h1} | correction M15 {m15} • {micro}",
                 "⏳ Correction possible, pas un retournement confirmé. Attendre une clôture M5 dans le sens H1/H4, puis le déclencheur Pine. Aucune entrée immédiate • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Contexte H1/H4 opposé à la correction M15."),
@@ -15195,7 +15433,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"🟠 ALIGN FAST — {market} POSSIBLE PULLBACK • {direction} BIAS",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Higher-timeframe bias: H4 {h4} • H1 {h1} | M15 correction {m15} • {micro}",
                 "⏳ Possible pullback, not a confirmed reversal. Wait for an M5 close back with H1/H4, then the Pine trigger. No immediate entry • 🧠 Learn more",
                 str(event.get("indicator_reason_en") or "H1/H4 context opposes the M15 correction."),
@@ -15204,7 +15442,7 @@ def _evenement_fast_vers_telegram(etat, event):
         elif state == "REVERSAL_WATCH":
             fr = [
                 f"🔄 ALIGN FAST — {market} RETOURNEMENT EN FORMATION • {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Voyant Pine : {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Lecture anticipée des clôtures MTF."),
@@ -15212,7 +15450,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"🔄 ALIGN FAST — {market} REVERSAL FORMING • {direction}",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Pine reversal marker: {str(event.get('anticipation') or direction).upper()} • {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Early watch only: wait for M5/M15 closes and a valid Pine plan. Not an immediate entry.",
@@ -15220,7 +15458,7 @@ def _evenement_fast_vers_telegram(etat, event):
         else:
             fr = [
                 f"👀 ALIGN FAST — {market} CONFLUENCE MICRO EN FORMATION • {direction}",
-                f"💵 Prix {feed} : {price_text}",
+                f"💵 Prix : {price_text}",
                 f"🧭 Indicateurs clôturés : {micro}" + _voyant_fr,
                 f"📊 {rsi} • RSI {rsi_state} • vol {volume_state} | {_fast_volume_compact(market, 'M5', 'b5', 300)} / {_fast_volume_compact(market, 'M15', 'b15', 900)} • 🧠 Savoir plus",
                 str(event.get("indicator_reason") or "Confluence M1/M3 en formation."),
@@ -15228,7 +15466,7 @@ def _evenement_fast_vers_telegram(etat, event):
             ]
             en = [
                 f"👀 ALIGN FAST — {market} MICRO CONFLUENCE FORMING • {direction}",
-                f"💵 {feed} price: {price_text}",
+                f"💵 Price: {price_text}",
                 f"🧭 Closed indicators: {micro}" + _voyant_en,
                 f"📊 {rsi} • RSI {rsi_state} • volume {volume_state} | {_fast_volume_compact_en(market, 'M5', 'b5', 300)} / {_fast_volume_compact_en(market, 'M15', 'b15', 900)} • 🧠 Learn more",
                 "⏳ Indicator watch only: M1/M3 are leading M5/M15 confirmation. Wait for the Pine zone and trigger.",
@@ -15302,13 +15540,13 @@ def _evenement_fast_vers_telegram(etat, event):
 
         fr = [
             f"⚡ ALIGN FAST — {market} MARCHÉ EN FORTE AGITATION • {impulse_fr}",
-            f"💵 {event.get('feed_source') or 'flux ticks'} : {price_text} • {net_text} en {window_s:.0f} s • amplitude {range_text}",
+            f"💵 {price_text} • {net_text} en {window_s:.0f} s • amplitude {range_text}",
             plan_fr,
             "⏳ Pas une entrée • j'attends la zone • aucun ordre broker",
         ]
         en = [
             f"⚡ ALIGN FAST — {market} MARKET HIGH ACTIVITY • {impulse_en}",
-            f"💵 {event.get('feed_source') or 'tick feed'}: {price_text} • {net_text} in {window_s:.0f}s • range {range_text}",
+            f"💵 {price_text} • {net_text} in {window_s:.0f}s • range {range_text}",
             plan_en,
             "⏳ Not an entry • waiting for the zone • no broker order",
         ]
@@ -15383,7 +15621,6 @@ def _evenement_fast_vers_telegram(etat, event):
 
     price = event.get("price")
     distance = event.get("distance_pct")
-    feed = str(event.get("feed_source") or "flux externe")
     plan = event.get("plan")
     direction = str(getattr(plan, "direction", "") or "?")
     candidate_only = bool(getattr(plan, "candidate_only", False))
@@ -15403,14 +15640,14 @@ def _evenement_fast_vers_telegram(etat, event):
     if state == "PREALERTE":
         fr = [
             f"🟡 ALIGN FAST — {market} PRÉALERTE",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📍 Approche de la zone Pine M15 • distance {distance_text}",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Signal non validé : attendre la confirmation Pine.",
         ]
         en = [
             f"🟡 ALIGN FAST — {market} PRE-ALERT",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📍 Approaching the Pine M15 zone • distance {distance_text}",
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: wait for Pine confirmation.",
@@ -15427,14 +15664,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "SETUP":
         fr = [
             f"🟠 ALIGN FAST — {market} SETUP",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Zone Pine M15 proche ou atteinte",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Déclencheur non confirmé : aucune entrée autorisée.",
         ]
         en = [
             f"🟠 ALIGN FAST — {market} SETUP",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Pine M15 zone near or reached",
             f"🧭 Direction watched: {direction}",
             "⏳ Trigger not confirmed: no entry authorized.",
@@ -15451,14 +15688,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "RETRACEMENT":
         fr = [
             f"🟠 ALIGN FAST — {market} RETRACEMENT M1/M3",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📉 M1 et M3 corrigent contre le biais {direction} du plan M15 confirmé.",
             "⏳ Surveillance uniquement : attendre la reprise M1/M3 dans le sens du plan avant tout signal.",
             "ℹ️ Aucun ordre broker n'est envoyé.",
         ]
         en = [
             f"🟠 ALIGN FAST — {market} M1/M3 PULLBACK",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📉 M1 and M3 are pulling back against the confirmed M15 {direction} plan.",
             "⏳ Watch only: wait for M1/M3 to resume the plan direction before a signal.",
             "ℹ️ No broker order is sent.",
@@ -15468,14 +15705,14 @@ def _evenement_fast_vers_telegram(etat, event):
         timeframe = str(getattr(plan, "active_timeframe", "") or "M1").upper()
         fr = [
             f"🔵 ALIGN FAST — {market} CONTACT {timeframe}",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             f"📍 Contact TradingView confirmé sur {timeframe} dans la zone Pine M15",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Pré-alerte uniquement : attendre le déclencheur Pine. Aucune entrée autorisée.",
         ]
         en = [
             f"🔵 ALIGN FAST — {market} {timeframe} TOUCH",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             f"📍 TradingView contact confirmed on {timeframe} inside the Pine M15 zone",
             f"🧭 Direction watched: {direction}",
             "⏳ Watch alert only: wait for the Pine trigger. No entry authorized.",
@@ -15483,14 +15720,14 @@ def _evenement_fast_vers_telegram(etat, event):
     elif state == "MTF_TOUCH":
         fr = [
             f"🟣 ALIGN FAST — {market} CONFLUENCE M1/M3/M5",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Zone Pine M15 touchée • au moins 2/3 UT M1/M3/M5 alignées, sans contradiction fraîche",
             f"🧭 Sens surveillé : {direction}",
             "⏳ Plan M15 confirmé ; attendre le déclencheur final Pine. Aucune entrée autorisée.",
         ]
         en = [
             f"🟣 ALIGN FAST — {market} M1/M3/M5 CONFLUENCE",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Pine M15 zone touched • closed M1/M3/M5 point in the same direction",
             f"🧭 Direction watched: {direction}",
             "⏳ M15 plan confirmed; wait for the final Pine trigger. No entry authorized yet.",
@@ -15498,14 +15735,14 @@ def _evenement_fast_vers_telegram(etat, event):
     else:
         fr = [
             f"⏳ ALIGN FAST — {market} PLAN M15 PÉRIMÉ",
-            f"💵 Prix {feed} : {price_text}",
+            f"💵 Prix : {price_text}",
             "📍 Ancienne zone atteinte ; niveaux masqués",
             "🔄 Attente d'un nouveau plan TradingView M15 frais",
             "⛔ Aucune entrée autorisée.",
         ]
         en = [
             f"⏳ ALIGN FAST — {market} M15 PLAN STALE",
-            f"💵 {feed} price: {price_text}",
+            f"💵 Price: {price_text}",
             "📍 Previous zone reached; levels hidden",
             "🔄 Waiting for a fresh TradingView M15 plan",
             "⛔ No entry authorized.",
@@ -15855,7 +16092,12 @@ def construire_live(etat, derniers, now=None):
             if not complet:
                 # Jamais de biais/compteur local lorsque Pine est obligatoire ou que M15/UT active est périmée.
                 sens, nb_ut, profil = 0, 0, "aucun"
-                etat_l = "ferme" if statut == "ferme" else "perime"
+                # Adel, 25 déc. 2026 : ALIGN TABLEAU est la source unique ; les instantanés
+                # par unité de temps du v25 retiré n'arrivent plus jamais. L'absence de plan
+                # n'est donc pas une panne : « perime » reste réservé au flux de prix
+                # réellement en retard (etat_marche_hb), sinon le marché est simplement calme.
+                etat_l = ("ferme" if statut == "ferme" else
+                          "perime" if statut == "perime" else "calme")
             else:
                 directions = [
                     snapshots[tf].get("direction")
@@ -16612,6 +16854,19 @@ def coach_actif(etat, cid, marche):
     cid = str(cid)
     silencieux = {str(x) for x in (etat.get("quiet") or [])}
     return bot_on(etat, cid) and cid not in silencieux and cid in {str(x) for x in (etat.get("auto", {}).get(marche) or [])}
+
+
+def commentaire_autorise(etat, cid, marche):
+    """Adel, 25 décembre : « il doit commenter le marché lorsqu'on est en position. S'il n'a pas
+    donné d'entrée, ce n'est pas la peine de commenter un marché où il n'y a pas d'entrée. »
+
+    Le commentaire en direct exige donc DEUX choses : le coach activé pour ce marché, ET une
+    position ouverte. Dès que le TP ou le SL tombe, la position passe à « fini » et le
+    commentateur se tait tout seul, jusqu'à la prochaine entrée.
+
+    Les PRÉ-ALERTES et les ENTRÉES ne passent pas par ici : elles continuent d'arriver.
+    """
+    return coach_actif(etat, cid, marche) and marche in en_position(etat, cid)
 
 
 _NIVEAU_RE = re.compile(r"(\bentry\b|\bentr[ée]e\b|\bSL\b|\bTP ?\d?\b|\bstop(?:\s*loss)?\b|\btake\s*profit\b|\bobjectif\b)[^\n]*\d", re.I)
@@ -20435,8 +20690,8 @@ def live_agenda(etat, maintenant):
 # dans la chaîne du marché : quoi, pourquoi, quand (clôture 15 min), où regarder. Le plan précis reste dans le bot.
 _ECRAN_T = [0.0]
 ECRAN_TITRES = {
-    "pression": ("🔴 MOUVEMENT FORT POSSIBLE : vers le bas, ce n'est pas une entrée",
-                 "🟢 MOUVEMENT FORT POSSIBLE : vers le haut, ce n'est pas une entrée"),
+    "pression": ("🔴 Pression baissière à surveiller : ce n'est pas une entrée",
+                 "🟢 Pression haussière à surveiller : ce n'est pas une entrée"),
     "manip": ("🔴 MANIPULATION : les gros piègent les acheteurs", "🟢 MANIPULATION : les gros piègent les vendeurs"),
     "casse": ("🔴 ÇA CASSE : dernier plus bas cassé", "🟢 ÇA CASSE : dernier plus haut cassé"),
     "acc": ("🔴 ÇA ACCÉLÈRE vers le bas", "🟢 ÇA ACCÉLÈRE vers le haut"),
@@ -22053,6 +22308,11 @@ def main():
                     diffuser_tableau(etat)
             except Exception as ex:   # le TABLEAU non plus
                 print("ALIGN_TABLEAU_ERREUR", type(ex).__name__, flush=True)
+            try:
+                if TOKEN:
+                    diffuser_battement(etat)
+            except Exception as ex:   # le battement ne doit jamais casser le tour
+                print("ALIGN_BATTEMENT_ERREUR", type(ex).__name__, flush=True)
             try:
                 if TOKEN:
                     diffuser_agenda(etat)

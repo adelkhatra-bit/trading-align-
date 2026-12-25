@@ -1356,3 +1356,24 @@ class GoldAgitationSeuilsTests(unittest.TestCase):
     def test_gold_seuils_par_defaut_sont_au_dessus_du_bruit_observe(self):
         self.assertGreaterEqual(detector.MARKET_ACTIVITY_THRESHOLDS_PCT["XAUUSD"], 0.12)
         self.assertGreaterEqual(detector.MARKET_ACTIVITY_DIRECTION_MIN_PCT["XAUUSD"], 0.05)
+
+
+class DetecteurEteintParDefaut(unittest.TestCase):
+    """Adel, 25 decembre : « on n'utilise plus Yahoo ou Bybit. On utilise
+    uniquement la source de verite TradingView »."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "align_bot.py").read_text(encoding="utf-8")
+        self.wf = (Path(__file__).parent.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
+
+    def test_eteint_par_defaut(self):
+        self.assertIn('os.environ.get("FAST_LAYER_ENABLED", "0")', self.src)
+        self.assertNotIn('os.environ.get("FAST_LAYER_ENABLED", "1")', self.src)
+
+    def test_le_robot_n_installe_plus_sa_bibliotheque(self):
+        self.assertNotIn("requirements-fast-detector", self.wf)
+
+    def test_les_signaux_ne_dependent_pas_de_lui(self):
+        """Les entrees, SL et TP viennent des alertes TradingView par le bridge."""
+        self.assertIn('r["require_tv_bridge"]', self.src)

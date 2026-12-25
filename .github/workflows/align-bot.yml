@@ -418,9 +418,6 @@ jobs:
             echo "MODE SANS SIGNAL : bridge TradingView indisponible, aucun signal émis ; Telegram, commandes et news actifs."
           fi
 
-      - name: Installer la dépendance WebSocket du détecteur rapide
-        run: python3 -m pip install --disable-pip-version-check -r requirements-fast-detector.txt
-
       - name: Restaurer le journal des alertes rapides
         uses: actions/cache/restore@v5
         with:
@@ -600,7 +597,40 @@ jobs:
                       corps = json.loads(response.read().decode("utf-8"))
                   if not isinstance(corps, dict) or corps.get("ok") is not True:
                       raise SystemExit("ÉCHEC FINAL: pont ALIGN TABLEAU indisponible pour " + symbol)
-                  print("TABLEAU_FINAL_CONFIRMED symbol=" + symbol, flush=True)
+                  events = corps.get("events")
+                  if not isinstance(events, list):
+                      raise SystemExit("ÉCHEC FINAL: format events absent ou invalide pour " + symbol)
+                  expected_market = "BTC" if symbol == "BTCUSD" else "GOLD"
+                  now_ms = int(time.time() * 1000)
+                  valid_events = []
+                  for event in events:
+                      if not isinstance(event, dict):
+                          raise SystemExit("ÉCHEC FINAL: événement TABLEAU non-objet pour " + symbol)
+                      if event.get("marche") != expected_market or event.get("symbole") != symbol:
+                          raise SystemExit("ÉCHEC FINAL: mélange de marché détecté dans TABLEAU pour " + symbol)
+                      try:
+                          received_ms = int(event.get("recu_ms"))
+                      except (TypeError, ValueError):
+                          raise SystemExit("ÉCHEC FINAL: horodatage de réception absent pour " + symbol)
+                      age_ms = now_ms - received_ms
+                      if age_ms < -5000 or age_ms > 900000:
+                          raise SystemExit("ÉCHEC FINAL: événement TABLEAU périmé ou horodatage futur pour " + symbol)
+                      valid_events.append((event, age_ms))
+                  if valid_events:
+                      latest_event, latest_age_ms = min(valid_events, key=lambda item: item[1])
+                      print(
+                          "TABLEAU_TRANSPORT_OK symbol=" + symbol
+                          + " events=" + str(len(valid_events))
+                          + " latest_event=" + str(latest_event.get("evenement") or "unknown")
+                          + " latest_age_ms=" + str(latest_age_ms),
+                          flush=True,
+                      )
+                  else:
+                      print(
+                          "TABLEAU_NO_RECENT_EVENT symbol=" + symbol
+                          + " events=0 transport_ok=true signal_freshness=not_proven",
+                          flush=True,
+                      )
               raise SystemExit(0)
 
           required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")

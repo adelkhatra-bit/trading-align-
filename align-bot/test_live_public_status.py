@@ -34,7 +34,9 @@ class LivePublicStatusTests(unittest.TestCase):
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
             payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
         market = payload["marches"][0]
-        self.assertEqual(market["etat"], "perime")
+        # Le prix est frais : pas de plan n'est pas une panne (ALIGN TABLEAU, source unique).
+        # La garantie protégée ici reste entière : aucun biais ni profil local publié.
+        self.assertEqual(market["etat"], "calme")
         self.assertEqual(market["biais"], "indecis")
         self.assertEqual(market["ut"], 0)
         self.assertEqual(market["profil"], "aucun")
@@ -91,7 +93,8 @@ class LivePublicStatusTests(unittest.TestCase):
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
             payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
         market = payload["marches"][0]
-        self.assertEqual(market["etat"], "perime")
+        # Prix frais, plan absent : marché calme, et surtout AUCUN biais local publié.
+        self.assertEqual(market["etat"], "calme")
         self.assertEqual(market["biais"], "indecis")
         self.assertEqual(market["ut"], 0)
         self.assertEqual(market["profil"], "aucun")
@@ -104,9 +107,26 @@ class LivePublicStatusTests(unittest.TestCase):
         with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
             payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
         market = payload["marches"][0]
+        self.assertEqual(market["etat"], "calme")
+        self.assertEqual(market["biais"], "indecis")
+        self.assertEqual(market["ut"], 0)
+
+    def test_stale_price_feed_still_reports_perime(self):
+        """Le vrai « périmé » : le flux de prix lui-même est en retard (etat_marche_hb).
+        Ce cas ne doit JAMAIS être masqué par l'absence de plan ALIGN TABLEAU."""
+        r = {
+            "require_tv_bridge": True,
+            "tv_indicator_mtf": {"available": False, "snapshots": {}},
+            "dirPlan": 1, "strat": "SWING", "bull": 10, "bear": 1,
+            "dirs": [1] * 11,
+        }
+        with patch.object(ab, "etat_marche_hb", return_value=("perime", None)):
+            payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
+        market = payload["marches"][0]
         self.assertEqual(market["etat"], "perime")
         self.assertEqual(market["biais"], "indecis")
         self.assertEqual(market["ut"], 0)
+        self.assertEqual(market["profil"], "aucun")
 
     def test_closed_market_remains_closed_without_fabricating_a_pine_bias(self):
         r = {
