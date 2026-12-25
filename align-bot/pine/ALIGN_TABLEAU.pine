@@ -252,13 +252,16 @@ bool nouveau = moteur == "Nouveau (M1)"
 // Le sens sert de FILTRE ; l'entree, elle, est posee sur un niveau calcule a l'avance,
 // donc elle ne bouge pas quand le filtre change d'avis.
 f_dir() =>
-    // Adel, 25 decembre : « il y a les volumes, il y a les surcharges ». Le RSI est rendu
-    // ICI plutot que par un appel separe : le budget d'appels inter-unites est plafonne a
-    // 40 et le fichier en utilise deja 35. Meme appel, une donnee de plus, zero consomme.
+    // RSI et ratio de volume partagent les appels request.security deja necessaires.
+    // Le ratio reste informatif : il ne bloque aucune entree. Sur GOLD, volume peut
+    // representer du tick-volume selon le fournisseur ; na reste indisponible.
     e20 = ta.ema(close, 20)
     e50 = ta.ema(close, 50)
     int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
-    [d, ta.rsi(close, 14)]
+    float rsi = ta.rsi(close, 14)
+    float volMoyen = ta.sma(volume, 20)
+    float volRatio = not na(volume) and not na(volMoyen) and volMoyen > 0 ? volume / volMoyen : na
+    [d, rsi, volRatio]
 f_desequilibres() =>
     // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
     // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
@@ -817,11 +820,11 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    [d5,   rsi5]   = request.security(syminfo.tickerid, "5",   f_dir())
-    [d15,  rsi15]  = request.security(syminfo.tickerid, "15",  f_dir())
-    [d60,  rsi60]  = request.security(syminfo.tickerid, "60",  f_dir())
-    [d240, rsi240] = request.security(syminfo.tickerid, "240", f_dir())
-    [dD,   rsiD]   = request.security(syminfo.tickerid, "D",   f_dir())
+    [d5,   rsi5, vol5]   = request.security(syminfo.tickerid, "5",   f_dir())
+    [d15,  rsi15, vol15]  = request.security(syminfo.tickerid, "15",  f_dir())
+    [d60,  rsi60, vol60]  = request.security(syminfo.tickerid, "60",  f_dir())
+    [d240, rsi240, vol240] = request.security(syminfo.tickerid, "240", f_dir())
+    [dD,   rsiD, volD]   = request.security(syminfo.tickerid, "D",   f_dir())
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -1503,7 +1506,7 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-[dWbrut, rsiW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
+[dWbrut, rsiW, volW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
 int dW = nz(dWbrut)
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
@@ -1862,6 +1865,10 @@ f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VER
      + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
      + "\",\"bar_time\":\"" + str.tostring(time) + "\""
      + ",\"jour\":" + str.tostring(nz(dD), "#") + ",\"h1\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\"atr15\":" + str.tostring(atrBip, "#.#####"))
+      + (na(rsi5) ? "" : ",\"rsi_m5\":" + str.tostring(rsi5, "#.##"))
+      + (na(rsi15) ? "" : ",\"rsi_m15\":" + str.tostring(rsi15, "#.##"))
+      + (na(vol5) ? "" : ",\"volume_ratio_m5\":" + str.tostring(vol5, "#.###"))
+      + (na(vol15) ? "" : ",\"volume_ratio_m15\":" + str.tostring(vol15, "#.###"))
 f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : "SHORT") + "\""
 f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
 
