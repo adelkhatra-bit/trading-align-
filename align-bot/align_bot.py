@@ -14308,7 +14308,13 @@ def diffuser_evenements(etat, chats, evts):
 def _demarrer_detecteur_rapide():
     """Démarre le détecteur BTC/GOLD en tâche de fond ; Telegram reste routé par le bot principal."""
     global FAST_LAYER_THREAD
-    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "1")) != "1":
+    # Adel, 25 decembre : " on n'utilise plus Yahoo ou Bybit. On utilise uniquement
+    # la source de verite TradingView. " Ce detecteur se connecte a Bybit pour les
+    # ticks BTC et or : il est donc ETEINT par defaut. Il ne produisait aucun point
+    # d'entree, aucun SL et aucun TP (ceux-la viennent des alertes TradingView par
+    # le bridge) ; il n'alimentait que le commentaire tick par tick, qui s'arrete.
+    # Pour le rallumer un jour : ALIGN_FAST_LAYER_ENABLED=1.
+    if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "0")) != "1":
         print("ALIGN_FAST_LAYER_DISABLED=1", flush=True)
         return False
     if FAST_LAYER_THREAD is not None and FAST_LAYER_THREAD.is_alive():
