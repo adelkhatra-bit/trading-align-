@@ -3,6 +3,8 @@
 Ce fichier définit la source de vérité du projet pour les mainteneurs humains et les outils explicitement autorisés.
 System map (flows, component roles, folders and reliability checks): `docs/ALIGN_SYSTEM_MAP.md`.
 
+> **Mise à jour canonique — 26/12/2026 :** `ALIGN_TABLEAU.pine` est la seule source active des plans et événements de trading. Les mentions Pine v25 / BridgeStore / snapshots MTF dans les sections historiques ci-dessous décrivent l'ancien chemin retiré ; elles ne constituent pas une instruction de réactivation.
+
 Si une information ci-dessous contredit ce que tu crois savoir : **ce fichier gagne**.
 Si l'**identité du projet** est ambiguë (autre dépôt, autre branche de production, autre indicateur, autre projet) : **arrête-toi et demande**. Une tâche de maintenance ALIGN normale (test, workflow, bot) se traite normalement.
 
@@ -16,13 +18,13 @@ Si l'**identité du projet** est ambiguë (autre dépôt, autre branche de produ
 | Dépôt | `adelkhatra-bit/trading-align-` | `trading-dashboard-4000` (autre projet) |
 | Branche du code | `main` | — |
 | Branche des données publiées | `live-data` (racine : `live.json` et, si créé, `fermes.json` uniquement) | Aucun code/HTML/docs/workflow/Pine/JS ; ne jamais la fusionner dans `main` |
-| Indicateur de données/bridge (unique) | `align-bot/pine/ALIGN_MTF_PRO_v25.pine` | Tout autre script ne peut alimenter le BOT ou le bridge |
+| Indicateur de données/bridge (unique) | `align-bot/pine/ALIGN_TABLEAU.pine` (`ALIGN TABLEAU`) | Tout autre script, notamment les anciens Pine v25, ne peut alimenter le BOT ou le bridge |
 | Compagnon visuel (clôtures de bougies) | `align-bot/pine/ALIGN_MTF_PRO_v24.pine` | Visuel uniquement : aucune alerte sortante, aucun bridge, aucune donnée consommée par ROBOT V12 ; autres `v24*`, propositions et diffs = historique |
-| Titre TradingView | `ALIGN MTF PRO v25 (Inside)` (court : `ALIGN MTF v25`), Pine `//@version=6` | Tout autre titre = mauvais script |
+| Titre TradingView | `ALIGN TABLEAU` (court : `TABLEAU`), Pine `//@version=6` | Tout autre titre = mauvais script |
 | Marchés actifs | BTC, GOLD (`BTCUSD`, `XAUUSD`) uniquement | Aucun autre marché ne peut être analysé, suivi, routé ou publié ; toute ancienne donnée hors périmètre est purgée de l'état persistant et n'est jamais restaurée |
 | Bot Telegram | `@align_mtf_adel_bot` | — |
 | Bande live | `docs/live/align-bande-live.user.js` (Tampermonkey) | Copies locales anciennes (12.2.3, 12.2.4…) |
-| Bridge TradingView canonique | Worker mailbox Cloudflare → `align_tv_mailbox_feeder.py` → `align-bot/align_tv_bridge.py` dans le runner GitHub (`127.0.0.1:4100`) | Ancien serveur Node/extension/MT5 : retiré de `main` par la PR #960 fusionnée ; snapshot de référence conservé dans `archive/pre-align-scope-cleanup-20261125` |
+| Bridge TradingView canonique | Worker Cloudflare `/tableau` → `align_tv_mailbox_feeder.py` → `align_tv_bridge.py` (`TableauStore`, runner GitHub `127.0.0.1:4100`) → `align_bot.py` → Telegram | Les routes et fichiers Pine v25 sont retirés du chemin actif ; le serveur Node/extension/MT5 historique reste archivé |
 
 ### Périmètre strict de `live-data`
 
@@ -31,20 +33,19 @@ La branche `live-data` ne transporte que les données générées à la racine :
 ## 2. Chaîne de données de production
 
 ```
-TradingView · Pine v25 · 2 alertes (BTCUSD et XAUUSD)
+TradingView · `ALIGN_TABLEAU.pine` · une alerte `alert()` par graphique (BTCUSD et XAUUSD)
   → Cloudflare Worker `align-tv-mailbox` · POST /ingest/tradingview
-  → Durable Object · dernier payload brut par symbole (pas de validation MTF)
-  → `align_tv_mailbox_feeder.py` · GET /mailbox puis POST inchangé
-  → `align_tv_bridge.py` · runner GitHub, 127.0.0.1:4100 (unique validation)
-  → `align-bot.yml` · GET /bridge/robot-v12/mtf
-  → `align-bot/align_bot.py` · filtres news / R:R / risque / mémoire
+  → Durable Object `TABLEAU:<symbole>` · événements ALIGN_TABLEAU
+  → `align_tv_mailbox_feeder.py` · GET /tableau puis POST inchangé
+  → `align_tv_bridge.py` · `TableauStore` dans le runner GitHub (`127.0.0.1:4100`)
+  → `align_bot.py` · GET /bridge/tableau · validation, anti-doublon et diffusion
   → Telegram (@align_mtf_adel_bot) + publication live-data/live.json
   → bande live (texte, animations, voix)
 ```
 
-Le script compagnon `ALIGN_MTF_PRO_v24.pine` peut rester chargé sur le graphique pour ses visuels de clôture de bougie. Il ne fait pas partie de la chaîne de données : aucune alerte sortante, aucun webhook, aucun bridge et aucune lecture par ROBOT V12. Son tableau MTF reprend les directions clôturées du v25 et signale séparément les divergences en formation. Ses niveaux Entry/SL/TP, zones Fibonacci et signaux indépendants sont désactivés par défaut pour éviter un second plan concurrent. Le v25 reste l'unique source des snapshots et décisions transmises au BOT.
+`ALIGN_TABLEAU.pine` est l'unique indicateur actif pour les plans, les zones et les événements de trading. Les anciens scripts Pine v25 ne sont plus des producteurs autorisés. Les scripts v24 et variantes historiques ne peuvent pas alimenter le Worker, le bridge ou le BOT. Le JSON `ALIGN_TABLEAU` transporte les niveaux calculés par l'indicateur ; le BOT ne recalcule jamais Entry/SL/TP.
 
-Le bridge Python est éphémère dans le runner du workflow : **4100 n'est pas un service permanent du PC** et ne doit pas être exposé par un tunnel public. Le Worker ne remplace pas le bridge : il transporte et conserve le JSON brut. Le feeder le transmet sans compléter ni réécrire ses champs ; `BridgeStore` dans `align_tv_bridge.py` est l'unique validateur MTF.
+Le bridge Python est éphémère dans le runner du workflow : **4100 n'est pas un service permanent du PC** et ne doit pas être exposé par un tunnel public. Le Worker transporte les événements `ALIGN_TABLEAU` et `MICROPULSE_SIMPLE` dans des boîtes distinctes. Le feeder transmet les événements Tableau sans compléter ni réécrire les niveaux ; `TableauStore` valide leur identité, leur géométrie, leur fraîcheur et leur marché. Le chemin V25 MTF n'est plus utilisé.
 
 ### Zone M15 « veille » (décision du propriétaire, 13/12/2026)
 
@@ -79,25 +80,25 @@ TradingView · Micropulse (ENTRY/SORTIE LONG/SHORT) → Worker · POST /ingest/t
 
 ### Canal de présentation ALIGN LIVE (séparé des décisions)
 
-La scène `docs/live/index.html` lit uniquement le résumé public `live-data/live.json`, publié par le BOT à partir du bridge TradingView/Pine v25. Le duo Thomas/Leïla ne lit aucun prix ni niveau Entry/SL/TP et ne décide d'aucun signal.
+La scène `docs/live/index.html` lit uniquement le résumé public `live-data/live.json`, publié par le BOT à partir des événements validés d'ALIGN TABLEAU. Le duo Thomas/Leïla ne lit aucun prix ni niveau Entry/SL/TP et ne décide d'aucun signal.
 
 Pour synchroniser les répliques et les voix sans dépendre du quota ntfy, le Worker expose un canal de présentation dans un Durable Object séparé nommé `LIVE_SHOW` :
 - la page ALIGN LIVE publie une paire de répliques via `GET /show/publish` ;
 - le userscript TradingView lit cette paire via `GET /show/state` et la prononce uniquement si **COACH VOCAL ON** ;
 - les événements vocaux (locuteur, langue, texte, durée) et l'état ON/OFF sont relayés vers la scène, qui anime la bouche de Thomas ou de Leïla ;
-- l'ID `LIVE_SHOW` est distinct des boîtes `BTCUSD` et `XAUUSD` ; aucune donnée de présentation n'entre dans `BridgeStore`, le calcul MTF ou le moteur de signaux.
+- l'ID `LIVE_SHOW` est distinct des boîtes `BTCUSD` et `XAUUSD` ; aucune donnée de présentation n'entre dans `TableauStore` ni dans le moteur de signaux.
 
-Ce canal ne remplace pas ntfy pour les autres usages du bot et ne change pas la chaîne de données Pine v25 → BridgeStore → ROBOT V12.
+Ce canal ne remplace pas ntfy pour les autres usages du bot et ne change pas la chaîne de données `ALIGN_TABLEAU` → `TableauStore` → Telegram.
 
-Le BOT peut aussi être configuré pour lire un bridge HTTPS externe via les secrets `ALIGN_TV_API_URL` et `ALIGN_TV_READ_TOKEN`. Cette voie remplace la voie mailbox dans le workflow ; elle ne doit être activée que si l'URL et le stockage visés ont été explicitement vérifiés. Ne jamais déduire l'identité du serveur à partir du seul chemin HTTP.
+Le BOT peut aussi être configuré pour lire un bridge HTTPS externe via les secrets `ALIGN_TV_API_URL` et `ALIGN_TV_READ_TOKEN`. Cet endpoint doit implémenter `/bridge/tableau` et `/bridge/micropulse` avec les mêmes contrats, la même séparation BTC/GOLD et les mêmes contrôles de fraîcheur. Une route `/bridge/robot-v12/mtf` seule n'est plus suffisante. Ne jamais déduire l'identité du serveur à partir du seul chemin HTTP.
 
 ### Ancien chemin local — retiré de main, archive historique conservée
 
 Le serveur Node historique sur le port 4000, son cache MTF, l'extension `tradingview-analyzer`, les outils MT5 et l'ancienne interface locale ont été retirés de l'arbre actif `main` par la PR #960, fusionnée le 25/11/2026 (merge commit `f0d2d59a92a0512451e7b87bd9c733edad10688c`). Le snapshot intégral antérieur est conservé dans `archive/pre-align-scope-cleanup-20261125`, à partir du commit `d6c342ef3e779aa17aa2cab0b6fd4ea22d05e853`. Ces fichiers historiques ne sont ni des composants de production ni des sources autorisées pour le BOT ; ne pas les restaurer dans `main`.
 
-Le bridge exige les 12 UT du contrat Python. L'UT active du graphique peut être l'une des 9 UT acceptées par le BOT (M1, M5, M15, M30, H1, H2, H4, D1, W1) ; cela ne dispense jamais le payload de contenir M3, M10 et M45.
+Les événements `ALIGN_TABLEAU` sont validés indépendamment pour BTC et GOLD. Un événement `PLAN` n'est diffusable que s'il contient des Entry/SL/TP cohérents et un `tickerid` compatible avec son marché ; aucun plan n'est reconstruit à partir d'un snapshot ancien. Une boîte vide ou un événement absent ne vaut jamais confirmation d'entrée.
 
-Règle : quand `ALIGN_REQUIRE_TV_BRIDGE=1`, **aucun repli** sur des niveaux calculés ailleurs. Si une UT manque ou est périmée, le BOT reste en `WAIT` et n'émet aucun signal.
+Les anciens snapshots 12 UT V25 ne sont plus un contrat de production. Les références V25 conservées dans les sections historiques, tests de compatibilité ou archives décrivent l'ancien système et ne peuvent pas être réactivées par défaut.
 
 ### Telegram : chemin applicatif unique
 
