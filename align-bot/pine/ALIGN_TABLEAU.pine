@@ -362,9 +362,18 @@ f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh
 f_zoneRang(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt, int cote, int rang) =>
     // Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
     // Et je veux le voir, le point d'entree, comme ca je sais a quel endroit je veux attendre. »
-    // Mesure sur 34,7 jours de BTC 5 min, 4 facons de reperer les zones : attendre la 3e zone
-    // est positif dans LES QUATRE (+3 713 a +12 880) la ou la 1re passe au negatif, et son pire
-    // creux moyen est 28 % plus petit. La precipitation coute cher, la patience rapporte.
+    // ATTENTION, CHIFFRES CORRIGES le 25 decembre a 17 h 35. La premiere mesure comparait
+    // « entrer a la zone situee 3 crans SOUS le prix » : elle donnait la 3e zone gagnante dans
+    // les 4 reglages. Mais le moteur ne sait PAS faire cela : il entre sur la zone que le prix
+    // TOUCHE. Refaite avec la vraie regle du moteur (refuser les 2 premieres zones touchees,
+    // meme donnees, meme stop 3 ATR / objectif 15 ATR, memes frais) :
+    //   force pivot    1re zone (actuel)      3e zone (patience)
+    //   K=3               +1 977                 -12 976
+    //   K=5               +8 764                  -1 893
+    //   K=8               +3 396                  +2 748
+    //   K=12              +5 354                    +325
+    // La 1re zone gagne dans LES QUATRE, la 3e perd dans trois. CONCLUSION : on ne branche PAS
+    // la patience sur les entrees. Ces niveaux restent un REPERE POUR L'OEIL d'Adel, rien d'autre.
     // cote : +1 = zones SOUS le prix (achat), -1 = zones AU-DESSUS (short). rang : 1 = la plus proche.
     // On avance rang par rang : a chaque tour on prend la plus proche encore PLUS LOIN que la precedente.
     float rb = na
