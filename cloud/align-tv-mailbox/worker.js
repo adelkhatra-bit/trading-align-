@@ -1,31 +1,24 @@
-// ALIGN — boîte aux lettres TradingView (Cloudflare Worker + Durable Object).
-// Rôle UNIQUE : recevoir les alertes JSON du Pine v25 et garder la dernière par marché.
-// Aucune validation métier ici : la seule source de validation reste
-// align-bot/align_tv_bridge.py (BridgeStore), exécuté dans GitHub Actions.
+// ALIGN — transport des événements ALIGN_TABLEAU et MICROPULSE_SIMPLE (Cloudflare Worker + Durable Object).
+// ALIGN_TABLEAU est la source canonique des plans et événements envoyés au BOT.
+// Le Worker valide l'identité du marché et le schéma de transport ; le bridge Python valide les événements.
+// L'ancien flux Pine v25 est retiré et n'est plus accepté.
 //
-// Stockage : un Durable Object par marché (lecture toujours à jour, contrairement
-// à KV dont le cache peut dépasser la fenêtre de fraîcheur de 30 s du bridge).
-// Dans chaque marché, un emplacement par timeframe (« tf:<TF> ») : une alerte M1 ou M3 n'écrase
-// jamais le dernier plan M15, car les alertes de tous les graphiques partent à la même minute.
+// Stockage : un Durable Object isolé par source et marché, un emplacement par événement.
+// Les objectifs, plans et événements de contexte ne s'écrasent pas entre eux.
 //
 // Routes :
-//   POST /ingest/tradingview                  ← webhook TradingView, SANS jeton dans l'URL :
-//                                               accepté seulement depuis les 4 IP officielles de TradingView
+//   POST /ingest/tradingview                  ← webhook TradingView, SANS jeton dans l'URL, IP officielles uniquement
 //   POST /ingest/<ALIGN_TV_INGEST_TOKEN>      ← envoi manuel / tests (jeton)
-//   GET  /mailbox?symbol=BTCUSD               ← lecture (Authorization: Bearer <ALIGN_TV_MAILBOX_TOKEN>) :
-//                                               « payloads » = dernier message de CHAQUE timeframe ;
-//                                               « payload » = le plus récent (compatibilité)
-//   GET  /micropulse?symbol=BTCUSD            ← lecture des événements MICROPULSE_SIMPLE (même jeton que /mailbox)
-//   GET  /tableau?symbol=XAUUSD               ← lecture des événements ALIGN_TABLEAU (même jeton)
-//   GET  /health                              ← santé, sans secret
-// Source MICROPULSE_SIMPLE (scalp M1, indicateur indépendant) : boîte SÉPARÉE (« MICRO:<symbole> »), jamais mélangée
-// aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
+//   GET  /tableau?symbol=BTCUSD               ← événements ALIGN_TABLEAU (Bearer ALIGN_TV_MAILBOX_TOKEN)
+//   GET  /micropulse?symbol=BTCUSD            ← événements MICROPULSE_SIMPLE (même jeton, boîte séparée)
+//   GET  /health                              ← identité des sources actives, sans secret
+// ALIGN_TABLEAU et MICROPULSE_SIMPLE sont isolés par marché et par source ; le tickerid réel est obligatoire.
 // Liaison : ALIGN_TV_MAILBOX (Durable Object). Secrets : ALIGN_TV_INGEST_TOKEN, ALIGN_TV_MAILBOX_TOKEN.
 
-const SOURCE = "ALIGN_MTF_PRO_V25";
+const RETIRED_SOURCE = "ALIGN_MTF_PRO_V25";
 const MICRO_SOURCE = "MICROPULSE_SIMPLE";
 const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT"]);
-const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)
+const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte dédiée (« TABLEAU:<symbole> »)
 const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT", "PREPARATION", "OBJECTIF_DEPLACE",
   "TENDANCE", "ZONE", "CASSURE_ZONE",
   "ZONE_APPROCHEE",
@@ -33,9 +26,7 @@ const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STO
 const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
-const MAX_AGE_MS = 10 * 60 * 1000; // au-delà de 10 min, le message n'est plus servi
 const MICRO_MAX_AGE_MS = 10 * 60 * 1000; // idem pour Micropulse (le bot, lui, n'annonce rien au-delà de 3 min)
-const SANS_TIMEFRAME = "SANS_TF"; // alerte sans timeframe lisible : rangée à part, jamais écrasée
 // Canal séparé pour la scène Thomas/Leïla. Il utilise un ID DO distinct de BTCUSD/XAUUSD.
 const SHOW_ORIGIN = "https://adelkhatra-bit.github.io";
 const SHOW_MAX_AGE_MS = 60 * 1000;
@@ -195,15 +186,41 @@ export class AlignMailbox {
       const presence = await this.state.storage.get("presence");
       return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
     }
-    // Boîte d'un marché : un emplacement par timeframe (clé « tf:<TF> »).
+    // Les événements ALIGN TABLEAU sont append-only : deux PLAN ou deux STOP_DEPLACE
+    // successifs ne doivent jamais s'écraser avant le prochain passage du feeder.
     if (request.method === "PUT" && chemin.startsWith("/tf/")) {
-      await this.state.storage.put("tf:" + chemin.slice("/tf/".length), await request.text());
+      const brut = await request.text();
+      let ligne;
+      try { ligne = JSON.parse(brut); } catch { return new Response("invalid_event", { status: 400 }); }
+      if (ligne && ligne.payload && ligne.payload.source === TABLEAU_SOURCE) {
+        const payload = ligne.payload;
+        const recu = Number(ligne.receivedAt);
+        const event = String(payload.event || "UNKNOWN").replace(/[^A-Z0-9_]/g, "").slice(0, 32);
+        const bar = String(payload.bar_time || "0").replace(/[^0-9A-Za-z_-]/g, "").slice(0, 40);
+        const cle = "evt:" + String(Number.isFinite(recu) ? Math.max(0, Math.trunc(recu)) : Date.now()).padStart(16, "0")
+          + ":" + event + ":" + bar;
+        await this.state.storage.put(cle, brut);
+        const toutes = await this.state.storage.list({ prefix: "evt:" });
+        if (toutes.size > 200) {
+          const anciennes = [...toutes.keys()].sort().slice(0, toutes.size - 200);
+          await Promise.all(anciennes.map((k) => this.state.storage.delete(k)));
+        }
+      } else {
+        // Compatibilité Micropulse : son contrat de boîte reste inchangé.
+        await this.state.storage.put("tf:" + chemin.slice("/tf/".length), brut);
+      }
       return new Response("ok");
     }
     if (chemin === "/all") {
-      // Tous les emplacements en un tableau JSON : chaque valeur stockée est déjà un JSON complet.
-      const emplacements = await this.state.storage.list({ prefix: "tf:" });
-      return new Response("[" + [...emplacements.values()].join(",") + "]", { status: 200 });
+      // Lire l'historique TABLEAU et les anciennes clés Micropulse, sans mélange des sources.
+      const [tableau, autres] = await Promise.all([
+        this.state.storage.list({ prefix: "evt:" }),
+        this.state.storage.list({ prefix: "tf:" }),
+      ]);
+      const valeurs = [...tableau.entries(), ...autres.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, valeur]) => valeur);
+      return new Response("[" + valeurs.join(",") + "]", { status: 200 });
     }
     // Boîte du spectacle (LIVE_SHOW) : un seul emplacement « latest ».
     if (request.method === "PUT") {
@@ -213,17 +230,6 @@ export class AlignMailbox {
     const stored = await this.state.storage.get("latest");
     return stored ? new Response(stored, { status: 200 }) : new Response(null, { status: 204 });
   }
-}
-
-function box(env, symbol) {
-  return env.ALIGN_TV_MAILBOX.get(env.ALIGN_TV_MAILBOX.idFromName(symbol));
-}
-
-// Un emplacement par timeframe : les alertes de tous les graphiques partent à la même minute ;
-// une alerte M1 ou M3 ne doit jamais écraser le dernier plan M15 (le bridge en a besoin).
-function emplacementTimeframe(payload) {
-  const tf = String(payload.timeframe || "").trim().toUpperCase();
-  return /^[A-Z0-9]{1,8}$/.test(tf) ? tf : SANS_TIMEFRAME;
 }
 
 export default {
@@ -327,56 +333,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, sources: [SOURCE, MICRO_SOURCE] });
-    }
-
-    // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
-    // Authentification : même jeton que /mailbox.
-    if (request.method === "GET" && url.pathname === "/stats") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const maintenant = Date.now();
-      const stats = {};
-      for (const symbol of SYMBOLS) {
-        const res = await box(env, symbol).fetch("https://box/all");
-        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-        stats[symbol] = {
-          count: emplacements.length,
-          timeframes: emplacements.map((e) => ({
-            tf: e?.payload?.timeframe || "?",
-            age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
-            fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
-          })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity)),
-        };
-      }
-      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, stats });
-    }
-
-    // /debug : dump complet de tous les payloads stockés (timeframe + age + contenu).
-    // Authentification : même jeton que /mailbox.
-    if (request.method === "GET" && url.pathname === "/debug") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
-      const symbols = symbol && SYMBOLS.has(symbol) ? [symbol] : [...SYMBOLS];
-      const maintenant = Date.now();
-      const dump = {};
-      for (const sym of symbols) {
-        const res = await box(env, sym).fetch("https://box/all");
-        const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-        dump[sym] = emplacements.map((e) => ({
-          tf: e?.payload?.timeframe || "?",
-          receivedAt: e?.receivedAt,
-          age_ms: e?.receivedAt ? maintenant - Number(e.receivedAt) : null,
-          fresh: e?.receivedAt ? maintenant - Number(e.receivedAt) <= MAX_AGE_MS : false,
-          payload: e?.payload ?? null,
-        })).sort((a, b) => (a.age_ms ?? Infinity) - (b.age_ms ?? Infinity));
-      }
-      return json(200, { ok: true, maintenant, max_age_ms: MAX_AGE_MS, dump });
+      return json(200, { ok: true, service: "align-tv-mailbox", source: TABLEAU_SOURCE, sources: [TABLEAU_SOURCE, MICRO_SOURCE] });
     }
 
     if (request.method === "POST" && url.pathname.startsWith("/ingest/")) {
@@ -402,34 +359,11 @@ export default {
           { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload: propre }) });
         return json(200, { ok: true, symbol: propre.symbol, event: propre.event });
       }
-      if (!payload || payload.source !== SOURCE) return json(202, { ok: true, ignored: true, reason: "not_an_align_snapshot" });
-      const symbol = String(payload.symbol || "").toUpperCase();
-      if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      if (!tickerMatchesSymbol(symbol, payload.tickerid)) {
-        return json(400, { ok: false, error: "symbol_tickerid_mismatch", symbol });
-      }
-      await box(env, symbol).fetch("https://box/tf/" + emplacementTimeframe(payload),
-        { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload }) });
-      return json(200, { ok: true, symbol });
-    }
-
-    if (request.method === "GET" && url.pathname === "/mailbox") {
-      const auth = request.headers.get("authorization") || "";
-      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
-        return json(401, { ok: false, error: "unauthorized" });
-      }
-      const symbol = String(url.searchParams.get("symbol") || "").toUpperCase();
-      if (!SYMBOLS.has(symbol)) return json(400, { ok: false, error: "unsupported_symbol" });
-      // Un message par timeframe, le plus récent d'abord. Au-delà de MAX_AGE_MS, rien n'est servi.
-      const res = await box(env, symbol).fetch("https://box/all");
-      const maintenant = Date.now();
-      const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
-      const frais = emplacements
-        .filter((e) => e && e.payload && maintenant - Number(e.receivedAt) <= MAX_AGE_MS)
-        .sort((a, b) => Number(b.receivedAt) - Number(a.receivedAt));
-      if (frais.length === 0) return json(200, { ok: false, symbol, error: "empty" });
-      return json(200, { ok: true, symbol, receivedAt: frais[0].receivedAt, payload: frais[0].payload,
-        payloads: frais.map((e) => e.payload) });
+      return json(202, {
+        ok: true,
+        ignored: true,
+        reason: payload && payload.source === RETIRED_SOURCE ? "retired_source" : "unsupported_source",
+      });
     }
 
     if (request.method === "GET" && (url.pathname === "/micropulse" || url.pathname === "/tableau")) {

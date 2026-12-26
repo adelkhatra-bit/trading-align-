@@ -217,9 +217,8 @@ def decider(memoire, evt, now_ms):
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
     if ev == STOP_DEPLACE:
-        dernier = int(marche.get("stop_ms") or 0)
-        if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
-            return False, "stop_trop_rapproche"
+        # Chaque déplacement de stop émis par l'indicateur est un événement utile.
+        # L'identifiant de bougie empêche déjà de rejouer le même événement.
         return True, "ok"
     if ev in PRE_ENTREE:
         cle = cle_setup(evt)
@@ -232,9 +231,9 @@ def decider(memoire, evt, now_ms):
     cle = cle_setup(evt)
     if cle is not None and list(cle) in (marche.get("setups_entree") or []):
         return False, "entree_deja_annoncee"
-    dernier = int(marche.get("dernier_ms") or 0)
-    if dernier and (now_ms - dernier) < INTERVALLE_MIN_S * 1000:
-        return False, "trop_rapproche"
+    # Chaque PLAN distinct validé par ALIGN TABLEAU est diffusé immédiatement.
+    # Le dédoublonnage par identifiant et par (sens, entrée, SL) suffit ; aucun cooldown
+    # temporel secondaire ne doit supprimer une nouvelle décision du graphique.
     return True, "ok"
 
 
@@ -324,22 +323,19 @@ def version_attendue(chemin=PINE):
 
 
 def controler(evt, attendue=None):
-    """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
+    """Contrôle non décisionnel du contrat ALIGN TABLEAU.
 
-    refus : l'entrée viole une règle mesurée de l'or (contre le jour sans la 1 h, stop trop serré). Rien n'est recalculé :
-    on relit les valeurs envoyées par le graphique. Valeur absente = règle non jugée."""
+    Le bot vérifie la cohérence de version à titre diagnostique, mais ne recalcule
+    ni ne refuse la décision du graphique selon des filtres directionnels ou ATR locaux."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
         return [], []
     refus, avis = [], []
     attendue = attendue or version_attendue()
     if attendue and evt.get("moteur") != attendue:
-        avis.append("Alerte TradingView pas à jour : dis-le à Claude")
-    if evt["marche"] == "GOLD":
-        sens = 1 if evt.get("sens") == "LONG" else -1
-        if evt.get("jour") == -sens and evt.get("h1") != sens:      # même règle que f_contreJour ; 1 h absente = refus
-            refus.append("contre la tendance du jour")
-        if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
-            refus.append("stop trop serré")
+        # Diagnostic seulement : ne pas substituer une décision Python au verdict Pine.
+        avis.append("Version moteur différente de celle du dépôt : vérifier l'alerte TradingView")
+    # Aucun filtre directionnel, ATR ou risque propre au bot ne peut annuler un PLAN :
+    # ALIGN TABLEAU a déjà décidé. Les contrôles de structure et de fraîcheur restent actifs.
     return refus, avis
 
 

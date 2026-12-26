@@ -13,37 +13,22 @@ const namespace = {
 const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace };
 const call = async (m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), env); return [r.status, await r.json()]; };
 const ok = (c, msg) => { if (!c) { console.log("ÉCHEC", msg); process.exit(1); } console.log("OK  ", msg); };
-let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok, "health");
+let [s, b] = await call("GET", "/health");
+ok(s === 200 && b.ok && b.source === "ALIGN_TABLEAU" && b.sources.includes("MICROPULSE_SIMPLE"), "health annonce ALIGN_TABLEAU comme source canonique");
 [s] = await call("POST", "/ingest/" + "x".repeat(40), "{}"); ok(s === 401, "ingest refusé sans bon jeton");
-[s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"AUTRE"}'); ok(s === 202 && b.ignored, "message non ALIGN ignoré");
-[s] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"EURUSD"}'); ok(s === 400, "symbole hors liste refusé");
-[s] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"BTCUSD","tickerid":"CRYPTO:BTCUSD","price":64000}'); ok(s === 200, "BTC stocké");
-[s] = await call("GET", "/mailbox?symbol=BTCUSD"); ok(s === 401, "lecture refusée sans jeton");
-[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN }); ok(s === 200 && b.payload.price === 64000 && b.receivedAt > 0, "lecture BTC avec jeton");
-[s, b] = await call("GET", "/mailbox?symbol=NAS100", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN }); ok(s === 400 && b.error === "unsupported_symbol", "NASDAQ refusé hors périmètre");
-// Webhook TradingView sans jeton : accepté UNIQUEMENT depuis les IP officielles TradingView.
-[s] = await call("POST", "/ingest/tradingview", '{"source":"ALIGN_MTF_PRO_V25","symbol":"XAUUSD","tickerid":"FOREXCOM:XAUUSD","price":2400}', { "cf-connecting-ip": "1.2.3.4" });
-ok(s === 401, "webhook /ingest/tradingview refusé hors IP TradingView");
-[s] = await call("POST", "/ingest/tradingview", '{"source":"ALIGN_MTF_PRO_V25","symbol":"XAUUSD","tickerid":"FOREXCOM:XAUUSD","price":2400}');
-ok(s === 401, "webhook /ingest/tradingview refusé sans IP");
-[s] = await call("POST", "/ingest/tradingview", '{"source":"ALIGN_MTF_PRO_V25","symbol":"XAUUSD","tickerid":"FOREXCOM:XAUUSD","price":2400}', { "cf-connecting-ip": "52.89.214.238" });
-ok(s === 200, "webhook TradingView accepté depuis une IP officielle");
-[s, b] = await call("GET", "/mailbox?symbol=XAUUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
-ok(s === 200 && b.payload.price === 2400, "GOLD lu après webhook TradingView");
-// 18/11 : alerte NAS100 envoyée avec « BTCUSD » → refusée, la boîte BTC reste intacte.
-[s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"BTCUSD","tickerid":"FX:NAS100","price":27000}');
-ok(s === 400 && b.error === "symbol_tickerid_mismatch", "marché mélangé refusé (NAS100 déclaré BTCUSD)");
+[s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"AUTRE"}');
+ok(s === 202 && b.ignored && b.reason === "unsupported_source", "source inconnue ignorée");
+[s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN,
+  '{"source":"ALIGN_MTF_PRO_V25","symbol":"BTCUSD","tickerid":"CRYPTO:BTCUSD","price":64000}');
+ok(s === 202 && b.ignored && b.reason === "retired_source", "ancien flux V25 explicitement retiré");
 [s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
-ok(s === 200 && b.payload.price === 64000, "boîte BTC non polluée");
-[s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"NAS100","price":27000}');
-ok(s === 400 && b.error === "unsupported_symbol", "symbole NASDAQ refusé explicitement");
-
+ok(s === 404 && b.error === "not_found", "ancienne route /mailbox supprimée");
 // ── MICROPULSE_SIMPLE : source séparée, jamais mélangée aux boîtes ALIGN ──────────────────────────────
 const TV = { "cf-connecting-ip": "52.89.214.238" };
 const AUTH = { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN };
 const micro = (o) => JSON.stringify({ source: "MICROPULSE_SIMPLE", event: "ENTRY_LONG", tickerid: "COINBASE:BTCUSD", bar_time: "2026-12-13T18:00:00Z",
   interval: "1", close: 47900, entry: 47903.03, sl: 47885.25, tp: 47940.96, ...o });
-[s, b] = await call("GET", "/health"); ok(b.sources.includes("MICROPULSE_SIMPLE") && b.source === "ALIGN_MTF_PRO_V25", "health annonce la 2e source sans changer la source ALIGN");
+[s, b] = await call("GET", "/health"); ok(b.sources.includes("MICROPULSE_SIMPLE") && b.source === "ALIGN_TABLEAU", "health conserve ALIGN_TABLEAU comme source canonique");
 [s, b] = await call("POST", "/ingest/tradingview", micro({}), TV); ok(s === 200 && b.symbol === "BTCUSD" && b.event === "ENTRY_LONG", "Micropulse BTC accepté depuis une IP TradingView");
 [s] = await call("POST", "/ingest/tradingview", micro({}), { "cf-connecting-ip": "1.2.3.4" }); ok(s === 401, "Micropulse refusé hors IP TradingView");
 [s, b] = await call("GET", "/micropulse?symbol=BTCUSD"); ok(s === 401, "lecture Micropulse refusée sans jeton");
@@ -51,7 +36,7 @@ const micro = (o) => JSON.stringify({ source: "MICROPULSE_SIMPLE", event: "ENTRY
 ok(s === 200 && b.events.length === 1 && b.events[0].payload.entry === 47903.03 && b.events[0].payload.symbol === "BTCUSD" && b.events[0].receivedAt > 0, "lecture Micropulse BTC");
 [s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(s === 200 && b.events.length === 0, "boîte GOLD vide : pas de fuite BTC → GOLD");
 [s, b] = await call("GET", "/micropulse?symbol=NAS100", undefined, AUTH); ok(s === 400 && b.error === "unsupported_symbol", "NASDAQ refusé sur /micropulse");
-[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, AUTH); ok(s === 200 && b.payload.price === 64000 && !JSON.stringify(b).includes("MICROPULSE"), "boîte ALIGN BTC intacte (aucun Micropulse dedans)");
+[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, AUTH); ok(s === 404 && b.error === "not_found", "ancienne boîte MTF V25 absente");
 [s, b] = await call("POST", "/ingest/tradingview", micro({ tickerid: "FOREXCOM:XAUUSD", event: "ENTRY_SHORT", entry: 2400, sl: 2410, tp: 2380, close: 2400 }), TV);
 ok(s === 200 && b.symbol === "XAUUSD", "Micropulse GOLD classé par le graphique réel");
 [s, b] = await call("GET", "/micropulse?symbol=XAUUSD", undefined, AUTH); ok(b.events.length === 1 && b.events[0].payload.event === "ENTRY_SHORT", "lecture Micropulse GOLD");
@@ -126,8 +111,8 @@ ok(s === 200 && b.voiceEnabled && b.voice.speaker === "l", "état vocal et locut
 ok(s === 200 && !b.voiceEnabled, "désactivation coach vocal propagée à la scène");
 [s, b] = await call("GET", "/show/state", undefined, { origin: "https://adelkhatra-bit.github.io" });
 ok(s === 200 && !b.voiceEnabled && b.voice === null, "désactivation arrête aussi l'avatar");
-[s, b] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
-ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la boîte BTC");
+[s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH);
+ok(s === 200 && b.events.length === 0, "spectacle isolé de la boîte ALIGN TABLEAU BTC");
 // « je suis là » : jeton en en-tête uniquement, marché validé, présence isolée de l'état d'affichage
 {
   const pr = async (q, headers = {}) => { const r = await w.fetch(new Request("https://x/show/presence?" + q, { method: "GET", headers }), env); return [r.status, await r.json()]; };
@@ -154,36 +139,14 @@ ok(s === 200 && b.payload.price === 64000, "relais du spectacle isolé de la bo�
 }
 console.log("OK   présence « je suis là » validée");
 
-// Régression 04/12 : une alerte M1 ou M3 reçue dans la même fenêtre de relais ne doit jamais effacer le plan M15.
+// L'ancien flux V25 est refusé même depuis une IP TradingView autorisée.
 {
-  const alerte = (timeframe, price) => ({ source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD", timeframe, price });
-  const envoi = (p) => call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, JSON.stringify(p));
-  const lire = () => call("GET", "/mailbox?symbol=BTCUSD", undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
-  const parTf = (b) => Object.fromEntries((b.payloads || []).filter((p) => p.timeframe).map((p) => [p.timeframe, p]));
-  let [s] = await envoi(alerte("M15", 64100)); ok(s === 200, "alerte M15 stockée");
-  [s] = await envoi(alerte("M1", 64110)); ok(s === 200, "alerte M1 stockée juste après le M15");
-  [s] = await envoi(alerte("M3", 64120)); ok(s === 200, "alerte M3 stockée juste après");
-  let b;
-  [s, b] = await lire();
-  ok(s === 200 && parTf(b).M15?.price === 64100 && parTf(b).M1?.price === 64110 && parTf(b).M3?.price === 64120,
-    "M15, M1 et M3 coexistent dans la boîte : aucun écrasement");
-  ok(b.ok && b.payload && Array.isArray(b.payloads) && b.receivedAt > 0, "forme de réponse compatible : payload + payloads + receivedAt");
-  await envoi(alerte("M1", 64130));
-  [s, b] = await lire();
-  const m1 = (b.payloads || []).filter((p) => p.timeframe === "M1");
-  ok(m1.length === 1 && m1[0].price === 64130, "un seul emplacement par timeframe : la plus récente remplace l'ancienne");
-  ok(parTf(b).M15?.price === 64100, "le plan M15 reste intact après le nouvel M1");
-  await env.ALIGN_TV_MAILBOX.get("BTCUSD").fetch("https://box/tf/H4", { method: "PUT",
-    body: JSON.stringify({ receivedAt: Date.now() - 11 * 60 * 1000, payload: alerte("H4", 1) }) });
-  [s, b] = await lire();
-  ok(s === 200 && !(b.payloads || []).some((p) => p.timeframe === "H4"), "emplacement vieux de plus de 10 min jamais servi");
-  const sansTf = await envoi({ source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD", price: 64140 });
-  ok(sansTf[0] === 200, "alerte sans timeframe acceptée (rangée à part)");
-  [s, b] = await lire();
-  ok(s === 200 && (b.payloads || []).some((p) => p.price === 64140 && !p.timeframe) && parTf(b).M15?.price === 64100,
-    "alerte sans timeframe ne remplace aucun timeframe");
+  const ancien = { source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD", timeframe: "M15", price: 64100 };
+  const [st, body] = await call("POST", "/ingest/tradingview", JSON.stringify(ancien), TV);
+  ok(st === 202 && body.ignored && body.reason === "retired_source", "webhook V25 désactivé");
+  const [readStatus, readBody] = await call("GET", "/mailbox?symbol=BTCUSD", undefined, AUTH);
+  ok(readStatus === 404 && readBody.error === "not_found", "aucune lecture de l'ancienne mailbox");
 }
-console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3");
 
 // ALIGN TABLEAU : boîte séparée, texte lisible + JSON en dernière ligne.
 {
@@ -195,6 +158,11 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
   [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
   ok(b.events.length === 1 && b.events[0].payload.entry === 3611.98, "lecture TABLEAU GOLD");
   [s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 0, "TABLEAU : pas de fuite GOLD → BTC");
+  [s, b] = await call("POST", "/ingest/tradingview", "texte\n" + tab({ bar_time: "2", entry: 3612.0, sl: 3606.0, tp1: 3620.0 }), TV);
+  ok(s === 200, "deuxième PLAN TABLEAU accepté");
+  [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
+  ok(b.events.length === 2 && b.events[0].payload.bar_time === "1" && b.events[1].payload.bar_time === "2",
+     "TABLEAU conserve deux PLAN successifs au lieu d'écraser le premier");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ tickerid: "TVC:DXY" }), TV); ok(s === 400, "TABLEAU : dollar refusé");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ interval: "5" }), TV); ok(s === 400, "TABLEAU : autre unité refusée");
   // 24/12, 11 h 46 : « 400 Bad Request » sur une zone touchée, le message n'arrivait jamais sur Telegram.

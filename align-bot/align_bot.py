@@ -236,7 +236,9 @@ def detail_bridge_invalide(payload):
 
 
 def fetch_tv_mtf(pair):
-    """Lit les snapshots Pine/ROBOT V12 conservés par symbole et timeframe ; jamais de données inventées."""
+    """Compatibilité historique V25 ; désactivée en production au profit des événements ALIGN TABLEAU."""
+    if globals().get("ALIGN_TABLEAU_CANONIQUE") is True:
+        return {"available": False, "reason": "source MTF V25 retirée ; utiliser ALIGN_TABLEAU", "snapshots": {}}
     if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
         return {"available": False, "reason": "bridge TradingView non configuré", "snapshots": {}}
     symbol = {"XBTUSD": "BTCUSD"}.get(pair, pair.upper())
@@ -1679,8 +1681,10 @@ def cme_ouvert(ts):
         return False
     return ct.hour != 16
 
-# Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la source unique. False = ancien contrôle strict.
-V25_RETIRE = True
+# Source canonique de production : ALIGN_TABLEAU. L'ancien alias est conservé uniquement
+# pour les garde-fous et tests historiques qui doivent rester fail-closed.
+ALIGN_TABLEAU_CANONIQUE = True
+V25_RETIRE = ALIGN_TABLEAU_CANONIQUE
 
 
 def symboles_bridge_obligatoires(ts=None):
@@ -5086,8 +5090,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
     if not proprios:
         return 0
     for marche in MARCHES:
-        if marche != "BTC" and not cme_ouvert(int(maintenant)):
-            continue
+        # Le calendrier CME ne peut pas annuler un événement déjà émis par ALIGN TABLEAU.
+        # La fraîcheur et l'état du plan sont contrôlés par decider(), pas par un second calendrier.
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
