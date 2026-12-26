@@ -538,6 +538,16 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("pas une certitude", self.src)
         self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
 
+    def test_en_position_une_zone_d_en_face_n_est_plus_un_signal(self):
+        """Adel, 26 decembre : en long, aucune etiquette SHORT avant le dernier objectif, seulement des obstacles."""
+        self.assertIn("and not (vSens != 0 and cote == -vSens)", self.src)
+        self.assertIn("if voirZones and not na(shoEnt) and vSens != 1", self.src)
+        self.assertIn("if voirZones and not na(achEnt) and vSens != -1", self.src)
+        corps = self.src[self.src.index("f_zonesEnFace() =>"):self.src.index("// ═══ ZONE VISEE")]
+        self.assertIn("OBSTACLE avant TP 1", corps)
+        self.assertNotIn("alert(", corps)
+        self.assertGreater(self.src.index("f_zonesEnFace() =>"), self.src.index("Etat lu = "))
+
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
         confirme, ces niveaux ne servent QU'A AFFICHER. Aucune entree, aucune alerte, aucun JSON
