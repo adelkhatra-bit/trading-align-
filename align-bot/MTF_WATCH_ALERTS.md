@@ -1,3 +1,14 @@
+> ## ⚠️ DOCUMENT PÉRIMÉ
+>
+> Ce document décrit l'ancien moteur **ALIGN_MTF_PRO_v25**, qui est **abandonné**.
+> L'indicateur unique du projet est **ALIGN TABLEAU**.
+>
+> **➡️ Architecture réelle : [docs/ALIGN_ARCHITECTURE.md](../docs/ALIGN_ARCHITECTURE.md)**
+>
+> Rien n'a été supprimé ici : le contenu est conservé pour l'historique des décisions.
+> Mais **ne suis aucune de ses instructions d'installation ou d'alertes** : elles
+> renvoient à v25 et créeraient une configuration périmée.
+
 # ALIGN — Préalertes MTF Telegram
 
 ## Règle de diffusion
