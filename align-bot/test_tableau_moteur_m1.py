@@ -502,8 +502,8 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
         self.assertEqual(sum("f_zoneRang(close" in l and "rangZone)" in l for l in self.src.split("\n")), 2,
                          "il faut EXACTEMENT deux appels pour la zone 3 : un cote achat, un cote short")
-        self.assertIn("zb, zh, zt,  1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
-        self.assertIn("zb, zh, zt, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
+        self.assertIn("vertB,  vertH,  vertT,   1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
+        self.assertIn("rougeB, rougeH, rougeT, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
         self.assertIn("int   rangZone = (estBtc or estOr) ? 3 : 1", self.src,
                       "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
         for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
@@ -526,30 +526,34 @@ class ZoneApprochee(unittest.TestCase):
                 if v in l:
                     self.assertRegex(l, r"array\.(new|push|pop|size)", v + " sort de l'affichage")
 
-    def test_la_zone_visee_est_un_dessin_et_n_invente_pas_de_cible(self):
-        """Adel, 26 decembre : voir la zone ou le prix devrait aller. Une seule, jamais dans le moteur ni dans une alerte."""
+    def test_la_zone_visee_est_un_dessin_seulement_en_position(self):
+        """Adel, 26 decembre : « ton carre bleu sert uniquement lorsqu'on a une position en cours »."""
         lignes = self.src.split("\n")
         moteur = next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = "))
-        vus = [i for i, l in enumerate(lignes) if any(m in l for m in ("f_zoneVisee", "boiteVisee", "etiqVisee", "viseBas", "viseHaut", "viseTp", "viseSens"))]
+        vus = [i for i, l in enumerate(lignes) if any(m in l for m in ("f_zoneVisee", "boiteVisee", "viseBas", "viseHaut", "viseTp", "viseSens"))]
         self.assertGreater(min(vus), moteur, "le moteur ne doit pas la lire")
         self.assertFalse([lignes[i] for i in vus if "alert(" in lignes[i] or "f_jp(" in lignes[i]])
         self.assertEqual(sum("boiteVisee := box.new(" in l for l in lignes), 1, "une seule zone visee a l'ecran")
-        self.assertIn("vSens != 0 ? vSens : nz(d60) == nz(d240) ? nz(d60) : 0", self.src, "1 h et 4 h en desaccord : aucune cible")
-        self.assertIn("pas une certitude", self.src)
+        self.assertIn("    if voirZones and vSens != 0 and not na(zb)\n        [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()", self.src)
+        self.assertNotIn("PAS DE ZONE VISEE", self.src)
         self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
 
-    def test_une_zone_du_mauvais_cote_est_marquee_invalide(self):
-        """Adel, 26 decembre : « marque invalide sur la zone short si le marche n'est pas cense se retourner a ce niveau-la »."""
-        self.assertIn("f_invalide(int cote) => vSens != 0 ? cote == -vSens : nz(d240) == -cote or (estOr and nz(d60) == -cote)", self.src)
-        self.assertIn('else if nz(x240) == -s', self.src, "la regle du moteur que l'affichage recopie a change")
-        self.assertIn('else if estOr and nz(x60) == -s', self.src, "la regle de l'or que l'affichage recopie a change")
-        self.assertIn("if voirZones and not na(shoEnt) and not f_invalide(-1)", self.src)
-        self.assertIn("if voirZones and not na(achEnt) and not f_invalide(1)", self.src)
-        self.assertEqual(self.src.count(" · INVALIDE  "), 1)
-        self.assertGreater(self.src.index("f_invalide(int cote)"), self.src.index("Etat lu = "))
-        for l in self.src.split("\n"):
-            if "f_invalide(" in l or "f_zonesEnFace" in l:
-                self.assertNotIn("alert(", l)
+    def test_zones_grises_en_position_et_normales_sinon(self):
+        """Adel, 26 decembre : « plus de position, on revient en normal ; position en cours, tu me grisonnes les zones »."""
+        self.assertIn("col = vSens != 0 ? color.new(color.gray, 88) : role == 1 ? color.new(color.green, 85)", self.src)
+        self.assertIn("color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red", self.src)
+        self.assertIn("not na(achEnt) and vSens == 0", self.src)
+        self.assertIn("not na(shoEnt) and vSens == 0", self.src)
+        self.assertNotIn("INVALIDE  ", self.src)
+
+    def test_achat_seulement_sur_du_vert_short_seulement_sur_du_rouge(self):
+        """Adel, 26 decembre : « la zone d'achat 1, des fois, elle va au-dessus du carre rouge »."""
+        self.assertIn("[vertB, vertH, vertT]    = f_zonesDe(1)", self.src)
+        self.assertIn("[rougeB, rougeH, rougeT] = f_zonesDe(-1)", self.src)
+        self.assertIn("f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)", self.src)
+        self.assertIn("f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)", self.src)
+        rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
+        self.assertNotIn("zb, zh, zt", rang)
 
     def test_l_entree_attend_au_bord_de_la_zone_btc_et_or(self):
         """Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
@@ -679,13 +683,11 @@ class ZoneApprocheeVisuelEtSens(unittest.TestCase):
         self.assertIn('"\\nTopStep      " + f_top(apBas)', self.src)
         self.assertIn('"   (ecart " + f_px(f_topNum(apBas) - apBas) + ")"', self.src)
 
-    def test_le_dessin_est_gris_et_marque_non_valide(self):
-        self.assertIn("NON VALIDEE", self.src)
-        self.assertIn("border_color=color.new(color.gray, 20), border_style=line.style_dotted", self.src)
-
-    def test_le_dessin_disparait_quand_un_plan_existe(self):
-        """Grise = pas valide. Des qu'un vrai plan existe, le gris s'efface."""
-        self.assertIn("if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3", self.src)
+    def test_plus_de_boite_grise_sans_position(self):
+        """Adel, 26 decembre : « on reste en normal, carre rouge ou carre vert ». L'alerte, elle, continue de partir."""
+        self.assertNotIn("boiteAp", self.src)
+        self.assertNotIn("NON VALIDEE", self.src)
+        self.assertIn("if zoneApprochee\n", self.src)
 
     def test_assez_de_place_pour_tout_dessiner(self):
         """38 zones + 2 trous + 1 zone approchee : la limite doit suivre,
