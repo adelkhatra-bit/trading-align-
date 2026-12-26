@@ -31,6 +31,19 @@ class Nettoyage(unittest.TestCase):
         self.assertEqual(self.jouer("VIP:10:", True, droit=False), 1)
         self.assertEqual(self.effaces(), [])
 
+    def test_un_message_ineffacable_n_en_bloque_pas_cent(self):
+        effaces = []
+
+        def appel(m, **p):
+            if m != "deleteMessages":
+                return {"ok": True, "result": {"id": 9, "status": "administrator", "can_post_messages": True}}
+            if 1 in p["message_ids"] or 57 in p["message_ids"]:
+                return {"ok": False, "description": "Bad Request: message can't be deleted"}
+            effaces.extend(p["message_ids"])
+            return {"ok": True}
+        self.assertEqual(n.nettoyer(ETAT, n.lire_plan("GOLD:200:99"), True, appel, pause=lambda s: None), 0)
+        self.assertEqual(sorted(effaces), [i for i in range(1, 201) if i not in (1, 57, 99)])
+
     def test_plan_douteux_refuse(self):
         for p in ("", "LORY:10:", "BTC:abc:", "BTC:0:", "BTC:10:;BTC:20:", "BTC:10:x"):
             with self.subTest(p=p), self.assertRaises(ValueError):
