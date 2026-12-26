@@ -4762,9 +4762,14 @@ def lire_micropulse(marche):
 DOLLAR_SEUIL_OR_PCT = 0.03
 
 
-def dollar_refuse_or(etat, marche, sens, maintenant=None):
-    """Motif de refus si le dollar ne confirme pas une entrée sur l'or ; None si l'entrée est confirmée ou si le marché n'est pas l'or.
-    SHORT or = dollar haussier (1 h > +0,03 %), LONG or = dollar baissier (1 h < -0,03 %). Pas de DXY frais = refus (fail closed)."""
+def dollar_avis_or(etat, marche, sens, maintenant=None):
+    """AVIS CONSULTATIF du dollar sur une entrée OR ; None quand le dollar confirme ou que le marché n'est pas l'or.
+
+    Adel, 26 décembre : le DXY est une CONFIRMATION COMPLÉMENTAIRE, jamais une condition
+    obligatoire. Cette fonction calcule un avis ("dollar_non_confirme" / "dollar_indisponible")
+    que les appelants AFFICHENT, mais qu'aucun d'eux n'utilise pour annuler une préparation,
+    supprimer un ordre ou empêcher une entrée GOLD. Le fail-closed est supprimé.
+    SHORT or = dollar haussier (1 h > +0,03 %), LONG or = dollar baissier (1 h < -0,03 %)."""
     if marche != "GOLD":
         return None
     di = dxy_info(etat or {}, maintenant=maintenant)
@@ -4810,10 +4815,12 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
     risque = abs(entree - sl)
     if risque <= 0 or abs(tp - entree) / risque < RR_MIN_ENTREE:
         return None, "rr_visuel_insuffisant"
-    motif_dollar = dollar_refuse_or(etat, marche, evt.get("sens"), maintenant)
-    if motif_dollar:
-        return None, motif_dollar
-    return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel"), None
+    # DXY CONSULTATIF (Adel, 26 decembre) : le dollar est une confirmation complementaire,
+    # jamais une condition obligatoire. Favorable, defavorable, neutre ou indisponible :
+    # aucun de ces etats ne supprime une entree GOLD qui satisfait les regles ALIGN TABLEAU.
+    # L'avis est conserve pour l'affichage ; il ne bloque plus.
+    avis_dollar = dollar_avis_or(etat, marche, evt.get("sens"), maintenant)
+    return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel", avis_dollar=avis_dollar), None
 
 
 # ───────────────────────────── ALIGN TABLEAU → Telegram ─────────────────────────────
@@ -19271,12 +19278,12 @@ def agent(m, r, cle, ferme):
             cle.pop("ordre", None)
             out.append(f"🧠 {ICONE.get(m, '')} {m} : déclencheur Pine valide mais filtré par la mémoire de risque ({w_}/{n_} gagnés).")
             return out
-        motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-        if motif_dollar:
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-            return out
+        # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+        # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+        avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+        if avis_dollar:
+            cle["avis_dollar"] = avis_dollar
+            print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
         motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
         if motif_rg:
             cle["prep"] = False
@@ -19357,12 +19364,12 @@ def agent(m, r, cle, ferme):
             if non:
                 out.append(f"🧠 {ICONE.get(m, '')} {m} : cassure vue, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
                 return out
-            motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-            if motif_dollar:
-                cle["prep"] = False
-                cle.pop("ordre", None)
-                print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-                return out
+            # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+            # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+            avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+            if avis_dollar:
+                cle["avis_dollar"] = avis_dollar
+                print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
             motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
             if motif_rg:
                 cle["prep"] = False
@@ -19566,12 +19573,12 @@ def agent(m, r, cle, ferme):
                     cle["prep"] = False; cle.pop("ordre", None)
                     out.append(f"🧠 {ICONE.get(m, '')} {m} : prix dans la zone, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
                     return out
-                motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-                if motif_dollar:
-                    cle["prep"] = False
-                    cle.pop("ordre", None)
-                    print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-                    return out
+                # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+                # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+                avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+                if avis_dollar:
+                    cle["avis_dollar"] = avis_dollar
+                    print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
                 motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
                 if motif_rg:
                     cle["prep"] = False

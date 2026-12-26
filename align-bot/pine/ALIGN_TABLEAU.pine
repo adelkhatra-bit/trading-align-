@@ -1071,6 +1071,11 @@ f_moteur() =>
                     array.push(zt, touches)
         nz_ = array.size(zb)
         int meilleurAge = na
+        // Adel, 26 decembre : « la zone, c'est la zone qu'on vise ». zBas/zHaut etaient
+        // ecrits a DEUX endroits dans cette boucle : la zone qui CONTIENT le prix, et la
+        // zone du PLAN. Une zone contenante rencontree plus tard ecrasait la zone du plan.
+        // Ce drapeau rend la zone visee prioritaire ; sans plan, rien ne change.
+        bool zonePlan = false
         for x = 0 to (nz_ > 0 ? nz_ - 1 : 0)
             if nz_ > 0
                 bas  = array.get(zb, x)
@@ -1078,8 +1083,9 @@ f_moteur() =>
                 role = f_role(bas, haut, seuil, closes1h)
                 if high >= bas and low <= haut
                     dansZone := true
-                    zBas  := bas
-                    zHaut := haut
+                    if not zonePlan
+                        zBas  := bas
+                        zHaut := haut
                 // Adel, 23 decembre : " il met toutes les fleches vers le bas, mais il propose
                 // un long ". La mesure des 70 jours ne prend AUCUN trade quand le sens est flou
                 // (FILTRE renvoie 0 -> on passe au suivant). On ne cherche donc une confirmation
@@ -1094,6 +1100,7 @@ f_moteur() =>
                         pStop := sc
                         zBas  := bas
                         zHaut := haut
+                        zonePlan := true
         // Pas de plan de zone : le retournement donne le sien, une seule fois par cassure.
         if cassureActive and retTouche and not f_contreJour(retSens, dD, d60) and f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt) and (retNiv - retStop) * retSens > 0
             parCassure := true
