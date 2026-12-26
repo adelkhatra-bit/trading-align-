@@ -54,11 +54,19 @@ PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamai
 ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
 # Simple information de marche : utile au moteur, bruit pour un abonne.
 INTERNE_NON_DIFFUSE = ("TENDANCE", "ZONE", "CASSURE_ZONE") + CASSURES
+# Messages qui n'ont de sens qu'apres une entree annoncee.
+SUIVI_POSITION = TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE, PLAN_EFFACE)
 # Le stop suiveur se recalait a chaque tick : jusqu'a 60 messages par heure pendant une position.
 STOP_INTERVALLE_MIN_S = 300
 SETUPS_MAX = 40
 
+# Entre deux pre-alertes d'un meme marche : 10 min, comme sur le graphique, et 30 min quand la
+# seconde annonce le sens CONTRAIRE. Le graphique n'espace que les messages, pas les demi-tours.
+PRE_ALERTE_ECART_MS = 600_000
+DEMI_TOUR_ECART_MS = 1_800_000
+
 SENS = ("LONG", "SHORT")
+SCENARIO_VALIDE = re.compile(r"[A-Z]{2,8}-[0-9]{6}-[0-9]{4}")
 
 
 def _niveaux_coherents(sens, entry, sl, objectifs):
@@ -94,6 +102,11 @@ def normaliser(payload, recu_ms):
         "texte": str(payload.get("texte") or "").strip()[:600],
         "moteur": str(payload.get("moteur") or "").strip()[:40],
     }
+    # Reference du scenario, fabriquee par le graphique et lui seul. Absente (alerte
+    # TradingView plus ancienne) ou mal formee : rien n'est invente ici.
+    scenario = str(payload.get("scenario") or "").strip()
+    if SCENARIO_VALIDE.fullmatch(scenario):
+        evt["scenario"] = scenario
     # Contexte du graphique, pour le contrôle avant annonce (`_nombre` n'accepte que des prix positifs).
     if str(payload.get("jour")) in ("-1", "0", "1"):
         evt["jour"] = int(payload["jour"])
@@ -105,9 +118,12 @@ def normaliser(payload, recu_ms):
         return evt, None
 
     sens = str(payload.get("sens") or "").strip().upper()
-    if sens not in SENS:
+    if sens in SENS:
+        evt["sens"] = sens
+    elif evenement != ZONE_APPROCHEE:
         return None, "sens_inconnu"
-    evt["sens"] = sens
+    # Une zone approchee SANS sens est un marche indecis, pas un message invalide : le
+    # graphique envoie NEUTRE et le Worker omet le champ. La refuser la faisait disparaitre.
     if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT):      # rappel facultatif de la position en cours, pour la protection
         for cle in ("entry", "sl"):
             if _nombre(payload.get(cle)) is not None:
@@ -216,6 +232,10 @@ def decider(memoire, evt, now_ms):
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
+    # Suivi de position : reserve a une entree reellement annoncee. Sinon l'abonne recoit
+    # « SORS » ou « TP atteint » pour une position dont il n'a jamais entendu parler.
+    if ev in SUIVI_POSITION and not marche.get("setups_entree"):
+        return False, "suivi_sans_entree_annoncee"
     if ev == STOP_DEPLACE:
         dernier = int(marche.get("stop_ms") or 0)
         if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
@@ -225,6 +245,14 @@ def decider(memoire, evt, now_ms):
         cle = cle_setup(evt)
         if cle is not None and meme_zone(cle, marche.get("setups_pre") or [], evt.get("atr15")):
             return False, "setup_deja_annonce"
+        if ev == ZONE_APPROCHEE and marche.get("pre_ms"):
+            # Mesure sur l'heure de RECEPTION, pas sur l'heure courante : un message ecarte
+            # reste ecarte, il ne repart pas en retard une fois le delai ecoule.
+            ecart = int(evt.get("recu_ms") or 0) - int(marche["pre_ms"])
+            if ecart < PRE_ALERTE_ECART_MS:
+                return False, "pre_alerte_trop_rapprochee"
+            if evt.get("sens") and marche.get("pre_sens") and evt["sens"] != marche["pre_sens"] and ecart < DEMI_TOUR_ECART_MS:
+                return False, "demi_tour_trop_rapproche"
         return True, "ok"
     if ev != PLAN:                       # sortie, TP et retournement : jamais retardés
         return True, "ok"
@@ -287,6 +315,9 @@ def valider_envoi(memoire, evt, now_ms):
         marche["dernier_ms"] = int(now_ms)
     if ev == STOP_DEPLACE:
         marche["stop_ms"] = int(now_ms)
+    if ev == ZONE_APPROCHEE:
+        marche["pre_ms"] = int(evt.get("recu_ms") or now_ms)
+        marche["pre_sens"] = evt.get("sens")
     # Position terminee : le prochain setup repart neuf, rien ne peut rester bloque.
     if ev == PLAN_EFFACE:
         marche["setups_pre"] = []
@@ -361,6 +392,8 @@ def lignes_message(evt, public=False):
         return [f"{ICONES.get(evt['marche'], '')} {evt['marche']} — ALIGN TABLEAU".strip(), "⛔ SIGNAL REFUSÉ — n'entre pas",
                 "Raison : " + " et ".join(refus)] + ["⚠️ " + a for a in avis]
     lignes = _lignes_message(evt)
+    if evt.get("scenario") and evt.get("evenement") in PRE_ENTREE + ENTREE_CONFIRMEE + SUIVI_POSITION:
+        lignes = lignes + [f"Réf. {evt['scenario']}"]
     if public and evt.get("evenement") == PLAN:
         lignes = [x for x in lignes if not x.startswith("⚠️")] + [RISQUE]
     return lignes + ["⚠️ " + a for a in avis]
@@ -449,6 +482,12 @@ Raison : |Reason:
 PAS D'ENTRÉE|NO ENTRY
 pré-alerte annulée|pre-alert cancelled
 PRÉ-ENTRÉE : le prix approche une zone|PRE-ENTRY: price is approaching a zone
+Sens envisagé : 🟩 ACHAT (long) — indicatif|Possible direction: 🟩 BUY (long) — indicative
+Sens envisagé : 🟥 VENTE (short) — indicatif|Possible direction: 🟥 SELL (short) — indicative
+Sens : pas encore établi, le prix est entre deux zones|Direction: not established yet, price is between two zones
+Distance : |Distance: 
+Rebonds déjà vus sur cette zone : |Bounces already seen on this zone: 
+Réf. |Ref. 
 Zone : |Zone: 
 Repère indicatif, aucun niveau officiel. Attends le message d'entrée.|Indicative only, no official level. Wait for the entry message.
 le marche ferme|the market is closing
@@ -577,8 +616,28 @@ def _lignes_message(evt):
     # message court qui dit ce que c'est : une zone, et rien d'autre.
     if ev == ZONE_APPROCHEE:
         lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
+        # Adel, 26 decembre : « restaure les informations utiles dans les pre-alertes,
+        # notamment le sens indicatif et la distance, sans les presenter comme des niveaux
+        # d'entree officiels ». Le sens n'apparait que lorsqu'il est ETABLI : le Worker ne
+        # transmet « sens » que pour LONG ou SHORT, jamais pour NEUTRE.
+        # Distance et rebonds sont lus dans le texte : le Worker ne transmet pas « touches ».
+        sens = evt.get("sens")
+        if sens == "LONG":
+            lignes.append("Sens envisagé : 🟩 ACHAT (long) — indicatif")
+        elif sens == "SHORT":
+            lignes.append("Sens envisagé : 🟥 VENTE (short) — indicatif")
+        else:
+            lignes.append("Sens : pas encore établi, le prix est entre deux zones")
         if evt.get("zone_low") is not None and evt.get("zone_high") is not None:
             lignes.append(f"Zone : {_px(evt['zone_low'])} - {_px(evt['zone_high'])}")
+        # La distance est LUE dans le texte du graphique : aucune valeur recalculee ici.
+        # Source unique de verite : le chiffre affiche est celui de TradingView.
+        mesure = re.search(r"Distance\s+([0-9][0-9 .,]*)", str(evt.get("texte") or ""))
+        if mesure:
+            lignes.append(f"Distance : {mesure.group(1).strip()}")
+        rebonds = re.search(r"Le prix se dirige vers [^(]*\(([0-9]+) rebonds\)", str(evt.get("texte") or ""))
+        if rebonds:
+            lignes.append(f"Rebonds déjà vus sur cette zone : {rebonds.group(1)}")
         lignes.append("Repère indicatif, aucun niveau officiel. Attends le message d'entrée.")
         return lignes
     if ev == PLAN:

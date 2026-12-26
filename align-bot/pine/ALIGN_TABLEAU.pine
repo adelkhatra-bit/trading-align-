@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=4
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261226-16"
+VERSION_MOTEUR = "M1-20261226-17"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1965,6 +1965,24 @@ if bonneUT and barstate.isconfirmed and not na(casseAv) and casseAv != ""
          + "\n" + f_grosses(0)
          + "\nCe n'est pas une entree : attends ENTRY READY."
     alert(f_bip(tC, f_jbase("CASSURE_ZONE") + f_jsens(casH and not casB ? 1 : casB and not casH ? -1 : close >= open ? 1 : -1) + f_jtexte(tC)), alert.freq_once_per_bar_close)
+// ───────────── reference unique du scenario (Adel, 26 decembre) ─────────────
+// La meme reference suit la pre-alerte, la zone grise, la preparation, l'entree, puis le suivi.
+// Fabriquee ICI et nulle part ailleurs : marche + heure de Paris de la bougie qui l'ouvre.
+// AJOUT PUR : aucune de ces valeurs n'entre dans une decision.
+var string scenZone = ""      // la derniere zone annoncee
+var float  scenBas  = na
+var float  scenHaut = na
+var int    scenSens = 0       // 0 = marche indecis, compatible avec les deux sens
+var string scenPlan = ""      // la preparation, l'entree et la position en cours
+string scenNeuf = (estBtc ? "BTC" : estOr ? "OR" : "AUTRE") + "-" + str.format_time(time, "yyMMdd-HHmm", "Europe/Paris")
+f_jscen(string ref) => ref == "" ? "" : ",\"scenario\":\"" + ref + "\""
+bool scenPrep = gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
+if scenPrep or (planAffiche and not bipPlan and scenPlan == "")
+    int scenVoulu = scenPrep ? gSens : int(nz(aSens))
+    // Rattache a la zone annoncee si c'est la meme bande de prix et un sens compatible.
+    bool scenLie = scenZone != "" and not na(zBas) and zBas <= scenHaut and zHaut >= scenBas and (scenSens == 0 or scenSens == scenVoulu)
+    scenPlan := scenLie ? scenZone : scenNeuf
+
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
@@ -1976,7 +1994,7 @@ if planAffiche and not bipPlan
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_px(aObj3) + f_bipTop(aObj3) : "")
          + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
-    string jPlan = f_jbase("PLAN") + f_jsens(aSens)
+    string jPlan = f_jbase("PLAN") + f_jscen(scenPlan) + f_jsens(aSens)
          + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)
          + (nbObj >= 2 ? f_jp("tp2", aObj2) : "") + (nbObj >= 3 ? f_jp("tp3", aObj3) : "")
          + f_jp("zone_low", zBas) + f_jp("zone_high", zHaut)
@@ -2084,6 +2102,10 @@ if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
     apVuT    := time
+    scenZone := scenNeuf
+    scenBas  := apBas
+    scenHaut := apHaut
+    scenSens := entreDeux ? 0 : apSens
     // Quand le prix est pris entre deux zones, on range laquelle est au-dessus
     // et laquelle est en dessous, pour les nommer sans jamais choisir un sens.
     float zhBas  = apSens == -1 ? apBas    : opBas
@@ -2129,7 +2151,7 @@ if zoneApprochee
                    + (na(apO1) ? "" : "  TP 1 " + f_top(apO1)) + (na(apO2) ? "" : "  TP 2 " + f_top(apO2)) : "")
          + "\nNiveaux PREVUS, non valides : le robot n'a pas confirme, c'est toi qui decides."
     string tAp = entreDeux ? tInd : tDir
-    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jsens(entreDeux ? 0 : apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut)
+    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(entreDeux ? 0 : apSens) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut)
          + (entreDeux ? "" : f_jp("prevu_entree", apEnt) + f_jp("prevu_stop", apStop)
                              + f_jp("prevu_tp1", apO1) + f_jp("prevu_tp2", apO2)
                              + f_jp("top_entry", f_topNum(apEnt)) + f_jp("top_sl", f_topNum(apStop))
@@ -2182,6 +2204,8 @@ if barstate.islast
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
         etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + str.tostring(shoTouches) + " rebonds)  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(color.red, 15), textcolor=color.white, size=size.small)
     if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
+        // La reference ne s'affiche que si la zone grise EST celle qui a ete annoncee.
+        bool scenVu = scenZone != "" and math.abs(scenBas - apBas) <= apTol and math.abs(scenHaut - apHaut) <= apTol
         string sensVu = entreDeux ? "INDECIS — PATIENTE" : apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
         boiteAp := box.new(bar_index - 30, apHaut, bar_index + 12, apBas, border_color=color.new(color.gray, 20), border_style=line.style_dotted, bgcolor=color.new(color.gray, 90))
         // Les traits blancs ne sont pas traces quand le marche est indecis :
@@ -2193,7 +2217,7 @@ if barstate.islast
                 trTp1 := line.new(bar_index - 30, apO1, bar_index + 30, apO1, xloc=xloc.bar_index, color=color.new(color.white, 35), style=line.style_dotted)
             if not na(apO2)
                 trTp2 := line.new(bar_index - 30, apO2, bar_index + 30, apO2, xloc=xloc.bar_index, color=color.new(color.white, 55), style=line.style_dotted)
-        etiqAp  := label.new(bar_index + 12, apSens == 1 ? apBas : apHaut, "ZONE APPROCHEE · " + sensVu + "  —  NON VALIDEE", xloc=xloc.bar_index, style=apSens == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.gray, 25), textcolor=color.new(color.white, 10), size=size.tiny)
+        etiqAp  := label.new(bar_index + 12, apSens == 1 ? apBas : apHaut, "ZONE APPROCHEE · " + sensVu + "  —  NON VALIDEE" + (scenVu ? "  ·  " + scenZone : ""), xloc=xloc.bar_index, style=apSens == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.gray, 25), textcolor=color.new(color.white, 10), size=size.tiny)
 
 if barstate.isconfirmed
     apDistAvant := apDist
@@ -2209,18 +2233,18 @@ if preAlerte
          + (nbObj >= 3 ? "\nTP 3 prevu  " + f_px(gO3) + f_bipTop(gO3) : "")
          + "\n" + f_grosses(gSens)
          + "\nN'entre pas encore : attends que le prix revienne a l'entree. Le message ENTRE TOUT DE SUITE arrive."
-    alert(f_bip(tPre, f_jbase("PREPARATION") + f_jsens(gSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
+    alert(f_bip(tPre, f_jbase("PREPARATION") + f_jscen(scenPlan) + f_jsens(gSens) + f_jtexte(tPre)), alert.freq_once_per_bar_close)
 // La pre-alerte n'a pas donne d'entree : le dire une fois, avec la raison.
 if bonneUT and refusNeuf
     string tRef = "⛔ PAS D'ENTREE — " + syminfo.ticker + "  " + refus
          + "\nN'entre pas. Si tu as place un ordre, retire-le."
-    alert(f_bip(tRef, f_jbase("PREPARATION") + f_jsens(nz(gSens[1])) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
+    alert(f_bip(tRef, f_jbase("PREPARATION") + f_jscen(scenPlan) + f_jsens(nz(gSens[1])) + f_jtexte(tRef)), alert.freq_once_per_bar_close)
 // Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
 if bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
     string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + (gSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + "\nEntree prevue  " + f_px(gEnt) + f_bipTop(gEnt)
          + "\nN'entre pas encore : attends ENTRE TOUT DE SUITE."
-    alert(f_bip(tRel, f_jbase("PREPARATION") + f_jsens(gSens) + f_jtexte(tRel)), alert.freq_once_per_bar_close)
+    alert(f_bip(tRel, f_jbase("PREPARATION") + f_jscen(scenPlan) + f_jsens(gSens) + f_jtexte(tRel)), alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
@@ -2232,10 +2256,10 @@ if finPos != ""
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
-    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jtexte(tFin)), alert.freq_once_per_bar_close)
+    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenPlan) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
 else if bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
-    alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jtexte(tEff)), alert.freq_once_per_bar_close)
+    alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenPlan) + f_jtexte(tEff)), alert.freq_once_per_bar_close)
 // 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
 // signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
 var int bipInverse = na
@@ -2244,7 +2268,7 @@ if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
          + "\nLa " + nomDecl + " se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
          + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff)
-    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
+    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jscen(scenPlan) + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
@@ -2254,19 +2278,19 @@ if sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(f_bip(t1, f_jbase("TP1") + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
-        alert(f_bip(t2, f_jbase("TP2") + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(f_bip(t3, f_jbase("TP3") + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
              + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3)
-        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
+        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenPlan) + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
@@ -2275,7 +2299,13 @@ if sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
+
+// Scenario termine : la reference est rendue APRES le dernier message de la bougie.
+if finPos != ""
+    scenZone := ""
+if not gOn and not enPos and not planAffiche
+    scenPlan := ""

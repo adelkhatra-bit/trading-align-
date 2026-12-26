@@ -47,7 +47,7 @@ class DiffusionFiltree(unittest.TestCase):
         envoyes = 0
         for i, (bas, haut) in enumerate(zones):
             evt = evenement("ZONE_APPROCHEE", n=i, sens="LONG" if i % 2 == 0 else "SHORT",
-                            zone_low=bas, zone_high=haut)
+                            zone_low=bas, zone_high=haut, recu_ms=self.t + i * 660_000)
             ok, _ = self.envoyer(evt, decalage_ms=i * 660_000)
             envoyes += 1 if ok else 0
         self.assertEqual(envoyes, 2, "6 messages contradictoires attendus reduits a 2, obtenu {}".format(envoyes))
@@ -70,6 +70,7 @@ class DiffusionFiltree(unittest.TestCase):
 
     def test_le_stop_suiveur_ne_part_pas_a_la_minute(self):
         """Un tick suffisait a declencher un message : jusqu'a 60 par heure."""
+        self.envoyer(evenement("PLAN", n=99, entry=49300.0, sl=49100.0, tp1=49600.0))      # une position est bien ouverte
         envoyes = 0
         for i in range(10):
             evt = evenement("STOP_DEPLACE", n=i, stop_suiveur=49200.0 + i)
@@ -99,9 +100,11 @@ class DiffusionFiltree(unittest.TestCase):
         self.assertTrue(ok, "une entree a un prix different a ete prise pour un doublon")
 
     def test_les_evenements_de_gestion_passent_toujours(self):
+        """Toujours, des lors qu'une entree a ete annoncee (sans entree : test_prealerte_utile)."""
+        self.envoyer(evenement("PLAN", n=99, entry=49300.0, sl=49100.0, tp1=49600.0))
         for ev, extra in (("TP1", {"tp1": 49600.0}), ("TP2", {"tp2": 49700.0}),
                           ("PLAN_EFFACE", {}), ("RETOURNEMENT", {})):
-            ok, raison = S.decider({}, evenement(ev, **extra), self.t)
+            ok, raison = S.decider(self.mem, evenement(ev, **extra), self.t)
             self.assertTrue(ok, "{} ne passe plus : {}".format(ev, raison))
 
     # ─── le texte vu par l'abonne ───

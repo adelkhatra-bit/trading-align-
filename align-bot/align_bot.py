@@ -5109,6 +5109,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
+                if raison == "suivi_sans_entree_annoncee":      # rangé une fois : une fin de plan libère quand même les zones
+                    align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 if raison != "doublon":
                     print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
                 continue

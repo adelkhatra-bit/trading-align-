@@ -102,6 +102,8 @@ export function nettoyerTableau(payload) {
   if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
   if (payload.h1 === -1 || payload.h1 === 0 || payload.h1 === 1) propre.h1 = payload.h1;
   if (typeof payload.atr15 === "number" && Number.isFinite(payload.atr15) && payload.atr15 > 0) propre.atr15 = payload.atr15;
+  // Référence du scénario fabriquée par le graphique : transmise telle quelle, ou omise si mal formée.
+  if (typeof payload.scenario === "string" && /^[A-Z]{2,8}-[0-9]{6}-[0-9]{4}$/.test(payload.scenario)) propre.scenario = payload.scenario;
   propre.moteur = String(payload.moteur || "").slice(0, 40);
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
   propre.texte = String(payload.texte || "").slice(0, 600);
