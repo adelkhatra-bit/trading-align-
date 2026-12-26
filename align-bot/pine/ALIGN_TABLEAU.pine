@@ -1818,7 +1818,7 @@ f_barre(float prix, string texte, color coul, string style, int epais) =>
     x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
     x2 = bar_index + 14
     l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
-    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=color.white, size=size.small)
+    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=coul == color.white ? color.black : color.white, size=size.small)
     [l, e]
 
 if barstate.islast
@@ -2229,6 +2229,14 @@ var label etiqSho = na
 // Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Affichage seul : aucune entree, aucune alerte ne les lit.
 var array<line>  trRangs   = array.new<line>()
 var array<label> etiqRangs = array.new<label>()
+// Une etiquette de zone qui tombe sur l'entree, le stop ou un TP se decale au-dessus ou en dessous au lieu de les recouvrir.
+f_styleZone(float niv) =>
+    float gene = na
+    if vSens != 0 and not na(atr15)
+        for v in array.from(vEnt, vStop, vObj, vObj2, vObj3)
+            if not na(v) and math.abs(v - niv) < 0.35 * atr15 and (na(gene) or math.abs(v - niv) < math.abs(gene - niv))
+                gene := v
+    na(gene) ? label.style_label_left : niv >= gene ? label.style_label_lower_left : label.style_label_upper_left
 f_montrerRang(int cote, int rang) =>
     [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme.
@@ -2237,7 +2245,26 @@ f_montrerRang(int cote, int rang) =>
         float niv = cote == 1 ? h : b
         color teinte = cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=label.style_label_left, color=color.new(teinte, 15), textcolor=cote == 1 ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 ? color.black : color.white, size=size.small))
+// ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
+// Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
+// En position : la zone du prochain TP pas encore touche. Sans position : la premiere zone dans le sens commun de la
+// 1 h et de la 4 h. Si elles ne sont pas d'accord, aucune cible n'est inventee. Affichage seul, ce n'est pas une certitude.
+var box boiteVisee = na
+var label etiqVisee = na
+f_zoneVisee() =>
+    int sv = vSens != 0 ? vSens : nz(d60) == nz(d240) ? nz(d60) : 0
+    float tp = vSens == 0 ? na : not vT1 ? vObj : not vT2 ? vObj2 : vObj3
+    float b = na
+    float h = na
+    if sv != 0
+        for rg = 1 to 12
+            [bz, hz, tz, dz] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -sv, rg)
+            if not na(bz) and (na(tp) or (sv == 1 ? hz >= tp : bz <= tp))
+                b := bz
+                h := hz
+                break
+    [sv, tp, b, h]
 f_effacer(line l) =>
     if not na(l)
         line.delete(l)
@@ -2265,6 +2292,20 @@ if barstate.islast
         line.delete(array.pop(trRangs))
     while array.size(etiqRangs) > 0
         label.delete(array.pop(etiqRangs))
+    if not na(boiteVisee)
+        box.delete(boiteVisee)
+        boiteVisee := na
+    if not na(etiqVisee)
+        label.delete(etiqVisee)
+        etiqVisee := na
+    if voirZones and moteurActif and not na(zb)
+        [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()
+        if not na(viseBas)
+            boiteVisee := box.new(bar_index - 60, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65))
+            string motVise = viseSens == 1 ? "▲ ZONE VISEE  " : "▼ ZONE VISEE  "
+            etiqVisee := label.new(bar_index - 60, (viseBas + viseHaut) / 2, motVise + f_px(viseBas) + " - " + f_px(viseHaut) + (na(viseTp) ? "\nselon la 1 h et la 4 h, pas une certitude" : "\nprochain objectif  " + f_px(viseTp)), xloc=xloc.bar_index, style=label.style_label_right, color=color.blue, textcolor=color.white, size=size.normal)
+        else if viseSens == 0
+            etiqVisee := label.new(bar_index - 60, close, "PAS DE ZONE VISEE\n1 h et 4 h pas d'accord : patiente", xloc=xloc.bar_index, style=label.style_label_right, color=color.gray, textcolor=color.white, size=size.normal)
     if voirZones and rangZone > 1 and not na(zb)
         for rg = 1 to rangZone - 1
             f_montrerRang(1, rg)
@@ -2273,10 +2314,10 @@ if barstate.islast
     // en permanence a quel endroit il voudrait entrer, pas seulement quand il est a plat.
     if voirZones and not na(achEnt)
         trAch := line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, xloc=xloc.bar_index, color=color.new(color.lime, 0), width=2, style=line.style_dashed)
-        etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + str.tostring(achTouches) + " rebonds)  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
+        etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + str.tostring(achTouches) + " rebonds)  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
     if voirZones and not na(shoEnt)
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
-        etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + str.tostring(shoTouches) + " rebonds)  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(color.red, 15), textcolor=color.white, size=size.small)
+        etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + str.tostring(shoTouches) + " rebonds)  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
     if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
         // La reference ne s'affiche que si la zone grise EST celle qui a ete annoncee.
         bool scenVu = scenZone != "" and math.abs(scenBas - apBas) <= apTol and math.abs(scenHaut - apHaut) <= apTol

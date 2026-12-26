@@ -525,6 +525,18 @@ class ZoneApprochee(unittest.TestCase):
                 if v in l:
                     self.assertRegex(l, r"array\.(new|push|pop|size)", v + " sort de l'affichage")
 
+    def test_la_zone_visee_est_un_dessin_et_n_invente_pas_de_cible(self):
+        """Adel, 26 decembre : voir la zone ou le prix devrait aller. Une seule, jamais dans le moteur ni dans une alerte."""
+        lignes = self.src.split("\n")
+        moteur = next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = "))
+        vus = [i for i, l in enumerate(lignes) if any(m in l for m in ("f_zoneVisee", "boiteVisee", "etiqVisee", "viseBas", "viseHaut", "viseTp", "viseSens"))]
+        self.assertGreater(min(vus), moteur, "le moteur ne doit pas la lire")
+        self.assertFalse([lignes[i] for i in vus if "alert(" in lignes[i] or "f_jp(" in lignes[i]])
+        self.assertEqual(sum("boiteVisee := box.new(" in l for l in lignes), 1, "une seule zone visee a l'ecran")
+        self.assertIn("vSens != 0 ? vSens : nz(d60) == nz(d240) ? nz(d60) : 0", self.src, "1 h et 4 h en desaccord : aucune cible")
+        self.assertIn("pas une certitude", self.src)
+        self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
+
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
         confirme, ces niveaux ne servent QU'A AFFICHER. Aucune entree, aucune alerte, aucun JSON
