@@ -538,15 +538,18 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("pas une certitude", self.src)
         self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
 
-    def test_en_position_une_zone_d_en_face_n_est_plus_un_signal(self):
-        """Adel, 26 decembre : en long, aucune etiquette SHORT avant le dernier objectif, seulement des obstacles."""
-        self.assertIn("and not (vSens != 0 and cote == -vSens)", self.src)
-        self.assertIn("if voirZones and not na(shoEnt) and vSens != 1", self.src)
-        self.assertIn("if voirZones and not na(achEnt) and vSens != -1", self.src)
-        corps = self.src[self.src.index("f_zonesEnFace() =>"):self.src.index("// ═══ ZONE VISEE")]
-        self.assertIn("OBSTACLE avant TP 1", corps)
-        self.assertNotIn("alert(", corps)
-        self.assertGreater(self.src.index("f_zonesEnFace() =>"), self.src.index("Etat lu = "))
+    def test_une_zone_du_mauvais_cote_est_marquee_invalide(self):
+        """Adel, 26 decembre : « marque invalide sur la zone short si le marche n'est pas cense se retourner a ce niveau-la »."""
+        self.assertIn("f_invalide(int cote) => vSens != 0 ? cote == -vSens : nz(d240) == -cote or (estOr and nz(d60) == -cote)", self.src)
+        self.assertIn('else if nz(x240) == -s', self.src, "la regle du moteur que l'affichage recopie a change")
+        self.assertIn('else if estOr and nz(x60) == -s', self.src, "la regle de l'or que l'affichage recopie a change")
+        self.assertIn("if voirZones and not na(shoEnt) and not f_invalide(-1)", self.src)
+        self.assertIn("if voirZones and not na(achEnt) and not f_invalide(1)", self.src)
+        self.assertEqual(self.src.count(" · INVALIDE  "), 1)
+        self.assertGreater(self.src.index("f_invalide(int cote)"), self.src.index("Etat lu = "))
+        for l in self.src.split("\n"):
+            if "f_invalide(" in l or "f_zonesEnFace" in l:
+                self.assertNotIn("alert(", l)
 
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas

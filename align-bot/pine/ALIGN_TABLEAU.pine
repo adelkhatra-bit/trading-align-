@@ -2237,21 +2237,24 @@ f_styleZone(float niv) =>
             if not na(v) and math.abs(v - niv) < 0.35 * atr15 and (na(gene) or math.abs(v - niv) < math.abs(gene - niv))
                 gene := v
     na(gene) ? label.style_label_left : niv >= gene ? label.style_label_lower_left : label.style_label_upper_left
+// Une zone est INVALIDE quand le marche n'est pas cense s'y retourner : une position est ouverte dans l'autre sens, ou la
+// regle du moteur refuserait l'entree (4 h contre ; sur l'or, 1 h contre aussi, voir f_accord). Adel, 26 decembre.
+f_invalide(int cote) => vSens != 0 ? cote == -vSens : nz(d240) == -cote or (estOr and nz(d60) == -cote)
 f_montrerRang(int cote, int rang) =>
+    bool inv = f_invalide(cote)
     [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme.
     [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang + 1)
-    if not na(b) and b != b2 and not (vSens != 0 and cote == -vSens)
+    if not na(b) and b != b2 and (rang < rangZone or inv)
         float niv = cote == 1 ? h : b
-        color teinte = cote == 1 ? color.lime : color.red
+        color teinte = inv ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + (inv ? " · INVALIDE  " : "  ") + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not inv ? color.black : color.white, size=size.small))
 // Adel, 26 decembre : « je suis en long, si je vois zone short allumee, je me dis : est-ce que ca va taper mon TP ? »
-// En position, les zones d'en face ne sont pas des signaux : avant TP 1 ce sont des OBSTACLES, et la prochaine zone
+// En position, les zones d'en face ne sont pas des signaux : avant TP 1 elles sont marquees INVALIDE, et la prochaine zone
 // ou un trade inverse aurait un sens n'est montree qu'au dernier objectif. Affichage seul.
 f_zonesEnFace() =>
     int face = -vSens
-    int vues = 0
     for rg = 1 to 15
         [bz, hz, tz, dz] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, face, rg)
         [bs, hs, ts, ds] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, face, rg + 1)
@@ -2260,10 +2263,8 @@ f_zonesEnFace() =>
         float niv = face == 1 ? hz : bz
         float loin = face == 1 ? bz : hz
         bool auBout = not na(vObj3) and (loin - vObj3) * vSens >= 0
-        if not auBout and not vT1 and not na(vObj) and (vObj - niv) * vSens > 0 and vues < 3
-            vues += 1
-            array.push(etiqRangs, label.new(bar_index + 30, niv, "OBSTACLE avant TP 1  " + f_px(niv), xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(color.orange, 15), textcolor=color.black, size=size.small))
-        if auBout
+        // Les rangs 1 a 3 sont deja etiquetes INVALIDE : ici on ne montre que la zone du dernier objectif.
+        if auBout and rg > rangZone
             array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=face == 1 ? color.lime : color.red, width=2, style=line.style_dashed))
             array.push(etiqRangs, label.new(bar_index + 30, niv, (face == 1 ? "ACHAT possible" : "SHORT possible") + " · zone du TP 3  " + f_px(niv), xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(face == 1 ? color.lime : color.red, 15), textcolor=face == 1 ? color.black : color.white, size=size.small))
             break
@@ -2328,17 +2329,17 @@ if barstate.islast
         else if viseSens == 0
             etiqVisee := label.new(bar_index - 60, close, "PAS DE ZONE VISEE\n1 h et 4 h pas d'accord : patiente", xloc=xloc.bar_index, style=label.style_label_right, color=color.gray, textcolor=color.white, size=size.normal)
     if voirZones and rangZone > 1 and not na(zb)
-        for rg = 1 to rangZone - 1
+        for rg = 1 to rangZone
             f_montrerRang(1, rg)
             f_montrerRang(-1, rg)
     if voirZones and vSens != 0 and not na(zb) and not na(atr15)
         f_zonesEnFace()
     // Les deux zones d'attente restent visibles MEME en position : Adel veut savoir
     // en permanence a quel endroit il voudrait entrer, pas seulement quand il est a plat.
-    if voirZones and not na(achEnt) and vSens != -1
+    if voirZones and not na(achEnt) and not f_invalide(1)
         trAch := line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, xloc=xloc.bar_index, color=color.new(color.lime, 0), width=2, style=line.style_dashed)
         etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + str.tostring(achTouches) + " rebonds)  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
-    if voirZones and not na(shoEnt) and vSens != 1
+    if voirZones and not na(shoEnt) and not f_invalide(-1)
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
         etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + str.tostring(shoTouches) + " rebonds)  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
     if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
