@@ -620,7 +620,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, math, os, time, urllib.parse, urllib.request
-          import align_bot
+          import align_bot, align_tableau_source
 
           base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
           token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
@@ -652,7 +652,10 @@ jobs:
                       except (TypeError, ValueError):
                           raise SystemExit("ÉCHEC FINAL: horodatage de réception absent pour " + symbol)
                       age_ms = now_ms - received_ms
-                      if age_ms < -5000 or age_ms > 900000:
+                      # Memes durees que le pont : 24 h pour un evenement de position (relu apres une coupure), 15 min pour le reste.
+                      limite_ms = (align_tableau_source.CONSERVATION_MS if event.get("evenement") in align_tableau_source.DURABLES
+                                   else align_tableau_source.MAX_AGE_MS)
+                      if age_ms < -5000 or age_ms > limite_ms:
                           raise SystemExit("ÉCHEC FINAL: événement TABLEAU périmé ou horodatage futur pour " + symbol)
                       valid_events.append((event, age_ms))
                   if valid_events:
