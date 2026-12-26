@@ -260,6 +260,10 @@ def _avancer(fiche, evt, nom, barre):
             print("ALIGN_POSITION_REMPLACEE bougie=%s" % barre, flush=True)      # le graphique a confirme une nouvelle entree
         fiche["pos"] = neuve
         return neuve
+    derniere = fiche.get("derniere")      # TP et sortie sur la meme bougie : le graphique envoie la sortie d'abord
+    if nom in ("TP1", "TP2", "TP3") and not pos and derniere and barre == fin and _appartient(derniere, evt, barre):
+        derniere["tp"] = max(int(derniere.get("tp") or 0), int(nom[2]))
+        return derniere
     if nom not in SUITES or not pos:
         return None
     if not _appartient(pos, evt, barre):
@@ -268,7 +272,7 @@ def _avancer(fiche, evt, nom, barre):
         return None
     if nom == "PLAN_EFFACE":
         fiche["fin"] = max(barre, fin)
-        fiche["pos"] = None
+        fiche["pos"], fiche["derniere"] = None, pos
         return pos
     pos["maj"], pos["pause"] = max(recu_s, int(pos.get("maj") or 0)), 0
     if nom == "OBJECTIF_DEPLACE":      # le graphique a repousse ses objectifs

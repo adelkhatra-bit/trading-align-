@@ -628,6 +628,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         sans = self._evenement(plan=self._plan(fresh_now=False))
         self.assertEqual(len(ab.regrouper_alertes([sans[1]], garder_niveaux_indicatifs=True)), 4)
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_le_message_complet_arrive_dans_la_chaine_btc_seulement(self):
         envois = self._diffuse([self._evenement()])
         self.assertEqual([e["chat_id"] for e in envois], ["-100123"])
@@ -638,6 +639,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         self.assertNotIn("<blockquote", texte)      # visible, pas caché derrière « voir plus »
         self.assertNotIn("NASDAQ", texte.upper())
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_gold_ne_recoit_jamais_les_niveaux_du_btc(self):
         envois = self._diffuse([self._evenement(market="BTC")])
         self.assertNotIn("-100456", [e["chat_id"] for e in envois])
@@ -648,6 +650,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         self.assertIn("4,003.00", envois[0]["text"])
         self.assertNotIn("47,857", envois[0]["text"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_chaine_anglaise_recoit_les_niveaux_en_anglais(self):
         envois = self._diffuse([self._evenement()], english={"-100123"})
         texte = envois[0]["text"]
@@ -655,6 +658,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
         self.assertIn("47,857.18", texte)
         self.assertNotIn("NIVEAUX INDICATIFS", texte)
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_niveaux_non_confirmes_jamais_presentes_comme_une_entree(self):
         envois = self._diffuse([self._evenement()])
         texte = " ".join(envois[0]["text"].replace("<b>", "").replace("</b>", "").split())   # la mise en page coupe les lignes
@@ -670,6 +674,7 @@ class NiveauxIndicatifsArriventSurTelegramTests(unittest.TestCase):
                     self.assertNotIn("Entry envisagée", e["text"])
                     self.assertNotIn("47,857.18", e["text"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_deux_evenements_meme_cycle_ne_perdent_pas_les_niveaux(self):
         agitation = ab._evenement_fast_vers_telegram({}, {
             "market": "BTC", "state": "MARKET_ACTIVE", "price": 47700.0, "feed_source": "Bybit BTCUSDT",

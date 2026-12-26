@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -62,6 +63,45 @@ class SourceUnique(unittest.TestCase):
             r = ab._telegram_envoyer_commentaire_canal({"canaux_marche": {"BTC": "-1"}}, "BTC", "-1", "BILAN 15 MIN")
         self.assertFalse(r["ok"])
         self.assertEqual({f.name for f in FONCTIONS if appelle(f, "_telegram_envoyer_commentaire_canal")}, {"notifier_canal_marche", "ecran_vers_telegram"})
+
+    def test_verrou_de_sortie_aucun_texte_de_l_ancienne_version(self):
+        """Spontané : rien ne part. Demandé en privé : remplacé par l'état d'ALIGN TABLEAU, sans autre prix ni autre sens."""
+        self.assertIs(ab.LECTURE_ANCIENNE_ACTIVE, False)
+        partis = []
+        ancien = "🎯 BTC LONG dominant 6/11 — attendre Pine v25\nPrix local M1 : 49365,93"
+        etat = {"agenda_positions": {"BTC": {"pos": {"sens": "LONG", "entry": 49000.0, "sl": 48900.0, "stop": 48950.0, "tp": 1, "tp1": 49100.0, "tp2": 49200.0, "tp3": None}}}}
+        with mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
+             mock.patch.object(ab, "http_json", side_effect=lambda url, corps=None, **k: partis.append(corps) or {"ok": True, "result": {}}):
+            self.assertFalse(ab.telegram("sendMessage", chat_id="-1", text=ancien)["ok"])
+            self.assertEqual(partis, [])
+            with mock.patch.object(ab.TELEGRAM_PULL_CONTEXT, "private", True, create=True):
+                self.assertTrue(ab.telegram("sendMessage", chat_id="5", text=ancien)["ok"])
+        from urllib.parse import parse_qs
+        texte = re.sub(r"<[^>]+>", "", parse_qs(partis[0].decode())["text"][0])
+        for absent in ("Pine", "49365", "dominant", "GOLD"):
+            self.assertNotIn(absent, texte)
+        for present in ("ALIGN TABLEAU", "49000", "48950", "49200"):
+            self.assertIn(present, texte)
+
+    def test_carte_d_un_marche_datee_et_sans_calcul(self):
+        etat, t = {}, 1_798_287_240_000
+        for ev, x in (("ZONE_APPROCHEE", {"sens": "SHORT", "zone_low": 49300.0, "zone_high": 49400.0}),
+                      ("REFUS", {"sens": "LONG", "texte": "⛔ PAS D'ENTREE — BTCUSD  ACHAT refuse : la 4 h est contre"}),
+                      ("TENDANCE", {"sens": "SHORT", "texte": "LA 4 H\nGrosses unites : 4h BAISSE, 1h neutre, jour neutre, semaine BAISSE"})):
+            ab.noter_contexte(etat, src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": ev, "tickerid": "CRYPTO:BTCUSD", "bar_time": str(t)}, **x), t)[0])
+        with mock.patch.object(ab, "prix_actuel", side_effect=AssertionError("autre prix")), mock.patch.object(ab, "analyse_marche", side_effect=AssertionError("autre calcul")):
+            carte = ab.carte_marche(etat, "BTC", now=t / 1000 + 60)
+            vide = ab.carte_marche({}, "GOLD", now=t / 1000)
+        for attendu in ("Aucune position", "49300 - 49400, 🟥 VENTE", "4h BAISSE", "la 4 h est contre", "13:14"):
+            self.assertIn(attendu, carte)
+        self.assertIn("Marché fermé", vide)
+        self.assertIn("Aucun message du graphique", vide)
+
+    def test_ecrans_normaux_jamais_pris_pour_l_ancienne_version(self):
+        import align_textes
+        textes = [v for k, v in vars(align_textes).items() if isinstance(v, str) and k.isupper()]
+        for x in textes + [ab.align_stats.texte_bilan(ab.align_stats.nouveau(), time.time()), ab.texte_battement(time.time())]:
+            self.assertIsNone(ab.texte_source_unique(x, {}), x[:80])
 
     def test_ancien_message_refuse_dans_la_boite_du_tableau(self):
         for source in ("ALIGN_MTF_PRO_V25", "MICROPULSE_SIMPLE", None):

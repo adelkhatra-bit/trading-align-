@@ -302,7 +302,7 @@ class LiveTikTok(unittest.TestCase):
              mock.patch.object(ab, "ALIGN_TV_API_URL", ""), \
              mock.patch.object(ab, "ALIGN_TV_READ_TOKEN", ""):
             ab.menu_live(self.etat, "1")
-        self.assertIn("Bridge ROBOT V12 non connecté", self.envoye[-1][1]["text"])
+        self.assertIn("Pont ALIGN TABLEAU non connecté", self.envoye[-1][1]["text"])
         self.assertIn("analyses et signaux suspendus", self.envoye[-1][1]["text"])
         self.assertIn("données TradingView", self.envoye[-1][1]["text"])
         self.assertNotIn("Yahoo", self.envoye[-1][1]["text"])
@@ -313,7 +313,7 @@ class LiveTikTok(unittest.TestCase):
              mock.patch.object(ab, "ALIGN_TV_READ_TOKEN", "test-token"):
             ab.menu_live(self.etat, "1")
         self.assertIn("paramètres présents", self.envoye[-1][1]["text"])
-        self.assertNotIn("Bridge ROBOT V12 connecté", self.envoye[-1][1]["text"])
+        self.assertNotIn("Pont ALIGN TABLEAU connecté", self.envoye[-1][1]["text"])
 
 
     def test_paiement_recu_envoie_l_ordre_au_graphique(self):

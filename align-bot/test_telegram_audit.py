@@ -97,6 +97,7 @@ class TelegramAuditTests(unittest.TestCase):
         self.assertNotIn("callback-ok", ab.CALLBACKS_ACKNOWLEDGED)
         self.assertEqual(ab.TELEGRAM_AUDIT["callback_ack_ok"], 1)
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_signal_plan_count_increments_only_after_telegram_accepts_complete_levels(self):
         message = "📌 PLAN D'EXÉCUTION\nEntrée 100\nSL 95\nTP1 110\nTP2 115"
         sniper_message = "🎯 SNIPER VALIDÉ — BTC achat 100\nSL 95 • TP1 110 • TP2 115"
