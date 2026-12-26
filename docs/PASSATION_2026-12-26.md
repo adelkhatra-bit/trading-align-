@@ -1,5 +1,7 @@
 # ALIGN — passation du 26 décembre 2026
 
+> **Mise à jour 13 h 25** : lire d'abord `RAPPORT_CAUSAL_2026-12-26.md` (code `17015baf`). Il remplace ce qui est dit ici du commentateur, du DXY et de la fermeture de l'or.
+
 ## État
 | Élément | Valeur |
 |---|---|
