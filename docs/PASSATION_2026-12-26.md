@@ -47,8 +47,8 @@ Lancer `align-bot.yml` à la main suffit : l'ancien robot détecte la relève, s
 
 ## Pourquoi une pré-alerte peut rester sans entrée (règles du Pine, inchangées)
 1. Pas de retournement M1 confirmé, ou contre la tendance du jour, ou stop trop serré, ou pas parti d'une bonne zone.
-2. Unités de temps, RSI ou micro-bougies en désaccord ; gain au TP 1 inférieur au risque.
-3. Préparation annulée : prix non revenu à l'entrée en 15 min, ou TP 1 atteint sans y revenir, ou marché fermé.
+2. Unités de temps en désaccord ; gain au TP 1 inférieur au risque.
+3. Préparation annulée : prix non revenu à l'entrée en 60 min (le message du graphique dit 15, à tort), ou TP 1 atteint sans y revenir, ou marché fermé.
 4. Or seulement : le robot refuse encore une entrée contre le jour si la 1 h ne la confirme pas.
 
 ## Tests
@@ -59,6 +59,7 @@ cd cloud/align-tv-mailbox && node test_worker.mjs
 2743 réussis, 1 ignoré, 83 contrôles Worker. Ignoré : `test_parite_pine.py:511`, il exige le réseau (`ALIGN_PARITE_RESEAU=1`).
 
 ## Ouvert
+- Audit complet et défauts restants : `docs/AUDIT_COMPLET_2026-12-26.md`.
 - Aucun cycle réel complet observé depuis les corrections.
 - Le prix du commentateur vient de Kraken (BTC) et du flux or du robot : progression indicative, jamais un niveau.
 - L'alerte DXY est refusée par le Worker : elle n'alimente rien.
