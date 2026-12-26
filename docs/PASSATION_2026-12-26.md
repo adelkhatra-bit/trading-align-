@@ -5,7 +5,7 @@
 |---|---|
 | Branche | `fix/dxy-consultatif-gold-20261226` (demande de fusion #1663, **non fusionnée**) |
 | Départ / `main` | `482483f5cd1061f63bd511bb3846b0d1f9c3c91b` |
-| Dernier commit de code | `e631b17465f9023f3ff2166916c7ab9e8f5ed633` |
+| Dernier commit | la tête de la branche (code Pine identique à `e631b174`, compilé sans erreur) |
 | `live-data` | données publiques réécrites en continu par le robot ; ne jamais y toucher |
 | Pine sur le graphique et dans les alertes BTC / or | `M1-20261226-16` |
 | Pine de la branche | `M1-20261226-17` |
@@ -30,12 +30,33 @@
 
 Sans l'étape 4 : pas de référence, et l'avertissement « Alerte TradingView pas à jour » sur les entrées et préparations du propriétaire.
 
+## Actif ou pas
+| Moment | Ce qui devient actif |
+|---|---|
+| Aujourd'hui | Pré-alertes, préparations, entrées, stops et sorties de l'ancien code ; Pine -16 |
+| Dès la fusion | Relais : accepte la référence de scénario. Robot : **rien** tant qu'il n'a pas redémarré |
+| Après redémarrage du robot | Pré-alerte complète, anti-spam, suivi sur position réelle, commentateur, marché indécis |
+| Après recollage du Pine et nouvelles alertes | Référence partout, zone visée prioritaire, fin de l'avertissement de version |
+
+Lancer `align-bot.yml` à la main suffit : l'ancien robot détecte la relève, sauvegarde et s'arrête.
+
+## Entrées : ce qui est prouvé
+- Journaux réels du 7 au 26 décembre : **2 entrées BTC**, le 25 à 13 h 36 et 17 h 01 (Paris), chacune précédée d'une préparation environ 40 s plus tôt et suivie d'une sortie. Aucune entrée or dans ces journaux.
+- `test_parcours_entree.py` : vrais relais, pont, transmetteur et robot, BTC et or, niveaux au centime.
+- Aucun ancien moteur n'est sur ce chemin : `diffuser_tableau` ne lit que `/bridge/tableau`.
+
+## Pourquoi une pré-alerte peut rester sans entrée (règles du Pine, inchangées)
+1. Pas de retournement M1 confirmé, ou contre la tendance du jour, ou stop trop serré, ou pas parti d'une bonne zone.
+2. Unités de temps, RSI ou micro-bougies en désaccord ; gain au TP 1 inférieur au risque.
+3. Préparation annulée : prix non revenu à l'entrée en 15 min, ou TP 1 atteint sans y revenir, ou marché fermé.
+4. Or seulement : le robot refuse encore une entrée contre le jour si la 1 h ne la confirme pas.
+
 ## Tests
 ```
 cd align-bot && PYTHONPATH=.. python3 -m pytest -q -p no:randomly
 cd cloud/align-tv-mailbox && node test_worker.mjs
 ```
-2741 réussis, 1 ignoré, 83 contrôles Worker. Ignoré : `test_parite_pine.py:511`, il exige le réseau (`ALIGN_PARITE_RESEAU=1`).
+2743 réussis, 1 ignoré, 83 contrôles Worker. Ignoré : `test_parite_pine.py:511`, il exige le réseau (`ALIGN_PARITE_RESEAU=1`).
 
 ## Ouvert
 - Aucun cycle réel complet observé depuis les corrections.
