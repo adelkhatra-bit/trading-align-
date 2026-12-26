@@ -87,7 +87,7 @@ jamais avoir à les régler à la main.
 | Réglage | BTC | Or |
 |---|---|---|
 | Source du sens | M15 + M5 | H1 + H4 |
-| Entrée au bord de la zone | non | oui |
+| Entrée au bord de la zone | oui | oui |
 | Stop collé à la structure | non | non |
 | Pivots gardés | 600 | 150 |
 | Semaine dans les zones | oui | non |
@@ -172,10 +172,16 @@ TradingView. À revalider sur un an de bougies TradingView.
    et les trous non comblés, mais ne s'en sert que pour dessiner.
 3. **L'or n'est pas mesuré** sur les sorties larges, et il a reçu le 25 décembre un changement
    qui n'a été mesuré que sur le BTC : le sens des grosses unités de temps lu **en direct**.
-   Sur l'or ce point compte davantage que sur le BTC, parce que l'or entre **au bord de la zone**
-   sans attendre la bougie de confirmation : un biais 1 h qui bascule en cours de bougie peut donc
-   déclencher une entrée que l'ancien calcul aurait refusée. À mesurer avant de conclure.
-4. **Les mesures ne portent pas encore sur les bougies d'Adel.** TradingView refuse l'export
+   Ce point compte pour les deux marchés depuis le 26 décembre, car **le BTC entre désormais
+   au bord de la zone** lui aussi, sans attendre la bougie de confirmation : un biais 1 h qui
+   bascule en cours de bougie peut donc déclencher une entrée que l'ancien calcul aurait refusée.
+   À mesurer avant de conclure.
+4. **L'entrée au bord du BTC est mesurée ; son interaction avec le reste ne l'est pas.** Mesure du
+   26 décembre, 34,7 jours de BTC en 5 min, stop 3 ATR / objectif 15 ATR, frais 30 points, une seule
+   position à la fois : **+16 481 points contre +1 174**, pire creux **−3 196 contre −12 885**, et
+   par quart +2 670 / +2 186 / −316 / +566, donc aucune période vraiment perdante. Attention : le
+   stop est alors calculé sur les bougies déjà terminées, puisque la bougie en cours n'est pas finie.
+5. **Les mesures ne portent pas encore sur les bougies d'Adel.** TradingView refuse l'export
    sur l'abonnement Essential (« Upgrade your plan »), verifie le 25 decembre. Depuis ce jour,
    le robot **archive lui-meme** les bougies qu'il recoit, deja recalees sur la reference
    TradingView, dans `bougies/<marche>_<ut>.jsonl` (m5, m15, h1, h4, jour). L'archive se

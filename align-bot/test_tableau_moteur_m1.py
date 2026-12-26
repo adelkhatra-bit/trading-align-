@@ -243,7 +243,9 @@ class DeclencheurEtProtection(unittest.TestCase):
     def test_reglages_or_et_btc_verrouilles(self):
         """24/12 : l'alerte BTC a tourné neuf minutes avec les réglages de l'or. Le marché décide, plus la fenêtre."""
         self.assertIn('string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage', SRC)
-        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage", SRC)
+        # 26 decembre : le BTC entre desormais AU BORD comme l'or. Mesure sur 34,7 jours :
+        # +16 481 points contre +1 174, creux -3 196 contre -12 885, 3 periodes sur 4.
+        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", SRC)
         # 25/12 : l'or suivait la structure alors que sa propre mesure dit que ça sort trop tôt
         # (+12 707 € au lieu de +13 518 €). Les deux marchés sont désormais verrouillés à false.
         self.assertIn("bool suivreStruct = estOr ? false : estBtc ? false : structReglage", SRC)

@@ -25,8 +25,8 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
             ("| Objectif de secours (`gainCible`) | 5× le risque | réglage d'Adel |",
              "float gainCible = estBtc ? 5.0 : gainMini"),
             ("| Pivots gardés | 600 | 150 |", "int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax"),
-            ("| Entrée au bord de la zone | non | oui |",
-             "bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage"),
+            ("| Entrée au bord de la zone | oui | oui |",
+             "bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage"),
             ("| Couleur de zone exigée | oui | non |", "bool zoneCouleur = estBtc"),
         ):
             self.assertIn(annonce, CAHIER, "le document ne porte plus cette ligne : " + annonce)
