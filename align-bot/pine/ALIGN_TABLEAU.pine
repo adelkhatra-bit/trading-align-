@@ -2237,7 +2237,7 @@ f_montrerRang(int cote, int rang) =>
         float niv = cote == 1 ? h : b
         color teinte = cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=label.style_label_left, color=color.new(teinte, 45), textcolor=cote == 1 ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=label.style_label_left, color=color.new(teinte, 15), textcolor=cote == 1 ? color.black : color.white, size=size.small))
 f_effacer(line l) =>
     if not na(l)
         line.delete(l)
