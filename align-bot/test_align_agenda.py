@@ -15,7 +15,7 @@ def ts(*a, tz=PARIS):
 
 
 def evt(nom, barre=1000, marche="GOLD", sens="LONG", recu=0, **k):
-    return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000}, **k)
+    return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000, "position": "P-" + marche}, **k)
 
 
 def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0):
@@ -87,16 +87,41 @@ class Suivi(unittest.TestCase):
         ag.suivre(p, evt("PLAN_EFFACE", 1100, "BTC"))
         self.assertIsNotNone(p["GOLD"]["pos"]); self.assertIsNone(p["BTC"]["pos"])
 
-    def test_reprise_apres_redemarrage_seulement_avec_l_entree(self):
+    def test_un_suivi_ne_cree_jamais_une_position(self):
         p = {}
-        self.assertIsNone(ag.suivre(p, evt("STOP_DEPLACE", 1000, stop_suiveur=3602.0)))
-        self.assertEqual(ag.suivre(p, evt("STOP_DEPLACE", 1060, stop_suiveur=3602.0, entry=3600.0))["entry"], 3600.0)
+        for nom, x in (("STOP_DEPLACE", {"stop_suiveur": 3602.0}), ("TP1", {"tp1": 3620.0}), ("RETOURNEMENT", {}), ("PROGRESSION", {}),
+                       ("OBJECTIF_DEPLACE", {"tp3": 3650.0}), ("PLAN_EFFACE", {})):
+            self.assertIsNone(ag.suivre(p, evt(nom, 1000, entry=3600.0, sl=3590.0, **x)))
+        self.assertEqual(len(p["GOLD"]["orphelins"]), 6)
 
-    def test_position_or_oubliee_quand_l_or_ferme(self):
-        p = {}
-        ag.suivre(p, plan(recu=1000)); ag.suivre(p, plan(marche="BTC", recu=1000))
-        ag.purger(p, 2000, or_ouvert=False)
-        self.assertIsNone(p["GOLD"]["pos"]); self.assertIsNotNone(p["BTC"]["pos"])
+    def test_sortie_refusee_sans_preuve(self):
+        """La sortie doit porter l'identite de LA position ; sinon le sens et l'Entry au centime. Dans le doute : rien ne bouge."""
+        sans = dict(position=None)
+        cas = [({"position": "autre"}, False), (dict(sans), False), (dict(sans, solde=["SHORT", 3600.0]), False), (dict(sans, solde=["LONG", 3600.02]), False),
+               (dict(sans, solde=["LONG", 3600.0], barre=900), False), (dict(sans, solde=["LONG", 3600.0]), True), ({}, True),
+               ({"position": "autre", "solde": ["LONG", 3600.0]}, False)]      # une identite differente l'emporte sur des prix egaux
+        for x, ferme in cas:
+            with self.subTest(x=x):
+                p, x = {}, dict(x)
+                ag.suivre(p, plan())
+                ag.suivre(p, evt("PLAN_EFFACE", x.pop("barre", 1060), **x))
+                self.assertEqual(p["GOLD"]["pos"] is None, ferme)
+                self.assertEqual(len(p["GOLD"].get("orphelins") or {}), 0 if ferme else 1)
+
+    def test_position_or_gardee_quand_l_or_ferme(self):
+        """Seance fermee n'est pas position fermee : nuit, week-end de 49 h, Noel de 4 jours."""
+        for heures in (1, 49, 96):
+            p = {}
+            ag.suivre(p, plan(recu=1000))
+            for h in range(heures * 60):
+                ag.purger(p, 2000 + h * 60, or_ouvert=False)
+            fin = 2000 + heures * 3600
+            ag.purger(p, fin, or_ouvert=True)
+            self.assertEqual((p["GOLD"]["pos"]["entry"], p["GOLD"]["pos"]["stop"]), (3600.0, 3590.0), heures)
+            ag.purger(p, fin + ag.PEREMPTION_S - 3600, or_ouvert=True)
+            self.assertIsNotNone(p["GOLD"]["pos"])
+            ag.purger(p, fin + ag.PEREMPTION_S + 3600, or_ouvert=True)      # 72 h de marche OUVERT sans nouvelle
+            self.assertIsNone(p["GOLD"]["pos"])
 
 
 class Envoi(unittest.TestCase):

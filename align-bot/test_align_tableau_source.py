@@ -121,7 +121,9 @@ class Boite(unittest.TestCase):
         store = src.TableauStore()
         store.ingest(plan(), now_ms=10_000)
         tard = 10_000 + src.MAX_AGE_MS + 1
-        self.assertEqual(store.read(OR, now_ms=tard)[1]["events"], [])
+        evts = store.read(OR, now_ms=tard)[1]["events"]      # garde 24 h pour le SUIVI, jamais annonce : une vieille entree n'est pas une entree
+        self.assertEqual(src.decider({}, evts[0], tard), (False, "perime"))
+        self.assertEqual(store.read(OR, now_ms=10_000 + src.CONSERVATION_MS + 1)[1]["events"], [])
 
     def test_message_invalide_refuse(self):
         self.assertEqual(src.TableauStore().ingest(plan(sl=3595.0), now_ms=10_000)[0], 422)
@@ -232,8 +234,8 @@ class EnvoiProprietaire(unittest.TestCase):
 
     def test_sortie_et_tp_partent_sans_attendre(self):
         self._brancher()
-        sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "2",
-                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00"}, self.t * 1000)[0]
+        sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "1766500060000",
+                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts"}, self.t * 1000)[0]
         self.assertEqual(self._diffuser(self._etat(), [self._evt(), sortie]), 2)
         self.assertIn("SORS", self.envois[1][1])
 

@@ -2,6 +2,7 @@
 """ALIGN MTF BOT — même logique que l'indicateur TradingView ALIGN MTF PRO.
 Signaux : TradingView uniquement, via les alertes ALIGN TABLEAU et le bridge (fail-closed : pas de bridge, pas de signal).
 Tourne toutes les 5 minutes (GitHub Actions). Aucune dépendance externe."""
+import tempfile
 import json, unicodedata, os, re, time, hashlib, urllib.request, urllib.error, urllib.parse, datetime, threading, queue, signal, email.utils, math, traceback
 from zoneinfo import ZoneInfo
 import sys
@@ -4762,9 +4763,14 @@ def lire_micropulse(marche):
 DOLLAR_SEUIL_OR_PCT = 0.03
 
 
-def dollar_refuse_or(etat, marche, sens, maintenant=None):
-    """Motif de refus si le dollar ne confirme pas une entrée sur l'or ; None si l'entrée est confirmée ou si le marché n'est pas l'or.
-    SHORT or = dollar haussier (1 h > +0,03 %), LONG or = dollar baissier (1 h < -0,03 %). Pas de DXY frais = refus (fail closed)."""
+def dollar_avis_or(etat, marche, sens, maintenant=None):
+    """AVIS CONSULTATIF du dollar sur une entrée OR ; None quand le dollar confirme ou que le marché n'est pas l'or.
+
+    Adel, 26 décembre : le DXY est une CONFIRMATION COMPLÉMENTAIRE, jamais une condition
+    obligatoire. Cette fonction calcule un avis ("dollar_non_confirme" / "dollar_indisponible")
+    que les appelants AFFICHENT, mais qu'aucun d'eux n'utilise pour annuler une préparation,
+    supprimer un ordre ou empêcher une entrée GOLD. Le fail-closed est supprimé.
+    SHORT or = dollar haussier (1 h > +0,03 %), LONG or = dollar baissier (1 h < -0,03 %)."""
     if marche != "GOLD":
         return None
     di = dxy_info(etat or {}, maintenant=maintenant)
@@ -4810,10 +4816,12 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
     risque = abs(entree - sl)
     if risque <= 0 or abs(tp - entree) / risque < RR_MIN_ENTREE:
         return None, "rr_visuel_insuffisant"
-    motif_dollar = dollar_refuse_or(etat, marche, evt.get("sens"), maintenant)
-    if motif_dollar:
-        return None, motif_dollar
-    return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel"), None
+    # DXY CONSULTATIF (Adel, 26 decembre) : le dollar est une confirmation complementaire,
+    # jamais une condition obligatoire. Favorable, defavorable, neutre ou indisponible :
+    # aucun de ces etats ne supprime une entree GOLD qui satisfait les regles ALIGN TABLEAU.
+    # L'avis est conserve pour l'affichage ; il ne bloque plus.
+    avis_dollar = dollar_avis_or(etat, marche, evt.get("sens"), maintenant)
+    return dict(evt, entry=entree, sl=sl, tp=tp, niveaux="visuel", avis_dollar=avis_dollar), None
 
 
 # ───────────────────────────── ALIGN TABLEAU → Telegram ─────────────────────────────
@@ -4886,9 +4894,10 @@ def mettre_en_file_abonnes(etat, evt, now):
     fr = "\n".join(align_tableau_source.lignes_message(evt, public=True))
     # Le délai court à partir de la réception du signal : une entrée ne part jamais plus de trois minutes après.
     duree = align_tableau_source.MAX_AGE_PLAN_MS if ev in (align_tableau_source.PLAN, align_tableau_source.PREPARATION) else align_tableau_source.MAX_AGE_MS
+    depart = now * 1000 if ev == align_tableau_source.PLAN_EFFACE else int(evt.get("recu_ms") or 0)      # une sortie en retard reste due
     file = etat.setdefault("tableau_abonnes", [])
     for cid in abonnes_tableau(etat, marche):
-        file.append({"cid": cid, "m": marche, "fin": (int(evt.get("recu_ms") or 0) + duree) / 1000,
+        file.append({"cid": cid, "m": marche, "fin": (depart + duree) / 1000,
                      "texte": align_tableau_source.en_anglais(fr) if cid in LANG_EN else fr,
                      "sonner": ev not in align_tableau_source.INFOS})
     del file[:-400]
@@ -4924,7 +4933,8 @@ def livrer_abonnes(etat, now):
 # Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
 # Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
 # dire. Ce message repond a cette question, et a elle seule : jamais de signal.
-CHAINE = {"lu": {}, "recu": {}}
+CHAINE = {"lu": {}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+RELAIS_ETAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "align_relais_etat.json")
 BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
 BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
 BATTEMENT_RETENTE_S = 300          # Telegram muet : on retente vite, pas dans une heure
@@ -4962,6 +4972,28 @@ def _ligne_battement(marche, maintenant):
     return "\u2705 " + marche + " : derniere alerte " + _depuis(recu, maintenant), False
 
 
+def _maillons(marche, maintenant):
+    """Chaque maillon séparément : un relais joignable ne prouve ni un webhook reçu, ni un message livré."""
+    try:
+        with open(RELAIS_ETAT, encoding="utf-8") as f:
+            relais = json.load(f)
+        if maintenant - float(relais["t"]) > 180:
+            relais = {}
+    except (OSError, ValueError, KeyError, TypeError):
+        relais = {}
+    symbole = align_tableau_source.SYMBOLE_MARCHE.get(marche)
+    statut = (relais.get("relais") or {}).get(symbole)
+    lu, evt, livre = CHAINE["lu"].get(marche), CHAINE["evt"].get(marche) or {}, CHAINE["livre"].get(marche) or {}
+    seul = CHAINE.get("orphelin", {}).get(marche) or {}
+    isole = ["   \u26a0\ufe0f Evenement sans entree connue, ignore : " + str(seul["ev"]) + " " + _depuis(seul["t"], maintenant)] if seul and maintenant - seul["t"] < 3600 else []
+    ok = {None: "\u2754 inconnu", "ok": "\u2705", "empty": "\u2705"}.get(statut, "\u274c " + str(statut))
+    return ["   Relais joignable : " + ok,
+            "   Alerte TradingView recue : " + _depuis(float((relais.get("webhook") or {}).get(symbole) or 0) / 1000, maintenant),
+            "   Pont lu : " + _depuis(lu, maintenant),
+            "   Lue par le robot : " + _depuis(evt.get("t"), maintenant) + (" (version " + str(evt["moteur"]) + ")" if evt.get("moteur") else ""),
+            "   Message livre sur Telegram : " + _depuis(livre.get("t"), maintenant)] + isole, str(statut).startswith(("mailbox_", "ingest_error", "invalid"))
+
+
 def etat_battement(maintenant=None):
     """Rend (texte, souci). « souci » decide si le telephone doit sonner."""
     maintenant = time.time() if maintenant is None else maintenant
@@ -4969,6 +5001,10 @@ def etat_battement(maintenant=None):
     for marche in MARCHES:
         ligne, ko = _ligne_battement(marche, maintenant)
         lignes.append(ligne)
+        if marche == "BTC" or cme_ouvert(int(maintenant)):
+            details, panne = _maillons(marche, maintenant)
+            lignes += details
+            ko = ko or panne
         souci = souci or ko
     tete = "\U0001f534 CHAINE : QUELQUE CHOSE CLOCHE" if souci else "\u2705 CHAINE OK"
     texte = "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
@@ -5067,6 +5103,17 @@ def stats_visibles(etat, cid):
     return align_stats.PUBLIC or str(cid) in {str(x) for x in proprio(etat)}
 
 
+def noter_statut(etat, evt, statut, maintenant):
+    """Journal du parcours : reçu, traité, livré, pour chaque évènement. Sauvegardé avec la mémoire, 200 au plus."""
+    journal = etat.setdefault("tableau_journal", {})
+    ligne = journal.setdefault(evt["id"], {"recu": int(evt.get("recu_ms") or 0) // 1000, "traite": int(maintenant)})
+    ligne.update(statut=statut, scenario=evt.get("scenario"), position=evt.get("position"))
+    if statut == "livre":
+        ligne["livre"] = int(maintenant)
+    for vieux in list(journal)[:-200]:
+        del journal[vieux]
+
+
 def diffuser_tableau(etat, now=None, lecteur=None):
     """Annonce les évènements ALIGN TABLEAU au propriétaire, puis aux abonnés. Retourne le nombre livré au propriétaire.
 
@@ -5086,31 +5133,64 @@ def diffuser_tableau(etat, now=None, lecteur=None):
     if not proprios:
         return 0
     for marche in MARCHES:
-        if marche != "BTC" and not cme_ouvert(int(maintenant)):
-            continue
+        ferme = marche != "BTC" and not cme_ouvert(int(maintenant))
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            evt = align_tableau_source.completer_scenario(memoire, evt)
+            CHAINE["evt"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement"), "moteur": evt.get("moteur")}
             try:      # la position suivie vient de tous les évènements reçus, même trop vieux pour être annoncés
                 align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
             except (KeyError, TypeError, ValueError) as ex:
                 print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
-            if evt.get("evenement") != align_tableau_source.PLAN:      # une entrée n'est comptée qu'une fois annoncée (plus bas)
+            if ferme and evt.get("evenement") not in align_tableau_source.SUIVI_POSITION:
+                align_tableau_source.ranger(memoire, evt)
+                continue      # séance fermée : aucune annonce d'entrée, mais la position est suivie et sa sortie jamais perdue
+            positions = etat.setdefault("agenda_positions", {})
+            position = align_agenda.position_de(positions, evt)
+            est_plan = evt.get("evenement") == align_tableau_source.PLAN
+            if est_plan and position and align_tableau_source.controler(evt)[0]:
+                align_agenda.marquer(positions, evt, "refusee")      # « n'entre pas » : aucun suivi ne doit laisser croire le contraire
+            if position and not est_plan and position.get("annoncee") is False:
+                evt = dict(evt, rappel=dict(position))
+            if position and evt.get("evenement") in align_tableau_source.SUIVI_POSITION:
+                if evt.get("evenement") not in (align_tableau_source.PLAN_EFFACE, align_tableau_source.PROGRESSION):
+                    evt = dict(evt, contexte=align_agenda.contexte(position))
+                if position.get("scenario") and not evt.get("scenario"):
+                    evt = dict(evt, scenario=position["scenario"])
+                retard = maintenant - int(evt.get("recu_ms") or 0) / 1000
+                if retard * 1000 > align_tableau_source.MAX_AGE_MS:
+                    evt = dict(evt, retard_min=int(retard // 60))
+            if position and not est_plan:      # une entrée n'est comptée qu'une fois annoncée (plus bas) ; un orphelin, jamais
                 suivre_stats_tableau(etat, evt)
             try:
-                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000))
+                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position,
+                                                               est_plan and align_agenda.terminee(positions, evt))
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
                 if raison != "doublon":
-                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
+                    noter_statut(etat, evt, raison, maintenant)
+                if raison == "suivi_sans_position":      # orphelin : isolé et signalé, jamais annoncé ; son entrée a 3 min pour arriver
+                    CHAINE["orphelin"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement")}
+                    if maintenant * 1000 - int(evt.get("recu_ms") or 0) < align_tableau_source.MAX_AGE_PLAN_MS:
+                        continue
+                if raison in ("information_interne", "perime", "suivi_sans_position", "entree_deja_terminee"):
+                    align_tableau_source.ranger(memoire, evt)
+                if raison != "doublon":
+                    motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""
+                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison={raison}{motif}", flush=True)
                 continue
             texte = "\n".join(align_tableau_source.lignes_message(evt))
             livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios)
                       if isinstance(r, dict) and r.get("ok") is True]
+            noter_statut(etat, evt, "livre" if livres else "telegram_en_echec", maintenant)
             if livres:
                 envoyes += 1
+                CHAINE["livre"][marche] = {"t": maintenant, "ev": evt.get("evenement")}
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+                if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.SUIVI_POSITION:
+                    align_agenda.marquer(positions, evt, "annoncee")
                 try:      # les abonnés n'empêchent jamais l'annonce au propriétaire
                     mettre_en_file_abonnes(etat, evt, maintenant)
                 except (KeyError, TypeError, ValueError, AttributeError) as ex:
@@ -19271,12 +19351,12 @@ def agent(m, r, cle, ferme):
             cle.pop("ordre", None)
             out.append(f"🧠 {ICONE.get(m, '')} {m} : déclencheur Pine valide mais filtré par la mémoire de risque ({w_}/{n_} gagnés).")
             return out
-        motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-        if motif_dollar:
-            cle["prep"] = False
-            cle.pop("ordre", None)
-            print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-            return out
+        # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+        # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+        avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+        if avis_dollar:
+            cle["avis_dollar"] = avis_dollar
+            print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
         motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
         if motif_rg:
             cle["prep"] = False
@@ -19357,12 +19437,12 @@ def agent(m, r, cle, ferme):
             if non:
                 out.append(f"🧠 {ICONE.get(m, '')} {m} : cassure vue, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
                 return out
-            motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-            if motif_dollar:
-                cle["prep"] = False
-                cle.pop("ordre", None)
-                print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-                return out
+            # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+            # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+            avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+            if avis_dollar:
+                cle["avis_dollar"] = avis_dollar
+                print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
             motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
             if motif_rg:
                 cle["prep"] = False
@@ -19566,12 +19646,12 @@ def agent(m, r, cle, ferme):
                     cle["prep"] = False; cle.pop("ordre", None)
                     out.append(f"🧠 {ICONE.get(m, '')} {m} : prix dans la zone, mais je passe mon tour\n📚 Ce type de position a perdu trop souvent ({w_}/{n_} gagnés)")
                     return out
-                motif_dollar = dollar_refuse_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
-                if motif_dollar:
-                    cle["prep"] = False
-                    cle.pop("ordre", None)
-                    print(f"DOLLAR_FILTRE {m} {motif_dollar}", flush=True)
-                    return out
+                # DXY CONSULTATIF (Adel, 26 decembre) : l'avis du dollar ne doit JAMAIS annuler une
+                # preparation GOLD ni supprimer un ordre. Conserve pour l'affichage, sans blocage.
+                avis_dollar = dollar_avis_or(_ETAT_COURANT.get("etat"), m, "LONG" if tr["d"] == 1 else "SHORT")
+                if avis_dollar:
+                    cle["avis_dollar"] = avis_dollar
+                    print(f"DOLLAR_AVIS {m} {avis_dollar} consultatif", flush=True)
                 motif_rg = reglage_refuse(_ETAT_COURANT.get("etat"), m, tr)
                 if motif_rg:
                     cle["prep"] = False

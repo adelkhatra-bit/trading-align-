@@ -1,10 +1,11 @@
 import w from "./worker.js";
 import { AlignMailbox } from "./worker.js";
-const objets = new Map();
+const objets = new Map(), disques = new Map();
+const taille = (id) => disques.get(id)?.size ?? 0;
 const namespace = {
   idFromName: (n) => n,
   get: (id) => {
-    if (!objets.has(id)) { const m = new Map(); objets.set(id, new AlignMailbox({ storage: { put: async (k, v) => m.set(k, v), get: async (k) => m.get(k),
+    if (!objets.has(id)) { const m = new Map(); disques.set(id, m); objets.set(id, new AlignMailbox({ storage: { put: async (k, v) => m.set(k, v), get: async (k) => m.get(k), delete: async (k) => m.delete(k),
       list: async ({ prefix = "" } = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } })); }
     const o = objets.get(id);
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
@@ -207,3 +208,35 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
   ok(cassure.jour === -1 && cassure.h1 === 1 && cassure.atr15 === 5.2, "TABLEAU : jour, 1 h et ATR transmis au contrôle du bot");
   [s, b] = await call("POST", "/ingest/tradingview", "🔄 RETOURNEMENT\nsimple texte", TV); ok(s === 202 && b.ignored, "texte sans JSON ignoré");
 }
+
+// File durable : rien n'est remplacé, un renvoi est reconnu, le ménage respecte la durée utile de chaque événement.
+{
+  const vraie = Date.now; let t = vraie() + 40 * 3600e3; Date.now = () => t;
+  const ev = (event, bar, x = {}) => call("POST", "/ingest/tradingview", JSON.stringify({ source: "ALIGN_TABLEAU", event, tickerid: "CRYPTO:BTCUSD",
+    interval: "1", bar_time: String(bar), sens: "LONG", ...x }), TV);
+  const file = async () => (await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH))[1].events;
+  const B = 1798286400000;
+  for (const [i, e] of ["PLAN", "PLAN_EFFACE", "TP1", "STOP_DEPLACE"].entries()) {
+    await ev(e, B + i, { position: String(B) }); t += 1000; await ev(e, B + 600000 + i, { position: String(B + 600000) }); t += 1000;
+  }
+  let f = await file();
+  ok(f.length === 8 && ["PLAN", "PLAN_EFFACE", "TP1", "STOP_DEPLACE"].every((e) => f.filter((x) => x.payload.event === e).length === 2),
+    "deux événements du même type : les deux restent en file");
+  ok(f[0].payload.position === String(B), "identité de position transmise");
+  const premier = f[0].receivedAt; t += 5000; await ev("PLAN", B, { position: String(B) });
+  f = await file(); ok(f.length === 8 && f[0].receivedAt === premier, "renvoi TradingView : ni doublon, ni nouvelle heure de réception");
+  await ev("ZONE_APPROCHEE", B + 1); await ev("REFUS", B + 2); ok((await file()).length === 10, "informations servies à chaud");
+  await ev("STOP_DEPLACE", B + 5, { stop_suiveur: 49000 }); await ev("STOP_DEPLACE", B + 5, { stop_suiveur: 49010 }); await ev("STOP_DEPLACE", B + 5, { stop_suiveur: 49010 });
+  ok((await file()).length === 12, "même type, même bougie, contenu différent : les deux gardés ; renvoi identique reconnu");
+  t += 11 * 60e3; ok((await file()).length === 10, "information périmée après 10 min, événements de position gardés");
+  t += 23 * 3600e3; ok((await file()).length === 10, "événements de position encore là 23 h après");
+  t += 3600e3; ok((await file()).length === 0, "rien n'est servi au-delà de 24 h");
+  await ev("PLAN", B + 9e9, { position: "pas-une-heure" }); f = await file();
+  ok(f.length === 1 && !("position" in f[0].payload), "identité mal formée omise, événement gardé");
+  let maxi = 0;
+  for (let h = 0; h < 24 * 30; h++) { t += 3600e3; await ev("STOP_DEPLACE", B + 1e10 + h * 3600e3); await ev("ZONE", B + 1e10 + h * 3600e3);
+    maxi = Math.max(maxi, taille("TABLEAU:BTCUSD")); }
+  ok(maxi <= 27, "30 jours d'événements : le stockage ne grossit pas (maximum " + maxi + ")");
+  Date.now = vraie;
+}
+console.log("OK   file durable ALIGN TABLEAU");

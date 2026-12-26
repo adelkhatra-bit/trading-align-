@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -191,6 +192,17 @@ def _http_json(url, method="GET", data=None, headers=None, timeout=8):
         return exc.code, json.loads(exc.read() or b"{}")
 
 
+def noter_etat(tableau, webhook, dossier=None):
+    """Etat du relais ALIGN TABLEAU pour le controle de la chaine : statuts et heures, jamais de donnees ni de jeton."""
+    chemin = os.path.join(dossier or os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "align_relais_etat.json")
+    try:
+        with open(chemin + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"t": time.time(), "relais": tableau, "webhook": webhook}, f)
+        os.replace(chemin + ".tmp", chemin)
+    except OSError as exc:      # le controle ne doit jamais arreter le relais
+        print("ALIGN_RELAIS_ETAT_ECHEC", type(exc).__name__, flush=True)
+
+
 def main():
     mailbox_url = (os.environ.get("ALIGN_TV_MAILBOX_URL") or DEFAULT_MAILBOX_URL).rstrip("/")
     mailbox_token = jeton_lecture()
@@ -224,11 +236,15 @@ def main():
         body["_http_status"] = status
         return body
 
+    webhook = {}      # derniere alerte TradingView vue dans la boite, par marche
+
     def fetch_tableau(symbol):
         status, body = _http_json(mailbox_url + "/tableau?symbol=" + symbol,
                                   headers={"Authorization": "Bearer " + mailbox_token})
         body = body if isinstance(body, dict) else {}
         body["_http_status"] = status
+        for e in body.get("events") or []:
+            webhook[symbol] = max(webhook.get(symbol, 0), int((e or {}).get("receivedAt") or 0))
         return body
 
     interval = float(os.environ.get("ALIGN_TV_RELAY_INTERVAL", "10"))
@@ -243,6 +259,7 @@ def main():
             tableau = relay_micropulse_once(fetch_tableau, ingest)
         except Exception as exc:
             tableau = {"error": type(exc).__name__}
+        noter_etat(tableau, webhook)
         print(json.dumps({"relay": results, "micropulse": micro, "tableau": tableau}), flush=True)
         if once:
             return 1 if relay_failed(results) else 0

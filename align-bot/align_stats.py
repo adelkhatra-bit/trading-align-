@@ -39,7 +39,7 @@ def nouveau():
 
 def _barre(evt):
     """Heure de la bougie (secondes) ; à défaut, l'heure de réception."""
-    brut = str(evt.get("id") or "").rsplit("|", 1)[-1]
+    brut = (str(evt.get("id") or "").split("~")[0].split("|") + [""] * 3)[2]
     if brut.isdigit() and len(brut) >= 12:
         return int(brut) // 1000
     return int(evt.get("recu_ms") or 0) // 1000

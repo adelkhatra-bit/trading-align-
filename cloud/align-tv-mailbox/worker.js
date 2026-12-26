@@ -28,8 +28,12 @@ const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTI
 const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)
 const TABLEAU_EVENTS = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "CASSURE_HAUT", "CASSURE_BAS", "RETOURNEMENT", "PREPARATION", "OBJECTIF_DEPLACE",
   "TENDANCE", "ZONE", "CASSURE_ZONE",
-  "ZONE_APPROCHEE",
+  "ZONE_APPROCHEE", "PROGRESSION", "REFUS",
 ]); // même liste que EVENEMENTS dans align_tableau_source.py (contrôlée par un test)
+// Ce qui ouvre, fait vivre ou ferme une position : gardé 24 h, pour qu'une coupure du robot ou du pont ne perde rien.
+// Le reste (informations, pré-alertes) n'a plus de valeur après 10 minutes.
+export const TABLEAU_DURABLES = new Set(["PLAN", "PLAN_EFFACE", "TP1", "TP2", "TP3", "STOP_DEPLACE", "RETOURNEMENT", "OBJECTIF_DEPLACE"]);
+export const TABLEAU_CONSERVATION_MS = 24 * 60 * 60 * 1000;
 const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
@@ -102,6 +106,10 @@ export function nettoyerTableau(payload) {
   if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
   if (payload.h1 === -1 || payload.h1 === 0 || payload.h1 === 1) propre.h1 = payload.h1;
   if (typeof payload.atr15 === "number" && Number.isFinite(payload.atr15) && payload.atr15 > 0) propre.atr15 = payload.atr15;
+  // Référence du scénario fabriquée par le graphique : transmise telle quelle, ou omise si mal formée.
+  if (typeof payload.scenario === "string" && /^[A-Z]{2,8}-[0-9]{6}-[0-9]{4}$/.test(payload.scenario)) propre.scenario = payload.scenario;
+  // Identité de la position : heure d'ouverture donnée par le graphique. Transmise telle quelle, ou omise si mal formée.
+  if (typeof payload.position === "string" && /^[0-9]{12,14}$/.test(payload.position)) propre.position = payload.position;
   propre.moteur = String(payload.moteur || "").slice(0, 40);
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
   propre.texte = String(payload.texte || "").slice(0, 600);
@@ -114,6 +122,19 @@ export function lireMessage(raw) {
   const derniere = String(raw).trim().split("\n").pop().trim();
   if (!derniere.startsWith("{")) return undefined;
   try { return JSON.parse(derniere); } catch { return undefined; }
+}
+
+// Empreinte courte d'un contenu (FNV-1a) : distingue deux événements de même type sur une même bougie.
+function empreinte(texte) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
+// Encore à livrer ? Le robot reconnaît ce qu'il a déjà traité (mémoire sauvegardée) : servir deux fois est sans effet.
+export function tableauServi(e, maintenant) {
+  if (!e || !e.payload) return false;
+  return maintenant - Number(e.receivedAt) <= (TABLEAU_DURABLES.has(e.payload.event) ? TABLEAU_CONSERVATION_MS : MICRO_MAX_AGE_MS);
 }
 
 function tableauBox(env, symbol) {
@@ -194,6 +215,16 @@ export class AlignMailbox {
       }
       const presence = await this.state.storage.get("presence");
       return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
+    }
+    // File ALIGN TABLEAU : rien n'est remplacé. Un renvoi du même événement garde la première heure de réception.
+    if (request.method === "PUT" && chemin.startsWith("/evt/")) {
+      const cle = "tf:" + chemin.slice("/evt/".length);
+      if (await this.state.storage.get(cle) === undefined) await this.state.storage.put(cle, await request.text());
+      const maintenant = Date.now();
+      for (const [k, v] of await this.state.storage.list({ prefix: "tf:" })) {
+        if (!tableauServi(JSON.parse(v), maintenant)) await this.state.storage.delete(k);
+      }
+      return new Response("ok");
     }
     // Boîte d'un marché : un emplacement par timeframe (clé « tf:<TF> »).
     if (request.method === "PUT" && chemin.startsWith("/tf/")) {
@@ -327,7 +358,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, sources: [SOURCE, MICRO_SOURCE] });
+      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, sources: [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE] });
     }
 
     // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
@@ -391,8 +422,11 @@ export default {
       if (payload && payload.source === TABLEAU_SOURCE) {
         const propre = nettoyerTableau(payload);
         if (!propre) return json(400, { ok: false, error: "invalid_tableau_event" });
-        await tableauBox(env, propre.symbol).fetch("https://box/tf/" + propre.event,
-          { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload: propre }) });
+        // Un emplacement par événement, bougie ET contenu : rien n'est remplacé, seul un renvoi identique est reconnu.
+        const recu = Date.now();
+        const cle = propre.event + ":" + (propre.bar_time.replace(/[^0-9A-Za-z]/g, "") || String(Math.floor(recu / 60000))) + ":" + empreinte(JSON.stringify(propre));
+        await tableauBox(env, propre.symbol).fetch("https://box/evt/" + cle,
+          { method: "PUT", body: JSON.stringify({ receivedAt: recu, payload: propre }) });
         return json(200, { ok: true, symbol: propre.symbol, event: propre.event });
       }
       if (payload && payload.source === MICRO_SOURCE) {
@@ -444,7 +478,7 @@ export default {
       const maintenant = Date.now();
       const emplacements = res.status === 200 ? JSON.parse(await res.text()) : [];
       const frais = emplacements
-        .filter((e) => e && e.payload && maintenant - Number(e.receivedAt) <= MICRO_MAX_AGE_MS)
+        .filter((e) => url.pathname === "/tableau" ? tableauServi(e, maintenant) : e && e.payload && maintenant - Number(e.receivedAt) <= MICRO_MAX_AGE_MS)
         .sort((a, b) => Number(a.receivedAt) - Number(b.receivedAt));
       return json(200, { ok: true, symbol, events: frais.map((e) => ({ receivedAt: e.receivedAt, payload: e.payload })) });
     }

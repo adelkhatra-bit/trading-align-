@@ -113,7 +113,7 @@ class NiveauxVisuelsTests(unittest.TestCase):
 class DollarOrTests(unittest.TestCase):
     def _dollar(self, marche, sens, dxy):
         with mock.patch.object(ab, "dxy_info", return_value=dxy):
-            return ab.dollar_refuse_or({}, marche, sens, maintenant=MAINTENANT)
+            return ab.dollar_avis_or({}, marche, sens, maintenant=MAINTENANT)
 
     def test_or_short_confirme_si_dollar_haussier(self):
         self.assertIsNone(self._dollar("GOLD", "SHORT", DXY_HAUSSIER))
@@ -191,13 +191,20 @@ class DiffuseurVisuelTests(unittest.TestCase):
         n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=DXY_HAUSSIER)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
-    def test_or_short_non_envoye_si_dollar_baissier(self):
+    # DXY CONSULTATIF (Adel, 26 decembre) : le dollar est une confirmation complementaire,
+    # jamais une condition obligatoire. Un dollar defavorable ne supprime plus l'entree OR.
+    def test_or_short_envoye_meme_si_dollar_baissier(self):
         n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=DXY_BAISSIER)
-        self.assertEqual((n, envois), (0, []))
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
-    def test_or_long_non_envoye_si_dollar_haussier(self):
+    def test_or_long_envoye_meme_si_dollar_haussier(self):
         n, envois = self._diffuse({"GOLD": [or_long()]}, plan_or_long(), dxy=DXY_HAUSSIER)
-        self.assertEqual((n, envois), (0, []))
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
+
+    def test_or_envoye_meme_sans_dxy_frais(self):
+        """Fail-closed supprime : plus de DXY du tout n'empeche plus une entree OR valide."""
+        n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=None)
+        self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
     def test_or_long_envoye_si_dollar_baissier(self):
         n, envois = self._diffuse({"GOLD": [or_long()]}, plan_or_long(), dxy=DXY_BAISSIER)
