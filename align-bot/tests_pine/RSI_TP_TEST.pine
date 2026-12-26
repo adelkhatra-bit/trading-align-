@@ -43,7 +43,9 @@ int DEBUT_MOTEUR = timenow - 20 * 86400000
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = 0
 bool T_RSI = false
-bool T_TP = false
+int T_TP = 0
+float T_VOL = 0.0
+bool T_OR = false
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -731,7 +733,9 @@ f_m1() =>
     bool vente = kh >= 2 and eh >= h8 and eh >= hh - a and eh - ll >= 2.5 * a and close < low[kh]  and close < open and nB >= 2 and eh - close >= 0.8 * a
     bool achat = kl >= 2 and el <= l8 and el <= ll + a and hh - el >= 2.5 * a and close > high[kl] and close > open and nH >= 2 and close - el >= 0.8 * a
     int sens = vente ? -1 : achat ? 1 : 0
-    [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a]
+    float vm = ta.sma(volume, 20)[4]
+    float vx = math.max(volume, volume[1], volume[2], volume[3])
+    [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a, vm > 0 ? vx / vm : na]
 // Stop derriere l'extreme, jamais plus serre qu'un ATR M1 ; trop loin, on ne prend pas.
 f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     float serre = sens == 1 ? math.min(ext - margeConf * atr15, ent - atr1) : math.max(ext + margeConf * atr15, ent + atr1)
@@ -906,7 +910,7 @@ f_moteur() =>
     // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
     // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
     // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+    [tFut, cFut] = request.security((estBtc or T_OR) ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
     var float[] ecarts = array.new<float>()
     if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
         array.push(ecarts, cFut - close)
@@ -914,9 +918,9 @@ f_moteur() =>
             array.shift(ecarts)
     float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na
     // BTC : contrat micro MBT du CME. Aucun ecart de secours : non mesure ou aberrant (plus de 3 %), rien n'est affiche.
-    float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
+    float ecartTop = (estBtc or T_OR) ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
          : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
-    bool aTop = estOr or (estBtc and not na(ecartTop))
+    bool aTop = estOr or ((estBtc or T_OR) and not na(ecartTop))
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
@@ -1029,7 +1033,7 @@ f_moteur() =>
     // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
     // Adel, 23 decembre : " sur M1, detecte le dernier plus haut ou plus bas, analyse les 2 a 3
     // bougies suivantes, la cloture confirme. M3 et M5 renforcent, ils ne bloquent pas. "
-    [m1Sens, m1Ext, m1T, atr1] = request.security(syminfo.tickerid, utDecl, f_m1())
+    [m1Sens, m1Ext, m1T, atr1, volR] = request.security(syminfo.tickerid, utDecl, f_m1())
 
     // Anticipation H4 : on lit la bougie de 4 h PENDANT qu'elle se forme, sans attendre sa cloture.
     // 100 = tout plaide pour une hausse, 0 = tout plaide pour une baisse. C'est une note, pas une
@@ -1083,7 +1087,7 @@ f_moteur() =>
     [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", f_vrais(), lookahead=barmerge.lookahead_on)
     [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  f_vrais(), lookahead=barmerge.lookahead_on)
     [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  f_vrais(), lookahead=barmerge.lookahead_on)
-    if estBtc
+    if (estBtc or T_OR)
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
         array<float> sAtr = array.from(va240, va240, va60, va60, va15, va15)
         array<int>   sUt  = array.from(240, 240, 60, 60, 15, 15)
@@ -1097,7 +1101,7 @@ f_moteur() =>
     [solBas, solHaut] = f_solide(m1Sens, m1Ext, solB, solH, solR)
     // BTC : le rebond confirme en 5 min doit partir d'une zone solide ; la note de confiance ne decide plus.
     bool rsiStop = T_RSI and (m1Sens == 1 ? nz(rsi5, 50) > 70 or nz(rsi15, 50) > 70 : nz(rsi5, 50) < 30 or nz(rsi15, 50) < 30)
-    bool m1Entre = estBtc ? not rsiStop and nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not na(solBas) and math.abs(close - m1Stop) <= 2 * atr15
+    bool m1Entre = (estBtc or T_OR) ? not rsiStop and nz(volR, 99) >= T_VOL and nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not na(solBas) and math.abs(close - m1Stop) <= 2 * atr15
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
@@ -1219,7 +1223,7 @@ f_moteur() =>
         //   BTC  cloture 32 trades, 15 gagnes, +5 757   bord de zone 20 trades, 12 gagnes, +5 824
         //   or   cloture 21 trades,  8 gagnes,     -4   bord de zone 13 trades,  6 gagnes,    +32
         // Periode courte : a surveiller. Un prix qui repart sans revenir annule le plan (dureePre), il n'est jamais poursuivi.
-        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (estBtc or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
+        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and ((estBtc or T_OR) or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
             parM1 := true
             parCassure := false
             pSens := float(m1Sens)
@@ -1227,8 +1231,8 @@ f_moteur() =>
             pStop := m1Stop
             pAge  := 0
             [orB0, orH0] = f_zoneOrigine(m1Sens, m1Ext, zb, zh, atr15, closes1h)
-            float orB = estBtc ? solBas : orB0
-            float orH = estBtc ? solHaut : orH0
+            float orB = (estBtc or T_OR) ? solBas : orB0
+            float orH = (estBtc or T_OR) ? solHaut : orH0
             // Aucune zone au depart du retournement : pas d'entree, plutot qu'une entree dans le vide.
             if na(orB)
                 parM1 := false
@@ -1241,7 +1245,7 @@ f_moteur() =>
                 float bordZone = m1Sens == 1 ? orH : orB
                 // BTC : l'entree est la cloture de confirmation. Attendre le bord de la zone solide faisait rater la moitie des
                 // trades (10 au lieu de 20, 15 au lieu de 30, 15 au lieu de 30) et baisser le total sur les trois plateformes.
-                if not estBtc and (close - bordZone) * m1Sens > 0
+                if not (estBtc or T_OR) and (close - bordZone) * m1Sens > 0
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
@@ -1253,7 +1257,18 @@ f_moteur() =>
                 parCassure := false
         // Les objectifs : les zones suivantes dans le sens du trade, a au moins une fois le risque.
         if not na(pEnt) and not na(pStop) and pSens != 0
-            [o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, T_TP and estBtc ? solB : zb, T_TP and estBtc ? solH : zh)
+            [o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, T_TP == 1 ? solB : zb, T_TP == 1 ? solH : zh)
+            if T_TP == 2
+                float mur = na
+                if array.size(solB) > 0
+                    for x = 0 to array.size(solB) - 1
+                        float v = pSens == 1 ? array.get(solB, x) : array.get(solH, x)
+                        if array.get(solR, x) == -int(pSens) and (v - pEnt) * pSens > 0 and (na(mur) or (v - mur) * pSens < 0)
+                            mur := v
+                if not na(mur)
+                    o1 := pEnt + (mur - pEnt) * 0.5
+                    o2 := pEnt + (mur - pEnt) * 0.75
+                    o3 := mur
             pObj1 := o1
             pObj2 := o2
             pObj3 := o3
@@ -1507,11 +1522,11 @@ f_moteur() =>
             finPos  := stopTouche ? "STOP TOUCHE" : tousTp ? "DERNIER TP ATTEINT" : "FERMETURE TOPSTEP"
             finPrix := tousTp ? vObj3 : stopEff
             finSens := vSens
-            float tg = (finPrix - vEnt) * vSens - 30.0
+            float tg = (finPrix - vEnt) * vSens - (estBtc ? 30.0 : 0.5)
             tN += 1
             tG += tg > 0 ? 1 : 0
             tP += tg
-            tL := str.format_time(vHeure, "dd/MM HH:mm", "Europe/Paris") + (vSens == 1 ? " A " : " V ") + str.tostring(vEnt, "#") + " " + str.tostring(tg, "#") + "\n" + (str.length(tL) > 900 ? str.substring(tL, 0, 900) : tL)
+            tL := str.format_time(vHeure, "dd/MM HH:mm", "Europe/Paris") + (vSens == 1 ? " A " : " V ") + str.tostring(vEnt, "#") + " " + str.tostring(tg, "#.#") + "\n" + (str.length(tL) > 900 ? str.substring(tL, 0, 900) : tL)
             vSens := 0
             vSui  := na
             vExt  := na
@@ -1575,7 +1590,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (estBtc or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not ((estBtc or T_OR) or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -1591,9 +1606,9 @@ f_moteur() =>
         if array.size(zb) > 0
             for x = 0 to array.size(zb) - 1
                 array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
-        if estBtc
+        if (estBtc or T_OR)
             zr := array.copy(solR)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(estBtc ? solB : zb) : na, barstate.islast ? array.copy(estBtc ? solH : zh) : na, barstate.islast ? array.copy(estBtc ? solT : zt) : na, zr, rsi5, rsi15, tN, tG, tP, tL) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy((estBtc or T_OR) ? solB : zb) : na, barstate.islast ? array.copy((estBtc or T_OR) ? solH : zh) : na, barstate.islast ? array.copy((estBtc or T_OR) ? solT : zt) : na, zr, rsi5, rsi15, tN, tG, tP, tL) : na
 
 Etat lu = request.security(syminfo.tickerid, utDecl, f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2617,4 +2632,4 @@ if not gOn and not enPos and not planAffiche
 
 if barstate.islast
     var table tq = table.new(position.top_center, 1, 1, bgcolor=color.new(color.black, 0), border_width=1, border_color=color.yellow)
-    table.cell(tq, 0, 0, "TEST RSI=" + str.tostring(T_RSI) + " TP=" + str.tostring(T_TP) + " : " + str.tostring(etat.tN) + " trades, " + str.tostring(etat.tG) + " gagnes, " + str.tostring(etat.tP, "#") + " pts\n" + etat.tL, text_color=color.yellow, text_size=size.small, text_halign=text.align_left)
+    table.cell(tq, 0, 0, "TEST RSI=" + str.tostring(T_RSI) + " TP=" + str.tostring(T_TP) + " VOL=" + str.tostring(T_VOL) + " OR=" + str.tostring(T_OR) + " : " + str.tostring(etat.tN) + " trades, " + str.tostring(etat.tG) + " gagnes, " + str.tostring(etat.tP, "#") + " pts\n" + etat.tL, text_color=color.yellow, text_size=size.small, text_halign=text.align_left)
