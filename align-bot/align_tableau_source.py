@@ -14,6 +14,8 @@ annoncé (fail-closed).
 from __future__ import annotations
 
 import os
+import hashlib
+import json
 import re
 import threading
 import time
@@ -90,6 +92,33 @@ def _niveaux_coherents(sens, entry, sl, objectifs):
     return all(o < entry for o in ordonnes) and ordonnes == sorted(ordonnes, reverse=True)
 
 
+_SORS = re.compile(r"SORS\b.*?\b(ACHAT|VENTE)\b", re.S)
+_SORTIE = re.compile(r"Sortie\s+([0-9]+(?:\.[0-9]+)?)")
+_ECART_ENTREE = re.compile(r"Ecart avec l'entree\s+([+-]?[0-9]+(?:\.[0-9]+)?) pts")
+
+
+def _position_soldee(payload):
+    """[sens, Entry] de la position que cette sortie ferme, ou None si le graphique ne le dit pas.
+
+    Version -16 : le JSON ne porte ni l'un ni l'autre, mais le texte donne le sens, le prix de sortie et l'ecart exact
+    avec l'entree. Entry = sortie - ecart (achat) ou sortie + ecart (vente) : un calcul, pas une supposition."""
+    sens, entry = str(payload.get("sens") or "").strip().upper(), _nombre(payload.get("entry"))
+    if sens in SENS and entry is not None:
+        return [sens, entry]
+    texte = str(payload.get("texte") or "")
+    s, prix, ecart = _SORS.search(texte), _SORTIE.search(texte), _ECART_ENTREE.search(texte)
+    if not (s and prix and ecart):
+        return None
+    d = 1 if s.group(1) == "ACHAT" else -1
+    return ["LONG" if d == 1 else "SHORT", round(float(prix.group(1)) - d * float(ecart.group(1)), 5)]
+
+
+def _empreinte(evt):
+    """Contenu d'un evenement, sans son heure de reception : deux contenus differents sur la meme bougie sont deux evenements."""
+    corps = {k: v for k, v in evt.items() if k not in ("id", "recu_ms")}
+    return hashlib.sha1(json.dumps(corps, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:8]
+
+
 def normaliser(payload, recu_ms):
     """Message TradingView → événement propre, ou (None, raison). Jamais de niveau inventé."""
     if not isinstance(payload, dict) or payload.get("source") != SOURCE:
@@ -127,6 +156,9 @@ def normaliser(payload, recu_ms):
     if _nombre(payload.get("atr15")) is not None:
         evt["atr15"] = _nombre(payload.get("atr15"))
     if evenement == PLAN_EFFACE:
+        solde = _position_soldee(payload)
+        if solde:
+            evt["solde"] = solde
         return evt, None
 
     sens = str(payload.get("sens") or "").strip().upper()
@@ -209,8 +241,12 @@ class TableauStore:
             return 422, {"ok": False, "error": erreur}
         with self._lock:
             file = self._evenements[evt["marche"]]
-            if any(e["id"] == evt["id"] for e in file):
-                return 200, {"ok": True, "duplicate": True, "id": evt["id"]}
+            marque, base = _empreinte(evt), evt["id"]
+            for e in file:
+                if e["id"].split("~")[0] == base and _empreinte(e) == marque:
+                    return 200, {"ok": True, "duplicate": True, "id": e["id"]}
+            if any(e["id"] == base for e in file):      # meme type, meme bougie, contenu different : les deux comptent
+                evt["id"] = base + "~" + marque
             file.append(evt)
         return 200, {"ok": True, "duplicate": False, "id": evt["id"]}
 
@@ -231,7 +267,7 @@ INTERVALLE_MIN_S = 60          # deux plans du meme marche a moins d'une minute 
 VUS_MAX = 400      # plus que ce que le pont peut resservir : un evenement traite ne revient jamais
 
 
-def decider(memoire, evt, now_ms, position=None):
+def decider(memoire, evt, now_ms, position=None, termine=False):
     """Faut-il annoncer cet evenement ? Retourne (envoyer, raison). Ne modifie pas la memoire.
 
     position : la position REELLE a laquelle il appartient (align_agenda.position_de), pas
@@ -252,6 +288,8 @@ def decider(memoire, evt, now_ms, position=None):
     # Un suivi n'a de sens que pour une position qui existe vraiment sur le graphique.
     if ev in SUIVI_POSITION and not position:
         return False, "suivi_sans_position"
+    if ev == PLAN and termine:      # sa sortie est deja connue : annoncer cette entree serait faux
+        return False, "entree_deja_terminee"
     if ev == STOP_DEPLACE:
         dernier = int(marche.get("stop_ms") or 0)
         if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:

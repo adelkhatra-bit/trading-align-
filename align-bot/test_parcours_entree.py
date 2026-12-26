@@ -26,9 +26,14 @@ JETON_IN, JETON_LEC, JETON_BOITE = "i" * 48, "l" * 48, "r" * 48
 RELAIS_JS = """
 import http from 'node:http';
 import w, {AlignMailbox} from './worker.js';
+import fs from 'node:fs';
 const o = new Map();
+const lus = fs.existsSync(process.env.DISQUE) ? JSON.parse(fs.readFileSync(process.env.DISQUE)) : {};
+const ecrire = () => fs.writeFileSync(process.env.DISQUE, JSON.stringify(Object.fromEntries([...disques].map(([k, m]) => [k, [...m]]))));
+const disques = new Map(Object.entries(lus).map(([k, l]) => [k, new Map(l)]));
 const ns = {idFromName: n => n, get: id => {
-  if (!o.has(id)) { const m = new Map(); o.set(id, new AlignMailbox({storage: {put: async (k, v) => m.set(k, v), get: async k => m.get(k), delete: async k => m.delete(k),
+  if (!o.has(id)) { if (!disques.has(id)) disques.set(id, new Map()); const m = disques.get(id);
+    o.set(id, new AlignMailbox({storage: {put: async (k, v) => { m.set(k, v); ecrire(); }, get: async k => m.get(k), delete: async k => { m.delete(k); ecrire(); },
     list: async ({prefix = ''} = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix)))}})); }
   return {fetch: (u, i) => o.get(id).fetch(new Request(u, i))}; }};
 const env = {ALIGN_TV_INGEST_TOKEN: process.env.JI, ALIGN_TV_MAILBOX_TOKEN: process.env.JB, ALIGN_PRESENCE_TOKEN: 'p'.repeat(40), ALIGN_TV_MAILBOX: ns};
@@ -53,15 +58,21 @@ class ParcoursEntree(unittest.TestCase):
         env = dict(os.environ, JI=JETON_IN, JB=JETON_BOITE, PORT=str(self.p_relais), ALIGN_TV_INGEST_TOKEN=JETON_IN,
                    ALIGN_TV_READ_TOKEN=JETON_LEC, ALIGN_TV_BRIDGE_PORT=str(self.p_pont), ALIGN_TV_MAILBOX_TOKEN=JETON_BOITE,
                    ALIGN_TV_MAILBOX_URL=f"http://127.0.0.1:{self.p_relais}", ALIGN_TV_LOCAL_URL=f"http://127.0.0.1:{self.p_pont}")
-        self.env, muet = env, {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        self.env = env
         env["RUNNER_TEMP"] = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, env["RUNNER_TEMP"], True)
-        relais = subprocess.Popen(["node", "--input-type=module", "-e", RELAIS_JS], cwd=ICI.parent / "cloud" / "align-tv-mailbox", env=env, **muet)
-        self.addCleanup(relais.wait)
-        self.addCleanup(relais.kill)
+        env["DISQUE"] = os.path.join(env["RUNNER_TEMP"], "relais.json")
+        self.abonnes = []
+        self.demarrer_relais()
         self.demarrer_pont()
+        self.etat, self.envois, self.telegram_ok, self.or_ouvert, self.recus_abonnes = {"proprio": ["1"]}, [], True, True, []
+
+    def demarrer_relais(self):
+        self.relais = subprocess.Popen(["node", "--input-type=module", "-e", RELAIS_JS], cwd=ICI.parent / "cloud" / "align-tv-mailbox", env=self.env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(self.relais.wait)
+        self.addCleanup(self.relais.kill)
         self.attendre(self.p_relais)
-        self.etat, self.envois, self.telegram_ok, self.or_ouvert = {"proprio": ["1"]}, [], True, True
 
     def demarrer_pont(self):
         self.pont = subprocess.Popen([sys.executable, "align_tv_bridge.py"], cwd=ICI, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -95,6 +106,11 @@ class ParcoursEntree(unittest.TestCase):
         self.publier(event, ticker, bar, **x)
         self.lire()
 
+    def evenements(self, marche):
+        """Ce que le robot lit vraiment sur le pont."""
+        with mock.patch.multiple(ab, ALIGN_TV_API_URL=f"http://127.0.0.1:{self.p_pont}", ALIGN_TV_READ_TOKEN=JETON_LEC):
+            return {e["evenement"]: e for e in ab.lire_tableau(marche)}
+
     def redemarrer_robot(self):
         self.etat = json.loads(json.dumps(self.etat))      # tout ce qui n'est pas dans la sauvegarde est perdu
 
@@ -106,8 +122,8 @@ class ParcoursEntree(unittest.TestCase):
     def lire(self, relayer=True):
         relayer and subprocess.run([sys.executable, "align_tv_mailbox_feeder.py", "--once"], cwd=ICI, env=self.env, capture_output=True, timeout=60)
         with mock.patch.multiple(ab, ALIGN_TV_API_URL=f"http://127.0.0.1:{self.p_pont}", ALIGN_TV_READ_TOKEN=JETON_LEC, TABLEAU_TELEGRAM_ACTIF=True,
-                                 cme_ouvert=lambda t: self.or_ouvert, abonnes_tableau=lambda e, m: [], prix_actuel=mock.Mock(side_effect=AssertionError('prix externe interdit')), dxy_info=lambda *a, **k: None,
-                                 _telegram_envoyer_tableau=lambda e, c, t, m: self.telegram(t)):
+                                 cme_ouvert=lambda t: self.or_ouvert, abonnes_tableau=lambda e, m: list(self.abonnes), prix_actuel=mock.Mock(side_effect=AssertionError('prix externe interdit')), dxy_info=lambda *a, **k: None,
+                                 _telegram_envoyer_tableau=lambda e, c, t, m, *a: self.telegram(t) if c == "1" else self.recus_abonnes.append(t) or {"ok": True}):
             ab.diffuser_tableau(self.etat, lecteur=ab.lire_tableau)
 
     def cycle(self, ticker, sens, ref, zone, plan, debut=1_798_286_400_000):
@@ -151,7 +167,8 @@ class ParcoursEntree(unittest.TestCase):
         return t, dict(sens="LONG", entry=entry, sl=entry - 10, **pos, **x)
 
     def sortir(self, ticker, t, j, prix):
-        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")}, texte=f"🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  {prix}")
+        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")},
+                     texte=f"🛑 STOP TOUCHE, SORS — X  ACHAT · Sortie  {prix} · Ecart avec l'entree  {prix - j['entry']:+.2f} pts")
 
     def test_deux_positions_completes_pendant_une_coupure_rien_n_est_remplace(self):
         """Avant : un seul emplacement par type, le second PLAN, TP1 et PLAN_EFFACE effacaient les premiers."""
@@ -263,9 +280,108 @@ class ParcoursEntree(unittest.TestCase):
         refs = [re.search(r"Réf\. (\S+)", m).group(1) for m in self.envois]
         self.assertEqual(refs, ["BTC-261226-1300", "BTC-261226-1305", "BTC-261226-1305"])      # preparation = entree ; pre-alerte non rattachee
         self.assertNotIn("pas à jour", self.envois[-1])
-        self.sortir(self.BTC, t + 420_000, x, 48990.0)
+        self.sortir(self.BTC, t + 420_000, dict(x, entry=49000.0), 48990.0)
         self.lire()
         self.assertIn("Réf. BTC-261226-1305", self.envois[-1])
+
+    def test_sortie_orpheline_du_26_decembre_13h14(self):
+        """Message reel recu par Adel, au caractere pres. L'entree 48902.84 datait d'avant l'alerte : jamais annoncee."""
+        texte = ("🛑 STOP TOUCHE, SORS — BTCUSD  ACHAT · Sortie  49179.21  (TopStep 49470) · Ecart avec l'entree  +276.37 pts")
+        x = {"moteur": "M1-20261226-16", "jour": 0, "h1": 0, "atr15": 148.00979, "texte": texte}
+        self.assertEqual(src._position_soldee({"texte": texte}), ["LONG", 48902.84])
+        self.abonnes = ["7"]
+        self.alerte("PLAN_EFFACE", self.BTC, 1798287240000, **x)
+        self.assertEqual((self.envois, self.recus_abonnes), ([], []))
+        orph = self.etat["agenda_positions"]["BTC"]["orphelins"]["BTC|PLAN_EFFACE|1798287240000"]
+        self.assertEqual(orph["solde"], ["LONG", 48902.84])
+        self.assertEqual(self.etat["tableau_journal"]["BTC|PLAN_EFFACE|1798287240000"]["statut"], "suivi_sans_position")
+        self.assertIn("ignore : PLAN_EFFACE", "".join(ab._maillons("BTC", time.time())[0]))
+        self.assertEqual((self.etat.get("stats_tableau") or {}).get("fermees") or [], [])
+        # la meme sortie, alors qu'une AUTRE position est ouverte : elle ne la ferme pas
+        self.etat, self.envois = {"proprio": ["1"]}, []
+        self.publier("PLAN", self.BTC, 1798287000000, sens="LONG", entry=49150.0, sl=49000.0, tp1=49400.0, moteur="M1-20261226-16")
+        self.lire()
+        self.assertEqual(self.etat["agenda_positions"]["BTC"]["pos"]["entry"], 49150.0)
+        self.assertEqual(len(self.envois), 1, self.envois)
+
+    def test_cycle_jusqu_au_tp3_puis_nouvelle_position(self):
+        """Pre-alerte, preparation, entree, TP 1, TP 2, objectif repousse, TP 3, sortie, nouvelle entree ; champs identiques partout."""
+        for ticker, marche, e in ((self.BTC, "BTC", 49000.0), (self.OR, "GOLD", 3600.0)):
+            with self.subTest(marche=marche):
+                self.envois, self.recus_abonnes, self.abonnes = [], [], ["7"]
+                ref = ("BTC" if marche == "BTC" else "OR") + "-261226-1300"
+                self.alerte("ZONE_APPROCHEE", ticker, self.T0 - 600_000, sens="LONG", scenario=ref, zone_low=e - 5, zone_high=e)
+                self.alerte("PREPARATION", ticker, self.T0 - 60_000, sens="LONG", scenario=ref)
+                self.assertIsNone((self.etat["agenda_positions"].get(marche) or {}).get("pos"))      # rien de cela n'est une entree
+                t, j = self.ouvrir(ticker, 0, e, scenario=ref)
+                recu = self.evenements(marche)["PLAN"]
+                self.assertEqual({k: recu[k] for k in ("marche", "sens", "position", "scenario", "entry", "sl", "tp1", "tp2", "tp3")},
+                                 {"marche": marche, "sens": "LONG", "position": str(t), "scenario": ref, "entry": e, "sl": e - 10, "tp1": e + 10, "tp2": e + 20, "tp3": e + 30})
+                self.assertEqual(recu["id"], f"{marche}|PLAN|{t}")
+                self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
+                self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
+                self.alerte("OBJECTIF_DEPLACE", ticker, t + 180_000, **j, tp2=e + 20, tp3=e + 45)
+                self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["tp3"], e + 45)
+                self.alerte("TP3", ticker, t + 240_000, **j, tp3=e + 45)
+                self.assertIn(src._px(e + 45), self.envois[-1])
+                self.sortir(ticker, t + 300_000, j, e + 45)
+                self.lire()
+                self.assertIsNone(self.etat["agenda_positions"][marche]["pos"])
+                self.assertEqual(len(self.envois), 8, self.envois)
+                self.assertEqual(len(self.recus_abonnes), 8, self.recus_abonnes)
+                self.assertTrue(all(ref in m for m in self.envois))
+                self.assertEqual({l["statut"] for l in self.etat["tableau_journal"].values()}, {"livre"})
+                self.etat["tableau_source"][marche]["dernier_ms"] = 0
+                self.ouvrir(ticker, 2, e + 50)
+                self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["entry"], e + 50)
+                self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["tp"], 0)
+
+    def test_desordre_total(self):
+        """Suivi avant l'entree : applique une fois l'entree connue. Sortie avant l'entree : l'entree n'est jamais annoncee."""
+        t = self.T0
+        j = dict(sens="LONG", entry=49000.0, sl=48990.0, position=str(t))
+        self.alerte("TP1", self.BTC, t + 60_000, **j, tp1=49010.0)
+        self.assertEqual(self.envois, [])
+        self.ouvrir(self.BTC, 0, 49000.0)
+        self.lire()
+        self.assertEqual(["ENTRY READY" in m for m in self.envois], [True, False])
+        self.assertEqual(self.etat["agenda_positions"]["BTC"]["pos"]["tp"], 1)
+        t2, self.envois = self.T0 + 3_600_000, []
+        self.sortir(self.OR, t2 + 60_000, {"position": str(t2), "entry": 3600.0}, 3590.0)
+        self.lire()
+        self.ouvrir(self.OR, 1, 3600.0)
+        self.lire()
+        self.assertEqual(self.envois, [])
+        self.assertIsNone(self.etat["agenda_positions"]["GOLD"].get("pos"))
+
+    def test_deux_sorties_differentes_sur_la_meme_bougie(self):
+        """Deux alertes en parallele (ancienne et nouvelle) : la sortie etrangere n'ecrase pas la bonne."""
+        t, j = self.ouvrir(self.BTC, 0, 49000.0, moteur="M1-20261226-16")
+        self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0), 48990.0)
+        self.sortir(self.BTC, t + 60_000, j, 48990.0)
+        self.sortir(self.BTC, t + 60_000, j, 48990.0)
+        self.lire()
+        self.assertIsNone(self.etat["agenda_positions"]["BTC"]["pos"])
+        self.assertEqual(len(self.envois), 2, self.envois)
+        self.assertIn("-10", self.envois[1])
+
+    def test_tout_redemarre_pendant_une_position(self):
+        t, j = self.ouvrir(self.OR, 0, 3600.0)
+        self.publier("STOP_DEPLACE", self.OR, t + 60_000, **j, stop_suiveur=3602.0)
+        self.relais.kill(); self.relais.wait(); self.couper_pont(); self.redemarrer_robot()
+        self.demarrer_relais(); self.demarrer_pont()
+        self.sortir(self.OR, t + 120_000, j, 3602.0)
+        self.lire()
+        self.assertEqual(len(self.envois), 3, self.envois)
+        self.assertIsNone(self.etat["agenda_positions"]["GOLD"]["pos"])
+
+    def test_memoire_du_robot_perdue_la_position_revient_sans_fausse_entree(self):
+        t, j = self.ouvrir(self.BTC, 0, 49000.0)
+        self.etat = {"proprio": ["1"]}
+        with mock.patch.object(src, "MAX_AGE_PLAN_MS", -1):      # l'entree a maintenant plus de 3 minutes
+            self.lire()
+        self.assertEqual(len(self.envois), 1)
+        self.assertEqual(self.etat["agenda_positions"]["BTC"]["pos"]["entry"], 49000.0)
 
     def test_refus_trace_mais_jamais_envoye(self):
         self.alerte("REFUS", self.BTC, self.T0, sens="LONG", texte="⛔ PAS D'ENTREE — ACHAT refuse : 4 h contre")

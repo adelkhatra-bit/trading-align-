@@ -124,6 +124,13 @@ export function lireMessage(raw) {
   try { return JSON.parse(derniere); } catch { return undefined; }
 }
 
+// Empreinte courte d'un contenu (FNV-1a) : distingue deux événements de même type sur une même bougie.
+function empreinte(texte) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
 // Encore à livrer ? Le robot reconnaît ce qu'il a déjà traité (mémoire sauvegardée) : servir deux fois est sans effet.
 export function tableauServi(e, maintenant) {
   if (!e || !e.payload) return false;
@@ -415,9 +422,9 @@ export default {
       if (payload && payload.source === TABLEAU_SOURCE) {
         const propre = nettoyerTableau(payload);
         if (!propre) return json(400, { ok: false, error: "invalid_tableau_event" });
-        // Un emplacement par événement ET par bougie : un second TP1 ne remplace jamais le premier.
+        // Un emplacement par événement, bougie ET contenu : rien n'est remplacé, seul un renvoi identique est reconnu.
         const recu = Date.now();
-        const cle = propre.event + ":" + (propre.bar_time.replace(/[^0-9A-Za-z]/g, "") || String(Math.floor(recu / 60000)));
+        const cle = propre.event + ":" + (propre.bar_time.replace(/[^0-9A-Za-z]/g, "") || String(Math.floor(recu / 60000))) + ":" + empreinte(JSON.stringify(propre));
         await tableauBox(env, propre.symbol).fetch("https://box/evt/" + cle,
           { method: "PUT", body: JSON.stringify({ receivedAt: recu, payload: propre }) });
         return json(200, { ok: true, symbol: propre.symbol, event: propre.event });

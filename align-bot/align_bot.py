@@ -4894,9 +4894,10 @@ def mettre_en_file_abonnes(etat, evt, now):
     fr = "\n".join(align_tableau_source.lignes_message(evt, public=True))
     # Le délai court à partir de la réception du signal : une entrée ne part jamais plus de trois minutes après.
     duree = align_tableau_source.MAX_AGE_PLAN_MS if ev in (align_tableau_source.PLAN, align_tableau_source.PREPARATION) else align_tableau_source.MAX_AGE_MS
+    depart = now * 1000 if ev == align_tableau_source.PLAN_EFFACE else int(evt.get("recu_ms") or 0)      # une sortie en retard reste due
     file = etat.setdefault("tableau_abonnes", [])
     for cid in abonnes_tableau(etat, marche):
-        file.append({"cid": cid, "m": marche, "fin": (int(evt.get("recu_ms") or 0) + duree) / 1000,
+        file.append({"cid": cid, "m": marche, "fin": (depart + duree) / 1000,
                      "texte": align_tableau_source.en_anglais(fr) if cid in LANG_EN else fr,
                      "sonner": ev not in align_tableau_source.INFOS})
     del file[:-400]
@@ -4932,7 +4933,7 @@ def livrer_abonnes(etat, now):
 # Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
 # Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
 # dire. Ce message repond a cette question, et a elle seule : jamais de signal.
-CHAINE = {"lu": {}, "recu": {}, "evt": {}, "livre": {}}
+CHAINE = {"lu": {}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
 RELAIS_ETAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "align_relais_etat.json")
 BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
 BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
@@ -4983,12 +4984,14 @@ def _maillons(marche, maintenant):
     symbole = align_tableau_source.SYMBOLE_MARCHE.get(marche)
     statut = (relais.get("relais") or {}).get(symbole)
     lu, evt, livre = CHAINE["lu"].get(marche), CHAINE["evt"].get(marche) or {}, CHAINE["livre"].get(marche) or {}
+    seul = CHAINE.get("orphelin", {}).get(marche) or {}
+    isole = ["   \u26a0\ufe0f Evenement sans entree connue, ignore : " + str(seul["ev"]) + " " + _depuis(seul["t"], maintenant)] if seul and maintenant - seul["t"] < 3600 else []
     ok = {None: "\u2754 inconnu", "ok": "\u2705", "empty": "\u2705"}.get(statut, "\u274c " + str(statut))
     return ["   Relais joignable : " + ok,
             "   Alerte TradingView recue : " + _depuis(float((relais.get("webhook") or {}).get(symbole) or 0) / 1000, maintenant),
             "   Pont lu : " + _depuis(lu, maintenant),
             "   Lue par le robot : " + _depuis(evt.get("t"), maintenant) + (" (version " + str(evt["moteur"]) + ")" if evt.get("moteur") else ""),
-            "   Message livre sur Telegram : " + _depuis(livre.get("t"), maintenant)], str(statut).startswith(("mailbox_", "ingest_error", "invalid"))
+            "   Message livre sur Telegram : " + _depuis(livre.get("t"), maintenant)] + isole, str(statut).startswith(("mailbox_", "ingest_error", "invalid"))
 
 
 def etat_battement(maintenant=None):
@@ -5100,6 +5103,17 @@ def stats_visibles(etat, cid):
     return align_stats.PUBLIC or str(cid) in {str(x) for x in proprio(etat)}
 
 
+def noter_statut(etat, evt, statut, maintenant):
+    """Journal du parcours : reçu, traité, livré, pour chaque évènement. Sauvegardé avec la mémoire, 200 au plus."""
+    journal = etat.setdefault("tableau_journal", {})
+    ligne = journal.setdefault(evt["id"], {"recu": int(evt.get("recu_ms") or 0) // 1000, "traite": int(maintenant)})
+    ligne.update(statut=statut, scenario=evt.get("scenario"), position=evt.get("position"))
+    if statut == "livre":
+        ligne["livre"] = int(maintenant)
+    for vieux in list(journal)[:-200]:
+        del journal[vieux]
+
+
 def diffuser_tableau(etat, now=None, lecteur=None):
     """Annonce les évènements ALIGN TABLEAU au propriétaire, puis aux abonnés. Retourne le nombre livré au propriétaire.
 
@@ -5147,16 +5161,21 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 retard = maintenant - int(evt.get("recu_ms") or 0) / 1000
                 if retard * 1000 > align_tableau_source.MAX_AGE_MS:
                     evt = dict(evt, retard_min=int(retard // 60))
-            if evt.get("evenement") != align_tableau_source.PLAN:      # une entrée n'est comptée qu'une fois annoncée (plus bas)
+            if position and not est_plan:      # une entrée n'est comptée qu'une fois annoncée (plus bas) ; un orphelin, jamais
                 suivre_stats_tableau(etat, evt)
             try:
-                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position)
+                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position,
+                                                               est_plan and align_agenda.terminee(positions, evt))
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
-                if raison == "suivi_sans_position":      # rangé une fois : une fin de plan libère quand même les zones
-                    align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
-                if raison in ("information_interne", "perime"):
+                if raison != "doublon":
+                    noter_statut(etat, evt, raison, maintenant)
+                if raison == "suivi_sans_position":      # orphelin : isolé et signalé, jamais annoncé ; son entrée a 3 min pour arriver
+                    CHAINE["orphelin"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement")}
+                    if maintenant * 1000 - int(evt.get("recu_ms") or 0) < align_tableau_source.MAX_AGE_PLAN_MS:
+                        continue
+                if raison in ("information_interne", "perime", "suivi_sans_position", "entree_deja_terminee"):
                     align_tableau_source.ranger(memoire, evt)
                 if raison != "doublon":
                     motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""
@@ -5165,6 +5184,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             texte = "\n".join(align_tableau_source.lignes_message(evt))
             livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios)
                       if isinstance(r, dict) and r.get("ok") is True]
+            noter_statut(etat, evt, "livre" if livres else "telegram_en_echec", maintenant)
             if livres:
                 envoyes += 1
                 CHAINE["livre"][marche] = {"t": maintenant, "ev": evt.get("evenement")}

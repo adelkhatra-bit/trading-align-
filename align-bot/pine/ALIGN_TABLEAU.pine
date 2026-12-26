@@ -2312,7 +2312,7 @@ if finPos != ""
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
-    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jid() + f_jtexte(tFin)), alert.freq_once_per_bar_close)
+    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(finSens) + f_jp("entry", vEnt) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
 else if bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
     alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jtexte(tEff)), alert.freq_once_per_bar_close)

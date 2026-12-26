@@ -39,7 +39,7 @@ FRANCAIS = re.compile(r"[éèêàçùîôÉÈÊÀÇ]|\b(le|la|les|un|une|de|du|d
 
 def evenement(ev, texte, ticker=OR, **extra):
     evt, err = src.normaliser(dict({"source": "ALIGN_TABLEAU", "moteur": src.version_attendue(), "event": ev, "tickerid": ticker, "bar_time": "1", "sens": "LONG",
-                                    "tp1": 3640.47, "tp3": 3621.71, "stop_suiveur": 3641.4, "texte": texte.replace("\n", " · ")}, **extra), 1_000_000)
+                                    "tp1": 3640.47, "tp3": 3621.71, "stop_suiveur": 3641.4, "position": "1798286400000", "texte": texte.replace("\n", " · ")}, **extra), 1_000_000)
     assert err is None, err
     return evt
 

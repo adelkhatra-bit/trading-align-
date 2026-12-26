@@ -27,6 +27,8 @@ def brut(event="ZONE_APPROCHEE", bar=1, **x):
             "bar_time": str(bar), "sens": "SHORT", "atr15": 150.0, "moteur": src.version_attendue(), "texte": TEXTE}
     if event == "ZONE_APPROCHEE":
         base.update(zone_low=49329.65, zone_high=49473.57)
+    if event not in ("ZONE_APPROCHEE", "PREPARATION", "TENDANCE"):
+        base.update(position="1798280000000")
     if event == "PLAN":
         base.update(entry=49400.0, sl=49700.0, tp1=48900.0, tp2=48400.0, tp3=47900.0, texte="")
     base.update(x)

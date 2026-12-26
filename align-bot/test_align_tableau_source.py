@@ -235,7 +235,7 @@ class EnvoiProprietaire(unittest.TestCase):
     def test_sortie_et_tp_partent_sans_attendre(self):
         self._brancher()
         sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "1766500060000",
-                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00"}, self.t * 1000)[0]
+                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts"}, self.t * 1000)[0]
         self.assertEqual(self._diffuser(self._etat(), [self._evt(), sortie]), 2)
         self.assertIn("SORS", self.envois[1][1])
 
