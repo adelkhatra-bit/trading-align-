@@ -1612,7 +1612,9 @@ if barstate.islast
             float haut = array.get(zh, x)
             int role = array.get(zr, x)
             if math.abs(close - (bas + haut) / 2) <= seuilZone and array.size(boites) < maxZones
-                col = role == 1 ? color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)
+                // Adel, 26 decembre : « quand il n'y a plus la position, on revient en normal ; quand la position est en cours,
+                // tu me grisonnes les zones, pour ne pas porter a confusion ».
+                col = vSens != 0 ? color.new(color.gray, 88) : role == 1 ? color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
@@ -2118,8 +2120,26 @@ if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0
 // endroit je veux attendre. Je vois la zone d'achat et la zone de short, qu'on la voie. »
 // AJOUT PUR : aucun calcul d'entree, aucun signal et aucune alerte ne lisent ces valeurs.
 // Portee large (porteeZones) : la 3e zone est forcement plus loin que la zone approchee.
-[achBas, achHaut, achTouches, achDist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, rangZone)
-[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, rangZone)
+// Adel, 26 decembre : « la zone d'achat 1, des fois, elle se deplace, elle va au-dessus du carre rouge ». CAUSE : le nom
+// venait de la POSITION du prix, le carre de la derniere cloture 1 h. Des que le prix passait au-dessus d'un carre encore
+// rouge, il devenait « ACHAT zone 1 ». Desormais ACHAT = zone verte sous le prix, SHORT = zone rouge au-dessus, jamais autre
+// chose. Affichage seul : les zones qui changent de couleur restent des entrees permises (33 jours de BTC, trois
+// plateformes : +3 782 a +7 803 points, l'essentiel du gain ; les refuser l'aurait supprime).
+f_zonesDe(int cote) =>
+    array<float> cb = array.new<float>()
+    array<float> ch = array.new<float>()
+    array<int>   ct = array.new<int>()
+    if not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            if array.get(zr, i) == cote
+                array.push(cb, array.get(zb, i))
+                array.push(ch, array.get(zh, i))
+                array.push(ct, array.get(zt, i))
+    [cb, ch, ct]
+[vertB, vertH, vertT]    = f_zonesDe(1)
+[rougeB, rougeH, rougeT] = f_zonesDe(-1)
+[achBas, achHaut, achTouches, achDist] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
+[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
 // On entre au BORD de la zone, celui que le prix touche en premier.
 float achEnt  = na(achHaut) ? na : achHaut
 float achStop = na(achBas)  ? na : achBas  - margeConf * atr15
@@ -2292,18 +2312,9 @@ if zoneArrivee
              + "\nAvis  " + avis
              + "\nCe n'est PAS une entree : attends ENTRY READY."
         alert(f_bip(tArr, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(arrSens) + f_jp("zone_low", arrBas) + f_jp("zone_high", arrHaut) + f_jtexte(tArr)), alert.freq_once_per_bar_close)
-// Adel, 25 decembre : « sur le visuel, il doit le mettre en grisonnant parce
-// qu'il n'est pas validé ». Meme gris pointille que les niveaux PREVUS : Adel
-// voit d'un coup d'oeil que rien n'est valide, qu'il n'y a pas d'entree.
-// Adel, 25 decembre : « maintenant tu mets le trait complet en blanc. Le TP, les SL. »
-// Les niveaux PREVUS sont traces en blanc des que la zone est reperee, pour qu'Adel
-// voie son entree, son stop et ses objectifs AVANT que le prix arrive.
-var box   boiteAp = na
-var label etiqAp  = na
-var line  trEnt   = na
-var line  trStop  = na
-var line  trTp1   = na
-var line  trTp2   = na
+// ═══ ZONES D'ATTENTE ET ZONE VISEE ═══
+// La boite grise « ZONE APPROCHEE » et ses traits blancs PREVU sont retires : « quand il n'y a pas de position, on reste en
+// normal, carre rouge ou carre vert » (Adel, 26 decembre). L'approche reste annoncee dans Telegram et dans le tableau.
 var line  trAch   = na
 var line  trSho   = na
 var label etiqAch = na
@@ -2319,46 +2330,29 @@ f_styleZone(float niv) =>
             if not na(v) and math.abs(v - niv) < 0.35 * atr15 and (na(gene) or math.abs(v - niv) < math.abs(gene - niv))
                 gene := v
     na(gene) ? label.style_label_left : niv >= gene ? label.style_label_lower_left : label.style_label_upper_left
-// Une zone est INVALIDE quand le marche n'est pas cense s'y retourner : une position est ouverte dans l'autre sens, ou la
-// regle du moteur refuserait l'entree (4 h contre ; sur l'or, 1 h contre aussi, voir f_accord). Adel, 26 decembre.
-f_invalide(int cote) => vSens != 0 ? cote == -vSens : nz(d240) == -cote or (estOr and nz(d60) == -cote)
+// Position ouverte : toutes les zones deviennent grises, il ne reste que l'entree, le stop, les TP et la zone du prochain TP.
+// Sans position : achat en vert, short en rouge, rien d'autre. Un refus (4 h contre...) se lit dans le tableau. Adel, 26 decembre.
 f_montrerRang(int cote, int rang) =>
-    bool inv = f_invalide(cote)
-    [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang)
+    bool enCours = vSens != 0
+    array<float> lb = cote == 1 ? vertB : rougeB
+    array<float> lh = cote == 1 ? vertH : rougeH
+    array<int>   lt = cote == 1 ? vertT : rougeT
+    [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme.
-    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang + 1)
-    if not na(b) and b != b2 and (rang < rangZone or inv)
+    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang + 1)
+    if not na(b) and b != b2 and (rang < rangZone or enCours)
         float niv = cote == 1 ? h : b
-        color teinte = inv ? color.gray : cote == 1 ? color.lime : color.red
+        color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + (inv ? " · INVALIDE  " : "  ") + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not inv ? color.black : color.white, size=size.small))
-// Adel, 26 decembre : « je suis en long, si je vois zone short allumee, je me dis : est-ce que ca va taper mon TP ? »
-// En position, les zones d'en face ne sont pas des signaux : avant TP 1 elles sont marquees INVALIDE, et la prochaine zone
-// ou un trade inverse aurait un sens n'est montree qu'au dernier objectif. Affichage seul.
-f_zonesEnFace() =>
-    int face = -vSens
-    for rg = 1 to 15
-        [bz, hz, tz, dz] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, face, rg)
-        [bs, hs, ts, ds] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, face, rg + 1)
-        if na(bz) or bz == bs
-            break
-        float niv = face == 1 ? hz : bz
-        float loin = face == 1 ? bz : hz
-        bool auBout = not na(vObj3) and (loin - vObj3) * vSens >= 0
-        // Les rangs 1 a 3 sont deja etiquetes INVALIDE : ici on ne montre que la zone du dernier objectif.
-        if auBout and rg > rangZone
-            array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=face == 1 ? color.lime : color.red, width=2, style=line.style_dashed))
-            array.push(etiqRangs, label.new(bar_index + 30, niv, (face == 1 ? "ACHAT possible" : "SHORT possible") + " · zone du TP 3  " + f_px(niv), xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(face == 1 ? color.lime : color.red, 15), textcolor=face == 1 ? color.black : color.white, size=size.small))
-            break
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
-// En position : la zone du prochain TP pas encore touche. Sans position : la premiere zone dans le sens commun de la
-// 1 h et de la 4 h. Si elles ne sont pas d'accord, aucune cible n'est inventee. Affichage seul, ce n'est pas une certitude.
+// Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
+// position en cours ; sinon on reste en normal, carre rouge ou carre vert. » Affichage seul.
 var box boiteVisee = na
-var label etiqVisee = na
 f_zoneVisee() =>
-    int sv = vSens != 0 ? vSens : nz(d60) == nz(d240) ? nz(d60) : 0
-    float tp = vSens == 0 ? na : not vT1 ? vObj : not vT2 ? vObj2 : vObj3
+    int sv = vSens
+    float tp = sv == 0 ? na : not vT1 ? vObj : not vT2 ? vObj2 : vObj3
     float b = na
     float h = na
     if sv != 0
@@ -2374,16 +2368,6 @@ f_effacer(line l) =>
         line.delete(l)
     line(na)
 if barstate.islast
-    if not na(boiteAp)
-        box.delete(boiteAp)
-        boiteAp := na
-    if not na(etiqAp)
-        label.delete(etiqAp)
-        etiqAp := na
-    trEnt  := f_effacer(trEnt)
-    trStop := f_effacer(trStop)
-    trTp1  := f_effacer(trTp1)
-    trTp2  := f_effacer(trTp2)
     trAch := f_effacer(trAch)
     trSho := f_effacer(trSho)
     if not na(etiqAch)
@@ -2399,47 +2383,23 @@ if barstate.islast
     if not na(boiteVisee)
         box.delete(boiteVisee)
         boiteVisee := na
-    if not na(etiqVisee)
-        label.delete(etiqVisee)
-        etiqVisee := na
-    if voirZones and moteurActif and not na(zb)
+    if voirZones and vSens != 0 and not na(zb)
         [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()
         if not na(viseBas)
             // Le texte est DANS la zone : a cote, il recouvrait le tableau.
-            string motVise = (viseSens == 1 ? "▲ ZONE VISEE" : "▼ ZONE VISEE") + (na(viseTp) ? "\nselon 1 h et 4 h, pas une certitude" : "\nprochain objectif " + f_px(viseTp))
+            string motVise = (viseSens == 1 ? "▲ ZONE VISEE" : "▼ ZONE VISEE") + "\nprochain objectif " + f_px(viseTp)
             boiteVisee := box.new(bar_index - 60, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=text.align_bottom)
-        else if viseSens == 0
-            etiqVisee := label.new(bar_index + 30, close, "PAS DE ZONE VISEE\n1 h et 4 h pas d'accord : patiente", xloc=xloc.bar_index, style=label.style_label_left, color=color.gray, textcolor=color.white, size=size.normal)
     if voirZones and rangZone > 1 and not na(zb)
         for rg = 1 to rangZone
             f_montrerRang(1, rg)
             f_montrerRang(-1, rg)
-    if voirZones and vSens != 0 and not na(zb) and not na(atr15)
-        f_zonesEnFace()
-    // Les deux zones d'attente restent visibles MEME en position : Adel veut savoir
-    // en permanence a quel endroit il voudrait entrer, pas seulement quand il est a plat.
-    if voirZones and not na(achEnt) and not f_invalide(1)
+    // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
+    if voirZones and not na(achEnt) and vSens == 0
         trAch := line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, xloc=xloc.bar_index, color=color.new(color.lime, 0), width=2, style=line.style_dashed)
         etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + str.tostring(achTouches) + " rebonds)  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
-    if voirZones and not na(shoEnt) and not f_invalide(-1)
+    if voirZones and not na(shoEnt) and vSens == 0
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
         etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + str.tostring(shoTouches) + " rebonds)  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
-    if voirZones and not enPos and not gOn and not na(apBas) and apTouches >= 3
-        // La reference ne s'affiche que si la zone grise EST celle qui a ete annoncee.
-        bool scenVu = scenZone != "" and math.abs(scenBas - apBas) <= apTol and math.abs(scenHaut - apHaut) <= apTol
-        string sensVu = entreDeux ? "INDECIS — PATIENTE" : not sensSur ? "SENS PAS ENCORE ETABLI" : apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-        boiteAp := box.new(bar_index - 30, apHaut, bar_index + 12, apBas, border_color=color.new(color.gray, 20), border_style=line.style_dotted, bgcolor=color.new(color.gray, 90))
-        // Les traits blancs ne sont pas traces quand le marche est indecis :
-        // sans sens, une entree et un stop n'auraient aucune signification.
-        if sensSur
-            trEnt  := line.new(bar_index - 30, apEnt, bar_index + 30, apEnt, xloc=xloc.bar_index, color=color.new(color.white, 0), width=2)
-            trStop := line.new(bar_index - 30, apStop, bar_index + 30, apStop, xloc=xloc.bar_index, color=color.new(color.white, 35), style=line.style_dashed)
-            if not na(apO1)
-                trTp1 := line.new(bar_index - 30, apO1, bar_index + 30, apO1, xloc=xloc.bar_index, color=color.new(color.white, 35), style=line.style_dotted)
-            if not na(apO2)
-                trTp2 := line.new(bar_index - 30, apO2, bar_index + 30, apO2, xloc=xloc.bar_index, color=color.new(color.white, 55), style=line.style_dotted)
-        etiqAp  := label.new(bar_index + 12, apSens == 1 ? apBas : apHaut, "ZONE APPROCHEE · " + sensVu + "  —  NON VALIDEE" + (scenVu ? "  ·  " + scenZone : ""), xloc=xloc.bar_index, style=apSens == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.gray, 25), textcolor=color.new(color.white, 10), size=size.tiny)
-
 if barstate.isconfirmed
     apDistAvant := apDist
 
