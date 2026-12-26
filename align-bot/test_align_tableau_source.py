@@ -171,6 +171,18 @@ class AntiDoublon(unittest.TestCase):
         src.valider_envoi(memoire, premier, 10_000)
         self.assertTrue(src.decider(memoire, second, 10_001)[0])
 
+    def test_deplacements_de_stop_distincts_rapproches_sont_transmis(self):
+        memoire = {}
+        premier = src.normaliser({"source": "ALIGN_TABLEAU", "event": "STOP_DEPLACE",
+                                  "tickerid": OR, "bar_time": "1000", "sens": "LONG",
+                                  "stop_suiveur": 3581.0}, 10_000)[0]
+        second = src.normaliser({"source": "ALIGN_TABLEAU", "event": "STOP_DEPLACE",
+                                 "tickerid": OR, "bar_time": "2000", "sens": "LONG",
+                                 "stop_suiveur": 3582.0}, 10_001)[0]
+        self.assertTrue(src.decider(memoire, premier, 10_000)[0])
+        src.valider_envoi(memoire, premier, 10_000)
+        self.assertTrue(src.decider(memoire, second, 10_001)[0])
+
     def test_plan_perime_non_annonce(self):
         evt = src.normaliser(plan(), 10_000)[0]
         self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
