@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=4
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261225-14"
+VERSION_MOTEUR = "M1-20261226-16"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -50,7 +50,7 @@ voirZones  = input.bool(true, "Dessiner les order blocks, supports et resistance
 porteeZones = input.int(40, "Portee d'affichage des zones (x ATR 15 min)", minval=6, maxval=400, group=gA, tooltip="Adel, 25 decembre : \" normalement on devrait en avoir une vingtaine \". Avant, seules les zones a moins de 6 ATR du prix etaient DESSINEES : les grosses resistances plus loin etaient calculees mais invisibles. Affichage seul : ne change aucune entree ni aucun objectif.")
 joursOr = input.int(60, "Historique des zones de l'or (jours)", minval=60, maxval=1825, group=gA, tooltip="Le BTC garde 5000 jours, l'or 60 par defaut (choix mesure : memes zones, memes trades). Monter cette valeur CHANGE les zones de l'or, donc ses entrees et ses objectifs : a mesurer avant de garder.")
 pivotsMax = input.int(150, "Pivots gardes par unite de temps", minval=150, maxval=600, group=gA, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Nombre de sommets et creux conserves par unite de temps. Monter cette valeur CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
-approcheZone = input.float(2.0, "Zone approchee : prevenir a (x ATR 15 min)", minval=0.5, maxval=10.0, step=0.5, group=gA, tooltip="Adel, 25 decembre : « il faut qu'on arrive a anticiper le marche ». Mesure du jour sur 1 an : la pre-alerte part quand le prix est DEJA sur la zone (le reglage de fraicheur l'impose), donc zero minute de preparation sur le BTC. Ce signal-ci part AVANT, pendant que la zone est encore intacte devant le prix. Il n'annonce AUCUNE entree, AUCUN stop et AUCUN objectif : seulement que ca approche. Il ne change aucun signal existant.")
+approcheZone = input.float(2.0, "Zone approchee : rayon de recherche (x ATR 15 min)", minval=0.5, maxval=10.0, step=0.5, group=gA, tooltip="Adel, 25 decembre : « il faut qu'on arrive a anticiper le marche ». Mesure du jour sur 1 an : la pre-alerte part quand le prix est DEJA sur la zone (le reglage de fraicheur l'impose), donc zero minute de preparation sur le BTC. Ce signal-ci part AVANT, pendant que la zone est encore intacte devant le prix. Il n'annonce AUCUNE entree, AUCUN stop et AUCUN objectif : seulement que ca approche. Il ne change aucun signal existant.")
 dureePre = input.int(60, "Duree de vie d'une pre-alerte (minutes)", minval=15, maxval=240, group=gA, tooltip="Adel, 25 decembre : le prix doit avoir le temps d'atteindre la zone annoncee. A 15 minutes, une pre-alerte posee sur une zone encore loin etait annulee avant que le marche y arrive.")
 zonesSemaine = input.bool(false, "Ajouter les pivots de la semaine aux zones", group=gA, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Les zones viennent de 30 min, 1 h, 4 h et jour. La semaine porte les plus gros niveaux sur 2 ans. L'activer CHANGE les zones, donc les entrees et les objectifs : a mesurer avant de garder.")
 gS = "2 · Strategie"
@@ -345,8 +345,15 @@ f_liquidite() =>
     [au, en]
 
 f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt) =>
-    // Renvoie la zone intacte la plus proche DEVANT le prix (le prix n'est pas encore dedans).
+    // Renvoie la zone intacte la plus IMPORTANTE devant le prix (le prix n'est pas encore dedans).
     // sens : -1 = zone au-dessus (resistance, short possible), +1 = zone en dessous (support, long possible).
+    //
+    // Adel, 26 decembre : « une zone majeure plus eloignee peut etre masquee par une zone proche ».
+    // C'ETAIT VRAI. Cette fonction rendait la zone la PLUS PROCHE. Consequence mesuree : la zone
+    // du BTC a 16 rebonds, connue depuis des jours, n'a ete annoncee qu'a 18 points, parce qu'une
+    // petite zone la masquait tant que le prix etait plus haut. On etait donc toujours prevenu de
+    // la petite zone touchee dans 10 secondes, jamais de la grosse qui compte.
+    // Le tri se fait desormais sur le nombre de rebonds ; la distance ne sert qu'a departager.
     float rb = na
     float rh = na
     int   rt = 0
@@ -358,7 +365,8 @@ f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh
             float haut = array.size(hh) > i ? array.get(hh, i) : na
             if not na(bas) and not na(haut)
                 float d = px < bas ? bas - px : px > haut ? px - haut : na
-                if not na(d) and d <= portee * a15 and (na(rd) or d < rd)
+                int   ti = array.size(tt) > i ? array.get(tt, i) : 0
+                if not na(d) and d <= portee * a15 and (na(rd) or ti > rt or (ti == rt and d < rd))
                     rd := d
                     rb := bas
                     rh := haut
@@ -2023,7 +2031,23 @@ bool apMemeZone = not na(apVuBas) and not na(apBas) and math.abs(apVuBas - apBas
      and math.abs(apVuHaut - apHaut) <= apTol
 bool apNouvelle = not na(apBas) and not apMemeZone and (na(apVuT) or time - apVuT >= 10 * 60000)
 // Au moins 3 rebonds : on ne derange pas Adel pour un niveau sans histoire.
-bool zoneApprochee = bonneUT and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3
+// Adel, 26 decembre : « une pre-alerte doit prevenir suffisamment tot pour permettre de
+// surveiller une zone, et non annoncer un mouvement deja termine. »
+// MESURE DU 26 DECEMBRE, 34,7 jours de BTC 5 min, 1 032 pre-alertes de l'ancien comportement :
+//   distance moyenne au declenchement  5 points, soit 0,05 ATR
+//   pre-alertes avec au moins 1 ATR d'avance  ZERO sur 1 032
+//   delai moyen avant contact  9 minutes
+// Le reglage « prevenir a 2 ATR » n'etait qu'un RAYON DE RECHERCHE : aucune condition n'imposait
+// une distance minimale, donc l'alerte partait des que la distance diminuait, meme a 7 points.
+// Avec la selection par importance ci-dessus ET ce seuil :
+//   646 pre-alertes, distance moyenne 179 points (1,40 ATR), 646 utiles, 70 % de contact reel,
+//   delai moyen 49 minutes, et deux fois moins de changements de sens.
+// Par quart de periode (4 periodes independantes de 8,7 jours) : 165 / 128 / 150 / 190 utiles
+// contre 0 / 0 / 0 / 0, contact 70 / 66 / 70 / 72 %, delai 52 / 51 / 41 / 51 min. 4 periodes sur 4.
+// ATTENTION : le seuil SEUL ne marche pas. Mesure : seuil 1 ATR en gardant la zone la plus proche
+// donne ZERO alerte, puisque la plus proche est par definition proche. Les deux vont ensemble.
+float apDistMini = 1.0
+bool zoneApprochee = bonneUT and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3 and apDist >= apDistMini * atr15
 if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
