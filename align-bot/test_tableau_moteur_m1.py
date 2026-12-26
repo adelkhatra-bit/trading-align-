@@ -551,6 +551,18 @@ class ZoneApprochee(unittest.TestCase):
             if "f_invalide(" in l or "f_zonesEnFace" in l:
                 self.assertNotIn("alert(", l)
 
+    def test_l_entree_attend_au_bord_de_la_zone_btc_et_or(self):
+        """Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
+        bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
+        self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
+        self.assertIn("if (close - bordZone) * m1Sens > 0", bloc, "jamais une entree plus chere que la cloture")
+        self.assertIn("pEnt := bordZone", bloc)
+        self.assertNotIn("estBtc", bloc, "meme regle sur les deux marches")
+        self.assertNotIn("estOr", bloc, "meme regle sur les deux marches")
+        # l'entree modifiee passe ensuite par tous les controles et par le calcul des objectifs
+        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("if strict and f_accord(int(pSens), pEnt"))
+        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("[o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, zb, zh)"))
+
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
         confirme, ces niveaux ne servent QU'A AFFICHER. Aucune entree, aucune alerte, aucun JSON

@@ -31,12 +31,14 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261226-17"
+VERSION_MOTEUR = "M1-20261226-18"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
 // que l'ancien moteur n'avait pas annoncee, et l'avancer effacerait une position ouverte de l'ecran.
-int DEBUT_MOTEUR = str.contains(syminfo.ticker, "BTC") ? timestamp("Europe/Paris", 2026, 12, 24, 3, 0) : timestamp("Europe/Paris", 2026, 12, 24, 1, 40)
+// 18 (26 decembre) : l'entree est posee au bord de la zone d'origine, plus a la cloture de la bougie de confirmation.
+// Regle d'entree changee : DEBUT_MOTEUR avance, aucune position de l'ancienne regle n'est rejouee avec la nouvelle.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 26, 18, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -1119,7 +1121,14 @@ f_moteur() =>
             pEnt  := retNiv
             pStop := retStop - retSens * margeConf * atr15
             pAge  := 0
-        // Nouveau moteur : la confirmation M1 passe avant tout, au prix de cloture de la bougie.
+        // Nouveau moteur : la confirmation passe avant tout. L'entree, elle, attend le prix AU BORD DE LA ZONE d'ou part le
+        // retournement (haut d'un support pour un achat, bas d'une resistance pour une vente), BTC et or.
+        // Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1. Si on se fait SL, on va
+        // chercher la zone 2, puis la 3 ». Ce jour-la : achat a 49 394,74 pour une zone finissant a 49 279,55.
+        // Mesure TradingView, 14-26 decembre, 5 min (BTC, 30 points de frais) et 1 min (or, 0,5 point) :
+        //   BTC  cloture 32 trades, 15 gagnes, +5 757   bord de zone 20 trades, 12 gagnes, +5 824
+        //   or   cloture 21 trades,  8 gagnes,     -4   bord de zone 13 trades,  6 gagnes,    +32
+        // Periode courte : a surveiller. Un prix qui repart sans revenir annule le plan (dureePre), il n'est jamais poursuivi.
         if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)
             parM1 := true
             parCassure := false
@@ -1131,6 +1140,9 @@ f_moteur() =>
             if not na(orB)
                 zBas  := orB
                 zHaut := orH
+                float bordZone = m1Sens == 1 ? orH : orB
+                if (close - bordZone) * m1Sens > 0
+                    pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
             if strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
