@@ -186,15 +186,41 @@ export class AlignMailbox {
       const presence = await this.state.storage.get("presence");
       return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
     }
-    // Boîte d'un marché : un emplacement par timeframe (clé « tf:<TF> »).
+    // Les événements ALIGN TABLEAU sont append-only : deux PLAN ou deux STOP_DEPLACE
+    // successifs ne doivent jamais s'écraser avant le prochain passage du feeder.
     if (request.method === "PUT" && chemin.startsWith("/tf/")) {
-      await this.state.storage.put("tf:" + chemin.slice("/tf/".length), await request.text());
+      const brut = await request.text();
+      let ligne;
+      try { ligne = JSON.parse(brut); } catch { return new Response("invalid_event", { status: 400 }); }
+      if (ligne && ligne.payload && ligne.payload.source === TABLEAU_SOURCE) {
+        const payload = ligne.payload;
+        const recu = Number(ligne.receivedAt);
+        const event = String(payload.event || "UNKNOWN").replace(/[^A-Z0-9_]/g, "").slice(0, 32);
+        const bar = String(payload.bar_time || "0").replace(/[^0-9A-Za-z_-]/g, "").slice(0, 40);
+        const cle = "evt:" + String(Number.isFinite(recu) ? Math.max(0, Math.trunc(recu)) : Date.now()).padStart(16, "0")
+          + ":" + event + ":" + bar;
+        await this.state.storage.put(cle, brut);
+        const toutes = await this.state.storage.list({ prefix: "evt:" });
+        if (toutes.size > 200) {
+          const anciennes = [...toutes.keys()].sort().slice(0, toutes.size - 200);
+          await Promise.all(anciennes.map((k) => this.state.storage.delete(k)));
+        }
+      } else {
+        // Compatibilité Micropulse : son contrat de boîte reste inchangé.
+        await this.state.storage.put("tf:" + chemin.slice("/tf/".length), brut);
+      }
       return new Response("ok");
     }
     if (chemin === "/all") {
-      // Tous les emplacements en un tableau JSON : chaque valeur stockée est déjà un JSON complet.
-      const emplacements = await this.state.storage.list({ prefix: "tf:" });
-      return new Response("[" + [...emplacements.values()].join(",") + "]", { status: 200 });
+      // Lire l'historique TABLEAU et les anciennes clés Micropulse, sans mélange des sources.
+      const [tableau, autres] = await Promise.all([
+        this.state.storage.list({ prefix: "evt:" }),
+        this.state.storage.list({ prefix: "tf:" }),
+      ]);
+      const valeurs = [...tableau.entries(), ...autres.entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, valeur]) => valeur);
+      return new Response("[" + valeurs.join(",") + "]", { status: 200 });
     }
     // Boîte du spectacle (LIVE_SHOW) : un seul emplacement « latest ».
     if (request.method === "PUT") {
