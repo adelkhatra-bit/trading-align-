@@ -162,6 +162,15 @@ class AntiDoublon(unittest.TestCase):
         self.assertTrue(src.decider(memoire, evt, 10_000)[0])
         self.assertTrue(src.decider(memoire, evt, 10_000)[0])   # pas de valider_envoi : toujours a envoyer
 
+    def test_plans_distincts_rapproches_sont_tous_annonces(self):
+        memoire = {}
+        premier = src.normaliser(plan(bar_time="1000"), 10_000)[0]
+        second = src.normaliser(plan(bar_time="2000", entry=3581.0, sl=3571.0,
+                                     tp1=3591.0, tp2=3601.0, tp3=3611.0), 10_001)[0]
+        self.assertTrue(src.decider(memoire, premier, 10_000)[0])
+        src.valider_envoi(memoire, premier, 10_000)
+        self.assertTrue(src.decider(memoire, second, 10_001)[0])
+
     def test_plan_perime_non_annonce(self):
         evt = src.normaliser(plan(), 10_000)[0]
         self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
@@ -324,9 +333,10 @@ class ControleAvantAnnonce(unittest.TestCase):
         for h1 in (0, -1):
             self.assertEqual(src.controler(self.evt(jour=-1, h1=h1))[0], ["contre la tendance du jour"])
 
-    def test_stop_trop_serre_refuse(self):
+    def test_stop_trop_serre_ne_peut_pas_annuler_le_plan_du_graphique(self):
         evt = self.evt(atr15=50.0)
-        self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
+        self.assertEqual(src.controler(evt)[0], [])
+        self.assertIn("ENTRY READY", "\\n".join(src.lignes_message(evt)))
 
     def test_vieille_alerte_signalee_sans_perdre_l_entree(self):
         texte = "\n".join(src.lignes_message(self.evt(moteur="M1-20261223-4")))
