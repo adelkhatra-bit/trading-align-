@@ -5090,8 +5090,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
     if not proprios:
         return 0
     for marche in MARCHES:
-        if marche != "BTC" and not cme_ouvert(int(maintenant)):
-            continue
+        # Le calendrier CME ne peut pas annuler un événement déjà émis par ALIGN TABLEAU.
+        # La fraîcheur et l'état du plan sont contrôlés par decider(), pas par un second calendrier.
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
