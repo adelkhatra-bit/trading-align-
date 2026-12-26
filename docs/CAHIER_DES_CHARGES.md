@@ -97,7 +97,8 @@ jamais avoir à les régler à la main.
 | Couleur de zone exigée | oui | non |
 
 Communs : fraîcheur 3 bougies de 5 min · radar à 2,0 ATR · 20 zones dessinées au maximum,
-les plus proches du prix · budget `request.security` 40, dont 35 utilisés.
+les plus proches du prix · budget `request.security` 40, dont 38 utilisés.
+· BTC : seulement les zones solides 4 h, 1 h et 15 min (6 au maximum), règle et mesure écrites dans l'indicateur.
 
 ---
 
