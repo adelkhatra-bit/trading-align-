@@ -2323,11 +2323,11 @@ if barstate.islast
     if voirZones and moteurActif and not na(zb)
         [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()
         if not na(viseBas)
-            boiteVisee := box.new(bar_index - 60, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65))
-            string motVise = viseSens == 1 ? "▲ ZONE VISEE  " : "▼ ZONE VISEE  "
-            etiqVisee := label.new(bar_index - 60, (viseBas + viseHaut) / 2, motVise + f_px(viseBas) + " - " + f_px(viseHaut) + (na(viseTp) ? "\nselon la 1 h et la 4 h, pas une certitude" : "\nprochain objectif  " + f_px(viseTp)), xloc=xloc.bar_index, style=label.style_label_right, color=color.blue, textcolor=color.white, size=size.normal)
+            // Le texte est DANS la zone : a cote, il recouvrait le tableau.
+            string motVise = (viseSens == 1 ? "▲ ZONE VISEE" : "▼ ZONE VISEE") + (na(viseTp) ? "\nselon 1 h et 4 h, pas une certitude" : "\nprochain objectif " + f_px(viseTp))
+            boiteVisee := box.new(bar_index - 60, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=text.align_bottom)
         else if viseSens == 0
-            etiqVisee := label.new(bar_index - 60, close, "PAS DE ZONE VISEE\n1 h et 4 h pas d'accord : patiente", xloc=xloc.bar_index, style=label.style_label_right, color=color.gray, textcolor=color.white, size=size.normal)
+            etiqVisee := label.new(bar_index + 30, close, "PAS DE ZONE VISEE\n1 h et 4 h pas d'accord : patiente", xloc=xloc.bar_index, style=label.style_label_left, color=color.gray, textcolor=color.white, size=size.normal)
     if voirZones and rangZone > 1 and not na(zb)
         for rg = 1 to rangZone
             f_montrerRang(1, rg)
