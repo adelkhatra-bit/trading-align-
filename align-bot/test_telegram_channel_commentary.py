@@ -18,6 +18,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertIn("données incomplètes", summary)
         self.assertNotIn("0/11", summary)
 
+    @unittest.mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_m15_commentary_reaches_only_its_configured_channel_in_pull_mode(self):
         state = {"canaux_marche": {"BTC": "-100btc"}}
         result = {"b15": [{"t": 1000}, {"t": 2000}]}
@@ -334,6 +335,7 @@ class TelegramMarketChannelCommentaryTests(unittest.TestCase):
         self.assertEqual(getattr(ab.TELEGRAM_PULL_CONTEXT, "coach_commentary_chat_id", None), old_chat)
         self.assertEqual(getattr(ab.TELEGRAM_PULL_CONTEXT, "coach_commentary_market", None), old_market)
 
+    @unittest.mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_commentary_helper_restores_temporary_permission_after_send(self):
         state = {"canaux_marche": {"GOLD": "-100gold"}}
         old_chat = getattr(ab.TELEGRAM_PULL_CONTEXT, "market_commentary_chat_id", None)

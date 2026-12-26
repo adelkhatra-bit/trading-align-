@@ -22,6 +22,7 @@ class EcranVersTelegram(unittest.TestCase):
             self.assertNotRegex(t, "PÉTER|GROSSE DISTRIBUTION|MOUVEMENT FORT")
             self.assertIn(f"Pression {adj} à surveiller : ce n'est pas une entrée", t.split("\n")[1])
 
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_publie_dans_la_chaine_une_fois(self):
         envois = []
         etat = {"canaux_marche": {"BTC": -5}}
@@ -57,6 +58,7 @@ class GoldFermeSansMessageDirect(unittest.TestCase):
         # Samedi 2026-12-05 07:17 Paris = 06:17 UTC : CME fermé
         self.assertEqual(self._envois(1796451420), [])
 
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_mardi_session_ouverte_gold_publie(self):
         # Mardi 2026-12-08 15:00 UTC = 09:00 Chicago : session CME ouverte
         self.assertEqual(len(self._envois(1796742000)), 1)
@@ -87,6 +89,7 @@ class RisqueFrEn(unittest.TestCase):
 
 
 class UneAnnonceParQuart(unittest.TestCase):
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_pression_une_seule_fois_par_quart_d_heure(self):
         envois = []
         r = {"m1": [{"c": 95.5}], "b15": [{"t": i, "o": 100, "h": 101, "l": 99, "c": 100} for i in range(10)]}

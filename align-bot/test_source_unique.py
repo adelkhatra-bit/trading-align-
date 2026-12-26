@@ -55,6 +55,14 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(auto_trade.REEL, False)
         self.assertIs(topstep_trade.REEL, False)
 
+    def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
+        """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
+        self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
+        with mock.patch.object(ab, "_envoi_sur", side_effect=AssertionError("message publié")):
+            r = ab._telegram_envoyer_commentaire_canal({"canaux_marche": {"BTC": "-1"}}, "BTC", "-1", "BILAN 15 MIN")
+        self.assertFalse(r["ok"])
+        self.assertEqual({f.name for f in FONCTIONS if appelle(f, "_telegram_envoyer_commentaire_canal")}, {"notifier_canal_marche", "ecran_vers_telegram"})
+
     def test_ancien_message_refuse_dans_la_boite_du_tableau(self):
         for source in ("ALIGN_MTF_PRO_V25", "MICROPULSE_SIMPLE", None):
             with self.subTest(source=source):

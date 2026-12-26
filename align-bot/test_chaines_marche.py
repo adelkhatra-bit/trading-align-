@@ -130,6 +130,7 @@ class TpFrole(unittest.TestCase):
         self.assertEqual(sorted(env), ["5", "6"])
 
 
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_une_seule_meche_par_bougie_15(self):
         env = []
         r = {"b15": [{"t": 1, "o": 1, "h": 2, "l": 0, "c": 1}, {"t": 2, "o": 1, "h": 2, "l": 0, "c": 1}]}
