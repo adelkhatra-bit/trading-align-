@@ -500,14 +500,68 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
         Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
         self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
-        self.assertEqual(self.src.count("f_zoneRang(close"), 2,
-                         "il faut EXACTEMENT deux appels : un cote achat, un cote short")
+        self.assertEqual(sum("f_zoneRang(close" in l and "rangZone)" in l for l in self.src.split("\n")), 2,
+                         "il faut EXACTEMENT deux appels pour la zone 3 : un cote achat, un cote short")
         self.assertIn("zb, zh, zt,  1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
         self.assertIn("zb, zh, zt, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
         self.assertIn("int   rangZone = (estBtc or estOr) ? 3 : 1", self.src,
                       "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
         for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
             self.assertIn(v, self.src, v + " a disparu")
+
+    def test_les_zones_1_et_2_sont_affichees_et_rien_d_autre(self):
+        """Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Dessin seul, apres le moteur, jamais une alerte."""
+        lignes = self.src.split("\n")
+        debut = next(i for i, l in enumerate(lignes) if l.startswith("f_montrerRang("))
+        fin = next(i for i, l in enumerate(lignes) if i > debut and l and not l.startswith(" "))   # fin de la fonction
+        self.assertGreater(fin - debut, 5)
+        corps = "\n".join(lignes[debut:fin])
+        self.assertGreater(debut, next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = ")), "le moteur ne doit pas la voir")
+        self.assertNotIn("alert(", corps)
+        self.assertNotIn(":=", corps, "un dessin ne modifie aucune variable du systeme")
+        self.assertEqual([l.strip() for i, l in enumerate(lignes) if "f_montrerRang(" in l and i != debut],
+                         ["f_montrerRang(1, rg)", "f_montrerRang(-1, rg)"])
+        for v in ("trRangs", "etiqRangs"):
+            for l in lignes:
+                if v in l:
+                    self.assertRegex(l, r"array\.(new|push|pop|size)", v + " sort de l'affichage")
+
+    def test_la_zone_visee_est_un_dessin_et_n_invente_pas_de_cible(self):
+        """Adel, 26 decembre : voir la zone ou le prix devrait aller. Une seule, jamais dans le moteur ni dans une alerte."""
+        lignes = self.src.split("\n")
+        moteur = next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = "))
+        vus = [i for i, l in enumerate(lignes) if any(m in l for m in ("f_zoneVisee", "boiteVisee", "etiqVisee", "viseBas", "viseHaut", "viseTp", "viseSens"))]
+        self.assertGreater(min(vus), moteur, "le moteur ne doit pas la lire")
+        self.assertFalse([lignes[i] for i in vus if "alert(" in lignes[i] or "f_jp(" in lignes[i]])
+        self.assertEqual(sum("boiteVisee := box.new(" in l for l in lignes), 1, "une seule zone visee a l'ecran")
+        self.assertIn("vSens != 0 ? vSens : nz(d60) == nz(d240) ? nz(d60) : 0", self.src, "1 h et 4 h en desaccord : aucune cible")
+        self.assertIn("pas une certitude", self.src)
+        self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
+
+    def test_une_zone_du_mauvais_cote_est_marquee_invalide(self):
+        """Adel, 26 decembre : « marque invalide sur la zone short si le marche n'est pas cense se retourner a ce niveau-la »."""
+        self.assertIn("f_invalide(int cote) => vSens != 0 ? cote == -vSens : nz(d240) == -cote or (estOr and nz(d60) == -cote)", self.src)
+        self.assertIn('else if nz(x240) == -s', self.src, "la regle du moteur que l'affichage recopie a change")
+        self.assertIn('else if estOr and nz(x60) == -s', self.src, "la regle de l'or que l'affichage recopie a change")
+        self.assertIn("if voirZones and not na(shoEnt) and not f_invalide(-1)", self.src)
+        self.assertIn("if voirZones and not na(achEnt) and not f_invalide(1)", self.src)
+        self.assertEqual(self.src.count(" · INVALIDE  "), 1)
+        self.assertGreater(self.src.index("f_invalide(int cote)"), self.src.index("Etat lu = "))
+        for l in self.src.split("\n"):
+            if "f_invalide(" in l or "f_zonesEnFace" in l:
+                self.assertNotIn("alert(", l)
+
+    def test_l_entree_attend_au_bord_de_la_zone_btc_et_or(self):
+        """Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
+        bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
+        self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
+        self.assertIn("if (close - bordZone) * m1Sens > 0", bloc, "jamais une entree plus chere que la cloture")
+        self.assertIn("pEnt := bordZone", bloc)
+        self.assertNotIn("estBtc", bloc, "meme regle sur les deux marches")
+        self.assertNotIn("estOr", bloc, "meme regle sur les deux marches")
+        # l'entree modifiee passe ensuite par tous les controles et par le calcul des objectifs
+        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("if strict and f_accord(int(pSens), pEnt"))
+        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("[o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, zb, zh)"))
 
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas

@@ -446,7 +446,8 @@ PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_T
 _VERSION = {}
 # Versions anterieures dont chaque champ necessaire a une ENTREE (sens, Entry, SL, TP 1 a 3) est present et relu a
 # l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
-VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression"}
+VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
+                     "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone"}
 
 
 def version_attendue(chemin=PINE):
