@@ -104,6 +104,7 @@ class EnvoiReel(unittest.TestCase):
             ab.telegram("sendMessage", chat_id=chat, text=texte)
         return captures[-1]["text"]
 
+    @unittest.mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_setup_deux_lignes_en_tete(self):
         t = (f"🟠 ALIGN FAST — BTC SETUP\n{S}\n💵 Prix TradingView M15 : 47,749.93\n📍 Zone Pine M15 proche ou atteinte\n"
              "🧭 Sens surveillé : LONG\n⏳ Déclencheur non confirmé : aucune entrée autorisée.")

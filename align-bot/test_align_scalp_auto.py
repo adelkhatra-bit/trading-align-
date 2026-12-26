@@ -193,6 +193,7 @@ class AutomaticScalpScannerTests(unittest.TestCase):
         state = {"canaux_marche": {"BTC": "-100123", "GOLD": "-100456"}}
         self.assertEqual(ab.destinataires_message(state, set(), message), ["-100123"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_scalp_auto_message_is_not_counted_as_an_official_pine_plan(self):
         message = "\n".join(ab._texte_scalp_auto("BTC", valid_setup(), anglais=False))
         before = ab.TELEGRAM_AUDIT["signal_plans_sent"]

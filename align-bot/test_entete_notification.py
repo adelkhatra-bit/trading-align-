@@ -39,6 +39,7 @@ def envoie(texte, chat="-1002"):
 
 
 class SansEnteteRepete(unittest.TestCase):
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_titre_puis_info_tout_de_suite(self):
         for nom, (brut, titre1, premiere_info) in CAS_FR.items():
             with self.subTest(nom):
@@ -68,6 +69,7 @@ class BilanCoach(unittest.TestCase):
     BILAN = (f"🎙 COACH COMMENTATEUR\n👁 EN DIRECT\n{S}\n📊 BILAN 15 MIN\n💵 BTC (prix actuel) : 47801\nℹ️ Info, pas une entrée\n{S}\n"
              "🟢 Bougie en hausse — M15 clôturée\nCorps M15 : +52,40")
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_titre_dit_la_bougie_puis_le_prix(self):
         lignes = envoie(self.BILAN).split("\n")
         self.assertEqual(lignes[0], "<b>🎙 BILAN 15 MIN</b>")

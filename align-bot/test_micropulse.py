@@ -370,6 +370,7 @@ class TelegramTests(unittest.TestCase):
     def _plat(envoi):
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", envoi["text"]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_btc_arrive_dans_la_chaine_btc_avec_ses_niveaux_et_etiquette(self):
         n, envois, _ = self._lance({"BTC": [normalise()]})
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
@@ -379,6 +380,7 @@ class TelegramTests(unittest.TestCase):
         self.assertNotIn("ENTRY READY", texte.upper())
         self.assertNotIn("Je prends cette position", json.dumps(envois[0]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_message_epure_et_savoir_plus_au_dessus(self):
         """Demande d'Adel (13 déc.) : épuré, simple, efficace ; ENTRY / SL / TP en majuscules (gras) ; le reste derrière « Savoir plus »."""
         n, envois, etat = self._lance({"BTC": [normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25)]})
@@ -411,6 +413,7 @@ class TelegramTests(unittest.TestCase):
         self.assertIsNone(ab.titre_notification(brut))
         self.assertEqual(envois[0].get("disable_notification"), "true")
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_clic_savoir_plus_ouvre_le_detail_du_scalp_clique(self):
         """Le bouton ouvre le détail de CE scalp (et pas celui d'un autre) : « pas le plan ALIGN », risque, ce qu'il faut faire."""
         etat = {}
@@ -431,6 +434,7 @@ class TelegramTests(unittest.TestCase):
         self.assertIn("Risque élevé", reponses[0]["text"])
         self.assertIn("tu places l'ordre toi-même", reponses[0]["text"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_savoir_plus_de_la_sortie(self):
         etat = {}
         self._lance({"BTC": [normalise()]}, etat=etat)
@@ -455,6 +459,7 @@ class TelegramTests(unittest.TestCase):
         sans_zone = (None, None, None, None, None, None, 20.0, 47905.0)
         return lambda bars: table.get(bars[0]["k"], sans_zone)
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_entree_dans_une_fvg_h4_avertit_sans_rien_cacher(self):
         table = {"H4": (None, None, 47930.0, 47880.0, 48100.0, 47500.0, 80.0, 47905.0),
                  "M15": (None, None, None, None, 47925.0, 47850.0, 20.0, 47905.0)}
@@ -479,6 +484,7 @@ class TelegramTests(unittest.TestCase):
         self.assertIn("inside the H4 FVG (47,880.00 – 47,930.00)", fiche["en"])
         self.assertIn("Obstacle before your TP: M15 swing high at 47,925.00", fiche["en"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_range_seul_est_visible_sur_la_chaine_et_garde_l_etiquette_micropulse(self):
         table = {"M15": (None, None, None, None, 47910.0, 47850.0, 20.0, 47905.0)}
         with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
@@ -495,6 +501,7 @@ class TelegramTests(unittest.TestCase):
         fiche = etat["details_msg"][bouton["url"].rsplit("_", 1)[1]]
         self.assertIn("jusqu'au haut du range", fiche["fr"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_sans_donnees_de_zone_le_message_est_identique(self):
         n_ref, envois_ref, _ = self._lance({"BTC": [normalise()]})
         with mock.patch.dict(ab.DERNIERS, {"BTC": {"prix": 47905.0}}, clear=False):
@@ -502,6 +509,7 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual((n, envois[0]["text"]), (n_ref, envois_ref[0]["text"]))
         self.assertNotIn("FVG", envois[0]["text"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_zone_d_un_autre_marche_n_est_jamais_utilisee(self):
         table = {"H4": (None, None, 47930.0, 47880.0, None, None, 80.0, 47905.0)}
         with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
@@ -509,6 +517,7 @@ class TelegramTests(unittest.TestCase):
             n, envois, _ = self._lance({"BTC": [normalise()]})
         self.assertNotIn("FVG", envois[0]["text"])               # les bougies GOLD ne servent jamais au scalp BTC
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_chaine_anglaise_avertit_aussi(self):
         table = {"H1": (47930.0, 47880.0, None, None, None, None, 30.0, 47905.0)}
         with mock.patch.object(ab, "structure_fvg", side_effect=self._faux_structure(table)), \
@@ -522,6 +531,7 @@ class TelegramTests(unittest.TestCase):
                    contexte={"fvg": {"ut": "H4", "bas": 1.0, "haut": 2.0}, "obstacle": None})
         self.assertNotIn("FVG", "\n".join(mp.lignes_message(evt)))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_gold_isole_de_btc(self):
         gold = normalise(tickerid="FOREXCOM:XAUUSD", event="ENTRY_SHORT", entry=2400, sl=2410, tp=2380, close=2400)
         n, envois, _ = self._lance({"GOLD": [gold]})
@@ -556,6 +566,7 @@ class TelegramTests(unittest.TestCase):
         n2, envois, _ = self._lance({"BTC": [sortie]}, etat=etat, maintenant=T0 / 1000 + 20)
         self.assertEqual((n2, envois), (0, []))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_entree_inverse_ne_fait_pas_perdre_la_sortie_du_long(self):
         etat = {}
         short = normalise(event="ENTRY_SHORT", entry=47903.03, sl=47940.96, tp=47885.25, bar_time="2026-12-13T18:01:00Z", recu_ms=T0 + 6_000)
@@ -590,6 +601,7 @@ class TelegramTests(unittest.TestCase):
             n = ab.traiter_file_telegram(etat, maintenant=maintenant)
         return n, envois
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_entree_mise_en_file_par_un_429_est_livree_puis_ouvre_le_scalp(self):
         ab.TELEGRAM_RETRY_UNTIL.clear()
         etat = {}
@@ -614,6 +626,7 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual((n, envois, etat["telegram_outbox"]), (0, [], []))
         self.assertNotIn("BTC|LONG", (etat.get("micropulse") or {}).get("positions", {}))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_sortie_pendant_la_mise_en_file_annule_l_entree_en_attente(self):
         ab.TELEGRAM_RETRY_UNTIL.clear()
         etat = {}
@@ -632,11 +645,13 @@ class TelegramTests(unittest.TestCase):
         n, envois, _ = self._lance({"BTC": [normalise()]}, canaux={})
         self.assertEqual((n, envois), (0, []))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_gold_ferme_rien_envoye_mais_btc_oui(self):
         gold = normalise(tickerid="FOREXCOM:XAUUSD", entry=2400, sl=2390, tp=2420, close=2400)
         n, envois, _ = self._lance({"GOLD": [gold], "BTC": [normalise()]}, gold_ouvert=False)
         self.assertEqual([e["chat_id"] for e in envois], ["-100123"])
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_chaine_anglaise(self):
         n, envois, _ = self._lance({"BTC": [normalise()]}, english={"-100123"})
         texte = self._plat(envois[0])
@@ -655,6 +670,7 @@ class TelegramTests(unittest.TestCase):
         n2, envois2, _ = self._lance({"BTC": [evt]}, etat=etat, maintenant=T0 / 1000 + 10)
         self.assertEqual((n2, envois2), (0, []))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_sortie_envoyee_apres_entree_seulement(self):
         etat = {}
         sortie = normalise(recu_ms=T0 + 15_000, event="SORTIE_LONG", entry=None, sl=None, tp=None, bar_time="2026-12-13T18:03:00Z")

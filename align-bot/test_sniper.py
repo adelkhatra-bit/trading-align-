@@ -390,6 +390,7 @@ class MessagesEtRegles(unittest.TestCase):
         self.assertEqual(["attendre_retour"], [e["kind"] for e in premier if e["kind"] in ("attendre_retour", "pine_entry", "sniper")])
         self.assertFalse([e for e in second if e["kind"] in ("attendre_retour", "pine_entry", "sniper")])
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_alertes_courtes_dispatches_confirmed_pine_long_and_short_to_telegram(self):
         k, _ = premiere_proposition(self.M1)
         r = dict(r_at(self.M1, k), prix=4000.5, comp=0, sqzs=[0] * 11, dirW=0, pctH=20,
@@ -426,6 +427,7 @@ class MessagesEtRegles(unittest.TestCase):
                 self.assertIn("10/12 UT", sent[0][1])
                 self.assertEqual(sent[0][0], "canal")
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_free_sees_nothing_of_the_sniper_and_vip_gets_it(self):
         import inspect
         src = inspect.getsource(ab.alertes_courtes)

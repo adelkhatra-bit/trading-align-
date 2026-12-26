@@ -5103,6 +5103,64 @@ def stats_visibles(etat, cid):
     return align_stats.PUBLIC or str(cid) in {str(x) for x in proprio(etat)}
 
 
+# Adel, 26 déc. 2026 : « tout le système a une source de vérité, ALIGN TABLEAU ». Les écrans d'analyse et les avis
+# automatiques de l'ancien moteur lisaient un autre prix et donnaient un autre sens. False = plus aucun n'est montré.
+LECTURE_ANCIENNE_ACTIVE = False
+
+
+_ANCIENNE_VERSION = re.compile(r"\bPine\b|v25|ROBOT V12|Micropulse|SNIPER|\bSCALP|EN DIRECT DU LIVE|BILAN 15 MIN|Fond local|flux local", re.I)
+
+
+def texte_source_unique(texte, etat):
+    """Dernier verrou avant Telegram : un texte de l'ancienne version est remplacé par l'état d'ALIGN TABLEAU.
+    None = texte sain, à envoyer tel quel."""
+    if LECTURE_ANCIENNE_ACTIVE or not _ANCIENNE_VERSION.search(str(texte or "")):
+        return None
+    cites = [m for m in MARCHES if re.search(r"\b" + m + r"\b", str(texte))] or list(MARCHES)
+    return "\n\n".join(carte_marche(etat or {}, m) for m in cites)
+
+
+def noter_contexte(etat, evt):
+    """Dernier état connu du graphique, pour les écrans à la demande. Rien n'est calculé ici."""
+    fiche = etat.setdefault("tableau_contexte", {}).setdefault(evt["marche"], {})
+    if int(evt.get("recu_ms") or 0) < int(fiche.get("recu_ms") or 0):
+        return
+    texte = str(evt.get("texte") or "")
+    unites = re.search(r"Grosses unites : ([^·\n]+)", texte)
+    fiche.update(recu_ms=int(evt.get("recu_ms") or 0), evenement=evt.get("evenement"), moteur=evt.get("moteur"))
+    if evt.get("evenement") == "REFUS":
+        fiche["refus"] = {"t": int(evt.get("recu_ms") or 0), "texte": texte.replace("\n", " · ").split(" · ")[0].replace("⛔ PAS D'ENTREE — ", "")[:160]}
+    elif evt.get("evenement") == "ZONE_APPROCHEE":
+        fiche["zone"] = {"t": int(evt.get("recu_ms") or 0), "bas": evt.get("zone_low"), "haut": evt.get("zone_high"), "sens": evt.get("sens")}
+    if unites:
+        fiche["unites"] = {"t": int(evt.get("recu_ms") or 0), "texte": unites.group(1).strip()}
+
+
+def carte_marche(etat, marche, now=None):
+    """Ce que dit ALIGN TABLEAU sur un marché, et rien d'autre : ni autre prix, ni autre avis. Chaque ligne est datée."""
+    maintenant = time.time() if now is None else now
+    fiche = (etat.get("tableau_contexte") or {}).get(marche) or {}
+    pos = ((etat.get("agenda_positions") or {}).get(marche) or {}).get("pos")
+    quand = lambda ms: heure(int(ms) // 1000) + ("" if maintenant - int(ms) / 1000 < 86400 else " (il y a plus de 24 h)")
+    lignes = [f"{ICONE.get(marche, '')} {marche} — ALIGN TABLEAU".strip()]
+    if marche != "BTC" and not cme_ouvert(int(maintenant)):
+        lignes.append("⏸ Marché fermé")
+    if pos and not pos.get("refusee"):
+        lignes += ["📌 Position en cours"] + align_agenda.contexte(pos) + (["🔄 Un retournement contre la position a été signalé"] if pos.get("contre") else [])
+    else:
+        lignes.append("📭 Aucune position en cours")
+    if fiche.get("zone") and fiche["zone"].get("bas") is not None and not pos:
+        z = fiche["zone"]
+        sens = {"LONG": "🟩 ACHAT possible", "SHORT": "🟥 VENTE possible"}.get(z.get("sens"), "sens pas encore établi")
+        lignes.append(f"🔭 Dernière zone visée : {align_agenda._px(z['bas'])} - {align_agenda._px(z['haut'])}, {sens} ({quand(z['t'])})")
+    if fiche.get("unites"):
+        lignes.append(f"🧭 Grosses unités : {fiche['unites']['texte']} ({quand(fiche['unites']['t'])})")
+    if fiche.get("refus"):
+        lignes.append(f"⛔ Dernier refus : {fiche['refus']['texte']} ({quand(fiche['refus']['t'])})")
+    lignes.append(f"🕒 Dernier message du graphique : {quand(fiche['recu_ms'])}" if fiche.get("recu_ms") else "🕒 Aucun message du graphique reçu pour l'instant")
+    return "\n".join(lignes + ["👉 N'entre que sur le message ENTRY READY.", align_tableau_source.RISQUE])
+
+
 def noter_statut(etat, evt, statut, maintenant):
     """Journal du parcours : reçu, traité, livré, pour chaque évènement. Sauvegardé avec la mémoire, 200 au plus."""
     journal = etat.setdefault("tableau_journal", {})
@@ -5138,6 +5196,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
             evt = align_tableau_source.completer_scenario(memoire, evt)
+            noter_contexte(etat, evt)
             CHAINE["evt"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement"), "moteur": evt.get("moteur")}
             try:      # la position suivie vient de tous les évènements reçus, même trop vieux pour être annoncés
                 align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
@@ -5853,6 +5912,14 @@ def telegram(methode, **params):
         kb_ = boutons_auto_chaine(DERNIER_ETAT or {}, params.get("chat_id"))
         if kb_:
             params["reply_markup"] = kb_
+    for k in ("text", "caption"):
+        propre = None if tel_quel or k not in params else texte_source_unique(params[k], DERNIER_ETAT)
+        if propre is None:
+            continue
+        print("ALIGN_ANCIEN_TEXTE_BLOQUE methode=" + methode, flush=True)
+        if not bool(getattr(TELEGRAM_PULL_CONTEXT, "private", False)):      # envoi spontané : rien ne part
+            return {"ok": False, "result": None, "blocked_by_source_unique": True}
+        params[k], params["reply_markup"] = traduire(propre) if str(params.get("chat_id")) in LANG_EN else propre, boutons_statistiques(DERNIER_ETAT or {})
     if methode in ("sendMessage", "editMessageText", "sendPhoto") and not tel_quel:      # traduit d'abord, rangé ensuite
         # Ce que montre la notification (2 lignes) : calculé sur le message d'origine, posé tout en haut
         # APRÈS la mise en page, pour qu'aucun séparateur ne s'intercale entre les deux lignes.
@@ -10350,6 +10417,9 @@ def hb_etat_surveille(r):
 
 def envoyer_analyse_a(etat, cid, m, r, cle):
     """Analyse à la demande ; le rappel est lié au bon marché et au message d'origine."""
+    if not LECTURE_ANCIENNE_ACTIVE:
+        _envoi_sur_demande(cid, text=carte_marche(etat, m), reply_markup=boutons_statistiques(etat))
+        return
     vu = etat.setdefault("vu_analyse", {}).setdefault(m, {})
     sig = signature_analyse(m, r, cle); der = vu.get(str(cid))
     if der and der["sig"] == sig and time.time() - der["t"] < 1200:
@@ -11887,14 +11957,14 @@ def traiter(etat, chats, updates):
                         print("rappel analyse", qui, mk, ex)
                         r_ref = DERNIERS.get(mk)
                         if r_ref:
-                            _envoi_sur(qui, text=texte_apercu(mk, r_ref, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
+                            _envoi_sur(qui, text=carte_marche(etat, mk) if not LECTURE_ANCIENNE_ACTIVE else texte_apercu(mk, r_ref, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
                                       reply_markup=markup_analyse(etat, mk, r_ref, qui))
                         else:
                             _envoi_sur(qui, text=f"⚠️ L'analyse {mk} n'est plus disponible. Relance l'analyse du marché.")
                 else:
                     r_ref = DERNIERS.get(mk)
                     if r_ref:
-                        res = _envoi_sur(qui, text=texte_apercu(mk, r_ref, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
+                        res = _envoi_sur(qui, text=carte_marche(etat, mk) if not LECTURE_ANCIENNE_ACTIVE else texte_apercu(mk, r_ref, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
                                          reply_markup=markup_analyse(etat, mk, r_ref, qui))
                         if res and res.get("ok"):
                             etat.setdefault("vu_analyse", {}).setdefault(mk, {}).setdefault(qui, {})["mid"] = res["result"]["message_id"]
@@ -11932,7 +12002,7 @@ def traiter(etat, chats, updates):
                                                                              {"text": "🎯 Niveaux / prix", "callback_data": f"levels:{mk}"}],
                                                                             [{"text": "↩️ Retour à l'analyse", "callback_data": f"resume:{mk}"}]]}))
                 elif choix == "rawdetails":
-                    _envoi_sur(qui, text=texte_etat(mk, r_detail, cle_detail, vip=True),
+                    _envoi_sur(qui, text=carte_marche(etat, mk) if not LECTURE_ANCIENNE_ACTIVE else texte_etat(mk, r_detail, cle_detail, vip=True),
                                reply_markup=json.dumps({"inline_keyboard": [[{"text": "↩️ Retour à l'analyse", "callback_data": f"resume:{mk}"}]]}))
                 elif choix == "timeframes":
                     anglais = str(qui) in LANG_EN
@@ -11988,7 +12058,7 @@ def traiter(etat, chats, updates):
                         print("retour analyse", mk, ex)
                         _envoi_sur(qui, text="⚠️ L'analyse n'est pas disponible pour le moment. Réessaie avec le bouton Analyse.")
                         continue
-                _envoi_sur(qui, text=texte_apercu(mk, r_resume, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
+                _envoi_sur(qui, text=carte_marche(etat, mk) if not LECTURE_ANCIENNE_ACTIVE else texte_apercu(mk, r_resume, etat.get(mk, {}), vip=bool(autorise(etat, qui, qui))),
                            reply_markup=markup_analyse(etat, mk, r_resume, qui))
                 continue
             if choix in ("jok", "jno") and qui in proprio(etat):
@@ -16106,7 +16176,7 @@ def alertes_courtes(etat, chats, derniers, now=None):
             libres.append(ev)
     if modele3 and TOKEN:
         diffuser_messages(etat, chats, modele3)
-    for m, r in derniers.items():
+    for m, r in (derniers if LECTURE_ANCIENNE_ACTIVE else {}).items():      # anciens évènements et « scalp » : jamais à côté du TABLEAU
         if m != "BTC" and not cme_ouvert(int(now)):          # marché fermé : aucune alerte de l'indicateur
             continue
         for ev in sorted(evenements_pine(etat, m, r, etat.get(m, {}), now), key=lambda x: _PINE_PRIO[x["kind"]]):
@@ -16326,6 +16396,9 @@ def analyse_visiteur(etat, cid, mq=None):
         if mq and mq != nom_marche:
             continue
         try:
+            if not LECTURE_ANCIENNE_ACTIVE:
+                _envoi_sur(cid, text=carte_marche(etat, nom_marche), **kw)
+                continue
             r = analyse_marche(etat, pair); cle = etat.get(nom_marche, {})
             _envoi_sur(cid, text=texte_etat(nom_marche, r, cle, vip=False), **kw)
         except Exception as ex:
@@ -19055,7 +19128,7 @@ def menu_reglages(etat, cid, m="BTC"):
              f"🧘 Pause après SL d'affilée : {('après ' + str(rg['pause_sl']) + ' SL (2 h)') if rg['pause_sl'] else 'jamais'}"
              + ("\n⏸ En pause en ce moment" if pause else "")
              + "\n━━━━━━━━━━━━━━━\n🎯 Score minimum d'entrée : dans TradingView (roue dentée de l'indicateur, groupe Signaux)\n"
-             "🛡 Ces réglages ne font que durcir : le plan Pine reste le seul juge d'une entrée.")
+             "🛡 Ces réglages ne font que durcir : ALIGN TABLEAU reste le seul juge d’une entrée.")
     def b(txt, act):
         return {"text": txt, "callback_data": f"reglage:{m}|{act}"}
     lignes = [[{"text": ("✅ " if x == m else "") + f"{ICONE.get(x, '')} {x}", "callback_data": f"reglage:{x}|voir"} for x in MARCHES]]
@@ -21328,8 +21401,8 @@ def menu_live(etat, cid):
         statut_ecran = ("🟢 Écran TradingView connecté (signal reçu)" if ecran_ok else
                         "🔴 Écran TradingView non connecté — actualise l'onglet du live")
         bridge_configure = bool(ALIGN_TV_API_URL and ALIGN_TV_READ_TOKEN)
-        statut_bridge = ("🟡 Bridge ROBOT V12 : paramètres présents (fraîcheur contrôlée avant analyse)" if bridge_configure else
-                         "🔴 Bridge ROBOT V12 non connecté — analyses et signaux suspendus jusqu'au retour des données TradingView")
+        statut_bridge = ("🟡 Pont ALIGN TABLEAU : paramètres présents (fraîcheur contrôlée avant analyse)" if bridge_configure else
+                         "🔴 Pont ALIGN TABLEAU non connecté — analyses et signaux suspendus jusqu'au retour des données TradingView")
         texte += f"\n━━━━━━━━━━━━━━━\n{statut_ecran}\n{statut_bridge}"
         # v12.2.11 : le code écran n'est montré que dans le chat privé de l'admin (id positif), jamais dans un groupe (id négatif)
         if int(cid) > 0:
@@ -22091,7 +22164,9 @@ def un_tour(etat, chats):
                                             "🤖 Trading auto en pause 2 h : je retravaille mes positions\n🧠 L'IA relit ses leçons avant de reprendre")
         derniers[nom_marche] = r; DERNIERS[nom_marche] = r
         synchroniser_veille_auto(etat, nom_marche, r)
-        notifier_clotures(etat, nom_marche, r, cle); notifier_coach_live(etat, nom_marche, r, cle); notifier_canal_marche(etat, nom_marche, r, cle)
+        if LECTURE_ANCIENNE_ACTIVE:
+            notifier_clotures(etat, nom_marche, r, cle); notifier_coach_live(etat, nom_marche, r, cle)
+        notifier_canal_marche(etat, nom_marche, r, cle)
         # Veille « je surveille » marché par marché remplacée par le RADAR unique (radar_tick, après la boucle des marchés).
         for cle_p, oui, txt in (("distrib_vu", r.get("distrib"),
                                  f"⚠️ {ICONE.get(nom_marche, '')} {nom_marche} : DISTRIBUTION possible\n🕯 Le haut s'essouffle (divergence RSI {'4h' if r['div4h'][0] else '1h'})\n"
@@ -22099,7 +22174,7 @@ def un_tour(etat, chats):
                                 ("accum_vu", r.get("accum"),
                                  f"⚠️ {ICONE.get(nom_marche, '')} {nom_marche} : ACCUMULATION possible\n🕯 Le bas se charge (divergence RSI {'4h' if r['div4h'][1] else '1h'})\n"
                                  f"📍 Prix {zone_txt(r['posD'])} Daily\n🙅 Prudence sur les 🟥 SHORT\n👀 Un 🟩 LONG ⬆️ peut se préparer")):
-            if oui and not cle.get(cle_p):
+            if LECTURE_ANCIENNE_ACTIVE and oui and not cle.get(cle_p):
                 envois.append(txt)
             cle[cle_p] = bool(oui)
         cle["vu"] = r["t"]
@@ -22135,7 +22210,7 @@ def un_tour(etat, chats):
     except Exception as ex:
         print("alertes courtes", type(ex).__name__, ex)
     try:
-        if TOKEN:
+        if TOKEN and LECTURE_ANCIENNE_ACTIVE:
             radar_tick(etat, chats, derniers)      # remplace « OÙ TE CONCENTRER » + la veille : UN message édité sur place
     except Exception as ex:
         print("radar", type(ex).__name__, ex)
@@ -22146,7 +22221,7 @@ def un_tour(etat, chats):
 
     try:
         di = dxy_info(etat)
-        if di and abs(di[1]) >= 0.25 and time.time() - etat.get("dxy_alerte_t", 0) > 7200:
+        if LECTURE_ANCIENNE_ACTIVE and di and abs(di[1]) >= 0.25 and time.time() - etat.get("dxy_alerte_t", 0) > 7200:
             etat["dxy_alerte_t"] = time.time()
             bas_ = di[1] < 0
             envois.append(f"💵 DOLLAR EN FORTE {'BAISSE' if bas_ else 'HAUSSE'} — DXY {di[0]:.2f} ({di[1]:+.2f} % en {di[2]} min)\n"
@@ -22186,7 +22261,7 @@ def un_tour(etat, chats):
         except Exception as ex:
             print("préparer chaînes", ex)
         for nom_marche in MARCHES:
-            if nom_marche in derniers:
+            if LECTURE_ANCIENNE_ACTIVE and nom_marche in derniers:
                 maj_jauge(etat, nom_marche, derniers[nom_marche], etat[nom_marche], set() if etat.get("canal") else chats, etat.get("canal"))
                 try:
                     maj_chronos(etat, nom_marche, derniers[nom_marche])

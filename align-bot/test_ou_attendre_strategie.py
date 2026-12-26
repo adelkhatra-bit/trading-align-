@@ -248,6 +248,7 @@ class PrealerteMtf(unittest.TestCase):
         self.assertNotIn("📍 Où attendre (plan", fr)       # le texte générique cite seulement le nom de la ligne, jamais une zone
         self.assertNotRegex(fr, r"\d{4,}")
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_alertes_courtes_enregistre_le_detail_avant_l_envoi(self):
         watch = self._evenements(plan())[0]
         etat = {"fast_detail": {"BTC": "ANCIEN"}}
@@ -258,6 +259,7 @@ class PrealerteMtf(unittest.TestCase):
         self.assertIn("Comment entrer (stratégie)", etat["fast_detail"]["BTC"])
         self.assertNotIn("ANCIEN", etat["fast_detail"]["BTC"])
 
+    @patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_une_erreur_de_detail_ne_bloque_pas_la_prealerte(self):
         watch = self._evenements(plan())[0]
         queued = []

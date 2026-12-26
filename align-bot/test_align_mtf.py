@@ -742,6 +742,7 @@ class AlignMtfRulesTest(unittest.TestCase):
         self.assertEqual(align_bot.px(4000), "4000")
         self.assertEqual(align_bot.mise_en_forme("TP1 : 4 000,00"), "TP1 : 4000")
 
+    @unittest.mock.patch.object(align_bot, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_repeated_analysis_keeps_ai_commentary_for_btc_and_gold(self):
         from unittest.mock import patch
         for market in ("BTC", "GOLD"):
@@ -1424,6 +1425,7 @@ class AlignMtfRulesTest(unittest.TestCase):
         keyboard = json.loads(send.call_args.kwargs["reply_markup"])["inline_keyboard"]
         self.assertIn("rawdetails:GOLD", [b["callback_data"] for row in keyboard for b in row])
 
+    @unittest.mock.patch.object(align_bot, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_raw_technical_details_callback_is_routed_and_responds(self):
         from unittest.mock import patch
         update = {"update_id": 99501, "callback_query": {

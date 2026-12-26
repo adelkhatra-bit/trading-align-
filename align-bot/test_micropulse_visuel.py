@@ -169,6 +169,7 @@ class DiffuseurVisuelTests(unittest.TestCase):
         import re
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", envoi["text"]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_btc_entree_envoyee_avec_les_niveaux_visuels(self):
         n, envois = self._diffuse({"BTC": [normalise()]}, plan())
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100123"]))
@@ -180,6 +181,7 @@ class DiffuseurVisuelTests(unittest.TestCase):
         n, envois = self._diffuse({"BTC": [normalise()]}, plan(confirmed=False))
         self.assertEqual((n, envois), (0, []))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_entree_refusee_puis_confirmee_est_envoyee(self):
         # Refus = rien consommé : la même alerte passe dès que le plan visuel est confirmé.
         etat = {}
@@ -187,25 +189,30 @@ class DiffuseurVisuelTests(unittest.TestCase):
         self.assertEqual(self._diffuse({"BTC": [evt]}, plan(confirmed=False), etat=etat)[0], 0)
         self.assertEqual(self._diffuse({"BTC": [evt]}, plan(), etat=etat)[0], 1)
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_or_short_envoye_si_dollar_haussier(self):
         n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=DXY_HAUSSIER)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
     # DXY CONSULTATIF (Adel, 26 decembre) : le dollar est une confirmation complementaire,
     # jamais une condition obligatoire. Un dollar defavorable ne supprime plus l'entree OR.
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_or_short_envoye_meme_si_dollar_baissier(self):
         n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=DXY_BAISSIER)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_or_long_envoye_meme_si_dollar_haussier(self):
         n, envois = self._diffuse({"GOLD": [or_long()]}, plan_or_long(), dxy=DXY_HAUSSIER)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_or_envoye_meme_sans_dxy_frais(self):
         """Fail-closed supprime : plus de DXY du tout n'empeche plus une entree OR valide."""
         n, envois = self._diffuse({"GOLD": [or_short()]}, plan_or_short(), dxy=None)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))
 
+    @mock.patch.object(ab, "LECTURE_ANCIENNE_ACTIVE", True)      # ancien moteur : mécanisme gardé, éteint en service
     def test_or_long_envoye_si_dollar_baissier(self):
         n, envois = self._diffuse({"GOLD": [or_long()]}, plan_or_long(), dxy=DXY_BAISSIER)
         self.assertEqual((n, [e["chat_id"] for e in envois]), (1, ["-100456"]))

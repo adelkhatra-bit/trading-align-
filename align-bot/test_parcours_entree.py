@@ -336,6 +336,40 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["entry"], e + 50)
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["tp"], 0)
 
+    def test_statistiques_tp_et_stops_apres_de_vrais_parcours(self):
+        """Une position gagnee au dernier TP, une perdue au stop, une sortie au stop suiveur : chacune comptee une fois, au point pres."""
+        for ticker, marche, e in ((self.BTC, "BTC", 49000.0), (self.OR, "GOLD", 3600.0)):
+            with self.subTest(marche=marche):
+                self.envois = []
+                t, j = self.ouvrir(ticker, 0, e)                                   # 1. TP 1, TP 2, puis TP 3 et sortie sur la meme bougie
+                self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
+                self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
+                self.publier("PLAN_EFFACE", ticker, t + 180_000, position=j["position"],
+                             texte=f"🏁 DERNIER TP ATTEINT, SORS — X  ACHAT · Sortie  {e + 40} · Ecart avec l'entree  +40.00 pts")
+                self.publier("TP3", ticker, t + 180_000, **j, tp3=e + 40)
+                self.lire()
+                self.assertNotIn(f"{marche}|TP3|{t + 180_000}", self.etat["agenda_positions"][marche].get("orphelins") or {})
+                self.etat["tableau_source"][marche]["dernier_ms"] = 0
+                t, j = self.ouvrir(ticker, 1, e)                                   # 2. stop d'origine
+                self.sortir(ticker, t + 60_000, j, e - 10)
+                self.lire()
+                self.redemarrer_robot()
+                self.etat["tableau_source"][marche]["dernier_ms"] = 0
+                t, j = self.ouvrir(ticker, 2, e)                                   # 3. TP 1 puis stop suiveur en gain de 35 points
+                self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
+                self.alerte("STOP_DEPLACE", ticker, t + 120_000, **j, stop_suiveur=e + 35)
+                self.sortir(ticker, t + 180_000, j, e + 35)
+                self.lire(); self.redemarrer_robot(); self.lire()                  # relu apres redemarrage : rien n'est compte deux fois
+                siennes = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == marche]
+                lu = [(ab.align_stats.points(p), p["motif"], p["tp"]) for p in siennes]
+                self.assertEqual(lu, [(40.0, "tp", 3), (-10.0, "stop", 0), (35.0, "stop", 1)])
+                gagnees = ab.align_stats.texte_liste(self.etat["stats_tableau"], True, time.time())
+                perdues = ab.align_stats.texte_liste(self.etat["stats_tableau"], False, time.time())
+                for attendu in ("dernier TP atteint", "stop suiveur positif", "TP1 touché", "+40.0 pts", "+35.0 pts"):
+                    self.assertIn(attendu, gagnees)
+                self.assertIn("stop d'origine touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
+                self.assertIn("TP1 : 2 · TP2 : 1 · TP3 : 1", gagnees)
+
     def test_desordre_total(self):
         """Suivi avant l'entree : applique une fois l'entree connue. Sortie avant l'entree : l'entree n'est jamais annoncee."""
         t = self.T0
