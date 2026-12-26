@@ -20,13 +20,16 @@ def evenement(ev, **kw):
     return base
 
 
+POSITION = {"sens": "LONG", "entry": 49300.0, "stop": 49100.0}
+
+
 class DiffusionFiltree(unittest.TestCase):
     def setUp(self):
         self.mem = {}
         self.t = 1_700_000_000_000
 
-    def envoyer(self, evt, decalage_ms=0):
-        ok, raison = S.decider(self.mem, evt, self.t + decalage_ms)
+    def envoyer(self, evt, decalage_ms=0, position=None):
+        ok, raison = S.decider(self.mem, evt, self.t + decalage_ms, position)
         if ok:
             S.valider_envoi(self.mem, evt, self.t + decalage_ms)
         return ok, raison
@@ -70,11 +73,10 @@ class DiffusionFiltree(unittest.TestCase):
 
     def test_le_stop_suiveur_ne_part_pas_a_la_minute(self):
         """Un tick suffisait a declencher un message : jusqu'a 60 par heure."""
-        self.envoyer(evenement("PLAN", n=99, entry=49300.0, sl=49100.0, tp1=49600.0))      # une position est bien ouverte
         envoyes = 0
         for i in range(10):
             evt = evenement("STOP_DEPLACE", n=i, stop_suiveur=49200.0 + i)
-            ok, _ = self.envoyer(evt, decalage_ms=i * 60_000)
+            ok, _ = self.envoyer(evt, decalage_ms=i * 60_000, position=POSITION)
             envoyes += 1 if ok else 0
         self.assertLessEqual(envoyes, 3, "{} messages de stop en 10 minutes".format(envoyes))
         self.assertGreaterEqual(envoyes, 1, "le stop doit quand meme etre annonce")
@@ -88,7 +90,7 @@ class DiffusionFiltree(unittest.TestCase):
 
     def test_une_nouvelle_entree_passe_apres_une_sortie(self):
         self.envoyer(evenement("PLAN", n=1, entry=49300.0, sl=49100.0, tp1=49600.0))
-        self.envoyer(evenement("PLAN_EFFACE", n=2), decalage_ms=60_000)
+        self.envoyer(evenement("PLAN_EFFACE", n=2), decalage_ms=60_000, position=POSITION)
         ok, raison = self.envoyer(evenement("PLAN", n=3, entry=49300.0, sl=49100.0, tp1=49600.0),
                                   decalage_ms=180_000)
         self.assertTrue(ok, "l'entree suivante a ete bloquee : {}".format(raison))
@@ -100,12 +102,12 @@ class DiffusionFiltree(unittest.TestCase):
         self.assertTrue(ok, "une entree a un prix different a ete prise pour un doublon")
 
     def test_les_evenements_de_gestion_passent_toujours(self):
-        """Toujours, des lors qu'une entree a ete annoncee (sans entree : test_prealerte_utile)."""
-        self.envoyer(evenement("PLAN", n=99, entry=49300.0, sl=49100.0, tp1=49600.0))
+        """Toujours, pendant une position reelle. Le cas orphelin est controle juste apres."""
         for ev, extra in (("TP1", {"tp1": 49600.0}), ("TP2", {"tp2": 49700.0}),
                           ("PLAN_EFFACE", {}), ("RETOURNEMENT", {})):
-            ok, raison = S.decider(self.mem, evenement(ev, **extra), self.t)
+            ok, raison = S.decider({}, evenement(ev, **extra), self.t, POSITION)
             self.assertTrue(ok, "{} ne passe plus : {}".format(ev, raison))
+            self.assertEqual(S.decider({}, evenement(ev, **extra), self.t), (False, "suivi_sans_position"))
 
     # ─── le texte vu par l'abonne ───
     def test_la_pre_entree_n_affiche_aucun_niveau_officiel(self):

@@ -10,6 +10,7 @@ les bips). Ce module ne calcule aucun niveau, ne déplace aucun stop et n'envoie
 from __future__ import annotations
 
 import datetime as dt
+import math
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -178,12 +179,44 @@ def suivre(positions, evt):
         return fiche.get("pos")
     vus.append(evt.get("id"))
     del vus[:-60]
+    avant = fiche.get("pos")
+    apres = _avancer(fiche, evt, nom, barre)
+    # Rattachement decide UNE fois, a la premiere lecture : une sortie efface la position, et si
+    # Telegram echoue l'evenement est relu alors que la position n'existe plus.
+    lies = fiche.setdefault("lies", {})
+    position = apres if nom == "PLAN" else avant or apres      # une nouvelle entree n'est jamais l'ancienne position
+    if position:
+        lies[str(evt.get("id"))] = position
+    for vieux in list(lies)[:-60]:
+        del lies[vieux]
+    return apres
+
+
+def position_de(positions, evt):
+    """La position reelle a laquelle appartient cet evenement, ou None s'il est orphelin."""
+    pos = ((positions.get(evt.get("marche")) or {}).get("lies") or {}).get(str(evt.get("id")))
+    return None if not pos or pos.get("refusee") else pos
+
+
+def marquer(positions, evt, cle):
+    """Note « annoncee » ou « refusee » sur la position de cet evenement, y compris apres un
+    redemarrage : relue depuis la memoire, la position en cours est alors une copie distincte."""
+    fiche = positions.get(evt.get("marche")) or {}
+    liee, pos = (fiche.get("lies") or {}).get(str(evt.get("id"))), fiche.get("pos")
+    if liee:
+        liee[cle] = True
+        if pos and (pos["entry"], pos["barre"]) == (liee["entry"], liee["barre"]):
+            pos[cle] = True
+
+
+def _avancer(fiche, evt, nom, barre):
     pos = fiche.get("pos")
     recu_s = int(evt.get("recu_ms") or 0) // 1000
     if nom == "PLAN":
         if barre and barre <= int(fiche.get("fin") or 0):
             return pos
         fiche["pos"] = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt["sl"], "stop": evt["sl"], "tp1": evt.get("tp1"),
+                        "tp2": evt.get("tp2"), "tp3": evt.get("tp3"), "scenario": evt.get("scenario"), "annoncee": False,
                         "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
         return fiche["pos"]
     if nom == "PLAN_EFFACE":
@@ -198,6 +231,7 @@ def suivre(positions, evt):
             if evt.get("entry") is None or stop is None or (barre and barre <= int(fiche.get("fin") or 0)):
                 return None
             pos = fiche["pos"] = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt.get("sl"), "stop": stop,
+                                  "scenario": evt.get("scenario"), "annoncee": False,
                                   "tp1": None, "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
         if evt.get("sens") != pos["sens"]:
             return pos
@@ -211,6 +245,28 @@ def suivre(positions, evt):
         else:
             pos["tp"] = max(int(pos.get("tp") or 0), int(nom[2]))
     return pos
+
+
+def commentaire(pos, prix):
+    """Ce que le commentateur doit dire maintenant : (etape, lignes), ou None. Chaque etape une seule fois.
+
+    Moitie du chemin et 80 % vers le prochain objectif, puis avertissement a 60 % du chemin vers le stop
+    d'origine. Un stop deja passe du bon cote de l'entree ne declenche plus d'avertissement."""
+    if prix is None or not math.isfinite(prix) or prix <= 0:
+        return None
+    d, tp = (1 if pos["sens"] == "LONG" else -1), int(pos.get("tp") or 0)
+    dits, fin = pos.get("dits") or [], "Estimation : les ordres de sortie viennent du graphique."
+    cible = pos.get("tp%d" % (tp + 1)) if tp < 3 else None
+    if cible is not None and (cible - pos["entry"]) * d > 0:
+        part = (prix - pos["entry"]) * d / ((cible - pos["entry"]) * d)
+        for seuil in (0.8, 0.5):
+            etape = "tp%d-%d" % (tp + 1, seuil * 100)
+            if seuil <= part < 1 and not {etape, "tp%d-80" % (tp + 1)} & set(dits):
+                return etape, ["Le prix avance vers TP %d : %s" % (tp + 1, _px(cible)), "≈ %d %% du chemin" % (part * 100), "Rien à faire : le stop reste en place.", fin]
+    risque = (pos["entry"] - pos["stop"]) * d
+    if risque > 0 and "danger" not in dits and 0.6 <= (pos["entry"] - prix) * d / risque < 1:
+        return "danger", ["Le prix revient vers ton stop", "Stop : %s" % _px(pos["stop"]), "Ne déplace pas ton stop.", fin]
+    return None
 
 
 def purger(positions, now, or_ouvert=True):

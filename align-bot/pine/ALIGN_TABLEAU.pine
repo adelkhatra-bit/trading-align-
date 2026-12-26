@@ -1976,12 +1976,16 @@ var int    scenSens = 0       // 0 = marche indecis, compatible avec les deux se
 var string scenPlan = ""      // la preparation, l'entree et la position en cours
 string scenNeuf = (estBtc ? "BTC" : estOr ? "OR" : "AUTRE") + "-" + str.format_time(time, "yyMMdd-HHmm", "Europe/Paris")
 f_jscen(string ref) => ref == "" ? "" : ",\"scenario\":\"" + ref + "\""
+// La sortie et le suivi gardent la reference de LEUR position, meme si un nouveau plan nait sur la meme bougie.
+string scenSuivi = nz(vSens[1]) != 0 ? scenPlan : ""
 bool scenPrep = gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if scenPrep or (planAffiche and not bipPlan and scenPlan == "")
     int scenVoulu = scenPrep ? gSens : int(nz(aSens))
     // Rattache a la zone annoncee si c'est la meme bande de prix et un sens compatible.
     bool scenLie = scenZone != "" and not na(zBas) and zBas <= scenHaut and zHaut >= scenBas and (scenSens == 0 or scenSens == scenVoulu)
     scenPlan := scenLie ? scenZone : scenNeuf
+if scenSuivi == ""
+    scenSuivi := scenPlan
 
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
@@ -2256,10 +2260,10 @@ if finPos != ""
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
-    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenPlan) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
+    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
 else if bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
-    alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenPlan) + f_jtexte(tEff)), alert.freq_once_per_bar_close)
+    alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jtexte(tEff)), alert.freq_once_per_bar_close)
 // 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
 // signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
 var int bipInverse = na
@@ -2268,7 +2272,7 @@ if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
          + "\nLa " + nomDecl + " se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
          + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff)
-    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jscen(scenPlan) + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
+    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jscen(scenSuivi) + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
@@ -2278,19 +2282,19 @@ if sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
-        alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
              + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3)
-        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenPlan) + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
+        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenSuivi) + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
@@ -2299,7 +2303,7 @@ if sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenPlan) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na

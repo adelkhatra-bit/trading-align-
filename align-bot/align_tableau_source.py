@@ -54,7 +54,7 @@ PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamai
 ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
 # Simple information de marche : utile au moteur, bruit pour un abonne.
 INTERNE_NON_DIFFUSE = ("TENDANCE", "ZONE", "CASSURE_ZONE") + CASSURES
-# Messages qui n'ont de sens qu'apres une entree annoncee.
+# Messages qui n'ont de sens que pendant une position reelle.
 SUIVI_POSITION = TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE, PLAN_EFFACE)
 # Le stop suiveur se recalait a chaque tick : jusqu'a 60 messages par heure pendant une position.
 STOP_INTERVALLE_MIN_S = 300
@@ -64,6 +64,8 @@ SETUPS_MAX = 40
 # seconde annonce le sens CONTRAIRE. Le graphique n'espace que les messages, pas les demi-tours.
 PRE_ALERTE_ECART_MS = 600_000
 DEMI_TOUR_ECART_MS = 1_800_000
+# Sans limite, une zone annoncee restait muette jusqu'a la prochaine sortie de position : parfois des jours.
+ZONE_MEMOIRE_MS = 4 * 3_600_000
 
 SENS = ("LONG", "SHORT")
 SCENARIO_VALIDE = re.compile(r"[A-Z]{2,8}-[0-9]{6}-[0-9]{4}")
@@ -219,8 +221,11 @@ INTERVALLE_MIN_S = 60          # deux plans du meme marche a moins d'une minute 
 VUS_MAX = 60
 
 
-def decider(memoire, evt, now_ms):
-    """Faut-il annoncer cet evenement ? Retourne (envoyer, raison). Ne modifie pas la memoire."""
+def decider(memoire, evt, now_ms, position=None):
+    """Faut-il annoncer cet evenement ? Retourne (envoyer, raison). Ne modifie pas la memoire.
+
+    position : la position REELLE a laquelle il appartient (align_agenda.position_de), pas
+    l'historique des messages : un envoi Telegram rate ne fait jamais perdre le suivi."""
     if not isinstance(evt, dict) or evt.get("marche") not in SYMBOLE_MARCHE:
         return False, "evenement_invalide"
     marche = memoire.setdefault(evt["marche"], {})
@@ -232,10 +237,9 @@ def decider(memoire, evt, now_ms):
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
-    # Suivi de position : reserve a une entree reellement annoncee. Sinon l'abonne recoit
-    # « SORS » ou « TP atteint » pour une position dont il n'a jamais entendu parler.
-    if ev in SUIVI_POSITION and not marche.get("setups_entree"):
-        return False, "suivi_sans_entree_annoncee"
+    # Un suivi n'a de sens que pour une position qui existe vraiment sur le graphique.
+    if ev in SUIVI_POSITION and not position:
+        return False, "suivi_sans_position"
     if ev == STOP_DEPLACE:
         dernier = int(marche.get("stop_ms") or 0)
         if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
@@ -243,7 +247,7 @@ def decider(memoire, evt, now_ms):
         return True, "ok"
     if ev in PRE_ENTREE:
         cle = cle_setup(evt)
-        if cle is not None and meme_zone(cle, marche.get("setups_pre") or [], evt.get("atr15")):
+        if cle is not None and meme_zone(cle, marche.get("setups_pre") or [], int(evt.get("recu_ms") or 0)):
             return False, "setup_deja_annonce"
         if ev == ZONE_APPROCHEE and marche.get("pre_ms"):
             # Mesure sur l'heure de RECEPTION, pas sur l'heure courante : un message ecarte
@@ -289,17 +293,19 @@ def cle_setup(evt):
     return (evt.get("marche"), bas, haut)
 
 
-def meme_zone(cle, deja, atr15):
-    """Deux zones sont la meme tant qu'elles restent a moins d'un ATR l'une de l'autre.
+def meme_zone(cle, deja, recu_ms):
+    """La meme bande de prix : elles se recouvrent sur au moins la moitie de la plus etroite.
 
-    Un seau fixe avait un defaut : deux bords voisins pouvaient tomber de part et d'autre
-    d'une frontiere et paraitre differents. Une tolerance n'a pas de frontiere.
+    Rejeu du 25 decembre avec le vrai ATR (148 a 243 points) : « a moins d'un ATR » confondait
+    49385-49530 et 49522-49646, deux zones voisines, et la seconde n'etait jamais annoncee.
+    Au bout de ZONE_MEMOIRE_MS la zone redevient annoncable : c'est un nouveau scenario.
     """
-    tol = max(float(atr15 or 0), 1e-9)
+    bas, haut = float(cle[1]), float(cle[2])
     for vu in deja:
-        if len(vu) != 3 or vu[0] != cle[0]:
+        if len(vu) != 4 or vu[0] != cle[0] or recu_ms - int(vu[3]) >= ZONE_MEMOIRE_MS:
             continue
-        if abs(float(vu[1]) - float(cle[1])) <= tol and abs(float(vu[2]) - float(cle[2])) <= tol:
+        commun = min(haut, float(vu[2])) - max(bas, float(vu[1]))
+        if commun >= 0.5 * min(haut - bas, float(vu[2]) - float(vu[1])):
             return True
     return False
 
@@ -330,8 +336,9 @@ def valider_envoi(memoire, evt, now_ms):
     if boite is None:
         return
     liste = marche.setdefault(boite, [])
-    if list(cle) not in liste:
-        liste.append(list(cle))
+    fiche = list(cle) + ([int(evt.get("recu_ms") or now_ms)] if boite == "setups_pre" and len(cle) == 3 else [])
+    if fiche not in liste:
+        liste.append(fiche)
     del liste[:-SETUPS_MAX]
 
 
@@ -392,6 +399,11 @@ def lignes_message(evt, public=False):
         return [f"{ICONES.get(evt['marche'], '')} {evt['marche']} — ALIGN TABLEAU".strip(), "⛔ SIGNAL REFUSÉ — n'entre pas",
                 "Raison : " + " et ".join(refus)] + ["⚠️ " + a for a in avis]
     lignes = _lignes_message(evt)
+    rappel = evt.get("rappel")
+    if rappel:      # l'entree n'a jamais pu etre livree : on le dit, avec les niveaux exacts du graphique
+        lignes = lignes[:1] + ["⚠️ Entrée non reçue sur Telegram, position ouverte sur le graphique",
+                               f"{'🟩 ACHAT' if rappel.get('sens') == 'LONG' else '🟥 VENTE'}  Entrée : {_px(rappel.get('entry'))}",
+                               f"Stop : {_px(rappel.get('stop'))}"] + lignes[1:]
     if evt.get("scenario") and evt.get("evenement") in PRE_ENTREE + ENTREE_CONFIRMEE + SUIVI_POSITION:
         lignes = lignes + [f"Réf. {evt['scenario']}"]
     if public and evt.get("evenement") == PLAN:
@@ -488,6 +500,14 @@ Sens : pas encore établi, le prix est entre deux zones|Direction: not establish
 Distance : |Distance: 
 Rebonds déjà vus sur cette zone : |Bounces already seen on this zone: 
 Réf. |Ref. 
+⚠️ Entrée non reçue sur Telegram, position ouverte sur le graphique|⚠️ Entry not received on Telegram, position open on the chart
+SUIVI DE POSITION|POSITION FOLLOW-UP
+Le prix avance vers |Price is moving towards 
+Le prix revient vers ton stop|Price is coming back towards your stop
+Ne déplace pas ton stop.|Do not move your stop.
+Rien à faire : le stop reste en place.|Nothing to do: the stop stays in place.
+Estimation : les ordres de sortie viennent du graphique.|Estimate: exit signals come from the chart.
+ du chemin| of the way
 Zone : |Zone: 
 Repère indicatif, aucun niveau officiel. Attends le message d'entrée.|Indicative only, no official level. Wait for the entry message.
 le marche ferme|the market is closing

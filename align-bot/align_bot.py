@@ -5102,14 +5102,21 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
             except (KeyError, TypeError, ValueError) as ex:
                 print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
+            positions = etat.setdefault("agenda_positions", {})
+            position = align_agenda.position_de(positions, evt)
+            est_plan = evt.get("evenement") == align_tableau_source.PLAN
+            if est_plan and position and align_tableau_source.controler(evt)[0]:
+                align_agenda.marquer(positions, evt, "refusee")      # « n'entre pas » : aucun suivi ne doit laisser croire le contraire
+            if position and not est_plan and position.get("annoncee") is False:
+                evt = dict(evt, rappel=dict(position))
             if evt.get("evenement") != align_tableau_source.PLAN:      # une entrée n'est comptée qu'une fois annoncée (plus bas)
                 suivre_stats_tableau(etat, evt)
             try:
-                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000))
+                envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position)
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
-                if raison == "suivi_sans_entree_annoncee":      # rangé une fois : une fin de plan libère quand même les zones
+                if raison == "suivi_sans_position":      # rangé une fois : une fin de plan libère quand même les zones
                     align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 if raison != "doublon":
                     print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
@@ -5120,6 +5127,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if livres:
                 envoyes += 1
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+                if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.SUIVI_POSITION:
+                    align_agenda.marquer(positions, evt, "annoncee")
                 try:      # les abonnés n'empêchent jamais l'annonce au propriétaire
                     mettre_en_file_abonnes(etat, evt, maintenant)
                 except (KeyError, TypeError, ValueError, AttributeError) as ex:
@@ -5135,8 +5144,47 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     programmer_bips(etat, marche, [bip, bip], maintenant)
             else:
                 print(f"ALIGN_TABLEAU_ENVOI_ECHEC marche={marche}", flush=True)
+    try:      # le commentateur ne doit jamais empêcher une entrée ou une sortie de partir
+        commenter_positions(etat, maintenant)
+    except Exception as ex:
+        print("ALIGN_COMMENTATEUR_ERREUR", type(ex).__name__, flush=True)
     livrer_abonnes(etat, maintenant)
     return envoyes
+
+
+COMMENTAIRE_SONDE_S = 30
+_COMMENTAIRE_SONDE = {}
+
+
+def commenter_positions(etat, now):
+    """Le commentateur suit la position RÉELLE du TABLEAU, de l'entrée jusqu'à la sortie.
+
+    L'ancien coach attendait `cle["trade"]`, que seul le moteur v25 (retiré) créait : il ne démarrait jamais.
+    Ici : aucun ordre, aucun niveau calculé. Le prix courant ne sert qu'à situer la progression."""
+    proprios = [str(x) for x in (etat.get("proprio") or [])]
+    for marche, fiche in (etat.get("agenda_positions") or {}).items():
+        pos = fiche.get("pos")
+        if marche not in MARCHES or not pos or pos.get("refusee") or not proprios:
+            continue
+        if marche != "BTC" and not cme_ouvert(int(now)):
+            continue
+        if now - _COMMENTAIRE_SONDE.get(marche, 0) < COMMENTAIRE_SONDE_S:
+            continue
+        _COMMENTAIRE_SONDE[marche] = now
+        prix = prix_actuel(marche)
+        commentaire = align_agenda.commentaire(pos, prix)
+        if not commentaire:
+            continue
+        cle_c, lignes = commentaire
+        texte = "\n".join([f"🎙 {marche} — SUIVI DE POSITION"] + lignes + ([f"Réf. {pos['scenario']}"] if pos.get("scenario") else []))
+        if not [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios) if isinstance(r, dict) and r.get("ok") is True]:
+            continue
+        pos.setdefault("dits", []).append(cle_c)      # dit une seule fois, et seulement s'il a été livré
+        file = etat.setdefault("tableau_abonnes", [])
+        for cid in abonnes_tableau(etat, marche):
+            file.append({"cid": cid, "m": marche, "fin": now + 300, "sonner": False,
+                         "texte": align_tableau_source.en_anglais(texte) if cid in LANG_EN else texte})
+        print(f"ALIGN_COMMENTAIRE_ENVOYE marche={marche} etape={cle_c}", flush=True)
 
 
 # ───────── Agenda et protection de position (Adel, 23 déc. 2026) ─────────

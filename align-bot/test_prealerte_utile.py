@@ -93,6 +93,17 @@ class Espacement(unittest.TestCase):
         src.valider_envoi(memoire, a, a["recu_ms"])
         self.assertFalse(src.decider(memoire, b, b["recu_ms"] + 9 * 60_000)[0])
 
+    def test_deux_zones_voisines_ne_sont_pas_confondues(self):
+        """Vraies zones du 25 décembre : 49385-49530 et 49522-49646 se touchent à peine."""
+        vu = [["BTC", 49385.34, 49530.69, T]]
+        self.assertFalse(src.meme_zone(("BTC", 49522.18, 49646.85), vu, T))
+        self.assertTrue(src.meme_zone(("BTC", 49400.0, 49540.0), vu, T))
+
+    def test_une_zone_redevient_annoncable_apres_quatre_heures(self):
+        vu = [["BTC", 49385.34, 49530.69, T]]
+        self.assertTrue(src.meme_zone(("BTC", 49385.34, 49530.69), vu, T + 3 * 3_600_000))
+        self.assertFalse(src.meme_zone(("BTC", 49385.34, 49530.69), vu, T + 4 * 3_600_000))
+
     def test_une_entree_n_est_jamais_retardee(self):
         memoire = {}
         a = recu(0)
@@ -102,42 +113,115 @@ class Espacement(unittest.TestCase):
 
 
 class SuiviDePosition(unittest.TestCase):
+    """Le suivi vient de la position RÉELLE, jamais de l'historique des messages envoyés."""
     SUIVI = [("TP1", {"tp1": 48900.0}), ("STOP_DEPLACE", {"stop_suiveur": 49300.0}), ("RETOURNEMENT", {}), ("PLAN_EFFACE", {})]
 
-    def test_rien_sans_entree_annoncee(self):
-        for ev, x in self.SUIVI:
-            e = recu(event=ev, **x)
-            self.assertEqual(src.decider({}, e, e["recu_ms"]), (False, "suivi_sans_entree_annoncee"), ev)
+    def setUp(self):
+        self.etat, self.envois, self.panne, self.prix = {"proprio": ["1"]}, [], False, None
+        ab._COMMENTAIRE_SONDE.clear()
 
-    def test_tout_passe_apres_l_entree(self):
-        memoire = {}
-        p = recu(event="PLAN")
-        src.valider_envoi(memoire, p, p["recu_ms"])
-        for i, (ev, x) in enumerate(self.SUIVI):
-            e = recu(i + 1, event=ev, bar=i + 2, **x)
-            self.assertEqual(src.decider(memoire, e, e["recu_ms"]), (True, "ok"), ev)
+    def _telegram(self, etat, cid, texte, marche):
+        if self.panne:
+            return {"ok": False}
+        self.envois.append(texte)
+        return {"ok": True}
 
-    def diffuser(self, evts):
-        envois = []
-        etat = {"proprio": ["1"]}
+    def passer(self, e, delai_s=1):
         with mock.patch.object(ab, "TABLEAU_TELEGRAM_ACTIF", True), \
              mock.patch.object(ab, "abonnes_tableau", return_value=[]), \
-             mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda e, c, t, m: envois.append(t) or {"ok": True}):
-            for e in evts:
-                ab.diffuser_tableau(etat, now=e["recu_ms"] / 1000 + 1, lecteur=lambda m, e=e: [e] if m == "BTC" else [])
-        return envois
+             mock.patch.object(ab, "prix_actuel", side_effect=lambda m: self.prix), \
+             mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=self._telegram):
+            ab.diffuser_tableau(self.etat, now=e["recu_ms"] / 1000 + delai_s, lecteur=lambda m: [dict(e)] if m == "BTC" else [])
+
+    def test_orphelins_silencieux(self):
+        for i, (ev, x) in enumerate(self.SUIVI):
+            self.passer(recu(i, event=ev, bar=i + 1, **x))
+        self.assertEqual(self.envois, [])
 
     def test_parcours_complet_une_seule_reference(self):
-        envois = self.diffuser([
-            recu(0, bar=1, scenario=REF), recu(12, bar=2, event="PREPARATION", scenario=REF),
-            recu(14, bar=3, event="PLAN", scenario=REF), recu(20, bar=4, event="STOP_DEPLACE", stop_suiveur=49500.0, scenario=REF),
-            recu(40, bar=5, event="TP1", tp1=48900.0, scenario=REF), recu(60, bar=6, event="PLAN_EFFACE", scenario=REF)])
-        self.assertEqual(len(envois), 6)
-        self.assertTrue(all(f"Réf. {REF}" in t for t in envois), envois)
+        for e in (recu(0, bar=1, scenario=REF), recu(12, bar=2, event="PREPARATION", scenario=REF), recu(14, bar=3, event="PLAN", scenario=REF),
+                  recu(20, bar=4, event="STOP_DEPLACE", stop_suiveur=49500.0, scenario=REF), recu(40, bar=5, event="TP1", tp1=48900.0, scenario=REF),
+                  recu(60, bar=6, event="PLAN_EFFACE", scenario=REF)):
+            self.passer(e)
+        self.assertEqual(len(self.envois), 6)
+        self.assertTrue(all(f"Réf. {REF}" in t for t in self.envois), self.envois)
 
-    def test_sortie_orpheline_silencieuse_mais_zones_liberees(self):
-        envois = self.diffuser([recu(0, bar=1), recu(5, bar=2, event="PLAN_EFFACE"), recu(11, bar=3)])
-        self.assertEqual(len(envois), 2)
+    def test_entree_non_livree_la_position_reste_suivie(self):
+        self.panne = True
+        plan = recu(0, bar=1, event="PLAN")
+        self.passer(plan)
+        self.assertIsNotNone(self.etat["agenda_positions"]["BTC"]["pos"])
+        self.panne = False
+        self.passer(recu(10, bar=2, event="TP1", tp1=48900.0))
+        self.passer(recu(20, bar=3, event="PLAN_EFFACE"))
+        self.assertIn("Entrée non reçue", self.envois[0])
+        self.assertIn("49400", self.envois[0])
+        self.assertIn("49700", self.envois[0])
+        self.assertNotIn("Entrée non reçue", self.envois[1])
+        self.assertEqual(len(self.envois), 2)
+
+    def test_entree_retentee_des_que_telegram_revient(self):
+        plan = recu(0, bar=1, event="PLAN")
+        self.panne = True
+        self.passer(plan)
+        self.panne = False
+        self.passer(plan, delai_s=30)
+        self.assertEqual(len(self.envois), 1)
+        self.assertIn("ENTRY READY", self.envois[0])
+
+    def test_sortie_retentee_alors_que_la_position_est_deja_fermee(self):
+        self.passer(recu(0, bar=1, event="PLAN"))
+        sortie = recu(10, bar=2, event="PLAN_EFFACE")
+        self.panne = True
+        self.passer(sortie)
+        self.panne = False
+        self.passer(sortie, delai_s=30)
+        self.passer(sortie, delai_s=60)
+        self.assertEqual(len(self.envois), 2)
+
+    def test_redemarrage_entre_l_entree_et_sa_livraison(self):
+        plan = recu(0, bar=1, event="PLAN")
+        self.panne = True
+        self.passer(plan)
+        self.etat = json.loads(json.dumps(self.etat))        # sauvegarde puis relecture de la mémoire
+        self.panne = False
+        self.passer(plan, delai_s=30)
+        self.passer(recu(10, bar=2, event="TP1", tp1=48900.0))
+        self.assertEqual(len(self.envois), 2)
+        self.assertNotIn("Entrée non reçue", self.envois[1])
+
+    def test_signal_refuse_jamais_suivi(self):
+        with mock.patch.object(src, "controler", return_value=(["contre la tendance du jour"], [])):
+            self.passer(recu(0, bar=1, event="PLAN"))
+        self.passer(recu(10, bar=2, event="TP1", tp1=48900.0))
+        self.assertEqual(len(self.envois), 1)
+        self.assertIn("SIGNAL REFUSÉ", self.envois[0])
+
+    def test_commentateur_demarre_a_l_entree_et_s_arrete_a_la_sortie(self):
+        self.prix = 49100.0                                  # 60 % du chemin vers TP 1 (49400 -> 48900)
+        self.passer(recu(0, bar=1))                          # simple pré-alerte : il se tait
+        self.assertNotIn("SUIVI DE POSITION", "".join(self.envois))
+        plan = recu(5, bar=2, event="PLAN", scenario=REF)
+        self.passer(plan)
+        self.assertIn("SUIVI DE POSITION", self.envois[-1])
+        self.assertIn("TP 1 : 48900", self.envois[-1])
+        self.assertIn(REF, self.envois[-1])
+        n = len(self.envois)
+        self.passer(plan, delai_s=60)                        # même étape : jamais répétée
+        self.assertEqual(len(self.envois), n)
+        self.prix = 49590.0                                  # 63 % du chemin vers le stop
+        self.passer(plan, delai_s=100)
+        self.assertIn("revient vers ton stop", self.envois[-1])
+        self.passer(recu(20, bar=3, event="PLAN_EFFACE"))
+        n = len(self.envois)
+        self.prix = 49000.0
+        self.passer(recu(30, bar=4, event="TENDANCE"))
+        self.assertEqual(len(self.envois), n)
+
+    def test_commentateur_ne_passe_aucun_ordre(self):
+        import inspect
+        for mot in ("auto_entree", "auto_trade", "MetaApi", '"trade"]'):
+            self.assertNotIn(mot, inspect.getsource(ab.commenter_positions).split('"""')[2])
 
 
 class Reference(unittest.TestCase):
@@ -149,7 +233,8 @@ class Reference(unittest.TestCase):
     def test_tous_les_evenements_du_parcours_la_portent_dans_le_pine(self):
         self.assertIn('f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone)', PINE)
         for ev in ("PLAN", "PLAN_EFFACE", "PREPARATION") + src.TP_ATTEINTS + ("STOP_DEPLACE", "RETOURNEMENT", "OBJECTIF_DEPLACE"):
-            self.assertEqual(PINE.count(f'f_jbase("{ev}")'), PINE.count(f'f_jbase("{ev}") + f_jscen(scenPlan)'), ev)
+            ref = "scenPlan" if ev in ("PLAN", "PREPARATION") else "scenSuivi"
+            self.assertEqual(PINE.count(f'f_jbase("{ev}")'), PINE.count(f'f_jbase("{ev}") + f_jscen({ref})'), ev)
 
     def test_n_entre_dans_aucune_decision(self):
         """Les variables scen* ne servent qu'au bloc de référence, au JSON et à l'étiquette."""
