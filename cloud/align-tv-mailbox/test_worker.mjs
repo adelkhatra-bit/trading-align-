@@ -158,7 +158,7 @@ console.log("OK   présence « je suis là » validée");
   [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
   ok(b.events.length === 1 && b.events[0].payload.entry === 3611.98, "lecture TABLEAU GOLD");
   [s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 0, "TABLEAU : pas de fuite GOLD → BTC");
-  [s, b] = await call("POST", "/ingest/tradingview", "texte\\n" + tab({ bar_time: "2", entry: 3612.0, sl: 3606.0, tp1: 3620.0 }), TV);
+  [s, b] = await call("POST", "/ingest/tradingview", "texte\n" + tab({ bar_time: "2", entry: 3612.0, sl: 3606.0, tp1: 3620.0 }), TV);
   ok(s === 200, "deuxième PLAN TABLEAU accepté");
   [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
   ok(b.events.length === 2 && b.events[0].payload.bar_time === "1" && b.events[1].payload.bar_time === "2",
