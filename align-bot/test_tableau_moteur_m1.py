@@ -500,14 +500,30 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
         Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
         self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
-        self.assertEqual(self.src.count("f_zoneRang(close"), 2,
-                         "il faut EXACTEMENT deux appels : un cote achat, un cote short")
+        self.assertEqual(sum("f_zoneRang(close" in l and "rangZone)" in l for l in self.src.split("\n")), 2,
+                         "il faut EXACTEMENT deux appels pour la zone 3 : un cote achat, un cote short")
         self.assertIn("zb, zh, zt,  1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
         self.assertIn("zb, zh, zt, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
         self.assertIn("int   rangZone = (estBtc or estOr) ? 3 : 1", self.src,
                       "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
         for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
             self.assertIn(v, self.src, v + " a disparu")
+
+    def test_les_zones_1_et_2_sont_affichees_et_rien_d_autre(self):
+        """Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Dessin seul, apres le moteur, jamais une alerte."""
+        lignes = self.src.split("\n")
+        debut = next(i for i, l in enumerate(lignes) if l.startswith("f_montrerRang("))
+        fin = next(i for i, l in enumerate(lignes) if i > debut and l.startswith("f_effacer("))
+        corps = "\n".join(lignes[debut:fin])
+        self.assertGreater(debut, next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = ")), "le moteur ne doit pas la voir")
+        self.assertNotIn("alert(", corps)
+        self.assertNotIn(":=", corps, "un dessin ne modifie aucune variable du systeme")
+        self.assertEqual([l.strip() for i, l in enumerate(lignes) if "f_montrerRang(" in l and i != debut],
+                         ["f_montrerRang(1, rg)", "f_montrerRang(-1, rg)"])
+        for v in ("trRangs", "etiqRangs"):
+            for l in lignes:
+                if v in l:
+                    self.assertRegex(l, r"array\.(new|push|pop|size)", v + " sort de l'affichage")
 
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas
