@@ -1860,6 +1860,8 @@ var float affHaut = na
 if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 and nz(gSens[1]) == 0)
     affBas  := zBas
     affHaut := zHaut
+[sProB, sProH, sProT, sProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
+[rProB, rProH, rProT, rProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
 bool grise   = voirZones and vSens == 0 and gSens == 0 and not na(apBas) and apTouches >= 3
 var table t = table.new(position.bottom_left, 2, 26, border_width=1)
 
@@ -1887,8 +1889,10 @@ if barstate.islast
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((vEnt - stopEff) * vSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_ligne(9, "Stop suiveur", ligneSui)
     bool auPlan = vSens != 0 or gSens != 0
-    f_ligne(10, auPlan ? "Zone du plan" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
-         auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
+    // BTC : la zone solide la plus proche de chaque cote, jamais les anciennes petites zones du moteur.
+    string prochesBtc = (na(sProH) ? "—" : f_px(sProH)) + " / " + (na(rProB) ? "—" : f_px(rProB))
+    f_ligne(10, auPlan ? "Zone du plan" : estBtc ? "Achat / short" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
+         auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : estBtc ? prochesBtc : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".

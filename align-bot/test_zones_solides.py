@@ -64,6 +64,10 @@ class UneSeuleSource(unittest.TestCase):
             self.assertIn(f"array.copy(estBtc ? {b} : {a})", MOTEUR)
         self.assertIn("if estBtc\n            zr := array.copy(solR)", MOTEUR)
 
+    def test_le_tableau_ne_lit_plus_les_petites_zones_sur_btc(self):
+        self.assertIn('estBtc ? "Achat / short" : grise ?', PINE)
+        self.assertIn(": estBtc ? prochesBtc : grise ?", PINE)
+
     def test_btc_n_entre_que_depuis_une_zone_solide(self):
         entree = next(l for l in MOTEUR.splitlines() if l.strip().startswith("bool m1Entre ="))
         self.assertIn("estBtc ?", entree)
