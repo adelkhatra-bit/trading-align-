@@ -90,7 +90,7 @@ class MoteurM1(unittest.TestCase):
         # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
         # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
         # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 18)      # 26 decembre : + PROGRESSION, mesuree par le graphique
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 19)      # 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -175,7 +175,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("and finDecl and m1Sens != 0", SRC)
 
     def test_btc_sans_entree_au_retest_or_inchange(self):
-        self.assertIn("bool cassureActive = entrerCassure and not estBtc", SRC)
+        self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", SRC)
         self.assertEqual(SRC.count("if cassureActive and retTouche"), 1)
 
     def test_montants_jamais_ceux_de_l_or_sur_un_autre_marche(self):
