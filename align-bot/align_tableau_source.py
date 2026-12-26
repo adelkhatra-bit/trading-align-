@@ -18,6 +18,8 @@ import re
 import threading
 import time
 from collections import deque
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 # Les règles de marché et de validation numérique sont déjà écrites une fois : on les réutilise.
 from align_micropulse import SYMBOLE_MARCHE, _nombre, _recu_ms, marche_depuis_ticker
@@ -29,7 +31,8 @@ SOURCE = "ALIGN_TABLEAU"
 MAX_AGE_MS = 900_000
 # Une entrée ne se recopie que tout de suite ; un TP, un stop ou une sortie restent utiles plus longtemps.
 MAX_AGE_PLAN_MS = 180_000
-GARDER_PAR_MARCHE = 20
+GARDER_PAR_MARCHE = 400
+CONSERVATION_MS = 86_400_000   # evenements de position : repris pendant 24 h apres une coupure (meme duree dans worker.js)
 
 PLAN = "PLAN"
 PLAN_EFFACE = "PLAN_EFFACE"
@@ -38,11 +41,12 @@ STOP_DEPLACE = "STOP_DEPLACE"
 CASSURES = ("CASSURE_HAUT", "CASSURE_BAS")
 PREPARATION = "PREPARATION"        # pre-alerte : aucun niveau, jamais une entree
 OBJECTIF_DEPLACE = "OBJECTIF_DEPLACE"      # la tendance continue : TP 2 / TP 3 repousses
+PROGRESSION = "PROGRESSION"      # commentaire de position : prix et pourcentage calcules par le graphique
 RETOURNEMENT = "RETOURNEMENT"      # avertissement : la M1 se retourne contre la position, sans sortie
-INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE", "ZONE_APPROCHEE")      # la 4 h change de sens, zone touchee, zone / order block / FVG casse,
+INFOS = ("TENDANCE", "ZONE", "CASSURE_ZONE", "ZONE_APPROCHEE", "REFUS")      # la 4 h change de sens, zone touchee, zone / order block / FVG casse,
 # et ZONE_APPROCHEE : le prix se dirige vers une zone encore intacte. Adel, 25 decembre : « il faut qu'on arrive a anticiper ».
 # Comme les autres INFOS, il ne porte AUCUN niveau et n'est JAMAIS une entree.
-EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE) + CASSURES + INFOS
+EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PREPARATION, OBJECTIF_DEPLACE, PROGRESSION) + CASSURES + INFOS
 
 # ───────────────── diffusion vers les abonnes ─────────────────
 # Adel, 25 decembre, journal reel de ses alertes : 50 declenchements, dont 42 ZONE_APPROCHEE
@@ -53,9 +57,11 @@ ZONE_APPROCHEE = "ZONE_APPROCHEE"
 PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamais un ordre
 ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
 # Simple information de marche : utile au moteur, bruit pour un abonne.
-INTERNE_NON_DIFFUSE = ("TENDANCE", "ZONE", "CASSURE_ZONE") + CASSURES
+INTERNE_NON_DIFFUSE = ("TENDANCE", "ZONE", "CASSURE_ZONE", "REFUS") + CASSURES
 # Messages qui n'ont de sens que pendant une position reelle.
-SUIVI_POSITION = TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE, PLAN_EFFACE)
+SUIVI_POSITION = TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE, PROGRESSION, PLAN_EFFACE)
+# Memes evenements que TABLEAU_DURABLES dans worker.js (controle par un test).
+DURABLES = (PLAN, PLAN_EFFACE, STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE) + TP_ATTEINTS
 # Le stop suiveur se recalait a chaque tick : jusqu'a 60 messages par heure pendant une position.
 STOP_INTERVALLE_MIN_S = 300
 SETUPS_MAX = 40
@@ -109,6 +115,10 @@ def normaliser(payload, recu_ms):
     scenario = str(payload.get("scenario") or "").strip()
     if SCENARIO_VALIDE.fullmatch(scenario):
         evt["scenario"] = scenario
+    # Identite de la position : heure d'ouverture donnee par le graphique. Une reference de scenario peut couvrir une
+    # pre-alerte sans entree ; celle-ci ne designe qu'UNE position.
+    if re.fullmatch(r"[0-9]{12,14}", str(payload.get("position") or "")):
+        evt["position"] = str(payload["position"])
     # Contexte du graphique, pour le contrôle avant annonce (`_nombre` n'accepte que des prix positifs).
     if str(payload.get("jour")) in ("-1", "0", "1"):
         evt["jour"] = int(payload["jour"])
@@ -122,15 +132,15 @@ def normaliser(payload, recu_ms):
     sens = str(payload.get("sens") or "").strip().upper()
     if sens in SENS:
         evt["sens"] = sens
-    elif evenement != ZONE_APPROCHEE:
+    elif evenement not in INFOS:
         return None, "sens_inconnu"
     # Une zone approchee SANS sens est un marche indecis, pas un message invalide : le
     # graphique envoie NEUTRE et le Worker omet le champ. La refuser la faisait disparaitre.
-    if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT):      # rappel facultatif de la position en cours, pour la protection
+    if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PROGRESSION):      # rappel facultatif de la position en cours, pour la protection
         for cle in ("entry", "sl"):
             if _nombre(payload.get(cle)) is not None:
                 evt[cle] = _nombre(payload.get(cle))
-    if evenement in (RETOURNEMENT, PREPARATION) + INFOS:
+    if evenement in (RETOURNEMENT, PREPARATION, PROGRESSION) + INFOS:
         # La zone sert a reconnaitre un setup deja annonce. Ce sont des reperes,
         # jamais des niveaux d'entree : _lignes_message ne les presente pas comme tels.
         for cle in ("zone_low", "zone_high"):
@@ -211,14 +221,14 @@ class TableauStore:
         if marche is None:
             return 400, {"ok": False, "error": "unsupported_symbol"}
         with self._lock:
-            frais = [dict(e) for e in self._evenements[marche] if 0 <= maintenant - e["recu_ms"] <= MAX_AGE_MS]
+            frais = [dict(e) for e in self._evenements[marche] if 0 <= maintenant - e["recu_ms"] <= (CONSERVATION_MS if e["evenement"] in DURABLES else MAX_AGE_MS)]
         return 200, {"ok": True, "market": marche, "events": frais}
 
 
 # ───────────────────────────── annonce Telegram ─────────────────────────────
 # Memoire par marche, conservee dans l'etat du bot : {marche: {"dernier_id": ..., "dernier_ms": ...}}
 INTERVALLE_MIN_S = 60          # deux plans du meme marche a moins d'une minute : le second attend
-VUS_MAX = 60
+VUS_MAX = 400      # plus que ce que le pont peut resservir : un evenement traite ne revient jamais
 
 
 def decider(memoire, evt, now_ms, position=None):
@@ -231,7 +241,9 @@ def decider(memoire, evt, now_ms, position=None):
     marche = memoire.setdefault(evt["marche"], {})
     if evt["id"] in (marche.get("vus") or []):
         return False, "doublon"
-    if now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION) else MAX_AGE_MS):
+    # Une sortie ne se perime pas : si l'entree a ete annoncee, la sortie doit l'etre, meme apres une coupure.
+    due = evt.get("evenement") == PLAN_EFFACE and bool(position) and position.get("annoncee") is True
+    if not due and now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION, PROGRESSION) else MAX_AGE_MS):
         return False, "perime"
     ev = evt.get("evenement")
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
@@ -268,6 +280,45 @@ def decider(memoire, evt, now_ms, position=None):
     if dernier and (now_ms - dernier) < INTERVALLE_MIN_S * 1000:
         return False, "trop_rapproche"
     return True, "ok"
+
+
+_PREVUE = re.compile(r"Entree prevue\s+([0-9]+(?:\.[0-9]+)?)")
+_NOM_REF = {"BTC": "BTC", "GOLD": "OR"}
+
+
+def completer_scenario(memoire, evt):
+    """Reference d'un evenement dont l'alerte est plus ancienne que la reference (version -16).
+
+    Rien n'est devine :
+    - pre-alerte et preparation : marche + heure de LEUR bougie, exactement la formule du graphique ;
+    - entree : celle de la preparation, seulement si le sens est le meme ET si l'Entry est, au centime, l'entree prevue
+      qu'elle annoncait. Sinon l'entree ouvre sa propre reference ;
+    - suivi : celle de la position (align_agenda). Une pre-alerte n'est jamais rattachee a une entree : la version -16
+      n'envoie pas la zone d'origine du plan, le lien serait une supposition."""
+    ev = evt.get("evenement")
+    if evt.get("scenario") or evt.get("moteur") not in VERSIONS_LISIBLES or ev not in (ZONE_APPROCHEE, PREPARATION, PLAN):
+        return evt
+    try:
+        barre = datetime.fromtimestamp(int(evt["id"].split("|")[2]) / 1000, ZoneInfo("Europe/Paris"))
+    except (IndexError, ValueError, OverflowError, OSError):
+        return evt
+    if barre.year < 2026:
+        return evt
+    ref = _NOM_REF[evt["marche"]] + "-" + barre.strftime("%y%m%d-%H%M")
+    marche = memoire.setdefault(evt["marche"], {})
+    prep = marche.get("prep") or {}
+    if ev == PREPARATION:
+        prevue = _PREVUE.search(evt.get("texte") or "")
+        if prevue is None:      # refus : aucune entree a rattacher
+            return evt
+        memes = prep.get("sens") == evt.get("sens") and prep.get("entree") == float(prevue.group(1))
+        if memes:      # « toujours en preparation » : meme plan
+            ref = prep["ref"]
+        else:
+            marche["prep"] = {"ref": ref, "sens": evt.get("sens"), "entree": float(prevue.group(1))}
+    elif ev == PLAN and prep.get("sens") == evt.get("sens") and prep.get("entree") == evt.get("entry"):
+        ref = prep["ref"]
+    return dict(evt, scenario=ref)
 
 
 def cle_setup(evt):
@@ -310,6 +361,14 @@ def meme_zone(cle, deja, recu_ms):
     return False
 
 
+def ranger(memoire, evt):
+    """Traite sans etre annonce (information interne, trop vieux) : note une fois, jamais reexamine."""
+    vus = memoire.setdefault(evt["marche"], {}).setdefault("vus", [])
+    if evt["id"] not in vus:
+        vus.append(evt["id"])
+        del vus[:-VUS_MAX]
+
+
 def valider_envoi(memoire, evt, now_ms):
     """A appeler UNIQUEMENT apres une livraison Telegram reussie."""
     marche = memoire.setdefault(evt["marche"], {})
@@ -347,6 +406,9 @@ ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
 _VERSION = {}
+# Versions anterieures dont chaque champ necessaire a une ENTREE (sens, Entry, SL, TP 1 a 3) est present et relu a
+# l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
+VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression"}
 
 
 def version_attendue(chemin=PINE):
@@ -370,7 +432,7 @@ def controler(evt, attendue=None):
         return [], []
     refus, avis = [], []
     attendue = attendue or version_attendue()
-    if attendue and evt.get("moteur") != attendue:
+    if attendue and evt.get("moteur") != attendue and evt.get("moteur") not in VERSIONS_LISIBLES:
         avis.append("Alerte TradingView pas à jour : dis-le à Claude")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
@@ -404,6 +466,10 @@ def lignes_message(evt, public=False):
         lignes = lignes[:1] + ["⚠️ Entrée non reçue sur Telegram, position ouverte sur le graphique",
                                f"{'🟩 ACHAT' if rappel.get('sens') == 'LONG' else '🟥 VENTE'}  Entrée : {_px(rappel.get('entry'))}",
                                f"Stop : {_px(rappel.get('stop'))}"] + lignes[1:]
+    if evt.get("retard_min"):
+        lignes = lignes[:1] + [f"⏱ Reçu avec {evt['retard_min']} min de retard (coupure de la liaison)"] + lignes[1:]
+    if evt.get("contexte"):
+        lignes = lignes + list(evt["contexte"])
     if evt.get("scenario") and evt.get("evenement") in PRE_ENTREE + ENTREE_CONFIRMEE + SUIVI_POSITION:
         lignes = lignes + [f"Réf. {evt['scenario']}"]
     if public and evt.get("evenement") == PLAN:
@@ -496,18 +562,24 @@ pré-alerte annulée|pre-alert cancelled
 PRÉ-ENTRÉE : le prix approche une zone|PRE-ENTRY: price is approaching a zone
 Sens envisagé : 🟩 ACHAT (long) — indicatif|Possible direction: 🟩 BUY (long) — indicative
 Sens envisagé : 🟥 VENTE (short) — indicatif|Possible direction: 🟥 SELL (short) — indicative
-Sens : pas encore établi, le prix est entre deux zones|Direction: not established yet, price is between two zones
+Sens : pas encore établi|Direction: not established yet
+Zone au-dessus : |Zone above: 
+Zone en dessous : |Zone below: 
+Le prix est entre les deux : attends le message d'entrée.|Price is between the two: wait for the entry message.
 Distance : |Distance: 
 Rebonds déjà vus sur cette zone : |Bounces already seen on this zone: 
 Réf. |Ref. 
 ⚠️ Entrée non reçue sur Telegram, position ouverte sur le graphique|⚠️ Entry not received on Telegram, position open on the chart
 SUIVI DE POSITION|POSITION FOLLOW-UP
-Le prix avance vers |Price is moving towards 
 Le prix revient vers ton stop|Price is coming back towards your stop
-Ne déplace pas ton stop.|Do not move your stop.
-Rien à faire : le stop reste en place.|Nothing to do: the stop stays in place.
-Estimation : les ordres de sortie viennent du graphique.|Estimate: exit signals come from the chart.
- du chemin| of the way
+Ne deplace pas ton stop.|Do not move your stop.
+Stop en place|Stop in place
+ du chemin vers | of the way to 
+⏱ Reçu avec |⏱ Received 
+ min de retard (coupure de la liaison)| min late (connection outage)
+Prochain objectif : |Next target: 
+Dernier objectif atteint|Last target reached
+Position : |Position: 
 Zone : |Zone: 
 Repère indicatif, aucun niveau officiel. Attends le message d'entrée.|Indicative only, no official level. Wait for the entry message.
 le marche ferme|the market is closing
@@ -647,7 +719,10 @@ def _lignes_message(evt):
         elif sens == "SHORT":
             lignes.append("Sens envisagé : 🟥 VENTE (short) — indicatif")
         else:
-            lignes.append("Sens : pas encore établi, le prix est entre deux zones")
+            lignes.append("Sens : pas encore établi")
+            deux = re.search(r"Au-dessus\s+([0-9.]+ - [0-9.]+).*?En dessous\s+([0-9.]+ - [0-9.]+)", str(evt.get("texte") or ""))
+            if deux:
+                return lignes + [f"Zone au-dessus : {deux.group(1)}", f"Zone en dessous : {deux.group(2)}", "Le prix est entre les deux : attends le message d'entrée."]
         if evt.get("zone_low") is not None and evt.get("zone_high") is not None:
             lignes.append(f"Zone : {_px(evt['zone_low'])} - {_px(evt['zone_high'])}")
         # La distance est LUE dans le texte du graphique : aucune valeur recalculee ici.

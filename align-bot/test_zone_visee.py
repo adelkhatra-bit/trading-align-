@@ -47,8 +47,11 @@ class ZoneViseePrioritaire(unittest.TestCase):
         """dansZone doit continuer à signaler la présence du prix, sans condition."""
         self.assertIn("                    dansZone := true\n", PINE)
 
-    def test_la_ligne_du_tableau_lit_toujours_zBas_zHaut(self):
-        self.assertRegex(PINE, r'f_ligne\(10, "Zone", na\(zBas\) \? "—" : f_px\(zBas\) \+ " - " \+ f_px\(zHaut\)\)')
+    def test_la_ligne_du_tableau_nomme_la_zone_qu_elle_montre(self):
+        """La meme ligne « Zone » montrait tantot la zone du prix, tantot celle du plan, jamais celle qu'on vise."""
+        for nom in ("Zone du plan", "Zone visee ", "Zone du prix"):
+            self.assertIn('"' + nom, PINE)
+        self.assertNotIn('f_ligne(10, "Zone",', PINE)
 
     def test_les_deux_sens_sont_couverts(self):
         """La zone du plan est retenue via role == sensFiltre : vaut pour long (+1) et short (-1)."""

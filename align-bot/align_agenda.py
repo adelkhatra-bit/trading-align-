@@ -10,7 +10,6 @@ les bips). Ce module ne calcule aucun niveau, ne déplace aucun stop et n'envoie
 from __future__ import annotations
 
 import datetime as dt
-import math
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -178,18 +177,16 @@ def suivre(positions, evt):
     if evt.get("id") in vus:
         return fiche.get("pos")
     vus.append(evt.get("id"))
-    del vus[:-60]
-    avant = fiche.get("pos")
-    apres = _avancer(fiche, evt, nom, barre)
+    del vus[:-400]
+    position = _avancer(fiche, evt, nom, barre)      # la position a laquelle il appartient VRAIMENT, sinon None
     # Rattachement decide UNE fois, a la premiere lecture : une sortie efface la position, et si
     # Telegram echoue l'evenement est relu alors que la position n'existe plus.
     lies = fiche.setdefault("lies", {})
-    position = apres if nom == "PLAN" else avant or apres      # une nouvelle entree n'est jamais l'ancienne position
     if position:
         lies[str(evt.get("id"))] = position
-    for vieux in list(lies)[:-60]:
+    for vieux in list(lies)[:-120]:
         del lies[vieux]
-    return apres
+    return fiche.get("pos")
 
 
 def position_de(positions, evt):
@@ -209,71 +206,95 @@ def marquer(positions, evt, cle):
             pos[cle] = True
 
 
+def _appartient(pos, evt, barre):
+    """Cet evenement concerne-t-il CETTE position ? Identite du graphique d'abord ; sinon (version -16) bougie, sens et
+    Entry au centime. Dans le doute : non. Un ancien evenement ne modifie jamais une nouvelle position."""
+    if evt.get("position") and pos.get("position"):
+        return evt["position"] == pos["position"]
+    if barre and barre < int(pos.get("barre") or 0):
+        return False
+    if evt.get("evenement") == "PLAN_EFFACE":      # une seule position a la fois sur le graphique
+        return True
+    if evt.get("sens") != pos["sens"]:
+        return False
+    return evt.get("entry") is None or abs(evt["entry"] - pos["entry"]) < 0.005
+
+
 def _avancer(fiche, evt, nom, barre):
-    pos = fiche.get("pos")
+    pos, fin = fiche.get("pos"), int(fiche.get("fin") or 0)
     recu_s = int(evt.get("recu_ms") or 0) // 1000
     if nom == "PLAN":
-        if barre and barre <= int(fiche.get("fin") or 0):
+        if barre and barre <= fin:
+            return None
+        if pos and barre and barre <= int(pos.get("barre") or 0):
+            if not (pos.get("reprise") and evt["sens"] == pos["sens"] and abs(evt["entry"] - pos["entry"]) < 0.005):
+                return None      # entree plus ancienne que la position en cours
+            pos.update({c: evt.get(c) for c in ("sl", "tp1", "tp2", "tp3")}, barre=barre, reprise=False)      # l'entree arrive apres son suivi
             return pos
         fiche["pos"] = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt["sl"], "stop": evt["sl"], "tp1": evt.get("tp1"),
                         "tp2": evt.get("tp2"), "tp3": evt.get("tp3"), "scenario": evt.get("scenario"), "annoncee": False,
-                        "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
+                        "position": evt.get("position"), "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
         return fiche["pos"]
     if nom == "PLAN_EFFACE":
-        fiche["fin"] = max(barre, int(fiche.get("fin") or 0))
-        if pos and (not barre or barre >= int(pos.get("barre") or 0)):
-            fiche["pos"] = None
-        return fiche.get("pos")
-    if nom in ("STOP_DEPLACE", "TP1", "TP2", "TP3", "RETOURNEMENT"):
-        if pos is None:
-            # Position ouverte avant le démarrage du robot : reprise seulement si le TABLEAU redonne l'entrée.
-            stop = evt.get("stop_suiveur") if evt.get("stop_suiveur") is not None else evt.get("sl")
-            if evt.get("entry") is None or stop is None or (barre and barre <= int(fiche.get("fin") or 0)):
-                return None
-            pos = fiche["pos"] = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt.get("sl"), "stop": stop,
-                                  "scenario": evt.get("scenario"), "annoncee": False,
-                                  "tp1": None, "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
-        if evt.get("sens") != pos["sens"]:
-            return pos
-        pos["maj"] = max(recu_s, int(pos.get("maj") or 0))
-        if nom == "STOP_DEPLACE":
-            d = 1 if pos["sens"] == "LONG" else -1
-            if (evt["stop_suiveur"] - pos["stop"]) * d > 0:         # le stop n'avance que dans le sens du gain
-                pos["stop"] = evt["stop_suiveur"]
-        elif nom == "RETOURNEMENT":
-            pos["contre"] = True
-        else:
-            pos["tp"] = max(int(pos.get("tp") or 0), int(nom[2]))
+        if pos and not _appartient(pos, evt, barre):
+            return None
+        fiche["fin"] = max(barre, fin)
+        fiche["pos"] = None
+        return pos
+    if nom not in ("STOP_DEPLACE", "TP1", "TP2", "TP3", "RETOURNEMENT", "OBJECTIF_DEPLACE", "PROGRESSION"):
+        return None
+    if pos and not _appartient(pos, evt, barre):
+        if not barre or barre <= int(pos.get("barre") or 0):
+            return None
+        pos = None      # le graphique suit deja une autre position : la sortie de l'ancienne n'est jamais arrivee
+    if pos is None:
+        # Position ouverte avant le demarrage du robot : reprise seulement si le TABLEAU redonne l'entree.
+        stop = evt.get("stop_suiveur") if evt.get("stop_suiveur") is not None else evt.get("sl")
+        if evt.get("entry") is None or stop is None or (barre and barre <= fin):
+            return None
+        pos = fiche["pos"] = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt.get("sl"), "stop": stop, "scenario": evt.get("scenario"),
+                              "position": evt.get("position"), "annoncee": False, "reprise": True, "tp1": None, "tp": 0, "barre": barre,
+                              "maj": recu_s, "contre": False}
+    pos["maj"], pos["pause"] = max(recu_s, int(pos.get("maj") or 0)), 0
+    if nom == "OBJECTIF_DEPLACE":      # le graphique a repousse ses objectifs
+        pos.update({c: evt[c] for c in ("tp2", "tp3") if evt.get(c) is not None})
+    elif nom == "STOP_DEPLACE":
+        d = 1 if pos["sens"] == "LONG" else -1
+        if (evt["stop_suiveur"] - pos["stop"]) * d > 0:         # le stop n'avance que dans le sens du gain
+            pos["stop"] = evt["stop_suiveur"]
+    elif nom == "RETOURNEMENT":
+        pos["contre"] = True
+    elif nom != "PROGRESSION":
+        pos["tp"] = max(int(pos.get("tp") or 0), int(nom[2]))
     return pos
 
 
-def commentaire(pos, prix):
-    """Ce que le commentateur doit dire maintenant : (etape, lignes), ou None. Chaque etape une seule fois.
-
-    Moitie du chemin et 80 % vers le prochain objectif, puis avertissement a 60 % du chemin vers le stop
-    d'origine. Un stop deja passe du bon cote de l'entree ne declenche plus d'avertissement."""
-    if prix is None or not math.isfinite(prix) or prix <= 0:
-        return None
-    d, tp = (1 if pos["sens"] == "LONG" else -1), int(pos.get("tp") or 0)
-    dits, fin = pos.get("dits") or [], "Estimation : les ordres de sortie viennent du graphique."
-    cible = pos.get("tp%d" % (tp + 1)) if tp < 3 else None
-    if cible is not None and (cible - pos["entry"]) * d > 0:
-        part = (prix - pos["entry"]) * d / ((cible - pos["entry"]) * d)
-        for seuil in (0.8, 0.5):
-            etape = "tp%d-%d" % (tp + 1, seuil * 100)
-            if seuil <= part < 1 and not {etape, "tp%d-80" % (tp + 1)} & set(dits):
-                return etape, ["Le prix avance vers TP %d : %s" % (tp + 1, _px(cible)), "≈ %d %% du chemin" % (part * 100), "Rien à faire : le stop reste en place.", fin]
-    risque = (pos["entry"] - pos["stop"]) * d
-    if risque > 0 and "danger" not in dits and 0.6 <= (pos["entry"] - prix) * d / risque < 1:
-        return "danger", ["Le prix revient vers ton stop", "Stop : %s" % _px(pos["stop"]), "Ne déplace pas ton stop.", fin]
-    return None
+def contexte(pos):
+    """Ou en est la position, avec les SEULS niveaux du graphique. Aucun prix courant : le robot n'en recoit pas de
+    TradingView entre deux evenements, et n'en utilise donc aucun autre. La progression vient de PROGRESSION."""
+    suivant = int(pos.get("tp") or 0) + 1
+    cible = pos.get("tp%d" % suivant) if suivant <= 3 else None
+    return ["🎙 Position : %s  %s  •  Stop : %s" % ("ACHAT" if pos["sens"] == "LONG" else "VENTE", _px(pos["entry"]), _px(pos["stop"]))] + (
+        ["Prochain objectif : TP %d  %s" % (suivant, _px(cible))] if cible is not None else ["Dernier objectif atteint"] if suivant > 3 else [])
 
 
 def purger(positions, now, or_ouvert=True):
-    """Oublie une position que le TABLEAU ne peut plus suivre (or fermé, ou aucune nouvelle depuis 72 h)."""
+    """Oublie une position dont le graphique ne donne plus AUCUNE nouvelle depuis 72 h de marche ouvert.
+
+    Une fermeture de seance n'est pas une sortie : la position survit a la nuit, au week-end et aux jours feries. Seul
+    PLAN_EFFACE la termine. Le temps ferme ne compte pas dans les 72 h."""
     for marche, fiche in positions.items():
+        ferme = marche == "GOLD" and not or_ouvert
+        depuis = fiche.pop("ferme_t", None)
+        if ferme:
+            fiche["ferme_t"] = now
         pos = fiche.get("pos")
-        if pos and ((marche == "GOLD" and not or_ouvert) or now - int(pos.get("maj") or 0) > PEREMPTION_S):
+        if not pos:
+            continue
+        if depuis is not None:
+            pos["pause"] = int(pos.get("pause") or 0) + max(0, int(now - max(depuis, int(pos.get("maj") or 0))))
+        if not ferme and now - int(pos.get("maj") or 0) - int(pos.get("pause") or 0) > PEREMPTION_S:
+            print("ALIGN_POSITION_SANS_NOUVELLES marche=%s" % marche, flush=True)
             fiche["pos"] = None
 
 

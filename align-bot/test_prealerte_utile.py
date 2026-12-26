@@ -117,8 +117,7 @@ class SuiviDePosition(unittest.TestCase):
     SUIVI = [("TP1", {"tp1": 48900.0}), ("STOP_DEPLACE", {"stop_suiveur": 49300.0}), ("RETOURNEMENT", {}), ("PLAN_EFFACE", {})]
 
     def setUp(self):
-        self.etat, self.envois, self.panne, self.prix = {"proprio": ["1"]}, [], False, None
-        ab._COMMENTAIRE_SONDE.clear()
+        self.etat, self.envois, self.panne = {"proprio": ["1"]}, [], False
 
     def _telegram(self, etat, cid, texte, marche):
         if self.panne:
@@ -129,7 +128,7 @@ class SuiviDePosition(unittest.TestCase):
     def passer(self, e, delai_s=1):
         with mock.patch.object(ab, "TABLEAU_TELEGRAM_ACTIF", True), \
              mock.patch.object(ab, "abonnes_tableau", return_value=[]), \
-             mock.patch.object(ab, "prix_actuel", side_effect=lambda m: self.prix), \
+             mock.patch.object(ab, "prix_actuel", side_effect=AssertionError("prix externe interdit dans le suivi TABLEAU")), \
              mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=self._telegram):
             ab.diffuser_tableau(self.etat, now=e["recu_ms"] / 1000 + delai_s, lecteur=lambda m: [dict(e)] if m == "BTC" else [])
 
@@ -197,31 +196,24 @@ class SuiviDePosition(unittest.TestCase):
         self.assertEqual(len(self.envois), 1)
         self.assertIn("SIGNAL REFUSÉ", self.envois[0])
 
-    def test_commentateur_demarre_a_l_entree_et_s_arrete_a_la_sortie(self):
-        self.prix = 49100.0                                  # 60 % du chemin vers TP 1 (49400 -> 48900)
-        self.passer(recu(0, bar=1))                          # simple pré-alerte : il se tait
-        self.assertNotIn("SUIVI DE POSITION", "".join(self.envois))
-        plan = recu(5, bar=2, event="PLAN", scenario=REF)
-        self.passer(plan)
-        self.assertIn("SUIVI DE POSITION", self.envois[-1])
-        self.assertIn("TP 1 : 48900", self.envois[-1])
+    def test_progression_vient_du_graphique_seul(self):
+        texte = "🎙 SUIVI DE POSITION — BTCUSD  VENTE  49100.00\n60 % du chemin vers TP 1  48900.00\nStop en place  49700.00"
+        pro = dict(event="PROGRESSION", entry=49400.0, sl=49700.0, texte=texte)
+        self.passer(recu(0, bar=1, **pro) | {"entry": None})      # aucune position connue : silence
+        self.assertEqual(self.envois, [])
+        self.passer(recu(5, bar=2, event="PLAN", scenario=REF))
+        self.passer(recu(6, bar=3, **pro))
+        self.assertIn("60 % du chemin vers TP 1", self.envois[-1])
         self.assertIn(REF, self.envois[-1])
-        n = len(self.envois)
-        self.passer(plan, delai_s=60)                        # même étape : jamais répétée
-        self.assertEqual(len(self.envois), n)
-        self.prix = 49590.0                                  # 63 % du chemin vers le stop
-        self.passer(plan, delai_s=100)
-        self.assertIn("revient vers ton stop", self.envois[-1])
-        self.passer(recu(20, bar=3, event="PLAN_EFFACE"))
-        n = len(self.envois)
-        self.prix = 49000.0
-        self.passer(recu(30, bar=4, event="TENDANCE"))
-        self.assertEqual(len(self.envois), n)
+        self.passer(recu(7, bar=4, **pro), delai_s=400)            # progression vieille de 6 min : on s'abstient
+        self.assertEqual(len(self.envois), 2)
 
-    def test_commentateur_ne_passe_aucun_ordre(self):
+    def test_aucun_commentateur_a_prix_externe(self):
         import inspect
-        for mot in ("auto_entree", "auto_trade", "MetaApi", '"trade"]'):
-            self.assertNotIn(mot, inspect.getsource(ab.commenter_positions).split('"""')[2])
+        self.assertFalse(hasattr(ab, "commenter_positions"))
+        for f in (ab.diffuser_tableau, ab.align_agenda.contexte, ab.align_agenda.suivre, ab.align_agenda.alertes):
+            for mot in ("prix_actuel(", "or_spot(", "auto_entree", "auto_trade", '["trade"]'):
+                self.assertNotIn(mot, inspect.getsource(f))
 
 
 class Reference(unittest.TestCase):

@@ -90,7 +90,7 @@ class MoteurM1(unittest.TestCase):
         # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
         # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
         # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 17)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 18)      # 26 decembre : + PROGRESSION, mesuree par le graphique
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -183,7 +183,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertEqual(SRC.count("* valeurPoint"), 1)          # seulement la taille de position, reservee a l'or
 
     def test_chaque_evenement_de_position_rappelle_l_entree_et_le_stop(self):
-        self.assertEqual(SRC.count("+ f_jpos()"), 5)
+        self.assertEqual(SRC.count("+ f_jpos()"), 6)
 
     def test_or_contre_le_jour_seulement_avec_la_1h(self):
         """24/12 a 00 h 32 : achat d'or avec le jour en baisse, alors que la case de refus etait cochee."""
@@ -564,6 +564,7 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 25/12 : « il marque zone en approche longue, zone en approche short.
         Il est en pleine hesitation. » Un seul message, sans sens, et sans niveaux."""
         self.assertIn("bool entreDeux = not na(apBas) and not na(opBas)", self.src)
+        self.assertIn("bool sensSur = not entreDeux and apRole == apSens", self.src)
         i = self.src.index("string tInd =")
         bloc = self.src[i:i + 1200]
         self.assertIn("MARCHE INDECIS", bloc)
@@ -572,8 +573,8 @@ class ZoneApprochee(unittest.TestCase):
         for interdit in ("ACHAT (long)", "VENTE (short)", "PREVU"):
             self.assertNotIn(interdit, bloc)
         # indecis : le sens envoye au robot vaut 0, et aucun niveau n'est transmis
-        self.assertIn("f_jsens(entreDeux ? 0 : apSens)", self.src)
-        self.assertIn("entreDeux ? \"\" : f_jp(\"prevu_entree\"", self.src)
+        self.assertIn("f_jsens(sensSur ? apSens : 0)", self.src)
+        self.assertIn("not sensSur ? \"\" : f_jp(\"prevu_entree\"", self.src)
 
     def test_se_tait_si_une_position_ou_un_plan_existe_deja(self):
         """Il ne doit jamais doubler une pre-alerte ni parler en position."""

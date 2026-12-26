@@ -2,6 +2,7 @@
 """ALIGN MTF BOT — même logique que l'indicateur TradingView ALIGN MTF PRO.
 Signaux : TradingView uniquement, via les alertes ALIGN TABLEAU et le bridge (fail-closed : pas de bridge, pas de signal).
 Tourne toutes les 5 minutes (GitHub Actions). Aucune dépendance externe."""
+import tempfile
 import json, unicodedata, os, re, time, hashlib, urllib.request, urllib.error, urllib.parse, datetime, threading, queue, signal, email.utils, math, traceback
 from zoneinfo import ZoneInfo
 import sys
@@ -4931,7 +4932,8 @@ def livrer_abonnes(etat, now):
 # Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
 # Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
 # dire. Ce message repond a cette question, et a elle seule : jamais de signal.
-CHAINE = {"lu": {}, "recu": {}}
+CHAINE = {"lu": {}, "recu": {}, "evt": {}, "livre": {}}
+RELAIS_ETAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "align_relais_etat.json")
 BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
 BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
 BATTEMENT_RETENTE_S = 300          # Telegram muet : on retente vite, pas dans une heure
@@ -4969,6 +4971,26 @@ def _ligne_battement(marche, maintenant):
     return "\u2705 " + marche + " : derniere alerte " + _depuis(recu, maintenant), False
 
 
+def _maillons(marche, maintenant):
+    """Chaque maillon séparément : un relais joignable ne prouve ni un webhook reçu, ni un message livré."""
+    try:
+        with open(RELAIS_ETAT, encoding="utf-8") as f:
+            relais = json.load(f)
+        if maintenant - float(relais["t"]) > 180:
+            relais = {}
+    except (OSError, ValueError, KeyError, TypeError):
+        relais = {}
+    symbole = align_tableau_source.SYMBOLE_MARCHE.get(marche)
+    statut = (relais.get("relais") or {}).get(symbole)
+    lu, evt, livre = CHAINE["lu"].get(marche), CHAINE["evt"].get(marche) or {}, CHAINE["livre"].get(marche) or {}
+    ok = {None: "\u2754 inconnu", "ok": "\u2705", "empty": "\u2705"}.get(statut, "\u274c " + str(statut))
+    return ["   Relais joignable : " + ok,
+            "   Alerte TradingView recue : " + _depuis(float((relais.get("webhook") or {}).get(symbole) or 0) / 1000, maintenant),
+            "   Pont lu : " + _depuis(lu, maintenant),
+            "   Lue par le robot : " + _depuis(evt.get("t"), maintenant) + (" (version " + str(evt["moteur"]) + ")" if evt.get("moteur") else ""),
+            "   Message livre sur Telegram : " + _depuis(livre.get("t"), maintenant)], str(statut).startswith(("mailbox_", "ingest_error", "invalid"))
+
+
 def etat_battement(maintenant=None):
     """Rend (texte, souci). « souci » decide si le telephone doit sonner."""
     maintenant = time.time() if maintenant is None else maintenant
@@ -4976,6 +4998,10 @@ def etat_battement(maintenant=None):
     for marche in MARCHES:
         ligne, ko = _ligne_battement(marche, maintenant)
         lignes.append(ligne)
+        if marche == "BTC" or cme_ouvert(int(maintenant)):
+            details, panne = _maillons(marche, maintenant)
+            lignes += details
+            ko = ko or panne
         souci = souci or ko
     tete = "\U0001f534 CHAINE : QUELQUE CHOSE CLOCHE" if souci else "\u2705 CHAINE OK"
     texte = "\n".join([tete, "TradingView \u2192 relais \u2192 robot \u2192 Telegram"] + lignes
@@ -5093,15 +5119,19 @@ def diffuser_tableau(etat, now=None, lecteur=None):
     if not proprios:
         return 0
     for marche in MARCHES:
-        if marche != "BTC" and not cme_ouvert(int(maintenant)):
-            continue
+        ferme = marche != "BTC" and not cme_ouvert(int(maintenant))
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            evt = align_tableau_source.completer_scenario(memoire, evt)
+            CHAINE["evt"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement"), "moteur": evt.get("moteur")}
             try:      # la position suivie vient de tous les évènements reçus, même trop vieux pour être annoncés
                 align_agenda.suivre(etat.setdefault("agenda_positions", {}), evt)
             except (KeyError, TypeError, ValueError) as ex:
                 print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
+            if ferme and evt.get("evenement") not in align_tableau_source.SUIVI_POSITION:
+                align_tableau_source.ranger(memoire, evt)
+                continue      # séance fermée : aucune annonce d'entrée, mais la position est suivie et sa sortie jamais perdue
             positions = etat.setdefault("agenda_positions", {})
             position = align_agenda.position_de(positions, evt)
             est_plan = evt.get("evenement") == align_tableau_source.PLAN
@@ -5109,6 +5139,14 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 align_agenda.marquer(positions, evt, "refusee")      # « n'entre pas » : aucun suivi ne doit laisser croire le contraire
             if position and not est_plan and position.get("annoncee") is False:
                 evt = dict(evt, rappel=dict(position))
+            if position and evt.get("evenement") in align_tableau_source.SUIVI_POSITION:
+                if evt.get("evenement") not in (align_tableau_source.PLAN_EFFACE, align_tableau_source.PROGRESSION):
+                    evt = dict(evt, contexte=align_agenda.contexte(position))
+                if position.get("scenario") and not evt.get("scenario"):
+                    evt = dict(evt, scenario=position["scenario"])
+                retard = maintenant - int(evt.get("recu_ms") or 0) / 1000
+                if retard * 1000 > align_tableau_source.MAX_AGE_MS:
+                    evt = dict(evt, retard_min=int(retard // 60))
             if evt.get("evenement") != align_tableau_source.PLAN:      # une entrée n'est comptée qu'une fois annoncée (plus bas)
                 suivre_stats_tableau(etat, evt)
             try:
@@ -5118,14 +5156,18 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if not envoyer:
                 if raison == "suivi_sans_position":      # rangé une fois : une fin de plan libère quand même les zones
                     align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
+                if raison in ("information_interne", "perime"):
+                    align_tableau_source.ranger(memoire, evt)
                 if raison != "doublon":
-                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} raison={raison}", flush=True)
+                    motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""
+                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison={raison}{motif}", flush=True)
                 continue
             texte = "\n".join(align_tableau_source.lignes_message(evt))
             livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios)
                       if isinstance(r, dict) and r.get("ok") is True]
             if livres:
                 envoyes += 1
+                CHAINE["livre"][marche] = {"t": maintenant, "ev": evt.get("evenement")}
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
                 if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.SUIVI_POSITION:
                     align_agenda.marquer(positions, evt, "annoncee")
@@ -5144,47 +5186,8 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     programmer_bips(etat, marche, [bip, bip], maintenant)
             else:
                 print(f"ALIGN_TABLEAU_ENVOI_ECHEC marche={marche}", flush=True)
-    try:      # le commentateur ne doit jamais empêcher une entrée ou une sortie de partir
-        commenter_positions(etat, maintenant)
-    except Exception as ex:
-        print("ALIGN_COMMENTATEUR_ERREUR", type(ex).__name__, flush=True)
     livrer_abonnes(etat, maintenant)
     return envoyes
-
-
-COMMENTAIRE_SONDE_S = 30
-_COMMENTAIRE_SONDE = {}
-
-
-def commenter_positions(etat, now):
-    """Le commentateur suit la position RÉELLE du TABLEAU, de l'entrée jusqu'à la sortie.
-
-    L'ancien coach attendait `cle["trade"]`, que seul le moteur v25 (retiré) créait : il ne démarrait jamais.
-    Ici : aucun ordre, aucun niveau calculé. Le prix courant ne sert qu'à situer la progression."""
-    proprios = [str(x) for x in (etat.get("proprio") or [])]
-    for marche, fiche in (etat.get("agenda_positions") or {}).items():
-        pos = fiche.get("pos")
-        if marche not in MARCHES or not pos or pos.get("refusee") or not proprios:
-            continue
-        if marche != "BTC" and not cme_ouvert(int(now)):
-            continue
-        if now - _COMMENTAIRE_SONDE.get(marche, 0) < COMMENTAIRE_SONDE_S:
-            continue
-        _COMMENTAIRE_SONDE[marche] = now
-        prix = prix_actuel(marche)
-        commentaire = align_agenda.commentaire(pos, prix)
-        if not commentaire:
-            continue
-        cle_c, lignes = commentaire
-        texte = "\n".join([f"🎙 {marche} — SUIVI DE POSITION"] + lignes + ([f"Réf. {pos['scenario']}"] if pos.get("scenario") else []))
-        if not [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios) if isinstance(r, dict) and r.get("ok") is True]:
-            continue
-        pos.setdefault("dits", []).append(cle_c)      # dit une seule fois, et seulement s'il a été livré
-        file = etat.setdefault("tableau_abonnes", [])
-        for cid in abonnes_tableau(etat, marche):
-            file.append({"cid": cid, "m": marche, "fin": now + 300, "sonner": False,
-                         "texte": align_tableau_source.en_anglais(texte) if cid in LANG_EN else texte})
-        print(f"ALIGN_COMMENTAIRE_ENVOYE marche={marche} etape={cle_c}", flush=True)
 
 
 # ───────── Agenda et protection de position (Adel, 23 déc. 2026) ─────────

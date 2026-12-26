@@ -92,11 +92,20 @@ class Suivi(unittest.TestCase):
         self.assertIsNone(ag.suivre(p, evt("STOP_DEPLACE", 1000, stop_suiveur=3602.0)))
         self.assertEqual(ag.suivre(p, evt("STOP_DEPLACE", 1060, stop_suiveur=3602.0, entry=3600.0))["entry"], 3600.0)
 
-    def test_position_or_oubliee_quand_l_or_ferme(self):
-        p = {}
-        ag.suivre(p, plan(recu=1000)); ag.suivre(p, plan(marche="BTC", recu=1000))
-        ag.purger(p, 2000, or_ouvert=False)
-        self.assertIsNone(p["GOLD"]["pos"]); self.assertIsNotNone(p["BTC"]["pos"])
+    def test_position_or_gardee_quand_l_or_ferme(self):
+        """Seance fermee n'est pas position fermee : nuit, week-end de 49 h, Noel de 4 jours."""
+        for heures in (1, 49, 96):
+            p = {}
+            ag.suivre(p, plan(recu=1000))
+            for h in range(heures * 60):
+                ag.purger(p, 2000 + h * 60, or_ouvert=False)
+            fin = 2000 + heures * 3600
+            ag.purger(p, fin, or_ouvert=True)
+            self.assertEqual((p["GOLD"]["pos"]["entry"], p["GOLD"]["pos"]["stop"]), (3600.0, 3590.0), heures)
+            ag.purger(p, fin + ag.PEREMPTION_S - 3600, or_ouvert=True)
+            self.assertIsNotNone(p["GOLD"]["pos"])
+            ag.purger(p, fin + ag.PEREMPTION_S + 3600, or_ouvert=True)      # 72 h de marche OUVERT sans nouvelle
+            self.assertIsNone(p["GOLD"]["pos"])
 
 
 class Envoi(unittest.TestCase):
