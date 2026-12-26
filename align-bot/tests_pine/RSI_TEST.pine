@@ -1,0 +1,19 @@
+//@version=6
+indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES", overlay=true)
+// Lecture seule : RSI et moyennes de chaque unite, bougies TERMINEES, autour de l'achat BTC du 26/12 a 16 h 19.
+f(tf) => request.security(syminfo.tickerid, tf, [ta.rsi(close, 14), ta.ema(close, 20), ta.ema(close, 50), close])
+[a1, e1, g1, c1] = f("1")
+[a3, e3, g3, c3] = f("3")
+[a5, e5, g5, c5] = f("5")
+[a15, e15, g15, c15] = f("15")
+[a60, e60, g60, c60] = f("60")
+[a240, e240, g240, c240] = f("240")
+[aD, eD, gD, cD] = f("D")
+var string s = ""
+d(c, e, g) => c > e and e > g ? "H" : c < e and e < g ? "B" : "-"
+t = timestamp("Europe/Paris", 2026, 12, 26, 15, 50)
+if time >= t and time <= t + 110 * 60000 and barstate.isconfirmed and minute % 5 == 4
+    s += str.format_time(time_close, "HH:mm", "Europe/Paris") + " " + str.tostring(close, "#") + " | " + str.tostring(a1, "#") + d(c1, e1, g1) + " " + str.tostring(a3, "#") + d(c3, e3, g3) + " " + str.tostring(a5, "#") + d(c5, e5, g5) + " " + str.tostring(a15, "#") + d(c15, e15, g15) + " " + str.tostring(a60, "#") + d(c60, e60, g60) + " " + str.tostring(a240, "#") + d(c240, e240, g240) + " " + str.tostring(aD, "#") + d(cD, eD, gD) + "\n"
+if barstate.islast
+    var table tt = table.new(position.top_right, 1, 1, bgcolor=color.black)
+    table.cell(tt, 0, 0, "heure prix | RSI 1 3 5 15 60 240 J\n" + s, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_font_family=font.family_monospace)
