@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES", overlay=true, max_lines_count=40, max_labels_count=30, max_boxes_count=60, max_polylines_count=2)
+indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES", overlay=true, max_lines_count=60, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -31,16 +31,16 @@ indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES", overlay=true, max_lines_c
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "TEST-20261226-1"
+VERSION_MOTEUR = "TEST-20261226-2"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
 // que l'ancien moteur n'avait pas annoncee, et l'avancer effacerait une position ouverte de l'ecran.
 gT0 = "0 · Test (aucune alerte, aucun effet sur ALIGN TABLEAU)"
-modeTest = input.string("Actuel", "Entree a tester", options=["Actuel", "Recul 25 %", "Recul 50 %", "Recul 100 %", "Refuser en zone opposee"], group=gT0)
-joursTest = input.int(20, "Jours mesures", minval=2, maxval=60, group=gT0)
+modeTest = input.string("Actuel", "Entree a tester", options=["Actuel", "Bord de zone", "Mi-chemin", "Actuel + 5 min", "Bord + 5 min", "Bord + RSI"], group=gT0)
+joursTest = input.int(20, "Jours mesures", minval=1, maxval=60, group=gT0)
 fraisTest = input.float(30.0, "Frais par trade (points)", group=gT0)
-float partRecul = modeTest == "Recul 25 %" ? 0.25 : modeTest == "Recul 50 %" ? 0.5 : modeTest == "Recul 100 %" ? 1.0 : 0.0
+float partRecul = modeTest == "Mi-chemin" ? 0.5 : str.contains(modeTest, "Bord") ? 1.0 : 0.0
 int DEBUT_MOTEUR = timenow - joursTest * 86400000
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -1167,7 +1167,7 @@ f_moteur() =>
                 float bordT = m1Sens == 1 ? orH : orB
                 if partRecul > 0 and (close - bordT) * m1Sens > 0
                     pEnt := close - partRecul * (close - bordT)
-            if modeTest == "Refuser en zone opposee" and f_enFace(m1Sens, close, m1Stop, zb, zh, atr15, closes1h)
+            if (str.contains(modeTest, "5 min") and nz(d5) != m1Sens) or (modeTest == "Bord + RSI" and ((nz(rsi5, 50) - 50) * m1Sens <= 0 or (nz(rsi15, 50) - 50) * m1Sens <= 0))
                 parM1 := false
                 pSens := na
                 pEnt  := na

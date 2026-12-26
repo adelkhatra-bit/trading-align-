@@ -3,12 +3,12 @@ s=open("align-bot/pine/ALIGN_TABLEAU.pine",encoding="utf-8").read()
 def r(a,b,n=1):
     global s; assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)
 r('indicator("ALIGN TABLEAU", shorttitle="TABLEAU"','indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES"')
-r('VERSION_MOTEUR = "M1-20261226-17"','VERSION_MOTEUR = "TEST-20261226-1"')
+r('VERSION_MOTEUR = "M1-20261226-17"','VERSION_MOTEUR = "TEST-20261226-2"')
 i=s.index("int DEBUT_MOTEUR ="); j=s.index("\n",i); s=s[:i]+'''gT0 = "0 · Test (aucune alerte, aucun effet sur ALIGN TABLEAU)"
-modeTest = input.string("Actuel", "Entree a tester", options=["Actuel", "Recul 25 %", "Recul 50 %", "Recul 100 %", "Refuser en zone opposee"], group=gT0)
-joursTest = input.int(20, "Jours mesures", minval=2, maxval=60, group=gT0)
+modeTest = input.string("Actuel", "Entree a tester", options=["Actuel", "Bord de zone", "Mi-chemin", "Actuel + 5 min", "Bord + 5 min", "Bord + RSI"], group=gT0)
+joursTest = input.int(20, "Jours mesures", minval=1, maxval=60, group=gT0)
 fraisTest = input.float(30.0, "Frais par trade (points)", group=gT0)
-float partRecul = modeTest == "Recul 25 %" ? 0.25 : modeTest == "Recul 50 %" ? 0.5 : modeTest == "Recul 100 %" ? 1.0 : 0.0
+float partRecul = modeTest == "Mi-chemin" ? 0.5 : str.contains(modeTest, "Bord") ? 1.0 : 0.0
 int DEBUT_MOTEUR = timenow - joursTest * 86400000'''+s[j:]
 i=s.index("int DEBUT_ACCORD ="); j=s.index("\n",i); s=s[:i]+"int DEBUT_ACCORD = 0"+s[j:]
 r("time > timenow - 5 * 86400000","time > timenow - (joursTest + 1) * 86400000")
@@ -22,7 +22,7 @@ r('''            if not na(orB)
                 float bordT = m1Sens == 1 ? orH : orB
                 if partRecul > 0 and (close - bordT) * m1Sens > 0
                     pEnt := close - partRecul * (close - bordT)
-            if modeTest == "Refuser en zone opposee" and f_enFace(m1Sens, close, m1Stop, zb, zh, atr15, closes1h)
+            if (str.contains(modeTest, "5 min") and nz(d5) != m1Sens) or (modeTest == "Bord + RSI" and ((nz(rsi5, 50) - 50) * m1Sens <= 0 or (nz(rsi15, 50) - 50) * m1Sens <= 0))
                 parM1 := false
                 pSens := na
                 pEnt  := na
@@ -111,4 +111,4 @@ if barstate.islast
     table.cell(tt, 0, 1, etat.tL, text_color=color.silver, text_size=size.tiny, text_halign=text.align_left)
 '''
 assert "alert(" not in re.sub(r"//.*","",s) and "alertcondition" not in s
-open("/home/claude/test/ALIGN_TEST_ZONES.pine","w",encoding="utf-8").write(s); print(len(s),s.count("\n"))
+open("/home/claude/test/ALIGN_TEST_ZONES_2.pine","w",encoding="utf-8").write(s); print(len(s),s.count("\n"))
