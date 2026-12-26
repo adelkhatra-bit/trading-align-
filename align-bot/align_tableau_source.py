@@ -217,9 +217,8 @@ def decider(memoire, evt, now_ms):
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
     if ev == STOP_DEPLACE:
-        dernier = int(marche.get("stop_ms") or 0)
-        if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
-            return False, "stop_trop_rapproche"
+        # Chaque déplacement de stop émis par l'indicateur est un événement utile.
+        # L'identifiant de bougie empêche déjà de rejouer le même événement.
         return True, "ok"
     if ev in PRE_ENTREE:
         cle = cle_setup(evt)
