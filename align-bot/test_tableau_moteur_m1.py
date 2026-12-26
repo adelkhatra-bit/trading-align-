@@ -513,7 +513,8 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Dessin seul, apres le moteur, jamais une alerte."""
         lignes = self.src.split("\n")
         debut = next(i for i, l in enumerate(lignes) if l.startswith("f_montrerRang("))
-        fin = next(i for i, l in enumerate(lignes) if i > debut and l.startswith("f_effacer("))
+        fin = next(i for i, l in enumerate(lignes) if i > debut and l and not l.startswith(" "))   # fin de la fonction
+        self.assertGreater(fin - debut, 5)
         corps = "\n".join(lignes[debut:fin])
         self.assertGreater(debut, next(i for i, l in enumerate(lignes) if l.startswith("Etat lu = ")), "le moteur ne doit pas la voir")
         self.assertNotIn("alert(", corps)
