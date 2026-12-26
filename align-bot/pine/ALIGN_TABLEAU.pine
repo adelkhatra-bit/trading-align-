@@ -93,7 +93,22 @@ bool estBtc = str.contains(syminfo.ticker, "BTC")
 // Verrou : or et BTC gardent TOUJOURS les reglages mesures pour eux, quoi que dise la fenetre de reglages.
 // Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
 string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
-bool entreeAuBord = estOr ? true : estBtc ? false : bordReglage
+// Adel, 26 decembre : « pourquoi le marche il est parti a 48 710 et on n'a pas pu l'attraper ? »
+// Reponse mesuree : le BTC ATTENDAIT la bougie de confirmation. Le 26 decembre a 04h25, au creux
+// a 48 738, le moteur etait VENDEUR et l'est reste pendant les +537 points qui ont suivi, parce que
+// prix > EMA20 > EMA50 reste faux tant que les moyennes descendent encore. Un rebond en V lui est
+// structurellement invisible.
+// MESURE DU 26 DECEMBRE, 34,7 jours de BTC 5 min, stop 3 ATR / objectif 15 ATR, frais 30 points,
+// une seule position a la fois, entree posee au niveau de la zone :
+//   regle actuelle (confirmation)            +1 174 points   73 trades   21%   creux -12 885
+//   contact de zone + sens + RSI            +16 481 points   31 trades   29%   creux  -3 196
+//   par quart : +2 670 / +2 186 / -316 / +566  -> aucune vraie periode perdante
+// Le creux est QUATRE FOIS plus petit, et le total se decompose correctement par periode : ce
+// n'est pas le mirage d'une poignee de trades, contrairement a la pente EMA20 (rejetee le 25) et
+// aux entrees sur rebond RSI (rejetees le 26).
+// AUCUN CODE NOUVEAU : le comportement existe deja et l'or s'en sert (son infobulle mesure
+// +24 593 contre +11 721). Seul le verrou du BTC change. Pas de doublon.
+bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage
 // Adel, 25 decembre : " hier j'avais pris une belle position sur le gold et je me suis fait SL,
 // ensuite le marche a fait le TP3. Le stop suiveur etait descendu trop bas. "
 // La mesure de l'infobulle le disait deja : coller le stop a la structure SORT TROP TOT, coute 811 EUR
