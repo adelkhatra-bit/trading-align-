@@ -80,7 +80,7 @@ def suivre(stats, evt):
     if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3"):
         return None
     stats["vus"].append(ident)
-    del stats["vus"][:-200]
+    del stats["vus"][:-600]      # plus que ce que le relais peut resservir en 24 h
     t = _barre(evt)
     pos = stats["ouvertes"].get(marche)
     if nom == "PLAN":
