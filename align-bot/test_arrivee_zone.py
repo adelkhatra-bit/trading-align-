@@ -1,0 +1,79 @@
+"""Arrivée sur zone : le prix est au bord, la pré-alerte part, alignée sur la zone. Passe par la vraie réception."""
+import pathlib
+import unittest
+
+import align_tableau_source as src
+from test_prealerte_utile import T, recu
+
+PINE = (pathlib.Path(__file__).resolve().parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+ACHAT = ("🎯 ARRIVEE SUR ZONE — ACHAT (long) — BTCUSD · Zone  49049.10 - 49133.20   (15 rebonds) · "
+         "Entree alignee  49133.20   (bord de la zone) · Prix  49154.00, a 20.80 de la zone · "
+         "Unites  5m ▼  15m —  1h —  4h ▲  J —  S — · RSI  5 min 41, 15 min 47 · "
+         "Avis  rien ne bloque, j'attends le rebond confirme · Ce n'est PAS une entree : attends ENTRY READY.")
+
+
+def arrivee(minute=0, **x):
+    return recu(minute, **{"sens": "LONG", "texte": ACHAT, "zone_low": 49049.1, "zone_high": 49133.2, **x})
+
+
+def approche(minute=0, **x):
+    return recu(minute, **{"sens": "LONG", "zone_low": 49049.1, "zone_high": 49133.2, **x})
+
+
+class Message(unittest.TestCase):
+    def test_entree_alignee_unites_rsi_et_avis(self):
+        m = "\n".join(src.lignes_message(arrivee()))
+        for attendu in ("zone d’achat", "Zone : 49049.10 - 49133.20", "Entrée alignée : 49133.20", "Unités : 5m ▼",
+                        "RSI : 5 min 41, 15 min 47", "rien ne bloque", "N'entre pas encore"):
+            self.assertIn(attendu, m)
+        self.assertNotIn("Stop", m)
+        self.assertNotIn("ENTRY READY", m)
+
+    def test_vente(self):
+        m = "\n".join(src.lignes_message(arrivee(sens="SHORT")))
+        self.assertIn("zone de vente", m)
+        self.assertIn("VENTE (short)", m)
+
+
+class Diffusion(unittest.TestCase):
+    def test_part_meme_juste_apres_l_approche_de_la_meme_zone(self):
+        memoire = {}
+        src.valider_envoi(memoire, approche(0, bar=1), T)
+        self.assertEqual(src.decider(memoire, arrivee(3, bar=2), T + 180_000), (True, "ok"))
+
+    def test_une_seule_fois_par_zone_puis_a_nouveau_apres_4_heures(self):
+        memoire = {}
+        src.valider_envoi(memoire, arrivee(0, bar=1), T)
+        self.assertEqual(src.decider(memoire, arrivee(20, bar=2), T + 1_200_000), (False, "arrivee_deja_annoncee"))
+        self.assertTrue(src.decider(memoire, arrivee(241, bar=3), T + 241 * 60_000)[0])
+
+    def test_ne_retient_ni_l_approche_suivante_ni_la_preparation(self):
+        memoire = {}
+        src.valider_envoi(memoire, arrivee(0, bar=1), T)
+        self.assertNotIn("pre_ms", memoire["BTC"])
+        self.assertTrue(src.decider(memoire, approche(1, bar=2, zone_low=48000.0, zone_high=48100.0), T + 60_000)[0])
+        self.assertTrue(src.decider(memoire, recu(2, event="PREPARATION", bar=3, sens="LONG", texte="PRE-ALERTE · Entree prevue 49133.20"), T + 120_000)[0])
+
+
+class Graphique(unittest.TestCase):
+    def bloc(self):
+        return PINE.split("// ═══ ARRIVEE SUR ZONE ═══")[1].split("// Adel, 25 decembre : « sur le visuel")[0]
+
+    def test_btc_et_or_au_bord_et_de_la_bonne_couleur(self):
+        b = self.bloc()
+        for x in ("(estBtc or estOr)", "float arrDistMaxi = 0.25", "== 1\n", "== -1\n", "arrSens == 1 ? arrHaut : arrBas", "barstate.isconfirmed"):
+            self.assertIn(x, b)
+
+    def test_ajout_pur_aucune_decision_du_moteur(self):
+        moteur = PINE.split("f_moteur() =>")[1].split("type Etat")[0] if "type Etat" in PINE.split("f_moteur() =>")[1] else PINE.split("f_moteur() =>")[1].split("Etat etat = ")[0]
+        self.assertNotIn("arrSens", moteur)
+        self.assertNotIn("zoneArrivee", moteur)
+        self.assertNotRegex(self.bloc(), r"\b(pEnt|pStop|gEnt|vEnt|vStop)\b\s*:=")
+
+    def test_jamais_d_entree_sans_zone(self):
+        self.assertIn("if na(orB)", PINE)
+        self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", PINE)
+
+
+if __name__ == "__main__":
+    unittest.main()

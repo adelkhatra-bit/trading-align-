@@ -56,6 +56,8 @@ EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PR
 # Le moteur, l'agenda et les statistiques continuent de recevoir TOUS les evenements :
 # ce classement ne concerne QUE ce qui part sur Telegram.
 ZONE_APPROCHEE = "ZONE_APPROCHEE"
+# Meme evenement que la zone approchee (le relais n'en connait pas d'autre) : c'est le texte du graphique qui le dit.
+ARRIVEE = "ARRIVEE SUR ZONE"
 PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamais un ordre
 ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
 # Simple information de marche : utile au moteur, bruit pour un abonne.
@@ -295,6 +297,11 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
         if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
             return False, "stop_trop_rapproche"
         return True, "ok"
+    if est_arrivee(evt):       # le prix est au bord : ni l'ecart de 10 min ni la zone deja « approchee » ne la retiennent
+        cle = cle_setup(evt)
+        if cle is not None and meme_zone(cle, marche.get("setups_arrivee") or [], int(evt.get("recu_ms") or 0)):
+            return False, "arrivee_deja_annoncee"
+        return True, "ok"
     if ev in PRE_ENTREE:
         cle = cle_setup(evt)
         if cle is not None and meme_zone(cle, marche.get("setups_pre") or [], int(evt.get("recu_ms") or 0)):
@@ -359,6 +366,11 @@ def completer_scenario(memoire, evt):
     return dict(evt, scenario=ref)
 
 
+def est_arrivee(evt):
+    """Le prix arrive au bord de la zone, au lieu de seulement s'en approcher."""
+    return evt.get("evenement") == ZONE_APPROCHEE and ARRIVEE in str(evt.get("texte") or "")[:60]
+
+
 def cle_setup(evt):
     """Ce qui distingue deux setups. None quand il n'y a rien de fiable a comparer.
 
@@ -418,22 +430,23 @@ def valider_envoi(memoire, evt, now_ms):
         marche["dernier_ms"] = int(now_ms)
     if ev == STOP_DEPLACE:
         marche["stop_ms"] = int(now_ms)
-    if ev == ZONE_APPROCHEE:
+    if ev == ZONE_APPROCHEE and not est_arrivee(evt):
         marche["pre_ms"] = int(evt.get("recu_ms") or now_ms)
         marche["pre_sens"] = evt.get("sens")
     # Position terminee : le prochain setup repart neuf, rien ne peut rester bloque.
     if ev == PLAN_EFFACE:
         marche["setups_pre"] = []
+        marche["setups_arrivee"] = []
         marche["setups_entree"] = []
         return
     cle = cle_setup(evt)
     if cle is None:
         return
-    boite = "setups_entree" if ev in ENTREE_CONFIRMEE else "setups_pre" if ev in PRE_ENTREE else None
+    boite = "setups_arrivee" if est_arrivee(evt) else "setups_entree" if ev in ENTREE_CONFIRMEE else "setups_pre" if ev in PRE_ENTREE else None
     if boite is None:
         return
     liste = marche.setdefault(boite, [])
-    fiche = list(cle) + ([int(evt.get("recu_ms") or now_ms)] if boite == "setups_pre" and len(cle) == 3 else [])
+    fiche = list(cle) + ([int(evt.get("recu_ms") or now_ms)] if boite in ("setups_pre", "setups_arrivee") and len(cle) == 3 else [])
     if fiche not in liste:
         liste.append(fiche)
     del liste[:-SETUPS_MAX]
@@ -447,7 +460,8 @@ _VERSION = {}
 # Versions anterieures dont chaque champ necessaire a une ENTREE (sens, Entry, SL, TP 1 a 3) est present et relu a
 # l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
 VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
-                     "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone"}
+                     "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
+                     "M1-20261226-18": "meme format ; sans message d'arrivee sur zone"}
 
 
 def version_attendue(chemin=PINE):
@@ -745,6 +759,17 @@ def _lignes_message(evt):
     # « PREVU · Entree / Stop / TP ». Ce sont des reperes que le moteur n'a PAS valides.
     # Recopie tel quel, ce texte ressemblait a un plan confirme. On le remplace par un
     # message court qui dit ce que c'est : une zone, et rien d'autre.
+    if est_arrivee(evt):
+        achat = evt.get("sens") == "LONG"
+        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix arrive sur une zone {'d’achat' if achat else 'de vente'}",
+                  "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
+        noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+        for x in texte[1:]:
+            for debut, nom in noms.items():
+                if x.startswith(debut + " "):
+                    lignes.append(f"{nom} : {re.sub(r'  +', ' ', x[len(debut):].strip())}")
+                    break
+        return lignes + ["N'entre pas encore : attends le message d'entrée."]
     if ev == ZONE_APPROCHEE:
         lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
         # Adel, 26 decembre : « restaure les informations utiles dans les pre-alertes,
