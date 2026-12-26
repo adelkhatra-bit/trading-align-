@@ -188,6 +188,7 @@ class CanalMarche(unittest.TestCase):
             ab.connecter_canal(etat, {"chat": {"id": -100, "title": "ALIGN BTC", "username": "alignbtc"}, "new_chat_member": {"status": "administrator"}})
         self.assertEqual(etat["canaux_marche"]["BTC"], "-100"); self.assertEqual(etat["canal"], "VIP")
 
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_canal_sans_niveaux(self):
         envoyes = []
         etat = {"canaux_marche": {"BTC": "-100"}}

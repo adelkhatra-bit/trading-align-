@@ -208,6 +208,7 @@ class LiveTikTok(unittest.TestCase):
         self.assertIn("Ton prénom doit apparaître", self.envoye[0][1]["text"])
         self.assertIn("2 min", self.envoye[1][1]["text"])
 
+    @mock.patch.object(ab, "COMMENTAIRE_CANAL_ACTIF", True)      # mécanisme gardé, mais éteint en service
     def test_evenement_ecran_demande_notification_sonore(self):
         self.etat["canaux_marche"] = {"BTC": "-100123"}
         with mock.patch.object(ab, "ecran_lire", return_value=["EVT|BTC|pression|-1|7|"]):

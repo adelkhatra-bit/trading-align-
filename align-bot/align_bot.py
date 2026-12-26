@@ -5450,8 +5450,15 @@ def _telegram_jauge_operation_ok(resultat, methode):
     return False
 
 
+# Adel, 26 déc. 2026 : une seule source de vérité, ALIGN TABLEAU. Les bilans 15 min, mèches et « EN DIRECT DU LIVE »
+# étaient une deuxième lecture du marché, avec un prix externe, publiée à côté des signaux. False = aucun n'est publié.
+COMMENTAIRE_CANAL_ACTIF = False
+
+
 def _telegram_envoyer_commentaire_canal(etat, m, canal, texte, **kwargs):
     """Autorisation bornée : commentaire M15 / flash dans la seule chaîne du marché concernée."""
+    if not COMMENTAIRE_CANAL_ACTIF:
+        return {"ok": False, "result": None, "blocked_by_source_unique": True}
     ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "market_commentary_chat_id", None)
     ancien_marche = getattr(TELEGRAM_PULL_CONTEXT, "market_commentary_market", None)
     TELEGRAM_PULL_CONTEXT.market_commentary_chat_id = str(canal or "")
