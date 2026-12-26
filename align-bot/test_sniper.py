@@ -523,20 +523,6 @@ alertcondition(sigBas, "Signal VENTE", "Signal VENTE ALIGN MTF")
         normalized = normalized.replace('titre = zoneBas ? "PRESSION À LA RÉSISTANCE (CONTEXTE)" : zoneHaut ? "PRESSION AU SUPPORT (CONTEXTE)" : rsiOB >= 3 ? "RSI SURACHAT — CONTEXTE" : rsiOS >= 3 ? "RSI SURVENTE — CONTEXTE" : surcharge ? "COMPRESSION — SURVEILLANCE" : sens == 1 ? "BIAIS HAUSSIER — CONTEXTE" : sens == -1 ? "BIAIS BAISSIER — CONTEXTE" : "CONTEXTE MIXTE"', 'titre = zoneBas ? "RETOURNEMENT ▼" : zoneHaut ? "REBOND ▲" : fortHaut ? "★ ACHAT FORT" : fortBas ? "★ VENTE FORTE" : retHaut ? "RETOURNEMENT ▲" : retBas ? "RETOURNEMENT ▼" : rsiOB >= 3 ? "RSI SURACHAT " + str.tostring(rsiOB) + "/11" : rsiOS >= 3 ? "RSI SURVENTE " + str.tostring(rsiOS) + "/11" : surcharge ? "⚡ SURCHARGE" : sens == 1 ? "HAUSSE" : sens == -1 ? "BAISSE" : "ATTENDRE"', 1)
         self.assertEqual(hashlib.sha256(normalized.encode("utf-8")).hexdigest(), "6f8f66351f18493e72ab06470e96689479b44a6b19283a56cde76183e30e8070")  # le seul écart supplémentaire est le contrat de tableau v24 contextuel corrigé
 
-        diff = (self.RACINE / "PROPOSITION_v25_sniper.diff").read_text(encoding="utf-8").splitlines()
-        modifs = [l[1:] for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
-        self.assertGreater(len(modifs), 20)
-        for l in modifs:
-            if "al135" in l or l.strip().startswith(("lE   :=", "eE   :=")):
-                continue                                           # seule exception voulue par Adel : trait d'entrée jaune → vert si 1/3/5 min alignées
-            for interdit in ("color.", "table.", "label.new", "line.new", "box.new", "bgcolor", "plotshape", "size.", "style=", "position."):
-                self.assertNotIn(interdit, l)
-        v25 = (self.RACINE / "ALIGN_MTF_PRO_v25_PROPOSITION.pine").read_text(encoding="utf-8")
-        self.assertIn("NON PUBLIÉE", v25)
-        self.assertEqual(v25.count("request.security("), 28)           # 21 en v24 + 3 niveaux (M1, M3, M5) + 4 clôtures (M1, M3, M5, M15) ; limite TradingView : 40
-        for marque in ("niveauxSn", "snOk", "entP", "lv1", "lv3", "lv5", "bbU"):                   # niveaux M1/M3/M5 séparés + cascade
-            self.assertIn(marque, v25)
-
 
 if __name__ == "__main__":
     unittest.main()

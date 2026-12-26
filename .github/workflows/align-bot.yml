@@ -425,6 +425,19 @@ jobs:
           key: align-journal-${{ github.run_id }}
           restore-keys: align-journal-
 
+      - name: Restaurer l'archive des bougies
+        # Adel, 26 decembre : « pour le GOLD, trouve une source de donnees TradingView adaptee ».
+        # Le bot archive DEJA les bougies cloturees qu'il recoit, recalees sur la reference
+        # TradingView (enregistrer_bougies -> align-bot/bougies/<MARCHE>_<UT>.jsonl), et
+        # _bougies_dernier_t() n'ajoute que ce qui manque : le fichier est donc CONCU pour
+        # survivre d'un run a l'autre. Il ne survivait pas. L'archive etait ecrite puis jetee
+        # a la fin de chaque run, ce qui rendait toute mesure du GOLD impossible.
+        uses: actions/cache/restore@v5
+        with:
+          path: align-bot/bougies
+          key: align-bougies-${{ github.run_id }}
+          restore-keys: align-bougies-
+
       - name: Analyse BTC + Gold et envoi Telegram
         env:
           ALIGN_JOURNAL_PATH: align_journal.jsonl   # historique automatique des alertes rapides
@@ -471,6 +484,32 @@ jobs:
         with:
           path: align-bot/align_journal.jsonl
           key: align-journal-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Sauver l'archive des bougies
+        if: ${{ always() && hashFiles('align-bot/bougies/*.jsonl') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: align-bot/bougies
+          key: align-bougies-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Publier l'archive des bougies (mesures BTC et GOLD)
+        # Des bougies de marche, rien d'autre : aucun niveau d'entree, aucune position,
+        # aucun identifiant. C'est la donnee qui manque pour mesurer le GOLD comme le BTC.
+        if: ${{ always() && hashFiles('align-bot/bougies/*.jsonl') != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: align-bougies-${{ github.run_id }}
+          path: align-bot/bougies
+          retention-days: 7
+
+      - name: Compter les bougies archivees
+        if: always()
+        run: |
+          if [ -d bougies ]; then
+            for f in bougies/*.jsonl; do [ -e "$f" ] && echo "ALIGN_BOUGIES $(basename "$f")=$(wc -l < "$f")"; done
+          else
+            echo "ALIGN_BOUGIES aucune archive"
+          fi
 
       - name: Compter les alertes enregistrées
         if: always()
