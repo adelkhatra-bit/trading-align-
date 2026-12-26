@@ -461,7 +461,8 @@ _VERSION = {}
 # l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
 VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
                      "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
-                     "M1-20261226-18": "meme format ; sans message d'arrivee sur zone"}
+                     "M1-20261226-18": "meme format ; sans message d'arrivee sur zone",
+                     "M1-20261226-19": "meme format ; BTC entre encore depuis les petites zones"}
 
 
 def version_attendue(chemin=PINE):
@@ -763,7 +764,7 @@ def _lignes_message(evt):
         achat = evt.get("sens") == "LONG"
         lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix arrive sur une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
-        noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+        noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Declencheur": "📍 Entrée", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
         for x in texte[1:]:
             for debut, nom in noms.items():
                 if x.startswith(debut + " "):
