@@ -3,7 +3,7 @@
 TEST MODE RÉEL pour ce qui est marqué « production ». Tout le reste est testé en local avec les vrais programmes.
 
 - Code de départ examiné : `098594f5` (production et `main` : `482483f5`)
-- Code corrigé : `17015baf`, demande #1663, **non fusionnée, non déployée**
+- Code corrigé : `17015baf` puis `ddfbb9c3` (sorties orphelines, section 11), demande #1663, **non fusionnée, non déployée**
 - Aucune alerte TradingView touchée, aucun ordre passé
 
 ## 1. Ce qui n'allait pas, et ce qui est corrigé
@@ -104,7 +104,7 @@ Un test analyse tout le code : seul `diffuser_tableau()` écrit une position, se
 
 | Type | Ce que cela prouve | Résultat |
 |---|---|---|
-| Unitaires et bout en bout (Python) | Règles du robot, puis vrais relais, pont et robot reliés en local | 2 762 réussis, 1 ignoré (réseau), 0 échec |
+| Unitaires et bout en bout (Python), sur `ddfbb9c3` | Règles du robot, puis vrais relais, pont et robot reliés en local | 2 769 réussis, 0 échec, 1 ignoré, lancé à part avec réseau : réussi |
 | Worker | File, doublons, durées, sécurité | tous réussis |
 | Avant / après | Les nouveaux tests sur l'ancien code | 14 échecs avant, 0 après |
 | Pine | Compilation TradingView en lecture seule, avec un témoin fautif bien rejeté | 0 erreur, 0 avertissement |
@@ -112,7 +112,6 @@ Un test analyse tout le code : seul `diffuser_tableau()` écrit une position, se
 
 Scénarios de bout en bout : cycle complet BTC, cycle complet OR, deux positions pendant une coupure, pont relancé, robot relancé en position, Telegram en panne puis revenu, événements en désordre et doublons, fermeture OR de 49 h, sortie 5 h en retard, alertes -16.
 
-Le test ignoré est `test_parite_pine.py`, qui demande un accès réseau.
 
 ## 9. Impossible à vérifier en simulation
 
@@ -126,3 +125,65 @@ Le test ignoré est `test_parite_pine.py`, qui demande un accès réseau.
 1. **Fusionner #1663** et relancer le robot et le relais : active les corrections 1 à 6, 11 et 12, avec tes alertes actuelles.
 2. **Recoller l'indicateur et refaire les alertes** : active 7 (progression), 8, 9 et 10. À faire **sans position ouverte**, pour ne pas revivre le cas de 13 h 14.
 3. RSI sur les retournements et relecture du contexte : aucune décision tant que la mesure n'est pas validée.
+
+## 11. La sortie orpheline de 13 h 14
+
+### Ce qui s'est passé
+
+| Heure | TradingView, alerte BTC | Ton graphique | Telegram |
+|---|---|---|---|
+| 11 h 19 | Achat calculé à 48902.84, clôture exacte de cette bougie | Aucune position visible | Rien reçu |
+| 11 h 54 | Alerte recréée : elle recalcule le passé et se retrouve « en position » | — | Rien : une alerte n'annonce que l'avenir |
+| 13 h 07 | Toujours en position | Aucune position | Rien |
+| 13 h 14 | Stop suiveur touché à 49179.21, +276,37 points | Aucune position | **Sortie reçue sans entrée** |
+
+### Trois causes distinctes
+
+1. **Le robot en service annonce toute sortie**, sans vérifier qu'une entrée existe. Démontré dans le code `482483f5`. Corrigé.
+2. **L'alerte recréée a hérité d'une position passée.** Démontré : 48902.84 est la clôture de la bougie de 11 h 19, 35 minutes avant la création.
+3. **Le même indicateur peut donner deux réponses pour la même bougie**, selon qu'elle est vécue en direct ou recalculée après coup :
+   - les sens M15, H1, H4 et jour sont lus sur la bougie **en cours** en direct, mais sur la dernière bougie **fermée** dans le passé. TradingView le documente ;
+   - `barstate.isconfirmed` est utilisé dans des demandes d'autres unités (zones, clôtures 1 h). TradingView indique que sa valeur y est imprévisible ;
+   - la position dépend du début du calcul, différent entre une alerte et un graphique rechargé.
+
+**Ce qui n'est pas prouvé** : lequel de ces mécanismes a joué à 11 h 19. Dans ma copie du moteur, ce retournement est exactement à la limite : note 45 pour un minimum de 50, en direct comme recalculé. Un écart de 5 points suffit à changer la décision. Je ne peux pas lire la note calculée par l'alerte.
+
+**Mesure** : sur 754 retournements BTC, le premier mécanisme change 13 décisions (130 entrées en direct, 131 recalculées). Indicatif, copie non validée.
+
+### Ce qui est corrigé dans le robot, le pont et le relais
+
+- Une sortie avec identité ne ferme que la position de même identité.
+- Une sortie -16 n'a pas d'identité, mais son texte donne le sens, la sortie et l'écart. L'Entry s'en déduit au centime. Il faut même sens et même Entry.
+- Sinon elle est isolée, écrite au journal et montrée dans le contrôle horaire. Jamais envoyée comme une sortie, jamais comptée dans les statistiques.
+- Un événement de suivi ne crée plus jamais une position. Seul un PLAN le peut.
+- Si la sortie arrive avant son entrée, l'entrée n'est pas annoncée.
+- Deux événements de même type sur la même bougie sont gardés tous les deux si leur contenu diffère.
+- Chaque événement a son statut : reçu, traité, livré. 200 lignes gardées.
+
+### Ce qui reste bloquant : l'indicateur lui-même
+
+Le robot peut refuser une sortie sans entrée. Il ne peut pas forcer ton graphique rechargé et l'alerte à calculer pareil. Pour cela, l'indicateur doit lire partout des bougies **fermées**. Cela change une partie des décisions MTF, donc c'est une règle de trading : **je n'y ai pas touché**. À décider par toi, après mesure sur les données TradingView.
+
+## 12. Compatibilité -16 / -17
+
+| Fonction | Alertes -16 actuelles | Demande de nouvelles alertes |
+|---|---|---|
+| Entrée, Entry, SL, TP 1 à 3 | Oui | |
+| TP, stop suiveur, retournement rattachés | Oui, par sens et Entry | |
+| Sortie rattachée | Oui, par le texte | |
+| Objectif repoussé | Non : ni identité ni Entry, donc ignoré | Oui |
+| Identité directe de position | Non | Oui |
+| Référence sur préparation et entrée | Oui, reconstruite | |
+| Pré-alerte reliée à l'entrée | Non | Oui |
+| Progression au prix du graphique | Non : silence | Oui |
+| Zones nommées, durée réelle, refus tracés | Non | Oui |
+
+- BTC : -16 prouvée par quatre événements réels.
+- OR : version non prouvée, marché fermé. **Risque** : si l'alerte OR a elle aussi hérité d'une position, sa sortie peut partir à la réouverture tant que cette version n'est pas en service.
+
+## 13. Preuve que les règles n'ont pas changé
+
+Comparaison de `ddfbb9c3` avec la production `482483f5` :
+- 17 fonctions de décision identiques (direction, accord, zones, retournement, stop, note, objectifs, structure) ;
+- 39 réglages identiques ;
+- 14 lignes changées dans le moteur : zone affichée, texte de durée, trace des refus. Aucune n'entre dans une décision.
