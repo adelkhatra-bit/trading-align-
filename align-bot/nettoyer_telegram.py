@@ -54,6 +54,20 @@ def appeler(jeton, methode, essais=6, **params):
     return {"ok": False, "description": "sans reponse"}
 
 
+def effacer_lot(appel, cid, ids, pause, refus):
+    """Un seul message ineffacable (service, creation du canal) fait refuser tout le lot : on coupe en deux pour l'isoler."""
+    r = appel("deleteMessages", chat_id=cid, message_ids=ids)
+    pause(0.4)
+    if r.get("ok"):
+        return len(ids)
+    motif = str(r.get("description"))
+    if len(ids) == 1 or "can't be deleted" not in motif:
+        refus[motif] = refus.get(motif, 0) + len(ids)
+        return 0
+    m = len(ids) // 2
+    return effacer_lot(appel, cid, ids[:m], pause, refus) + effacer_lot(appel, cid, ids[m:], pause, refus)
+
+
 def nettoyer(etat, plan, effacer, appel, pause=time.sleep):
     echecs = 0
     moi = (appel("getMe").get("result") or {}).get("id")
@@ -66,21 +80,17 @@ def nettoyer(etat, plan, effacer, appel, pause=time.sleep):
         epingle = (((appel("getChat", chat_id=cid).get("result") or {}).get("pinned_message")) or {}).get("message_id")
         if epingle:
             garder = garder | {int(epingle)}
-        print(f"{nom} : role={droits.get('status')} peut_effacer={droits.get('can_delete_messages')} max={maxi} gardes={len(garder)}", flush=True)
+        print(f"{nom} : role={droits.get('status')} peut_effacer={droits.get('can_delete_messages')} peut_publier={droits.get('can_post_messages')} max={maxi} gardes={len(garder)}", flush=True)
         if not effacer:
             continue
-        if droits.get("status") != "administrator" or droits.get("can_delete_messages") is not True:
+        # Regle Telegram : un robot qui peut publier dans un canal peut y effacer ses propres messages, sans autre droit.
+        if droits.get("status") != "administrator" or not (droits.get("can_delete_messages") is True or droits.get("can_post_messages") is True):
             print(f"{nom} : droit d'effacer absent, rien n'est tente"); echecs += 1; continue
         bons, refus = 0, {}
         for lot in lots(maxi, garder):
-            r = appel("deleteMessages", chat_id=cid, message_ids=lot)
-            if r.get("ok"):
-                bons += 1
-            else:
-                refus[r.get("description")] = refus.get(r.get("description"), 0) + 1
-            pause(0.4)
-        print(f"{nom} : lots acceptes={bons} refus={refus or 0}", flush=True)
-        echecs += bool(refus)
+            bons += effacer_lot(appel, cid, lot, pause, refus)
+        print(f"{nom} : numeros acceptes={bons} refuses={refus or 0}", flush=True)
+        echecs += any("can't be deleted" not in m for m in refus)
     return echecs
 
 
