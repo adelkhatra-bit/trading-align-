@@ -1,5 +1,5 @@
 //@version=6
-indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=40, max_labels_count=30, max_boxes_count=60, max_polylines_count=2)
+indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=60, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -2226,6 +2226,18 @@ var line  trAch   = na
 var line  trSho   = na
 var label etiqAch = na
 var label etiqSho = na
+// Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Affichage seul : aucune entree, aucune alerte ne les lit.
+var array<line>  trRangs   = array.new<line>()
+var array<label> etiqRangs = array.new<label>()
+f_montrerRang(int cote, int rang) =>
+    [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang)
+    // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme.
+    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, cote, rang + 1)
+    if not na(b) and b != b2
+        float niv = cote == 1 ? h : b
+        color teinte = cote == 1 ? color.lime : color.red
+        array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + str.tostring(t) + " rebonds)", xloc=xloc.bar_index, style=label.style_label_left, color=color.new(teinte, 45), textcolor=cote == 1 ? color.black : color.white, size=size.small))
 f_effacer(line l) =>
     if not na(l)
         line.delete(l)
@@ -2249,6 +2261,14 @@ if barstate.islast
     if not na(etiqSho)
         label.delete(etiqSho)
         etiqSho := na
+    while array.size(trRangs) > 0
+        line.delete(array.pop(trRangs))
+    while array.size(etiqRangs) > 0
+        label.delete(array.pop(etiqRangs))
+    if voirZones and rangZone > 1 and not na(zb)
+        for rg = 1 to rangZone - 1
+            f_montrerRang(1, rg)
+            f_montrerRang(-1, rg)
     // Les deux zones d'attente restent visibles MEME en position : Adel veut savoir
     // en permanence a quel endroit il voudrait entrer, pas seulement quand il est a plat.
     if voirZones and not na(achEnt)
