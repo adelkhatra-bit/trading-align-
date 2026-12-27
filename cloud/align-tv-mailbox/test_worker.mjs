@@ -6,7 +6,7 @@ const namespace = {
   idFromName: (n) => n,
   get: (id) => {
     if (!objets.has(id)) { const m = new Map(); disques.set(id, m); objets.set(id, new AlignMailbox({ storage: { put: async (k, v) => m.set(k, v), get: async (k) => m.get(k), delete: async (k) => m.delete(k),
-      list: async ({ prefix = "" } = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) } })); }
+      list: async ({ prefix = "", startAfter = "", limit = Infinity } = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix) && k > startAfter).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, limit)) } })); }
     const o = objets.get(id);
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
   },
@@ -240,3 +240,21 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
   Date.now = vraie;
 }
 console.log("OK   file durable ALIGN TABLEAU");
+
+// ── Copie durable de l'historique ─────────────────────────────────────────────
+{
+  const L = (n, v = n) => ({ cle: "h:" + String(n).padStart(12, "0"), ligne: "ligne " + v });
+  const poster = (lignes, h = AUTH) => call("POST", "/historique", JSON.stringify({ lignes }), h);
+  [s] = await poster([L(1)], {}); ok(s === 401, "historique : écriture refusée sans jeton");
+  [s] = await poster([L(1)], TV); ok(s === 401, "historique : une IP TradingView ne suffit pas");
+  [s] = await call("GET", "/historique"); ok(s === 401, "historique : lecture refusée sans jeton");
+  [s, b] = await poster([L(2), L(1)]); ok(s === 200 && b.neuves === 2 && b.total === 2, "historique : deux lignes gardées");
+  [s, b] = await poster([L(1, "modifiée"), L(3)]); ok(b.neuves === 1 && b.total === 3, "historique : un renvoi ne crée pas de doublon");
+  [s, b] = await call("GET", "/historique?limite=2", undefined, AUTH); ok(b.lignes.length === 2 && b.lignes[0].ligne === "ligne 1", "historique : ordre et première valeur gardés");
+  [s, b] = await call("GET", "/historique?limite=2&apres=" + b.lignes[1].cle, undefined, AUTH); ok(b.lignes.length === 1 && b.lignes[0].ligne === "ligne 3", "historique : page suivante");
+  [s] = await poster([{ cle: "tf:PIRATE", ligne: "x" }]); ok(s === 400, "historique : clé étrangère refusée");
+  [s] = await poster(Array.from({ length: 101 }, (_, i) => L(i))); ok(s === 400, "historique : lot trop grand refusé");
+  await poster([{ cle: "b:BTC_m1-2026-12-26", ligne: "[[1,2,3,4,5]]" }]);
+  [s, b] = await call("GET", "/historique?genre=b", undefined, AUTH); ok(b.lignes.length === 1 && b.total === 4, "historique : bougies rangées à part");
+  [s] = await call("DELETE", "/historique", undefined, AUTH); ok(s === 404, "historique : aucun effacement possible");
+}
