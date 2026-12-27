@@ -834,7 +834,7 @@ def en_anglais(texte):
 
 _NB = r"-?\d+(?:[.,]\d+)?"
 _NIVEAU = re.compile(r"^(?:📍 |🛑 |🎯 )?(Entrée visée|Entrée alignée|Entrée prévue|Entrée|Target entry|Aligned entry|Planned entry|Entry|SL prévu|SL planned|Stop prévu|Planned stop"
-                     rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|\([^()]*\))?$")
+                     rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|(\([^()]*\)))?$")
 _TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({_NB}), TP ({_NB}) / ({_NB}) / ({_NB})$", re.I)
 _RECIT = re.compile(r"^(?:Zone ?:|Grosses unités|Higher timeframes|Prix ?:|Price ?:|🧭|🕯|🔎|🎙 Position|(?:🟠|🟢|🔴) RSI |RSI|Réf\. |Ref\. |Valide par|Validated by|Prochain objectif|Next target|Dernier objectif|Last target"
                     r"|⚠️ Entrée possible seulement|⚠️ Entry possible only|⚠️ Exécution manuelle|⚠️ Manual|Il est |It is |Déjà à l'abri|Already secured|Perte possible|Possible loss|Sa barre|Its bar|Tous les objectifs|All targets)")
@@ -851,9 +851,9 @@ def _nom_court(label):
 _ICONE_NIVEAU = {"SL": "🛑", "Stop": "🛑", "Entrée": "📍", "Entry": "📍", "Sortie": "🏁", "Exit": "🏁"}
 
 
-def _ligne_niveau(label, prix):
+def _ligne_niveau(label, prix, note=""):
     icone = _ICONE_NIVEAU.get(_nom_court(label), "🎯")
-    return f"{icone} {label.replace('Stop', 'SL').replace('stop', 'SL')} : <b>{prix}</b>"
+    return f"{icone} {label.replace('Stop', 'SL').replace('stop', 'SL')} : <b>{prix}</b>{' ' + note if note else ''}"
 
 
 def rendu_telegram(texte):
@@ -869,7 +869,7 @@ def rendu_telegram(texte):
         m = _NIVEAU.match(x)
         if m:
             place = len(haut) if place is None else place
-            niveaux.append([m.group(1), m.group(2), m.group(3) or ""])
+            niveaux.append([m.group(1), m.group(2), m.group(3) or "", esc(m.group(4) or "")])
         elif not _TOPSTEP.match(x):
             (bas if _RECIT.match(x) else haut).append(x)
     if top:
@@ -886,9 +886,9 @@ def rendu_telegram(texte):
         place = None if place is None else max(1, place - 1)
     sortie = [f"<b>{esc(haut[0])}</b>"] + [esc(x) for x in haut[1:]] if haut else []
     if niveaux:
-        bloc = ["", "📈 <b>TradingView</b>"] + [_ligne_niveau(n[0], n[1]) for n in niveaux]
+        bloc = ["", "📈 <b>TradingView</b>"] + [_ligne_niveau(n[0], n[1], n[3]) for n in niveaux]
         if any(n[2] for n in niveaux):
-            bloc += ["", "🏦 <b>TopStep</b>"] + [_ligne_niveau(n[0], n[2]) for n in niveaux if n[2]]
+            bloc += ["", "🏦 <b>TopStep</b>"] + [_ligne_niveau(n[0], n[2], n[3]) for n in niveaux if n[2]]
         place = len(sortie) if place is None else place
         sortie[place:place] = bloc + ([""] if place < len(sortie) else [])
     if len(bas) == 1 and bas[0].startswith(("Réf. ", "Ref. ")):      # une référence seule ne vaut pas un volet

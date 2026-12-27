@@ -24,6 +24,9 @@ class Plan(unittest.TestCase):
         self.assertNotIn("estOr", BLOC)
         self.assertIn("pC := pS == 1 ? cP : cQ", BLOC)
 
+    def test_le_plan_s_affiche_aussi_quand_le_prix_est_deja_dans_la_zone(self):
+        self.assertIn("rz == 1 and close >= bi ? math.max(0.0, close - hi) : rz == -1 and close <= hi ? math.max(0.0, bi - close) : na", BLOC)
+
     def test_aucune_entree_ne_lit_le_plan_affiche(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for nom in ("pCasse", "pContact", "pTrait", "f_rangProche"):

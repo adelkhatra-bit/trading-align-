@@ -2870,11 +2870,22 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             pH := array.get(zh, pRang)
         if pS != 0 and (na(pRang) or (pS == 1 ? close < pB : close > pH) or time - pT > 4 * 3600000)
             pS := 0
-        bool presA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1
-        bool presV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1
-        int  pCote  = presA and presV ? (a1Dist <= v1Dist ? 1 : -1) : presA ? 1 : presV ? -1 : 0
-        float presB = pCote == 1 ? a1Bas : v1Bas
-        float presH = pCote == 1 ? a1Haut : v1Haut
+        // Zone la plus proche a portee, y compris celle ou le prix se trouve deja : f_zoneRang ne rend que les zones encore devant lui.
+        int   pCote = 0
+        float presB = na
+        float presH = na
+        float presD = na
+        if not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
+            for i = 0 to array.size(zb) - 1
+                int   rz = array.get(zr, i)
+                float bi = array.get(zb, i)
+                float hi = array.get(zh, i)
+                float di = rz == 1 and close >= bi ? math.max(0.0, close - hi) : rz == -1 and close <= hi ? math.max(0.0, bi - close) : na
+                if not na(di) and di <= arrPortee and (na(presD) or di < presD)
+                    presD := di
+                    presB := bi
+                    presH := hi
+                    pCote := rz
         if pCote != 0 and (pS != pCote or math.min(presH, pH) <= math.max(presB, pB))
             pS := pCote
             pB := presB
