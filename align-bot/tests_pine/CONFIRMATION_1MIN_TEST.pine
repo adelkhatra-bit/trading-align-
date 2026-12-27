@@ -180,6 +180,11 @@ method pas(Suivi x) =>
                     // Retour sur le niveau 1 min casse, tant qu'il est dans la zone ou a son bord.
                     if (x.s == 1 ? low <= x.cass : high >= x.cass)
                         x.ouvre(x.s == 1 ? math.min(x.cass, open) : math.max(x.cass, open))
+                if m == 5
+                    // Retour sur le niveau casse, mais jamais hors de la zone : au bord ou mieux.
+                    float nv = x.s == 1 ? math.min(x.cass, bord) : math.max(x.cass, bord)
+                    if (x.s == 1 ? low <= nv : high >= nv)
+                        x.ouvre(x.s == 1 ? math.min(nv, open) : math.max(nv, open))
                 if m == 4
                     // Retour au bord PUIS bougie 1 min qui repart dans le bon sens : entree a sa cloture.
                     if x.sorti and (x.s == 1 ? low <= bord + 0.1 * atr and close > open and close >= bord : high >= bord - 0.1 * atr and close < open and close <= bord)
@@ -187,11 +192,11 @@ method pas(Suivi x) =>
                     else if (x.s == 1 ? close > bord : close < bord)
                         x.sorti := true
     // Le stop est fixe avec les bougies d'AVANT l'entree ; s'il saute dans la bougie d'entree, c'est une perte.
-    if x.pos != 0 and x.t == time and (m == 0 or m == 2 or m == 3) and (x.pos == 1 ? low <= x.sl : high >= x.sl)
+    if x.pos != 0 and x.t == time and (m == 0 or m == 2 or m == 3 or m == 5) and (x.pos == 1 ? low <= x.sl : high >= x.sl)
         x.ferme(x.sl)
     if x.pos == 0 and x.etat == 2
         x.ext := x.s == 1 ? math.min(x.ext, low) : math.max(x.ext, high)
-var array<Suivi> V = array.from(Suivi.new("0 au toucher, sans confirmation", 0), Suivi.new("1 cassure 1 min, entree tout de suite", 1), Suivi.new("2 cassure + retour au bord", 2), Suivi.new("3 cassure + retour niveau casse", 3), Suivi.new("4 cassure + retour + bougie", 4), Suivi.new("2b idem 2, SL sous la meche", 12), Suivi.new("4b idem 4, SL sous la meche", 14))
+var array<Suivi> V = array.from(Suivi.new("2 cassure + retour au bord", 2), Suivi.new("3 cassure + retour niveau casse", 3), Suivi.new("5 cassure + retour, bord ou mieux", 5), Suivi.new("5b idem 5, SL sous la meche", 15))
 var int debut = time
 if barstate.isconfirmed and not na(atr) and not na(d4)
     for x in V
