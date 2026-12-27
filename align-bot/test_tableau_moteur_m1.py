@@ -208,7 +208,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         # des entrees pour rien. Pas de lookahead, donc aucune lecture du futur.
         # 25 decembre : f_dir() rend desormais [sens, RSI] pour le filtre de surcharge,
         # sans consommer d'appel supplementaire. L'appel du jour existe toujours.
-        self.assertRegex(SRC, r'\[dD,\s*rsiD, rtJ\]\s*= request\.security\(syminfo\.tickerid, "D",\s*f_dir\(\)\)')
+        self.assertRegex(SRC, r'\[dD,\s*rsiD, rtJ, bgJ\]\s*= request\.security\(syminfo\.tickerid, "D",\s*f_dir\(\)\)')
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)

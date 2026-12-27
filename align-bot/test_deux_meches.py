@@ -63,7 +63,7 @@ class DeuxMeches(unittest.TestCase):
         for nom in ("ligneSens", "ligneMicro"):          # utilisee ailleurs (texte Telegram) : jamais sans sa definition
             if re.search(rf"\b{nom}\b", PINE):
                 self.assertIn(f"string {nom} =", PINE)
-        self.assertIn('v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"', PINE)
+        self.assertIn('v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "normal"', PINE)
         self.assertEqual({a for _, _, a in noms}, {"true"})      # tendance, RSI et surcharge sur toutes les durees
 
     def test_aucun_nom_de_fonction_en_double(self):
@@ -91,6 +91,15 @@ class DeuxMeches(unittest.TestCase):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for rt in ("rt1", "rt5", "rt15", "rt60", "rt240", "rtJ"):      # lus puis transmis, jamais utilises pour decider
             self.assertEqual(len(re.findall(rf"\b{rt}\b", moteur)), 2, rt)
+
+    def test_une_bougie_sur_chaque_duree(self):
+        lignes = re.findall(r'\n    f_duree\(\d+, "([^"]+)", [^\n]*, (true|false), ([^\n]+)\)', PINE)
+        self.assertEqual({n: b for n, _, b in lignes}, {"1 min": "s1", "3 min": "s3", "5 min": "s5", "15 min": "nz(etat.bg15)", "1 h": "nz(etat.bg60)",
+                                                       "4 h": "nz(etat.bg240)", "Jour": "nz(etat.bgJ)", "Semaine": "nz(bgW)"})
+        self.assertEqual({a for _, a, _ in lignes}, {"true"})
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        for b in ("bg15", "bg60", "bg240", "bgJ"):      # lus puis transmis, jamais utilises pour decider
+            self.assertEqual(len(re.findall(rf"\b{b}\b", moteur)), 2, b)
 
     def test_topstep_en_face_de_tradingview(self):
         self.assertIn('f_face(1, "", "TradingView", titreTop)', PINE)
