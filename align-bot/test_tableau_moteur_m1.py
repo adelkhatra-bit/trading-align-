@@ -95,7 +95,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn('options=["Structure", "Precedent"]', SRC)
 
     def test_aucune_position_recreee_par_un_changement_de_moteur(self):
-        self.assertRegex(SRC, r"bool pret = moteurActif and vSens == 0 and not reel and not ferme and time >= DEBUT_MOTEUR and barstate\.isconfirmed and plan")
+        self.assertRegex(SRC, r"bool pret = moteurActif and vSens == 0 and not reel and not ferme and \(time >= DEBUT_MOTEUR or \(joursMesure > 0 and time > last_bar_time - joursMesure \* 86400000\)\) and barstate\.isconfirmed and plan")
 
     def test_une_seule_version_pour_l_ecran_et_les_bips(self):
         self.assertEqual(SRC.count("VERSION_MOTEUR ="), 1)
@@ -297,7 +297,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 : pré-alerte avec les niveaux, puis « entre tout de suite » quand le prix touche l'entrée."""
         entree = SRC.split("annoncer, puis entrer", 1)[1].split("    // Position REELLE", 1)[0]
         self.assertIn("bool ouvrir = pret and not strict", entree)
-        self.assertIn("bool strict = accordStrict and time >= DEBUT_ACCORD", SRC)   # une position ouverte avant reste suivie
+        self.assertIn("bool strict = accordStrict and (time >= DEBUT_ACCORD or joursMesure > 0)", SRC)   # une position ouverte avant reste suivie
         self.assertLess(entree.index("if gSens != 0"), entree.index("if pret and not ouvrir"))   # jamais la même bougie
         for niveau in ("pEnt  := gEnt", "pStop := gStop", "pObj1 := gO1"):
             self.assertIn(niveau, entree)

@@ -473,7 +473,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h",
                      "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep",
                      "M1-20261227-26": "meme format ; sans l'entree apres deux meches",
-                     "M1-20261227-27": "meme format ; une cloture 1 min peut entrer avec un RSI en surcharge"}
+                     "M1-20261227-27": "meme format ; une cloture 1 min peut entrer avec un RSI en surcharge",
+                     "M1-20261227-28": "meme format ; entre et previent aussi depuis les zones 15 min"}
 
 
 def version_attendue(chemin=PINE):
