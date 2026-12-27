@@ -488,7 +488,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact",
                      "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone",
                      "M1-20261227-35": "meme format ; sans message quand la zone deja annoncee est touchee",
-                     "M1-20261227-36": "meme format ; zone touchee muette dans les 30 min apres la pre-alerte"}
+                     "M1-20261227-36": "meme format ; zone touchee muette dans les 30 min apres la pre-alerte",
+                     "M1-20261227-37": "meme format ; une zone 15 min cassee peut etre reproposee"}
 
 
 def version_attendue(chemin=PINE):
@@ -569,7 +570,7 @@ def lignes_message(evt, public=False):
 _PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
-            ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "),
+            ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("ZONE CASSEE, ACHAT ANNULE", "ZONE CASSÉE, ACHAT ANNULÉ"), ("ZONE CASSEE, VENTE ANNULEE", "ZONE CASSÉE, VENTE ANNULÉE"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "),
             ("Le prix s'est approche ", "Le prix s'est approché "), ("la zone n'a pas ete touchee", "la zone n'a pas été touchée"))
 _MOTS = {a: b for a, b in (x.split(">") for x in (
     "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée COMBLE>COMBLÉ confirmee>confirmée CONFIRMEE>CONFIRMÉE "
@@ -734,6 +735,12 @@ N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
 N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
+ZONE CASSÉE, ACHAT ANNULÉ|ZONE BROKEN, BUY CANCELLED
+ZONE CASSÉE, VENTE ANNULÉE|ZONE BROKEN, SELL CANCELLED
+Une bougie 1 min a fermé au-dessus de|A 1 min candle closed above
+Une bougie 1 min a fermé sous|A 1 min candle closed below
+Prochaine zone d'achat|Next buy zone
+Prochaine zone de vente|Next sell zone
 ⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.|⏳ For now, the 5 and 15 min RSI overload is missing: no entry without it.
 ZONE TOUCHÉE|ZONE TOUCHED
 ⏳ Pas encore validée : il faut une clôture 1 min au-dessus de|⏳ Not validated yet: it needs a 1 min close above

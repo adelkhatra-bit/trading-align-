@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-37"
+VERSION_MOTEUR = "M1-20261228-38"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -44,6 +44,7 @@ VERSION_MOTEUR = "M1-20261227-37"
 // 30 (27 decembre) : BTC et or, l'entree est a la cloture 1 min de confirmation, plus au retour sur le bord de la zone ; DEBUT_MOTEUR avance.
 // 31 (27 decembre) : la zone 15 min donne de nouveau une entree, mais seulement apres une surcharge 5 ET 15 min ; DEBUT_MOTEUR avance.
 // 35 (27 decembre) : la cassure du trait valide aussi a l'interieur de la zone ; DEBUT_MOTEUR avance.
+// 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 20, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -1180,6 +1181,19 @@ f_moteur() =>
     [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", f_vrais(true), lookahead=barmerge.lookahead_on)
     [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  f_vrais(false), lookahead=barmerge.lookahead_on)
     [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  f_vrais(false), lookahead=barmerge.lookahead_on)
+    // Adel, 28 decembre 0 h 15 : « il a traverse la zone d'achat, pourquoi il repropose le long ? Il l'a casse, il a cloture en dessous.
+    // Maintenant, on vise la zone 1 ». Une zone 15 min cassee par une cloture 1 min est finie jusqu'a ce qu'un autre niveau la remplace : plus
+    // d'entree, plus de dessin, plus de message, et la suivante devient la zone 1. Le stop suiveur, lui, la lit encore (cassure d'une zone).
+    // Mesure BTC, 122 jours, deux places : zones 15 min +31 070 -> +30 004 et +12 833 -> +12 934, sans effet ; avec les zones 1 h et 4 h
+    // aussi, +18 454 et +4 653 : elles restent donc valables jusqu'a leur propre cloture.
+    var float mort15A = na
+    var float mort15V = na
+    if solide and barstate.isconfirmed and not na(va15)
+        if okL15 and not na(vl15) and close < vl15 - 0.5 * va15
+            mort15A := vl15
+        if okH15 and not na(vh15) and close > vh15 + 0.5 * va15
+            mort15V := vh15
+    array<int> solX = array.new<int>()      // 1 : zone cassee
     if solide
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
         array<float> sAtr = array.from(va240, va240, va60, va60, va15, va15)
@@ -1191,6 +1205,7 @@ f_moteur() =>
                 array.push(solH, array.get(sNiv, x) + 0.5 * array.get(sAtr, x))
                 array.push(solT, array.get(sUt, x))
                 array.push(solR, x % 2 == 0 ? 1 : -1)
+                array.push(solX, (x == 4 and vl15 == mort15A) or (x == 5 and vh15 == mort15V) ? 1 : 0)
     // BTC : la confirmation en 1 min. Adel, 27 decembre : « quand elle monte dans la zone, elle va casser quelque chose pour
     // confirmer la baisse, elle va revenir tester et a partir de la on peut rentrer [...] aligne a la zone [...] s'il casse la zone,
     // le trade est annule ». cE : 0 attend une zone, 1 dans la zone, 2 structure cassee, on attend la sortie de la zone.
@@ -1248,7 +1263,7 @@ f_moteur() =>
                     float b = array.get(solB, x)
                     float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and array.get(solX, x) == 0 and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
                         cS  := zs
                         cB  := b
@@ -1290,7 +1305,7 @@ f_moteur() =>
             float b = array.get(solB, x)
             float h = array.get(solH, x)
             float tape = zs == 1 ? pl1 : ph1
-            if not mFait and not cNeuf and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and not na(tape) and nz(d240) != -zs
+            if not mFait and not cNeuf and array.get(solX, x) == 0 and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and not na(tape) and nz(d240) != -zs
                 bool pres = zs == 1 ? tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h
                 bool meche = (zs == 1 ? corpsBas3 - bas3 : haut3 - corpsHaut3) >= 0.3 * ampleur3
                 if pres and meche
@@ -1828,6 +1843,13 @@ f_moteur() =>
 
     // Les zones ne voyagent que sur la derniere bougie : c'est la seule ou elles sont dessinees.
     array<int> zr = na
+    if barstate.islast and array.size(solX) > 0      // une zone cassee ne quitte pas le moteur : la suivante devient la zone 1 partout
+        for x = array.size(solX) - 1 to 0
+            if array.get(solX, x) == 1
+                array.remove(solB, x)
+                array.remove(solH, x)
+                array.remove(solT, x)
+                array.remove(solR, x)
     if barstate.islast
         zr := array.new<int>()
         if array.size(zb) > 0
@@ -2892,10 +2914,18 @@ var int   pDitT = na
 var float pDitB = na
 bool pCasse = false
 bool pTouchee = false
+int  pCassee = 0
+float pCasseeB = na
+float pCasseeH = na
 if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         pS := 0
     else
+        // Zone touchee, puis cassee en cloture 1 min : le plan est annule, et on le dit.
+        if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH)
+            pCassee  := pS
+            pCasseeB := pB
+            pCasseeH := pH
         int pRang = pS == 0 ? na : f_rangProche(pB, pH, pS)
         if not na(pRang)
             pB := array.get(zb, pRang)
@@ -2979,6 +3009,16 @@ if pTouchee
         scenSens := pS
         string tTou = f_texteZone(pS, pB, pH, prT, array.get(zt, prT), 0.0, true, pC)
         alert(f_bip(tTou, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(pS) + f_jp("zone_low", pB) + f_jp("zone_high", pH) + f_jtexte(tTou)), alert.freq_once_per_bar_close)
+if pCassee != 0
+    float suivB = pCassee == 1 ? a1Bas  : v1Bas
+    float suivH = pCassee == 1 ? a1Haut : v1Haut
+    bool  autre = not na(suivB) and math.min(suivH, pCasseeH) - math.max(suivB, pCasseeB) < 0.5 * math.min(suivH - suivB, pCasseeH - pCasseeB)
+    string tMort = "❌ ZONE CASSEE, " + (pCassee == 1 ? "ACHAT" : "VENTE") + " ANNULE" + (pCassee == 1 ? "" : "E") + " — " + syminfo.ticker
+         + "\nUne bougie 1 min a ferme " + (pCassee == 1 ? "sous " + f_px(pCasseeB) : "au-dessus de " + f_px(pCasseeH)) + f_bipTop(pCassee == 1 ? pCasseeB : pCasseeH)
+         + "\nPrix  " + f_px(close)
+         + (autre ? "\nProchaine zone " + (pCassee == 1 ? "d'achat  " : "de vente  ") + f_px(suivB) + " - " + f_px(suivH) : "")
+         + "\nInformation seulement, attends ENTRY READY."
+    alert(f_bip(tMort, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(pCassee) + f_jtexte(tMort)), alert.freq_once_per_bar_close)
 if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)
@@ -3110,7 +3150,7 @@ if barstate.islast
         int rAl = f_rangProche(pB, pH, pS)
         if not na(rAl) and (pS == 1 ? close - pH : pB - close) <= arrPortee
             string manque = nz(d240) == -pS ? "4 h contre : pas d'entree" : not f_zoneEntree(array.get(zt, rAl), pS) ? "il manque la surcharge RSI 5 et 15 min" : "attend la cloture 1 min au-dela du trait"
-            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=3, bgcolor=color.new(pS == 1 ? color.lime : color.red, 70), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
+            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=3, bgcolor=color.new(pS == 1 ? color.lime : color.red, 70), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
