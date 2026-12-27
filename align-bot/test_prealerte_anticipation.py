@@ -58,7 +58,7 @@ class AucuneRegleDEntreeTouchee(unittest.TestCase):
 
     def test_la_version_du_moteur_a_bien_avance(self):
         """L'oubli de dc12741 a laisse l'alerte d'Adel deux jours en arriere sans aucun signal."""
-        self.assertIn('VERSION_MOTEUR = "M1-20261227-29"', PINE)
+        self.assertIn('VERSION_MOTEUR = "M1-20261227-30"', PINE)
 
 
 if __name__ == "__main__":

@@ -474,7 +474,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep",
                      "M1-20261227-26": "meme format ; sans l'entree apres deux meches",
                      "M1-20261227-27": "meme format ; une cloture 1 min peut entrer avec un RSI en surcharge",
-                     "M1-20261227-28": "meme format ; entre et previent aussi depuis les zones 15 min"}
+                     "M1-20261227-28": "meme format ; entre et previent aussi depuis les zones 15 min",
+                     "M1-20261227-29": "meme format ; entree au retour sur le bord de la zone"}
 
 
 def version_attendue(chemin=PINE):
@@ -700,6 +701,7 @@ cassure en 1 min, puis retour au bord de la zone|1 min break, then return to the
 valide si cloture 1 min au-dessus de|valid if 1 min close above
 valide si cloture 1 min sous|valid if 1 min close below
 puis retour au bord de la zone|then return to the edge of the zone
+entree a la cloture de cette bougie|entry at the close of that candle
 de la zone|from the zone
 rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 
