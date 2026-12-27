@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-27"
+VERSION_MOTEUR = "M1-20261227-28"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -39,6 +39,8 @@ VERSION_MOTEUR = "M1-20261227-27"
 // 18 (26 decembre) : l'entree est posee au bord de la zone d'origine, plus a la cloture de la bougie de confirmation.
 // Regle d'entree changee : DEBUT_MOTEUR avance, aucune position de l'ancienne regle n'est rejouee avec la nouvelle.
 // 27 (27 decembre) : entree apres deux meches sur la zone ; regle d'entree changee, DEBUT_MOTEUR avance.
+// 28 (27 decembre) : toute entree est refusee si le RSI 5 ou 15 min est en surcharge dans le sens du trade. DEBUT_MOTEUR
+// n'avance PAS : cette regle ne fait que REFUSER.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 11, 45)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -787,6 +789,9 @@ f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, flo
 // refusent toujours, voir f_accord). Mesure moteur complet, frais compris, 19 octobre - 24 decembre 2026, cinq periodes :
 // avant 148 entrees +511 points (creux 74), apres 168 entrees +573 (creux 74). Les 20 entrees ajoutees : 45 % gagnantes,
 // +61 points, portes par trois d'entre elles : gain modeste, a surveiller. Sans la condition 1 h : 175 entrees, +539.
+// Surcharge dans le sens du trade : acheter un marche trop achete (RSI > 70) ou vendre un marche trop vendu (RSI < 30), en 5 ou
+// 15 min. Une seule definition, lue par l'entree, le motif de refus et la pre-alerte (Adel, 27 decembre).
+f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > 70 : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < 30 : false
 f_contreJour(int s, int dD, float d60) => jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s
 // La bougie 5 min qui touche la zone et repart sans la casser.
 f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, array<float> h5, array<float> l5, array<float> c5) =>
@@ -1418,7 +1423,7 @@ f_moteur() =>
                     pEnt := cX + m1Sens * 0.1 * atr15
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -1751,7 +1756,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -2010,6 +2015,8 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
 f_surcharge(float v) => na(v) ? "" : v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"
+f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
+f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
 // Orange aussi a partir de 80 % : il approche du niveau ou il se retourne d'habitude.
 f_douteRsi(float v, float rt) => v >= 45 and v <= 55 or nz(rt) >= 80
@@ -2677,8 +2684,8 @@ if zoneArrivee
         scenBas  := arrBas
         scenHaut := arrHaut
         scenSens := arrSens
-        bool surcharge = arrSens == 1 ? (nz(rsi5, 50) > 70 or nz(rsi15, 50) > 70) : (nz(rsi5, 50) < 30 or nz(rsi15, 50) < 30)
-        string avis = nz(d240) == -arrSens ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -arrSens ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, prudence" : "rien ne bloque, j'attends le rebond confirme"
+        bool surcharge = f_surchauffe(arrSens, rsi5, rsi15)
+        string avis = nz(d240) == -arrSens ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -arrSens ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : "rien ne bloque, j'attends le rebond confirme"
         string tArr = "🎯 ARRIVEE SUR ZONE — " + (arrSens == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker
              + "\nZone  " + f_px(arrBas) + " - " + f_px(arrHaut) + "   (" + f_force(arrSens == 1 ? a1Touches : v1Touches) + ")"
              + (solide ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
@@ -2687,7 +2694,8 @@ if zoneArrivee
              + "\nDeclencheur  valide si cloture 1 min " + (arrSens == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(arrSens, arrSens == 1 ? cP : cQ, arrBas, arrHaut)) + ", puis retour au bord de la zone" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
              + "\nPrix  " + f_px(close) + ", a " + f_px(arrSens == 1 ? a1Dist : v1Dist) + " de la zone"
              + "\nUnites  " + ligneSens
-             + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#")
+             + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)
+             + "\nRetournement RSI  5 min " + f_pct(etat.rt5) + ", 15 min " + f_pct(etat.rt15) + ", 1 h " + f_pct(etat.rt60) + ", 4 h " + f_pct(etat.rt240)
              + "\nAvis  " + avis
              + "\nCe n'est PAS une entree : attends ENTRY READY."
         alert(f_bip(tArr, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(arrSens) + f_jp("zone_low", arrBas) + f_jp("zone_high", arrHaut) + f_jtexte(tArr)), alert.freq_once_per_bar_close)

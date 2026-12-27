@@ -141,7 +141,7 @@ def normaliser(payload, recu_ms):
         "symbole": SYMBOLE_MARCHE[marche],
         "evenement": evenement,
         "recu_ms": int(recu_ms),
-        "texte": str(payload.get("texte") or "").strip()[:600],
+        "texte": str(payload.get("texte") or "").strip()[:900],      # meme limite que le relais (worker.js)
         "moteur": str(payload.get("moteur") or "").strip()[:40],
     }
     # Reference du scenario, fabriquee par le graphique et lui seul. Absente (alerte
@@ -472,7 +472,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee",
                      "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h",
                      "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep",
-                     "M1-20261227-26": "meme format ; sans l'entree apres deux meches"}
+                     "M1-20261227-26": "meme format ; sans l'entree apres deux meches",
+                     "M1-20261227-27": "meme format ; une cloture 1 min peut entrer avec un RSI en surcharge"}
 
 
 def version_attendue(chemin=PINE):
@@ -609,6 +610,23 @@ def clarifier(texte):
     return re.sub(r"(?i)pre-alerte", lambda m: "PRÉ-ALERTE" if m.group(0).isupper() else "pré-alerte", texte)
 
 
+_RSI_UT = re.compile(r"(\d+ (?:min|h)) (\d+)(?: (%))?")
+
+
+def lignes_rsi(rsi, retour):
+    """Une ligne par durée : couleur, RSI, flèche, surcharge et pourcentage de retournement. Mêmes couleurs que le tableau du
+    graphique ; les nombres sont ceux qu'il a envoyés, rien n'est recalculé."""
+    pct = {ut: int(v) for ut, v, _ in _RSI_UT.findall(retour)}
+    lignes = []
+    for ut, v, _ in _RSI_UT.findall(rsi):
+        v, p = int(v), pct.get(ut)
+        rond = "🟠" if 45 <= v <= 55 or (p or 0) >= 80 else "🟢" if v > 50 else "🔴"
+        fleche = "▲" if v > 50 else "▼" if v < 50 else "—"
+        etat = " ⚠️ surcharge ACHAT" if v > 70 else " ⚠️ surcharge VENTE" if v < 30 else ""
+        lignes.append(f"{rond} RSI {ut} : {v} {fleche}{etat}" + (f" · retournement {p} %" if p is not None else ""))
+    return lignes
+
+
 # Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
 _EN = tuple(sorted((x.split("|") for x in """\
 ENTRY READY — entrée confirmée|ENTRY READY — entry confirmed
@@ -621,6 +639,10 @@ N'entre pas encore : attends ENTRE TOUT DE SUITE.|Do not enter yet: wait for ENT
 N'entre pas encore : attends ENTRY READY.|Do not enter yet: wait for ENTRY READY.
 ⚠️ Entrée possible seulement si le prix touche |⚠️ Entry possible only if price touches 
 , ou s'il laisse 2 mèches juste avant.|, or leaves 2 wicks just before it.
+retournement|reversal
+surcharge ACHAT|overbought
+surcharge VENTE|oversold
+RSI en surcharge, pas d'entrée tant qu'il n'est pas revenu|RSI overextended, no entry until it comes back
 Valide par  2 meches sur la zone, RSI ok|Validated by 2 wicks on the zone, RSI ok
 N'entre pas encore : attends le message d'entrée.|Do not enter yet: wait for the entry message.
 N'entre pas encore : attends le retest de la ligne.|Do not enter yet: wait for the line to be retested.
@@ -800,7 +822,13 @@ def _lignes_message(evt):
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
                 "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+        retour = next((x for x in texte if x.startswith("Retournement RSI ")), None)
         for x in texte[1:]:
+            if x.startswith("Retournement RSI "):
+                continue
+            if retour and x.startswith("RSI "):
+                lignes += lignes_rsi(x[4:], retour[17:])
+                continue
             for debut, nom in noms.items():
                 if x.startswith(debut + " "):
                     lignes.append(f"{nom} : {re.sub(r'  +', ' ', x[len(debut):].strip())}")

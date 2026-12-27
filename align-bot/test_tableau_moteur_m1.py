@@ -290,8 +290,8 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertIn(motif, accord)
         self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
         # Le verrou vient après le choix du plan et avant les objectifs : aucun plan n'y échappe.
-        self.assertLess(SRC.index("parM1 := true"), SRC.index("if strict and f_accord(int(pSens)"))
-        self.assertLess(SRC.index("if strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3] = f_objectifs("))
+        self.assertLess(SRC.index("parM1 := true"), SRC.index("or strict and f_accord(int(pSens)"))
+        self.assertLess(SRC.index("or strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3] = f_objectifs("))
 
     def test_annonce_puis_entree_au_prix_annonce(self):
         """24/12 : pré-alerte avec les niveaux, puis « entre tout de suite » quand le prix touche l'entrée."""
@@ -578,7 +578,7 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("if na(orB)\n                parM1 := false", bloc, "aucune entree sans zone, sur les deux marches")
         self.assertNotIn("estOr", bloc)
         # l'entree modifiee passe ensuite par tous les controles et par le calcul des objectifs
-        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("if strict and f_accord(int(pSens), pEnt"))
+        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("or strict and f_accord(int(pSens), pEnt"))
         self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("[o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, zb, zh)"))
 
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):

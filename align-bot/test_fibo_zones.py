@@ -64,6 +64,7 @@ class FibonacciCommentateurLive(unittest.TestCase):
         self.assertTrue(result["M15"]["zone_cle_61_8_78_6"])
         self.assertEqual(result["M15"]["fenetre_bougies_cloturees"], 48)
 
+    @mock.patch.object(ab, "V25_RETIRE", False)      # ancien commentateur, garde pour un retour en arriere
     def test_live_ai_receives_market_context_and_publishes_market_scoped_phrases(self):
         r = {
             "m1": [dict(c=132)],

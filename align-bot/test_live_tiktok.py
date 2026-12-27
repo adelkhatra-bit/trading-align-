@@ -837,6 +837,7 @@ class LiveOutbox(unittest.TestCase):
         self.assertIn("🔇 COACH VOCAL OFF", bande)
         self.assertNotIn("Le coach ALIGN est en direct", bande)  # v12.2.8 : plus de phrase d'accueil
 
+    @mock.patch.object(ab, "V25_RETIRE", False)      # ancien commentateur, garde pour un retour en arriere
     def test_ai_live_market_commentary_refreshes_every_ten_minutes(self):
         state = {}
         sent = []
@@ -1127,6 +1128,7 @@ class LiveMarketNarrationFallback(unittest.TestCase):
 
 
 class LiveMarketPartialAiCoverage(unittest.TestCase):
+    @mock.patch.object(ab, "V25_RETIRE", False)      # ancien commentateur, garde pour un retour en arriere
     def test_partial_ai_reply_is_completed_for_every_available_market(self):
         data = {"marches": {
             "BTC": {"biais_plan": "haussier", "confirmation_4h_1h": "alignées à la hausse",
@@ -1154,6 +1156,7 @@ class LiveMarketPartialAiCoverage(unittest.TestCase):
 
 
 class LiveNarrationPrioritizesLiquiditySweep(unittest.TestCase):
+    @mock.patch.object(ab, "V25_RETIRE", False)      # ancien commentateur, garde pour un retour en arriere
     def test_closed_reversal_watch_overrides_generic_ai_line(self):
         data = {"marches": {
             "GOLD": {
