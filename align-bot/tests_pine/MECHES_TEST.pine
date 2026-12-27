@@ -37,6 +37,7 @@ float T_PRES = input.float(0.6, "T_PRES", step=0.1)
 float T_RSI = input.float(100, "T_RSI")
 float T_ECART = input.float(0.25, "T_ECART", step=0.05)
 float T_MECHE = input.float(0.3, "T_MECHE", step=0.1)
+float T_ENT = input.float(-1, "T_ENT", step=0.1)
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1391,6 +1392,8 @@ f_moteur() =>
                 zHaut := orH
                 float bordZone = m1Sens == 1 ? orH : orB
                 // Toujours au bord de la zone, BTC et or : pour le BTC la cloture est deja ressortie, le prix doit y revenir.
+                if cMeche and T_ENT >= 0 and (close - (cX + m1Sens * T_ENT * atr15)) * m1Sens > 0
+                    pEnt := cX + m1Sens * T_ENT * atr15
                 if (close - bordZone) * m1Sens > 0 and not cMeche
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
@@ -2879,4 +2882,4 @@ if not gOn and not enPos and not planAffiche
 
 if barstate.islast
     var table tq = table.new(position.top_center, 1, 1, bgcolor=color.new(color.black, 0), border_width=1, border_color=color.yellow)
-    table.cell(tq, 0, 0, "N=" + str.tostring(T_N) + " PRES=" + str.tostring(T_PRES) + " RSI=" + str.tostring(T_RSI) + " EC=" + str.tostring(T_ECART) + " ME=" + str.tostring(T_MECHE) + " : " + str.tostring(etat.tP1) + " zones touchees, " + str.tostring(etat.tP2) + " confirmees, " + str.tostring(etat.tN) + " trades, " + str.tostring(etat.tG) + " gagnes, " + str.tostring(etat.tP, "#.#") + " pts\n" + etat.tL, text_color=color.yellow, text_size=size.normal, text_halign=text.align_left)
+    table.cell(tq, 0, 0, "N=" + str.tostring(T_N) + " PRES=" + str.tostring(T_PRES) + " RSI=" + str.tostring(T_RSI) + " EC=" + str.tostring(T_ECART) + " ENT=" + str.tostring(T_ENT) + " : " + str.tostring(etat.tP1) + " zones touchees, " + str.tostring(etat.tP2) + " confirmees, " + str.tostring(etat.tN) + " trades, " + str.tostring(etat.tG) + " gagnes, " + str.tostring(etat.tP, "#.#") + " pts\n" + etat.tL, text_color=color.yellow, text_size=size.normal, text_halign=text.align_left)
