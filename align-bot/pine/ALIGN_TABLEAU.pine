@@ -2764,8 +2764,8 @@ f_rangZone(float b, float h) =>
     v
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 // Le texte d'une zone, a l'approche ou au contact : une seule ecriture pour les deux messages.
-f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct) =>
-    float ent = touchee ? f_valide(sz, struct, bz, hz) : sz == 1 ? hz : bz
+f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
+    float ent = touchee ? f_valide(sz, struct1m, bz, hz) : sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -sz ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     "🎯 ARRIVEE SUR ZONE — " + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
@@ -2773,7 +2773,7 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + (solide ? "\nEntree visee  " + f_px(ent) + (touchee ? "   (trait de validation)" : "   (bord de la zone)")
          + (na(rg) ? "" : "\nSL prevu  " + f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + f_px(array.get(z3, rg))
              + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
-         + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct, bz, hz)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(sz == 1 ? hz : bz) + "   (bord de la zone)")
+         + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(sz == 1 ? hz : bz) + "   (bord de la zone)")
          + "\nPrix  " + f_px(close) + ", a " + f_px(dist) + " de la zone"
          + "\nUnites  " + ligneSens
          + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)
