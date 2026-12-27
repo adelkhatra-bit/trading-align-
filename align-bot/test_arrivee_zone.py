@@ -62,8 +62,16 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
         self.assertIn('"\\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas)', PINE)
 
-    def test_100_points_sur_btc_et_6_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15", PINE)
+    def test_4_h_contre_prevenu_mais_sans_promettre_d_entree(self):
+        contre = self.TEXTE.replace("Avis  rien ne bloque, j'attends le rebond confirme", "Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas")
+        self.assertNotEqual(contre, self.TEXTE)
+        for sens in ("LONG", "SHORT"):
+            lignes = src.lignes_message(arrivee(0, bar=1, sens=sens, texte=contre))
+            self.assertIn("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.", lignes)
+            self.assertFalse(any("Entrée possible seulement" in x for x in lignes))
+
+    def test_150_points_sur_btc_et_9_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15", PINE)
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
