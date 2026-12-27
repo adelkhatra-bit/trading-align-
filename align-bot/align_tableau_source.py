@@ -478,7 +478,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-29": "meme format ; entree au retour sur le bord de la zone",
                      "M1-20261227-30": "meme format ; ni entree ni pre-alerte depuis les zones 15 min",
                      "M1-20261227-31": "meme format ; pre-alerte a 100 points, muette quand la 4 h est contre",
-                     "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree"}
+                     "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree",
+                     "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact"}
 
 
 def version_attendue(chemin=PINE):
@@ -559,7 +560,8 @@ def lignes_message(evt, public=False):
 _PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
-            ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "))
+            ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "),
+            ("Le prix s'est approche ", "Le prix s'est approché "), ("la zone n'a pas ete touchee", "la zone n'a pas été touchée"))
 _MOTS = {a: b for a, b in (x.split(">") for x in (
     "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée COMBLE>COMBLÉ confirmee>confirmée CONFIRMEE>CONFIRMÉE "
     "deja>déjà Deja>Déjà DEPLACE>DÉPLACÉ derniere>dernière derriere>derrière disparait>disparaît EFFACE>EFFACÉ entree>entrée Entree>Entrée "
@@ -711,6 +713,11 @@ Le prix peut sauter ton stop.|Price can jump over your stop.
 TRAIT CASSÉ, SANS ENTRÉE|LINE BROKEN, NO ENTRY
 La zone a été touchée, puis une bougie 1 min a fermé au-dessus de|The zone was touched, then a 1 min candle closed above
 La zone a été touchée, puis une bougie 1 min a fermé sous|The zone was touched, then a 1 min candle closed below
+Le prix s'est approché |Price came close 
+ fois sans toucher la zone, puis une bougie 1 min a fermé au-dessus de| times without touching the zone, then a 1 min candle closed above
+ fois sans toucher la zone, puis une bougie 1 min a fermé sous| times without touching the zone, then a 1 min candle closed below
+N'entre pas : la zone n'a pas été touchée|Do not enter: the zone was not touched
+ et la 4 h est CONTRE| and the 4h is AGAINST
 N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
 N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
