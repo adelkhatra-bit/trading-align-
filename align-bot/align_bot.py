@@ -5977,6 +5977,9 @@ def telegram(methode, **params):
                 lignes_visibles = LIGNES_VISIBLES + (max(int(bool(_ctx_mp.get("fvg"))) + int(bool(_ctx_mp.get("range"))), 1) if _ctx_mp else 0)
                 params["text"] = repli_voir_plus(params["text"], lignes_visibles)
             params["parse_mode"] = "HTML"
+    brut_tableau = str(params["text"]) if tel_quel and "parse_mode" not in params else None
+    if brut_tableau is not None and TELEGRAM_HTML:
+        params["text"], params["parse_mode"] = align_tableau_source.rendu_telegram(brut_tableau), "HTML"
     chat_id = params.get("chat_id")
     # Sans chat (getUpdates, setMyName…) : blocage PAR MÉTHODE. Un 429 de plusieurs heures sur setMyName
     # ne doit jamais rendre le bot sourd (getUpdates bloqué = boutons sans réponse).
@@ -5984,7 +5987,13 @@ def telegram(methode, **params):
     url = f"https://api.telegram.org/bot{TOKEN}/{methode}"
     try:
         _telegram_verifie_cooldown(cle_cooldown)
-        resultat = http_json(url, urllib.parse.urlencode(params).encode())
+        try:
+            resultat = http_json(url, urllib.parse.urlencode(params).encode())
+        except Exception as ex:
+            if brut_tableau is None or "HTTP Error 400" not in str(ex) or params.pop("parse_mode", None) is None:
+                raise
+            params["text"] = brut_tableau      # mise en page refusée par Telegram : le même message part en texte simple
+            resultat = http_json(url, urllib.parse.urlencode(params).encode())
     except Exception as ex:
         code = re.search(r"HTTP Error \d+", str(ex))
         _telegram_audit("api_error", methode, code.group(0) if code else type(ex).__name__)
