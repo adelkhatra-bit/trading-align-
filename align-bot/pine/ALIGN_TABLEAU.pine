@@ -271,6 +271,7 @@ type Etat
     bool parMeche = false
     float rsi60 = na
     float rsi240 = na
+    float rsiJour = na
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -1754,7 +1755,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1961,11 +1962,16 @@ f_mnt(float niveau, float entree, float sens) =>
 f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
+// Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
-// Adel, 27 decembre : le RSI de chaque unite, sur la ligne qui existe deja. « ! » = surcharge (au-dela de 70 ou sous 30).
-// Sens (« est-ce que je sais quand le RSI est haussier ou baissier ? ») : haussier au-dessus de 50, baissier en dessous.
-f_rsi(float v) => na(v) ? "—" : str.tostring(v, "#") + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? "!" : "")
-string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
+// Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
+// indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
+// RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux. « ! » = surcharge (au-dela de 70 ou sous 30).
+f_rsi(float v) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? " !" : "")
+f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
+f_douteRsi(float v) => v >= 45 and v <= 55
+// La tendance se retourne quand le RSI de la meme unite est passe de l'autre cote de 50.
+f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
 
 // Ne jamais ecrire " pas d'accord " quand les deux unites vont dans le meme sens : nommer celle qui s'oppose.
 string sensNom = sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m"
@@ -1973,8 +1979,7 @@ int sensDuo = sensSource == "H1 + H4" ? (nz(d60) == nz(d240) ? nz(d60) : 0) : se
 string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d240) == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
 
 string entete = raison
-     + "\n" + sensNom + " : " + (sensDuo == 0 ? "PAS D'ACCORD" : (sensDuo == 1 ? "HAUSSE" : "BAISSE") + (sensFiltre != 0 ? "" : sensContre != "" ? ", mais contre :" + sensContre : ", 5m pas encore prete")) + "   " + ligneSens
-     + "\nBougies  " + ligneMicro + "   RSI  5m " + f_rsi(rsi5) + "  15m " + f_rsi(rsi15) + "  1h " + f_rsi(etat.rsi60) + "  4h " + f_rsi(etat.rsi240)
+     + "\n" + sensNom + " : " + (sensDuo == 0 ? "PAS D'ACCORD" : (sensDuo == 1 ? "HAUSSE" : "BAISSE") + (sensFiltre != 0 ? "" : sensContre != "" ? ", mais contre :" + sensContre : ", 5m pas encore prete"))
 string ligneContrats = ""
 if margeCompte > 0 and plan and estOr
     float risqueUn = risque * valeurPoint
@@ -2058,21 +2063,46 @@ if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 a
 [sProB, sProH, sProT, sProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
 [rProB, rProH, rProT, rProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
 bool grise   = voirZones and vSens == 0 and gSens == 0 and not na(apBas) and apTouches >= 3
-var table t = table.new(position.bottom_left, 2, 26, border_width=1)
+var table t = table.new(position.bottom_left, 4, 35, border_width=1)
+// Les 9 lignes des durees (titres + 1 min a semaine) passent avant « Prix » : tout le reste descend d'autant.
+int DECAL = 9
+color FOND_DUREE = color.new(#0b0e14, 15)      // les bougies ne passent plus derriere les durees
 
 f_ligne(int r, string a, string b) =>
-    table.cell(t, 0, r, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
-    table.cell(t, 1, r, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 1, r + DECAL, 3, r + DECAL)
+f_voyant(int col, int r, string s, color c) =>
+    table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
+f_duree(int r, string nom, bool aSens, int d, float v, bool aBougie, int b) =>
+    table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
+    f_voyant(1, r, aSens ? f_fleche(d) : "", f_teinte(d, f_douteSens(d, v)))
+    f_voyant(2, r, aSens ? f_rsi(v) : "", f_teinte(v > 50 ? 1 : -1, f_douteRsi(v)))
+    f_voyant(3, r, aBougie ? f_fleche(b) : "", f_teinte(b, false))
+f_titre(int col, string s) =>
+    table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
 if barstate.islast
-    table.clear(t, 0, 0, 1, 25)
+    table.clear(t, 0, 0, 3, 34)
     table.set_position(t, pos)
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
     // Le panneau reste donc court ; le detail part dans le texte des alertes.
     table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
-    table.merge_cells(t, 0, 0, 1, 0)
+    table.merge_cells(t, 0, 0, 3, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
-    table.merge_cells(t, 0, 1, 1, 1)
+    table.merge_cells(t, 0, 1, 3, 1)
+    f_titre(0, "Duree")
+    f_titre(1, "Tendance")
+    f_titre(2, "RSI")
+    f_titre(3, "Bougie")
+    f_duree(3, "1 min", false, 0, na, true, s1)
+    f_duree(4, "3 min", false, 0, na, true, s3)
+    f_duree(5, "5 min", true, nz(d5), rsi5, true, s5)
+    f_duree(6, "15 min", true, nz(d15), rsi15, false, 0)
+    f_duree(7, "1 h", true, nz(d60), etat.rsi60, false, 0)
+    f_duree(8, "4 h", true, nz(d240), etat.rsi240, false, 0)
+    f_duree(9, "Jour", true, nz(dD), etat.rsiJour, false, 0)
+    f_duree(10, "Semaine", true, nz(dW), rsiW, false, 0)
     f_ligne(2, "Prix", f_px(close))
     f_ligne(3, "Entree", f_px(aEnt))
     f_ligne(4, "Stop", f_px(aStop) + f_mnt(aStop, aEnt, aSens))
@@ -2092,8 +2122,8 @@ if barstate.islast
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
     if estOr or estBtc
-        table.cell(t, 0, 15, estBtc ? "— TOPSTEP MBT —" : "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
-        table.merge_cells(t, 0, 15, 1, 15)
+        table.cell(t, 0, 15 + DECAL, estBtc ? "— TOPSTEP MBT —" : "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
+        table.merge_cells(t, 0, 15 + DECAL, 3, 15 + DECAL)
         f_ligne(16, "Prix", f_top(close))
         f_ligne(17, "Entree", f_top(aEnt))
         f_ligne(18, "Stop", f_top(aStop))
