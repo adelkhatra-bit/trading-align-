@@ -1968,7 +1968,7 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux. « ! » = surcharge (au-dela de 70 ou sous 30).
 f_rsi(float v) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? " !" : "")
-f_couleur(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
+f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
 f_douteRsi(float v) => v >= 45 and v <= 55
 // La tendance se retourne quand le RSI de la meme unite est passe de l'autre cote de 50.
 f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
@@ -2075,9 +2075,9 @@ f_voyant(int col, int r, string s, color c) =>
     table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? na : color.new(c, 82))
 f_duree(int r, string nom, bool aSens, int d, float v, bool aBougie, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left)
-    f_voyant(1, r, aSens ? f_fleche(d) : "", f_couleur(d, f_douteSens(d, v)))
-    f_voyant(2, r, aSens ? f_rsi(v) : "", f_couleur(v > 50 ? 1 : -1, f_douteRsi(v)))
-    f_voyant(3, r, aBougie ? f_fleche(b) : "", f_couleur(b, false))
+    f_voyant(1, r, aSens ? f_fleche(d) : "", f_teinte(d, f_douteSens(d, v)))
+    f_voyant(2, r, aSens ? f_rsi(v) : "", f_teinte(v > 50 ? 1 : -1, f_douteRsi(v)))
+    f_voyant(3, r, aBougie ? f_fleche(b) : "", f_teinte(b, false))
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center)
 if barstate.islast

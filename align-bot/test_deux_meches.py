@@ -65,6 +65,12 @@ class DeuxMeches(unittest.TestCase):
                 self.assertIn(f"string {nom} =", PINE)
         self.assertIn('(v > 70 or v < 30 ? " !" : "")', PINE)
 
+    def test_aucun_nom_de_fonction_en_double(self):
+        """TradingView refuse le script si un nom deja pris est redefini (vu le 27 decembre sur f_couleur)."""
+        noms = re.findall(r"^(f_\w+)\(.*\) *=>", PINE, re.M)
+        self.assertGreater(len(noms), 20)
+        self.assertEqual(sorted({n for n in noms if noms.count(n) > 1}), [])
+
     def test_les_lignes_de_prix_ne_se_chevauchent_pas(self):
         self.assertIn("int DECAL = 9", PINE)
         rangs = [int(x) for x in re.findall(r"\n +f_ligne\((\d+),", PINE)] + [15]
