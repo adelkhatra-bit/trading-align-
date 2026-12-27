@@ -34,7 +34,7 @@ class News(unittest.TestCase):
         self.assertIn("NEWS DE DERNIÈRE MINUTE", t)
         self.assertIn("DYOR", envoyes[0][1])
         self.assertIn("Gold", envoyes[0][1])
-        self.assertIn("baissier", envoyes[0][1])
+        self.assertIn("🥇 Gold : 🔴 plutôt BAISSE", envoyes[0][1])
         self.assertEqual([c for c, _ in envoyes], [-2])
         self.assertEqual(
             bande[0],

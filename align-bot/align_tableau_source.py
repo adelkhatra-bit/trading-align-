@@ -546,6 +546,8 @@ def lignes_message(evt, public=False):
         lignes = lignes[:1] + [f"⏱ Reçu avec {evt['retard_min']} min de retard (coupure de la liaison)"] + lignes[1:]
     if evt.get("contexte"):
         lignes = lignes + list(evt["contexte"])
+    if evt.get("news_proche"):
+        lignes = lignes + [f"📰 News USA : {evt['news_proche']}. Le prix peut sauter ton stop."]
     if evt.get("scenario") and evt.get("evenement") in PRE_ENTREE + ENTREE_CONFIRMEE + SUIVI_POSITION:
         lignes = lignes + [f"Réf. {evt['scenario']}"]
     if public and evt.get("evenement") == PLAN:
@@ -704,6 +706,8 @@ cassure en 1 min, puis retour au bord de la zone|1 min break, then return to the
 valide si cloture 1 min au-dessus de|valid if 1 min close above
 valide si cloture 1 min sous|valid if 1 min close below
 puis retour au bord de la zone|then return to the edge of the zone
+📰 News USA : |📰 US news: 
+Le prix peut sauter ton stop.|Price can jump over your stop.
 TRAIT CASSÉ, SANS ENTRÉE|LINE BROKEN, NO ENTRY
 La zone a été touchée, puis une bougie 1 min a fermé au-dessus de|The zone was touched, then a 1 min candle closed above
 La zone a été touchée, puis une bougie 1 min a fermé sous|The zone was touched, then a 1 min candle closed below
@@ -819,6 +823,62 @@ def en_anglais(texte):
     for fr, en in _EN:
         texte = texte.replace(fr, en)
     return texte
+
+
+_NB = r"-?\d+(?:[.,]\d+)?"
+_NIVEAU = re.compile(r"^(?:📍 |🛑 |🎯 )?(Entrée visée|Entrée alignée|Entrée prévue|Entrée|Target entry|Aligned entry|Planned entry|Entry|SL prévu|SL planned|Stop prévu|Planned stop"
+                     rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|\([^()]*\))?$")
+_TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({_NB}), TP ({_NB}) / ({_NB}) / ({_NB})$", re.I)
+_RECIT = re.compile(r"^(?:Zone ?:|Grosses unités|Higher timeframes|Prix ?:|Price ?:|🧭|🕯|🔎|🎙 Position|(?:🟠|🟢|🔴) RSI |RSI|Réf\. |Ref\. |Valide par|Validated by|Prochain objectif|Next target|Dernier objectif|Last target"
+                    r"|⚠️ Entrée possible seulement|⚠️ Entry possible only|⚠️ Exécution manuelle|⚠️ Manual|Il est |It is |Déjà à l'abri|Already secured|Perte possible|Possible loss|Sa barre|Its bar|Tous les objectifs|All targets)")
+
+
+def _nom_court(label):
+    mots = {"visée": "", "alignée": "", "prévue": "", "prévu": "", "Target entry": "Entry", "Aligned entry": "Entry", "Planned entry": "Entry",
+            "Planned stop": "Stop", "planned": "", "Nouveau stop": "Stop", "New stop": "Stop"}
+    for a, b in mots.items():
+        label = label.replace(a, b)
+    return label.strip().replace("Stop", "SL")
+
+
+def rendu_telegram(texte):
+    """Adel, 27 décembre : « les points d'entrée, TopStep, aligne-les [...] les autres informations, mets-les dans Savoir plus ».
+
+    Mise en page seulement : chaque prix est recopié tel quel. Une ligne non reconnue reste visible, jamais cachée ni perdue."""
+    esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    lignes = [x for x in str(texte).split("\n") if x.strip()]
+    top = next((m.groups() for m in map(_TOPSTEP.match, lignes) if m), None)
+    niveaux, haut, bas, place = [], [], [], None
+    for x in lignes:
+        m = _NIVEAU.match(x)
+        if m:
+            place = len(haut) if place is None else place
+            niveaux.append([_nom_court(m.group(1)), m.group(2), m.group(3) or ""])
+        elif not _TOPSTEP.match(x):
+            (bas if _RECIT.match(x) else haut).append(x)
+    if top:
+        rang = {"Entrée": 0, "Entry": 0, "SL": 1, "TP 1": 2, "TP 2": 3, "TP 3": 4}
+        if [rang.get(n[0]) for n in niveaux] != [0, 1, 2, 3, 4]:      # tableau incomplet : la ligne TopStep reste écrite telle quelle
+            bas = [x for x in lignes if _TOPSTEP.match(x)] + bas
+        else:
+            for n in niveaux:
+                n[2] = top[rang[n[0]]]
+    if len(haut) > 1 and haut[0].endswith(" — ALIGN TABLEAU"):
+        haut[:2] = [haut[0][:-len(" — ALIGN TABLEAU")] + " · " + haut[1]]
+        place = None if place is None else max(1, place - 1)
+    sortie = [f"<b>{esc(haut[0])}</b>"] + [esc(x) for x in haut[1:]] if haut else []
+    if niveaux:
+        deux = any(n[2] for n in niveaux)
+        l0, l1, l2 = max(len(n[0]) for n in niveaux), max([11] + [len(n[1]) for n in niveaux]), max([7] + [len(n[2]) for n in niveaux])
+        rangs = [["", "TradingView", "TopStep"]] + niveaux
+        bloc = "\n".join((f"{a:<{l0}} {b:>{l1}}" + (f"  {c:>{l2}}" if deux else "")).rstrip() for a, b, c in rangs)
+        sortie.insert(place if place is not None else len(sortie), "<pre>" + esc(bloc) + "</pre>")
+    if len(bas) == 1 and bas[0].startswith(("Réf. ", "Ref. ")):      # une référence seule ne vaut pas un volet
+        sortie.append(f"<i>{esc(bas[0])}</i>")
+    elif bas:
+        titre = "🧠 Learn more" if re.search(r"\b(?:BUY|SELL|Ref\.|HIT|Next target)", texte) else "🧠 Savoir plus"
+        sortie.append("<blockquote expandable><b>" + titre + "</b>\n" + "\n".join(esc(x) for x in bas) + "</blockquote>")
+    return "\n".join(sortie)
 
 
 def _lignes_message(evt):
