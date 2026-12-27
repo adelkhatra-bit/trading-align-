@@ -465,7 +465,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261226-19": "meme format ; BTC entre encore depuis les petites zones",
                      "M1-20261227-20": "meme format ; pre-alerte BTC a 1/4 d'ATR, sans SL ni TP prevus",
                      "M1-20261227-21": "meme format ; entree BTC sur rebond en 5 min",
-                     "M1-20261227-22": "meme format ; pre-alerte a 150 points, sans niveau de validation"}
+                     "M1-20261227-22": "meme format ; pre-alerte a 150 points, sans niveau de validation",
+                     "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee"}
 
 
 def version_attendue(chemin=PINE):
@@ -478,6 +479,11 @@ def version_attendue(chemin=PINE):
         except OSError:
             _VERSION[chemin] = None
     return _VERSION[chemin]
+
+
+def _or_comme_btc(moteur):
+    m = re.fullmatch(r"M1-(\d{8})-(\d+)", str(moteur or ""))
+    return bool(m) and int(m.group(2)) >= 22
 
 
 def controler(evt, attendue=None):
@@ -493,7 +499,8 @@ def controler(evt, attendue=None):
         avis.append("Alerte TradingView pas à jour : dis-le à Claude")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
-        if evt.get("jour") == -sens and evt.get("h1") != sens:      # même règle que f_contreJour ; 1 h absente = refus
+        # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.
+        if not _or_comme_btc(evt.get("moteur")) and evt.get("jour") == -sens and evt.get("h1") != sens:      # ancien f_contreJour
             refus.append("contre la tendance du jour")
         if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
             refus.append("stop trop serré")

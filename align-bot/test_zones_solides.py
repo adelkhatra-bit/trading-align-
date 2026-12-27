@@ -10,26 +10,24 @@ PINE = (pathlib.Path(__file__).resolve().parent / "pine" / "ALIGN_TABLEAU.pine")
 MOTEUR = PINE.split("\nf_moteur() =>\n")[1].split("\nEtat lu = ")[0]
 
 
-def vrais(bougies, atr=10.0):
+def vrais(bougies, atr=10.0, garde=False):
     """Meme automate que f_vrais, ATR constant. Rend (haut, bas, haut tenu, bas tenu)."""
-    d, hi, lo, vh, vl, oh, ol = 0, None, None, None, None, False, False
+    d, hi, lo, H, L = 0, None, None, [], []
     for h, b, c in bougies:
         if hi is None:
             hi, lo = h, b
             continue
-        if vh is not None and c > vh + .5 * atr:
-            oh = False
-        if vl is not None and c < vl - .5 * atr:
-            ol = False
+        H = [x for x in H if c <= x + .5 * atr]
+        L = [x for x in L if c >= x - .5 * atr]
         if d >= 0:
             hi = max(hi, h)
         if d <= 0:
             lo = min(lo, b)
         if d >= 0 and hi - b >= 3 * atr:
-            vh, oh, d, lo = hi, True, -1, b
+            H, d, lo = (H if garde else []) + [hi], -1, b
         elif d <= 0 and h - lo >= 3 * atr:
-            vl, ol, d, hi = lo, True, 1, h
-    return vh, vl, oh, ol
+            L, d, hi = (L if garde else []) + [lo], 1, h
+    return H[-1] if H else None, L[-1] if L else None, bool(H), bool(L)
 
 
 class VraisNiveaux(unittest.TestCase):
@@ -47,16 +45,23 @@ class VraisNiveaux(unittest.TestCase):
     def test_une_cloture_au_dela_de_toute_la_zone_la_casse(self):
         self.assertFalse(vrais(self.MONTEE + [(149, 119, 121), (158, 120, 156)])[2])
 
+    def test_en_4h_le_sommet_precedent_non_casse_revient(self):
+        """BTC, decembre : sommet a 200, puis un sommet plus bas a 150 qui finit casse. La resistance est de nouveau 200."""
+        b = [(100, 95, 98), (200, 175, 198), (199, 100, 110), (150, 120, 148), (149, 105, 110), (165, 140, 160)]
+        self.assertEqual(vrais(b, garde=True)[0], 200)
+        self.assertEqual(vrais(b)[0], None)      # avant : plus aucune resistance
+
     def test_l_automate_du_graphique_est_le_meme(self):
-        f = PINE[PINE.index("f_vrais() =>"):PINE.index("// Bords de la zone solide")]
-        for x in ("close > vh + 0.5 * a", "close < vl - 0.5 * a", "hi - low >= 3.0 * a", "high - lo >= 3.0 * a",
+        f = PINE[PINE.index("f_vrais(bool garde) =>"):PINE.index("// Bords de la zone solide")]
+        for x in ("close > array.get(H, x) + 0.5 * a", "close < array.get(L, x) - 0.5 * a", "if not garde\n                array.clear(H)", "hi - low >= 3.0 * a", "high - lo >= 3.0 * a",
                   "[vh[1], vl[1], a[1], okH[1], okL[1]]"):
             self.assertIn(x, f)
 
 
 class UneSeuleSource(unittest.TestCase):
     def test_trois_unites_et_bougies_terminees(self):
-        self.assertEqual(re.findall(r'"(\d+)",\s+f_vrais\(\), lookahead=barmerge\.lookahead_on', MOTEUR), ["240", "60", "15"])
+        self.assertEqual(re.findall(r'"(\d+)",\s+f_vrais\((\w+)\), lookahead=barmerge\.lookahead_on', MOTEUR),
+                         [("240", "true"), ("60", "false"), ("15", "false")])
 
     def test_les_zones_dessinees_sont_celles_de_l_entree(self):
         self.assertIn("f_solide(m1Sens, m1Ext, solB, solH, solR)", MOTEUR)
