@@ -88,7 +88,7 @@ class Alertes(unittest.TestCase):
             "Declencheur  rebond confirme en 5 min, parti de cette zone · Prix  48720.00, a 16.00 de la zone · "
             "Unites  5m ▼ · RSI  5 min 41, 15 min 47 · Avis  rien ne bloque, j'attends le rebond confirme"))))
         self.assertIn("Zone : 48551.00 - 48704.00 (15 min)", m)
-        self.assertIn("Entrée : rebond confirm", m)
+        self.assertIn("Déclencheur : rebond confirm", m)
         self.assertNotIn("rebonds)", m)
 
 

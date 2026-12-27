@@ -160,7 +160,8 @@ class MoteurM1(unittest.TestCase):
         self.assertEqual(SRC.count("f_stopM1("), 2)
         # 3 appels : definition, plan du moteur, et plan PREVU de la zone approchee
         # (Adel, 25/12 : « il met les TP directement pour ne pas louper l'entree »).
-        self.assertEqual(SRC.count("f_objectifs("), 3)
+        # 4e appel (27/12) : le plan PREVU des zones solides BTC. Toujours la meme fonction, donc jamais un autre calcul.
+        self.assertEqual(SRC.count("f_objectifs("), 4)
 
     def test_aucun_bip_d_entree_sans_position_ouverte(self):
         self.assertIn("bool  aPlan = enPos or (plan and not nouveau)", SRC)
