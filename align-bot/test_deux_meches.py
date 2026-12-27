@@ -1,5 +1,6 @@
 """Entree apres deux meches sur la zone (Adel, 27 decembre). Meme automate que le graphique, rejoue sur le cas de la nuit."""
 import pathlib
+import re
 import unittest
 
 PINE = (pathlib.Path(__file__).resolve().parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
@@ -51,12 +52,24 @@ class DeuxMeches(unittest.TestCase):
             self.assertIn(x, BLOC)
         self.assertIn("pEnt := cX + m1Sens * 0.1 * atr15", PINE)
 
-    def test_bandeau_une_seule_ligne_de_plus_rien_deplace(self):
+    def test_une_ligne_par_duree_avec_couleurs(self):
+        """Adel, 27 decembre : une ligne par duree, vert en haut, rouge en bas, orange si indecis ou en retournement."""
         entete = PINE.split("string entete = raison")[1].split("string ligneContrats")[0]
-        self.assertEqual(entete.count("\\n"), 2)      # toujours trois lignes
-        self.assertIn('"\\nBougies  " + ligneMicro + "   RSI  5m "', entete)
-        self.assertIn('str.tostring(v, "#") + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? "!" : "")', PINE)
-        self.assertLess(PINE.index("f_fleche(int v) =>"), PINE.index("f_rsi(float v) =>"))
+        self.assertEqual(entete.count("\\n"), 1)
+        noms = re.findall(r'\n    f_duree\((\d+), "([^"]+)", (true|false)', PINE)
+        self.assertEqual([(int(n), x) for n, x, _ in noms], list(enumerate(("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine"), 3)))
+        self.assertIn("doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252", PINE)
+        self.assertIn("d == 1 and v < 50 or d == -1 and v > 50", PINE)
+        self.assertIn('(v > 70 or v < 30 ? " !" : "")', PINE)
+
+    def test_les_lignes_de_prix_ne_se_chevauchent_pas(self):
+        self.assertIn("int DECAL = 9", PINE)
+        rangs = [int(x) for x in re.findall(r"\n +f_ligne\((\d+),", PINE)] + [15]
+        self.assertEqual(len(rangs), len(set(rangs)))
+        self.assertGreater(min(rangs) + 9, 10)          # apres la derniere duree
+        self.assertLess(max(rangs) + 9, 35)             # dans le tableau
+        self.assertIn("table.new(position.bottom_left, 4, 35", PINE)
+        self.assertIn("table.clear(t, 0, 0, 3, 34)", PINE)
 
 
 if __name__ == "__main__":
