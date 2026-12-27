@@ -56,7 +56,7 @@ class DeuxMeches(unittest.TestCase):
         """Adel, 27 decembre : une ligne par duree, vert en haut, rouge en bas, orange si indecis ou en retournement."""
         entete = PINE.split("string entete = raison")[1].split("string ligneContrats")[0]
         self.assertEqual(entete.count("\\n"), 1)
-        noms = re.findall(r'\n    f_duree\((\d+), "([^"]+)", (true|false)', PINE)
+        noms = re.findall(r'\n    f_duree\((\d+), "([^"]+)", "([^"]+)"', PINE)
         self.assertEqual([(int(n), x) for n, x, _ in noms], list(enumerate(("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine"), 3)))
         self.assertIn("doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252", PINE)
         self.assertIn("d == 1 and v < 50 or d == -1 and v > 50", PINE)
@@ -64,7 +64,7 @@ class DeuxMeches(unittest.TestCase):
             if re.search(rf"\b{nom}\b", PINE):
                 self.assertIn(f"string {nom} =", PINE)
         self.assertIn('v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : ""', PINE)
-        self.assertEqual({a for _, _, a in noms}, {"true"})      # tendance, RSI et surcharge sur toutes les durees
+        self.assertEqual([u for _, _, u in noms], ["1", "3", "5", "15", "60", "240", "D", "W"])
 
     def test_aucun_nom_de_fonction_en_double(self):
         """TradingView refuse le script si un nom deja pris est redefini (vu le 27 decembre sur f_couleur)."""
@@ -78,8 +78,8 @@ class DeuxMeches(unittest.TestCase):
         self.assertEqual(len(rangs), len(set(rangs)))
         self.assertGreater(min(rangs) + 10, 10)         # apres la derniere duree
         self.assertLess(max(rangs) + 10, 26)            # dans le tableau
-        self.assertIn("table.new(position.bottom_left, 5, 26", PINE)
-        self.assertIn("table.clear(t, 0, 0, 4, 25)", PINE)
+        self.assertIn("table.new(position.bottom_left, 6, 26", PINE)
+        self.assertIn("table.clear(t, 0, 0, 5, 25)", PINE)
 
     def test_pourcentage_de_retournement_du_rsi(self):
         """Adel : « a 100 %, le RSI est sur le point de se retourner », sur toutes les durees. Affichage seulement."""
@@ -87,19 +87,21 @@ class DeuxMeches(unittest.TestCase):
         self.assertIn("(x - 50) / (nivH - 50) * 100 : (50 - x) / (50 - nivB) * 100", bloc)
         self.assertIn("math.min(100,", bloc)
         for rt in ("etat.rt1", "rt3", "etat.rt5", "etat.rt15", "etat.rt60", "etat.rt240", "etat.rtJ", "rtW"):
-            self.assertRegex(PINE, r'f_duree\(\d+, "[^"]+", true, [^\n]*, ' + re.escape(rt) + ", ")
+            self.assertRegex(PINE, r'f_duree\(\d+, "[^"]+", "[^"]+", [^\n]*, ' + re.escape(rt) + ", ")
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for rt in ("rt1", "rt5", "rt15", "rt60", "rt240", "rtJ"):      # lus puis transmis, jamais utilises pour decider
             self.assertEqual(len(re.findall(rf"\b{rt}\b", moteur)), 2, rt)
 
-    def test_une_bougie_sur_chaque_duree(self):
-        lignes = re.findall(r'\n    f_duree\(\d+, "([^"]+)", [^\n]*, (true|false), ([^\n]+)\)', PINE)
-        self.assertEqual({n: b for n, _, b in lignes}, {"1 min": "s1", "3 min": "s3", "5 min": "s5", "15 min": "nz(etat.bg15)", "1 h": "nz(etat.bg60)",
-                                                       "4 h": "nz(etat.bg240)", "Jour": "nz(etat.bgJ)", "Semaine": "nz(bgW)"})
-        self.assertEqual({a for _, a, _ in lignes}, {"true"})
+    def test_bougie_en_cours_et_derniere_cloture_sur_chaque_duree(self):
+        self.assertIn("int(math.sign(close - open)), int(math.sign(close[1] - open[1]))]", PINE)      # en cours, puis fermee
+        fins = dict(re.findall(r'\n    f_duree\(\d+, "([^"]+)", [^\n]*, (nz\([\w.]+\), nz\([\w.]+\))\)', PINE))
+        self.assertEqual({n: re.findall(r"(bg|cl)(\w+)", f) for n, f in fins.items()},
+                         {n: [("bg", u), ("cl", u)] for n, u in (("1 min", "1"), ("3 min", "3"), ("5 min", "5"), ("15 min", "15"),
+                                                                ("1 h", "60"), ("4 h", "240"), ("Jour", "J"), ("Semaine", "W"))})
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        for b in ("bg15", "bg60", "bg240", "bgJ"):      # lus puis transmis, jamais utilises pour decider
-            self.assertEqual(len(re.findall(rf"\b{b}\b", moteur)), 2, b)
+        for u in ("1", "5", "15", "60", "240", "J"):      # lus puis transmis, jamais utilises pour decider
+            for nom in ("bg" + u, "cl" + u):
+                self.assertEqual(len(re.findall(rf"\b{nom}\b", moteur)), 2, nom)
 
     def test_topstep_en_face_de_tradingview(self):
         self.assertIn('f_face(1, "", "TradingView", titreTop)', PINE)
