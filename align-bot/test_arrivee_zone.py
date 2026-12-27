@@ -60,7 +60,8 @@ class PlanPrevu(unittest.TestCase):
         self.assertTrue(any(x.startswith("🏦 TopStep : entr") and "49105, SL 48790, TP 49545 / 49680 / 49800" in x for x in lignes), lignes)
         self.assertIn("⚠️ Entrée possible seulement si le prix touche 48806.51, ou s'il laisse 2 mèches juste avant.", lignes)
         self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
-        self.assertIn('"\\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas)', PINE)
+        self.assertIn('"\\nTopStep  entree " + f_top(ent)', PINE)
+        self.assertIn("float ent = touchee ? f_valide(sz, struct1m, bz, hz) : sz == 1 ? hz : bz", PINE)
 
     def test_4_h_contre_prevenu_mais_sans_promettre_d_entree(self):
         contre = self.TEXTE.replace("Avis  rien ne bloque, j'attends le rebond confirme", "Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas")
@@ -99,7 +100,7 @@ class Diffusion(unittest.TestCase):
         self.assertIn("(array.get(arrVuLoin, i) ? 0.5 : 4) * 3600000", PINE)
         self.assertIn(">= 1.5 * arrPortee\n            array.set(arrVuLoin, i, true)", PINE)
         for op in ("array.push(arrVuLoin, false)", "array.shift(arrVuLoin)"):      # les quatre listes avancent ensemble
-            self.assertEqual(PINE.count(op), 1)
+            self.assertEqual(PINE.count(op), 2)      # approche et contact
 
     def test_une_seule_fois_par_zone_puis_a_nouveau_apres_4_heures(self):
         memoire = {}
@@ -121,7 +122,7 @@ class Graphique(unittest.TestCase):
 
     def test_btc_et_or_au_bord_et_de_la_bonne_couleur(self):
         b = self.bloc()
-        for x in ("bonneUT and solide and", "float arrDistMaxi = 0.25", "== 1\n", "== -1\n", "arrSens == 1 ? arrHaut : arrBas", "barstate.isconfirmed"):
+        for x in ("bonneUT and solide and", "float arrDistMaxi = 0.25", "== 1\n", "== -1\n", "f_texteZone(arrSens, arrBas, arrHaut, arrRang,", "barstate.isconfirmed"):
             self.assertIn(x, b)
 
     def test_ajout_pur_aucune_decision_du_moteur(self):

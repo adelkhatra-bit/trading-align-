@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-35"
+VERSION_MOTEUR = "M1-20261227-36"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2763,6 +2763,23 @@ f_rangZone(float b, float h) =>
                 v := i
     v
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
+// Le texte d'une zone, a l'approche ou au contact : une seule ecriture pour les deux messages.
+f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
+    float ent = touchee ? f_valide(sz, struct1m, bz, hz) : sz == 1 ? hz : bz
+    bool surcharge = f_surchauffe(sz, rsi5, rsi15)
+    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -sz ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    "🎯 ARRIVEE SUR ZONE — " + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
+         + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
+         + (solide ? "\nEntree visee  " + f_px(ent) + (touchee ? "   (trait de validation)" : "   (bord de la zone)")
+         + (na(rg) ? "" : "\nSL prevu  " + f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + f_px(array.get(z3, rg))
+             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
+         + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(sz == 1 ? hz : bz) + "   (bord de la zone)")
+         + "\nPrix  " + f_px(close) + ", a " + f_px(dist) + " de la zone"
+         + "\nUnites  " + ligneSens
+         + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)
+         + "\nRetournement RSI  5 min " + f_pct(etat.rt5) + ", 15 min " + f_pct(etat.rt15) + ", 1 h " + f_pct(etat.rt60) + ", 4 h " + f_pct(etat.rt240)
+         + "\nAvis  " + avis
+         + "\nCe n'est PAS une entree : attends ENTRY READY."
 bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut)
@@ -2779,20 +2796,7 @@ if zoneArrivee
         scenBas  := arrBas
         scenHaut := arrHaut
         scenSens := arrSens
-        bool surcharge = f_surchauffe(arrSens, rsi5, rsi15)
-        string avis = nz(d240) == -arrSens ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -arrSens ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(arrSens == 1 ? a1Touches : v1Touches, arrSens) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
-        string tArr = "🎯 ARRIVEE SUR ZONE — " + (arrSens == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker
-             + "\nZone  " + f_px(arrBas) + " - " + f_px(arrHaut) + "   (" + f_force(arrSens == 1 ? a1Touches : v1Touches) + ")"
-             + (solide ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
-             + (na(arrRang) ? "" : "\nSL prevu  " + f_px(array.get(zs, arrRang)) + "\nTP 1 prevu  " + f_px(array.get(z1, arrRang)) + "\nTP 2 prevu  " + f_px(array.get(z2, arrRang)) + "\nTP 3 prevu  " + f_px(array.get(z3, arrRang))
-                 + (aTop ? "\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas) + ", SL " + f_top(array.get(zs, arrRang)) + ", TP " + f_top(array.get(z1, arrRang)) + " / " + f_top(array.get(z2, arrRang)) + " / " + f_top(array.get(z3, arrRang)) : ""))
-             + "\nDeclencheur  valide si cloture 1 min " + (arrSens == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(arrSens, arrSens == 1 ? cP : cQ, arrBas, arrHaut)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
-             + "\nPrix  " + f_px(close) + ", a " + f_px(arrSens == 1 ? a1Dist : v1Dist) + " de la zone"
-             + "\nUnites  " + ligneSens
-             + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)
-             + "\nRetournement RSI  5 min " + f_pct(etat.rt5) + ", 15 min " + f_pct(etat.rt15) + ", 1 h " + f_pct(etat.rt60) + ", 4 h " + f_pct(etat.rt240)
-             + "\nAvis  " + avis
-             + "\nCe n'est PAS une entree : attends ENTRY READY."
+        string tArr = f_texteZone(arrSens, arrBas, arrHaut, arrRang, arrSens == 1 ? a1Touches : v1Touches, arrSens == 1 ? a1Dist : v1Dist, false, arrSens == 1 ? cP : cQ)
         alert(f_bip(tArr, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(arrSens) + f_jp("zone_low", arrBas) + f_jp("zone_high", arrHaut) + f_jtexte(tArr)), alert.freq_once_per_bar_close)
 // ═══ SCENARIO SUIVI SANS ENTREE ═══
 // Adel, 27 decembre 16 h 12 : « le marche est venu dans la zone numero 1 short, il l'a testee, ensuite il a casse la zone du bas. Donc le
@@ -2873,6 +2877,7 @@ var bool  pContact = false
 var int   pDitT = na
 var float pDitB = na
 bool pCasse = false
+bool pTouchee = false
 if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         pS := 0
@@ -2916,6 +2921,12 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             pCas := na
         if pS != 0
             if pS == 1 ? low <= pH : high >= pB
+                // Adel, 27 decembre 19 h 53 : « sur le graphique on a tout eu, comment ca se fait que Telegram n'a pas eu de message ? ». Zone
+                // annoncee a 16 h 48, touchee a 19 h : muet, il fallait 4 h. Le premier contact est donc annonce, sauf si la zone vient de
+                // l'etre (30 min). Mesure BTC, 122 jours, deux places : environ 4 messages de plus par jour.
+                int dejaDit = f_annonceLe(pB, pH)
+                if not pContact and not zoneApprochee and (na(dejaDit) or time - dejaDit >= 1800000)
+                    pTouchee := true
                 pContact := true
             // Un creux (sommet) 1 min confirme a moins de 0,6 ATR 15 min du bord : une approche.
             float sommet = pS == 1 ? cQ : cP
@@ -2932,6 +2943,24 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                     nRef   := scenZone != "" and scenSens == pS and math.min(pH, scenHaut) > math.max(pB, scenBas) ? scenZone : scenNeuf
                     nSens  := pS
                     nTrait := pTrait
+if pTouchee
+    int prT = f_rangZone(pB, pH)
+    if not na(prT)
+        array.push(arrVuBas, pB)
+        array.push(arrVuHaut, pH)
+        array.push(arrVuT, time)
+        array.push(arrVuLoin, false)
+        if array.size(arrVuT) > 20
+            array.shift(arrVuBas)
+            array.shift(arrVuHaut)
+            array.shift(arrVuT)
+            array.shift(arrVuLoin)
+        scenZone := scenNeuf
+        scenBas  := pB
+        scenHaut := pH
+        scenSens := pS
+        string tTou = f_texteZone(pS, pB, pH, prT, array.get(zt, prT), 0.0, true, pC)
+        alert(f_bip(tTou, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(pS) + f_jp("zone_low", pB) + f_jp("zone_high", pH) + f_jtexte(tTou)), alert.freq_once_per_bar_close)
 if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)

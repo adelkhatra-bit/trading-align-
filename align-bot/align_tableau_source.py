@@ -480,7 +480,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-31": "meme format ; pre-alerte a 100 points, muette quand la 4 h est contre",
                      "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree",
                      "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact",
-                     "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone"}
+                     "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone",
+                     "M1-20261227-35": "meme format ; sans message quand la zone deja annoncee est touchee"}
 
 
 def version_attendue(chemin=PINE):
@@ -699,6 +700,9 @@ Entrée prévue|Planned entry
 Stop prévu|Planned stop
 le prix se rapproche d’une zone d’achat|price is approaching a buy zone
 le prix se rapproche d’une zone de vente|price is approaching a sell zone
+le prix a touché une zone d’achat|price has touched a buy zone
+le prix a touché une zone de vente|price has touched a sell zone
+trait de validation|validation line
 le prix arrive sur une zone d’achat|price is reaching a buy zone
 le prix arrive sur une zone de vente|price is reaching a sell zone
 Entrée visée|Target entry
@@ -913,7 +917,8 @@ def _lignes_message(evt):
     if est_arrivee(evt):
         achat = evt.get("sens") == "LONG"
         prevu = any(x.lower().startswith("sl prévu") for x in texte)      # BTC : annoncee 250 points avant, avec le plan prevu
-        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix {'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
+        touchee = any(x.lower().startswith("etat ") and "zone touch" in x.lower() for x in texte)
+        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix {'a touché ' if touchee else 'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
                 "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
@@ -932,7 +937,7 @@ def _lignes_message(evt):
             bord = evt.get("zone_high") if achat else evt.get("zone_low")
             if any("4 h est contre" in x.lower() for x in texte):
                 lignes.append("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.")
-            elif bord is not None:
+            elif bord is not None and not touchee:
                 lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
         return lignes + ["N'entre pas encore : attends le message d'entrée."]
     if ev == ZONE_APPROCHEE:
