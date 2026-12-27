@@ -736,7 +736,8 @@ Information seulement, attends ENTRY READY.|Information only, wait for ENTRY REA
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
 ⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.|⏳ For now, the 5 and 15 min RSI overload is missing: no entry without it.
 ZONE TOUCHÉE|ZONE TOUCHED
-⏳ Pas encore validée : il faut une clôture 1 min au-delà du trait de validation.|⏳ Not validated yet: it needs a 1 min close beyond the validation line.
+⏳ Pas encore validée : il faut une clôture 1 min au-dessus de|⏳ Not validated yet: it needs a 1 min close above
+⏳ Pas encore validée : il faut une clôture 1 min sous|⏳ Not validated yet: it needs a 1 min close below
 ⚠️ Trait de validation |⚠️ Validation line 
  : au-delà du TP | : beyond TP 
 Si l'entrée vient de ce trait, le SL et les TP seront recalculés.|If the entry comes from this line, SL and TPs will be recalculated.
@@ -966,7 +967,8 @@ def _lignes_message(evt):
             if bord is not None and not touchee and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
             if touchee and any("rien ne bloque" in x.lower() for x in texte):
-                lignes.append("⏳ Pas encore validée : il faut une clôture 1 min au-delà du trait de validation.")
+                trait = next((m.group(1) for m in (re.search(r"valide si cloture 1 min (?:au-dessus de|sous)\s+(\d+(?:\.\d+)?)", x, re.I) for x in texte) if m), "")
+                lignes.append(f"⏳ Pas encore validée : il faut une clôture 1 min {'au-dessus de' if achat else 'sous'} {trait}.".replace(" .", "."))
             loin = _trait_trop_loin(texte, achat)
             if loin and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Trait de validation {loin[0]} : au-delà du {loin[1]}. Si l'entrée vient de ce trait, le SL et les TP seront recalculés.")

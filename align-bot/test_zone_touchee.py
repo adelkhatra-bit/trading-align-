@@ -55,12 +55,20 @@ class Graphique(unittest.TestCase):
         self.assertIn("vSens == 0 and not gOn and pS != 0 and pContact and na(pCas)", bloc)
         self.assertIn("ZONE TOUCHEE", bloc)
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        for nom in ("f_entreePrevue", "pTouT", "pContact"):
+        for nom in ("pTouT", "pContact"):
             self.assertNotIn(nom, moteur)
 
-    def test_entree_affichee_au_bord_quand_le_trait_depasse_le_tp1(self):
-        self.assertIn("f_entreePrevue(int s, float trait, float b, float h, float tp1)", PINE)
-        self.assertIn("entPr := f_entreePrevue(cote, entPr, pb, ph, array.get(z1, pr))", PINE)      # meme prix sur le graphique et sur Telegram
+    def test_l_entree_affichee_reste_au_bord_de_la_zone(self):
+        """Adel, 27 décembre 23 h 47 : « l'entrée, pourquoi il monte ? »"""
+        self.assertIn("float entPr = cote == 1 ? ph : pb", PINE)
+        self.assertNotIn("(trait de validation)", PINE)
+
+    def test_touchee_sans_blocage_dit_le_prix_qui_valide(self):
+        import test_trait_trop_loin as t
+        for m, sens, bas, haut, sl, tps, _, _, pres in t.CAS:
+            x = t.message(sens, bas, haut, sl, tps, pres, t.LIBRE, m, etat="\nEtat  zone touchee")
+            self.assertIn(f"⏳ Pas encore validée : il faut une clôture 1 min {'au-dessus de' if sens == 'LONG' else 'sous'} {pres}.", x)
+            self.assertIn("Not validated yet: it needs a 1 min close", src.en_anglais(x))
 
 
 class News(unittest.TestCase):

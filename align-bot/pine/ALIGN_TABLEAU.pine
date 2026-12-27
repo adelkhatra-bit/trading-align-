@@ -2772,17 +2772,16 @@ f_rangZone(float b, float h) =>
     v
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 // Le texte d'une zone, a l'approche ou au contact : une seule ecriture pour les deux messages.
-// Adel, 27 decembre 22 h 24 : entree visee 49 363, TP 1 49 583, mais trait de validation a 49 827 apres une chute rapide. Le trait n'est donc
-// l'entree affichee que s'il est encore avant le TP 1 ; sinon le bord de la zone, d'ou partent le SL et les TP. Affichage et message seulement.
-f_entreePrevue(int s, float trait, float b, float h, float tp1) => na(trait) or (not na(tp1) and (s == 1 ? trait >= tp1 : trait <= tp1)) ? (s == 1 ? h : b) : trait
+// Adel, 27 decembre 23 h 47 : « l'entree, pourquoi il monte ? Ce n'est pas normal ». L'entree affichee suivait le trait de validation :
+// 49 379, puis 49 875, puis 49 504 pour la meme zone. Elle reste au bord de la zone, d'ou partent le SL et les TP ; le trait bleu dit a part
+// ce qui valide. Affichage et message seulement : le moteur entre toujours a la cloture 1 min au-dela du trait.
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
-    float bordZ = sz == 1 ? hz : bz
-    float ent = touchee ? f_entreePrevue(sz, f_valide(sz, struct1m, bz, hz), bz, hz, na(rg) ? na : array.get(z1, rg)) : bordZ
+    float ent = sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -sz ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     "🎯 ARRIVEE SUR ZONE — " + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
-         + (solide ? "\nEntree visee  " + f_px(ent) + (ent != bordZ ? "   (trait de validation)" : "   (bord de la zone)")
+         + (solide ? "\nEntree visee  " + f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + f_px(array.get(z3, rg))
              + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
          + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(sz == 1 ? hz : bz) + "   (bord de la zone)")
@@ -3097,9 +3096,7 @@ if barstate.islast
             if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
-                // Zone touchee : l'entree suit le trait de validation, dans la zone ou dehors ; avant le contact, c'est le bord de la zone.
-                float entPr = cE == 1 and cS == cote ? f_valide(cote, cC, pb, ph) : cE == 0 and pS == cote and pContact and na(pCas) ? f_valide(cote, pC, pb, ph) : cote == 1 ? ph : pb
-                entPr := f_entreePrevue(cote, entPr, pb, ph, array.get(z1, pr))
+                float entPr = cote == 1 ? ph : pb      // toujours le bord de la zone, comme dans le message
                 array<float>  nivPr = array.from(entPr, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
                 array<string> nomPr = array.from("ENTREE", "SL", "TP 1", "TP 2", "TP 3")
                 for i = 0 to 4
