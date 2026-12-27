@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-31"
+VERSION_MOTEUR = "M1-20261227-32"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2696,7 +2696,12 @@ float arrDistMaxi = 0.25
 // en 40 a 55 min, avec 4 a 5 messages par jour, et la zone est touchee dans les 2 h une fois sur deux.
 // Le meme jour a 1 h 52, apres la premiere recue a 250 points : « c'est un peu trop tot ». Donc 150 points : zone touchee dans
 // l'heure 6 fois sur 10, en 20 a 25 min. A 2 h 13, sur celle recue a 140 points : « lance trop tot, un petit peu plus bas » : 100 points.
-float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15
+// A 15 h 33, prix a 49 835 pour une vente a 50 027, soit 192 points : « dans ces zones-la, on commence a avoir une prealerte [...] pour le
+// long et le short [...] pour ne pas le louper, parce que le marche va tres vite ». Puis a 15 h 36 : « il faut qu'a peu pres a 150, on recoit la
+// pre-alerte » : 150 points, et 9 points sur l'or (meme proportion).
+// Mesure BTC, 122 jours, deux places : a 100 points, 7 min d'avance en mediane et 27 a 31 % des zones touchees en moins de 3 min ; a 150
+// points, 11 a 12 min et 19 a 21 %, avec 6 a 7 pre-alertes par jour (4 h contre comprise), touchees dans l'heure 6 fois sur 10.
+float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15
 var array<float> arrVuBas  = array.new<float>()
 var array<float> arrVuHaut = array.new<float>()
 var array<int>   arrVuT    = array.new<int>()
@@ -2735,7 +2740,7 @@ f_rangZone(float b, float h) =>
                 v := i
     v
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
-bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0 and not (solide and nz(d240) == -arrSens)
+bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut)
         array.push(arrVuBas, arrBas)
@@ -2861,7 +2866,7 @@ if barstate.islast
                 ph := cH
                 pd := 0.0
             int   pr = f_rangZone(pb, ph)
-            if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote and nz(d240) != -cote
+            if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 array<float>  nivPr = array.from(cote == 1 ? ph : pb, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
                 array<string> nomPr = array.from("ENTREE", "SL", "TP 1", "TP 2", "TP 3")
@@ -2873,8 +2878,8 @@ if barstate.islast
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
-        bool  procheA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1 and nz(d240) != -1
-        bool  procheV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1 and nz(d240) != 1
+        bool  procheA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1
+        bool  procheV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1
         int   tS = cE > 0 ? cS : gOn ? gSens : procheA ? 1 : procheV ? -1 : 0
         float tN = cE > 0 or gOn ? (tS == 1 ? cB : cH) : tS == 1 ? a1Bas : tS == -1 ? v1Haut : na
         if tS != 0 and not na(tN)
@@ -2886,7 +2891,7 @@ if barstate.islast
         float tB = cE > 0 or gOn ? cB : tS == 1 ? a1Bas : v1Bas
         float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : tS == 1 ? cP : cQ, tB, tH)
         if not na(tV)
-            string attend = cE > 0 or gOn or f_zoneEntree(tS == 1 ? a1Touches : v1Touches, tS) ? "" : "  (15 min : entree apres surcharge)"
+            string attend = cE > 0 or gOn ? "" : nz(d240) == -tS ? "  (4 h CONTRE : pas d'entree)" : f_zoneEntree(tS == 1 ? a1Touches : v1Touches, tS) ? "" : "  (15 min : entree apres surcharge)"
             string tVal = gOn ? "✔ VALIDE : entree quand le prix revient a " : (cE > 0 ? "✔ " : "PROVISOIRE, apres contact de la zone : ") + (tS == 1 ? "LONG" : "SHORT") + " VALIDE si cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
             array.push(etiqRangs, label.new(bar_index - 110, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=label.style_label_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
