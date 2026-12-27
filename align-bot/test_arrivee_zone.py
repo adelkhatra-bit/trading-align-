@@ -51,6 +51,17 @@ class PlanPrevu(unittest.TestCase):
             self.assertIn(x, m)
         self.assertNotIn("ENTRY READY", m)
 
+    def test_prix_topstep_et_condition_de_contact(self):
+        """Adel, 27 decembre : « comment ca se fait qu'il n'a pas dit l'entree sur TopStep pour les utilisateurs ? »"""
+        top = "TopStep  entree 49105, SL 48790, TP 49545 / 49680 / 49800 · "
+        texte = self.TEXTE.replace("Declencheur", top + "Declencheur")
+        self.assertLess(len(texte), 600)
+        lignes = src.lignes_message(arrivee(texte=texte, zone_low=48503.17, zone_high=48806.51))
+        self.assertTrue(any(x.startswith("🏦 TopStep : entr") and "49105, SL 48790, TP 49545 / 49680 / 49800" in x for x in lignes), lignes)
+        self.assertIn("⚠️ Si le prix ne touche pas 48806.51, il n'y a pas d'entrée.", lignes)
+        self.assertIn("If price does not touch 48806.51, there is no entry.", src.en_anglais("\n".join(lignes)))
+        self.assertIn('"\\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas)', PINE)
+
     def test_100_points_sur_btc_et_6_sur_l_or(self):
         self.assertIn("float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15", PINE)
 

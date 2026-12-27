@@ -71,7 +71,14 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - vSens * margeSL * nz(atr15)", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
-        self.assertIn("if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
+        self.assertIn("if slS and not solide and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
+
+    def test_zones_solides_le_suiveur_attend_une_vraie_resistance_cassee(self):
+        """Adel, 26 decembre : « c'est une fois qu'on a casse une resistance vers le haut, a partir de la, on deplace le suiveur »."""
+        g = GESTION.split("if slS and solide and barstate.isconfirmed")[1].split("if slS and not solide")[0]
+        self.assertIn("array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x) : close < array.get(solB, x))", g)
+        self.assertIn("(vSens == 1 ? array.get(solB, x) : array.get(solH, x)) - vSens * margeSL * nz(atr15)", g)
+        self.assertLess(GESTION.index("if slS and solide"), GESTION.index("// Cliquet : le stop ne s'eloigne jamais."))
 
     def test_le_stop_n_utilise_que_des_bougies_terminees(self):
         self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')

@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-25"
+VERSION_MOTEUR = "M1-20261227-26"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1554,7 +1554,15 @@ f_moteur() =>
             // Protection de l'entree a +1 fois le risque : l'attendre jusqu'au TP 1 coutait 37 points (or, 15-23 decembre).
             // A chaque nouveau plus haut (achat) ou plus bas (vente), le stop passe derriere la
             // structure la plus proche, a au moins un demi ATR 15 min du prix.
-            if slS and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0
+            // Zones solides (BTC et or) : le suiveur ne passe que derriere une VRAIE resistance (support pour une vente) cassee en
+            // cloture 1 min. Adel, 26 decembre : « c'est pas le plus vite possible, c'est une fois qu'on a casse une resistance ».
+            // Mesure TradingView, 12 jours, memes trades : BTC +1293 -> +1789 points, or +2,5 -> +11.
+            if slS and solide and barstate.isconfirmed and array.size(solB) > 0
+                for x = 0 to array.size(solB) - 1
+                    if array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x) : close < array.get(solB, x))
+                        float cas = (vSens == 1 ? array.get(solB, x) : array.get(solH, x)) - vSens * margeSL * nz(atr15)
+                        brut := na(brut) ? cas : vSens == 1 ? math.max(brut, cas) : math.min(brut, cas)
+            if slS and not solide and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0
                 vExtSL := vExt
                 float niv = f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - vSens * margeSL * nz(atr15)
                 if not na(niv)
@@ -2534,7 +2542,8 @@ if zoneArrivee
         string tArr = "🎯 ARRIVEE SUR ZONE — " + (arrSens == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker
              + "\nZone  " + f_px(arrBas) + " - " + f_px(arrHaut) + "   (" + f_force(arrSens == 1 ? a1Touches : v1Touches) + ")"
              + (solide ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
-             + (na(arrRang) ? "" : "\nSL prevu  " + f_px(array.get(zs, arrRang)) + "\nTP 1 prevu  " + f_px(array.get(z1, arrRang)) + "\nTP 2 prevu  " + f_px(array.get(z2, arrRang)) + "\nTP 3 prevu  " + f_px(array.get(z3, arrRang)))
+             + (na(arrRang) ? "" : "\nSL prevu  " + f_px(array.get(zs, arrRang)) + "\nTP 1 prevu  " + f_px(array.get(z1, arrRang)) + "\nTP 2 prevu  " + f_px(array.get(z2, arrRang)) + "\nTP 3 prevu  " + f_px(array.get(z3, arrRang))
+                 + (aTop ? "\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas) + ", SL " + f_top(array.get(zs, arrRang)) + ", TP " + f_top(array.get(z1, arrRang)) + " / " + f_top(array.get(z2, arrRang)) + " / " + f_top(array.get(z3, arrRang)) : ""))
              + "\nDeclencheur  valide si cloture 1 min " + (arrSens == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(arrSens, arrSens == 1 ? cP : cQ, arrBas, arrHaut)) + ", puis retour au bord de la zone" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
              + "\nPrix  " + f_px(close) + ", a " + f_px(arrSens == 1 ? a1Dist : v1Dist) + " de la zone"
              + "\nUnites  " + ligneSens
