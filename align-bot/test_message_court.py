@@ -29,11 +29,16 @@ class MessageCourt(unittest.TestCase):
     def test_topstep_sous_tradingview_meme_presentation_prix_exacts(self):
         for texte in (PRE, PLAN, src.en_anglais(PRE), src.en_anglais(PLAN)):
             visible = decouper(texte)[0]
-            tv, top = (re.findall(r"^(.+? : )<b>([\d.]+)</b>$", x, re.M) for x in visible.split("🏦 <b>TopStep</b>"))
+            tv, top = (re.findall(r"^(.+? : )<b>([\d.]+)</b>(?: \([^)]+\))?$", x, re.M) for x in visible.split("🏦 <b>TopStep</b>"))
             self.assertIn("📈 <b>TradingView</b>", visible.split("🏦")[0])
             self.assertEqual([p for _, p in tv], [n[1] for n in NIV])
             self.assertEqual([p for _, p in top], [n[2] for n in NIV])
             self.assertEqual([n for n, _ in tv], [n for n, _ in top])      # mêmes lignes, même ordre, mêmes icônes
+
+    def test_bord_de_la_zone_sur_les_deux_entrees(self):
+        visible = decouper(PRE)[0]
+        self.assertIn("📍 Entrée visée : <b>50517.20</b> (bord de la zone)", visible)
+        self.assertIn("📍 Entrée visée : <b>50795</b> (bord de la zone)", visible)
 
     def test_sans_topstep_pas_de_bloc_vide(self):
         self.assertNotIn("TopStep", src.rendu_telegram(re.sub(r"  \(TopStep \d+\)", "", PLAN)))
