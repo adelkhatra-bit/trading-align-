@@ -81,6 +81,17 @@ class DeuxMeches(unittest.TestCase):
         self.assertIn("table.new(position.bottom_left, 5, 26", PINE)
         self.assertIn("table.clear(t, 0, 0, 4, 25)", PINE)
 
+    def test_pourcentage_de_retournement_du_rsi(self):
+        """Adel : « a 100 %, le RSI est sur le point de se retourner », sur toutes les durees. Affichage seulement."""
+        bloc = PINE.split("f_retour(float x) =>")[1].split("f_dir() =>")[0]
+        self.assertIn("(x - 50) / (nivH - 50) * 100 : (50 - x) / (50 - nivB) * 100", bloc)
+        self.assertIn("math.min(100,", bloc)
+        for rt in ("etat.rt1", "rt3", "etat.rt5", "etat.rt15", "etat.rt60", "etat.rt240", "etat.rtJ", "rtW"):
+            self.assertRegex(PINE, r'f_duree\(\d+, "[^"]+", true, [^\n]*, ' + re.escape(rt) + ", ")
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        for rt in ("rt1", "rt5", "rt15", "rt60", "rt240", "rtJ"):      # lus puis transmis, jamais utilises pour decider
+            self.assertEqual(len(re.findall(rf"\b{rt}\b", moteur)), 2, rt)
+
     def test_topstep_en_face_de_tradingview(self):
         self.assertIn('f_face(1, "", "TradingView", titreTop)', PINE)
         for a, b in (('3, "Entree"', "f_topMoi(aEnt)"), ('4, "Stop"', "f_topMoi(aStop)"), ('5, "TP 1"', "f_topMoi(aObj1)"),
