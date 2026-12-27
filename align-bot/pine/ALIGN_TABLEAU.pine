@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-33"
+VERSION_MOTEUR = "M1-20261227-34"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2832,11 +2832,87 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) an
             nSens  := nS
             nTrait := trait
             nS     := 0
-if nCasse
+// ═══ LE PLAN RESTE AFFICHE ═══
+// Adel, 27 decembre 18 h 36 : « le trait bleu, des qu'il arrive sur le point d'entree, a partir de la il ne faut pas l'enlever s'il redescend.
+// Il faut laisser le plan. Pareil sur le gold et le BTC ». Le plan de la derniere zone approchee reste donc trace jusqu'a ce que la zone
+// casse, qu'une position s'ouvre, qu'une autre zone soit approchee, ou 4 h. Les niveaux sont toujours ceux de la zone du moteur.
+// Affichage et message d'information : aucune entree ne lit ces variables. Mesure de ses 3 touches puis trait casse, sans contact et 4 h
+// contre, 122 jours : -11 809 et -10 070 points. L'entree exige donc toujours le contact.
+f_rangProche(float b, float h, int cote) =>
+    int v = na
+    float mieux = 0.0
+    if not na(b) and not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            float commun = math.min(h, array.get(zh, i)) - math.max(b, array.get(zb, i))
+            if array.get(zr, i) == cote and commun >= 0.5 * math.min(h - b, array.get(zh, i) - array.get(zb, i)) and commun > mieux
+                mieux := commun
+                v := i
+    v
+var int   pS = 0
+var float pB = na
+var float pH = na
+var float pX = na
+var float pC = na
+var int   pT = na
+var int   pN = 0
+var int   pCas = na
+var bool  pContact = false
+var int   pDitT = na
+var float pDitB = na
+bool pCasse = false
+if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
+    if vSens != 0 or gOn
+        pS := 0
+    else
+        int pRang = pS == 0 ? na : f_rangProche(pB, pH, pS)
+        if not na(pRang)
+            pB := array.get(zb, pRang)
+            pH := array.get(zh, pRang)
+        if pS != 0 and (na(pRang) or (pS == 1 ? close < pB : close > pH) or time - pT > 4 * 3600000)
+            pS := 0
+        bool presA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1
+        bool presV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1
+        int  pCote  = presA and presV ? (a1Dist <= v1Dist ? 1 : -1) : presA ? 1 : presV ? -1 : 0
+        float presB = pCote == 1 ? a1Bas : v1Bas
+        float presH = pCote == 1 ? a1Haut : v1Haut
+        if pCote != 0 and (pS != pCote or math.min(presH, pH) <= math.max(presB, pB))
+            pS := pCote
+            pB := presB
+            pH := presH
+            pX := pCote == 1 ? low : high
+            pC := pCote == 1 ? cP : cQ
+            pT := time
+            pN := 0
+            pCas := na
+            pContact := false
+        else if pS != 0 and (pS == 1 ? low < pX : high > pX)
+            pX := pS == 1 ? low : high
+            pC := pS == 1 ? cP : cQ
+            pT := time
+            pCas := na
+        if pS != 0
+            if pS == 1 ? low <= pH : high >= pB
+                pContact := true
+            // Un creux (sommet) 1 min confirme a moins de 0,6 ATR 15 min du bord : une approche.
+            float sommet = pS == 1 ? cQ : cP
+            if sommet != nz(pS == 1 ? cQ[1] : cP[1], sommet) and (pS == 1 ? sommet <= pH + 0.6 * atr15 : sommet >= pB - 0.6 * atr15)
+                pN += 1
+            float pTrait = f_valide(pS, pC, pB, pH)
+            if na(pCas) and not na(pC) and (pS == 1 ? close > pTrait : close < pTrait)
+                pCas := time
+                bool pDeja = not na(pDitT) and time - pDitT < 4 * 3600000 and math.abs(pB - pDitB) <= 0.25 * atr15
+                if not pContact and pN >= 2 and not pDeja and not nCasse
+                    pCasse := true
+                    pDitT  := time
+                    pDitB  := pB
+                    nRef   := scenZone != "" and scenSens == pS and math.min(pH, scenHaut) > math.max(pB, scenBas) ? scenZone : scenNeuf
+                    nSens  := pS
+                    nTrait := pTrait
+if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
-         + "\nLa zone a ete touchee, puis une bougie 1 min a ferme " + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)
+         + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)
          + "\nPrix  " + f_px(close)
-         + "\nN'entre pas : " + (nz(d240) == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
+         + "\nN'entre pas : " + (pCasse ? "la zone n'a pas ete touchee" + (nz(d240) == -nSens ? " et la 4 h est CONTRE" : "") : nz(d240) == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
          + "\nInformation seulement, attends ENTRY READY."
     alert(f_bip(tCas0, f_jbase("PREPARATION") + f_jscen(nRef) + f_jsens(nSens) + f_jtexte(tCas0)), alert.freq_once_per_bar_close)
 // ═══ ZONES D'ATTENTE ET ZONE VISEE ═══
@@ -2933,6 +3009,14 @@ if barstate.islast
                 pb := cB
                 ph := cH
                 pd := 0.0
+            else if pS == cote
+                int garde = f_rangProche(pB, pH, cote)
+                if not na(garde)
+                    pb := array.get(zb, garde)
+                    ph := array.get(zh, garde)
+                    pd := 0.0
+            else if pS != 0
+                pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
             if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
@@ -2949,18 +3033,20 @@ if barstate.islast
     if voirZones and solide and bonneUT and vSens == 0
         bool  procheA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1
         bool  procheV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1
-        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : procheA ? 1 : procheV ? -1 : 0
-        float tN = cE > 0 or gOn ? (tS == 1 ? cB : cH) : nS != 0 ? (nS == 1 ? nB : nH) : tS == 1 ? a1Bas : tS == -1 ? v1Haut : na
+        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0
+        float tN = cE > 0 or gOn ? (tS == 1 ? cB : cH) : nS != 0 ? (nS == 1 ? nB : nH) : pS != 0 ? (pS == 1 ? pB : pH) : tS == 1 ? a1Bas : tS == -1 ? v1Haut : na
         if tS != 0 and not na(tN)
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=2, style=line.style_solid))
             array.push(etiqRangs, label.new(bar_index - 110, tN, "✖ ANNULE si cloture 1 min " + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=label.style_label_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche : provisoire tant que le prix n'est pas dans la zone (le dernier sommet 1 min peut encore bouger).
-        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : tS == 1 ? a1Haut : v1Haut
-        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : tS == 1 ? a1Bas : v1Bas
-        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : tS == 1 ? cP : cQ, tB, tH)
+        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut
+        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pS != 0 ? pB : tS == 1 ? a1Bas : v1Bas
+        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)
         if not na(tV)
             string attend = cE > 0 or gOn ? "" : nz(d240) == -tS ? "  (4 h CONTRE : pas d'entree)" : f_zoneEntree(tS == 1 ? a1Touches : v1Touches, tS) ? "" : "  (15 min : entree apres surcharge)"
+            if cE == 0 and nS == 0 and not gOn and pS != 0 and not na(pCas)
+                attend := "  (casse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") + (pContact ? ")" : " sans toucher la zone : pas d'entree)")
             string tVal = gOn ? "✔ VALIDE : entree quand le prix revient a " : (cE > 0 or nS != 0 ? "✔ " : "PROVISOIRE, apres contact de la zone : ") + (tS == 1 ? "LONG" : "SHORT") + " VALIDE si cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
             array.push(etiqRangs, label.new(bar_index - 110, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=label.style_label_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
