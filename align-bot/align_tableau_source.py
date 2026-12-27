@@ -470,7 +470,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-21": "meme format ; entree BTC sur rebond en 5 min",
                      "M1-20261227-22": "meme format ; pre-alerte a 150 points, sans niveau de validation",
                      "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee",
-                     "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h"}
+                     "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h",
+                     "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep"}
 
 
 def version_attendue(chemin=PINE):
@@ -617,6 +618,8 @@ N'entre pas encore : attends que le prix revienne à l'entrée.|Do not enter yet
 N'entre pas encore : attends que le prix revienne a l'entrée.|Do not enter yet: wait for price to come back to the entry.
 N'entre pas encore : attends ENTRE TOUT DE SUITE.|Do not enter yet: wait for ENTER NOW.
 N'entre pas encore : attends ENTRY READY.|Do not enter yet: wait for ENTRY READY.
+⚠️ Si le prix ne touche pas |⚠️ If price does not touch 
+, il n'y a pas d'entrée.|, there is no entry.
 N'entre pas encore : attends le message d'entrée.|Do not enter yet: wait for the entry message.
 N'entre pas encore : attends le retest de la ligne.|Do not enter yet: wait for the line to be retested.
 N'entre pas. Si tu as placé un ordre, retire-le.|Do not enter. If you placed an order, remove it.
@@ -794,12 +797,16 @@ def _lignes_message(evt):
         lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix {'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
-                "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+                "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
         for x in texte[1:]:
             for debut, nom in noms.items():
                 if x.startswith(debut + " "):
                     lignes.append(f"{nom} : {re.sub(r'  +', ' ', x[len(debut):].strip())}")
                     break
+        if prevu:      # 27 decembre : prix reparti a 55 points de la zone, Adel attendait l'entree
+            bord = evt.get("zone_high") if achat else evt.get("zone_low")
+            if bord is not None:
+                lignes.append(f"⚠️ Si le prix ne touche pas {_px(bord)}, il n'y a pas d'entrée.")
         return lignes + ["N'entre pas encore : attends le message d'entrée."]
     if ev == ZONE_APPROCHEE:
         lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
