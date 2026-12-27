@@ -1,4 +1,4 @@
-"""Adel, 27 décembre : message court, prix TradingView et TopStep alignés, le reste dans « Savoir plus »."""
+"""Adel, 27 décembre : message court, TradingView puis TopStep dessous, le reste dans « En savoir plus »."""
 import html
 import re
 import sys
@@ -21,25 +21,25 @@ PLAN = ("🟠 BTC — ALIGN TABLEAU\n✅ ENTRY READY — entrée confirmée\n�
 
 def decouper(texte):
     r = src.rendu_telegram(texte)
-    table = re.search(r"<pre>(.*?)</pre>", r, re.S)
     volet = re.search(r"<blockquote expandable>(.*?)</blockquote>", r, re.S)
-    visible = re.sub(r"<blockquote.*?</blockquote>|<pre>.*?</pre>", "", r, flags=re.S)
-    return visible, [x.split("  ") for x in table.group(1).split("\n")] if table else [], volet.group(1) if volet else "", table.group(1) if table else ""
+    return re.sub(r"<blockquote.*?</blockquote>", "", r, flags=re.S), volet.group(1) if volet else ""
 
 
 class MessageCourt(unittest.TestCase):
-    def test_les_deux_colonnes_sont_alignees_avec_les_prix_exacts(self):
-        for texte in (PRE, PLAN):
-            bloc = decouper(texte)[3].split("\n")
-            self.assertEqual(bloc[0].split(), ["TradingView", "TopStep"])
-            for ligne, (nom, tv, top) in zip(bloc[1:], NIV):
-                self.assertTrue(ligne.startswith(nom))
-                self.assertEqual(ligne.split()[-2:], [tv, top])
-            self.assertEqual({len(x) for x in bloc}, {len(bloc[0])})
-            self.assertLessEqual(len(bloc[0]), 30)      # tient sur un téléphone
+    def test_topstep_sous_tradingview_meme_presentation_prix_exacts(self):
+        for texte in (PRE, PLAN, src.en_anglais(PRE), src.en_anglais(PLAN)):
+            visible = decouper(texte)[0]
+            tv, top = (re.findall(r"^(.+? : )<b>([\d.]+)</b>$", x, re.M) for x in visible.split("🏦 <b>TopStep</b>"))
+            self.assertIn("📈 <b>TradingView</b>", visible.split("🏦")[0])
+            self.assertEqual([p for _, p in tv], [n[1] for n in NIV])
+            self.assertEqual([p for _, p in top], [n[2] for n in NIV])
+            self.assertEqual([n for n, _ in tv], [n for n, _ in top])      # mêmes lignes, même ordre, mêmes icônes
+
+    def test_sans_topstep_pas_de_bloc_vide(self):
+        self.assertNotIn("TopStep", src.rendu_telegram(re.sub(r"  \(TopStep \d+\)", "", PLAN)))
 
     def test_le_recit_est_replie_mais_jamais_une_mise_en_garde(self):
-        visible, _, volet, _ = decouper(PRE)
+        visible, volet = decouper(PRE)
         for x in ("Zone :", "🧭 Unités", "RSI 5 min", "Réf."):
             self.assertIn(x, volet)
             self.assertNotIn(x, visible)
