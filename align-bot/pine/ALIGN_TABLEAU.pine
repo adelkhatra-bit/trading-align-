@@ -87,7 +87,7 @@ ecartRegle  = input.float(13.6, "Ecart TopStep de secours (en points)", minval=0
 
 gM = "4 · Ma position reelle (TopStep)"
 monSens   = input.string("—", "Je suis en position", options=["—", "Achat", "Vente"], group=gM, tooltip="TradingView ne peut pas lire ton compte TopStep. Tant que c'est sur —, le tableau suit le plan du moteur, pas ton trade. Remets — quand tu es sorti.")
-monEntree = input.float(0.0, "Mon prix d'entree TopStep", minval=0.0, step=0.1, group=gM)
+monEntree = input.float(0.0, "Mon prix d'entree TopStep (0 = automatique)", minval=0.0, step=0.1, group=gM, tooltip="Adel, 27 decembre : tape ici le prix d'entree que TopStep t'a donne. Le SL, les TP et le stop suiveur de la colonne TopStep se recalculent a partir de ce prix, avec les memes distances que le trade du tableau. Laisse « Je suis en position » sur — pour cela. Remets 0 quand tu es sorti. Ce prix ne change que l'affichage de ce graphique : ni les alertes, ni Telegram.")
 monStop   = input.float(0.0, "Mon stop TopStep", minval=0.0, step=0.1, group=gM, tooltip="Le tableau ne proposera jamais un stop plus loin que celui-ci.")
 monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entree", group=gM)
 
@@ -272,6 +272,8 @@ type Etat
     float rsi60 = na
     float rsi240 = na
     float rsiJour = na
+    int d1 = 0
+    float rsi1 = na
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -950,6 +952,7 @@ f_moteur() =>
     [d60,  rsi60]  = request.security(syminfo.tickerid, "60",  f_dir())
     [d240, rsi240] = request.security(syminfo.tickerid, "240", f_dir())
     [dD,   rsiD]   = request.security(syminfo.tickerid, "D",   f_dir())
+    [d1,   rsi1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -1755,7 +1758,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1852,6 +1855,7 @@ float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
 [dWbrut, rsiW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
 int dW = nz(dWbrut)
+[d3brut, rsi3] = request.security(syminfo.tickerid, "3", f_dir(), calc_bars_count=300)      // affichage seulement
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -1960,14 +1964,25 @@ f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
 f_mnt(float niveau, float entree, float sens) =>
     na(vPoint) or na(niveau) or na(entree) or sens == 0 ? "" : "   " + ((niveau - entree) * sens * vPoint >= 0 ? "+" : "") + str.tostring((niveau - entree) * sens * vPoint, "#.##") + vUnite 
 f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
+// Adel, 27 decembre : « que je puisse mettre le prix d'entree que j'ai sur TopStep, et ca me donne le SL et le TP ».
+// Colonne TopStep et traits du graphique seulement : les alertes gardent f_top, donc l'ecart mesure pour tout le monde.
+// Un prix oublie d'un ancien trade (plus loin que le risque du trade affiche) est ignore, et le tableau le dit.
+bool  niveauxLa = not na(aEnt) and not na(aStop)
+float attendu   = aEnt + nz(ecartTop)
+bool  monPrixOk = monEntree > 0 and not reel and niveauxLa and math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))
+f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + monEntree - aEnt) / (estBtc ? 5 : 0.1)) * (estBtc ? 5 : 0.1), estBtc ? "#" : "#.0") : f_top(v)
+bool  voirTop   = aTop or monPrixOk
+string titreTop = monEntree <= 0 or reel ? (estBtc ? "TopStep MBT" : "TopStep") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
 // Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
 // Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
 // indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
-// RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux. « ! » = surcharge (au-dela de 70 ou sous 30).
-f_rsi(float v) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? " !" : "")
+// RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
+f_rsi(float v) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0)
+// Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
+f_surcharge(float v) => na(v) ? "" : v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
 f_douteRsi(float v) => v >= 45 and v <= 55
 // La tendance se retourne quand le RSI de la meme unite est passe de l'autre cote de 50.
@@ -1996,7 +2011,7 @@ float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * vPoint
 string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat")
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + f_px(vStop)
-     : f_px(vSui) + (aTop ? "  |  TopStep " + f_top(vSui) : "") + suiMontant
+     : f_px(vSui) + suiMontant
 // ═══════════════════════════════════════════════════════════════════════
 // Adel, 25 decembre : " il faut qu'on arrive a anticiper le marche...
 // regarde les endroits ou il faut aller recuperer la liquidite ".
@@ -2063,56 +2078,67 @@ if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 a
 [sProB, sProH, sProT, sProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
 [rProB, rProH, rProT, rProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
 bool grise   = voirZones and vSens == 0 and gSens == 0 and not na(apBas) and apTouches >= 3
-var table t = table.new(position.bottom_left, 4, 35, border_width=1)
-// Les 9 lignes des durees (titres + 1 min a semaine) passent avant « Prix » : tout le reste descend d'autant.
-int DECAL = 9
+var table t = table.new(position.bottom_left, 5, 26, border_width=1)
+// Les 9 lignes des durees et la ligne « TradingView | TopStep » passent avant « Prix » : tout le reste descend d'autant.
+int DECAL = 10
 color FOND_DUREE = color.new(#0b0e14, 15)      // les bougies ne passent plus derriere les durees
 
 f_ligne(int r, string a, string b) =>
     table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, 3, r + DECAL)
+    table.merge_cells(t, 1, r + DECAL, 4, r + DECAL)
+// Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
+f_face(int r, string a, string b, string top) =>
+    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
+    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 3, r + DECAL, 4, r + DECAL)
 f_voyant(int col, int r, string s, color c) =>
     table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
 f_duree(int r, string nom, bool aSens, int d, float v, bool aBougie, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
     f_voyant(1, r, aSens ? f_fleche(d) : "", f_teinte(d, f_douteSens(d, v)))
     f_voyant(2, r, aSens ? f_rsi(v) : "", f_teinte(v > 50 ? 1 : -1, f_douteRsi(v)))
-    f_voyant(3, r, aBougie ? f_fleche(b) : "", f_teinte(b, false))
+    f_voyant(3, r, aSens ? f_surcharge(v) : "", f_teinte(v > 70 ? 1 : v < 30 ? -1 : 0, false))
+    f_voyant(4, r, aBougie ? f_fleche(b) : "", f_teinte(b, false))
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
 if barstate.islast
-    table.clear(t, 0, 0, 3, 34)
+    table.clear(t, 0, 0, 4, 25)
     table.set_position(t, pos)
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
     // Le panneau reste donc court ; le detail part dans le texte des alertes.
     table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
-    table.merge_cells(t, 0, 0, 3, 0)
+    table.merge_cells(t, 0, 0, 4, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
-    table.merge_cells(t, 0, 1, 3, 1)
+    table.merge_cells(t, 0, 1, 4, 1)
     f_titre(0, "Duree")
     f_titre(1, "Tendance")
     f_titre(2, "RSI")
-    f_titre(3, "Bougie")
-    f_duree(3, "1 min", false, 0, na, true, s1)
-    f_duree(4, "3 min", false, 0, na, true, s3)
+    f_titre(3, "Surcharge")
+    f_titre(4, "Bougie")
+    f_duree(3, "1 min", true, nz(etat.d1), etat.rsi1, true, s1)
+    f_duree(4, "3 min", true, nz(d3brut), rsi3, true, s3)
     f_duree(5, "5 min", true, nz(d5), rsi5, true, s5)
     f_duree(6, "15 min", true, nz(d15), rsi15, false, 0)
     f_duree(7, "1 h", true, nz(d60), etat.rsi60, false, 0)
     f_duree(8, "4 h", true, nz(d240), etat.rsi240, false, 0)
     f_duree(9, "Jour", true, nz(dD), etat.rsiJour, false, 0)
     f_duree(10, "Semaine", true, nz(dW), rsiW, false, 0)
-    f_ligne(2, "Prix", f_px(close))
-    f_ligne(3, "Entree", f_px(aEnt))
-    f_ligne(4, "Stop", f_px(aStop) + f_mnt(aStop, aEnt, aSens))
-    f_ligne(5, "TP 1", (enPos and vT1 ? "atteint " + f_px(aObj1) : f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens))
+    if estOr or estBtc
+        f_face(1, "", "TradingView", titreTop)
+    f_face(2, "Prix", f_px(close), f_top(close))
+    f_face(3, "Entree", f_px(aEnt), f_topMoi(aEnt))
+    f_face(4, "Stop", f_px(aStop) + f_mnt(aStop, aEnt, aSens), f_topMoi(aStop))
+    f_face(5, "TP 1", (enPos and vT1 ? "atteint " + f_px(aObj1) : f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens), f_topMoi(aObj1))
     if nbObj >= 2
-        f_ligne(6, "TP 2", (enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens))
+        f_face(6, "TP 2", (enPos and vT2 ? "atteint " + f_px(aObj2) : f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens), f_topMoi(aObj2))
     if nbObj >= 3
-        f_ligne(7, "TP 3", (enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
+        f_face(7, "TP 3", (enPos and vT3 ? "atteint " + f_px(aObj3) : f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens), f_topMoi(aObj3))
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((vEnt - stopEff) * vSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
-    f_ligne(9, "Stop suiveur", ligneSui)
+    f_face(9, "Stop suiveur", ligneSui, vSens == 0 or na(vSui) ? "—" : f_topMoi(vSui))
     bool auPlan = vSens != 0 or gSens != 0
     // BTC : la zone solide la plus proche de chaque cote, jamais les anciennes petites zones du moteur.
     string prochesBtc = (na(sProH) ? "—" : f_px(sProH)) + " / " + (na(rProB) ? "—" : f_px(rProB))
@@ -2120,19 +2146,6 @@ if barstate.islast
          auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : solide ? prochesBtc : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
-    // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
-    if estOr or estBtc
-        table.cell(t, 0, 15 + DECAL, estBtc ? "— TOPSTEP MBT —" : "— TOPSTEP —", text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_left)
-        table.merge_cells(t, 0, 15 + DECAL, 3, 15 + DECAL)
-        f_ligne(16, "Prix", f_top(close))
-        f_ligne(17, "Entree", f_top(aEnt))
-        f_ligne(18, "Stop", f_top(aStop))
-        f_ligne(19, "TP 1", f_top(aObj1))
-        if nbObj >= 2
-            f_ligne(20, "TP 2", f_top(aObj2))
-        if nbObj >= 3
-            f_ligne(21, "TP 3", f_top(aObj3))
-        f_ligne(22, "Stop suiveur", vSens == 0 or na(vSui) ? "—" : f_top(vSui))
 
 // ───────────────────────────── lignes sur le graphique ─────────────────────────────
 // Adel, 23 decembre : " il n'y a meme plus marque l'entree, si c'est un short, si c'est un
@@ -2184,33 +2197,33 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (aTop ? "   |   TopStep " + f_top(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "   |   TopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (aTop ? "   |   TopStep " + f_top(aEnt) : ""), color.white, line.style_solid, 2)
+        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (voirTop ? "   |   TopStep " + f_topMoi(aEnt) : ""), color.white, line.style_solid, 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
             label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (aTop ? "   |   TopStep " + f_top(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "   |   TopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)
-            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (aTop ? "   |   TopStep " + f_top(aObj1) : ""), color.green, line.style_solid, 1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "   |   TopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
             lT1 := a3
             eT1 := b3
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (aTop ? "   |   TopStep " + f_top(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (voirTop ? "   |   TopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (aTop ? "   |   TopStep " + f_top(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (voirTop ? "   |   TopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
     // Les niveaux prevus, en gris pointille : jamais confondus avec une position ouverte.
     if voirLignes and gOn
         color gris = color.new(color.gray, 25)
-        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (aTop ? "   |   TopStep " + f_top(gEnt) : ""), gris, line.style_dotted, 2)
+        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (voirTop ? "   |   TopStep " + f_topMoi(gEnt) : ""), gris, line.style_dotted, 2)
         lEnt := a1
         eEnt := b1
         [a2, b2] = f_barre(gStop, "PREVU · STOP  " + f_px(gStop), gris, line.style_dotted, 1)

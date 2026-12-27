@@ -53,7 +53,7 @@ class MoteurM1(unittest.TestCase):
         for mot in ("plotshape", "Si ca casse", "RETEST ACHAT", '"Retournement"', '"1m 3m 5m"',
                     '"Liquidite"', '"Desequilibre"', "f_boxOB"):
             self.assertNotIn(mot, SRC)
-        for mot in ('"Entree"', '"Stop"', '"TP 1"', '"TP 2"', '"TP 3"', "— TOPSTEP —", "SUPPORT", "RESISTANCE"):
+        for mot in ('"Entree"', '"Stop"', '"TP 1"', '"TP 2"', '"TP 3"', "TopStep MBT", "titreTop", "SUPPORT", "RESISTANCE"):
             self.assertIn(mot, SRC)
 
     def test_ancien_moteur_toujours_disponible(self):

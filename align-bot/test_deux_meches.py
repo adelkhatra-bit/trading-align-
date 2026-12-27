@@ -63,7 +63,8 @@ class DeuxMeches(unittest.TestCase):
         for nom in ("ligneSens", "ligneMicro"):          # utilisee ailleurs (texte Telegram) : jamais sans sa definition
             if re.search(rf"\b{nom}\b", PINE):
                 self.assertIn(f"string {nom} =", PINE)
-        self.assertIn('(v > 70 or v < 30 ? " !" : "")', PINE)
+        self.assertIn('v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"', PINE)
+        self.assertEqual({a for _, _, a in noms}, {"true"})      # tendance, RSI et surcharge sur toutes les durees
 
     def test_aucun_nom_de_fonction_en_double(self):
         """TradingView refuse le script si un nom deja pris est redefini (vu le 27 decembre sur f_couleur)."""
@@ -72,13 +73,34 @@ class DeuxMeches(unittest.TestCase):
         self.assertEqual(sorted({n for n in noms if noms.count(n) > 1}), [])
 
     def test_les_lignes_de_prix_ne_se_chevauchent_pas(self):
-        self.assertIn("int DECAL = 9", PINE)
-        rangs = [int(x) for x in re.findall(r"\n +f_ligne\((\d+),", PINE)] + [15]
+        self.assertIn("int DECAL = 10", PINE)
+        rangs = [int(x) for x in re.findall(r"\n +f_(?:ligne|face)\((\d+),", PINE)]
         self.assertEqual(len(rangs), len(set(rangs)))
-        self.assertGreater(min(rangs) + 9, 10)          # apres la derniere duree
-        self.assertLess(max(rangs) + 9, 35)             # dans le tableau
-        self.assertIn("table.new(position.bottom_left, 4, 35", PINE)
-        self.assertIn("table.clear(t, 0, 0, 3, 34)", PINE)
+        self.assertGreater(min(rangs) + 10, 10)         # apres la derniere duree
+        self.assertLess(max(rangs) + 10, 26)            # dans le tableau
+        self.assertIn("table.new(position.bottom_left, 5, 26", PINE)
+        self.assertIn("table.clear(t, 0, 0, 4, 25)", PINE)
+
+    def test_topstep_en_face_de_tradingview(self):
+        self.assertIn('f_face(1, "", "TradingView", titreTop)', PINE)
+        for a, b in (('3, "Entree"', "f_topMoi(aEnt)"), ('4, "Stop"', "f_topMoi(aStop)"), ('5, "TP 1"', "f_topMoi(aObj1)"),
+                     ('6, "TP 2"', "f_topMoi(aObj2)"), ('7, "TP 3"', "f_topMoi(aObj3)")):
+            ligne = next(l for l in PINE.splitlines() if "f_face(" + a in l)
+            self.assertTrue(ligne.rstrip().endswith(b + ")"), ligne)
+        self.assertNotIn("— TOPSTEP", PINE)
+
+    def test_prix_tape_a_la_main_ne_touche_ni_moteur_ni_alertes(self):
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        alertes = PINE.split("───── alertes ─")[1]
+        for nom in ("monPrixOk", "f_topMoi", "voirTop"):
+            self.assertNotIn(nom, moteur)
+            self.assertNotIn(nom, alertes)
+        self.assertIn("sensReel != 0 and monEntree > 0", moteur)      # sans sens choisi, le prix tape ne cree aucune position
+        self.assertEqual(PINE.count("Mon prix d'entree TopStep"), 1)  # un seul reglage, pas de doublon
+
+    def test_prix_oublie_d_un_ancien_trade_est_ignore(self):
+        self.assertIn("math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))", PINE)
+        self.assertIn("ton prix trop loin", PINE)
 
 
 if __name__ == "__main__":
