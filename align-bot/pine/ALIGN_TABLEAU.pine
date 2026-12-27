@@ -1963,7 +1963,8 @@ f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
 string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
 // Adel, 27 decembre : le RSI de chaque unite, sur la ligne qui existe deja. « ! » = surcharge (au-dela de 70 ou sous 30).
-f_rsi(float v) => na(v) ? "—" : str.tostring(v, "#") + (v > 70 or v < 30 ? "!" : "")
+// Sens (« est-ce que je sais quand le RSI est haussier ou baissier ? ») : haussier au-dessus de 50, baissier en dessous.
+f_rsi(float v) => na(v) ? "—" : str.tostring(v, "#") + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? "!" : "")
 string ligneMicro = "1 " + f_fleche(s1) + "  3 " + f_fleche(s3) + "  5 " + f_fleche(s5)
 
 // Ne jamais ecrire " pas d'accord " quand les deux unites vont dans le meme sens : nommer celle qui s'oppose.

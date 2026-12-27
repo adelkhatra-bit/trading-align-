@@ -55,6 +55,8 @@ class DeuxMeches(unittest.TestCase):
         entete = PINE.split("string entete = raison")[1].split("string ligneContrats")[0]
         self.assertEqual(entete.count("\\n"), 2)      # toujours trois lignes
         self.assertIn('"\\nBougies  " + ligneMicro + "   RSI  5m "', entete)
+        self.assertIn('str.tostring(v, "#") + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (v > 70 or v < 30 ? "!" : "")', PINE)
+        self.assertLess(PINE.index("f_fleche(int v) =>"), PINE.index("f_rsi(float v) =>"))
 
 
 if __name__ == "__main__":
