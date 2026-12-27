@@ -479,7 +479,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-30": "meme format ; ni entree ni pre-alerte depuis les zones 15 min",
                      "M1-20261227-31": "meme format ; pre-alerte a 100 points, muette quand la 4 h est contre",
                      "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree",
-                     "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact"}
+                     "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact",
+                     "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone"}
 
 
 def version_attendue(chemin=PINE):

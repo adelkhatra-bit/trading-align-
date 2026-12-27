@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-34"
+VERSION_MOTEUR = "M1-20261227-35"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -43,7 +43,8 @@ VERSION_MOTEUR = "M1-20261227-34"
 // 29 (27 decembre) : BTC et or, une entree ne part plus que d'une zone 1 h ou 4 h ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 30 (27 decembre) : BTC et or, l'entree est a la cloture 1 min de confirmation, plus au retour sur le bord de la zone ; DEBUT_MOTEUR avance.
 // 31 (27 decembre) : la zone 15 min donne de nouveau une entree, mais seulement apres une surcharge 5 ET 15 min ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 16, 30)
+// 35 (27 decembre) : la cassure du trait valide aussi a l'interieur de la zone ; DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 20, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -1258,7 +1259,12 @@ f_moteur() =>
             if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)
                 cE := 2
                 cT := time
-            if cE == 2 and (cS == 1 ? close > cH : close < cB)
+            // Adel, 27 decembre 19 h 30 : « la zone du short demarre du haut jusqu'en bas, donc automatiquement l'entree peut se decaler
+            // au-dessus, et le SL ». La cassure de la structure 1 min valide donc aussi DANS la zone, sans attendre d'en sortir, si le stop
+            // garde la largeur minimale (or). Mesure BTC, 122 jours, deux places : +27 583 -> +27 930 et +12 680 -> +13 924 points.
+            // Un ordre pose au bord loin, sans confirmation, perd : -101 a -3 494 points.
+            float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15
+            if cE == 2 and ((cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))
                 cNeuf := true
                 cE := 0
     // DEUX MECHES. Adel, 27 decembre : « lorsque une meche vers le haut ou vers le bas tape 2 fois ou 3 fois, l'entree est validee
@@ -1837,7 +1843,9 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    (joursMesure == 0 ? f_recent() : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete) : na
+    // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
+    // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1928,8 +1936,13 @@ float cC = etat.cC
 float cP = etat.cP
 float cQ = etat.cQ
 bool parMeche = etat.parMeche
-// Le niveau que la cloture 1 min doit depasser pour que le trade soit valide : la structure 1 min ET le bord de la zone.
-f_valide(int s, float structure, float bas, float haut) => s == 1 ? math.max(nz(structure, haut), haut) : math.min(nz(structure, bas), bas)
+// Le niveau que la cloture 1 min doit depasser pour que le trade soit valide : la structure 1 min, meme dans la zone. Le bord proche de
+// la zone reste le repere tant que la structure manque, ou si elle est deja depassee de l'autre cote de la zone.
+// Or : le stop doit garder sa largeur minimale, le repere ne remonte donc presque pas dans la zone.
+f_valide(int s, float structure, float bas, float haut) =>
+    float v = na(structure) ? (s == 1 ? haut : bas) : structure
+    float large = (stopMini - margeConf) * nz(atr15)
+    stopMini == 0 ? v : s == 1 ? math.max(v, bas + large) : math.min(v, haut - large)
 float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
 [dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
@@ -3032,7 +3045,9 @@ if barstate.islast
             if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
-                array<float>  nivPr = array.from(cote == 1 ? ph : pb, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
+                // Zone touchee : l'entree suit le trait de validation, dans la zone ou dehors ; avant le contact, c'est le bord de la zone.
+                float entPr = cE == 1 and cS == cote ? f_valide(cote, cC, pb, ph) : cE == 0 and pS == cote and pContact and na(pCas) ? f_valide(cote, pC, pb, ph) : cote == 1 ? ph : pb
+                array<float>  nivPr = array.from(entPr, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
                 array<string> nomPr = array.from("ENTREE", "SL", "TP 1", "TP 2", "TP 3")
                 for i = 0 to 4
                     float np = array.get(nivPr, i)

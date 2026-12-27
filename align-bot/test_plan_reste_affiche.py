@@ -27,6 +27,11 @@ class Plan(unittest.TestCase):
     def test_le_plan_s_affiche_aussi_quand_le_prix_est_deja_dans_la_zone(self):
         self.assertIn("rz == 1 and close >= bi ? math.max(0.0, close - hi) : rz == -1 and close <= hi ? math.max(0.0, bi - close) : na", BLOC)
 
+    def test_memoire_l_etat_copie_dure_3_jours_mais_le_calcul_garde_5_jours(self):
+        self.assertIn("(joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : ", PINE)
+        self.assertIn("f_recent() => barstate.islast or time > timenow - 5 * 86400000", PINE)
+        self.assertEqual(PINE.count("if f_recent()"), 4)
+
     def test_aucune_entree_ne_lit_le_plan_affiche(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for nom in ("pCasse", "pContact", "pTrait", "f_rangProche"):
