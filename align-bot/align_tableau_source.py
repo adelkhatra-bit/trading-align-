@@ -462,7 +462,8 @@ _VERSION = {}
 VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
                      "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
                      "M1-20261226-18": "meme format ; sans message d'arrivee sur zone",
-                     "M1-20261226-19": "meme format ; BTC entre encore depuis les petites zones"}
+                     "M1-20261226-19": "meme format ; BTC entre encore depuis les petites zones",
+                     "M1-20261227-20": "meme format ; pre-alerte BTC a 1/4 d'ATR, sans SL ni TP prevus"}
 
 
 def version_attendue(chemin=PINE):
@@ -644,6 +645,16 @@ PRÉ-ALERTE|PRE-ALERT
 tout est d'accord|everything agrees
 Entrée prévue|Planned entry
 Stop prévu|Planned stop
+le prix se rapproche d’une zone d’achat|price is approaching a buy zone
+le prix se rapproche d’une zone de vente|price is approaching a sell zone
+le prix arrive sur une zone d’achat|price is reaching a buy zone
+le prix arrive sur une zone de vente|price is reaching a sell zone
+Entrée visée|Target entry
+bord de la zone|edge of the zone
+Déclencheur|Trigger
+rebond confirme en 5 min, parti de cette zone|confirmed 5 min rebound from this zone
+de la zone|from the zone
+rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 
 RETOURNEMENT CONTRE TA POSITION|REVERSAL AGAINST YOUR POSITION
 Avertissement : le système reste en position.|Warning: the system stays in the position.
@@ -762,9 +773,11 @@ def _lignes_message(evt):
     # message court qui dit ce que c'est : une zone, et rien d'autre.
     if est_arrivee(evt):
         achat = evt.get("sens") == "LONG"
-        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix arrive sur une zone {'d’achat' if achat else 'de vente'}",
+        prevu = any(x.lower().startswith("sl prévu") for x in texte)      # BTC : annoncee 250 points avant, avec le plan prevu
+        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix {'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
-        noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Declencheur": "📍 Entrée", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+        noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
+                "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
         for x in texte[1:]:
             for debut, nom in noms.items():
                 if x.startswith(debut + " "):

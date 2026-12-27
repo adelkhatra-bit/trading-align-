@@ -35,6 +35,34 @@ class Message(unittest.TestCase):
         self.assertIn("VENTE (short)", m)
 
 
+class PlanPrevu(unittest.TestCase):
+    """Adel, 27 décembre : la pré-alerte part 200 à 300 points avant, avec l'entrée, le SL et les TP visés."""
+    TEXTE = ("🎯 ARRIVEE SUR ZONE — ACHAT (long) — BTCUSD · Zone  48503.17 - 48806.51   (1 h) · Entree visee  48806.51   (bord de la zone) · "
+             "SL prevu  48491.40 · TP 1 prevu  49244.81 · TP 2 prevu  49379.45 · TP 3 prevu  49502.35 · "
+             "Declencheur  rebond confirme en 5 min, parti de cette zone · Prix  49050.00, a 243.49 de la zone · "
+             "Unites  5m ▼  15m ▼  1h —  4h ▲  J —  S ▼ · RSI  5 min 41, 15 min 47 · Avis  rien ne bloque, j'attends le rebond confirme · "
+             "Ce n'est PAS une entree : attends ENTRY READY.")
+
+    def test_message_complet_et_jamais_un_ordre(self):
+        self.assertLess(len(self.TEXTE), 600)      # le relais coupe a 600 caracteres
+        m = "\n".join(src.lignes_message(arrivee(texte=self.TEXTE, zone_low=48503.17, zone_high=48806.51)))
+        for x in ("se rapproche d’une zone d’achat", "Entrée visée : 48806.51", "SL prévu : 48491.40", "TP 1 prévu : 49244.81",
+                  "TP 3 prévu : 49502.35", "Déclencheur : rebond", "N'entre pas encore"):
+            self.assertIn(x, m)
+        self.assertNotIn("ENTRY READY", m)
+
+    def test_250_points_sur_btc_et_rien_de_change_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 250.0 : arrDistMaxi * atr15", PINE)
+
+    def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        self.assertIn("[p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh)", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3) : na", moteur)
+
+    def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
+        self.assertIn("if voirZones and estBtc and vSens == 0 and not gOn\n", PINE)
+
+
 class Diffusion(unittest.TestCase):
     def test_part_meme_juste_apres_l_approche_de_la_meme_zone(self):
         memoire = {}
