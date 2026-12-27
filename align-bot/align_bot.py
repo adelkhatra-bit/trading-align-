@@ -20751,11 +20751,45 @@ def commentaires_live_de_secours(donnees):
     return "\n".join(lignes)
 
 
+def phrases_tableau_live(etat, maintenant):
+    """Bande du live : ce que dit ALIGN TABLEAU, et rien d'autre. Ni IA, ni Kraken, ni calcul du robot. Aucun chiffre."""
+    paires = {}
+    for marche in MARCHES:
+        fiche = (etat.get("tableau_contexte") or {}).get(marche) or {}
+        pos = ((etat.get("agenda_positions") or {}).get(marche) or {}).get("pos")
+        zone = fiche.get("zone") or {}
+        achat = {"LONG": True, "SHORT": False}
+        if pos and not pos.get("refusee"):
+            hausse = achat.get(pos.get("sens"))
+            premiere = ["Une position est suivie en direct par ALIGN TABLEAU, dans le sens de la " + ("hausse." if hausse else "baisse."),
+                        "ALIGN TABLEAU is tracking a live position, on the " + ("upside." if hausse else "downside.")]
+            seconde = (["Le graphique signale un retournement contre cette position, prudence.", "The chart flags a reversal against this position, caution."]
+                       if pos.get("contre") else ["Le suivi vient du graphique, chaque étape sera annoncée.", "Tracking comes from the chart, every step will be announced."])
+        elif marche != "BTC" and not cme_ouvert(int(maintenant)):
+            premiere = ["Ce marché est fermé, ALIGN TABLEAU reprendra à la réouverture.", "This market is closed, ALIGN TABLEAU resumes when it reopens."]
+            seconde = ["Aucune décision à prendre pendant la fermeture.", "No decision to make while the market is closed."]
+        elif zone.get("sens") in achat and maintenant - int(zone.get("t") or 0) / 1000 < 4 * 3600:
+            hausse = achat[zone["sens"]]
+            premiere = ["ALIGN TABLEAU surveille une zone " + ("d'achat" if hausse else "de vente") + ", la confirmation manque encore.",
+                        "ALIGN TABLEAU is watching a " + ("buying" if hausse else "selling") + " zone, confirmation is still missing."]
+            seconde = ["On attend la réaction du prix sur la zone, sans anticiper.", "We wait for the price reaction on the zone, no guessing."]
+        else:
+            premiere = ["ALIGN TABLEAU attend, aucune zone proche n'est confirmée.", "ALIGN TABLEAU is waiting, no nearby zone is confirmed."]
+            seconde = ["La patience fait partie de la méthode, le graphique décidera.", "Patience is part of the method, the chart will decide."]
+        paires[marche] = [premiere, seconde]
+    return paires
+
+
 def live_phrases_ia(etat, maintenant, derniers=None):
     """Génère les commentaires live depuis les données en mémoire ; Claude prioritaire, quotas/cache actifs, repli gratuit."""
     if not live_actif(etat) or maintenant - etat.get("live_ia_t", 0) < LIVE_IA_INTERVALLE:
         return False
     etat["live_ia_t"] = maintenant
+    if V25_RETIRE:      # source unique : la bande ne commente plus un calcul du robot (Adel, 27 décembre 2026)
+        paires = phrases_tableau_live(etat, maintenant)
+        etat["live_ia_paires"] = paires
+        print("LIVE_BANDE source=ALIGN_TABLEAU marches=%d" % len(paires), flush=True)
+        return live_publier("IA:" + json.dumps(paires, ensure_ascii=False))
     donnees = contexte_technique_live(derniers or {})
     if not donnees["marches"]:
         etat["live_ia_t"] = maintenant - LIVE_IA_INTERVALLE + 300

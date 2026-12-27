@@ -117,7 +117,7 @@ export function nettoyerTableau(payload) {
   if (typeof payload.position === "string" && /^[0-9]{12,14}$/.test(payload.position)) propre.position = payload.position;
   propre.moteur = String(payload.moteur || "").slice(0, 40);
   propre.bar_time = String(payload.bar_time || "").slice(0, 40);
-  propre.texte = String(payload.texte || "").slice(0, 600);
+  propre.texte = String(payload.texte || "").slice(0, 900);      // moteur -28 : RSI et retournement sur quatre durees
   return propre;
 }
 
