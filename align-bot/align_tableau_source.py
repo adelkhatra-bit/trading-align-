@@ -727,6 +727,10 @@ N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
 N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
+⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.|⏳ For now, the 5 and 15 min RSI overload is missing: no entry without it.
+⚠️ Trait de validation |⚠️ Validation line 
+ : au-delà du TP | : beyond TP 
+Si l'entrée vient de ce trait, le SL et les TP seront recalculés.|If the entry comes from this line, SL and TPs will be recalculated.
 zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min|15 min zone to watch, entry only after a 5 and 15 min overload
 entree a la cloture de cette bougie|entry at the close of that candle
 de la zone|from the zone
@@ -904,6 +908,17 @@ def rendu_telegram(texte):
     return "\n".join(sortie)
 
 
+def _trait_trop_loin(texte, achat):
+    """Adel, 27 décembre 22 h 24 : entrée visée 49 363, TP 1 49 583, mais trait à 49 827 après une chute rapide.
+
+    Rend (trait, dernier TP déjà dépassé) tels qu'écrits par le graphique, ou None. Lecture seule : aucun prix n'est calculé."""
+    lire = lambda motif: next((m.group(1) for m in (re.search(motif, x, re.I) for x in texte) if m), None)
+    trait = lire(r"valide si cloture 1 min (?:au-dessus de|sous)\s+(\d+(?:\.\d+)?)")
+    passes = [n for n in (1, 2, 3) for tp in [lire(rf"^TP {n} prévu\s+(\d+(?:\.\d+)?)")]
+              if trait and tp and (float(tp) <= float(trait) if achat else float(tp) >= float(trait))]
+    return (trait, f"TP {passes[-1]}") if passes else None
+
+
 def _lignes_message(evt):
     ev = evt.get("evenement")
     marche = evt.get("marche")
@@ -937,8 +952,13 @@ def _lignes_message(evt):
             bord = evt.get("zone_high") if achat else evt.get("zone_low")
             if any("4 h est contre" in x.lower() for x in texte):
                 lignes.append("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.")
-            elif bord is not None and not touchee:
+            elif any("seulement apres une surcharge" in x.lower() for x in texte):
+                lignes.append("⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.")
+            if bord is not None and not touchee and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
+            loin = _trait_trop_loin(texte, achat)
+            if loin and not any(x.startswith("⛔") for x in lignes):
+                lignes.append(f"⚠️ Trait de validation {loin[0]} : au-delà du {loin[1]}. Si l'entrée vient de ce trait, le SL et les TP seront recalculés.")
         return lignes + ["N'entre pas encore : attends le message d'entrée."]
     if ev == ZONE_APPROCHEE:
         lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
