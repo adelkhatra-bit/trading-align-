@@ -92,6 +92,9 @@ monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entre
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
+// BTC ET OR : zones solides 4 h, 1 h, 15 min, confirmation en 1 min, pre-alerte avec le plan prevu. Adel, 27 decembre :
+// « fais ce que tu as fait sur le BTC » sur l'or.
+bool solide = estBtc or str.contains(syminfo.ticker, "XAU")
 // Verrou : or et BTC gardent TOUJOURS les reglages mesures pour eux, quoi que dise la fenetre de reglages.
 // Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
 string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
@@ -263,7 +266,9 @@ type Etat
     float cH = na
     float cC = na
 
-bool jourFiltre = estOr and refuserContre
+// L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
+// confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
+bool jourFiltre = estOr and refuserContre and not solide
 float stopMini = estOr ? 1.0 : 0.0
 bool zoneCouleur = estBtc
 bool accordStrict = estOr or estBtc
@@ -664,11 +669,11 @@ f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, flo
             m := "la 4 h est contre"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
-        else if estOr and nz(x60) == -s
+        else if estOr and not solide and nz(x60) == -s
             m := "la 1 h est contre"
-        else if estOr and nz(x15) != s and nz(corps15) != s
+        else if estOr and not solide and nz(x15) != s and nz(corps15) != s
             m := "la 15 min ne confirme pas"
-        else if estOr and array.size(zb) > 0
+        else if estOr and not solide and array.size(zb) > 0
             float devant = na
             for y = 0 to array.size(zb) - 1
                 float b = array.get(zb, y)
@@ -1082,7 +1087,7 @@ f_moteur() =>
     [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", f_vrais(), lookahead=barmerge.lookahead_on)
     [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  f_vrais(), lookahead=barmerge.lookahead_on)
     [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  f_vrais(), lookahead=barmerge.lookahead_on)
-    if estBtc
+    if solide
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
         array<float> sAtr = array.from(va240, va240, va60, va60, va15, va15)
         array<int>   sUt  = array.from(240, 240, 60, 60, 15, 15)
@@ -1114,7 +1119,7 @@ f_moteur() =>
     if not na(pl1)
         dL1 := pl1
     bool cNeuf = false
-    if estBtc and barstate.isconfirmed and not na(atr15)
+    if solide and barstate.isconfirmed and not na(atr15)
         if cE == 0
             if not na(cVu) and (low > cH + atr15 or high < cB - atr15)
                 cVu := na
@@ -1147,14 +1152,14 @@ f_moteur() =>
                 cNeuf := true
                 cE := 0
     [solBas0, solHaut0] = f_solide(m1Sens, m1Ext, solB, solH, solR)
-    float solBas  = estBtc ? cB : solBas0
-    float solHaut = estBtc ? cH : solHaut0
-    if estBtc
+    float solBas  = solide ? cB : solBas0
+    float solHaut = solide ? cH : solHaut0
+    if solide
         m1Sens := cNeuf ? cS : 0
         m1T    := cNeuf ? time : na
         m1Stop := cNeuf ? (cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15) : na
     // BTC : le rebond confirme en 5 min doit partir d'une zone solide ; la note de confiance ne decide plus.
-    bool m1Entre = estBtc ? nouveau and barstate.isconfirmed and cNeuf
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
@@ -1276,7 +1281,7 @@ f_moteur() =>
         //   BTC  cloture 32 trades, 15 gagnes, +5 757   bord de zone 20 trades, 12 gagnes, +5 824
         //   or   cloture 21 trades,  8 gagnes,     -4   bord de zone 13 trades,  6 gagnes,    +32
         // Periode courte : a surveiller. Un prix qui repart sans revenir annule le plan (dureePre), il n'est jamais poursuivi.
-        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (estBtc or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
+        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
             parM1 := true
             parCassure := false
             pSens := float(m1Sens)
@@ -1284,8 +1289,8 @@ f_moteur() =>
             pStop := m1Stop
             pAge  := 0
             [orB0, orH0] = f_zoneOrigine(m1Sens, m1Ext, zb, zh, atr15, closes1h)
-            float orB = estBtc ? solBas : orB0
-            float orH = estBtc ? solHaut : orH0
+            float orB = solide ? solBas : orB0
+            float orH = solide ? solHaut : orH0
             // Aucune zone au depart du retournement : pas d'entree, plutot qu'une entree dans le vide.
             if na(orB)
                 parM1 := false
@@ -1626,7 +1631,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (estBtc or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -1642,7 +1647,7 @@ f_moteur() =>
         if array.size(zb) > 0
             for x = 0 to array.size(zb) - 1
                 array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
-        if estBtc
+        if solide
             zr := array.copy(solR)
     // BTC : le SL et les TP que le moteur viserait si le prix rebondissait au bord de chaque zone solide. Meme fonction que la
     // vraie entree (f_objectifs), pour que la pre-alerte et le plan ne puissent pas diverger. AUCUNE decision ne les lit.
@@ -1650,7 +1655,7 @@ f_moteur() =>
     array<float> pr1 = array.new<float>()
     array<float> pr2 = array.new<float>()
     array<float> pr3 = array.new<float>()
-    if estBtc and barstate.islast and array.size(solB) > 0
+    if solide and barstate.islast and array.size(solB) > 0
         for x = 0 to array.size(solB) - 1
             int sx = array.get(solR, x)
             float ex = sx == 1 ? array.get(solH, x) : array.get(solB, x)
@@ -1660,7 +1665,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(estBtc ? solB : zb) : na, barstate.islast ? array.copy(estBtc ? solH : zh) : na, barstate.islast ? array.copy(estBtc ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1736,7 +1741,7 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
-f_force(int n) => estBtc ? (n == 240 ? "4 h" : n == 60 ? "1 h" : "15 min") : str.tostring(n) + " rebonds"
+f_force(int n) => solide ? (n == 240 ? "4 h" : n == 60 ? "1 h" : "15 min") : str.tostring(n) + " rebonds"
 float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
@@ -1983,8 +1988,8 @@ if barstate.islast
     bool auPlan = vSens != 0 or gSens != 0
     // BTC : la zone solide la plus proche de chaque cote, jamais les anciennes petites zones du moteur.
     string prochesBtc = (na(sProH) ? "—" : f_px(sProH)) + " / " + (na(rProB) ? "—" : f_px(rProB))
-    f_ligne(10, auPlan ? "Zone du plan" : estBtc ? "Achat / short" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
-         auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : estBtc ? prochesBtc : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
+    f_ligne(10, auPlan ? "Zone du plan" : solide ? "Achat / short" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
+         auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : solide ? prochesBtc : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
     // Adel : " les entrees pour TopStep, les SL, les TP, tu le mets juste en dessous ".
@@ -2370,7 +2375,7 @@ bool apNouvelle = not na(apBas) and not apMemeZone and (na(apVuT) or time - apVu
 // donne ZERO alerte, puisque la plus proche est par definition proche. Les deux vont ensemble.
 float apDistMini = 1.0
 // BTC : l'approche « entre deux zones » n'est plus annoncee, seule l'arrivee sur une zone solide l'est.
-bool zoneApprochee = bonneUT and not estBtc and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3 and apDist >= apDistMini * atr15
+bool zoneApprochee = bonneUT and not solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3 and apDist >= apDistMini * atr15
 if zoneApprochee
     apVuBas  := apBas
     apVuHaut := apHaut
@@ -2447,7 +2452,7 @@ float arrDistMaxi = 0.25
 // en 40 a 55 min, avec 4 a 5 messages par jour, et la zone est touchee dans les 2 h une fois sur deux.
 // Le meme jour a 1 h 52, apres la premiere recue a 250 points : « c'est un peu trop tot ». Donc 150 points : zone touchee dans
 // l'heure 6 fois sur 10, en 20 a 25 min.
-float arrPortee = estBtc ? 150.0 : arrDistMaxi * atr15
+float arrPortee = estBtc ? 150.0 : estOr ? 8.0 : arrDistMaxi * atr15
 var array<float> arrVuBas  = array.new<float>()
 var array<float> arrVuHaut = array.new<float>()
 var array<int>   arrVuT    = array.new<int>()
@@ -2480,8 +2485,8 @@ f_rangZone(float b, float h) =>
             if array.get(zb, i) == b and array.get(zh, i) == h
                 v := i
     v
-int arrRang = estBtc ? f_rangZone(arrBas, arrHaut) : na
-bool zoneArrivee = bonneUT and (estBtc or estOr) and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0 and not (estBtc and nz(d240) == -arrSens)
+int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
+bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0 and not (solide and nz(d240) == -arrSens)
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut)
         array.push(arrVuBas, arrBas)
@@ -2496,10 +2501,10 @@ if zoneArrivee
         scenHaut := arrHaut
         scenSens := arrSens
         bool surcharge = arrSens == 1 ? (nz(rsi5, 50) > 70 or nz(rsi15, 50) > 70) : (nz(rsi5, 50) < 30 or nz(rsi15, 50) < 30)
-        string avis = nz(d240) == -arrSens ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and nz(d60) == -arrSens ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, prudence" : "rien ne bloque, j'attends le rebond confirme"
+        string avis = nz(d240) == -arrSens ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -arrSens ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, prudence" : "rien ne bloque, j'attends le rebond confirme"
         string tArr = "🎯 ARRIVEE SUR ZONE — " + (arrSens == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker
              + "\nZone  " + f_px(arrBas) + " - " + f_px(arrHaut) + "   (" + f_force(arrSens == 1 ? a1Touches : v1Touches) + ")"
-             + (estBtc ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
+             + (solide ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
              + (na(arrRang) ? "" : "\nSL prevu  " + f_px(array.get(zs, arrRang)) + "\nTP 1 prevu  " + f_px(array.get(z1, arrRang)) + "\nTP 2 prevu  " + f_px(array.get(z2, arrRang)) + "\nTP 3 prevu  " + f_px(array.get(z3, arrRang)))
              + "\nDeclencheur  cassure en 1 min, puis retour au bord de la zone" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
              + "\nPrix  " + f_px(close) + ", a " + f_px(arrSens == 1 ? a1Dist : v1Dist) + " de la zone"
@@ -2554,7 +2559,7 @@ f_zoneVisee() =>
     if sv != 0
         for rg = 1 to 12
             [bz, hz, tz, dz] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -sv, rg)
-            if not na(bz) and (estBtc ? bz <= tp and hz >= tp : na(tp) or (sv == 1 ? hz >= tp : bz <= tp))
+            if not na(bz) and (solide ? bz <= tp and hz >= tp : na(tp) or (sv == 1 ? hz >= tp : bz <= tp))
                 b := bz
                 h := hz
                 break
@@ -2591,7 +2596,7 @@ if barstate.islast
             f_montrerRang(-1, rg)
     // Adel, 27 decembre : « quand ca s'approche de la zone d'achat, le point d'entree en grisonnant, avec le SL et les TP vises ».
     // Le plan PREVU, en gris, tant que le prix est a portee de la zone et qu'aucune preparation ni position n'est en cours.
-    if voirZones and estBtc and vSens == 0 and not gOn
+    if voirZones and solide and vSens == 0 and not gOn
         for cote in array.from(1, -1)
             float pb = cote == 1 ? a1Bas : v1Bas
             float ph = cote == 1 ? a1Haut : v1Haut
@@ -2613,7 +2618,7 @@ if barstate.islast
                         array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i) + " " + sensPr + " prevu  " + f_px(np), xloc=xloc.bar_index, style=label.style_label_right, color=color.new(color.gray, 20), textcolor=color.white, size=size.small))
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
-    if voirZones and estBtc and bonneUT and vSens == 0
+    if voirZones and solide and bonneUT and vSens == 0
         bool  procheA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut) == 1 and nz(d240) != -1
         bool  procheV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut) == -1 and nz(d240) != 1
         int   tS = cE > 0 ? cS : gOn ? gSens : procheA ? 1 : procheV ? -1 : 0

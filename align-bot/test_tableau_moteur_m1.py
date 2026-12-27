@@ -36,7 +36,7 @@ class MoteurM1(unittest.TestCase):
         self.assertNotRegex(GESTION, r"\bvObj\s*:=")
 
     def test_entree_sur_bougie_m1_cloturee(self):
-        regle = SRC[SRC.index("    bool m1Entre = estBtc ?"):].split("\n", 2)[:2]
+        regle = SRC[SRC.index("    bool m1Entre = solide ?"):].split("\n", 2)[:2]
         for marche in regle:      # BTC puis or : jamais sur une bougie en cours
             self.assertIn("nouveau and barstate.isconfirmed and ", marche)
         self.assertIn("barstate.isconfirmed and cNeuf", regle[0], "BTC : la confirmation 1 min (test_confirmation_1min.py)")
@@ -205,7 +205,7 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("and f_stopLarge(close, m1Stop, atr15) and (estBtc or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
+        self.assertIn("and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
         self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
@@ -567,7 +567,7 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
         self.assertIn("if (close - bordZone) * m1Sens > 0", bloc, "BTC et or : jamais une entree plus chere que la cloture")
         self.assertIn("pEnt := bordZone", bloc)
-        self.assertIn("float orB = estBtc ? solBas : orB0", bloc)
+        self.assertIn("float orB = solide ? solBas : orB0", bloc)
         self.assertIn("if na(orB)\n                parM1 := false", bloc, "aucune entree sans zone, sur les deux marches")
         self.assertNotIn("estOr", bloc)
         # l'entree modifiee passe ensuite par tous les controles et par le calcul des objectifs

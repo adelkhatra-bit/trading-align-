@@ -51,8 +51,8 @@ class PlanPrevu(unittest.TestCase):
             self.assertIn(x, m)
         self.assertNotIn("ENTRY READY", m)
 
-    def test_150_points_sur_btc_et_rien_de_change_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 150.0 : arrDistMaxi * atr15", PINE)
+    def test_150_points_sur_btc_et_8_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 8.0 : arrDistMaxi * atr15", PINE)
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
@@ -60,7 +60,7 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
-        self.assertIn("if voirZones and estBtc and vSens == 0 and not gOn\n", PINE)
+        self.assertIn("if voirZones and solide and vSens == 0 and not gOn\n", PINE)
 
 
 class Diffusion(unittest.TestCase):
@@ -89,7 +89,7 @@ class Graphique(unittest.TestCase):
 
     def test_btc_et_or_au_bord_et_de_la_bonne_couleur(self):
         b = self.bloc()
-        for x in ("(estBtc or estOr)", "float arrDistMaxi = 0.25", "== 1\n", "== -1\n", "arrSens == 1 ? arrHaut : arrBas", "barstate.isconfirmed"):
+        for x in ("bonneUT and solide and", "float arrDistMaxi = 0.25", "== 1\n", "== -1\n", "arrSens == 1 ? arrHaut : arrBas", "barstate.isconfirmed"):
             self.assertIn(x, b)
 
     def test_ajout_pur_aucune_decision_du_moteur(self):

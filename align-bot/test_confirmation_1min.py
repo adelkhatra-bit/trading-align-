@@ -1,4 +1,4 @@
-"""BTC : zone touchée, cassure en 1 min, sortie de la zone, retour au bord = entrée. Zone cassée = annulé (Adel, 27/12/2026)."""
+"""BTC et or : zone touchée, cassure en 1 min, sortie de la zone, retour au bord = entrée. Zone cassée = annulé (Adel, 27/12/2026)."""
 import pathlib
 import unittest
 
@@ -42,7 +42,7 @@ class Regle(unittest.TestCase):
 
 class Code(unittest.TestCase):
     def test_bougies_fermees_et_4_h_jamais_contre(self):
-        self.assertIn("if estBtc and barstate.isconfirmed and not na(atr15)", BLOC)
+        self.assertIn("if solide and barstate.isconfirmed and not na(atr15)", BLOC)
         self.assertIn("nz(d240) != -zs", BLOC)
         self.assertIn("(cS == 1 ? close < cB : close > cH) or nz(d240) == -cS", BLOC)
 
@@ -51,12 +51,14 @@ class Code(unittest.TestCase):
         self.assertIn("if cE == 2 and (cS == 1 ? close > cH : close < cB)\n                cNeuf := true", BLOC)
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
-    def test_l_or_n_utilise_pas_cette_regle(self):
-        self.assertIn("    if estBtc\n        m1Sens := cNeuf ? cS : 0", MOTEUR)
+    def test_btc_et_or_utilisent_la_meme_regle(self):
+        self.assertIn("    if solide\n        m1Sens := cNeuf ? cS : 0", MOTEUR)
+        self.assertIn('bool solide = estBtc or str.contains(syminfo.ticker, "XAU")', PINE)
+        self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
 
     def test_les_deux_traits_lisent_le_moteur_en_1_minute_sans_position(self):
         dessin = PINE.split("Etat lu =")[1]
-        self.assertIn("if voirZones and estBtc and bonneUT and vSens == 0", dessin)
+        self.assertIn("if voirZones and solide and bonneUT and vSens == 0", dessin)
         for x in ("✖ ANNULE si cloture 1 min", "✔ CONFIRME si cloture 1 min", "float cC = etat.cC", "float cB = etat.cB"):
             self.assertIn(x, dessin)
 
