@@ -57,7 +57,7 @@ class PlanPrevu(unittest.TestCase):
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("[p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh)", moteur)
-        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3) : na", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
         self.assertIn("if voirZones and estBtc and vSens == 0 and not gOn\n", PINE)

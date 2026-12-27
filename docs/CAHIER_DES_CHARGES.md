@@ -91,7 +91,7 @@ jamais avoir à les régler à la main.
 | Stop collé à la structure | non | non |
 | Pivots gardés | 600 | 150 |
 | Semaine dans les zones | oui | non |
-| Unité du déclencheur | 5 min | 1 min |
+| Unité du déclencheur | 1 min : cassure dans la zone solide, sortie, retour au bord | 1 min |
 | Plafond du stop (`capStop`) | 3,0 ATR | 2,0 ATR |
 | Objectif de secours (`gainCible`) | 5× le risque | réglage d'Adel |
 | Couleur de zone exigée | oui | non |

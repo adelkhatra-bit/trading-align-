@@ -38,7 +38,9 @@ class MoteurM1(unittest.TestCase):
     def test_entree_sur_bougie_m1_cloturee(self):
         regle = SRC[SRC.index("    bool m1Entre = estBtc ?"):].split("\n", 2)[:2]
         for marche in regle:      # BTC puis or : jamais sur une bougie en cours
-            self.assertIn("nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T", marche)
+            self.assertIn("nouveau and barstate.isconfirmed and ", marche)
+        self.assertIn("barstate.isconfirmed and cNeuf", regle[0], "BTC : la confirmation 1 min (test_confirmation_1min.py)")
+        self.assertIn("and finDecl and m1Sens != 0 and nz(m1Pris) != m1T", regle[1])
         self.assertIn("m1Conf >= confMini", regle[1], "l'or garde sa note de confiance")
 
     def test_m3_m5_renforcent_sans_bloquer(self):
@@ -563,7 +565,7 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
-        self.assertIn("if not estBtc and (close - bordZone) * m1Sens > 0", bloc, "or : jamais une entree plus chere que la cloture")
+        self.assertIn("if (close - bordZone) * m1Sens > 0", bloc, "BTC et or : jamais une entree plus chere que la cloture")
         self.assertIn("pEnt := bordZone", bloc)
         self.assertIn("float orB = estBtc ? solBas : orB0", bloc)
         self.assertIn("if na(orB)\n                parM1 := false", bloc, "aucune entree sans zone, sur les deux marches")

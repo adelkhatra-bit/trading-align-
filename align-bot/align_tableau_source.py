@@ -463,7 +463,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
                      "M1-20261226-18": "meme format ; sans message d'arrivee sur zone",
                      "M1-20261226-19": "meme format ; BTC entre encore depuis les petites zones",
-                     "M1-20261227-20": "meme format ; pre-alerte BTC a 1/4 d'ATR, sans SL ni TP prevus"}
+                     "M1-20261227-20": "meme format ; pre-alerte BTC a 1/4 d'ATR, sans SL ni TP prevus",
+                     "M1-20261227-21": "meme format ; entree BTC sur rebond en 5 min"}
 
 
 def version_attendue(chemin=PINE):
@@ -653,6 +654,7 @@ Entrée visée|Target entry
 bord de la zone|edge of the zone
 Déclencheur|Trigger
 rebond confirme en 5 min, parti de cette zone|confirmed 5 min rebound from this zone
+cassure en 1 min, puis retour au bord de la zone|1 min break, then return to the edge of the zone
 de la zone|from the zone
 rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 

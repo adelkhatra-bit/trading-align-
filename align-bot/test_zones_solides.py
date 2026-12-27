@@ -71,7 +71,8 @@ class UneSeuleSource(unittest.TestCase):
     def test_btc_n_entre_que_depuis_une_zone_solide(self):
         entree = next(l for l in MOTEUR.splitlines() if l.strip().startswith("bool m1Entre ="))
         self.assertIn("estBtc ?", entree)
-        self.assertIn("not na(solBas)", entree)
+        self.assertIn("and cNeuf", entree)      # cNeuf ne part que d'une zone de solB / solH
+        self.assertIn("float b = array.get(solB, x)", MOTEUR)
 
     def test_la_4_h_contre_refuse_toujours(self):
         self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
