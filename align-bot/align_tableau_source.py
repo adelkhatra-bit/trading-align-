@@ -78,7 +78,7 @@ DEMI_TOUR_ECART_MS = 1_800_000
 ZONE_MEMOIRE_MS = 4 * 3_600_000
 # Arrivee sur zone (Adel, 27 decembre) : rappel au bout d'1 h. C'est le graphique qui verifie que le prix s'est eloigne puis
 # est revenu ; 5 min de marge ici, car on compare des heures de RECEPTION.
-ARRIVEE_MEMOIRE_MS = 55 * 60_000
+ARRIVEE_MEMOIRE_MS = 25 * 60_000      # le graphique decide (30 min et prix reparti) ; ici, seulement contre un doublon
 
 SENS = ("LONG", "SHORT")
 SCENARIO_VALIDE = re.compile(r"[A-Z]{2,8}-[0-9]{6}-[0-9]{4}")
@@ -477,7 +477,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-28": "meme format ; entre et previent aussi depuis les zones 15 min",
                      "M1-20261227-29": "meme format ; entree au retour sur le bord de la zone",
                      "M1-20261227-30": "meme format ; ni entree ni pre-alerte depuis les zones 15 min",
-                     "M1-20261227-31": "meme format ; pre-alerte a 100 points, muette quand la 4 h est contre"}
+                     "M1-20261227-31": "meme format ; pre-alerte a 100 points, muette quand la 4 h est contre",
+                     "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree"}
 
 
 def version_attendue(chemin=PINE):
@@ -556,7 +557,7 @@ def lignes_message(evt, public=False):
 _PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
-            ("ont tourne", "ont tourné"))
+            ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "))
 _MOTS = {a: b for a, b in (x.split(">") for x in (
     "annoncee>annoncée annulee>annulée baissiere>baissière cassee>cassée comblee>comblée COMBLE>COMBLÉ confirmee>confirmée CONFIRMEE>CONFIRMÉE "
     "deja>déjà Deja>Déjà DEPLACE>DÉPLACÉ derniere>dernière derriere>derrière disparait>disparaît EFFACE>EFFACÉ entree>entrée Entree>Entrée "
@@ -703,6 +704,12 @@ cassure en 1 min, puis retour au bord de la zone|1 min break, then return to the
 valide si cloture 1 min au-dessus de|valid if 1 min close above
 valide si cloture 1 min sous|valid if 1 min close below
 puis retour au bord de la zone|then return to the edge of the zone
+TRAIT CASSÉ, SANS ENTRÉE|LINE BROKEN, NO ENTRY
+La zone a été touchée, puis une bougie 1 min a fermé au-dessus de|The zone was touched, then a 1 min candle closed above
+La zone a été touchée, puis une bougie 1 min a fermé sous|The zone was touched, then a 1 min candle closed below
+N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
+N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
+Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
 zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min|15 min zone to watch, entry only after a 5 and 15 min overload
 entree a la cloture de cette bougie|entry at the close of that candle

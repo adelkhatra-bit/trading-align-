@@ -93,11 +93,11 @@ class Diffusion(unittest.TestCase):
         memoire = {}
         src.valider_envoi(memoire, arrivee(0, bar=1, zone_low=48934.36, zone_high=49046.64), T)
         self.assertEqual(src.decider(memoire, arrivee(88, bar=2, zone_low=48930.68, zone_high=49050.32), T + 88 * 60_000), (True, "ok"))
-        self.assertEqual(src.decider(memoire, arrivee(50, bar=3, zone_low=48930.68, zone_high=49050.32), T + 50 * 60_000), (False, "arrivee_deja_annoncee"))
+        self.assertEqual(src.decider(memoire, arrivee(20, bar=3, zone_low=48930.68, zone_high=49050.32), T + 20 * 60_000), (False, "arrivee_deja_annoncee"))
 
     def test_le_graphique_exige_que_le_prix_se_soit_eloigne(self):
-        self.assertIn("(array.get(arrVuLoin, i) ? 1 : 4) * 3600000", PINE)
-        self.assertIn(">= 2 * arrPortee\n            array.set(arrVuLoin, i, true)", PINE)
+        self.assertIn("(array.get(arrVuLoin, i) ? 0.5 : 4) * 3600000", PINE)
+        self.assertIn(">= 1.5 * arrPortee\n            array.set(arrVuLoin, i, true)", PINE)
         for op in ("array.push(arrVuLoin, false)", "array.shift(arrVuLoin)"):      # les quatre listes avancent ensemble
             self.assertEqual(PINE.count(op), 1)
 
