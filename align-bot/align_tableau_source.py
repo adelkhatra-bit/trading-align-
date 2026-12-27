@@ -471,7 +471,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-22": "meme format ; pre-alerte a 150 points, sans niveau de validation",
                      "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee",
                      "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h",
-                     "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep"}
+                     "M1-20261227-25": "meme format ; suiveur plus serre, pre-alerte sans prix TopStep",
+                     "M1-20261227-26": "meme format ; sans l'entree apres deux meches"}
 
 
 def version_attendue(chemin=PINE):
@@ -618,8 +619,9 @@ N'entre pas encore : attends que le prix revienne à l'entrée.|Do not enter yet
 N'entre pas encore : attends que le prix revienne a l'entrée.|Do not enter yet: wait for price to come back to the entry.
 N'entre pas encore : attends ENTRE TOUT DE SUITE.|Do not enter yet: wait for ENTER NOW.
 N'entre pas encore : attends ENTRY READY.|Do not enter yet: wait for ENTRY READY.
-⚠️ Si le prix ne touche pas |⚠️ If price does not touch 
-, il n'y a pas d'entrée.|, there is no entry.
+⚠️ Entrée possible seulement si le prix touche |⚠️ Entry possible only if price touches 
+, ou s'il laisse 2 mèches juste avant.|, or leaves 2 wicks just before it.
+Valide par  2 meches sur la zone, RSI ok|Validated by 2 wicks on the zone, RSI ok
 N'entre pas encore : attends le message d'entrée.|Do not enter yet: wait for the entry message.
 N'entre pas encore : attends le retest de la ligne.|Do not enter yet: wait for the line to be retested.
 N'entre pas. Si tu as placé un ordre, retire-le.|Do not enter. If you placed an order, remove it.
@@ -806,7 +808,7 @@ def _lignes_message(evt):
         if prevu:      # 27 decembre : prix reparti a 55 points de la zone, Adel attendait l'entree
             bord = evt.get("zone_high") if achat else evt.get("zone_low")
             if bord is not None:
-                lignes.append(f"⚠️ Si le prix ne touche pas {_px(bord)}, il n'y a pas d'entrée.")
+                lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
         return lignes + ["N'entre pas encore : attends le message d'entrée."]
     if ev == ZONE_APPROCHEE:
         lignes = [f"🔭 {marche} — PRÉ-ENTRÉE : le prix approche une zone"]
