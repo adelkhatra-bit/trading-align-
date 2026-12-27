@@ -2639,7 +2639,7 @@ if barstate.islast
         float tB = cE > 0 or gOn ? cB : tS == 1 ? a1Bas : v1Bas
         float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : tS == 1 ? cP : cQ, tB, tH)
         if not na(tV)
-            string tVal = gOn ? "✔ VALIDE : entree quand le prix revient a " : (cE > 0 ? "✔ " : "(provisoire) ") + (tS == 1 ? "LONG" : "SHORT") + " VALIDE si cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")
+            string tVal = gOn ? "✔ VALIDE : entree quand le prix revient a " : (cE > 0 ? "✔ " : "PROVISOIRE, apres contact de la zone : ") + (tS == 1 ? "LONG" : "SHORT") + " VALIDE si cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
             array.push(etiqRangs, label.new(bar_index - 110, tV, tVal + f_px(tV), xloc=xloc.bar_index, style=label.style_label_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
