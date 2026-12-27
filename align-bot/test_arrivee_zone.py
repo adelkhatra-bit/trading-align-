@@ -51,8 +51,8 @@ class PlanPrevu(unittest.TestCase):
             self.assertIn(x, m)
         self.assertNotIn("ENTRY READY", m)
 
-    def test_250_points_sur_btc_et_rien_de_change_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 250.0 : arrDistMaxi * atr15", PINE)
+    def test_150_points_sur_btc_et_rien_de_change_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 150.0 : arrDistMaxi * atr15", PINE)
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]

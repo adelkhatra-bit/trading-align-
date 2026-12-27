@@ -2445,7 +2445,9 @@ float arrDistMaxi = 0.25
 // Adel, 27 decembre : « c'est trop tard, la pre-alerte on devrait la recevoir bien avant [...] au moins 200 a 300 $ avant ».
 // Mesure hors TradingView, 34 jours, trois plateformes : a 1/4 d'ATR (35 points) la zone est touchee en 5 min ; vers 280 points,
 // en 40 a 55 min, avec 4 a 5 messages par jour, et la zone est touchee dans les 2 h une fois sur deux.
-float arrPortee = estBtc ? 250.0 : arrDistMaxi * atr15
+// Le meme jour a 1 h 52, apres la premiere recue a 250 points : « c'est un peu trop tot ». Donc 150 points : zone touchee dans
+// l'heure 6 fois sur 10, en 20 a 25 min.
+float arrPortee = estBtc ? 150.0 : arrDistMaxi * atr15
 var array<float> arrVuBas  = array.new<float>()
 var array<float> arrVuHaut = array.new<float>()
 var array<int>   arrVuT    = array.new<int>()
