@@ -28,12 +28,12 @@ class Horaires(unittest.TestCase):
 
     def test_hiver_heure_de_paris(self):
         n = self.noms(ts(2027, 1, 12, 0, 0))
-        self.assertEqual(set(n), {"01:00", "02:30", "09:00", "15:30"})
+        self.assertEqual(set(n), {"00:00", "01:00", "02:30", "09:00", "15:30"})
         self.assertIn("Londres", n["09:00"]); self.assertIn("Europe", n["09:00"])
 
     def test_ete_tokyo_se_decale_mais_pas_wall_street(self):
         n = self.noms(ts(2026, 7, 7, 0, 0))
-        self.assertEqual(set(n), {"02:00", "03:30", "09:00", "15:30"})
+        self.assertEqual(set(n), {"00:00", "02:00", "03:30", "09:00", "15:30"})
 
     def test_changement_d_heure_decale_entre_europe_et_etats_unis(self):
         # 8 mars 2027 est passe : les Etats-Unis changent le 14 mars, l'Europe le 28.
@@ -126,7 +126,7 @@ class Suivi(unittest.TestCase):
 
 class Envoi(unittest.TestCase):
     def setUp(self):
-        self.now = ts(2027, 1, 12, 15, 16)          # Wall Street ouvre a 15:30
+        self.now = ts(2027, 1, 12, 15, 21)          # Wall Street ouvre a 15:30
         self.etat = {"proprio": ["111"], "cal": {"ev": []}}
         self.sorties = []
         self.ok = True
@@ -141,14 +141,14 @@ class Envoi(unittest.TestCase):
         self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 1)
         self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 30), 0)
         self.assertEqual(ab.diffuser_agenda(self.etat, self.now + 600), 1)
-        self.assertIn("Wall Street — 15:30", self.sorties[0][1]); self.assertIn("Aucune position", self.sorties[0][1])
+        self.assertIn("Wall Street (US) — 15:30", self.sorties[0][1]); self.assertIn("Aucune position", self.sorties[0][1])
 
     def test_position_non_securisee_bips_successifs(self):
         ag.suivre(self.etat.setdefault("agenda_positions", {}), plan(recu=self.now - 60))
         ab.diffuser_agenda(self.etat, self.now)
         self.assertIn("🔴 NON SÉCURISÉE", self.sorties[0][1]); self.assertIn("10 points encore en risque", self.sorties[0][1])
         ab.diffuser_agenda(self.etat, self.now + 13)
-        self.assertIn("🚨 GOLD NON SÉCURISÉ — Wall Street à 15:30", self.sorties[1][1])
+        self.assertIn("🚨 GOLD NON SÉCURISÉ — Wall Street (US) à 15:30", self.sorties[1][1])
         ab.diffuser_agenda(self.etat, self.now + 26); ab.diffuser_agenda(self.etat, self.now + 60)
         self.assertEqual(len(self.sorties), 3)            # le message complet, puis deux bips
 
@@ -180,7 +180,45 @@ class Envoi(unittest.TestCase):
     def test_proprietaire_seul(self):
         self.etat["canal"] = "-100999"
         ab.diffuser_agenda(self.etat, self.now)
-        self.assertEqual({c for c, _ in self.sorties}, {"111"})
+        self.assertEqual({c for c, _ in self.sorties}, {"111"})      # le canal VIP ne recoit rien
+
+    def envois_chaines(self, *instants):
+        self.etat["canaux_marche"] = {"BTC": "-100B", "GOLD": "-100G"}
+        for t in instants:
+            ab.diffuser_agenda(self.etat, t); ab.livrer_abonnes(self.etat, t)
+        return [x for x in self.sorties if x[0] != "111"]
+
+    def test_chaines_dix_minutes_avant_puis_a_l_ouverture(self):
+        """Adel, 28 decembre : « 10 minutes avant et quand les ouvertures sont ouvertes »."""
+        o = ts(2027, 1, 12, 15, 30)
+        x = self.envois_chaines(*range(o - 1200, o + 900, 10))
+        self.assertEqual(len(x), 4, x)                        # avant et a l'ouverture, une fois par chaine
+        self.assertEqual({c for c, _ in x}, {"-100B", "-100G"})
+        self.assertIn("🔔 OUVERTURE DANS 10 MIN", x[0][1]); self.assertIn("🟢 MARCHÉ OUVERT", x[-1][1])
+        for _, t in x:
+            self.assertIn("Wall Street (US) — 15:30, heure de Paris", t)
+            self.assertNotIn("Position", t); self.assertNotIn("stop", t.lower())
+
+    def test_reouverture_de_l_or_dans_sa_seule_chaine(self):
+        o = ts(2026, 12, 28, 0, 0)                            # dimanche soir a Chicago, apres Noel
+        x = self.envois_chaines(*range(o - 700, o + 300, 10))
+        self.assertEqual([c for c, _ in x], ["-100G", "-100G"], x)
+        self.assertIn("Gold (CME) — 00:00", x[0][1])
+
+    def test_or_ferme_noel_nouvel_an_et_vendredi_soir(self):
+        for jour in ((2026, 12, 25), (2026, 12, 26), (2027, 1, 1), (2027, 1, 2)):
+            self.assertNotIn("00:00", {ag.heure(e["t"]) for e in ag.ouvertures(ts(*jour, 0, 0) - 60) if "gold" in e["codes"]}, jour)
+
+    def test_ouvert_survit_a_un_redemarrage_mais_pas_trop_tard(self):
+        o = ts(2027, 1, 12, 15, 30)
+        self.assertEqual(len(self.envois_chaines(o + 400)), 2)
+        self.sorties.clear(); self.etat["agenda_vus"] = {}
+        self.assertEqual(self.envois_chaines(o + 700), [])
+
+    def test_inscrit_aux_deux_marches_un_seul_message(self):
+        with patch.object(ab, "abonnes_tableau", return_value=["222"]):
+            ab.diffuser_agenda(self.etat, self.now); ab.livrer_abonnes(self.etat, self.now)
+        self.assertEqual([c for c, _ in self.sorties].count("222"), 1)
 
     def test_du_plan_recu_jusqu_a_la_protection(self):
         import align_tableau_source as ts_

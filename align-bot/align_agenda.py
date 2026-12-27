@@ -95,13 +95,6 @@ def feries_chine(annee):
 # Tokyo et Chine : fériés mobiles (équinoxes, Nouvel An chinois) non calculés → « horaire habituel ».
 FIABILITE = {"tokyo": "horaire habituel", "chine": "horaire habituel"}
 
-OUVERTURES = (   # code, nom, fuseau, heure locale, fériés
-    ("tokyo", "Tokyo (Asie)", "Asia/Tokyo", (9, 0), feries_tokyo),
-    ("chine", "Chine et Hong Kong (Asie)", "Asia/Shanghai", (9, 30), feries_chine),
-    ("londres", "Londres", "Europe/London", (8, 0), feries_uk),
-    ("europe", "Europe (Paris, Francfort)", "Europe/Paris", (9, 0), feries_europe),
-    ("wall", "Wall Street", "America/New_York", (9, 30), feries_us),
-)
 _FERIES_SESSION = {"tokyo": feries_tokyo, "londres": feries_uk, "wall": feries_us}
 
 
@@ -156,6 +149,15 @@ def or_ferme_exceptionnel(ts):
     avance = fermeture_or_avancee(ct.date())
     return bool(avance and (ct.hour, ct.minute) >= avance and ct.hour < 17)
 
+
+OUVERTURES = (   # code, nom, fuseau, heure locale, fériés
+    ("tokyo", "Tokyo (Asie)", "Asia/Tokyo", (9, 0), feries_tokyo),
+    ("chine", "Chine et Hong Kong (Asie)", "Asia/Shanghai", (9, 30), feries_chine),
+    ("londres", "Londres", "Europe/London", (8, 0), feries_uk),
+    ("europe", "Europe (Paris, Francfort)", "Europe/Paris", (9, 0), feries_europe),
+    ("wall", "Wall Street (US)", "America/New_York", (9, 30), feries_us),
+    ("gold", "Gold (CME)", "America/Chicago", (17, 0), feries_or),      # réouverture du soir, dimanche compris
+)
 
 # ───────────────────────────── position suivie par le TABLEAU ─────────────────────────────
 
@@ -328,20 +330,24 @@ def securite(pos):
 # ───────────────────────────── évènements à venir ─────────────────────────────
 
 
+OUVERT_MAX_S = 600
+
+
 def ouvertures(now):
     """Ouvertures réelles des prochaines 24 h ; deux marchés à la même minute = un seul évènement."""
     par_heure = {}
     for code, nom, fuseau, (h, m), feries in OUVERTURES:
         tz = ZoneInfo(fuseau)
         base = dt.datetime.fromtimestamp(now, tz).date()
-        for jour in (base, base + JOUR):
-            if jour.weekday() >= 5 or jour in feries(jour.year):
+        for jour in (base - JOUR, base, base + JOUR):
+            seance = jour + JOUR if code == "gold" else jour      # l'or rouvre le soir, pour la séance du lendemain
+            if seance.weekday() >= 5 or seance in feries(seance.year):
                 continue
             t = int(dt.datetime(jour.year, jour.month, jour.day, h, m, tzinfo=tz).timestamp())
-            if 0 < t - now <= 86400:
+            if -OUVERT_MAX_S <= t - now <= 86400:      # gardé un peu après l'heure : le message « ouvert » survit à un redémarrage
                 par_heure.setdefault(t, []).append((code, nom))
     return [{"id": "ouv:%d:%s" % (t, "+".join(c for c, _ in l)), "t": t, "type": "ouverture",
-             "nom": " + ".join(n for _, n in l), "note": next((FIABILITE[c] for c, _ in l if c in FIABILITE), "")}
+             "nom": " + ".join(n for _, n in l), "codes": [c for c, _ in l], "note": next((FIABILITE[c] for c, _ in l if c in FIABILITE), "")}
             for t, l in sorted(par_heure.items())]
 
 
@@ -358,6 +364,8 @@ def annonces(evenements, now):
 
 def palier(evenement, now):
     reste = evenement["t"] - now
+    if evenement["type"] == "ouverture":      # Adel, 28 décembre : « 10 minutes avant, et quand les ouvertures sont ouvertes »
+        return 10 if 0 < reste <= 600 else 0 if -OUVERT_MAX_S <= reste <= 0 else None
     if 0 < reste <= 300:
         return 5
     if 300 < reste <= 900:
@@ -392,6 +400,20 @@ def ligne_position(marche, pos):
     return lignes
 
 
+def textes_publics(e, p, delai):
+    """(marchés, français, anglais) d'une ouverture pour les chaînes et les abonnés. Aucun niveau, aucune position."""
+    or_seul = e.get("codes") == ["gold"]
+    mk = ("GOLD",) if or_seul else ("BTC", "GOLD")
+    noms, h = "Gold" if or_seul else "BTC et Gold", heure(e["t"])
+    note = f" ({e['note']})" if e.get("note") else ""
+    fr = ["🟢 MARCHÉ OUVERT" if p == 0 else f"🔔 OUVERTURE {delai}", f"{e['nom']} — {h}, heure de Paris{note}",
+          f"💥 {noms} {'peut' if or_seul else 'peuvent'} bouger fort", "🛡 Pas d'entrée précipitée : attends le message d'entrée."]
+    en = ["🟢 MARKET OPEN" if p == 0 else "🔔 OPENING " + delai.replace("DANS", "IN"),
+          f"{e['nom'].replace('Londres', 'London')} — {h}, Paris time" + (" (usual hours)" if note else ""),
+          f"💥 {noms.replace(' et ', ' and ')} can move fast", "🛡 No rushed entry: wait for the entry message."]
+    return mk, "\n".join(fr), "\n".join(en)
+
+
 def alertes(memoire, positions, evenements, now):
     """[(texte, bips)] à envoyer maintenant. Ne marque rien : appeler `valider` après livraison."""
     ouvertes = {m: f["pos"] for m, f in positions.items() if f.get("pos")}
@@ -408,7 +430,7 @@ def alertes(memoire, positions, evenements, now):
             continue
         mn = max(1, round((e["t"] - now) / 60))
         delai = f"DANS {mn} MIN" if mn < 55 else "DANS 1 H"
-        titre = f"🔔 OUVERTURE {delai}" if e["type"] == "ouverture" else f"📰 ANNONCE ÉCONOMIQUE {delai}"
+        titre = f"📰 ANNONCE ÉCONOMIQUE {delai}" if e["type"] != "ouverture" else "🟢 MARCHÉ OUVERT" if p == 0 else f"🔔 OUVERTURE {delai}"
         lignes = [titre, f"{e['nom']} — {heure(e['t'])}, heure de Paris" + (f" ({e['note']})" if e.get("note") else "")]
         exposees = [m for m, pos in sorted(ouvertes.items()) if not securite(pos)[0]]
         for m, pos in sorted(ouvertes.items()):
@@ -420,7 +442,8 @@ def alertes(memoire, positions, evenements, now):
         else:
             lignes += ["", "📍 Aucune position suivie. Pas d'entrée précipitée."]
         bips = [f"🚨 {m} NON SÉCURISÉ — {e['nom']} à {heure(e['t'])}" for m in exposees] * 2
-        out.append(("\n".join(lignes), bips, neuves))
+        public = textes_publics(e, p, delai) if e["type"] == "ouverture" and "%s:%d" % (e["id"], p) in neuves else None
+        out.append(("\n".join(lignes), bips, neuves, public))
     return out
 
 

@@ -4911,6 +4911,18 @@ def mettre_en_file_abonnes(etat, evt, now):
     del file[:-400]
 
 
+def mettre_en_file_ouverture(etat, public, now):
+    """Une ouverture pour les chaînes BTC / Gold et les abonnés : une seule fois par personne, même inscrite aux deux marchés."""
+    marches, fr, en = public
+    file, deja = etat.setdefault("tableau_abonnes", []), set()
+    for marche in marches:
+        for cid in abonnes_tableau(etat, marche):
+            if cid not in deja:
+                deja.add(cid)
+                file.append({"cid": cid, "m": marche, "fin": now + 420, "texte": en if cid in LANG_EN else fr, "sonner": True})
+    del file[:-400]
+
+
 def livrer_abonnes(etat, now):
     """Vide la file des abonnés. Un échec garde l'ordre : la suite attend pour cette personne, jamais pour les autres."""
     reste, bloques, livres = [], set(), 0
@@ -5298,7 +5310,8 @@ def programmer_bips(etat, marche, textes, now):
 
 
 def diffuser_agenda(etat, now=None):
-    """Ouvertures de marché et annonces, avec l'état de sécurité de la position du TABLEAU. Propriétaire seul.
+    """Ouvertures de marché et annonces, avec l'état de sécurité de la position du TABLEAU au propriétaire ; les chaînes et abonnés
+    reçoivent l'ouverture seule, sans position (Adel, 28 déc. : 10 min avant et à l'ouverture).
 
     Aucun ordre, aucun stop déplacé : un avertissement. Marqué « vu » seulement après une livraison réussie."""
     maintenant = time.time() if now is None else now
@@ -5322,7 +5335,7 @@ def diffuser_agenda(etat, now=None):
     annonces = (etat.get("cal") or {}).get("ev") or []
     evenements = align_agenda.ouvertures(maintenant) + align_agenda.annonces(annonces, maintenant)
     memoire = etat.setdefault("agenda_vus", {})
-    for texte, bips, cles in align_agenda.alertes(memoire, positions, evenements, maintenant):
+    for texte, bips, cles, public in align_agenda.alertes(memoire, positions, evenements, maintenant):
         livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, "GOLD") for cid in proprios)
                   if isinstance(r, dict) and r.get("ok") is True]
         if not livres:
@@ -5330,6 +5343,8 @@ def diffuser_agenda(etat, now=None):
             continue
         envoyes += 1
         align_agenda.valider(memoire, cles, maintenant)
+        if public:
+            mettre_en_file_ouverture(etat, public, maintenant)
         programmer_bips(etat, "GOLD", bips, maintenant)
         print(f"ALIGN_AGENDA_ENVOYE {cles[0].split(':')[0]} exposees={len(bips)}", flush=True)
     return envoyes
@@ -16195,8 +16210,8 @@ def alertes_courtes(etat, chats, derniers, now=None):
     evts, libres = [], []
     modele3 = []
     for ev in evenements_sessions(etat, now, derniers):
-        if TELEGRAM_PULL_MODE and ev["evt"] == "ouvre" and ev["code"] in ("tokyo", "londres", "wall"):
-            continue                                       # envoyé au propriétaire par diffuser_agenda : jamais deux fois
+        if TELEGRAM_PULL_MODE and ev["evt"] == "ouvre" and ev["code"] in ("tokyo", "londres", "wall", "gold"):
+            continue                                       # envoyé par diffuser_agenda : jamais deux fois
         if ev["evt"] == "ouvre" and ev["palier"] == 15:
             msgs = messages_ouverture(etat, ev, derniers, now, True)
             if msgs:                                       # Modèle 3 (un message complet par marché) ; sinon repli sur l'ancienne alerte
