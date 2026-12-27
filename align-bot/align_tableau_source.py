@@ -76,6 +76,9 @@ PRE_ALERTE_ECART_MS = 600_000
 DEMI_TOUR_ECART_MS = 1_800_000
 # Sans limite, une zone annoncee restait muette jusqu'a la prochaine sortie de position : parfois des jours.
 ZONE_MEMOIRE_MS = 4 * 3_600_000
+# Arrivee sur zone (Adel, 27 decembre) : rappel au bout d'1 h. C'est le graphique qui verifie que le prix s'est eloigne puis
+# est revenu ; 5 min de marge ici, car on compare des heures de RECEPTION.
+ARRIVEE_MEMOIRE_MS = 55 * 60_000
 
 SENS = ("LONG", "SHORT")
 SCENARIO_VALIDE = re.compile(r"[A-Z]{2,8}-[0-9]{6}-[0-9]{4}")
@@ -299,7 +302,7 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
         return True, "ok"
     if est_arrivee(evt):       # le prix est au bord : ni l'ecart de 10 min ni la zone deja « approchee » ne la retiennent
         cle = cle_setup(evt)
-        if cle is not None and meme_zone(cle, marche.get("setups_arrivee") or [], int(evt.get("recu_ms") or 0)):
+        if cle is not None and meme_zone(cle, marche.get("setups_arrivee") or [], int(evt.get("recu_ms") or 0), ARRIVEE_MEMOIRE_MS):
             return False, "arrivee_deja_annoncee"
         return True, "ok"
     if ev in PRE_ENTREE:
@@ -394,7 +397,7 @@ def cle_setup(evt):
     return (evt.get("marche"), bas, haut)
 
 
-def meme_zone(cle, deja, recu_ms):
+def meme_zone(cle, deja, recu_ms, memoire_ms=ZONE_MEMOIRE_MS):
     """La meme bande de prix : elles se recouvrent sur au moins la moitie de la plus etroite.
 
     Rejeu du 25 decembre avec le vrai ATR (148 a 243 points) : « a moins d'un ATR » confondait
@@ -403,7 +406,7 @@ def meme_zone(cle, deja, recu_ms):
     """
     bas, haut = float(cle[1]), float(cle[2])
     for vu in deja:
-        if len(vu) != 4 or vu[0] != cle[0] or recu_ms - int(vu[3]) >= ZONE_MEMOIRE_MS:
+        if len(vu) != 4 or vu[0] != cle[0] or recu_ms - int(vu[3]) >= memoire_ms:
             continue
         commun = min(haut, float(vu[2])) - max(bas, float(vu[1]))
         if commun >= 0.5 * min(haut - bas, float(vu[2]) - float(vu[1])):
@@ -466,7 +469,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-20": "meme format ; pre-alerte BTC a 1/4 d'ATR, sans SL ni TP prevus",
                      "M1-20261227-21": "meme format ; entree BTC sur rebond en 5 min",
                      "M1-20261227-22": "meme format ; pre-alerte a 150 points, sans niveau de validation",
-                     "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee"}
+                     "M1-20261227-23": "meme format ; sans la zone 4 h precedente encore non cassee",
+                     "M1-20261227-24": "meme format ; rappel d'une zone au bout de 4 h au lieu d'1 h"}
 
 
 def version_attendue(chemin=PINE):

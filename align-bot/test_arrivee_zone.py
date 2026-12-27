@@ -69,6 +69,19 @@ class Diffusion(unittest.TestCase):
         src.valider_envoi(memoire, approche(0, bar=1), T)
         self.assertEqual(src.decider(memoire, arrivee(3, bar=2), T + 180_000), (True, "ok"))
 
+    def test_rappel_au_bout_d_une_heure_le_cas_du_27_decembre(self):
+        """Zone 15 min annoncee a 1 h 51, prix parti a 49 350 puis revenu a 3 h 19 : rien n'etait arrive sur Telegram."""
+        memoire = {}
+        src.valider_envoi(memoire, arrivee(0, bar=1, zone_low=48934.36, zone_high=49046.64), T)
+        self.assertEqual(src.decider(memoire, arrivee(88, bar=2, zone_low=48930.68, zone_high=49050.32), T + 88 * 60_000), (True, "ok"))
+        self.assertEqual(src.decider(memoire, arrivee(50, bar=3, zone_low=48930.68, zone_high=49050.32), T + 50 * 60_000), (False, "arrivee_deja_annoncee"))
+
+    def test_le_graphique_exige_que_le_prix_se_soit_eloigne(self):
+        self.assertIn("(array.get(arrVuLoin, i) ? 1 : 4) * 3600000", PINE)
+        self.assertIn(">= 2 * arrPortee\n            array.set(arrVuLoin, i, true)", PINE)
+        for op in ("array.push(arrVuLoin, false)", "array.shift(arrVuLoin)"):      # les quatre listes avancent ensemble
+            self.assertEqual(PINE.count(op), 1)
+
     def test_une_seule_fois_par_zone_puis_a_nouveau_apres_4_heures(self):
         memoire = {}
         src.valider_envoi(memoire, arrivee(0, bar=1), T)
