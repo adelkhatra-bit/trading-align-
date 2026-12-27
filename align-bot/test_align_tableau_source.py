@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Source ALIGN_TABLEAU : le plan de l'indicateur unique arrive au bot sans niveau invente."""
+import os
 import pathlib
 import re
 import unittest
@@ -315,16 +316,27 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertEqual(src.controler(self.evt()), ([], []))
         self.assertIn("ENTRY READY", "\n".join(src.lignes_message(self.evt())))
 
+    AVANT = "M1-20261227-21"      # dernier moteur ou l'or avait encore ses propres refus
+
+    def test_or_comme_le_btc_le_robot_ne_refuse_plus_ce_que_le_graphique_accepte(self):
+        """Adel, 27/12 : « pareil BTC et Gold ». Depuis -22 le graphique entre contre le jour ; le robot disait encore « refuse »."""
+        pine = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+        self.assertIn("bool jourFiltre = estOr and refuserContre and not solide", pine)
+        for moteur in ("M1-20261227-22", src.version_attendue()):
+            evt = self.evt(jour=-1, h1=-1, moteur=moteur)
+            self.assertEqual(src.controler(evt)[0], [])
+            self.assertIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
+
     def test_contre_le_jour_refuse(self):
-        texte = "\n".join(src.lignes_message(self.evt(jour=-1)))
+        texte = "\n".join(src.lignes_message(self.evt(jour=-1, moteur=self.AVANT)))
         self.assertIn("SIGNAL REFUSÉ", texte)
         self.assertIn("contre la tendance du jour", texte)
         self.assertNotIn("ENTRY READY", texte)
 
     def test_contre_le_jour_accepte_seulement_avec_la_1h(self):
-        self.assertEqual(src.controler(self.evt(jour=-1, h1=1))[0], [])
+        self.assertEqual(src.controler(self.evt(jour=-1, h1=1, moteur=self.AVANT))[0], [])
         for h1 in (0, -1):
-            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1))[0], ["contre la tendance du jour"])
+            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1, moteur=self.AVANT))[0], ["contre la tendance du jour"])
 
     def test_stop_trop_serre_refuse(self):
         evt = self.evt(atr15=50.0)

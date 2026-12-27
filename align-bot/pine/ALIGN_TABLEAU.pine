@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-23"
+VERSION_MOTEUR = "M1-20261227-24"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -849,37 +849,51 @@ f_perdu(float bas, float avBas, float avHaut, string nom) => na(bas) and not na(
 // Mesure hors TradingView, 33 jours de BTC, 30 points de frais, trois plateformes, regle d'avant puis celle-ci :
 //   60 trades, 21 gagnes, +8 048 -> 20, 11 gagnes, +5 253     69, 25, +3 714 -> 30, 17, +6 893     64, 27, +6 453 -> 30, 12, +4 510
 // Positive partout sans ses 3 meilleurs trades. EN TEST : peu de trades, rentabilite reelle non prouvee.
-f_vrais() =>
+// garde : en 4 h, quand le dernier sommet (creux) est casse, on revient au precedent encore non casse. Adel, 27 decembre :
+// « pourquoi sur le BTC on n'a pas la zone 2 [...] dans les grosses unites de temps ». Le sommet 4 h du 9 decembre etait oublie.
+f_vrais(bool garde) =>
     float a = ta.atr(14)
     var int d = 0
     var float hi = na
     var float lo = na
-    var float vh = na
-    var float vl = na
-    var bool okH = false
-    var bool okL = false
+    var array<float> H = array.new<float>()
+    var array<float> L = array.new<float>()
     if na(a) or na(hi)
         hi := high
         lo := low
     else
-        if not na(vh) and close > vh + 0.5 * a
-            okH := false
-        if not na(vl) and close < vl - 0.5 * a
-            okL := false
+        if array.size(H) > 0
+            for x = array.size(H) - 1 to 0
+                if close > array.get(H, x) + 0.5 * a
+                    array.remove(H, x)
+        if array.size(L) > 0
+            for x = array.size(L) - 1 to 0
+                if close < array.get(L, x) - 0.5 * a
+                    array.remove(L, x)
         if d >= 0 and high > hi
             hi := high
         if d <= 0 and low < lo
             lo := low
         if d >= 0 and hi - low >= 3.0 * a
-            vh := hi
-            okH := true
+            if not garde
+                array.clear(H)
+            array.push(H, hi)
+            if array.size(H) > 60
+                array.shift(H)
             d := -1
             lo := low
         else if d <= 0 and high - lo >= 3.0 * a
-            vl := lo
-            okL := true
+            if not garde
+                array.clear(L)
+            array.push(L, lo)
+            if array.size(L) > 60
+                array.shift(L)
             d := 1
             hi := high
+    float vh = array.size(H) > 0 ? array.last(H) : na
+    float vl = array.size(L) > 0 ? array.last(L) : na
+    bool okH = not na(vh)
+    bool okL = not na(vl)
     [vh[1], vl[1], a[1], okH[1], okL[1]]
 // Bords de la zone solide d'ou part le rebond, la plus grosse unite d'abord ; na si le rebond ne part d'aucune.
 f_solide(int s, float ext, array<float> bb, array<float> hh, array<int> rr) =>
@@ -1086,9 +1100,9 @@ f_moteur() =>
     array<float> solH = array.new<float>()
     array<int>   solT = array.new<int>()
     array<int>   solR = array.new<int>()
-    [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", f_vrais(), lookahead=barmerge.lookahead_on)
-    [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  f_vrais(), lookahead=barmerge.lookahead_on)
-    [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  f_vrais(), lookahead=barmerge.lookahead_on)
+    [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", f_vrais(true), lookahead=barmerge.lookahead_on)
+    [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  f_vrais(false), lookahead=barmerge.lookahead_on)
+    [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  f_vrais(false), lookahead=barmerge.lookahead_on)
     if solide
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
         array<float> sAtr = array.from(va240, va240, va60, va60, va15, va15)
