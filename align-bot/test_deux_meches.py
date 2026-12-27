@@ -60,6 +60,9 @@ class DeuxMeches(unittest.TestCase):
         self.assertEqual([(int(n), x) for n, x, _ in noms], list(enumerate(("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine"), 3)))
         self.assertIn("doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252", PINE)
         self.assertIn("d == 1 and v < 50 or d == -1 and v > 50", PINE)
+        for nom in ("ligneSens", "ligneMicro"):          # utilisee ailleurs (texte Telegram) : jamais sans sa definition
+            if re.search(rf"\b{nom}\b", PINE):
+                self.assertIn(f"string {nom} =", PINE)
         self.assertIn('(v > 70 or v < 30 ? " !" : "")', PINE)
 
     def test_les_lignes_de_prix_ne_se_chevauchent_pas(self):

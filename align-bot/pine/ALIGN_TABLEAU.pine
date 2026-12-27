@@ -1962,6 +1962,8 @@ f_mnt(float niveau, float entree, float sens) =>
 f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
 
+// Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
+string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  1h " + f_fleche(nz(d60)) + "  4h " + f_fleche(nz(d240)) + "  J " + f_fleche(nz(dD)) + "  S " + f_fleche(nz(dW))
 // Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
 // indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux. « ! » = surcharge (au-dela de 70 ou sous 30).
