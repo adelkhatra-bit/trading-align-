@@ -61,17 +61,18 @@ class UneSeuleSource(unittest.TestCase):
     def test_les_zones_dessinees_sont_celles_de_l_entree(self):
         self.assertIn("f_solide(m1Sens, m1Ext, solB, solH, solR)", MOTEUR)
         for a, b in (("zb", "solB"), ("zh", "solH"), ("zt", "solT")):
-            self.assertIn(f"array.copy(estBtc ? {b} : {a})", MOTEUR)
-        self.assertIn("if estBtc\n            zr := array.copy(solR)", MOTEUR)
+            self.assertIn(f"array.copy(solide ? {b} : {a})", MOTEUR)
+        self.assertIn("if solide\n            zr := array.copy(solR)", MOTEUR)
 
     def test_le_tableau_ne_lit_plus_les_petites_zones_sur_btc(self):
-        self.assertIn('estBtc ? "Achat / short" : grise ?', PINE)
-        self.assertIn(": estBtc ? prochesBtc : grise ?", PINE)
+        self.assertIn('solide ? "Achat / short" : grise ?', PINE)
+        self.assertIn(": solide ? prochesBtc : grise ?", PINE)
 
     def test_btc_n_entre_que_depuis_une_zone_solide(self):
         entree = next(l for l in MOTEUR.splitlines() if l.strip().startswith("bool m1Entre ="))
-        self.assertIn("estBtc ?", entree)
-        self.assertIn("not na(solBas)", entree)
+        self.assertIn("solide ?", entree)
+        self.assertIn("and cNeuf", entree)      # cNeuf ne part que d'une zone de solB / solH
+        self.assertIn("float b = array.get(solB, x)", MOTEUR)
 
     def test_la_4_h_contre_refuse_toujours(self):
         self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
@@ -79,8 +80,8 @@ class UneSeuleSource(unittest.TestCase):
 
 class Alertes(unittest.TestCase):
     def test_btc_sans_approche_entre_deux_ni_arrivee_contre_la_4_h(self):
-        self.assertIn("bool zoneApprochee = bonneUT and not estBtc", PINE)
-        self.assertIn("not (estBtc and nz(d240) == -arrSens)", PINE)
+        self.assertIn("bool zoneApprochee = bonneUT and not solide", PINE)
+        self.assertIn("not (solide and nz(d240) == -arrSens)", PINE)
 
     def test_le_message_dit_comment_on_entre(self):
         m = "\n".join(src.lignes_message(recu(0, sens="LONG", zone_low=48551.0, zone_high=48704.0, texte=(
