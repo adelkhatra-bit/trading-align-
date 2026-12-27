@@ -1,4 +1,4 @@
-"""Entrees et pre-alertes depuis les zones 1 h et 4 h seulement, BTC et or ; la mesure reste eteinte par defaut."""
+"""Entrees depuis les zones 1 h et 4 h, et 15 min apres une surcharge, BTC et or ; la mesure reste eteinte par defaut."""
 import pathlib
 import re
 import unittest
@@ -8,27 +8,30 @@ MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 
 
 class Entrees(unittest.TestCase):
-    def test_les_deux_entrees_ignorent_la_zone_15_min(self):
+    def test_la_zone_15_min_n_entre_qu_apres_une_surcharge_5_et_15(self):
         self.assertIn("int UT_ENTREE_MINI = 60", PINE)
-        self.assertIn("if cE == 0 and array.get(solT, x) >= UT_ENTREE_MINI and dedans and nz(d240) != -zs", MOTEUR)      # cloture 1 min
-        self.assertIn("not cNeuf and array.get(solT, x) >= UT_ENTREE_MINI and not na(tape) and nz(d240) != -zs", MOTEUR)      # deux meches
+        self.assertIn("f_utEntree(int ut, int s, int tVendu, int tAchete) => ut >= UT_ENTREE_MINI or time - (s == 1 ? tVendu : tAchete) <= SURCHARGE_15_MS", PINE)
+        self.assertEqual(MOTEUR.count("f_utEntree(array.get(solT, x), zs, tVendu, tAchete)"), 2)      # cloture 1 min et deux meches
+        self.assertNotIn("UT_ENTREE_MINI", MOTEUR)
 
     def test_achat_et_vente_en_miroir(self):
-        """Une seule condition pour les deux sens : jamais de seuil propre a l'achat ou a la vente."""
-        for ligne in MOTEUR.splitlines():
-            if "UT_ENTREE_MINI" in ligne:
-                self.assertNotRegex(ligne, r"zs == -?1")
+        self.assertIn("math.max(nz(rsi5, 50), nz(rsi15, 50)) <= 30\n        tVendu := time", MOTEUR)
+        self.assertIn("math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 70\n        tAchete := time", MOTEUR)
 
-    def test_pre_alerte_et_tableau_lisent_les_zones_d_entree(self):
+    def test_pre_alerte_tableau_et_traits_couvrent_les_trois_zones(self):
+        """Adel, 27 decembre : « on approche la zone, ca renvoie la prealerte [...] assure-toi qu'il y a bien le trait »."""
         for nom in ("sProB", "rProB", "a1Bas", "v1Bas"):
-            self.assertRegex(PINE, re.escape("[" + nom) + r"[^\n]*entB, entH, entT")
+            self.assertRegex(PINE, re.escape("[" + nom) + r"[^\n]*f_zoneRang\(close, atr15, porteeZones, zb, zh, zt,")
+        self.assertNotIn("entB", PINE)
+        # la pre-alerte et le trait disent quand la 15 min attend encore une surcharge
+        self.assertIn("zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min", PINE)
+        self.assertIn("(15 min : entree apres surcharge)", PINE)
 
     def test_les_trois_zones_sont_nommees_des_deux_cotes(self):
         """Adel, 27 decembre : « comment ca se fait qu'il n'y en a plus 3 ? BTC ou Gold, regle des 2 cotes »."""
         bloc = PINE.split("f_zonesDe(int cote) =>")[1].split("[vertB, vertH, vertT]")[0]
         self.assertIn("if array.get(zr, i) == cote\n", bloc)
         self.assertNotIn("f_zoneEntree", bloc)
-        self.assertIn('(f_zoneEntree(n) ? "" : ", repere sans entree")', PINE)      # la 15 min dit qu'aucune entree n'en part
         self.assertEqual(PINE.count("f_nomForce("), 4)      # definition, zones 1 et 2, 3e zone achat, 3e zone vente
 
     def test_le_suiveur_garde_la_15_min_et_les_boites_restent(self):
