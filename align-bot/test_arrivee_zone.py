@@ -39,7 +39,7 @@ class PlanPrevu(unittest.TestCase):
     """Adel, 27 décembre : la pré-alerte part 200 à 300 points avant, avec l'entrée, le SL et les TP visés."""
     TEXTE = ("🎯 ARRIVEE SUR ZONE — ACHAT (long) — BTCUSD · Zone  48503.17 - 48806.51   (1 h) · Entree visee  48806.51   (bord de la zone) · "
              "SL prevu  48491.40 · TP 1 prevu  49244.81 · TP 2 prevu  49379.45 · TP 3 prevu  49502.35 · "
-             "Declencheur  rebond confirme en 5 min, parti de cette zone · Prix  49050.00, a 243.49 de la zone · "
+             "Declencheur  valide si cloture 1 min au-dessus de 49190.20, puis retour au bord de la zone · Prix  49050.00, a 243.49 de la zone · "
              "Unites  5m ▼  15m ▼  1h —  4h ▲  J —  S ▼ · RSI  5 min 41, 15 min 47 · Avis  rien ne bloque, j'attends le rebond confirme · "
              "Ce n'est PAS une entree : attends ENTRY READY.")
 
@@ -47,17 +47,17 @@ class PlanPrevu(unittest.TestCase):
         self.assertLess(len(self.TEXTE), 600)      # le relais coupe a 600 caracteres
         m = "\n".join(src.lignes_message(arrivee(texte=self.TEXTE, zone_low=48503.17, zone_high=48806.51)))
         for x in ("se rapproche d’une zone d’achat", "Entrée visée : 48806.51", "SL prévu : 48491.40", "TP 1 prévu : 49244.81",
-                  "TP 3 prévu : 49502.35", "Déclencheur : rebond", "N'entre pas encore"):
+                  "TP 3 prévu : 49502.35", "Déclencheur : valide si cloture 1 min au-dessus de 49190.20", "N'entre pas encore"):
             self.assertIn(x, m)
         self.assertNotIn("ENTRY READY", m)
 
-    def test_150_points_sur_btc_et_8_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 8.0 : arrDistMaxi * atr15", PINE)
+    def test_100_points_sur_btc_et_6_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15", PINE)
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("[p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh)", moteur)
-        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC) : na", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
         self.assertIn("if voirZones and solide and vSens == 0 and not gOn\n", PINE)
