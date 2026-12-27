@@ -25,8 +25,7 @@ class SensNeutre(unittest.TestCase):
         self.assertNotIn('(sens == 1 ? "LONG" : "SHORT")', ligne)
 
     def test_les_trois_evenements_qui_envoyaient_un_zero(self):
-        """ZONE_APPROCHEE entre deux zones, TENDANCE 4 h neutre, ZONE sans role."""
-        self.assertIn("f_jsens(sensSur ? apSens : 0)", PINE)
+        """TENDANCE 4 h neutre, ZONE sans role."""
         for evenement in ('f_jbase("TENDANCE") + f_jsens(', 'f_jbase("ZONE") + f_jsens('):
             self.assertIn(evenement, PINE)
 

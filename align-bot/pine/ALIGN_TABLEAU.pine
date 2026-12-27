@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-38"
+VERSION_MOTEUR = "M1-20261228-39"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2556,31 +2556,9 @@ if not nouveau and prepareNeuf
 // Pre-alerte : tout est d'accord, les niveaux sont traces en gris pointille. Une seule par plan annonce.
 var int   preBar = na
 // ═══════════════════════════════════════════════════════════════════════
-// ZONE APPROCHEE — Adel, 25 decembre : « il faut qu'on arrive a anticiper ».
-// Mesure du jour sur 1 an : la pre-alerte part quand le prix est DEJA sur la
-// zone, donc zero preparation sur le BTC et 5 a 15 minutes sur l'or.
-// Ce signal part AVANT, pendant que la zone est encore intacte devant le prix.
-// Il n'annonce NI entree, NI stop, NI objectif : Adel decide lui-meme.
-// AJOUT PUR : il ne touche aucun calcul d'entree et ne change aucun signal.
-// ═══════════════════════════════════════════════════════════════════════
-// La zone visee (apBas, apHaut, apSens) est calculee plus haut, avant le tableau : une seule fois pour tous.
-// Les niveaux PREVUS de la zone approchee, calcules UNE SEULE FOIS ici : le message
-// Telegram et les traits blancs du graphique lisent exactement les memes valeurs.
-// Adel : « une seule source de verite » — jamais deux calculs qui pourraient diverger.
-float apEnt  = na(apBas) ? na : apSens == -1 ? apBas : apHaut
-float apStop = na(apBas) ? na : apSens == -1 ? apHaut + margeConf * atr15 : apBas - margeConf * atr15
-// RE10052 (25 decembre) : f_objectifs lit les tableaux de zones. Sur les bougies
-// anciennes ces tableaux valent na (f_piv ne les recopie que sur la periode recente),
-// et appeler array.size sur un tableau na fait planter tout l'indicateur. On ne
-// calcule donc les objectifs que lorsqu'il y a vraiment des zones a lire.
-float apO1 = na
-float apO2 = na
-float apO3 = na
-if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0
-    [o1Ap, o2Ap, o3Ap] = f_objectifs(apEnt, apStop, float(apSens), zb, zh)
-    apO1 := o1Ap
-    apO2 := o2Ap
-    apO3 := o3Ap
+// L'ancien message « ZONE APPROCHEE » (25 decembre) est retire le 28 decembre : depuis les zones solides il ne pouvait plus partir ni sur le
+// BTC, ni sur l'or, ni sur le dollar, et le script depassait la taille maximale de TradingView (101 326 pour 100 256). L'approche est
+// annoncee par ARRIVEE SUR ZONE, plus bas : memes zones, meme evenement pour le robot.
 
 // ═══ OU ATTENDRE : la 3e zone de chaque cote, achat ET short ═══
 // Adel, 25 decembre : « je veux le voir, le point d'entree, comme ca je sais a quel
@@ -2615,116 +2593,6 @@ float achEnt  = na(achHaut) ? na : achHaut
 float achStop = na(achBas)  ? na : achBas  - margeConf * atr15
 float shoEnt  = na(shoBas)  ? na : shoBas
 float shoStop = na(shoHaut) ? na : shoHaut + margeConf * atr15
-float apRisque = math.abs(apEnt - apStop)
-var float apDistAvant = na
-var float apVuBas     = na
-var float apVuHaut    = na
-var int   apVuT       = na
-bool apSeRapproche = not na(apDist) and not na(apDistAvant) and apDist < apDistAvant
-// Adel, 25 decembre : « j'arrete pas de recevoir des notifications. C'est vraiment incoherent. »
-// CAUSE RACINE : les zones sont rebaties toutes les 5 minutes a partir des pivots, et leurs
-// bords bougent de quelques centimes a chaque calcul. On comparait les bords au
-// centime pres, donc le MEME support repassait pour une zone neuve a chaque recalcul,
-// et le message repartait en boucle.
-// Desormais deux zones sont la meme si leurs bords tiennent dans un quart d'ATR 15 min,
-// et il faut au moins 10 minutes entre deux messages. Un vrai changement de sens, ou le
-// passage en marche indecis, reste annonce : c'est une information, pas une repetition.
-// Adel, 25 decembre, en voyant ses messages : « il dit ca approche une zone de vente et
-// on est dans une zone verte. C'est vraiment incoherent. »
-// Sequence reelle : 16h17 ACHAT vers le support 49034-49260, 16h23 VENTE vers la resistance
-// 49305-49530, 16h28 la MEME zone 49305-49530 annoncee comme un SUPPORT, 16h29 ACHAT a nouveau.
-// CAUSE : une zone est nommee par sa POSITION (en dessous = support, au-dessus = resistance).
-// Quand le prix oscille autour d'elle, la meme zone devient vente puis achat, et un autre
-// message la nomme par sa COULEUR : deux systemes de noms pour un seul niveau.
-// REGLE : une zone deja annoncee ne repart JAMAIS, quel que soit le sens. Seule une zone
-// vraiment differente (bords au-dela d'un quart d'ATR 15 min) peut etre annoncee, et pas
-// avant 10 minutes. Mieux vaut un message de moins qu'un message qui se contredit.
-float apTol = 0.25 * nz(atr15)
-bool apMemeZone = not na(apVuBas) and not na(apBas) and math.abs(apVuBas - apBas) <= apTol
-     and math.abs(apVuHaut - apHaut) <= apTol
-bool apNouvelle = not na(apBas) and not apMemeZone and (na(apVuT) or time - apVuT >= 10 * 60000)
-// Au moins 3 rebonds : on ne derange pas Adel pour un niveau sans histoire.
-// Adel, 26 decembre : « une pre-alerte doit prevenir suffisamment tot pour permettre de
-// surveiller une zone, et non annoncer un mouvement deja termine. »
-// MESURE DU 26 DECEMBRE, 34,7 jours de BTC 5 min, 1 032 pre-alertes de l'ancien comportement :
-//   distance moyenne au declenchement  5 points, soit 0,05 ATR
-//   pre-alertes avec au moins 1 ATR d'avance  ZERO sur 1 032
-//   delai moyen avant contact  9 minutes
-// Le reglage « prevenir a 2 ATR » n'etait qu'un RAYON DE RECHERCHE : aucune condition n'imposait
-// une distance minimale, donc l'alerte partait des que la distance diminuait, meme a 7 points.
-// Avec la selection par importance ci-dessus ET ce seuil :
-//   646 pre-alertes, distance moyenne 179 points (1,40 ATR), 646 utiles, 70 % de contact reel,
-//   delai moyen 49 minutes, et deux fois moins de changements de sens.
-// Par quart de periode (4 periodes independantes de 8,7 jours) : 165 / 128 / 150 / 190 utiles
-// contre 0 / 0 / 0 / 0, contact 70 / 66 / 70 / 72 %, delai 52 / 51 / 41 / 51 min. 4 periodes sur 4.
-// ATTENTION : le seuil SEUL ne marche pas. Mesure : seuil 1 ATR en gardant la zone la plus proche
-// donne ZERO alerte, puisque la plus proche est par definition proche. Les deux vont ensemble.
-float apDistMini = 1.0
-// BTC : l'approche « entre deux zones » n'est plus annoncee, seule l'arrivee sur une zone solide l'est.
-bool zoneApprochee = bonneUT and not solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and apSeRapproche and apNouvelle and apTouches >= 3 and apDist >= apDistMini * atr15
-if zoneApprochee
-    apVuBas  := apBas
-    apVuHaut := apHaut
-    apVuT    := time
-    scenZone := scenNeuf
-    scenBas  := apBas
-    scenHaut := apHaut
-    scenSens := sensSur ? apSens : 0
-    // Quand le prix est pris entre deux zones, on range laquelle est au-dessus
-    // et laquelle est en dessous, pour les nommer sans jamais choisir un sens.
-    float zhBas  = apSens == -1 ? apBas    : opBas
-    float zhHaut = apSens == -1 ? apHaut   : opHaut
-    int   zhT    = apSens == -1 ? apTouches : opTouches
-    float zbBas  = apSens == -1 ? opBas    : apBas
-    float zbHaut = apSens == -1 ? opHaut   : apHaut
-    int   zbT    = apSens == -1 ? opTouches : apTouches
-    // Adel, 25 decembre : « il met la ligne d'entree directement, le SL il l'active,
-    // et il met les TP directement pour ne pas louper l'entree. Il faut oser. »
-    // Les niveaux sont calcules des maintenant, AVANT que le prix touche la zone.
-    // Ils sont marques PREVU : le moteur n'a rien valide, c'est Adel qui decide.
-    // AJOUT PUR : aucune de ces valeurs n'entre dans une decision du robot.
-    string nomAp = apSens == 1 ? "SUPPORT" : "RESISTANCE"
-    string article = apSens == 1 ? "le " : "la "
-    // Adel, 25 decembre : « il faut qu'il dise si c'est pour un short ou pour un long ».
-    // Le sens passe dans le TITRE : c'est la premiere chose qu'il doit lire.
-    string sensAp = apSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-    string possible = apSens == 1 ? "un ACHAT (long) deviendrait possible" : "une VENTE (short) deviendrait possible"
-    // Adel, 25 decembre : « au lieu d'envoyer ca, il vaut mieux envoyer : le marche
-    // est en pleine hesitation entre le long et le short, il faut patienter ».
-    // Sinon l'abonne recoit un message ACHAT puis un message VENTE et ne sait plus quoi faire.
-    string tInd = "⏸️ MARCHE INDECIS — " + syminfo.ticker
-         + "\nLe prix est pris entre deux zones : aucun sens a privilegier."
-         + "\nAu-dessus   " + f_px(zhBas) + " - " + f_px(zhHaut) + "   (" + f_force(zhT) + ")"
-         + "\nEn dessous  " + f_px(zbBas) + " - " + f_px(zbHaut) + "   (" + f_force(zbT) + ")"
-         + (aTop ? "\nTopStep     au-dessus " + f_top(zhBas) + " - " + f_top(zhHaut) + "  /  en dessous " + f_top(zbBas) + " - " + f_top(zbHaut) : "")
-         + "\nIl faut patienter : le marche doit sortir d'un cote avant qu'un plan ait du sens."
-         + "\nCe n'est PAS une entree : ni stop, ni objectif."
-    string tDir = "🔭 ZONE APPROCHEE — " + sensAp + " — " + syminfo.ticker
-         + "\nLe prix se dirige vers " + article + nomAp + "  (" + f_force(apTouches) + ")"
-         // Adel, 25 decembre : il a compare le prix TopStep a son graphique et s'est
-         // demande pourquoi ils differaient. Les deux lignes sont desormais ETIQUETEES.
-         + "\nTradingView  " + f_px(apBas) + " - " + f_px(apHaut)
-         + (aTop ? "\nTopStep      " + f_top(apBas) + " - " + f_top(apHaut) + "   (ecart " + f_px(f_topNum(apBas) - apBas) + ")" : "")
-         + "\nDistance  " + str.tostring(apDist, format.mintick) + "  —  la-bas, " + possible
-         + "\n\nPREVU · Entree  " + f_px(apEnt) + "   (au contact de la zone)"
-         + "\nPREVU · Stop    " + f_px(apStop) + "   (risque " + f_px(apRisque) + ")"
-         + (na(apO1) ? "" : "\nPREVU · TP 1    " + f_px(apO1))
-         + (na(apO2) ? "" : "\nPREVU · TP 2    " + f_px(apO2))
-         + (na(apO3) ? "" : "\nPREVU · TP 3    " + f_px(apO3))
-         + (aTop ? "\nTopStep · Entree " + f_top(apEnt) + "  Stop " + f_top(apStop)
-                   + (na(apO1) ? "" : "  TP 1 " + f_top(apO1)) + (na(apO2) ? "" : "  TP 2 " + f_top(apO2)) : "")
-         + "\nNiveaux PREVUS, non valides : le robot n'a pas confirme, c'est toi qui decides."
-    string tFlou = "🔭 ZONE APPROCHEE — SENS PAS ENCORE ETABLI — " + syminfo.ticker
-         + "\nLa zone est " + (apSens == 1 ? "sous" : "au-dessus de") + " le prix, mais aucune cloture 1 h nette ne confirme son nouveau role."
-         + "\nTradingView  " + f_px(apBas) + " - " + f_px(apHaut) + "   (" + f_force(apTouches) + ")"
-         + "\nDistance  " + str.tostring(apDist, format.mintick)
-         + "\nCe n'est PAS une entree : ni stop, ni objectif."
-    string tAp = entreDeux ? tInd : sensSur ? tDir : tFlou
-    alert(f_bip(tAp, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(sensSur ? apSens : 0) + f_jp("zone_low", apBas) + f_jp("zone_high", apHaut)
-         + (not sensSur ? "" : f_jp("prevu_entree", apEnt) + f_jp("prevu_stop", apStop)
-                             + f_jp("prevu_tp1", apO1) + f_jp("prevu_tp2", apO2)
-                             + f_jp("top_entry", f_topNum(apEnt)) + f_jp("top_sl", f_topNum(apStop))
-                             + f_jp("top_tp1", f_topNum(apO1))) + f_jp("touches", apTouches) + f_jtexte(tAp)), alert.freq_once_per_bar_close)
 // ═══ ARRIVEE SUR ZONE ═══
 // Adel, 26 decembre : « dans une zone a 49 133, des qu'on est a 49 154, il faut que la pre-alerte s'active : il regarde
 // les UT, il regarde le RSI, et il aligne la pre-entree ». CAUSE : ZONE_APPROCHEE exige au moins 1 ATR 15 min de distance ;
@@ -2813,7 +2681,7 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + "\nRetournement RSI  5 min " + f_pct(etat.rt5) + ", 15 min " + f_pct(etat.rt15) + ", 1 h " + f_pct(etat.rt60) + ", 4 h " + f_pct(etat.rt240)
          + "\nAvis  " + avis
          + "\nCe n'est PAS une entree : attends ENTRY READY."
-bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and not zoneApprochee and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
+bool zoneArrivee = bonneUT and solide and moteurActif and barstate.isconfirmed and not enPos and not gOn and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut)
         array.push(arrVuBas, arrBas)
@@ -2970,7 +2838,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                 // vient de l'etre (30 min). 23 h 41, zone touchee une minute apres sa pre-alerte, donc muette : « il touche la zone, il s'allume ».
                 // La pre-alerte ne fait plus taire le contact. Mesure BTC, 122 jours, deux places : environ 7 contacts par jour.
                 bool pRedit = not na(pTouT) and time - pTouT < 1800000 and math.min(pH, pTouH) - math.max(pB, pTouB) >= 0.5 * math.min(pH - pB, pTouH - pTouB)
-                if not pContact and not zoneApprochee and not pRedit
+                if not pContact and not pRedit
                     pTouchee := true
                     pTouT := time
                     pTouB := pB
@@ -3142,6 +3010,11 @@ if barstate.islast
                 for i = 0 to 4
                     float np = array.get(nivPr, i)
                     if not na(np)
+                        // Adel, 28 decembre : « quand il donne la pre-entree, pourquoi il n'envoie pas les prix sur TopStep sur le tableau de bord ». Memes prix.
+                        if i < 2 + nbObj
+                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")
+                            table.cell_set_text(t, 1, i + 3 + DECAL, f_px(np))
+                            table.cell_set_text(t, 3, i + 3 + DECAL, f_top(np))
                         array.push(trRangs, line.new(bar_index - 30, np, bar_index + 30, np, xloc=xloc.bar_index, color=color.new(color.gray, 0), width=1, style=line.style_dotted))
                         array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i) + " " + sensPr + " prevu  " + f_px(np) + (i == 0 and not na(annonce) ? "   (Telegram prevenu a " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), xloc=xloc.bar_index, style=label.style_label_right, color=color.new(color.gray, 20), textcolor=color.white, size=size.small))
     // Adel, 27 decembre 23 h 41 : « il touche la zone, il s'allume ». La zone touchee s'eclaire et dit ce qui manque, tant que le prix est a
@@ -3182,8 +3055,6 @@ if barstate.islast
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
         etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + f_nomForce(shoTouches, -1) + ")  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
-if barstate.isconfirmed
-    apDistAvant := apDist
 
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
