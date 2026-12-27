@@ -302,7 +302,7 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
         return True, "ok"
     if est_arrivee(evt):       # le prix est au bord : ni l'ecart de 10 min ni la zone deja « approchee » ne la retiennent
         cle = cle_setup(evt)
-        if cle is not None and meme_zone(cle, marche.get("setups_arrivee") or [], int(evt.get("recu_ms") or 0), ARRIVEE_MEMOIRE_MS):
+        if cle is not None and meme_zone(cle, marche.get("setups_touche" if est_touchee(evt) else "setups_arrivee") or [], int(evt.get("recu_ms") or 0), ARRIVEE_MEMOIRE_MS):
             return False, "arrivee_deja_annoncee"
         return True, "ok"
     if ev in PRE_ENTREE:
@@ -374,6 +374,11 @@ def est_arrivee(evt):
     return evt.get("evenement") == ZONE_APPROCHEE and ARRIVEE in str(evt.get("texte") or "")[:60]
 
 
+def est_touchee(evt):
+    """Le prix a touche la zone : un message a part, que la pre-alerte de la meme zone ne doit jamais faire taire."""
+    return est_arrivee(evt) and re.search(r"\bEtat\s+zone touchee", str(evt.get("texte") or "")) is not None
+
+
 def cle_setup(evt):
     """Ce qui distingue deux setups. None quand il n'y a rien de fiable a comparer.
 
@@ -440,16 +445,17 @@ def valider_envoi(memoire, evt, now_ms):
     if ev == PLAN_EFFACE:
         marche["setups_pre"] = []
         marche["setups_arrivee"] = []
+        marche["setups_touche"] = []
         marche["setups_entree"] = []
         return
     cle = cle_setup(evt)
     if cle is None:
         return
-    boite = "setups_arrivee" if est_arrivee(evt) else "setups_entree" if ev in ENTREE_CONFIRMEE else "setups_pre" if ev in PRE_ENTREE else None
+    boite = "setups_touche" if est_touchee(evt) else "setups_arrivee" if est_arrivee(evt) else "setups_entree" if ev in ENTREE_CONFIRMEE else "setups_pre" if ev in PRE_ENTREE else None
     if boite is None:
         return
     liste = marche.setdefault(boite, [])
-    fiche = list(cle) + ([int(evt.get("recu_ms") or now_ms)] if boite in ("setups_pre", "setups_arrivee") and len(cle) == 3 else [])
+    fiche = list(cle) + ([int(evt.get("recu_ms") or now_ms)] if boite in ("setups_pre", "setups_arrivee", "setups_touche") and len(cle) == 3 else [])
     if fiche not in liste:
         liste.append(fiche)
     del liste[:-SETUPS_MAX]
@@ -481,7 +487,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-32": "meme format ; rappel d'une zone au bout d'1 h, sans message quand le trait casse sans entree",
                      "M1-20261227-33": "meme format ; sans message quand le trait casse apres des approches sans contact",
                      "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone",
-                     "M1-20261227-35": "meme format ; sans message quand la zone deja annoncee est touchee"}
+                     "M1-20261227-35": "meme format ; sans message quand la zone deja annoncee est touchee",
+                     "M1-20261227-36": "meme format ; zone touchee muette dans les 30 min apres la pre-alerte"}
 
 
 def version_attendue(chemin=PINE):
@@ -728,6 +735,9 @@ N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min 
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
 ⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.|⏳ For now, the 5 and 15 min RSI overload is missing: no entry without it.
+ZONE TOUCHÉE|ZONE TOUCHED
+⏳ Pas encore validée : il faut une clôture 1 min au-dessus de|⏳ Not validated yet: it needs a 1 min close above
+⏳ Pas encore validée : il faut une clôture 1 min sous|⏳ Not validated yet: it needs a 1 min close below
 ⚠️ Trait de validation |⚠️ Validation line 
  : au-delà du TP | : beyond TP 
 Si l'entrée vient de ce trait, le SL et les TP seront recalculés.|If the entry comes from this line, SL and TPs will be recalculated.
@@ -933,7 +943,7 @@ def _lignes_message(evt):
         achat = evt.get("sens") == "LONG"
         prevu = any(x.lower().startswith("sl prévu") for x in texte)      # BTC : annoncee 250 points avant, avec le plan prevu
         touchee = any(x.lower().startswith("etat ") and "zone touch" in x.lower() for x in texte)
-        lignes = [f"🎯 {marche} — PRÉ-ALERTE : le prix {'a touché ' if touchee else 'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
+        lignes = [f"{'👆' if touchee else '🎯'} {marche} — {'ZONE TOUCHÉE' if touchee else 'PRÉ-ALERTE'} : le prix {'a touché ' if touchee else 'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
                 "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
@@ -956,6 +966,9 @@ def _lignes_message(evt):
                 lignes.append("⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.")
             if bord is not None and not touchee and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
+            if touchee and any("rien ne bloque" in x.lower() for x in texte):
+                trait = next((m.group(1) for m in (re.search(r"valide si cloture 1 min (?:au-dessus de|sous)\s+(\d+(?:\.\d+)?)", x, re.I) for x in texte) if m), "")
+                lignes.append(f"⏳ Pas encore validée : il faut une clôture 1 min {'au-dessus de' if achat else 'sous'} {trait}.".replace(" .", "."))
             loin = _trait_trop_loin(texte, achat)
             if loin and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Trait de validation {loin[0]} : au-delà du {loin[1]}. Si l'entrée vient de ce trait, le SL et les TP seront recalculés.")
