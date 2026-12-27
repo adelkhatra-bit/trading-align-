@@ -1,0 +1,200 @@
+//@version=6
+indicator("ALIGN TEST ZONES", shorttitle="TEST ZONES", overlay=true, max_labels_count=100)
+// Essai hors production. Idee d'Adel, 27 decembre : le prix entre dans la zone, casse la structure 1 min, revient tester, on entre au
+// bord de la zone. Cloture au-dela de la zone = annule. Une position a la fois par variante, frais comptes.
+bool BTC = str.contains(syminfo.ticker, "BTC")
+float FRAIS = BTC ? 30.0 : 0.5
+f_dir() =>
+    e20 = ta.ema(close, 20)
+    e50 = ta.ema(close, 50)
+    close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+f_vrais() =>
+    float a = ta.atr(14)
+    var int d = 0
+    var float hi = na
+    var float lo = na
+    var float vh = na
+    var float vl = na
+    var bool okH = false
+    var bool okL = false
+    if na(a) or na(hi)
+        hi := high
+        lo := low
+    else
+        if not na(vh) and close > vh + 0.5 * a
+            okH := false
+        if not na(vl) and close < vl - 0.5 * a
+            okL := false
+        if d >= 0 and high > hi
+            hi := high
+        if d <= 0 and low < lo
+            lo := low
+        if d >= 0 and hi - low >= 3.0 * a
+            vh := hi
+            okH := true
+            d := -1
+            lo := low
+        else if d <= 0 and high - lo >= 3.0 * a
+            vl := lo
+            okL := true
+            d := 1
+            hi := high
+    [vh[1], vl[1], a[1], okH[1], okL[1]]
+
+[h4, l4, a4, oh4, ol4] = request.security(syminfo.tickerid, "240", f_vrais(), lookahead=barmerge.lookahead_on)
+[h1, l1, a1, oh1, ol1] = request.security(syminfo.tickerid, "60",  f_vrais(), lookahead=barmerge.lookahead_on)
+[h0, l0, a0, oh0, ol0] = request.security(syminfo.tickerid, "15",  f_vrais(), lookahead=barmerge.lookahead_on)
+int d4 = request.security(syminfo.tickerid, "240", f_dir())
+float atr = request.security(syminfo.tickerid, "15", ta.atr(14)[1], lookahead=barmerge.lookahead_on)
+int P = 3
+float ph = ta.pivothigh(high, P, P)
+float pl = ta.pivotlow(low, P, P)
+var float dH = na
+var float dL = na
+if not na(ph)
+    dH := ph
+if not na(pl)
+    dL := pl
+type Suivi
+    string nom
+    int    mode = 0
+    int    etat = 0
+    int    s = 0
+    float  b = na
+    float  h = na
+    float  ext = na
+    float  cass = na
+    int    t = 0
+    bool   sorti = false
+    int    pos = 0
+    float  e = na
+    float  sl = na
+    float  o1 = na
+    float  o3 = na
+    int    n = 0
+    int    g = 0
+    float  p = 0.0
+    int    nb = 0
+    string liste = ""
+    float  vuB = na
+f_mur(int s, float px) =>
+    float m = na
+    for i = 0 to 2
+        bool ok = s == 1 ? (i == 0 ? oh4 : i == 1 ? oh1 : oh0) : (i == 0 ? ol4 : i == 1 ? ol1 : ol0)
+        float v = s == 1 ? (i == 0 ? h4 - 0.5 * a4 : i == 1 ? h1 - 0.5 * a1 : h0 - 0.5 * a0) : (i == 0 ? l4 + 0.5 * a4 : i == 1 ? l1 + 0.5 * a1 : l0 + 0.5 * a0)
+        if ok and not na(v) and (v - px) * s > 0 and (na(m) or (v - m) * s < 0)
+            m := v
+    m
+// La zone touchee par la bougie : la plus grosse unite d'abord.
+f_touche(int s) =>
+    float b = na
+    float h = na
+    for i = 0 to 2
+        bool ok = s == 1 ? (i == 0 ? ol4 : i == 1 ? ol1 : ol0) : (i == 0 ? oh4 : i == 1 ? oh1 : oh0)
+        float n = s == 1 ? (i == 0 ? l4 : i == 1 ? l1 : l0) : (i == 0 ? h4 : i == 1 ? h1 : h0)
+        float a = i == 0 ? a4 : i == 1 ? a1 : a0
+        if na(b) and ok and not na(n) and not na(a)
+            float bb = n - 0.5 * a
+            float hh = n + 0.5 * a
+            if (s == 1 ? low <= hh and close >= bb : high >= bb and close <= hh)
+                b := bb
+                h := hh
+    [b, h]
+method ouvre(Suivi x, float prix) =>
+    float sl = x.s == 1 ? math.min(x.b, x.ext) - 0.1 * atr : math.max(x.h, x.ext) + 0.1 * atr
+    if x.mode >= 10
+        sl := x.s == 1 ? x.ext - 0.1 * atr : x.ext + 0.1 * atr
+    float m = f_mur(x.s, prix)
+    float r = math.abs(prix - sl)
+    if na(m) or (m - prix) * x.s < 2 * r
+        m := prix + x.s * 3 * r
+    x.pos := x.s
+    x.e := prix
+    x.sl := sl
+    x.o1 := prix + (m - prix) * 0.5
+    x.o3 := m
+    x.t := time
+    x.etat := 0
+method ferme(Suivi x, float prix) =>
+    float g = (prix - x.e) * x.pos - FRAIS
+    x.n += 1
+    x.g += g > 0 ? 1 : 0
+    x.p += g
+    x.liste := str.format_time(x.t, "dd HH:mm", "Europe/Paris") + (x.pos == 1 ? "A " : "V ") + str.tostring(x.e, BTC ? "#" : "#.#") + " " + str.tostring(g, BTC ? "#" : "#.#") + "  " + (str.length(x.liste) > 260 ? str.substring(x.liste, 0, 260) : x.liste)
+    x.pos := 0
+method pas(Suivi x) =>
+    int m = x.mode % 10
+    if x.pos != 0
+        // Prudent : si la bougie touche le stop et l'objectif, c'est le stop qui compte.
+        if (x.pos == 1 ? low <= x.sl : high >= x.sl)
+            x.ferme(x.sl)
+        else if (x.pos == 1 ? high >= x.o3 : low <= x.o3)
+            x.ferme(x.o3)
+        else if (x.pos == 1 ? high >= x.o1 : low <= x.o1) and (x.e - x.sl) * x.pos > 0
+            x.sl := x.e + x.pos * 0.1 * atr
+    else
+        if x.etat == 0
+            for s in array.from(1, -1)
+                if d4 != -s and x.etat == 0
+                    [b, h] = f_touche(s)
+                    // Une zone deja jouee ou annulee ne repart que lorsque le prix en est sorti.
+                    if not na(b) and (na(x.vuB) or math.abs(b - x.vuB) > 0.25 * atr)
+                        x.etat := 1
+                        x.s := s
+                        x.b := b
+                        x.h := h
+                        x.ext := s == 1 ? low : high
+                        x.cass := s == 1 ? dH : dL
+                        x.t := time
+                        x.sorti := false
+                        x.nb += 1
+                        x.vuB := b
+                        if m == 0
+                            x.ext := s == 1 ? b : h
+                            x.ouvre(s == 1 ? h : b)
+            if not na(x.vuB) and x.etat == 0 and x.pos == 0 and (low > x.h + atr or high < x.b - atr)
+                x.vuB := na
+        else
+            bool cassee = x.s == 1 ? close < x.b : close > x.h
+            if cassee or time - x.t > 4 * 3600000
+                x.etat := 0
+            else if x.etat == 1
+                if (x.s == 1 ? low < x.ext : high > x.ext)
+                    x.ext := x.s == 1 ? low : high
+                    x.cass := x.s == 1 ? dH : dL
+                if not na(x.cass) and (x.s == 1 ? close > x.cass : close < x.cass)
+                    x.etat := 2
+                    x.t := time
+                    x.sorti := x.s == 1 ? close > x.h : close < x.b
+                    if m == 1
+                        x.ouvre(close)
+            else if x.etat == 2
+                x.ext := x.s == 1 ? math.min(x.ext, low) : math.max(x.ext, high)
+                float bord = x.s == 1 ? x.h : x.b
+                if m == 2
+                    // Retour au bord de la zone, une fois le prix ressorti.
+                    if x.sorti and (x.s == 1 ? low <= bord : high >= bord)
+                        x.ouvre(bord)
+                    else if (x.s == 1 ? close > bord : close < bord)
+                        x.sorti := true
+                if m == 3
+                    // Retour sur le niveau 1 min casse, tant qu'il est dans la zone ou a son bord.
+                    if (x.s == 1 ? low <= x.cass : high >= x.cass)
+                        x.ouvre(x.s == 1 ? math.min(x.cass, open) : math.max(x.cass, open))
+                if m == 4
+                    // Retour au bord PUIS bougie 1 min qui repart dans le bon sens : entree a sa cloture.
+                    if x.sorti and (x.s == 1 ? low <= bord + 0.1 * atr and close > open and close >= bord : high >= bord - 0.1 * atr and close < open and close <= bord)
+                        x.ouvre(close)
+                    else if (x.s == 1 ? close > bord : close < bord)
+                        x.sorti := true
+var array<Suivi> V = array.from(Suivi.new("0 au toucher, sans confirmation", 0), Suivi.new("1 cassure 1 min, entree tout de suite", 1), Suivi.new("2 cassure + retour au bord", 2), Suivi.new("3 cassure + retour niveau casse", 3), Suivi.new("4 cassure + retour + bougie", 4), Suivi.new("2b idem 2, SL sous la meche", 12), Suivi.new("4b idem 4, SL sous la meche", 14))
+var int debut = time
+if barstate.isconfirmed and not na(atr) and not na(d4)
+    for x in V
+        x.pas()
+if barstate.islast
+    var table tq = table.new(position.middle_center, 1, 1, bgcolor=color.new(color.black, 0), border_width=1, border_color=color.yellow)
+    string t = "DEPUIS " + str.format_time(debut, "dd/MM HH:mm", "Europe/Paris")
+    for x in V
+        t += "\n" + x.nom + " : " + str.tostring(x.nb) + " zones, " + str.tostring(x.n) + " trades, " + str.tostring(x.g) + " gagnes, " + str.tostring(x.p, "#.#") + " pts" + "\n      " + str.substring(x.liste, 0, math.min(150, str.length(x.liste)))
+    table.cell(tq, 0, 0, t, text_color=color.yellow, text_size=size.small, text_halign=text.align_left)
