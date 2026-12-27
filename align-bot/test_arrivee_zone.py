@@ -58,8 +58,8 @@ class PlanPrevu(unittest.TestCase):
         self.assertLess(len(texte), 600)
         lignes = src.lignes_message(arrivee(texte=texte, zone_low=48503.17, zone_high=48806.51))
         self.assertTrue(any(x.startswith("🏦 TopStep : entr") and "49105, SL 48790, TP 49545 / 49680 / 49800" in x for x in lignes), lignes)
-        self.assertIn("⚠️ Si le prix ne touche pas 48806.51, il n'y a pas d'entrée.", lignes)
-        self.assertIn("If price does not touch 48806.51, there is no entry.", src.en_anglais("\n".join(lignes)))
+        self.assertIn("⚠️ Entrée possible seulement si le prix touche 48806.51, ou s'il laisse 2 mèches juste avant.", lignes)
+        self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
         self.assertIn('"\\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas)', PINE)
 
     def test_100_points_sur_btc_et_6_sur_l_or(self):
@@ -68,7 +68,7 @@ class PlanPrevu(unittest.TestCase):
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("[p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh)", moteur)
-        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1) : na", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
         self.assertIn("if voirZones and solide and vSens == 0 and not gOn\n", PINE)
