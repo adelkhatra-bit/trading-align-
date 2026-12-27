@@ -19,10 +19,17 @@ class Entrees(unittest.TestCase):
             if "UT_ENTREE_MINI" in ligne:
                 self.assertNotRegex(ligne, r"zs == -?1")
 
-    def test_pre_alerte_tableau_et_etiquettes_lisent_les_memes_zones(self):
+    def test_pre_alerte_et_tableau_lisent_les_zones_d_entree(self):
         for nom in ("sProB", "rProB", "a1Bas", "v1Bas"):
             self.assertRegex(PINE, re.escape("[" + nom) + r"[^\n]*entB, entH, entT")
-        self.assertIn("array.get(zr, i) == cote and f_zoneEntree(array.get(zt, i))", PINE)
+
+    def test_les_trois_zones_sont_nommees_des_deux_cotes(self):
+        """Adel, 27 decembre : « comment ca se fait qu'il n'y en a plus 3 ? BTC ou Gold, regle des 2 cotes »."""
+        bloc = PINE.split("f_zonesDe(int cote) =>")[1].split("[vertB, vertH, vertT]")[0]
+        self.assertIn("if array.get(zr, i) == cote\n", bloc)
+        self.assertNotIn("f_zoneEntree", bloc)
+        self.assertIn('(f_zoneEntree(n) ? "" : ", repere sans entree")', PINE)      # la 15 min dit qu'aucune entree n'en part
+        self.assertEqual(PINE.count("f_nomForce("), 4)      # definition, zones 1 et 2, 3e zone achat, 3e zone vente
 
     def test_le_suiveur_garde_la_15_min_et_les_boites_restent(self):
         self.assertIn("if array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x)", MOTEUR)

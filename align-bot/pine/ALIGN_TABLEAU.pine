@@ -2546,13 +2546,16 @@ if not na(apBas) and not na(zb) and not na(zh) and array.size(zb) > 0
 // rouge, il devenait « ACHAT zone 1 ». Desormais ACHAT = zone verte sous le prix, SHORT = zone rouge au-dessus, jamais autre
 // chose. Affichage seul : les zones qui changent de couleur restent des entrees permises (33 jours de BTC, trois
 // plateformes : +3 782 a +7 803 points, l'essentiel du gain ; les refuser l'aurait supprime).
+// Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
+// Les trois zones portent leur nom ; celle d'ou aucune entree ne part (15 min) le dit. Affichage seul.
+f_nomForce(int n) => f_force(n) + (f_zoneEntree(n) ? "" : ", repere sans entree")
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
     array<int>   ct = array.new<int>()
     if not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
         for i = 0 to array.size(zb) - 1
-            if array.get(zr, i) == cote and f_zoneEntree(array.get(zt, i))
+            if array.get(zr, i) == cote
                 array.push(cb, array.get(zb, i))
                 array.push(ch, array.get(zh, i))
                 array.push(ct, array.get(zt, i))
@@ -2793,7 +2796,7 @@ f_montrerRang(int cote, int rang) =>
         float niv = cote == 1 ? h : b
         color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + f_force(t) + ")", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + f_nomForce(t) + ")", xloc=xloc.bar_index, style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -2888,10 +2891,10 @@ if barstate.islast
     [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         trAch := line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, xloc=xloc.bar_index, color=color.new(color.lime, 0), width=2, style=line.style_dashed)
-        etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + f_force(achTouches) + ")  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
+        etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + f_nomForce(achTouches) + ")  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
-        etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + f_force(shoTouches) + ")  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
+        etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + f_nomForce(shoTouches) + ")  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
 if barstate.isconfirmed
     apDistAvant := apDist
 
