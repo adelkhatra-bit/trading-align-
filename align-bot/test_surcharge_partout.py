@@ -33,11 +33,18 @@ class Graphique(unittest.TestCase):
         self.assertIn("pEnt  := na", moteur[verrou:verrou + 250])
 
 
+class Pourcentage(unittest.TestCase):
+    def test_meme_echelle_sur_le_graphique_et_telegram(self):
+        self.assertIn("math.min(100, math.floor(math.abs(v - 50) / 20 * 100))", PINE)
+        for rsi, attendu in ((50, "surcharge 0 %"), (60, "surcharge 50 %"), (70, "surcharge 100 %"), (31, "surcharge 95 %"), (29, "VENTE 100 %")):
+            self.assertIn(attendu, src.lignes_rsi(f"5 min {rsi}", "5 min 10 %")[0])
+
+
 class Telegram(unittest.TestCase):
     def test_fleche_pourcentage_et_couleur(self):
         m = "\n".join(src.lignes_message(arrivee(texte=TEXTE)))
-        for x in ("🟠 RSI 5 min : 74 ▲ ⚠️ surcharge ACHAT · retournement 100 %", "🟢 RSI 15 min : 62 ▲ · retournement 40 %",
-                  "🟠 RSI 1 h : 48 ▼ · retournement 12 %", "🔴 RSI 4 h : 27 ▼ ⚠️ surcharge VENTE · retournement 30 %", "🔎 Avis"):
+        for x in ("🟠 RSI 5 min : 74 ▲ ⚠️ surcharge ACHAT 100 % · retournement 100 %", "🟢 RSI 15 min : 62 ▲ · surcharge 60 % · retournement 40 %",
+                  "🟠 RSI 1 h : 48 ▼ · surcharge 10 % · retournement 12 %", "🔴 RSI 4 h : 27 ▼ ⚠️ surcharge VENTE 100 % · retournement 30 %", "🔎 Avis"):
             self.assertIn(x, m)
 
     def test_message_entier_jusqu_au_robot(self):

@@ -282,6 +282,10 @@ type Etat
     float rt60 = na
     float rt240 = na
     float rtJ = na
+    int bg15 = 0
+    int bg60 = 0
+    int bg240 = 0
+    int bgJ = 0
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -331,7 +335,8 @@ f_dir() =>
     e50 = ta.ema(close, 50)
     int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
     float rsiU = ta.rsi(close, 14)
-    [d, rsiU, f_retour(rsiU)]
+    // Sens de la bougie en cours sur cette unite (Adel, 27 decembre : « des confirmations supplementaires »). Affichage seulement.
+    [d, rsiU, f_retour(rsiU), int(math.sign(close - open))]
 f_desequilibres() =>
     // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
     // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
@@ -979,12 +984,12 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    [d5,   rsi5, rt5]   = request.security(syminfo.tickerid, "5",   f_dir())
-    [d15,  rsi15, rt15]  = request.security(syminfo.tickerid, "15",  f_dir())
-    [d60,  rsi60, rt60]  = request.security(syminfo.tickerid, "60",  f_dir())
-    [d240, rsi240, rt240] = request.security(syminfo.tickerid, "240", f_dir())
-    [dD,   rsiD, rtJ]   = request.security(syminfo.tickerid, "D",   f_dir())
-    [d1,   rsi1, rt1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
+    [d5,   rsi5, rt5, bg5]   = request.security(syminfo.tickerid, "5",   f_dir())
+    [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, "15",  f_dir())
+    [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, "60",  f_dir())
+    [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, "240", f_dir())
+    [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, "D",   f_dir())
+    [d1,   rsi1, rt1, bg1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -1790,7 +1795,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ)) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1885,9 +1890,9 @@ bool parMeche = etat.parMeche
 f_valide(int s, float structure, float bas, float haut) => s == 1 ? math.max(nz(structure, haut), haut) : math.min(nz(structure, bas), bas)
 float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-[dWbrut, rsiW, rtW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
+[dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
 int dW = nz(dWbrut)
-[d3brut, rsi3, rt3] = request.security(syminfo.tickerid, "3", f_dir(), calc_bars_count=300)      // affichage seulement
+[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir(), calc_bars_count=300)      // affichage seulement
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -2014,7 +2019,9 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
 f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
-f_surcharge(float v) => na(v) ? "" : v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"
+// Pourcentage : 0 % au milieu (RSI 50), 100 % quand la surcharge est atteinte (70 a l'achat, 30 a la vente).
+f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) / 20 * 100))
+f_surcharge(float v) => na(v) ? "" : (v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : "") + str.tostring(f_pctSurcharge(v), "#") + "%"
 f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
 f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
@@ -2157,11 +2164,11 @@ if barstate.islast
     f_duree(3, "1 min", true, nz(etat.d1), etat.rsi1, etat.rt1, true, s1)
     f_duree(4, "3 min", true, nz(d3brut), rsi3, rt3, true, s3)
     f_duree(5, "5 min", true, nz(d5), rsi5, etat.rt5, true, s5)
-    f_duree(6, "15 min", true, nz(d15), rsi15, etat.rt15, false, 0)
-    f_duree(7, "1 h", true, nz(d60), etat.rsi60, etat.rt60, false, 0)
-    f_duree(8, "4 h", true, nz(d240), etat.rsi240, etat.rt240, false, 0)
-    f_duree(9, "Jour", true, nz(dD), etat.rsiJour, etat.rtJ, false, 0)
-    f_duree(10, "Semaine", true, nz(dW), rsiW, rtW, false, 0)
+    f_duree(6, "15 min", true, nz(d15), rsi15, etat.rt15, true, nz(etat.bg15))
+    f_duree(7, "1 h", true, nz(d60), etat.rsi60, etat.rt60, true, nz(etat.bg60))
+    f_duree(8, "4 h", true, nz(d240), etat.rsi240, etat.rt240, true, nz(etat.bg240))
+    f_duree(9, "Jour", true, nz(dD), etat.rsiJour, etat.rtJ, true, nz(etat.bgJ))
+    f_duree(10, "Semaine", true, nz(dW), rsiW, rtW, true, nz(bgW))
     if estOr or estBtc
         f_face(1, "", "TradingView", titreTop)
     f_face(2, "Prix", f_px(close), f_top(close))

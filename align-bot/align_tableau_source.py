@@ -615,14 +615,15 @@ _RSI_UT = re.compile(r"(\d+ (?:min|h)) (\d+)(?: (%))?")
 
 def lignes_rsi(rsi, retour):
     """Une ligne par durée : couleur, RSI, flèche, surcharge et pourcentage de retournement. Mêmes couleurs que le tableau du
-    graphique ; les nombres sont ceux qu'il a envoyés, rien n'est recalculé."""
+    graphique ; le RSI et le retournement sont ceux qu'il a envoyés, la surcharge est le même RSI lu de 0 à 100 %."""
     pct = {ut: int(v) for ut, v, _ in _RSI_UT.findall(retour)}
     lignes = []
     for ut, v, _ in _RSI_UT.findall(rsi):
         v, p = int(v), pct.get(ut)
         rond = "🟠" if 45 <= v <= 55 or (p or 0) >= 80 else "🟢" if v > 50 else "🔴"
         fleche = "▲" if v > 50 else "▼" if v < 50 else "—"
-        etat = " ⚠️ surcharge ACHAT" if v > 70 else " ⚠️ surcharge VENTE" if v < 30 else ""
+        part = min(100, abs(v - 50) * 5)      # même échelle que le tableau : 0 % à 50, 100 % à 70 ou 30
+        etat = " ⚠️ surcharge ACHAT 100 %" if v > 70 else " ⚠️ surcharge VENTE 100 %" if v < 30 else f" · surcharge {part} %"
         lignes.append(f"{rond} RSI {ut} : {v} {fleche}{etat}" + (f" · retournement {p} %" if p is not None else ""))
     return lignes
 
@@ -642,6 +643,7 @@ N'entre pas encore : attends ENTRY READY.|Do not enter yet: wait for ENTRY READY
 retournement|reversal
 surcharge ACHAT|overbought
 surcharge VENTE|oversold
+· surcharge |· stretch 
 RSI en surcharge, pas d'entrée tant qu'il n'est pas revenu|RSI overextended, no entry until it comes back
 Valide par  2 meches sur la zone, RSI ok|Validated by 2 wicks on the zone, RSI ok
 N'entre pas encore : attends le message d'entrée.|Do not enter yet: wait for the entry message.
