@@ -841,8 +841,17 @@ def _nom_court(label):
     return label.strip().replace("Stop", "SL")
 
 
+_ICONE_NIVEAU = {"SL": "🛑", "Stop": "🛑", "Entrée": "📍", "Entry": "📍", "Sortie": "🏁", "Exit": "🏁"}
+
+
+def _ligne_niveau(label, prix):
+    icone = _ICONE_NIVEAU.get(_nom_court(label), "🎯")
+    return f"{icone} {label.replace('Stop', 'SL').replace('stop', 'SL')} : <b>{prix}</b>"
+
+
 def rendu_telegram(texte):
-    """Adel, 27 décembre : « les points d'entrée, TopStep, aligne-les [...] les autres informations, mets-les dans Savoir plus ».
+    """Adel, 27 décembre, 17 h 16 : les niveaux TradingView comme avant, « en dessous la même chose pour TopStep, de la même
+    présentation », et le reste (RSI, surcharge...) dans « En savoir plus », comme WhatsApp.
 
     Mise en page seulement : chaque prix est recopié tel quel. Une ligne non reconnue reste visible, jamais cachée ni perdue."""
     esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -853,31 +862,33 @@ def rendu_telegram(texte):
         m = _NIVEAU.match(x)
         if m:
             place = len(haut) if place is None else place
-            niveaux.append([_nom_court(m.group(1)), m.group(2), m.group(3) or ""])
+            niveaux.append([m.group(1), m.group(2), m.group(3) or ""])
         elif not _TOPSTEP.match(x):
             (bas if _RECIT.match(x) else haut).append(x)
     if top:
         rang = {"Entrée": 0, "Entry": 0, "SL": 1, "TP 1": 2, "TP 2": 3, "TP 3": 4}
-        if [rang.get(n[0]) for n in niveaux] != [0, 1, 2, 3, 4]:      # tableau incomplet : la ligne TopStep reste écrite telle quelle
-            bas = [x for x in lignes if _TOPSTEP.match(x)] + bas
+        if [rang.get(_nom_court(n[0])) for n in niveaux] != [0, 1, 2, 3, 4]:      # niveaux incomplets : la ligne TopStep reste écrite telle quelle
+            place = len(haut) if place is None else place
+            haut.insert(place, next(x for x in lignes if _TOPSTEP.match(x)))
+            place = place if niveaux else None
         else:
-            for n in niveaux:
-                n[2] = top[rang[n[0]]]
+            for n, prix in zip(niveaux, top):
+                n[2] = prix
     if len(haut) > 1 and haut[0].endswith(" — ALIGN TABLEAU"):
         haut[:2] = [haut[0][:-len(" — ALIGN TABLEAU")] + " · " + haut[1]]
         place = None if place is None else max(1, place - 1)
     sortie = [f"<b>{esc(haut[0])}</b>"] + [esc(x) for x in haut[1:]] if haut else []
     if niveaux:
-        deux = any(n[2] for n in niveaux)
-        l0, l1, l2 = max(len(n[0]) for n in niveaux), max([11] + [len(n[1]) for n in niveaux]), max([7] + [len(n[2]) for n in niveaux])
-        rangs = [["", "TradingView", "TopStep"]] + niveaux
-        bloc = "\n".join((f"{a:<{l0}} {b:>{l1}}" + (f"  {c:>{l2}}" if deux else "")).rstrip() for a, b, c in rangs)
-        sortie.insert(place if place is not None else len(sortie), "<pre>" + esc(bloc) + "</pre>")
+        bloc = ["", "📈 <b>TradingView</b>"] + [_ligne_niveau(n[0], n[1]) for n in niveaux]
+        if any(n[2] for n in niveaux):
+            bloc += ["", "🏦 <b>TopStep</b>"] + [_ligne_niveau(n[0], n[2]) for n in niveaux if n[2]]
+        place = len(sortie) if place is None else place
+        sortie[place:place] = bloc + ([""] if place < len(sortie) else [])
     if len(bas) == 1 and bas[0].startswith(("Réf. ", "Ref. ")):      # une référence seule ne vaut pas un volet
         sortie.append(f"<i>{esc(bas[0])}</i>")
     elif bas:
-        titre = "🧠 Learn more" if re.search(r"\b(?:BUY|SELL|Ref\.|HIT|Next target)", texte) else "🧠 Savoir plus"
-        sortie.append("<blockquote expandable><b>" + titre + "</b>\n" + "\n".join(esc(x) for x in bas) + "</blockquote>")
+        titre = "🧠 Learn more" if re.search(r"\b(?:BUY|SELL|Ref\.|HIT|Next target)", texte) else "🧠 En savoir plus"
+        sortie += ["", "<blockquote expandable><b>" + titre + "</b>\n" + "\n".join(esc(x) for x in bas) + "</blockquote>"]
     return "\n".join(sortie)
 
 
