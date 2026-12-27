@@ -11,6 +11,7 @@ import economic_news as economic_news
 import align_agenda
 import align_scalp_test
 import align_micropulse
+import align_historique
 import align_stats
 import align_textes
 import align_tableau_source
@@ -1129,7 +1130,7 @@ def decaler(bars, e):
 # donnees, dans un an une annee complete, sans rien payer et sans rien demander.
 # Append seulement, jamais de reecriture : une archive ne se corrige pas.
 BOUGIES_DOSSIER = os.environ.get("ALIGN_BOUGIES_DIR", "bougies")
-BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")   # m1 exclu : enorme, et m5 est l'UT de travail
+BOUGIES_UT = ("m1", "m5", "m15", "h1", "h4", "d1")   # m1 garde depuis le 27 decembre : la confirmation se fait en 1 min
 _BOUGIES_DERNIERE = {}
 
 
@@ -5095,6 +5096,7 @@ def suivre_stats_tableau(etat, evt):
     """Statistiques des positions du TABLEAU : jamais d'impact sur l'annonce elle-même."""
     try:
         align_stats.suivre(etat.setdefault("stats_tableau", align_stats.nouveau()), evt)
+        align_historique.noter_positions(etat["stats_tableau"], time.time())
     except (KeyError, TypeError, ValueError) as ex:
         print("ALIGN_STATS_ERREUR", type(ex).__name__, flush=True)
 
@@ -5165,6 +5167,8 @@ def noter_statut(etat, evt, statut, maintenant):
     """Journal du parcours : reçu, traité, livré, pour chaque évènement. Sauvegardé avec la mémoire, 200 au plus."""
     journal = etat.setdefault("tableau_journal", {})
     ligne = journal.setdefault(evt["id"], {"recu": int(evt.get("recu_ms") or 0) // 1000, "traite": int(maintenant)})
+    if ligne.get("statut") != statut:      # le robot relit les mêmes alertes toutes les quelques secondes : une ligne par changement
+        align_historique.noter_alerte(evt, statut, maintenant)
     ligne.update(statut=statut, scenario=evt.get("scenario"), position=evt.get("position"))
     if statut == "livre":
         ligne["livre"] = int(maintenant)
@@ -5203,6 +5207,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             except (KeyError, TypeError, ValueError) as ex:
                 print("ALIGN_AGENDA_SUIVI_ERREUR", type(ex).__name__, flush=True)
             if ferme and evt.get("evenement") not in align_tableau_source.SUIVI_POSITION:
+                noter_statut(etat, evt, "marche_ferme", maintenant)
                 align_tableau_source.ranger(memoire, evt)
                 continue      # séance fermée : aucune annonce d'entrée, mais la position est suivie et sa sortie jamais perdue
             positions = etat.setdefault("agenda_positions", {})

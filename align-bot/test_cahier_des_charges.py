@@ -84,7 +84,7 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
         """TradingView refuse l'export : le robot archive lui-meme ce qu'il recoit."""
         self.assertIn("bougies/", CAHIER)
         self.assertIn("def enregistrer_bougies(market, S):", BOT)
-        self.assertIn('BOUGIES_UT = ("m5", "m15", "h1", "h4", "d1")', BOT)
+        self.assertIn('BOUGIES_UT = ("m1", "m5", "m15", "h1", "h4", "d1")', BOT)
 
     def test_la_regle_des_mesures_sequentielles_est_ecrite(self):
         """Le 25 decembre, une mesure a chevauchement a annonce +33 195 la ou la realite

@@ -438,9 +438,18 @@ jobs:
           key: align-bougies-${{ github.run_id }}
           restore-keys: align-bougies-
 
+      - name: Restaurer l'historique complet (alertes, SL, TP, positions)
+        # Contient les niveaux : sauvegarde privée du robot uniquement, jamais publiée en artefact (dépôt public).
+        uses: actions/cache/restore@v5
+        with:
+          path: align-bot/historique
+          key: align-historique-${{ github.run_id }}
+          restore-keys: align-historique-
+
       - name: Analyse BTC + Gold et envoi Telegram
         env:
           ALIGN_JOURNAL_PATH: align_journal.jsonl   # historique automatique des alertes rapides
+          ALIGN_HISTORIQUE: historique/tableau.jsonl   # alertes, SL, TP et positions : tout est gardé, jamais publié
           ALIGN_AI_HEALTHY_PROVIDER: ${{ steps.ia_preflight.outputs.provider }}
           ALIGN_REQUIRE_TV_BRIDGE: "1"
           ALIGN_TV_BRIDGE_PRET: ${{ steps.bridge.outputs.ALIGN_TV_BRIDGE_PRET == '1' && '1' || '0' }}
@@ -485,6 +494,13 @@ jobs:
           path: align-bot/align_journal.jsonl
           key: align-journal-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Sauver l'historique complet
+        if: ${{ always() && hashFiles('align-bot/historique/*.jsonl') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: align-bot/historique
+          key: align-historique-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Sauver l'archive des bougies
         if: ${{ always() && hashFiles('align-bot/bougies/*.jsonl') != '' }}
         uses: actions/cache/save@v5
@@ -514,6 +530,7 @@ jobs:
       - name: Compter les alertes enregistrées
         if: always()
         run: |
+          if [ -f historique/tableau.jsonl ]; then echo "ALIGN_HISTORIQUE_LIGNES=$(wc -l < historique/tableau.jsonl)"; else echo "ALIGN_HISTORIQUE_LIGNES=0"; fi
           if [ -f align_journal.jsonl ]; then echo "ALIGN_JOURNAL_LIGNES=$(wc -l < align_journal.jsonl)"; else echo "ALIGN_JOURNAL_LIGNES=0"; fi
 
       - name: Auditer la mémoire persistée après migration BTC + GOLD
