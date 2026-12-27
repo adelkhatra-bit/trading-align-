@@ -460,10 +460,17 @@ class StatutOperationnel(unittest.TestCase):
     def test_tout_est_operationnel_quand_tout_est_a_jour(self):
         t = self.statut()
         self.assertIn("✅ Tout est opérationnel", t)
-        for k in ("Telegram : connecté", "BTC : analyse de l'indicateur à jour (9/11 UT, plan SHORT", "IA : connectée (Groq)", "calendrier chargé",
+        for k in ("Telegram : connecté", "BTC : données à jour, ALIGN TABLEAU : aucune position en cours", "IA : connectée (Groq)", "calendrier chargé",
                   "Ouvertures de marché : prochaine", "Mémoire : sauvegardée il y a 2 min"):
             self.assertIn(k, t)
         self.assertNotIn("⚠️ 1 point", t)
+
+    def test_jamais_le_plan_de_l_ancienne_analyse_seulement_la_position_du_tableau(self):
+        self.assertNotIn("plan SHORT", self.statut())      # l'ancienne analyse dit SHORT, le tableau n'a rien
+        self.assertNotIn("/11 UT", self.statut())
+        t = self.statut(self.etat(agenda_positions={"BTC": {"pos": {"sens": "LONG", "entry": 49351.47}}}))
+        self.assertIn("BTC : données à jour, ALIGN TABLEAU : position ACHAT en cours, entrée 49351.47", t)
+        self.assertIn("GOLD : données à jour, ALIGN TABLEAU : aucune position en cours", t)      # jamais un marché sur l'autre
 
     def test_ia_indisponible_est_signalee_sans_declarer_tout_ok(self):
         t = self.statut(self.etat(ia_dernier_statut="ALL_EXTERNAL_PROVIDERS_FAILED"))

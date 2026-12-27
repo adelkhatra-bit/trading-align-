@@ -14152,10 +14152,14 @@ def controles_statut(etat, derniers, now=None):
         if age > 600:
             out.append(("attention", f"{ic} {m} : données en retard de {int(age // 60)} min"))
             continue
-        d = r.get("dirPlan") or 0
-        n = r.get("bull", 0) if d == 1 else r.get("bear", 0) if d == -1 else max(r.get("bull", 0), r.get("bear", 0))
-        plan = f"plan {'LONG' if d == 1 else 'SHORT'}" if d else "pas de plan fixé"
-        out.append(("ok", f"{ic} {m} : analyse de l'indicateur à jour ({n}/11 UT, {plan}, données de {int(age)} s)"))
+        # Adel, 27 décembre : « une seule source de vérité ». Cette ligne affichait « plan LONG », lu dans l'ancienne analyse, alors
+        # qu'ALIGN TABLEAU n'avait aucune position. Seule la position annoncée par le tableau est dite ici.
+        pos = ((etat.get("agenda_positions") or {}).get(m) or {}).get("pos")
+        if pos and not pos.get("refusee"):
+            position = f"position {'ACHAT' if pos.get('sens') == 'LONG' else 'VENTE'} en cours, entrée {align_tableau_source._px(pos.get('entry'))}"
+        else:
+            position = "aucune position en cours"
+        out.append(("ok", f"{ic} {m} : données à jour, ALIGN TABLEAU : {position}"))
     ia_st, ia_f = etat.get("ia_dernier_statut"), etat.get("ia_dernier_fournisseur")
     if ia_st == "CONNECTED" and ia_f:
         out.append(("ok", f"🧠 IA : connectée ({ia_f})"))
