@@ -4010,6 +4010,9 @@ def titre_notification(texte, anglais=False):
     )
     for cles, icone, fr1, en1, fr2, en2 in news:
         if any(k in premiere for k in cles):
+            if fr1 == "NEWS URGENTE":      # une news BTC + Gold s'affichait « BTC » dans le canal Gold : tous les marchés cités sont nommés
+                cites = [m for m in MARCHES if re.search(r"\b" + m + r"\b", texte.upper())]
+                marche = " + ".join(cites) or marche
             return deux(icone, fr1, en1, fr2, en2, avec_marche=not fr1.startswith("GOLD"))
     if not marche:
         return None

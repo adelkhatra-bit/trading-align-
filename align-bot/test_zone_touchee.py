@@ -23,17 +23,20 @@ class Touchee(parcours.ParcoursEntree):
                 ("FOREXCOM:XAUUSD", "XAUUSD", "SHORT", "VENTE (short)", 3656.77, 3668.48, "3656.77 - 3668.48", "3656.77", "3657.90", "3669.60", ("3640.00", "3630.00", "3620.00"), "entree 3672.4, SL 3684.1, TP 3654.5 / 3644.5 / 3634.5")):
             avant = len(self.envois)
             self.alerte("ZONE_APPROCHEE", tk, self.T0 + 60_000, sens=sens, scenario="BTC-261227-1647", zone_low=bas, zone_high=haut, texte=texte(sym, mot, "", zone, ent, "bord de la zone", sl, tps, top))
-            for fiche in self.etat["tableau_source"]["BTC" if "BTC" in tk else "GOLD"]["setups_arrivee"]:
-                fiche[3] -= 31 * 60_000      # l'horloge du robot est réelle : la première annonce date de 31 minutes
-            self.alerte("ZONE_APPROCHEE", tk, self.T0 + 60_000 + 31 * 60_000, sens=sens, scenario="BTC-261227-1900", zone_low=bas, zone_high=haut,
+            self.alerte("ZONE_APPROCHEE", tk, self.T0 + 2 * 60_000, sens=sens, scenario="BTC-261227-1900", zone_low=bas, zone_high=haut,
                         texte=texte(sym, mot, " · Etat  zone touchee", zone, val, "trait de validation", sl, tps, top))
             self.assertEqual(len(self.envois), avant + 2, self.envois[avant:])
             premier, second = self.envois[-2:]
+            self.alerte("ZONE_APPROCHEE", tk, self.T0 + 3 * 60_000, sens=sens, scenario="BTC-261227-1901", zone_low=bas, zone_high=haut,
+                        texte=texte(sym, mot, " · Etat  zone touchee", zone, val, "trait de validation", sl, tps, top))
+            self.assertEqual(len(self.envois), avant + 2, "le meme contact ne part pas deux fois")
             self.assertIn("le prix se rapproche d’une zone de vente", premier)
             self.assertIn("le prix a touché une zone de vente", second)
             self.assertIn(f"📍 Entrée visée : {val} (trait de validation)", second)
             self.assertNotIn("Entrée possible seulement si le prix touche", second)
             self.assertIn("N'entre pas encore", second)
+            self.assertIn("ZONE TOUCHÉE", second.split("\n")[0])
+            self.assertIn("PRÉ-ALERTE", premier.split("\n")[0])
             rendu = src.rendu_telegram(second)
             self.assertIn("📈 <b>TradingView</b>", rendu)
             self.assertIn("🏦 <b>TopStep</b>", rendu)
@@ -42,10 +45,30 @@ class Touchee(parcours.ParcoursEntree):
 
 class Graphique(unittest.TestCase):
     def test_un_seul_message_par_contact_jamais_juste_apres_une_annonce(self):
-        self.assertIn("if not pContact and not zoneApprochee and (na(dejaDit) or time - dejaDit >= 1800000)", PINE)
+        self.assertIn("if not pContact and not zoneApprochee and not pRedit", PINE)      # la pre-alerte ne fait plus taire le contact
         self.assertEqual(PINE.count("f_texteZone("), 3)      # la definition, l'approche, le contact
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertNotIn("pTouchee", moteur)
+
+    def test_la_zone_touchee_s_allume_sans_toucher_aux_entrees(self):
+        bloc = PINE.split("il touche la zone, il s'allume ». La zone touchee s'eclaire")[1].split("s'il casse la zone")[0]
+        self.assertIn("vSens == 0 and not gOn and pS != 0 and pContact and na(pCas)", bloc)
+        self.assertIn("ZONE TOUCHEE", bloc)
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        for nom in ("f_entreePrevue", "pTouT", "pContact"):
+            self.assertNotIn(nom, moteur)
+
+    def test_entree_affichee_au_bord_quand_le_trait_depasse_le_tp1(self):
+        self.assertIn("f_entreePrevue(int s, float trait, float b, float h, float tp1)", PINE)
+        self.assertIn("entPr := f_entreePrevue(cote, entPr, pb, ph, array.get(z1, pr))", PINE)      # meme prix sur le graphique et sur Telegram
+
+
+class News(unittest.TestCase):
+    def test_une_news_btc_et_or_nomme_les_deux(self):
+        import align_bot
+        t = align_bot.titre_notification("🚨 NEWS DE DERNIÈRE MINUTE\nIran\nMarchés : BTC + Gold")
+        self.assertIn("BTC", t)
+        self.assertIn("GOLD", t)
 
 
 if __name__ == "__main__":
