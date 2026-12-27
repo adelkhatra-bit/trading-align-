@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261227-29"
+VERSION_MOTEUR = "M1-20261227-30"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -41,7 +41,8 @@ VERSION_MOTEUR = "M1-20261227-29"
 // 27 (27 decembre) : entree apres deux meches sur la zone ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 28 (27 decembre) : toute entree est refusee si le RSI 5 ou 15 min est en surcharge dans le sens du trade.
 // 29 (27 decembre) : BTC et or, une entree ne part plus que d'une zone 1 h ou 4 h ; regle d'entree changee, DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 14, 30)
+// 30 (27 decembre) : BTC et or, l'entree est a la cloture 1 min de confirmation, plus au retour sur le bord de la zone ; DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 15, 30)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -1175,7 +1176,7 @@ f_moteur() =>
     // BTC : la confirmation en 1 min. Adel, 27 decembre : « quand elle monte dans la zone, elle va casser quelque chose pour
     // confirmer la baisse, elle va revenir tester et a partir de la on peut rentrer [...] aligne a la zone [...] s'il casse la zone,
     // le trade est annule ». cE : 0 attend une zone, 1 dans la zone, 2 structure cassee, on attend la sortie de la zone.
-    // Des que la cloture est ressortie, le plan part avec l'entree AU BORD ; il ne s'ouvre qu'au retour du prix sur ce bord.
+    // Des que la cloture est ressortie, le plan part avec l'entree A CETTE CLOTURE ; il s'ouvre des que le prix la touche.
     // Mesure (eteinte par defaut) : compte les trades fermes, ne decide rien.
     var int    qN = 0
     var int    qG = 0
@@ -1438,12 +1439,13 @@ f_moteur() =>
                 zBas  := orB
                 zHaut := orH
                 float bordZone = m1Sens == 1 ? orH : orB
-                // Toujours au bord de la zone, BTC et or : pour le BTC la cloture est deja ressortie, le prix doit y revenir.
-                if (close - bordZone) * m1Sens > 0 and not cMeche
+                // BTC et or (zones solides) : l'entree reste a la cloture de confirmation. Adel, 27 decembre : « faire attention pour
+                // le point d'entree, parce que ca nous fait louper des entrees [...] pareil pour le long, pareil pour le short ».
+                // Mesure BTC, 122 jours, zones 1 h et 4 h, 30 points de frais, 20 rejeux decales (Coinbase / Bitstamp) :
+                //   retour au bord +16 718 / +6 703   cloture +24 914 / +12 893   cloture copiee 5 min plus tard +24 313 / +14 280
+                // Le stop est plus loin (604 points au lieu de 472 en mediane sur Coinbase). L'or n'avait pas ete mesure a cette date.
+                if (close - bordZone) * m1Sens > 0 and not solide
                     pEnt := bordZone
-                // Deux meches : l'entree est au niveau des meches, le prix doit y revenir.
-                if cMeche and (close - (cX + m1Sens * 0.1 * atr15)) * m1Sens > 0
-                    pEnt := cX + m1Sens * 0.1 * atr15
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
             if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
@@ -2750,7 +2752,7 @@ if zoneArrivee
              + (solide ? "\nEntree visee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)"
              + (na(arrRang) ? "" : "\nSL prevu  " + f_px(array.get(zs, arrRang)) + "\nTP 1 prevu  " + f_px(array.get(z1, arrRang)) + "\nTP 2 prevu  " + f_px(array.get(z2, arrRang)) + "\nTP 3 prevu  " + f_px(array.get(z3, arrRang))
                  + (aTop ? "\nTopStep  entree " + f_top(arrSens == 1 ? arrHaut : arrBas) + ", SL " + f_top(array.get(zs, arrRang)) + ", TP " + f_top(array.get(z1, arrRang)) + " / " + f_top(array.get(z2, arrRang)) + " / " + f_top(array.get(z3, arrRang)) : ""))
-             + "\nDeclencheur  valide si cloture 1 min " + (arrSens == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(arrSens, arrSens == 1 ? cP : cQ, arrBas, arrHaut)) + ", puis retour au bord de la zone" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
+             + "\nDeclencheur  valide si cloture 1 min " + (arrSens == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(arrSens, arrSens == 1 ? cP : cQ, arrBas, arrHaut)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(arrSens == 1 ? arrHaut : arrBas) + "   (bord de la zone)")
              + "\nPrix  " + f_px(close) + ", a " + f_px(arrSens == 1 ? a1Dist : v1Dist) + " de la zone"
              + "\nUnites  " + ligneSens
              + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)

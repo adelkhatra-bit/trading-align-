@@ -50,7 +50,7 @@ class DeuxMeches(unittest.TestCase):
                   "math.abs(tape - mP) <= 0.25 * atr15 and time - mT <= 4 * 3600000", "mN >= 2 and rsiOk and time - mPris > 4 * 3600000",
                   "<= 50 : math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 50", "barstate.isconfirmed"):
             self.assertIn(x, BLOC)
-        self.assertIn("pEnt := cX + m1Sens * 0.1 * atr15", PINE)
+        self.assertNotIn("pEnt := cX", PINE)      # depuis le 27 decembre, l'entree reste a la cloture de confirmation
 
     def test_une_ligne_par_duree_avec_couleurs(self):
         """Adel, 27 decembre : une ligne par duree, vert en haut, rouge en bas, orange si indecis ou en retournement."""
