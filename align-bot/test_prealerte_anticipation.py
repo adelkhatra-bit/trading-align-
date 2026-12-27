@@ -30,15 +30,6 @@ class SelectionParImportance(unittest.TestCase):
 
 
 class SeuilDeDistance(unittest.TestCase):
-    def test_une_distance_minimale_est_exigee(self):
-        self.assertIn("float apDistMini = 1.0", PINE)
-        self.assertIn("apDist >= apDistMini * atr15", PINE)
-
-    def test_le_seuil_est_bien_dans_la_porte_de_la_pre_alerte(self):
-        ligne = next(l for l in PINE.splitlines() if l.startswith("bool zoneApprochee ="))
-        for condition in ("apSeRapproche", "apNouvelle", "apTouches >= 3", "apDist >= apDistMini * atr15"):
-            self.assertIn(condition, ligne)
-
     def test_le_reglage_ne_se_presente_plus_comme_un_seuil(self):
         """Il n'a jamais ete qu'un rayon de recherche ; son ancien nom le faisait croire."""
         self.assertIn('"Zone approchee : rayon de recherche (x ATR 15 min)"', PINE)
@@ -58,7 +49,7 @@ class AucuneRegleDEntreeTouchee(unittest.TestCase):
 
     def test_la_version_du_moteur_a_bien_avance(self):
         """L'oubli de dc12741 a laisse l'alerte d'Adel deux jours en arriere sans aucun signal."""
-        self.assertIn('VERSION_MOTEUR = "M1-20261228-38"', PINE)
+        self.assertIn('VERSION_MOTEUR = "M1-20261228-39"', PINE)
 
 
 if __name__ == "__main__":

@@ -489,7 +489,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-34": "meme format ; une cassure dans la zone attend encore la sortie de la zone",
                      "M1-20261227-35": "meme format ; sans message quand la zone deja annoncee est touchee",
                      "M1-20261227-36": "meme format ; zone touchee muette dans les 30 min apres la pre-alerte",
-                     "M1-20261227-37": "meme format ; une zone 15 min cassee peut etre reproposee"}
+                     "M1-20261227-37": "meme format ; une zone 15 min cassee peut etre reproposee",
+                     "M1-20261228-38": "jamais mise en service : script trop long pour TradingView"}
 
 
 def version_attendue(chemin=PINE):

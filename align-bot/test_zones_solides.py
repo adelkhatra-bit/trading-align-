@@ -85,7 +85,7 @@ class UneSeuleSource(unittest.TestCase):
 
 class Alertes(unittest.TestCase):
     def test_btc_sans_approche_entre_deux_et_4_h_contre_annoncee_comme_telle(self):
-        self.assertIn("bool zoneApprochee = bonneUT and not solide", PINE)
+        self.assertNotIn("zoneApprochee", PINE)
         self.assertNotIn("not (solide and nz(d240) == -arrSens)", PINE)      # 27 decembre 15 h 33 : prevenu meme quand la 4 h est contre
         self.assertIn('nz(d240) == -sz ? "la 4 h est CONTRE, pas d\'entree tant qu\'elle ne change pas"', PINE)
         self.assertIn("  (4 h CONTRE : pas d'entree)", PINE)
