@@ -91,7 +91,7 @@ jamais avoir à les régler à la main.
 | Stop collé à la structure | non | non |
 | Pivots gardés | 600 | 150 |
 | Semaine dans les zones | oui | non |
-| Unité du déclencheur | 1 min : cassure dans la zone solide, sortie, retour au bord | 1 min |
+| Unité du déclencheur | 5 min | 1 min |
 | Plafond du stop (`capStop`) | 3,0 ATR | 2,0 ATR |
 | Objectif de secours (`gainCible`) | 5× le risque | réglage d'Adel |
 | Couleur de zone exigée | oui | non |
@@ -99,6 +99,7 @@ jamais avoir à les régler à la main.
 Communs : fraîcheur 3 bougies de 5 min · radar à 2,0 ATR · 20 zones dessinées au maximum,
 les plus proches du prix · budget `request.security` 40, dont 38 utilisés.
 · BTC : seulement les zones solides 4 h, 1 h et 15 min (6 au maximum), règle et mesure écrites dans l'indicateur.
+· BTC, entrée : cassure en 1 min dans la zone, sortie de la zone, retour au bord. L'ancien déclencheur 5 min n'ouvre plus de position.
 
 ---
 
