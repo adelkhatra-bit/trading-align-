@@ -48,7 +48,9 @@ class Code(unittest.TestCase):
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                cE := 2", BLOC)
-        self.assertIn("if cE == 2 and (cS == 1 ? close > cH : close < cB)\n                cNeuf := true", BLOC)
+        self.assertIn("if cE == 2 and ((cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
+        self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
+        self.assertIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # cloture au-dela du bord loin : annule, comme avant
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
     def test_btc_et_or_utilisent_la_meme_regle(self):
