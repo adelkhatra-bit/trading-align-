@@ -546,6 +546,8 @@ def lignes_message(evt, public=False):
         lignes = lignes[:1] + [f"⏱ Reçu avec {evt['retard_min']} min de retard (coupure de la liaison)"] + lignes[1:]
     if evt.get("contexte"):
         lignes = lignes + list(evt["contexte"])
+    if evt.get("news_proche"):
+        lignes = lignes + [f"📰 News USA : {evt['news_proche']}. Le prix peut sauter ton stop."]
     if evt.get("scenario") and evt.get("evenement") in PRE_ENTREE + ENTREE_CONFIRMEE + SUIVI_POSITION:
         lignes = lignes + [f"Réf. {evt['scenario']}"]
     if public and evt.get("evenement") == PLAN:
@@ -704,6 +706,8 @@ cassure en 1 min, puis retour au bord de la zone|1 min break, then return to the
 valide si cloture 1 min au-dessus de|valid if 1 min close above
 valide si cloture 1 min sous|valid if 1 min close below
 puis retour au bord de la zone|then return to the edge of the zone
+📰 News USA : |📰 US news: 
+Le prix peut sauter ton stop.|Price can jump over your stop.
 TRAIT CASSÉ, SANS ENTRÉE|LINE BROKEN, NO ENTRY
 La zone a été touchée, puis une bougie 1 min a fermé au-dessus de|The zone was touched, then a 1 min candle closed above
 La zone a été touchée, puis une bougie 1 min a fermé sous|The zone was touched, then a 1 min candle closed below

@@ -4426,6 +4426,7 @@ def _telegram_file_ajouter(params):
         "coach_prealert_markets": prealerte_marches,
         "news_urgente": news_urgente,
         "annonce_programmee": annonce_programmee,
+        "annonce_marches": sorted(getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_marches", None) or ()) if annonce_programmee else [],
         "micropulse": micropulse,
     })
     print(f"TELEGRAM_OUTBOX_QUEUED chat={cid} pending={len(file)}", flush=True)
@@ -4464,6 +4465,7 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                 getattr(TELEGRAM_PULL_CONTEXT, "news_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", None),
+                getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_marches", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "micropulse_channel_chat_id", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "micropulse_market", None),
                 getattr(TELEGRAM_PULL_CONTEXT, "micropulse_evt", None),
@@ -4484,6 +4486,7 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
             if item.get("news_urgente"):
                 TELEGRAM_PULL_CONTEXT.news_chat_id = cid
             if item.get("annonce_programmee"):
+                TELEGRAM_PULL_CONTEXT.annonce_programmee_marches = frozenset(item.get("annonce_marches") or ())
                 TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = cid
                 TELEGRAM_PULL_CONTEXT.annonce_programmee_texte = str(
                     (item.get("params") or {}).get("text") or ""
@@ -4499,6 +4502,7 @@ def traiter_file_telegram(etat, maintenant=None, limite=20):
                     TELEGRAM_PULL_CONTEXT.news_chat_id,
                     TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id,
                     TELEGRAM_PULL_CONTEXT.annonce_programmee_texte,
+                    TELEGRAM_PULL_CONTEXT.annonce_programmee_marches,
                     TELEGRAM_PULL_CONTEXT.micropulse_channel_chat_id,
                     TELEGRAM_PULL_CONTEXT.micropulse_market,
                     TELEGRAM_PULL_CONTEXT.micropulse_evt,
@@ -5245,6 +5249,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""
                     print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison={raison}{motif}", flush=True)
                 continue
+            if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.PRE_ENTREE:
+                actu = economic_news.proche((etat.get("cal") or {}).get("ev"), maintenant)
+                if actu:
+                    evt = dict(evt, news_proche=f"{actu['titre']} à {heure(actu['t'])}")
             texte = "\n".join(align_tableau_source.lignes_message(evt))
             livres = [r for r in (_telegram_envoyer_tableau(etat, cid, texte, marche) for cid in proprios)
                       if isinstance(r, dict) and r.get("ok") is True]
@@ -5534,8 +5542,10 @@ def _telegram_envoyer_commentaire_canal(etat, m, canal, texte, **kwargs):
         TELEGRAM_PULL_CONTEXT.market_commentary_market = ancien_marche
 
 
-def _telegram_envoyer_annonce_programmee(cid, texte, **kwargs):
-    """Autorise l'envoi d'une annonce marquée vers le seul propriétaire ou la chaîne VIP."""
+def _telegram_envoyer_annonce_programmee(cid, texte, marches=(), **kwargs):
+    """Autorise l'envoi d'une annonce marquée vers le propriétaire, la chaîne VIP ou le commentateur d'un marché concerné."""
+    anciens_marches = getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_marches", None)
+    TELEGRAM_PULL_CONTEXT.annonce_programmee_marches = frozenset(marches)
     ancien_chat = getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_chat_id", None)
     ancien_texte = getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_texte", None)
     TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = str(cid or "")
@@ -5545,6 +5555,7 @@ def _telegram_envoyer_annonce_programmee(cid, texte, **kwargs):
     finally:
         TELEGRAM_PULL_CONTEXT.annonce_programmee_chat_id = ancien_chat
         TELEGRAM_PULL_CONTEXT.annonce_programmee_texte = ancien_texte
+        TELEGRAM_PULL_CONTEXT.annonce_programmee_marches = anciens_marches
 
 
 def _telegram_sortant_autorise(methode, params):
@@ -5636,7 +5647,9 @@ def _telegram_sortant_autorise(methode, params):
         etat_annonce = _ETAT_COURANT.get("etat") or etat
         proprietaires = {str(x) for x in (etat_annonce.get("proprio") or [])}
         canal_vip = str(etat_annonce.get("canal") or "")
-        if cid in proprietaires or (canal_vip and cid == canal_vip):
+        commentateurs = {str(c) for m, c in (etat_annonce.get("canaux_marche") or {}).items()
+                         if c and m in (getattr(TELEGRAM_PULL_CONTEXT, "annonce_programmee_marches", None) or ())}
+        if cid in proprietaires or (canal_vip and cid == canal_vip) or cid in commentateurs:
             return True
     # Maintenance bornée : seules les règles exactes BTC/GOLD peuvent être publiées
     # automatiquement dans les destinations publiques explicitement enregistrées :
@@ -16966,7 +16979,14 @@ class Msg(str):
 
 
 class AnnonceProgrammee(str):
-    """Annonce calendrier/session routée uniquement vers le propriétaire et la chaîne VIP configurée."""
+    """Annonce calendrier/session : propriétaire, chaîne VIP, et les commentateurs des marchés concernés (`marches`)."""
+    marches = frozenset()
+
+
+def annonce(texte, *marches):
+    a = AnnonceProgrammee(texte)
+    a.marches = frozenset(marches)
+    return a
 
 SUIVI_POSITION = ("METS-TOI À BE", "MOVE TO BE", "SL À BE", "SL TO BE", "DIRECTION TP", "ON RESTE EN POSITION", "WE STAY IN",
                   "VÉRIFIE QUE TON SL", "CHECK YOUR SL", "TP FRÔLÉ", "RETOUR VERS L'ENTRÉE", "ON GARDE LE CAP", "ON LAISSE COURIR",
@@ -17368,14 +17388,14 @@ def annonces_et_sessions(etat, maintenant, derniers):
             lignes = []
             for e in aujourdhui:
                 bloque = bool(e.get("entry_block", e.get("impact") in ("High", "Medium")))
-                mode = "PAUSE ENTRÉE ±15 min" if bloque else "VEILLE seule — pas de blocage automatique"
+                mode = "ÉVITE D'ENTRER ±15 min" if bloque else "à surveiller"
                 lignes.append(
                     f"• {heure(e['t'])} {e['titre']} — impact {e.get('impact', '?')} • {mode} "
                     f"(prévu {e.get('prev') or '?'}, avant {e.get('avant') or '?'})\n"
                     f"  {economic_news.source_line(e)}"
                 )
             out.append("📅 Annonces USD à surveiller aujourd'hui (heure de Paris) :\n" + "\n".join(lignes)
-                       + "\n→ Pause automatique ±15 min réservée aux annonces High/Medium ; les annonces Low pertinentes restent en veille.")
+                       + "\n→ Autour des annonces High et Medium, le prix peut sauter ton stop.")
         elif jour.weekday() < 5:
             out.append("📅 Aucune annonce majeure US aujourd'hui.")
     for e in ev:
@@ -17384,17 +17404,19 @@ def annonces_et_sessions(etat, maintenant, derniers):
         trace = economic_news.source_line(e)
         cle_evt = economic_news.event_key(e)
         bloque = bool(e.get("entry_block", e.get("impact") in ("High", "Medium")))
+        # Les commentateurs BTC et Gold reçoivent les annonces fortes et les prises de parole ; les petites restent chez le propriétaire.
+        publics = tuple(MARCHES) if bloque or economic_news.famille(e)[0] == "parole" else ()
+        sens_marche = "\n" + "\n".join(economic_news.impact_lines(e))
         if 55 * 60 < reste <= 60 * 60 and f"ev60{cle_evt}" not in vus:
             vus.append(f"ev60{cle_evt}")
             if bloque:
-                out.append(f"📰 NEWS USA DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']}\n"
-                           f"🚦 ⏳ JE N'ENTRE PAS ENCORE\n"
-                           f"🛑 Pas de nouvelle position à partir de {heure(e['t'] - 15 * 60)}\n"
+                out.append(annonce(f"📰 NEWS USA DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']}\n"
+                           f"🛑 Évite toute nouvelle position à partir de {heure(e['t'] - 15 * 60)}\n"
                            f"🔒 En position ? Vérifie ton SL ; ne le déplace pas sans validation du coach\n"
-                           f"📊 Prévu : {e.get('prev') or '?'} • avant : {e.get('avant') or '?'}\n🔎 {trace}")
+                           f"🔢 Prévu : {e.get('prev') or '?'} • avant : {e.get('avant') or '?'}{sens_marche}\n🔎 {trace}", *publics))
             else:
-                out.append(f"🔎 VEILLE MACRO USD DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']} (impact {e.get('impact', 'Low')})\n"
-                           f"⚠️ Surveillance renforcée ; pas de blocage automatique des entrées pour cette annonce Low.\n🔎 {trace}")
+                out.append(annonce(f"🔎 VEILLE MACRO USD DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']} (impact {e.get('impact', 'Low')})\n"
+                           f"{sens_marche.strip()}\n🔎 {trace}", *publics))
         # Palier 40 min supprimé : l'avertissement principal reste celui de 15 min.
         # Rapport après publication : on le garde jusqu'à 45 min pour survivre à un redémarrage.
         if 5 * 60 <= -reste <= 45 * 60 and f"evr{cle_evt}" not in vus:
@@ -17408,7 +17430,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
                     lr.append(f"{ICONE.get(mk, '')} {mk} : {c1 - o0:+.1f} $ en {len(apres)} min "
                               f"{'⬆️' if c1 > o0 else '⬇️'} (écart haut-bas {hh - ll:.1f} $)")
             message = f"📰 COMPTE RENDU APRÈS NEWS — {e['titre']}\n"
-            message += economic_news.facts_line(e)
+            message += economic_news.facts_line(e) + "\n" + sens_marche
             if lr:
                 message += "\n\n📈 Réaction de prix observée (distincte des faits publiés) :\n" + "\n".join(lr)
                 avis_apres = ia(
@@ -17421,14 +17443,14 @@ def annonces_et_sessions(etat, maintenant, derniers):
                     message += "\n\n🧠 Analyse de la réaction prix par l'IA ALIGN\n" + avis_apres + ligne_sources(etat, f"newsreaction{e['t']}{e['titre']}")
             else:
                 message += "\n\n📈 Réaction de prix : indisponible (aucun snapshot M1 postérieur exploitable)."
-            out.append(message)
+            out.append(annonce(message, *publics))
             if e.get("actual") not in (None, ""):
                 vus.append(f"evactual{cle_evt}")
         # Si la valeur arrive dans le flux après le premier rapport, envoie une mise à jour unique.
         if 8 * 60 < -reste <= 45 * 60 and e.get("actual") not in (None, "") and f"evactual{cle_evt}" not in vus:
             vus.append(f"evactual{cle_evt}")
-            out.append(f"📌 MISE À JOUR — VALEUR REÇUE APRÈS {e['titre']}\n"
-                       + economic_news.facts_line(e))
+            out.append(annonce(f"📌 MISE À JOUR — VALEUR REÇUE APRÈS {e['titre']}\n"
+                               + economic_news.facts_line(e) + "\n" + sens_marche, *publics))
         if 6 * 60 < reste <= 15 * 60 and f"ev{cle_evt}" not in vus:  # préavis 15 min (VIP)
             vus.append(f"ev{cle_evt}")
             cle_news = f"news{e['t']}{e['titre']}"
@@ -17440,17 +17462,17 @@ def annonces_et_sessions(etat, maintenant, derniers):
                 impact_news = e.get("impact") or e.get("importance") or "inconnu"
                 texte_alerte = (f"⚠️⚠️ NEWS USA dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n\n"
                                 f"🟥 N'ouvre AUCUN trade\n🛡 Déjà en position ? Vérifie que ton STOP est bien placé\n"
-                                f"💥 Le biais directionnel sera précisé par actif; le résultat peut encore surprendre\n⏳ On reprend à {fin}\n🔎 {trace}")
+                                f"⏳ Risque élevé jusqu'à {fin}\n{sens_marche}\n🔎 {trace}")
             else:
                 impact_news = e.get("impact") or e.get("importance") or "Low"
                 texte_alerte = (f"🔎 VEILLE MACRO dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n"
-                                f"⚠️ L'IA précise les scénarios directionnels BTC/Gold; aucune pause automatique n'est appliquée à cette annonce.\n🔎 {trace}")
-            out.append(texte_alerte + (f"\n\n🧠 L'avis de l'IA ALIGN\n{avis}{ligne_sources(etat, cle_news)}" if avis else ""))
+                                f"{sens_marche}\n🔎 {trace}")
+            out.append(annonce(texte_alerte + (f"\n\n🧠 L'avis de l'IA ALIGN\n{avis}{ligne_sources(etat, cle_news)}" if avis else ""), *publics))
         # Palier 5 min supprimé : le rappel 15 min reste le dernier avertissement avant publication.
         if 15 * 60 <= -reste <= 25 * 60 and f"evfin{cle_evt}" not in vus:
             vus.append(f"evfin{cle_evt}")
             if bloque:
-                out.append(f"✅ News passée ({e['titre']}). 🟩 Le bot reprend la recherche d'entrées.")
+                out.append(f"✅ News passée ({e['titre']}). Le plus gros du risque est derrière.")
             else:
                 out.append(f"✅ Surveillance terminée après ({e['titre']}).")
     # Fermeture du Gold : 1 h avant et 40 min avant (jours de semaine)
@@ -17472,7 +17494,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
     del vus[:-200]
     # Marker subclass lets the shared Telegram sender route these notices safely,
     # without opening unsolicited messages to subscribers or arbitrary channels.
-    return [AnnonceProgrammee(message) for message in out]
+    return [message if isinstance(message, AnnonceProgrammee) else AnnonceProgrammee(message) for message in out]
 
 JOURS_FR = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
 
@@ -20267,12 +20289,15 @@ def news_urgentes(etat, maintenant=None, lire=None):
         "Aucun texte libre, aucun prix, aucune recommandation d'entrée, aucune autre clé."
     )
     rep = ia(etat, consigne, payload, cle_cache=None, recherche=True)
+    print(f"ALIGN_NEWS_URGENTES titres={len(nouveaux)} ia={'ok' if rep else 'muette'}", flush=True)
     if not rep:
         return None
     try:
-        resultat = json.loads(rep)
+        resultat = json.loads(re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", rep))
     except (TypeError, ValueError):
+        print("ALIGN_NEWS_URGENTES reponse illisible", flush=True)
         return None
+    print(f"ALIGN_NEWS_URGENTES decision={str(resultat.get('decision') if isinstance(resultat, dict) else '?')[:12]}", flush=True)
     cles = {"decision", "idx", "markets", "impact", "directions"}
     if not isinstance(resultat, dict) or set(resultat) != cles:
         return None
@@ -20305,8 +20330,8 @@ def news_urgentes(etat, maintenant=None, lire=None):
     libelles = {"BTC": "BTC", "GOLD": "Gold"}
     marches = " + ".join(libelles[m] for m in markets)
     impacts = {"HIGH": "élevé", "MEDIUM": "modéré", "LOW": "faible"}
-    sens = {"BULLISH": "haussier", "BEARISH": "baissier", "MIXED": "mixte", "NEUTRAL": "neutre"}
-    biais_par_marche = " • ".join(f"{libelles[m]} : {sens[directions[m]]}" for m in markets)
+    sens = {"BULLISH": "🟢 plutôt HAUSSE", "BEARISH": "🔴 plutôt BAISSE", "MIXED": "🟠 sens incertain", "NEUTRAL": "⚪ neutre"}
+    biais_par_marche = "".join(f"\n{ICONE.get(m, '')} {libelles[m]} : {sens[directions[m]]}" for m in markets)
     conseil = (
         "Attends une clôture confirmée et vérifie la source."
         if impact == "HIGH" else
@@ -21925,7 +21950,8 @@ def _envoyer_envois_telegram(etat, chats, envois):
                 continue
             destinations = (
                 sorted({str(x) for x in proprio(etat)} |
-                       ({str(etat.get("canal"))} if etat.get("canal") else set()))
+                       ({str(etat.get("canal"))} if etat.get("canal") else set()) |
+                       {str(c) for m, c in (etat.get("canaux_marche") or {}).items() if c and m in texte.marches})
                 if annonce_programmee else destinataires_message(etat, chats, texte)
             )
             for cid in destinations:
@@ -21947,7 +21973,7 @@ def _envoyer_envois_telegram(etat, chats, envois):
                 try:
                     texte_cid = avec_risque(texte_cid)
                     if annonce_programmee:
-                        _telegram_envoyer_annonce_programmee(cid, texte_cid)
+                        _telegram_envoyer_annonce_programmee(cid, texte_cid, marches=texte.marches)
                     elif cid == etat.get("canal"):
                         # Chaîne VIP : pas de clavier possible dans une chaîne → boutons sous le message (ils ouvrent le bot)
                         txt = avec_risque(texte).replace("\n\n📍 Si tu prends cette position, active son suivi avec le bouton ci-dessous.", "")

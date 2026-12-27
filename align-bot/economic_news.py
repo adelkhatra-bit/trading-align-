@@ -327,3 +327,68 @@ def facts_line(event):
     else:
         line += f"\n🔗 Source du calendrier: {event.get('source_url') or CALENDAR_URL}"
     return line
+
+
+# ───────────────────────── impact probable, sans IA (Adel, 27 décembre 2026) ─────────────────────────
+# « qui donne bien le rapport, si ça impacte pour la baisse ou la hausse du marché, pour le Gold ou le BTC ». Mécanisme habituel par le dollar
+# et les taux : un chiffre qui pousse les taux vers le haut pèse sur l'or et souvent sur le BTC. Un repère, jamais une certitude.
+_CHOMAGE = ("unemployment", "jobless", "claims")
+_PRIX = ("cpi", "consumer price", "ppi", "producer price", "pce", "price index", "prices", "hourly earnings", "inflation expectations")
+_TAUX = ("fed funds", "federal funds", "rate decision", "interest rate")
+_ACTIVITE = ("nonfarm", "non-farm", "payroll", "employment change", "jolts", "job openings", "gdp", "retail sales", "pmi", "ism ", "durable goods",
+             "consumer confidence", "consumer sentiment", "personal spending", "personal income", "home sales", "industrial production")
+_PAROLE = ("speaks", "speech", "testifies", "press conference", "fomc statement", "meeting minutes", "economic projections", "beige book", "powell")
+
+
+def famille(event):
+    """(famille, sens) : sens = -1 si un chiffre plus HAUT que prévu pèse en général sur BTC et Gold, +1 s'il les soutient."""
+    titre = " " + str(event.get("titre") or event.get("title") or "").lower() + " "
+    if any(k in titre for k in _PAROLE):
+        return "parole", 0
+    if any(k in titre for k in _CHOMAGE):
+        return "chomage", 1
+    if any(k in titre for k in _TAUX):
+        return "taux", -1
+    if any(k in titre for k in _PRIX):
+        return "prix", -1
+    if any(k in titre for k in _ACTIVITE):
+        return "activite", -1
+    return "autre", 0
+
+
+def _valeur(texte):
+    m = re.fullmatch(r"\s*([<>]?)\s*([+-]?\d+(?:[.,]\d+)?)\s*([%KMBT]?)\s*", str(texte or ""), re.I)
+    if not m or m.group(1):
+        return None
+    return float(m.group(2).replace(",", ".")) * {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}.get(m.group(3).upper(), 1)
+
+
+def impact_lines(event):
+    """Ce que l'annonce veut dire pour BTC et Gold : les deux scénarios avant, le résultat après publication."""
+    fam, sens = famille(event)
+    garde = "⚠️ Repère habituel, pas une certitude : attends la réaction du prix."
+    if fam == "parole":
+        return ["📊 Impact possible sur BTC et Gold :", "🔴 Ton ferme (taux hauts plus longtemps) → plutôt BAISSE",
+                "🟢 Ton souple (baisse des taux) → plutôt HAUSSE", "Le sens dépend des mots : inconnu avant le discours.", garde]
+    if not sens:
+        return ["📊 Impact sur BTC et Gold : pas de sens habituel pour cette annonce, prudence."]
+    prevu_txt = _clean(event.get("forecast") or event.get("prev"), 40)
+    reel_txt = _clean(event.get("actual"), 40)
+    prevu, reel = _valeur(prevu_txt), _valeur(reel_txt)
+    haut, bas = ("HAUSSE", "BAISSE") if sens == 1 else ("BAISSE", "HAUSSE")
+    pastille = {"HAUSSE": "🟢", "BAISSE": "🔴"}
+    if reel is not None and prevu is not None:
+        if reel == prevu:
+            return [f"📊 Résultat {reel_txt}, comme prévu : impact limité sur BTC et Gold.", garde]
+        mouvement = haut if reel > prevu else bas
+        return [f"📊 Résultat {reel_txt}, plus {'HAUT' if reel > prevu else 'BAS'} que prévu ({prevu_txt}) :",
+                f"🟠 BTC : {pastille[mouvement]} plutôt {mouvement}", f"🥇 GOLD : {pastille[mouvement]} plutôt {mouvement}", garde]
+    repere = f" ({prevu_txt})" if prevu_txt else ""
+    return ["📊 Impact possible sur BTC et Gold :", f"{pastille[haut]} Plus HAUT que prévu{repere} → plutôt {haut}",
+            f"{pastille[bas]} Plus BAS que prévu{repere} → plutôt {bas}", garde]
+
+
+def proche(evenements, maintenant, avant=15 * 60, apres=15 * 60):
+    """L'annonce High / Medium la plus proche dans la fenêtre, ou None."""
+    proches = [e for e in evenements or [] if e.get("impact") in ("High", "Medium") and -apres <= int(e.get("t") or 0) - maintenant <= avant]
+    return min(proches, key=lambda e: abs(int(e["t"]) - maintenant)) if proches else None
