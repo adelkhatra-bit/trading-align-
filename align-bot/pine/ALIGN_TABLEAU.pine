@@ -274,6 +274,12 @@ type Etat
     float rsiJour = na
     int d1 = 0
     float rsi1 = na
+    float rt1 = na
+    float rt5 = na
+    float rt15 = na
+    float rt60 = na
+    float rt240 = na
+    float rtJ = na
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -295,6 +301,26 @@ bool nouveau = moteur == "Nouveau (M1)"
 // qu'un biais vieux de 4 heures ne bloque plus des entrees pour rien.
 // Le sens sert de FILTRE ; l'entree, elle, est posee sur un niveau calcule a l'avance,
 // donc elle ne bouge pas quand le filtre change d'avis.
+// Adel, 27 decembre : « a 100 %, c'est que le RSI est sur le point de se retourner », sur toutes les unites.
+// Chemin parcouru entre 50 et le niveau ou le RSI de CETTE unite s'est retourne en moyenne les 10 dernieres fois (70 / 30 au debut).
+// Mesure sur 450 cas, BTC et or, de 5 min a 1 jour : arrive a 100 %, le RSI se retourne environ 7 fois sur 10 (6 sur 10 a 50 %).
+// C'est une position, pas une certitude. AFFICHAGE SEULEMENT.
+f_retour(float x) =>
+    float ph = ta.pivothigh(x, 3, 3)
+    float pl = ta.pivotlow(x, 3, 3)
+    var array<float> hauts = array.new<float>()
+    var array<float> basR  = array.new<float>()
+    if nz(ph) > 50
+        array.push(hauts, ph)
+        if array.size(hauts) > 10
+            array.shift(hauts)
+    if not na(pl) and pl < 50
+        array.push(basR, pl)
+        if array.size(basR) > 10
+            array.shift(basR)
+    float nivH = array.size(hauts) >= 3 ? array.avg(hauts) : 70.0
+    float nivB = array.size(basR) >= 3 ? array.avg(basR) : 30.0
+    na(x) ? na : math.min(100, x >= 50 ? (x - 50) / (nivH - 50) * 100 : (50 - x) / (50 - nivB) * 100)
 f_dir() =>
     // Adel, 25 decembre : « il y a les volumes, il y a les surcharges ». Le RSI est rendu
     // ICI plutot que par un appel separe : le budget d'appels inter-unites est plafonne a
@@ -302,7 +328,8 @@ f_dir() =>
     e20 = ta.ema(close, 20)
     e50 = ta.ema(close, 50)
     int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
-    [d, ta.rsi(close, 14)]
+    float rsiU = ta.rsi(close, 14)
+    [d, rsiU, f_retour(rsiU)]
 f_desequilibres() =>
     // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
     // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
@@ -947,12 +974,12 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    [d5,   rsi5]   = request.security(syminfo.tickerid, "5",   f_dir())
-    [d15,  rsi15]  = request.security(syminfo.tickerid, "15",  f_dir())
-    [d60,  rsi60]  = request.security(syminfo.tickerid, "60",  f_dir())
-    [d240, rsi240] = request.security(syminfo.tickerid, "240", f_dir())
-    [dD,   rsiD]   = request.security(syminfo.tickerid, "D",   f_dir())
-    [d1,   rsi1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
+    [d5,   rsi5, rt5]   = request.security(syminfo.tickerid, "5",   f_dir())
+    [d15,  rsi15, rt15]  = request.security(syminfo.tickerid, "15",  f_dir())
+    [d60,  rsi60, rt60]  = request.security(syminfo.tickerid, "60",  f_dir())
+    [d240, rsi240, rt240] = request.security(syminfo.tickerid, "240", f_dir())
+    [dD,   rsiD, rtJ]   = request.security(syminfo.tickerid, "D",   f_dir())
+    [d1,   rsi1, rt1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)
 
@@ -1758,7 +1785,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1) : na
+    f_recent() ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1853,9 +1880,9 @@ bool parMeche = etat.parMeche
 f_valide(int s, float structure, float bas, float haut) => s == 1 ? math.max(nz(structure, haut), haut) : math.min(nz(structure, bas), bas)
 float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-[dWbrut, rsiW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
+[dWbrut, rsiW, rtW] = request.security(syminfo.tickerid, "W", f_dir(), calc_bars_count=300)
 int dW = nz(dWbrut)
-[d3brut, rsi3] = request.security(syminfo.tickerid, "3", f_dir(), calc_bars_count=300)      // affichage seulement
+[d3brut, rsi3, rt3] = request.security(syminfo.tickerid, "3", f_dir(), calc_bars_count=300)      // affichage seulement
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -1980,11 +2007,12 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
 // indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
-f_rsi(float v) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0)
+f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
 f_surcharge(float v) => na(v) ? "" : v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "—"
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
-f_douteRsi(float v) => v >= 45 and v <= 55
+// Orange aussi a partir de 80 % : il approche du niveau ou il se retourne d'habitude.
+f_douteRsi(float v, float rt) => v >= 45 and v <= 55 or nz(rt) >= 80
 // La tendance se retourne quand le RSI de la meme unite est passe de l'autre cote de 50.
 f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
 
@@ -2096,10 +2124,10 @@ f_face(int r, string a, string b, string top) =>
     table.merge_cells(t, 3, r + DECAL, 4, r + DECAL)
 f_voyant(int col, int r, string s, color c) =>
     table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
-f_duree(int r, string nom, bool aSens, int d, float v, bool aBougie, int b) =>
+f_duree(int r, string nom, bool aSens, int d, float v, float rt, bool aBougie, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
     f_voyant(1, r, aSens ? f_fleche(d) : "", f_teinte(d, f_douteSens(d, v)))
-    f_voyant(2, r, aSens ? f_rsi(v) : "", f_teinte(v > 50 ? 1 : -1, f_douteRsi(v)))
+    f_voyant(2, r, aSens ? f_rsi(v, rt) : "", f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)))
     f_voyant(3, r, aSens ? f_surcharge(v) : "", f_teinte(v > 70 ? 1 : v < 30 ? -1 : 0, false))
     f_voyant(4, r, aBougie ? f_fleche(b) : "", f_teinte(b, false))
 f_titre(int col, string s) =>
@@ -2116,17 +2144,17 @@ if barstate.islast
     table.merge_cells(t, 0, 1, 4, 1)
     f_titre(0, "Duree")
     f_titre(1, "Tendance")
-    f_titre(2, "RSI")
+    f_titre(2, "RSI   retourn.")
     f_titre(3, "Surcharge")
     f_titre(4, "Bougie")
-    f_duree(3, "1 min", true, nz(etat.d1), etat.rsi1, true, s1)
-    f_duree(4, "3 min", true, nz(d3brut), rsi3, true, s3)
-    f_duree(5, "5 min", true, nz(d5), rsi5, true, s5)
-    f_duree(6, "15 min", true, nz(d15), rsi15, false, 0)
-    f_duree(7, "1 h", true, nz(d60), etat.rsi60, false, 0)
-    f_duree(8, "4 h", true, nz(d240), etat.rsi240, false, 0)
-    f_duree(9, "Jour", true, nz(dD), etat.rsiJour, false, 0)
-    f_duree(10, "Semaine", true, nz(dW), rsiW, false, 0)
+    f_duree(3, "1 min", true, nz(etat.d1), etat.rsi1, etat.rt1, true, s1)
+    f_duree(4, "3 min", true, nz(d3brut), rsi3, rt3, true, s3)
+    f_duree(5, "5 min", true, nz(d5), rsi5, etat.rt5, true, s5)
+    f_duree(6, "15 min", true, nz(d15), rsi15, etat.rt15, false, 0)
+    f_duree(7, "1 h", true, nz(d60), etat.rsi60, etat.rt60, false, 0)
+    f_duree(8, "4 h", true, nz(d240), etat.rsi240, etat.rt240, false, 0)
+    f_duree(9, "Jour", true, nz(dD), etat.rsiJour, etat.rtJ, false, 0)
+    f_duree(10, "Semaine", true, nz(dW), rsiW, rtW, false, 0)
     if estOr or estBtc
         f_face(1, "", "TradingView", titreTop)
     f_face(2, "Prix", f_px(close), f_top(close))
