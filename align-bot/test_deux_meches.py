@@ -92,16 +92,16 @@ class DeuxMeches(unittest.TestCase):
         for rt in ("rt1", "rt5", "rt15", "rt60", "rt240", "rtJ"):      # lus puis transmis, jamais utilises pour decider
             self.assertEqual(len(re.findall(rf"\b{rt}\b", moteur)), 2, rt)
 
-    def test_bougie_en_cours_et_derniere_cloture_sur_chaque_duree(self):
-        self.assertIn("int(math.sign(close - open)), int(math.sign(close[1] - open[1]))]", PINE)      # en cours, puis fermee
-        fins = dict(re.findall(r'\n    f_duree\(\d+, "([^"]+)", [^\n]*, (nz\([\w.]+\), nz\([\w.]+\))\)', PINE))
-        self.assertEqual({n: re.findall(r"(bg|cl)(\w+)", f) for n, f in fins.items()},
-                         {n: [("bg", u), ("cl", u)] for n, u in (("1 min", "1"), ("3 min", "3"), ("5 min", "5"), ("15 min", "15"),
-                                                                ("1 h", "60"), ("4 h", "240"), ("Jour", "J"), ("Semaine", "W"))})
+    def test_bougie_et_compte_a_rebours_sur_chaque_duree(self):
+        """Adel : « les clotures en temps reel dans les differentes unites », comme le 00:56 a cote du prix."""
+        fins = dict(re.findall(r'\n    f_duree\(\d+, "([^"]+)", [^\n]*, (nz\([\w.]+\))\)', PINE))
+        self.assertEqual({n: re.search(r"bg(\w+)", f).group(1) for n, f in fins.items()},
+                         {"1 min": "1", "3 min": "3", "5 min": "5", "15 min": "15", "1 h": "60", "4 h": "240", "Jour": "J", "Semaine": "W"})
+        self.assertIn("(time_close(ut) - timenow) / 1000", PINE)
+        self.assertIn("table.cell(t, 5, r, f_reste(ut)", PINE)
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for u in ("1", "5", "15", "60", "240", "J"):      # lus puis transmis, jamais utilises pour decider
-            for nom in ("bg" + u, "cl" + u):
-                self.assertEqual(len(re.findall(rf"\b{nom}\b", moteur)), 2, nom)
+            self.assertEqual(len(re.findall(rf"\bbg{u}\b", moteur)), 2, u)
 
     def test_topstep_en_face_de_tradingview(self):
         self.assertIn('f_face(1, "", "TradingView", titreTop)', PINE)
