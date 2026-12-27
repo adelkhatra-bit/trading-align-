@@ -62,7 +62,8 @@ class MessageCourt(unittest.TestCase):
         self.assertIn("a &lt; b &amp; c", src.rendu_telegram("titre\na < b & c"))
 
     def envoyer(self, faux):
-        with mock.patch.object(ab, "http_json", side_effect=faux), mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True):
+        with mock.patch.object(ab, "TELEGRAM_HTML", True), mock.patch.object(ab, "http_json", side_effect=faux), \
+                mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True):
             ab.TELEGRAM_PULL_CONTEXT.tableau_envoi = ("7", PLAN)
             try:
                 return ab.telegram("sendMessage", chat_id="7", text=PLAN)
