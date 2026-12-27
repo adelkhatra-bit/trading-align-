@@ -2546,9 +2546,10 @@ f_montrerRang(int cote, int rang) =>
     array<float> lh = cote == 1 ? vertH : rougeH
     array<int>   lt = cote == 1 ? vertT : rougeT
     [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang)
-    // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme.
-    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang + 1)
-    if not na(b) and b != b2 and (rang < rangZone or enCours)
+    // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme. Compare a la zone
+    // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
+    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
+    if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
         float niv = cote == 1 ? h : b
         color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, xloc=xloc.bar_index, color=color.new(teinte, 35), width=1, style=line.style_dashed))
@@ -2643,10 +2644,12 @@ if barstate.islast
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
             array.push(etiqRangs, label.new(bar_index - 110, tV, tVal + f_px(tV), xloc=xloc.bar_index, style=label.style_label_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
-    if voirZones and not na(achEnt) and vSens == 0
+    [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
+    [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
+    if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         trAch := line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, xloc=xloc.bar_index, color=color.new(color.lime, 0), width=2, style=line.style_dashed)
         etiqAch := label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + f_force(achTouches) + ")  stop " + str.tostring(achStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small)
-    if voirZones and not na(shoEnt) and vSens == 0
+    if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         trSho := line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, xloc=xloc.bar_index, color=color.new(color.red, 0), width=2, style=line.style_dashed)
         etiqSho := label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + f_force(shoTouches) + ")  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small)
 if barstate.isconfirmed

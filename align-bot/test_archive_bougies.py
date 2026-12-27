@@ -72,11 +72,11 @@ class ArchiveBougies(unittest.TestCase):
             for ut in ("m5", "h1"):
                 self.assertEqual(len(self._lire(marche, ut)), 3, marche + " " + ut)
 
-    def test_la_minute_n_est_pas_archivee(self):
-        """m1 est exclu volontairement : enorme, et m5 est l'unite de travail."""
-        self.assertNotIn("m1", ab.BOUGIES_UT)
+    def test_la_minute_est_archivee(self):
+        """Exclue jusqu'au 26 decembre (volume). Gardee depuis le 27 : la confirmation de l'entree se fait en 1 min."""
+        self.assertIn("m1", ab.BOUGIES_UT)
         ab.enregistrer_bougies("BTC", {"m1": _serie(1000, 5, 60)})
-        self.assertEqual(self._lire("BTC", "m1"), [])
+        self.assertEqual(len(self._lire("BTC", "m1")), 4)      # la 5e est encore en formation
 
     def test_l_archive_ne_casse_jamais_l_analyse(self):
         """Un dossier impossible ne doit pas empecher le robot de travailler."""

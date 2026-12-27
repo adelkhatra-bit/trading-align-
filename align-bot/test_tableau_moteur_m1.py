@@ -548,8 +548,8 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 26 decembre : « plus de position, on revient en normal ; position en cours, tu me grisonnes les zones »."""
         self.assertIn("col = vSens != 0 ? color.new(color.gray, 88) : role == 1 ? color.new(color.green, 85)", self.src)
         self.assertIn("color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red", self.src)
-        self.assertIn("not na(achEnt) and vSens == 0", self.src)
-        self.assertIn("not na(shoEnt) and vSens == 0", self.src)
+        self.assertIn("not na(achEnt) and achBas != nz(ach2B) and vSens == 0", self.src)
+        self.assertIn("not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0", self.src)
         self.assertNotIn("INVALIDE  ", self.src)
 
     def test_achat_seulement_sur_du_vert_short_seulement_sur_du_rouge(self):

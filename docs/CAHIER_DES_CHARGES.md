@@ -187,7 +187,7 @@ TradingView. À revalider sur un an de bougies TradingView.
 5. **Les mesures ne portent pas encore sur les bougies d'Adel.** TradingView refuse l'export
    sur l'abonnement Essential (« Upgrade your plan »), verifie le 25 decembre. Depuis ce jour,
    le robot **archive lui-meme** les bougies qu'il recoit, deja recalees sur la reference
-   TradingView, dans `bougies/<marche>_<ut>.jsonl` (m5, m15, h1, h4, jour). L'archive se
+   TradingView, dans `bougies/<marche>_<ut>.jsonl` (m1, m5, m15, h1, h4, jour), et chaque alerte avec son entrée, son SL, ses TP et son résultat dans `historique/`. L'archive se
    remplit a partir du 25 decembre : elle ne remonte pas dans le passe. Tant qu'elle est
    courte, chaque mesure doit continuer a porter sa limite.
 
