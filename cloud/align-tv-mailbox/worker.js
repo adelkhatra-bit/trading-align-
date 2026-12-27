@@ -17,6 +17,8 @@
 //                                               « payload » = le plus récent (compatibilité)
 //   GET  /micropulse?symbol=BTCUSD            ← lecture des événements MICROPULSE_SIMPLE (même jeton que /mailbox)
 //   GET  /tableau?symbol=XAUUSD               ← lecture des événements ALIGN_TABLEAU (même jeton)
+//   POST /historique                          ← copie durable de l'historique (même jeton) : ajout seul, jamais d'effacement ni de remplacement
+//   GET  /historique?apres=<clé>&limite=100   ← relecture page par page (même jeton)
 //   GET  /health                              ← santé, sans secret
 // Source MICROPULSE_SIMPLE (scalp M1, indicateur indépendant) : boîte SÉPARÉE (« MICRO:<symbole> »), jamais mélangée
 // aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
@@ -37,6 +39,9 @@ export const TABLEAU_CONSERVATION_MS = 24 * 60 * 60 * 1000;
 const TABLEAU_NIVEAUX = ["entry", "sl", "tp1", "tp2", "tp3", "stop_suiveur", "niveau", "zone_low", "zone_high"];
 const SYMBOLS = new Set(["BTCUSD", "XAUUSD"]);
 const MAX_BODY = 32768;
+const HISTORIQUE_MAX_CORPS = 1024 * 1024;
+const HISTORIQUE_MAX_LIGNES = 100;
+const HISTORIQUE_CLE = /^[hb]:[A-Za-z0-9_.-]{1,60}$/; // h = alerte ou position, b = bougies d'une journée
 const MAX_AGE_MS = 10 * 60 * 1000; // au-delà de 10 min, le message n'est plus servi
 const MICRO_MAX_AGE_MS = 10 * 60 * 1000; // idem pour Micropulse (le bot, lui, n'annonce rien au-delà de 3 min)
 const SANS_TIMEFRAME = "SANS_TF"; // alerte sans timeframe lisible : rangée à part, jamais écrasée
@@ -215,6 +220,25 @@ export class AlignMailbox {
       }
       const presence = await this.state.storage.get("presence");
       return presence ? new Response(presence, { status: 200 }) : new Response(null, { status: 204 });
+    }
+    // Historique : ajout seul. Une clé déjà connue garde sa première valeur, rien n'est jamais effacé ici.
+    if (chemin === "/historique") {
+      if (request.method === "POST") {
+        let neuves = 0;
+        for (const { cle, ligne } of await request.json()) {
+          if (await this.state.storage.get(cle) !== undefined) continue;
+          await this.state.storage.put(cle, ligne);
+          neuves++;
+        }
+        const total = Number(await this.state.storage.get("total") || 0) + neuves;
+        if (neuves) await this.state.storage.put("total", total);
+        return Response.json({ neuves, total });
+      }
+      const q = new URL(request.url).searchParams, prefixe = q.get("genre") + ":", limite = Number(q.get("limite"));
+      const options = { prefix: prefixe, limit: limite };
+      if (q.get("apres")) options.startAfter = q.get("apres");
+      const page = [...await this.state.storage.list(options)].map(([cle, ligne]) => ({ cle, ligne }));
+      return Response.json({ total: Number(await this.state.storage.get("total") || 0), lignes: page });
     }
     // File ALIGN TABLEAU : rien n'est remplacé. Un renvoi du même événement garde la première heure de réception.
     if (request.method === "PUT" && chemin.startsWith("/evt/")) {
@@ -445,6 +469,31 @@ export default {
       await box(env, symbol).fetch("https://box/tf/" + emplacementTimeframe(payload),
         { method: "PUT", body: JSON.stringify({ receivedAt: Date.now(), payload }) });
       return json(200, { ok: true, symbol });
+    }
+
+    if (url.pathname === "/historique" && (request.method === "GET" || request.method === "POST")) {
+      const auth = request.headers.get("authorization") || "";
+      if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
+        return json(401, { ok: false, error: "unauthorized" });
+      }
+      const coffre = env.ALIGN_TV_MAILBOX.get(env.ALIGN_TV_MAILBOX.idFromName("HISTORIQUE"));
+      if (request.method === "POST") {
+        const raw = await request.text();
+        if (raw.length > HISTORIQUE_MAX_CORPS) return json(413, { ok: false, error: "payload_too_large" });
+        let lignes;
+        try { lignes = JSON.parse(raw).lignes; } catch { return json(400, { ok: false, error: "invalid_json" }); }
+        if (!Array.isArray(lignes) || !lignes.length || lignes.length > HISTORIQUE_MAX_LIGNES
+          || !lignes.every((l) => l && typeof l.cle === "string" && HISTORIQUE_CLE.test(l.cle) && typeof l.ligne === "string" && l.ligne)) {
+          return json(400, { ok: false, error: "invalid_lines" });
+        }
+        const res = await coffre.fetch("https://box/historique", { method: "POST", body: JSON.stringify(lignes) });
+        return json(200, { ok: true, ...await res.json() });
+      }
+      const genre = url.searchParams.get("genre") === "b" ? "b" : "h", apres = url.searchParams.get("apres") || "";
+      if (apres && !HISTORIQUE_CLE.test(apres)) return json(400, { ok: false, error: "invalid_cursor" });
+      const limite = Math.min(HISTORIQUE_MAX_LIGNES, Math.max(1, Math.floor(Number(url.searchParams.get("limite"))) || HISTORIQUE_MAX_LIGNES));
+      const res = await coffre.fetch(`https://box/historique?genre=${genre}&limite=${limite}&apres=${encodeURIComponent(apres)}`);
+      return json(200, { ok: true, ...await res.json() });
     }
 
     if (request.method === "GET" && url.pathname === "/mailbox") {
