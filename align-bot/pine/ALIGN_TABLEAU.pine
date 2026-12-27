@@ -2019,7 +2019,9 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
 f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
-f_surcharge(float v) => na(v) ? "" : v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "normal"
+// Pourcentage : 0 % au milieu (RSI 50), 100 % quand la surcharge est atteinte (70 a l'achat, 30 a la vente).
+f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) / 20 * 100))
+f_surcharge(float v) => na(v) ? "" : (v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : "") + str.tostring(f_pctSurcharge(v), "#") + "%"
 f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
 f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252

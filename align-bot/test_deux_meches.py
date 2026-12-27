@@ -63,7 +63,7 @@ class DeuxMeches(unittest.TestCase):
         for nom in ("ligneSens", "ligneMicro"):          # utilisee ailleurs (texte Telegram) : jamais sans sa definition
             if re.search(rf"\b{nom}\b", PINE):
                 self.assertIn(f"string {nom} =", PINE)
-        self.assertIn('v > 70 ? "▲ ACHAT" : v < 30 ? "▼ VENTE" : "normal"', PINE)
+        self.assertIn('v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : ""', PINE)
         self.assertEqual({a for _, _, a in noms}, {"true"})      # tendance, RSI et surcharge sur toutes les durees
 
     def test_aucun_nom_de_fonction_en_double(self):
