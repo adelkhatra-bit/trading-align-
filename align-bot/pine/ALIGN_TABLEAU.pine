@@ -552,13 +552,18 @@ f_recent() => barstate.islast or time > timenow - 5 * 86400000 or (joursMesure >
 f_piv() =>
     var array<float> p = array.new<float>()
     var array<int> j = array.new<int>()
+    var array<float> rp = na
+    var array<int> rj = na
+    bool change = false
     ph = ta.pivothigh(high, 5, 5)
     pl = ta.pivotlow(low, 5, 5)
     if barstate.isconfirmed
         if not na(ph)
+            change := true
             array.push(p, ph)
             array.push(j, int(time[5] / 86400000))
         if not na(pl)
+            change := true
             array.push(p, pl)
             array.push(j, int(time[5] / 86400000))
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
@@ -567,13 +572,16 @@ f_piv() =>
         while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
             array.shift(p)
             array.shift(j)
-    // Copie figee a chaque bougie : l'historique relit exactement ce qui etait connu ce jour-la.
-    array<float> rp = na
-    array<int> rj = na
-    if f_recent()
+            change := true
+    // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. 27 decembre : une copie par CHANGEMENT, plus une par
+    // bougie. En BTC, 600 pivots recopies a chaque bougie pendant 5 jours remplissaient la memoire (« Memory limits exceeded » en rejeu).
+    if change
+        rp := na
+        rj := na
+    if f_recent() and na(rp)
         rp := array.copy(p)
         rj := array.copy(j)
-    [rp, rj]
+    [f_recent() ? rp : na, f_recent() ? rj : na]
 f_closes() =>
     var array<float> c = array.new<float>()
     if barstate.isconfirmed
