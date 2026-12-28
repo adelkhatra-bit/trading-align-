@@ -44,10 +44,32 @@ class ZoneSuivie(unittest.TestCase):
     def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
         """28 décembre 10 h : textes sortis de l'écran à gauche."""
         traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
-        self.assertEqual(traits.count("label.new(bar_index - 28, "), 2)
+        self.assertEqual(traits.count("label.new(bar_index + 30, "), 2)
         self.assertNotIn("label.new(bar_index - 110", traits)
         self.assertIn('"✖ " + motT + " ANNULE', traits)
         self.assertIn('"✔ " + motT + (gOn', traits)
+
+    def test_l_entree_validee_s_allume_la_ou_elle_est_ecrite(self):
+        """28 décembre, 10 h 32 : l'étiquette verte était à droite, coupée par le bord ; même ancrage que l'étiquette grise « prevu »."""
+        barre = PINE.split("f_barre(float prix")[1].split("[l, e]")[0]
+        self.assertIn("e = label.new(bar_index - 30, prix, texte", barre)
+        self.assertNotIn("style_label_left,", barre)
+        self.assertIn("eSui := label.new(bar_index - 30, vSui", PINE)
+        self.assertIn('array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i)', PINE)
+
+    def test_le_trait_d_annulation_n_est_pas_cache_par_le_bord_de_la_zone(self):
+        """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""
+        self.assertIn("color=color.orange, width=4, style=line.style_solid", PINE)
+        self.assertIn("border_width=1", PINE.split("boiteTouchee := box.new(")[1].split("\n")[0])
+
+    def test_trous_5_min_dessines_sans_devenir_des_zones(self):
+        """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
+        self.assertIn('request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)', PINE)
+        self.assertEqual(PINE.count('"5 min")\n'), 2)
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        self.assertNotIn("cinqS", moteur)
+        self.assertNotIn("f_desequilibres", moteur)
+        self.assertEqual(len([l for l in PINE.split("\n") if "cinqS" in l]), 3)      # lecture et dessin, rien d'autre
 
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ")', PINE)

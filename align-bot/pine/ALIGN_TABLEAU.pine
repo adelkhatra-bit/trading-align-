@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-46"
+VERSION_MOTEUR = "M1-20261228-47"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -363,7 +363,9 @@ f_dir() =>
     float rsiU = ta.rsi(close, 14)
     // Sens de la bougie en cours sur cette unite (Adel, 27 decembre : « des confirmations supplementaires »). Affichage seulement.
     [d, rsiU, f_retour(rsiU), int(math.sign(close - open))]
-f_desequilibres() =>
+// mini : taille minimale, en ATR de l'unite (0 : tous).
+f_desequilibres(float mini) =>
+    float a = mini * nz(ta.atr(14))
     // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
     // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
     // d'avant-hier. Le marche revient presque toujours boucher ce trou.
@@ -372,10 +374,10 @@ f_desequilibres() =>
     var array<float> bb = array.new<float>()
     var array<float> bh = array.new<float>()
     if barstate.isconfirmed and bar_index > 2
-        if low > high[2]
+        if low > high[2] + a
             array.push(hb, high[2])
             array.push(hh, low)
-        if high < low[2]
+        if high < low[2] - a
             array.push(bb, high)
             array.push(bh, low[2])
         int i = 0
@@ -2149,8 +2151,16 @@ string ligneSui = vSens == 0 ? "—"
 // ═══════════════════════════════════════════════════════════════════════
 // Adel : " va te mettre sur la 4 heures, regarde les grosses unites de temps ".
 utFvg = "240"
-[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut] = request.security(syminfo.tickerid, utFvg, f_desequilibres())
-[liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_liquidite())
+// Trous et liquidite 4 h dans une seule lecture : TradingView en accepte 40, le script en fait 39.
+f_reperes() =>
+    [a, b, c, d] = f_desequilibres(0)
+    [e, f] = f_liquidite()
+    [a, b, c, d, e, f]
+[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_reperes())
+// Adel, 28 decembre 10 h 21, or : « il a laisse une FVG en 5 minutes a 36, comment ca se fait qu'elle n'est pas marquee ». Vrai : 3630.0 - 3636.4,
+// seuls les trous 4 h etaient cherches. Un repere, PAS une zone d'entree. Mesure BTC, 122 jours, deux places : combles 2 fois sur 3 en 4 h ;
+// mais entrer dessus sans surcharge perd (-13 008 et -15 069 points), avec surcharge n'apporte rien (-446 et +739).
+[cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut] = request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
@@ -2158,25 +2168,23 @@ utFvg = "240"
 // et Adel lit son stop a sa couleur. Deux oranges = confusion dangereuse.
 var array<line> niveauxLiq = array.new<line>()
 if barstate.islast and voirZones
-    if array.size(niveauxLiq) > 0
-        for i = 0 to array.size(niveauxLiq) - 1
-            line.delete(array.get(niveauxLiq, i))
-        array.clear(niveauxLiq)
-    if not na(liqAu)
-        array.push(niveauxLiq, line.new(bar_index - 60, liqAu, bar_index + 15, liqAu, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
-    if not na(liqEn)
-        array.push(niveauxLiq, line.new(bar_index - 60, liqEn, bar_index + 15, liqEn, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
+    while array.size(niveauxLiq) > 0
+        line.delete(array.pop(niveauxLiq))
+    for v in array.from(liqAu, liqEn)
+        if not na(v)
+            array.push(niveauxLiq, line.new(bar_index - 60, v, bar_index + 15, v, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
 var array<box> trous = array.new<box>()
+f_trou(float b, float h, color c, string ut) =>
+    if not na(b)
+        array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text="TROU " + ut + " A COMBLER", text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=c == color.teal ? text.align_bottom : text.align_top))
 if barstate.islast and voirZones
-    if array.size(trous) > 0
-        for i = 0 to array.size(trous) - 1
-            box.delete(array.get(trous, i))
-        array.clear(trous)
-    if not na(fvgSousHaut)
-        array.push(trous, box.new(bar_index - 40, fvgSousHaut, bar_index + 10, fvgSousBas, border_color=color.new(color.teal, 40), bgcolor=color.new(color.teal, 88), text="TROU A COMBLER", text_color=color.new(color.teal, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=text.align_bottom))
-    if not na(fvgSurBas)
-        array.push(trous, box.new(bar_index - 40, fvgSurHaut, bar_index + 10, fvgSurBas, border_color=color.new(color.maroon, 40), bgcolor=color.new(color.maroon, 88), text="TROU A COMBLER", text_color=color.new(color.maroon, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=text.align_top))
+    while array.size(trous) > 0
+        box.delete(array.pop(trous))
+    f_trou(fvgSousBas, fvgSousHaut, color.teal, "4 h")
+    f_trou(fvgSurBas, fvgSurHaut, color.maroon, "4 h")
+    f_trou(cinqSousBas, cinqSousHaut, color.teal, "5 min")
+    f_trou(cinqSurBas, cinqSurHaut, color.maroon, "5 min")
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
@@ -2306,10 +2314,11 @@ var label eSui = na
 
 f_barre(float prix, string texte, color coul, string style, int epais) =>
     // En position, tous les traits partent de la bougie d'entree.
+    // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
+    // coupee par le bord de l'ecran. Elle part maintenant du meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
     x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
-    x2 = bar_index + 14
-    l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
-    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
+    l = line.new(x1, prix, bar_index + 14, prix, color=coul, width=epais, style=style)
+    e = label.new(bar_index - 30, prix, texte, style=aSens == -1 ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
     [l, e]
 
 if barstate.islast
@@ -2337,33 +2346,33 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "   |   TopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index - 30, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
-        string sensMot = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-        [a1, b1] = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "   |   TopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
+        string sensMot = aSens == 1 ? "LONG" : "SHORT"
+        [a1, b1] = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
             label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "   |   TopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "\nTopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)
-            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "   |   TopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "\nTopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
             lT1 := a3
             eT1 := b3
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (voirTop ? "   |   TopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (voirTop ? "\nTopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (voirTop ? "   |   TopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (voirTop ? "\nTopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
     // Les niveaux prevus, en gris pointille : jamais confondus avec une position ouverte.
     if voirLignes and gOn
         color gris = color.new(color.gray, 25)
-        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (voirTop ? "   |   TopStep " + f_topMoi(gEnt) : ""), gris, line.style_dotted, 2)
+        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (voirTop ? "\nTopStep " + f_topMoi(gEnt) : ""), gris, line.style_dotted, 2)
         lEnt := a1
         eEnt := b1
         [a2, b2] = f_barre(gStop, "PREVU · STOP  " + f_px(gStop), gris, line.style_dotted, 1)
@@ -3051,7 +3060,7 @@ if barstate.islast
         int rAl = f_rangProche(pB, pH, pS)
         if not na(rAl) and (pS == 1 ? close - pH : pB - close) <= arrPortee
             string manque = nz(d240) == -pS ? "4 h contre : pas d'entree" : not f_zoneEntree(array.get(zt, rAl), pS) ? "il manque la surcharge RSI 5 et 15 min" : "attend la cloture 1 min au-dela du trait"
-            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=3, bgcolor=color.new(pS == 1 ? color.lime : color.red, 70), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
+            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(pS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
@@ -3060,11 +3069,12 @@ if barstate.islast
         int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0
         float tN = cE > 0 or gOn ? (tS == 1 ? cB : cH) : nS != 0 ? (nS == 1 ? nB : nH) : pS != 0 ? (pS == 1 ? pB : pH) : tS == 1 ? a1Bas : tS == -1 ? v1Haut : na
         // Adel, 28 decembre 10 h : « pourquoi tu mets pas un trait pour avoir a quel niveau le short est annule et a quel niveau il est confirme ».
-        // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, pres du prix, hors de la zone.
+        // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
+        // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
         if tS != 0 and not na(tN)
-            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=2, style=line.style_solid))
-            array.push(etiqRangs, label.new(bar_index - 28, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min\n" + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_upper_left : label.style_label_lower_left, color=color.orange, textcolor=color.black, size=size.small))
+            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=4, style=line.style_solid))
+            array.push(etiqRangs, label.new(bar_index + 30, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min\n" + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
@@ -3077,7 +3087,7 @@ if barstate.islast
                 attend := "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") + (pContact ? "" : "\nsans contact : pas d'entree")
             string tVal = "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous "))
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
-            array.push(etiqRangs, label.new(bar_index - 28, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_left : label.style_label_upper_left, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
+            array.push(etiqRangs, label.new(bar_index + 30, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
     [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)

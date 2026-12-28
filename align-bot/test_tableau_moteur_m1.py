@@ -331,19 +331,19 @@ class DesequilibresEtLiquidite(unittest.TestCase):
         self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
 
     def test_les_deux_fonctions_existent(self):
-        self.assertIn("f_desequilibres() =>", self.src)
+        self.assertIn("f_desequilibres(float mini) =>", self.src)
         self.assertIn("f_liquidite() =>", self.src)
 
     def test_une_seule_definition_de_chaque(self):
         """Adel interdit les doublons."""
-        self.assertEqual(self.src.count("f_desequilibres() =>"), 1)
+        self.assertEqual(self.src.count("f_desequilibres(float mini) =>"), 1)
         self.assertEqual(self.src.count("f_liquidite() =>"), 1)
 
     def test_lues_en_4h(self):
         """« Va te mettre sur la 4 heures, regarde les grosses unites de temps »."""
         self.assertIn('utFvg = "240"', self.src)
-        self.assertIn("request.security(syminfo.tickerid, utFvg, f_desequilibres())", self.src)
-        self.assertIn("request.security(syminfo.tickerid, utFvg, f_liquidite())", self.src)
+        self.assertIn("liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_reperes())", self.src)
+        self.assertIn("[e, f] = f_liquidite()", self.src)
 
     def test_orange_reste_reserve_au_stop_suiveur(self):
         """Adel lit son stop suiveur a sa couleur orange. La liquidite doit etre
@@ -370,8 +370,8 @@ class DesequilibresEtLiquidite(unittest.TestCase):
         la liquidite et les trous se tracent SUR LE GRAPHIQUE."""
         self.assertNotIn('"Liquidite"', self.src)
         self.assertNotIn('"Desequilibre"', self.src)
-        self.assertIn("line.new(bar_index - 60, liqAu", self.src)
-        self.assertIn('text="TROU A COMBLER"', self.src)
+        self.assertIn("for v in array.from(liqAu, liqEn)", self.src)
+        self.assertIn('text="TROU " + ut + " A COMBLER"', self.src)
 
     def test_budget_security_respecte(self):
         """TradingView refuse le script au-dela de 40 appels."""
