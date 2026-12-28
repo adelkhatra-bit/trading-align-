@@ -532,8 +532,8 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_zones_grises_en_position_et_normales_sinon(self):
         """Adel, 26 decembre : « plus de position, on revient en normal ; position en cours, tu me grisonnes les zones »."""
-        self.assertIn("col = vSens != 0 ? color.new(color.gray, 88) : role == 1 ? color.new(color.green, 85)", self.src)
-        self.assertIn("color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red", self.src)
+        self.assertIn("col = f_eteinte(array.get(zt, x), role) ? color.new(color.gray, 88) : role == 1 ? color.new(color.green, 85)", self.src)
+        self.assertIn("color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red", self.src)
         self.assertIn("not na(achEnt) and achBas != nz(ach2B) and vSens == 0", self.src)
         self.assertIn("not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0", self.src)
         self.assertNotIn("INVALIDE  ", self.src)
