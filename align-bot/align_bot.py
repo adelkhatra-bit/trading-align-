@@ -19250,6 +19250,11 @@ def extension_tp_pine(r, d, e, t2):
     return min(niveaux, key=lambda v: d * v) if niveaux else None
 
 
+def mode_tableau_canonique():
+    """Le worker de production publie exclusivement les événements de l'indicateur ALIGN TABLEAU."""
+    return V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"
+
+
 def agent(m, r, cle, ferme):
     """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
     if m not in MARCHES:
@@ -19260,7 +19265,7 @@ def agent(m, r, cle, ferme):
     tr = cle.get("trade")
     # V25 est retire : aucun nouveau plan ne peut etre cree par l ancien agent.
     # Une position historique deja presente reste en suivi transitoire, sans nouvelle entree.
-    if V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1" and not tr:
+    if mode_tableau_canonique() and not tr:
         return []
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
@@ -22207,9 +22212,12 @@ def un_tour(etat, chats):
             continue
         cle["ferme_dit"] = False
         ferme = ""
-        if cle.get("trade") and deja_cloture(etat, nom_marche, cle["trade"]):
-            cle.pop("trade")             # vieille mémoire rechargée : ce trade est déjà clos, on ne le rejoue pas (pas de 2e « STOP TOUCHÉ »)
-        nouveaux = [taguer(x, nom_marche) for x in agent(nom_marche, r, cle, ferme)]
+        tableau_canonique = mode_tableau_canonique()
+        if not tableau_canonique and cle.get("trade") and deja_cloture(etat, nom_marche, cle["trade"]):
+            cle.pop("trade")             # mémoire legacy uniquement : TABLEAU possède son propre cycle de position
+        # En production TABLEAU, le moteur historique ne calcule ni entrée ni suivi parallèle.
+        # La mémoire legacy est conservée en lecture seule pendant la transition, sans prix local de substitution.
+        nouveaux = [] if tableau_canonique else [taguer(x, nom_marche) for x in agent(nom_marche, r, cle, ferme)]
         capturer_snapshot_audit(etat, nom_marche, r, cle, nouveaux)
         live_annonces(etat, nom_marche, nouveaux)
         try:
@@ -22217,12 +22225,12 @@ def un_tour(etat, chats):
         except Exception as ex:
             print("canal résultats", ex)
         envois += nouveaux
-        if TOKEN:
+        if TOKEN and not tableau_canonique:
             envois += [taguer(x, nom_marche) for x in commentaires_ia_temps_reel(etat, nom_marche, r, cle, nouveaux)]
         recevoir_updates_telegram(etat, chats, demandes)
         if SHUTDOWN_REQUESTED.is_set():
             return
-        if TOKEN and cle.get("trade") and not cle["trade"].get("auto_fait"):
+        if TOKEN and not tableau_canonique and cle.get("trade") and not cle["trade"].get("auto_fait"):
             cle["trade"]["auto_fait"] = True
             trx = cle["trade"]
             auto_entree(etat, nom_marche, trx)
@@ -22240,7 +22248,7 @@ def un_tour(etat, chats):
                 prix_topstep_inscrits(etat, nom_marche, cle["trade"], r["m1"][-1]["c"] if r.get("m1") else cle["trade"]["e"])
             except Exception as ex:
                 print("prix topstep inscrits", ex)
-        if TOKEN:
+        if TOKEN and not tableau_canonique:
             coach(etat, nom_marche, r, cle)
             # Deuxième capture après le coach : inclut les SL personnels modifiés pendant ce cycle.
             capturer_snapshot_audit(etat, nom_marche, r, cle, nouveaux)
