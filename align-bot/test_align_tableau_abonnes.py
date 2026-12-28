@@ -131,7 +131,7 @@ class Diffusion(unittest.TestCase):
         for mot in ("ENTRY READY", "3634.63", "3626.74", "3642.00", "3650.00", "pas un conseil"):
             self.assertIn(mot, public)
 
-    def test_chaine_vip_recoit_les_signaux_des_deux_marches_pas_les_commentaires(self):
+    def test_chaine_vip_recoit_les_signaux_des_deux_marches_pas_les_simples_infos(self):
         """Adel, 28 décembre 12 h : l'entrée de 3 h 26 manquait dans ALIGN VIP Signaux."""
         self.etat["canal"] = "-1009"
         a = plan()
@@ -142,8 +142,8 @@ class Diffusion(unittest.TestCase):
             self.assertIn(mot, vip[0])                                   # TradingView et TopStep
         self.assertIn("-1009", ab.abonnes_tableau(self.etat, "BTC"))
         for ev, texte, attendu in ((src.PLAN, "", True), (src.ZONE_APPROCHEE, "🎯 ZONE PROCHE", True), (src.PREPARATION, "❌ ZONE CASSEE, ACHAT ANNULE", True),
-                                   ("TP1", "", True), (src.STOP_DEPLACE, "", True), (src.PLAN_EFFACE, "🛑 STOP TOUCHE, SORS", True), (src.PROGRESSION, "", False),
-                                   (src.RETOURNEMENT, "", False), (src.PREPARATION, "👀 RETOUR SUR LE DERNIER CREUX", False), (src.PREPARATION, "👀 TRAIT CASSE, SANS ENTREE", False)):
+                                   ("TP1", "", True), (src.STOP_DEPLACE, "", True), (src.PLAN_EFFACE, "🛑 STOP TOUCHE, SORS", True), (src.PROGRESSION, "🎙 SUIVI DE POSITION", True),
+                                   (src.RETOURNEMENT, "", True), (src.OBJECTIF_DEPLACE, "🚀 OBJECTIF REPOUSSE", True), (src.PREPARATION, "👀 RETOUR SUR LE DERNIER CREUX", False), (src.PREPARATION, "👀 TRAIT CASSE, SANS ENTREE", False)):
             self.assertEqual(ab.pour_la_chaine_vip({"evenement": ev, "texte": texte}), attendu, (ev, texte))
         self.etat["tableau_abonnes"] = []
         ab.mettre_en_file_ouverture(self.etat, (["BTC", "GOLD"], "fr", "en"), self.t)

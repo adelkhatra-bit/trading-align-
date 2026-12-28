@@ -4862,10 +4862,9 @@ def chaine_vip(etat):
 
 def pour_la_chaine_vip(evt):
     """Adel, 28 décembre 12 h : l'entrée BTC de 3 h 26 n'est jamais arrivée dans ALIGN VIP Signaux. Elle reçoit pré-alertes, annulations,
-    entrées, stops, objectifs et sorties ; pas les commentaires de position ni les simples informations."""
+    entrées, stops, objectifs, sorties et, 12 h 08, « qu'il commente pendant la durée complète de la position » ; pas les simples informations."""
     texte = str(evt.get("texte") or "")
-    return (evt.get("evenement") not in (align_tableau_source.PROGRESSION, align_tableau_source.RETOURNEMENT)
-            and "RETOUR SUR LE DERNIER" not in texte and "TRAIT CASSE" not in texte)
+    return "RETOUR SUR LE DERNIER" not in texte and "TRAIT CASSE" not in texte
 
 
 ARRET_ALERTES = json.dumps({"inline_keyboard": [[{"text": "🔕 Suspendre les alertes", "callback_data": "botoff:x"}]]})
