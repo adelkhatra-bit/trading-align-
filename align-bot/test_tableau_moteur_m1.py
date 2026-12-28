@@ -507,7 +507,7 @@ class ZoneApprochee(unittest.TestCase):
         self.assertEqual(sum("boiteVisee := box.new(" in l for l in lignes), 1, "une seule zone visee a l'ecran")
         self.assertIn("    if voirZones and vSens != 0 and not na(zb)\n        [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()", self.src)
         self.assertNotIn("PAS DE ZONE VISEE", self.src)
-        self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
+        self.assertIn("coul == color.white or coul == color.lime ? color.black : color.white", self.src, "texte blanc sur fond blanc")
 
     def test_zones_grises_en_position_et_normales_sinon(self):
         """Adel, 26 decembre : « plus de position, on revient en normal ; position en cours, tu me grisonnes les zones »."""
