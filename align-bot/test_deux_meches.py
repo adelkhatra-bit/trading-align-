@@ -63,7 +63,12 @@ class DeuxMeches(unittest.TestCase):
         for nom in ("ligneSens", "ligneMicro"):          # utilisee ailleurs (texte Telegram) : jamais sans sa definition
             if re.search(rf"\b{nom}\b", PINE):
                 self.assertIn(f"string {nom} =", PINE)
-        self.assertIn('v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : ""', PINE)
+        # 28 décembre, 15 h 54 : « vert, le marché va monter ; rouge, le marché va shorter ». Même code pour le retournement et la surcharge.
+        self.assertIn('v >= 70 ? "▼ TROP HAUT " : v <= 30 ? "▲ TROP BAS " : v > 50 ? "▲ " : "▼ "', PINE)
+        self.assertIn("nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)", PINE)
+        self.assertIn("#ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)", PINE)
+        self.assertIn("pret != 0 ? f_teinte(pret, false)", PINE)
+        self.assertIn("f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1)", PINE)      # allumé, la flèche montre le retournement attendu
         self.assertEqual([u for _, _, u in noms], ["1", "3", "5", "15", "60", "240", "D", "W"])
 
     def test_aucun_nom_de_fonction_en_double(self):
