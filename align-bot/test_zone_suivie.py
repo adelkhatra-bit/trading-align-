@@ -1,0 +1,41 @@
+"""Adel, 28 décembre 9 h 05 : « pourquoi il ne s'est pas allumé ? ». Or, 8 h 53 : zone 15 min touchée, restée éteinte et muette."""
+import unittest
+from pathlib import Path
+
+PINE = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+ZONES = [(3554.44, 3582.67), (3581.01, 3589.60)]      # 4 h, 15 min
+BOUGIES = [(513, 3595.0, 3596.0), (532, 3590.225, 3590.225), (533, 3588.24, 3591.98), (534, 3591.855, 3593.69), (541, 3596.56, 3598.215)]
+
+
+def contacts(autre):
+    suivie, depuis, vu, sortie = ZONES[0], 300, False, []
+    for t, bas, clot in BOUGIES:
+        if suivie and t - depuis > 240:
+            suivie = None
+        proches = [(max(0, clot - h), b, h) for b, h in ZONES if clot >= b and clot - h <= 9]
+        if proches:
+            _, b, h = min(proches)
+            if suivie is None or autre(b, h, *suivie):
+                suivie, depuis, vu = (b, h), t, False
+        if suivie and bas <= suivie[1] and not vu:
+            vu = True
+            sortie.append((t, suivie[1]))
+    return sortie
+
+
+class ZoneSuivie(unittest.TestCase):
+    def test_la_zone_touchee_s_allume_meme_si_une_autre_la_chevauche_a_peine(self):
+        commun = lambda b, h, c, d: min(h, d) - max(b, c)
+        self.assertEqual(contacts(lambda b, h, c, d: commun(b, h, c, d) <= 0), [])      # l'ancienne regle, muette
+        self.assertEqual(contacts(lambda b, h, c, d: commun(b, h, c, d) < .5 * min(h - b, d - c)), [(533, 3589.60)])
+
+    def test_la_regle_est_dans_le_script(self):
+        self.assertIn("math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB)", PINE)
+
+    def test_l_entree_s_allume_seulement_en_position(self):
+        self.assertIn('(enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ")', PINE)
+        self.assertIn("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2", PINE)
+
+
+if __name__ == "__main__":
+    unittest.main()

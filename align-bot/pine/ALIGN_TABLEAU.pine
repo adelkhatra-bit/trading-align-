@@ -2310,7 +2310,7 @@ f_barre(float prix, string texte, color coul, string style, int epais) =>
     x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
     x2 = bar_index + 14
     l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
-    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=coul == color.white ? color.black : color.white, size=size.small)
+    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
     [l, e]
 
 if barstate.islast
@@ -2341,7 +2341,7 @@ if barstate.islast
         eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "   |   TopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-        [a1, b1] = f_barre(aEnt, "ENTREE " + sensMot + "  " + f_px(aEnt) + (voirTop ? "   |   TopStep " + f_topMoi(aEnt) : ""), color.white, line.style_solid, 2)
+        [a1, b1] = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "   |   TopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
@@ -2816,7 +2816,9 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                     presB := bi
                     presH := hi
                     pCote := rz
-        if pCote != 0 and (pS != pCote or math.min(presH, pH) <= math.max(presB, pB))
+        // Une AUTRE zone : moins de la moitie en commun, comme partout ailleurs. Avant : aucun point commun. Or, 28 decembre 8 h 53 : la zone 15 min
+        // (3581.01 - 3589.60) est touchee sans s'allumer, car la zone 4 h suivie depuis la nuit la chevauchait de 1,5 point.
+        if pCote != 0 and (pS != pCote or math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB))
             pS := pCote
             pB := presB
             pH := presH
