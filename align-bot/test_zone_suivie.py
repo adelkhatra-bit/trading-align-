@@ -49,6 +49,14 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn('"✖ " + motT + " ANNULE', traits)
         self.assertIn('"✔ " + motT + (gOn', traits)
 
+    def test_l_entree_validee_s_allume_la_ou_elle_est_ecrite(self):
+        """28 décembre, 10 h 32 : l'étiquette verte était à droite, coupée par le bord ; même ancrage que l'étiquette grise « prevu »."""
+        barre = PINE.split("f_barre(float prix")[1].split("[l, e]")[0]
+        self.assertIn("e = label.new(bar_index - 30, prix, texte", barre)
+        self.assertNotIn("style_label_left,", barre)
+        self.assertIn("eSui := label.new(bar_index - 30, vSui", PINE)
+        self.assertIn('array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i)', PINE)
+
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
         self.assertIn('request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)', PINE)

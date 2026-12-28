@@ -2314,10 +2314,12 @@ var label eSui = na
 
 f_barre(float prix, string texte, color coul, string style, int epais) =>
     // En position, tous les traits partent de la bougie d'entree.
-    x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
+    // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
+    // coupee par le bord de l'ecran. Elle part maintenant du meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
+    x1 = vSens != 0 ? math.min(math.max(vDepuis, bar_index - 4900), bar_index - 30) : bar_index - 40
     x2 = bar_index + 14
     l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
-    e = label.new(x2, prix, texte, style=label.style_label_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
+    e = label.new(bar_index - 30, prix, texte, style=(vSens != 0 ? vSens : gOn ? gSens : aSens) == -1 ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
     [l, e]
 
 if barstate.islast
@@ -2345,33 +2347,33 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index + 14, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "   |   TopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=not suiEntree ? label.style_label_left : suiDessus ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index - 30, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
-        string sensMot = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
-        [a1, b1] = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "   |   TopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
+        string sensMot = aSens == 1 ? "LONG" : "SHORT"
+        [a1, b1] = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
         lEnt := a1
         eEnt := b1
         if suiEntree
             label.set_style(eEnt, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "   |   TopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
+        [a2, b2] = f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "\nTopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
         lSl := a2
         eSl := b2
         if not (enPos and vT1)
-            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "   |   TopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
+            [a3, b3] = f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "\nTopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
             lT1 := a3
             eT1 := b3
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (voirTop ? "   |   TopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            [a4, b4] = f_barre(aObj2, "TP 2  " + f_px(aObj2) + (voirTop ? "\nTopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
             lT2 := a4
             eT2 := b4
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (voirTop ? "   |   TopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            [a5, b5] = f_barre(aObj3, "TP 3  " + f_px(aObj3) + (voirTop ? "\nTopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
             lT3 := a5
             eT3 := b5
     // Les niveaux prevus, en gris pointille : jamais confondus avec une position ouverte.
     if voirLignes and gOn
         color gris = color.new(color.gray, 25)
-        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (voirTop ? "   |   TopStep " + f_topMoi(gEnt) : ""), gris, line.style_dotted, 2)
+        [a1, b1] = f_barre(gEnt, "PREVU · ENTREE " + (gSens == 1 ? "ACHAT (long)  " : "VENTE (short)  ") + f_px(gEnt) + (voirTop ? "\nTopStep " + f_topMoi(gEnt) : ""), gris, line.style_dotted, 2)
         lEnt := a1
         eEnt := b1
         [a2, b2] = f_barre(gStop, "PREVU · STOP  " + f_px(gStop), gris, line.style_dotted, 1)
