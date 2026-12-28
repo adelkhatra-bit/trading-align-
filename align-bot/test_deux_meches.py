@@ -54,8 +54,8 @@ class DeuxMeches(unittest.TestCase):
 
     def test_une_ligne_par_duree_avec_couleurs(self):
         """Adel, 27 decembre : une ligne par duree, vert en haut, rouge en bas, orange si indecis ou en retournement."""
-        entete = PINE.split("string entete = raison")[1].split("string ligneContrats")[0]
-        self.assertEqual(entete.count("\\n"), 1)
+        entete = PINE.split("string entete = str.replace(raison")[1].split("string ligneContrats")[0]
+        self.assertEqual(entete.count("\\n"), 2)      # 13 h, 28 décembre : la parenthèse passe à la ligne
         noms = re.findall(r'\n    f_duree\((\d+), "([^"]+)", "([^"]+)"', PINE)
         self.assertEqual([(int(n), x) for n, x, _ in noms], list(enumerate(("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine"), 3)))
         self.assertIn("doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252", PINE)
