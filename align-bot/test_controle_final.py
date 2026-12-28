@@ -23,8 +23,9 @@ class ControleFinal(unittest.TestCase):
                 pass
             def urlopen(req, timeout=0):
                 s = "BTCUSD" if "BTCUSD" in req.full_url else "XAUUSD"
-                e = [{"marche": "BTC", "symbole": s, "evenement": EVT, "recu_ms": int(time.time() * 1000) - AGE}] if s == "BTCUSD" else []
-                return R(json.dumps({"ok": True, "events": e}).encode())
+                market = "BTC" if s == "BTCUSD" else "GOLD"
+                e = [{"marche": market, "symbole": s, "evenement": EVT, "recu_ms": int(time.time() * 1000) - AGE}] if s == "BTCUSD" else []
+                return R(json.dumps({"ok": True, "market": market, "events": e}).encode())
             urllib.request.urlopen = urlopen
         ''').replace("EVT", repr(evenement)).replace("AGE", str(age_ms))
         with tempfile.TemporaryDirectory() as d:
@@ -36,7 +37,7 @@ class ControleFinal(unittest.TestCase):
     def test_ordre_de_position_de_trois_heures_accepte(self):
         r = self.lancer(src.PLAN, 3 * 3600_000)
         self.assertEqual(r.returncode, 0, r.stderr[-400:])
-        self.assertIn("TABLEAU_TRANSPORT_OK symbol=BTCUSD", r.stdout)
+        self.assertIn("TABLEAU_POSTRUN_OK market=BTC", r.stdout)
 
     def test_info_ancienne_ou_ordre_de_plus_de_24_h_refuses(self):
         self.assertNotEqual(self.lancer("COMMENTAIRE", 3 * 3600_000).returncode, 0)

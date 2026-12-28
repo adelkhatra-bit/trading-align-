@@ -15,10 +15,18 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.bot = (Path(__file__).parent / "align_bot.py").read_text(encoding="utf-8")
 
     def test_worker_operational_scope_is_btc_and_gold_only(self):
-        self.assertIn("required_symbols = align_bot.symboles_bridge_obligatoires(time.time())", self.workflow)
-        self.assertIn("requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]", self.workflow)
+        preflight = self.workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+            "      - name: Restaurer le journal des alertes rapides", 1
+        )[0]
+        postrun = self.workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
+            "      - name: Bridge TradingView obligatoire — échec signalé", 1
+        )[0]
+        for section in (preflight, postrun):
+            self.assertIn('("BTCUSD", "BTC")', section)
+            self.assertIn('("XAUUSD", "GOLD")', section)
+            self.assertIn("/bridge/tableau?symbol=", section)
+            self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertIn("def symboles_bridge_obligatoires(ts=None):", self.bot)
-        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", self.workflow)
         self.assertIn("Analyse BTC + Gold et envoi Telegram", self.workflow)
         self.assertNotIn("NAS100", self.workflow)
         self.assertNotIn('report["nasdaq_open_trade"]', self.workflow)
@@ -36,7 +44,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertIn('report["retired_market_archive_count"]', self.workflow)
         self.assertIn('report["retired_market_preference_count"]', self.workflow)
         self.assertIn('"canal_live", "liens_marche", "veille_cloture", "pause_auto"', self.bot)
-        self.assertIn('LIVE_CHOIX = {', self.bot)
+        self.assertIn("LIVE_CHOIX = {", self.bot)
         self.assertNotIn('"NASDAQ": ("sym"', self.bot)
         self.assertIn('"GOLD et BTC", "GOLD and BTC"', self.bot)
         self.assertNotIn('"GOLD et BTC", "NASDAQ, GOLD and BTC"', self.bot)
@@ -135,15 +143,18 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertIn("BTC / Gold", block)
         self.assertNotIn("NASDAQ", block)
 
-    def test_bridge_requires_active_price_and_canonical_m15_not_all_secondary_freshness(self):
-        for timeframe in ("M5", "M15", "H1", "H4", "D1", "W1"):
-            self.assertIn(f'"{timeframe}"', self.workflow)
-        self.assertIn("canonicalPlanFresh", self.workflow)
-        self.assertIn("stale_secondary=", self.workflow)
-        self.assertIn("if missing:", self.workflow)
-        self.assertNotIn("if stale:", self.workflow)
-
-
+    def test_bridge_requires_canonical_tableau_contract_not_legacy_mtf_snapshots(self):
+        for section in (self.workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+                "      - name: Restaurer le journal des alertes rapides", 1)[0],
+                self.workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
+                "      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]):
+            self.assertIn("/bridge/tableau?symbol=", section)
+            self.assertIn('payload.get("market") != market', section)
+            self.assertIn('event.get("marche") != market', section)
+            self.assertNotIn("/bridge/robot-v12/mtf", section)
+            self.assertNotIn("canonicalPlanFresh", section)
+        self.assertIn("align_tableau_source.MAX_AGE_MS", self.workflow)
+        self.assertIn("align_tableau_source.DURABLES", self.workflow)
 
     def test_telegram_preflight_pins_canonical_bot_and_fail_closed_wording(self):
         self.assertIn('BOT_USERNAME_ATTENDU = "align_mtf_adel_bot"', self.workflow)

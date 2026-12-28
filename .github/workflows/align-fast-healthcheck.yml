@@ -108,111 +108,65 @@ jobs:
           echo "BRIDGE_MODE=runner-mailbox (127.0.0.1:4100)"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true
 
-      - name: Vérifier BTC + GOLD avec le contrat MTF canonique (12 UT)
+      - name: Vérifier BTC + GOLD dans ALIGN TABLEAU
         run: |
           python3 - <<'PY'
-          import json, math, os, time, urllib.error, urllib.parse, urllib.request
-          import align_bot
-          from align_tv_bridge import REQUIRED_TIMEFRAMES
+          import json, os, time, urllib.parse, urllib.request
+          import align_tableau_source
 
           base = os.environ.get("ALIGN_TV_API_URL", "").strip().rstrip("/")
           token = os.environ.get("ALIGN_TV_READ_TOKEN", "").strip()
           if not base or not token:
-              raise SystemExit("FAIL: endpoint bridge canonique non configuré")
+              raise SystemExit("FAIL: endpoint ALIGN TABLEAU non configuré")
 
-          # Le bridge transporte 12 UT. Le timeframe actif du graphique reste limité
-          # aux 9 unités acceptées par le BOT; M3/M10/M45 sont néanmoins obligatoires dans mtf.
-          allowed_active = {"M1", "M5", "M15", "M30", "H1", "H2", "H4", "D1", "W1"}
-          symbols = align_bot.symboles_bridge_obligatoires(time.time())
-          if not symbols:
-              raise SystemExit("FAIL: aucun marché obligatoire retourné par le BOT")
-
-          def verifier_symbol(symbol):
-              url = base + "/bridge/robot-v12/mtf?symbol=" + urllib.parse.quote(symbol)
+          for symbol, market in (("BTCUSD", "BTC"), ("XAUUSD", "GOLD")):
               req = urllib.request.Request(
-                  url,
-                  headers={
-                      "Authorization": "Bearer " + token,
-                      "User-Agent": "ALIGN-fast-healthcheck",
-                  },
+                  base + "/bridge/tableau?symbol=" + urllib.parse.quote(symbol),
+                  headers={"Authorization": "Bearer " + token, "User-Agent": "ALIGN-fast-healthcheck"},
               )
-              with urllib.request.urlopen(req, timeout=12) as response:
-                  payload = json.loads(response.read().decode("utf-8"))
-              if not isinstance(payload, dict):
-                  raise RuntimeError("réponse bridge non-objet")
-
-              snapshots = payload.get("snapshots") if isinstance(payload.get("snapshots"), dict) else {}
-              active = str(payload.get("activeTimeframe") or "").upper()
-              missing_or_stale = [
-                  tf for tf in REQUIRED_TIMEFRAMES
-                  if not isinstance(snapshots.get(tf), dict)
-                  or snapshots[tf].get("fresh") is not True
-              ]
-              rejection = payload.get("lastRejection") if isinstance(payload.get("lastRejection"), dict) else {}
-              rejection_name = str(rejection.get("error") or "none")
-
-              if payload.get("ok") is not True or missing_or_stale:
-                  raise RuntimeError(
-                      "bridge invalide; missing_or_stale="
-                      + (",".join(missing_or_stale) or "none")
-                      + "; last_rejection=" + rejection_name
-                      + "; received=" + ",".join(str(x) for x in payload.get("receivedTimeframes", []))
-                  )
-              if payload.get("activeTimeframeFresh") is not True or active not in allowed_active:
-                  raise RuntimeError("aucun timeframe actif BOT autorisé et frais: " + (active or "none"))
-
-              snap = snapshots.get(active) or {}
-              price = snap.get("price")
-              updated_at = snap.get("updatedAt")
               try:
-                  price = float(price)
-                  updated_ms = float(updated_at)
-                  if updated_ms < 100000000000:
-                      updated_ms *= 1000
-                  age_ms = time.time() * 1000 - updated_ms
-              except (TypeError, ValueError, OverflowError):
-                  raise RuntimeError("prix ou horodatage TradingView absent/invalide")
-              if not math.isfinite(price) or price <= 0 or not math.isfinite(age_ms) or not 0 <= age_ms <= 150000:
-                  raise RuntimeError("prix TradingView absent, invalide ou périmé")
+                  with urllib.request.urlopen(req, timeout=12) as response:
+                      payload = json.loads(response.read().decode("utf-8"))
+              except Exception as exc:
+                  raise SystemExit("FAIL: endpoint ALIGN TABLEAU inaccessible pour " + market + " (" + type(exc).__name__ + ")")
+              if not isinstance(payload, dict) or payload.get("ok") is not True or payload.get("market") != market:
+                  raise SystemExit("FAIL: réponse ALIGN TABLEAU invalide pour " + market)
+              events = payload.get("events")
+              if not isinstance(events, list):
+                  raise SystemExit("FAIL: liste events absente ou invalide pour " + market)
 
-              robot = snap.get("robotV12") or {}
-              if snap.get("fresh") is not True or not isinstance(robot, dict) or not robot:
-                  raise RuntimeError("snapshot actif frais ou données ROBOT V12 absents")
-              directions = [robot.get(k) for k in ("lecture_1m", "lecture_5m", "lecture_15m", "lecture_60m")]
-              if not any(value not in (None, "") for value in directions):
-                  raise RuntimeError("lectures ROBOT V12 absentes")
-
-              print(
-                  "BRIDGE_CONFIRMED"
-                  + " symbol=" + symbol
-                  + " active=" + active
-                  + " age_ms=" + str(int(age_ms))
-                  + " received=" + ",".join(str(x) for x in payload.get("receivedTimeframes", []))
-                  + " required_fresh=" + ",".join(REQUIRED_TIMEFRAMES)
-                  + " fresh_snapshot=true robot_v12=true"
-              )
-
-          deadline = time.monotonic() + 120
-          for symbol in symbols:
-              while True:
+              now_ms = int(time.time() * 1000)
+              valid = []
+              for event in events:
+                  if not isinstance(event, dict):
+                      raise SystemExit("FAIL: événement TABLEAU non-objet pour " + market)
+                  if event.get("marche") != market or event.get("symbole") != symbol:
+                      raise SystemExit("FAIL: mélange de marché dans TABLEAU pour " + market)
                   try:
-                      verifier_symbol(symbol)
-                      break
-                  except urllib.error.HTTPError as exc:
-                      if exc.code in (401, 403, 404):
-                          raise SystemExit("FAIL: accès bridge refusé (HTTP " + str(exc.code) + ")")
-                      reason = "HTTP " + str(exc.code)
-                  except Exception as exc:
-                      reason = str(exc).replace("\n", " ")[:400] or type(exc).__name__
-                  remaining = deadline - time.monotonic()
-                  if remaining <= 0:
-                      raise SystemExit("FAIL: bridge canonique non prêt pour " + symbol + "; " + reason)
-                  print("BRIDGE_WAIT symbol=" + symbol + " remaining_sec=" + str(int(remaining)) + " reason=" + reason, flush=True)
-                  time.sleep(min(10.0, remaining))
+                      received_ms = int(event.get("recu_ms"))
+                  except (TypeError, ValueError):
+                      raise SystemExit("FAIL: horodatage TABLEAU absent pour " + market)
+                  age_ms = now_ms - received_ms
+                  limit_ms = (align_tableau_source.CONSERVATION_MS
+                              if event.get("evenement") in align_tableau_source.DURABLES
+                              else align_tableau_source.MAX_AGE_MS)
+                  if age_ms < -5000 or age_ms > limit_ms:
+                      raise SystemExit("FAIL: événement TABLEAU périmé pour " + market)
+                  valid.append((event, age_ms))
+
+              if valid:
+                  latest, age = min(valid, key=lambda item: item[1])
+                  print("TABLEAU_HEALTH_OK market=" + market
+                        + " events=" + str(len(valid))
+                        + " latest_event=" + str(latest.get("evenement") or "unknown")
+                        + " latest_age_ms=" + str(age))
+              else:
+                  print("TABLEAU_HEALTH_OK market=" + market
+                        + " events=0 transport_ok=true signal_freshness=not_proven")
           PY
 
       - name: Résumé santé
         if: always()
         run: |
           echo "Ce check utilise la voie canonique mailbox Cloudflare + bridge runner 4100. Tout override URL externe est refusé pour éviter toute confusion avec le serveur historique." >> "$GITHUB_STEP_SUMMARY"
-          echo "Il lit les snapshots uniquement, ne démarre pas le poller Telegram, ne modifie pas state.json et n'envoie aucun message." >> "$GITHUB_STEP_SUMMARY"
+          echo "Il lit les événements ALIGN TABLEAU uniquement, ne démarre pas le poller Telegram, ne modifie pas state.json et n'envoie aucun message." >> "$GITHUB_STEP_SUMMARY"

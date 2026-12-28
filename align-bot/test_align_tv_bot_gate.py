@@ -29,8 +29,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
             "market": "BTC", "state": "ENTRY_READY", "plan": plan,
         })
         self.assertIsNotNone(routed)
-        french = "\\n".join(routed[1])
-        english = "\\n".join(routed[2])
+        french = "\n".join(routed[1])
+        english = "\n".join(routed[2])
         self.assertIn("LONG TERME / SWING", french)
         self.assertIn("déclencheur H1", french)
         self.assertIn("structure H4/D1 à maintenir", french)
@@ -54,11 +54,19 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("Bridge TradingView obligatoire — échec signalé", WORKFLOW_SOURCE)
         self.assertIn("exit 1", WORKFLOW_SOURCE)
 
-    def test_v25_retire_ne_rend_jamais_le_bridge_pret(self):
-        bloc = WORKFLOW_SOURCE.split("align_bot.V25_RETIRE else 1", 1)[1].split("exit 0", 1)[0]
-        self.assertIn('ALIGN_TV_BRIDGE_PRET=0', bloc)
-        self.assertNotIn('ALIGN_TV_BRIDGE_PRET=1', bloc)
-        self.assertIn("/bridge/tableau?symbol=", WORKFLOW_SOURCE)
+    def test_tableau_preflight_est_la_source_unique_et_fail_closed(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
+        self.assertIn("align_bot.V25_RETIRE", section)
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('payload.get("ok") is not True', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn('ALIGN_TV_BRIDGE_PRET=1', section)
+        self.assertIn('ALIGN_V25_RETIRE=1', section)
+        self.assertIn('ALIGN_TV_BRIDGE_PRET=0', section)
+        self.assertIn("exit 1", section)
+        self.assertIn("SOURCE UNIQUE : ALIGN TABLEAU", section)
 
     def test_run_manuel_long_est_active_par_defaut(self):
         # Le lancement manuel garde le poller et les boutons Telegram actifs jusqu'au prochain run planifié.
@@ -67,44 +75,40 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("inputs.duree_longue && '21000'", duration_line)
 
     def test_bridge_preflight_embedded_python_compiles(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
-        start = section.index("if python3 - <<'PY'\n") + len("if python3 - <<'PY'\n")
-        end = section.index("\n          PY\n          then", start)
-        source = textwrap.dedent(section[start:end])
-        compile(source, "<align-tv-bridge-preflight>", "exec")
+        source = preflight_bridge_script()
+        compile(source, "<align-tableau-preflight>", "exec")
 
-    def test_postrun_bridge_gate_requires_m15_and_active_feed_and_compiles(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
+    def test_postrun_bridge_revalide_le_contrat_tableau_et_compile(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
         marker = "python3 - <<'PY'\n"
         start = section.index(marker) + len(marker)
         end = section.index("\n          PY", start)
         source = textwrap.dedent(section[start:end])
-        compile(source, "<align-tv-bridge-postrun>", "exec")
-
-        self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', section)
-        self.assertIn('payload.get("ok") is not True or missing', section)
-        self.assertIn("canonicalPlanFresh", section)
-        self.assertIn("stale_secondary=", section)
-        self.assertNotIn("if stale:", section)
-        self.assertIn("price_age_ms <= 150000", section)
-        self.assertIn("BRIDGE_FINAL_CONFIRMED", section)
+        compile(source, "<align-tableau-postrun>", "exec")
+        self.assertIn("if not align_bot.V25_RETIRE:", section)
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn('event.get("symbole") != symbol', section)
+        self.assertIn("align_tableau_source.MAX_AGE_MS", section)
+        self.assertIn("TABLEAU_POSTRUN_OK", section)
+        self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertLess(
-            WORKFLOW_SOURCE.index("name: Vérifier le bridge TradingView après le worker"),
+            WORKFLOW_SOURCE.index("name: Vérifier ALIGN TABLEAU après le worker"),
             WORKFLOW_SOURCE.index("name: Bridge TradingView obligatoire — échec signalé"),
         )
 
-    def test_preflight_allows_stale_secondary_frames_but_keeps_m15_and_active_guards(self):
-        self.assertIn("deadline = time.monotonic() + 120", WORKFLOW_SOURCE)
-        self.assertIn("while True:", WORKFLOW_SOURCE)
-        self.assertIn("BRIDGE_WAIT symbol=", WORKFLOW_SOURCE)
-        self.assertIn("time.sleep(min(10.0, remaining))", WORKFLOW_SOURCE)
-        self.assertIn("last_rejection=", WORKFLOW_SOURCE)
-        self.assertIn("price_age_ms > 150000", WORKFLOW_SOURCE)
-        self.assertIn("snapshots TradingView absents pour", WORKFLOW_SOURCE)
-        self.assertIn("canonicalPlanFresh", WORKFLOW_SOURCE)
-        self.assertIn("stale_secondary=", WORKFLOW_SOURCE)
-        self.assertNotIn("if stale:", WORKFLOW_SOURCE)
-        self.assertIn("ALIGN_TV_BRIDGE_PRET=0", WORKFLOW_SOURCE)
+    def test_preflight_est_entierement_fonde_sur_align_tableau(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK", section)
+        self.assertIn("ALIGN_TV_BRIDGE_PRET=0", section)
+        self.assertNotIn("/bridge/robot-v12/mtf", section)
+        self.assertNotIn("canonicalPlanFresh", section)
+        self.assertNotIn("BRIDGE_WAIT symbol=", section)
 
     def test_preflight_requires_btc_always_and_gold_only_during_cme_session(self):
         saturday_closed = datetime(2026, 11, 21, 12, 48, tzinfo=timezone.utc).timestamp()
@@ -115,16 +119,17 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertEqual(ab.symboles_bridge_obligatoires(sunday_open), ("BTCUSD", "XAUUSD"))
         self.assertEqual(ab.symboles_bridge_obligatoires(maintenance), ("BTCUSD",))
 
-    def test_workflow_uses_same_cme_session_rule_and_keeps_gold_fail_closed(self):
-        self.assertIn("required_symbols = align_bot.symboles_bridge_obligatoires(time.time())", WORKFLOW_SOURCE)
-        self.assertIn("requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]", WORKFLOW_SOURCE)
-        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", WORKFLOW_SOURCE)
+    def test_workflow_verifie_btc_et_gold_dans_la_source_tableau(self):
+        preflight = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        preflight = preflight.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
+        postrun = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
+        postrun = postrun.split("      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]
+        for section in (preflight, postrun):
+            self.assertIn('("BTCUSD", "BTC")', section)
+            self.assertIn('("XAUUSD", "GOLD")', section)
+            self.assertIn("/bridge/tableau?symbol=", section)
+            self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertIn('ALIGN_REQUIRE_TV_BRIDGE: "1"', WORKFLOW_SOURCE)
-        self.assertIn('"; active_age_ms=" + str(active_age)', WORKFLOW_SOURCE)
-        self.assertIn('"; UT_périmées="', WORKFLOW_SOURCE)
-        self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', WORKFLOW_SOURCE)
-        self.assertIn('"; last_rejection=" + rejection_text', WORKFLOW_SOURCE)
-        self.assertIn("réponse bridge JSON non-objet pour", WORKFLOW_SOURCE)
 
     def test_bridge_failure_detail_reports_age_of_each_stale_timeframe(self):
         detail = ab.detail_bridge_invalide({
@@ -194,7 +199,7 @@ REQUIRED_TIMEFRAMES = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2",
 
 def postrun_gate_script():
     """Extrait le script Python exécuté par l'étape « Vérifier le bridge TradingView après le worker »."""
-    section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
+    section = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
     section = section.split("      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]
     marker = "python3 - <<'PY'\n"
     start = section.index(marker) + len(marker)
@@ -203,11 +208,12 @@ def postrun_gate_script():
 
 
 def preflight_bridge_script():
-    """Extrait le script Python de l'étape « Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD) » (pré-run)."""
+    """Extrait le script Python du contrôle ALIGN TABLEAU (pré-run)."""
     section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
-    marker = "if python3 - <<'PY'\n"
+    section = section.split("          if python3 - <<'PY'", 1)[0]
+    marker = "            python3 - <<'PY'\n"
     start = section.index(marker) + len(marker)
-    end = section.index("\n          PY\n          then", start)
+    end = section.index("\n          PY", start)
     return textwrap.dedent(section[start:end])
 
 
@@ -306,181 +312,136 @@ def fresh_at(now_s):
     return bridge_payload(now_s)
 
 
-class PostRunBridgeRetryTests(unittest.TestCase):
-    """Exécute le vrai script du contrôle final contre un bridge simulé (aucun réseau, aucune attente réelle)."""
-    def setUp(self):      # l'ancien contrôle strict reste testé tel quel
-        p = mock.patch.object(ab, "V25_RETIRE", False)
-        p.start()
-        self.addCleanup(p.stop)
-
+class TableauPostRunContractTests(unittest.TestCase):
+    """Exécute le vrai contrôle post-worker contre un bridge TABLEAU simulé."""
 
     ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
 
-    def run_gate(self, clock, bridge, symbols, out):
+    def run_gate(self, clock, bridge):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.ENV))
-            stack.enter_context(patch_required_symbols(symbols))
+            stack.enter_context(mock.patch.object(ab, "V25_RETIRE", True))
             stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
             stack.enter_context(mock.patch("time.time", new=clock.time))
-            stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
-            stack.enter_context(mock.patch("time.sleep", new=clock.sleep))
+            out = io.StringIO()
             stack.enter_context(contextlib.redirect_stdout(out))
-            code = compile(postrun_gate_script(), "<align-tv-bridge-postrun>", "exec")
+            code = compile(postrun_gate_script(), "<align-tableau-postrun>", "exec")
             exec(code, {"__name__": "align_postrun_gate"})
+            return out.getvalue()
 
-    def test_transient_stale_snapshot_is_retried_then_confirmed(self):
+    def test_btc_and_gold_empty_events_are_transport_ok_not_signal_proof(self):
         clock = FakeClock()
-        bridge = FakeBridge(clock, {"BTCUSD": [bridge_payload(clock.now, ("M5",)), bridge_payload(clock.now)]})
-        out = io.StringIO()
-
-        self.run_gate(clock, bridge, ("BTCUSD",), out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_FINAL_WAIT symbol=BTCUSD remaining_sec=120", text)
-        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", text)
-        self.assertEqual(len(bridge.calls), 2)
-        self.assertEqual(clock.sleeps, [10.0])
-
-    def test_persistently_stale_bridge_fails_closed_after_120_seconds(self):
-        clock = FakeClock()
-        start = clock.now
-        bridge = FakeBridge(clock, {"BTCUSD": [bridge_payload(clock.now, ("M5",))]})
-        out = io.StringIO()
-
-        with self.assertRaises(SystemExit) as raised:
-            self.run_gate(clock, bridge, ("BTCUSD",), out)
-
-        message = str(raised.exception.code)
-        self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour BTCUSD", message)
-        self.assertIn("stale_or_future_entry_trigger_candle", message)
-        self.assertEqual(len(bridge.calls), 13)  # tentatives à 0, 10, … 120 s
-        self.assertEqual(clock.now - start, 120)
-        self.assertEqual(out.getvalue().count("BRIDGE_FINAL_WAIT symbol=BTCUSD"), 12)
-        self.assertNotIn("BRIDGE_FINAL_CONFIRMED", out.getvalue())
-
-    def test_final_gate_rechecks_gold_when_cme_opens_during_btc_retry(self):
-        clock = FakeClock()
-        cme_opens_at = clock.now + 5  # la session CME s'ouvre pendant l'attente de BTC
         bridge = FakeBridge(clock, {
-            "BTCUSD": [stale_at, fresh_at],
-            "XAUUSD": [fresh_at],
+            "BTCUSD": [{"ok": True, "market": "BTC", "events": []}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
+        output = self.run_gate(clock, bridge)
+        self.assertIn("TABLEAU_POSTRUN_NO_EVENT market=BTC", output)
+        self.assertIn("TABLEAU_POSTRUN_NO_EVENT market=GOLD", output)
+        self.assertIn("signal_freshness=not_proven", output)
+        self.assertEqual([symbol for _, symbol in bridge.calls], ["BTCUSD", "XAUUSD"])
 
-        def requis(ts=None):
-            return ("BTCUSD", "XAUUSD") if clock.now >= cme_opens_at else ("BTCUSD",)
-
-        self.run_gate(clock, bridge, requis, out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", text)
-        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=XAUUSD", text)
-        self.assertEqual(sum(1 for _, symbol in bridge.calls if symbol == "XAUUSD"), 1)
-
-    def test_refused_bridge_access_fails_immediately_without_waiting(self):
+    def test_postrun_fails_closed_on_cross_market_event(self):
         clock = FakeClock()
-        refused = urllib.error.HTTPError("https://bridge.test", 401, "Unauthorized", None, io.BytesIO(b""))
-        bridge = FakeBridge(clock, {"BTCUSD": [refused]})
-
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [lambda now: {"ok": True, "market": "BTC", "events": [{
+                "marche": "GOLD", "symbole": "XAUUSD", "recu_ms": int(now * 1000), "evenement": "PLAN"
+            }]}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
+        })
         with self.assertRaises(SystemExit) as raised:
-            self.run_gate(clock, bridge, ("BTCUSD",), io.StringIO())
-
-        self.assertIn("ÉCHEC FINAL: accès bridge refusé (HTTP 401)", str(raised.exception.code))
+            self.run_gate(clock, bridge)
+        self.assertIn("mélange de marché détecté dans TABLEAU pour BTC", str(raised.exception.code))
         self.assertEqual(len(bridge.calls), 1)
-        self.assertEqual(clock.sleeps, [])
 
-    def test_each_symbol_gets_its_own_120_second_window(self):
+    def test_postrun_fails_closed_on_expired_non_durable_event(self):
         clock = FakeClock()
-        start = clock.now
         bridge = FakeBridge(clock, {
-            "BTCUSD": [bridge_payload(clock.now, ("M5",)), bridge_payload(clock.now)],
-            "XAUUSD": [bridge_payload(clock.now, ("M5",))],
+            "BTCUSD": [lambda now: {"ok": True, "market": "BTC", "events": [{
+                "marche": "BTC", "symbole": "BTCUSD", "recu_ms": int((now - 901) * 1000), "evenement": "PREPARATION"
+            }]}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
-
         with self.assertRaises(SystemExit) as raised:
-            self.run_gate(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+            self.run_gate(clock, bridge)
+        self.assertIn("événement TABLEAU périmé", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
-        self.assertIn("BRIDGE_FINAL_CONFIRMED symbol=BTCUSD", out.getvalue())
-        self.assertIn("pour XAUUSD", str(raised.exception.code))
-        # BTC est confirmé à 10 s : GOLD garde sa fenêtre complète de 120 s, donc l'échec tombe à 130 s.
-        self.assertEqual(clock.now - start, 130)
-        self.assertEqual(len(bridge.calls), 15)
+    def test_postrun_fails_closed_when_endpoint_is_unavailable(self):
+        clock = FakeClock()
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [urllib.error.URLError("bridge unavailable")],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
+        })
+        with self.assertRaises(SystemExit) as raised:
+            self.run_gate(clock, bridge)
+        self.assertIn("endpoint ALIGN TABLEAU inaccessible pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
-    def test_postrun_gate_declares_its_120_second_retry_budget(self):
+    def test_postrun_script_has_no_legacy_mtf_route(self):
         script = postrun_gate_script()
-        self.assertIn("deadline = time.monotonic() + 120", script)
-        self.assertIn("BRIDGE_FINAL_WAIT symbol=", script)
-        self.assertIn("time.sleep(min(10.0, remaining))", script)
-        self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour", script)
+        self.assertIn("align_tableau_source.MAX_AGE_MS", script)
+        self.assertIn("align_tableau_source.CONSERVATION_MS", script)
+        self.assertIn("/bridge/tableau?symbol=", script)
+        self.assertNotIn("/bridge/robot-v12/mtf", script)
 
 
-class PreflightBridgeRetryTests(unittest.TestCase):
-    """Exécute le vrai script du pré-run (ALIGN_TV_BRIDGE_PRET) contre un bridge simulé, sans réseau ni attente réelle."""
+class TableauPreflightContractTests(unittest.TestCase):
+    """Le préflight vérifie le contrat HTTP ALIGN TABLEAU, pas les anciens snapshots ROBOT V12."""
 
     ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
 
-    def run_preflight(self, clock, bridge, symbols, out):
+    def run_preflight(self, bridge):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.ENV))
-            stack.enter_context(patch_required_symbols(symbols))
             stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
-            stack.enter_context(mock.patch("time.time", new=clock.time))
-            stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
-            stack.enter_context(mock.patch("time.sleep", new=clock.sleep))
+            out = io.StringIO()
             stack.enter_context(contextlib.redirect_stdout(out))
-            code = compile(preflight_bridge_script(), "<align-tv-bridge-preflight>", "exec")
+            code = compile(preflight_bridge_script(), "<align-tableau-preflight>", "exec")
             exec(code, {"__name__": "align_preflight_gate"})
+            return out.getvalue()
 
-    def test_gold_gets_its_own_120_second_window_after_a_slow_btc(self):
+    def test_btc_and_gold_tableau_endpoints_accept_empty_event_lists(self):
         clock = FakeClock()
-        start = clock.now
         bridge = FakeBridge(clock, {
-            "BTCUSD": [stale_at] * 10 + [fresh_at],  # BTC redevient frais à 100 s
-            "XAUUSD": [stale_at] * 10 + [fresh_at],  # GOLD redevient frais à 200 s, soit 100 s après BTC
+            "BTCUSD": [{"ok": True, "market": "BTC", "events": []}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
+        output = self.run_preflight(bridge)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK market=BTC events=0", output)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK market=GOLD events=0", output)
+        self.assertEqual([symbol for _, symbol in bridge.calls], ["BTCUSD", "XAUUSD"])
 
-        self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
-        # Avec un délai partagé (ancien code), GOLD échouait à 120 s ; avec une fenêtre propre, il passe à 200 s.
-        self.assertEqual(clock.now - start, 200)
-        self.assertEqual(sum(1 for _, symbol in bridge.calls if symbol == "XAUUSD"), 11)
-
-    def test_preflight_rechecks_gold_when_cme_opens_during_btc_retry(self):
+    def test_tableau_preflight_fails_closed_on_wrong_market(self):
         clock = FakeClock()
-        cme_opens_at = clock.now + 5  # la session CME s'ouvre pendant l'attente de BTC
         bridge = FakeBridge(clock, {
-            "BTCUSD": [stale_at, fresh_at],
-            "XAUUSD": [fresh_at],
+            "BTCUSD": [{"ok": True, "market": "GOLD", "events": []}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
-
-        def requis(ts=None):
-            return ("BTCUSD", "XAUUSD") if clock.now >= cme_opens_at else ("BTCUSD",)
-
-        self.run_preflight(clock, bridge, requis, out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
-
-    def test_preflight_stays_fail_closed_when_gold_never_becomes_fresh(self):
-        clock = FakeClock()
-        start = clock.now
-        bridge = FakeBridge(clock, {"BTCUSD": [fresh_at], "XAUUSD": [stale_at]})
-        out = io.StringIO()
-
         with self.assertRaises(SystemExit) as raised:
-            self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+            self.run_preflight(bridge)
+        self.assertIn("reponse ALIGN TABLEAU invalide pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
-        self.assertIn("ÉCHEC: bridge TradingView non prêt après 120 s pour XAUUSD", str(raised.exception.code))
-        self.assertNotIn("BRIDGE_CONFIRMED symbol=XAUUSD", out.getvalue())
-        self.assertEqual(clock.now - start, 120)
+    def test_tableau_preflight_fails_closed_on_cross_market_event(self):
+        clock = FakeClock()
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [{"ok": True, "market": "BTC", "events": [{"marche": "GOLD"}]}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
+        })
+        with self.assertRaises(SystemExit) as raised:
+            self.run_preflight(bridge)
+        self.assertIn("evenement ou separation de marche invalide pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
+
+    def test_tableau_preflight_fails_closed_when_endpoint_is_unavailable(self):
+        clock = FakeClock()
+        unavailable = urllib.error.URLError("bridge unavailable")
+        bridge = FakeBridge(clock, {"BTCUSD": [unavailable], "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}]})
+        with self.assertRaises(SystemExit) as raised:
+            self.run_preflight(bridge)
+        self.assertIn("endpoint ALIGN TABLEAU inaccessible pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
 
 if __name__ == "__main__":
