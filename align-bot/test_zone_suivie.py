@@ -44,7 +44,8 @@ class ZoneSuivie(unittest.TestCase):
     def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
         """28 décembre 10 h : textes sortis de l'écran à gauche."""
         traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
-        self.assertEqual(traits.count("label.new(bar_index + 10, "), 2)
+        self.assertEqual(traits.count("label.new(bar_index + 10, "), 1)
+        self.assertIn('label.new(bar_index + (motif != "" ? -30 : 10), tV,', traits)      # « PAS D\'ENTREE » sur le côté, pas sur les bougies
         self.assertNotIn("label.new(bar_index - 110", traits)
         self.assertIn('"✖ " + motT + " ANNULE', traits)
         self.assertIn('"✔ " + motT + (gOn', traits)
