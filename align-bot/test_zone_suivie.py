@@ -44,8 +44,8 @@ class ZoneSuivie(unittest.TestCase):
     def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
         """28 décembre 10 h : textes sortis de l'écran à gauche."""
         traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
-        self.assertEqual(traits.count("label.new(bar_index + 10, "), 1)
-        self.assertIn('label.new(bar_index + (motif != "" ? -30 : 10), tV,', traits)      # « PAS D\'ENTREE » sur le côté, pas sur les bougies
+        self.assertEqual(traits.count("label.new(bar_index + 10, "), 2)
+        self.assertEqual(traits.count("style=label.style_none"), 1)      # 13 h : « pas d'entrée, il cache le TP » : une ligne de texte sans fond
         self.assertNotIn("label.new(bar_index - 110", traits)
         self.assertIn('"✖ " + motT + " ANNULE', traits)
         self.assertIn('"✔ " + motT + (gOn', traits)
@@ -56,7 +56,7 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("e = label.new(bar_index - 30, prix, texte", barre)
         self.assertNotIn("style_label_left,", barre)
         self.assertIn("eSui := label.new(bar_index - 30, vSui", PINE)
-        self.assertIn('array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i)', PINE)
+        self.assertIn('array.push(etiqRangs, label.new(bar_index + (i == 1 ? 10 : -30), np, array.get(nomPr, i)', PINE)
 
     def test_le_trait_d_annulation_n_est_pas_cache_par_le_bord_de_la_zone(self):
         """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""
@@ -76,9 +76,15 @@ class ZoneSuivie(unittest.TestCase):
 
     def test_on_dit_exactement_ce_qu_on_attend(self):
         """28 décembre 12 h 17 : « qu'est-ce qu'on attend exactement, les unités de temps qu'il attend »."""
-        self.assertIn('"attend RSI 5 min ET 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\\n(maintenant "', PINE)
-        self.assertIn('"\\npuis cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")', PINE)
+        self.assertIn('"attend RSI 5 et 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\\n(maintenant "', PINE)
         self.assertIn('table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', PINE)
+
+    def test_le_sl_prevu_se_voit_des_deux_cotes(self):
+        """28 décembre, 12 h 56 : « j'ai jamais vu le SL » : gris fin, nom caché sous le tableau."""
+        plan = PINE.split("array<float>  nivPr = array.from")[1].split("// Adel, 27 decembre")[0]
+        self.assertIn("color cPr = i == 1 ? color.red : color.gray", plan)
+        self.assertIn("width=i == 1 ? 3 : 1", plan)
+        self.assertIn("cote == 1 ? label.style_label_upper_right : label.style_label_lower_right", plan)      # hors de la zone, long comme short
 
     def test_une_nouvelle_touche_apres_30_minutes_est_annoncee(self):
         """12 h 12 : zone allumée à l'écran, aucun message, le contact de 10 h 28 comptait encore."""
