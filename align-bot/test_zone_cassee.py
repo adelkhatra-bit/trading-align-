@@ -52,7 +52,7 @@ class Message(parcours.ParcoursEntree):
             self.assertIn("ZONE BROKEN", src.en_anglais(x)); self.assertIn("zone: " if ": " in x else "zone", src.en_anglais(x))
 
     def test_le_graphique_ne_l_envoie_qu_apres_un_contact(self):
-        self.assertIn("if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH)\n            pCassee  := pS", PINE)
+        self.assertIn("if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH) and (na(pCaT) or ", PINE)
 
 
 if __name__ == "__main__":
