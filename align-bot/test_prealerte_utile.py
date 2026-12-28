@@ -229,7 +229,6 @@ class Reference(unittest.TestCase):
         for ev in ("PLAN", "PLAN_EFFACE", "PREPARATION") + src.TP_ATTEINTS + ("STOP_DEPLACE", "RETOURNEMENT", "OBJECTIF_DEPLACE"):
             ref = "scenPlan" if ev in ("PLAN", "PREPARATION") else "scenSuivi"
             self.assertEqual(PINE.count(f'f_jbase("{ev}")'), PINE.count(f'f_jbase("{ev}") + f_jscen({ref})') + PINE.count(f'f_jbase("{ev}") + f_jscen(nRef)') + (PINE.count('f_jbase("PREPARATION") + f_jscen(scenZone)') if ev == "PREPARATION" else 0), ev)      # scenZone : zone cassee, meme reference que sa zone touchee
-        self.assertIn("? scenZone : scenNeuf", PINE.split("SCENARIO SUIVI SANS ENTREE")[1])      # trait casse : la reference de sa pre-alerte
 
     def test_n_entre_dans_aucune_decision(self):
         """Les variables scen* ne servent qu'au bloc de référence, au JSON et à l'étiquette."""

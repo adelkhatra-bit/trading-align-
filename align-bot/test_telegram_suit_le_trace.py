@@ -33,7 +33,7 @@ class TraitCasse(unittest.TestCase):
 
     def test_ne_touche_jamais_au_moteur(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        for nom in ("nCasse", "nTrait", "f_annonceLe"):
+        for nom in ("nS :=", "pGris", "f_annonceLe"):
             self.assertNotIn(nom, moteur)
         for ecrit in ("vSens :=", "gSens :=", "cE :=", "vEnt :="):
             self.assertNotIn(ecrit, BLOC)

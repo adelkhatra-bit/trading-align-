@@ -102,7 +102,7 @@ class MoteurM1(unittest.TestCase):
         # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
         # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
         # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 22)      # 28 decembre : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 20)      # 28 decembre 18 h 37 : - RETOUR SUR LE DERNIER, - TRAIT CASSE SANS ENTREE ; avant : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -133,7 +133,7 @@ class MoteurM1(unittest.TestCase):
     def test_les_cassures_sont_annoncees_en_cloture(self):
         """Adel, 24/12 : « un message pour dire que ça a cassé la résistance ou l'OB, ou mangé la FVG »."""
         self.assertEqual(SRC.count('f_jbase("CASSURE_ZONE")'), 1)
-        self.assertIn('string casseAv = casse[1]\nif bonneUT and barstate.isconfirmed and not na(casseAv) and casseAv != ""', SRC)
+        self.assertIn('string casseAv = casse[1]\nif voirInfos and bonneUT and barstate.isconfirmed and not na(casseAv) and casseAv != ""', SRC)
         for titre in ("CASSURE VERS LE HAUT", "CASSURE VERS LE BAS", "VIDE DE PRIX COMBLE"):      # le sens est dans le titre
             self.assertIn(titre, SRC)
         self.assertIn("and ra * rb == -1 and not dite", SRC)      # la même cassure n'est pas répétée
@@ -277,7 +277,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('"\\n" + f_grosses(aSens)', SRC)
         for evenement in ("TENDANCE", "ZONE"):
             self.assertEqual(SRC.count('f_jbase("%s")' % evenement), 1)
-        self.assertEqual(SRC.count("if (estOr or estBtc) and barstate.isconfirmed and"), 2)
+        self.assertEqual(SRC.count("(estOr or estBtc) and barstate.isconfirmed and"), 2)
         self.assertIn("if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240)", SRC)
 
     def test_accord_complet_avant_toute_annonce(self):

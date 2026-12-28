@@ -31,11 +31,9 @@ class HeureDesZones(unittest.TestCase):
 
 
 class Retour(parcours.ParcoursEntree):
-    def test_une_fois_par_cote_et_jamais_pres_d_une_zone(self):
-        f = PINE.split("f_retourExt(int s, float bord) =>")[1].split("float retS =")[0]
-        for x in ("time - dit >= 4 * 3600000", "repli >= atr15", "-s * bord - ext > atr15", "vSens == 0 and not gOn", "barstate.isconfirmed", "pS != s"):
-            self.assertIn(x, f)
-        self.assertNotIn("f_retourExt", MOTEUR)
+    def test_plus_envoye_par_le_graphique(self):
+        """28 décembre 18 h 37 : aucune zone, donc aucune entrée possible, donc aucun bip. Le robot sait encore lire les anciens."""
+        self.assertNotIn("f_retourExt", PINE)
 
     @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
     def test_message_btc_et_or(self, _):
