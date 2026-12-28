@@ -57,5 +57,16 @@ class Tendance(unittest.TestCase):
         self.assertIn("or nz(d60) == cote and nz(dD) == cote", PINE)      # l'écran et les messages suivent la même règle
 
 
+class ZonesAllumees(unittest.TestCase):
+    """Adel, 28 décembre 17 h 37 : « quand la surcharge va s'allumer, la zone s'allumera pour dire que ça y est »."""
+
+    def test_eteinte_tant_qu_aucune_entree_n_est_possible_achat_et_short(self):
+        self.assertIn("f_eteinte(int ut, int cote) => vSens != 0 or nz(d240) == -cote or not f_zoneEntree(ut, cote)", PINE)
+        self.assertLess(PINE.index("f_zoneEntree(int ut"), PINE.index("f_eteinte(int ut"))      # Pine lit de haut en bas
+        self.assertLess(PINE.index("f_eteinte(int ut"), PINE.index("f_eteinte(array.get(zt, x), role)"))
+        for x in ("f_eteinte(array.get(zt, x), role) ? color.new(color.gray, 88)", "bool eteinte = f_eteinte(t, cote)", "f_eteinte(achTouches, 1) ? color.gray : color.lime", "f_eteinte(shoTouches, -1) ? color.gray : color.red"):
+            self.assertEqual(PINE.count(x), 1, x)
+
+
 if __name__ == "__main__":
     unittest.main()
