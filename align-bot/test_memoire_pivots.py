@@ -36,7 +36,7 @@ class MemoirePivots(unittest.TestCase):
                     while len(listes[u]) > 40 or (listes[u] and listes[u][0][1] < pas // 40 - 8):
                         listes[u].pop(0); compte[u] += 1
                 if pas % 3 == 0:
-                    atr = round(atr + r.uniform(-.5, .5), 2)
+                    atr = max(1.0, round(atr + r.uniform(-.5, .5), 2))
                 if (sum(compte), atr) != vu or not gardees:
                     vu, gardees = (sum(compte), atr), zones(listes, atr)
                 else:
