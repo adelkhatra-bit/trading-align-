@@ -213,9 +213,9 @@ def preflight_bridge_script():
     """Extrait le script Python du contrôle ALIGN TABLEAU (pré-run)."""
     section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
     section = section.split("          if python3 - <<'PY'", 1)[0]
-    marker = "            python3 - <<'PY'\\n"
+    marker = "            python3 - <<'PY'\n"
     start = section.index(marker) + len(marker)
-    end = section.index("\\n          PY", start)
+    end = section.index("\n          PY", start)
     return textwrap.dedent(section[start:end])
 
 
