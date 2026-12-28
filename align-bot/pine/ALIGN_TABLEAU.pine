@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-41"
+VERSION_MOTEUR = "M1-20261228-42"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2667,7 +2667,8 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
     float ent = sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -sz ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
-    "🎯 ARRIVEE SUR ZONE — " + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
+    // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
+    (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
          + (solide ? "\nEntree visee  " + f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + f_px(array.get(z3, rg))
@@ -2888,6 +2889,7 @@ if pCassee != 0
 // Adel, 27 decembre 22 h 13 : « il a ete tape 2 fois, il n'a pas signale la prealerte ». Le BTC revenait sur son sommet (50 285, puis 50 270)
 // avant une chute de 630 points, sans aucune zone connue a cet endroit. Information seulement, une fois toutes les 4 h par cote : prendre ces
 // retours contre la 4 h perd (-10 042 et -16 868 points, 122 jours).
+// pS : une zone de ce cote est deja annoncee ou suivie, sa pre-alerte suffit (or, 28 decembre 1 h 35 : deux messages contraires).
 // Un seul calcul pour les deux cotes : pour un creux, les prix sont pris au signe pres. bord : la zone la plus proche de ce cote.
 f_retourExt(int s, float bord) =>
     var int dit = na
@@ -2895,7 +2897,7 @@ f_retourExt(int s, float bord) =>
     float ext = ta.highest(h, 240)[1]
     int k = math.max(1, -nz(ta.highestbars(h, 240)[1]))
     float repli = ext - ta.lowest(s == 1 ? -high : low, k)
-    bool ok = bonneUT and solide and barstate.isconfirmed and vSens == 0 and not gOn and not na(zb) and k >= 15 and repli >= atr15 and math.abs(ext - h) <= 0.25 * atr15 and (na(bord) or -s * bord - ext > atr15) and (na(dit) or time - dit >= 4 * 3600000)
+    bool ok = bonneUT and solide and barstate.isconfirmed and vSens == 0 and not gOn and not na(zb) and pS != s and k >= 15 and repli >= atr15 and math.abs(ext - h) <= 0.25 * atr15 and (na(bord) or -s * bord - ext > atr15) and (na(dit) or time - dit >= 4 * 3600000)
     if ok
         dit := time
     ok ? -s * ext : na

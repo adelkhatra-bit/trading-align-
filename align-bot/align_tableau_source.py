@@ -57,7 +57,7 @@ EVENEMENTS = (PLAN, PLAN_EFFACE) + TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PR
 # ce classement ne concerne QUE ce qui part sur Telegram.
 ZONE_APPROCHEE = "ZONE_APPROCHEE"
 # Meme evenement que la zone approchee (le relais n'en connait pas d'autre) : c'est le texte du graphique qui le dit.
-ARRIVEE = "ARRIVEE SUR ZONE"
+ARRIVEE = ("ARRIVEE SUR ZONE", "ZONE PROCHE", "ZONE TOUCHEE")      # le premier : versions jusqu'a -41
 PRE_ENTREE = (PREPARATION, ZONE_APPROCHEE)            # « prepare-toi », jamais un ordre
 ENTREE_CONFIRMEE = (PLAN,)                            # le seul evenement qui annonce une entree
 # Simple information de marche : utile au moteur, bruit pour un abonne.
@@ -371,7 +371,7 @@ def completer_scenario(memoire, evt):
 
 def est_arrivee(evt):
     """Le prix arrive au bord de la zone, au lieu de seulement s'en approcher."""
-    return evt.get("evenement") == ZONE_APPROCHEE and ARRIVEE in str(evt.get("texte") or "")[:60]
+    return evt.get("evenement") == ZONE_APPROCHEE and any(x in str(evt.get("texte") or "")[:60] for x in ARRIVEE)
 
 
 def est_touchee(evt):
@@ -492,7 +492,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-37": "meme format ; une zone 15 min cassee peut etre reproposee",
                      "M1-20261228-38": "jamais mise en service : script trop long pour TradingView",
                      "M1-20261228-39": "meme format ; la largeur d'une zone 15 min change a chaque bougie",
-                     "M1-20261228-40": "meme format ; sans heure des zones ni message de retour sur le dernier sommet"}
+                     "M1-20261228-40": "meme format ; sans heure des zones ni message de retour sur le dernier sommet",
+                     "M1-20261228-41": "meme format ; une zone proche y est titree ARRIVEE SUR ZONE"}
 
 
 def version_attendue(chemin=PINE):

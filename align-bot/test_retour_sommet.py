@@ -32,7 +32,7 @@ class HeureDesZones(unittest.TestCase):
 class Retour(parcours.ParcoursEntree):
     def test_une_fois_par_cote_et_jamais_pres_d_une_zone(self):
         f = PINE.split("f_retourExt(int s, float bord) =>")[1].split("float retS =")[0]
-        for x in ("time - dit >= 4 * 3600000", "repli >= atr15", "-s * bord - ext > atr15", "vSens == 0 and not gOn", "barstate.isconfirmed"):
+        for x in ("time - dit >= 4 * 3600000", "repli >= atr15", "-s * bord - ext > atr15", "vSens == 0 and not gOn", "barstate.isconfirmed", "pS != s"):
             self.assertIn(x, f)
         self.assertNotIn("f_retourExt", MOTEUR)
 
@@ -47,6 +47,23 @@ class Retour(parcours.ParcoursEntree):
             for attendu in (f"RETOUR SUR LE DERNIER {mot}", "50285.05", "aucune zone ici", "4 h est CONTRE", "attends"):
                 self.assertIn(attendu, x)
             self.assertIn(f"BACK TO THE LAST {en}", src.en_anglais(x)); self.assertIn("no zone here", src.en_anglais(x))
+
+
+class TitreDuJournal(parcours.ParcoursEntree):
+    """Adel, 28 décembre 1 h 37 : le journal disait « ARRIVEE SUR ZONE » alors que l'or était à 9 points."""
+
+    def test_le_titre_dit_si_la_zone_est_proche_ou_touchee(self):
+        self.assertIn('(touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ")', PINE)
+        self.assertNotIn('"🎯 ARRIVEE SUR ZONE', PINE)
+
+    def test_ancien_et_nouveau_titre_donnent_le_meme_message(self):
+        corps = " — ACHAT (long) — XAUUSD{} · Zone  3603.45 - 3609.81   (15 min) · Entree visee  3609.81   (bord de la zone) · SL prevu  3602.84 · TP 1 prevu  3620.19 · Prix  3618.40, a 8.59 de la zone"
+        for nouveau, etat, attendu in (("🎯 ZONE PROCHE", "", "PRÉ-ALERTE"), ("👆 ZONE TOUCHEE", " · Etat  zone touchee", "ZONE TOUCHÉE")):
+            evt = lambda titre: {"evenement": "ZONE_APPROCHEE", "marche": "GOLD", "sens": "LONG", "texte": titre + corps.format(etat)}
+            self.assertTrue(src.est_arrivee(evt(nouveau)))
+            self.assertEqual(src.est_touchee(evt(nouveau)), bool(etat))
+            self.assertEqual(src._lignes_message(evt(nouveau)), src._lignes_message(evt("🎯 ARRIVEE SUR ZONE")))
+            self.assertIn(attendu, src._lignes_message(evt(nouveau))[0])
 
 
 if __name__ == "__main__":
