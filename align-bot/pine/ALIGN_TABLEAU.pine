@@ -2196,6 +2196,9 @@ f_reperes(float mini) =>
 // 16 h 34 : « un order block vendeur, c'est rouge, un acheteur, c'est vert ».
 [cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _, blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)
 
+// Ou l'attente est annulee, comme le moteur : le milieu d'une zone, le bord loin d'un order block 5 min (il est mince).
+f_limite(float b, float h, int s) => b == blocAB or b == blocVB ? (s == 1 ? b : h) : (b + h) / 2
+
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
 // La liquidite est en BLEU : l'orange est deja la couleur du STOP SUIVEUR,
@@ -2800,7 +2803,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             pCasseeB := pB
             pCasseeH := pH
         // Meme annulation que le moteur, jusqu'a ce que le prix s'eloigne d'un ATR 15 min.
-        pAnnule := pContact and (close - (pB + pH) / 2) * pS < 0 or pAnnule and low <= pH + atr15 and high >= pB - atr15
+        pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0 or pAnnule and low <= pH + atr15 and high >= pB - atr15
         int pRang = pS == 0 ? na : f_rangProche(pB, pH, pS)
         if not na(pRang)
             pB := array.get(zb, pRang)
@@ -3041,7 +3044,7 @@ if barstate.islast
         int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0
         float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut
         float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pS != 0 ? pB : tS == 1 ? a1Bas : v1Bas
-        float tN = gOn ? (tS == 1 ? tB : tH) : (tB + tH) / 2
+        float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)
         // Adel, 28 decembre 10 h : « pourquoi tu mets pas un trait pour avoir a quel niveau le short est annule et a quel niveau il est confirme ».
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"

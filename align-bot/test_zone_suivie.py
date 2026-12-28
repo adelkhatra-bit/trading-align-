@@ -116,18 +116,19 @@ class ZoneSuivie(unittest.TestCase):
         self.assertNotIn("f_desequilibres", moteur)
         self.assertEqual(len([l for l in PINE.split("\n") if "cinqS" in l]), 3)      # lecture et dessin, rien d'autre
 
-    def test_order_blocks_5_min_montres_des_deux_cotes_jamais_une_entree(self):
-        """12 h 28, or : order block vendeur 3600.05 - 3602.79 absent. Mesuré : entrer dessus perd, en 1, 5 et 15 min. Un repère seulement."""
+    def test_order_blocks_5_min_montres_des_deux_cotes(self):
+        """12 h 28, or : order block vendeur 3600.05 - 3602.79 absent. Entrer dessus sans filtre perd ; l'entree demandee a 17 h 38
+        exige 1 h, 4 h et jour d'accord et la confirmation 1 min : test_bloc_5min.py."""
         self.assertIn('f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR', PINE)
         self.assertIn('f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR', PINE)
-        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 2)      # lecture et dessin, rien d'autre
+        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 3)      # lecture, dessin, limite d'annulation : une seule lecture
 
     def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):
         """12 h 42 : « c'est pas possible que ce soit au même endroit, sinon il ne sert à rien ». Moteur, plan et trait : le même milieu."""
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        self.assertIn("else if (close - (cB + cH) / 2) * cS < 0 or nz(d240) == -cS", moteur)
-        self.assertIn("pAnnule := pContact and (close - (pB + pH) / 2) * pS < 0", PINE)
-        self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : (tB + tH) / 2", PINE)
+        self.assertIn("else if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", moteur)
+        self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
+        self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
         self.assertIn("array.get(solB, x) - margeConf * atr15 : array.get(solH, x) + margeConf * atr15", PINE)      # le SL ne bouge pas : derrière la zone
 
     def test_l_entree_s_allume_seulement_en_position(self):

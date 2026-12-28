@@ -68,10 +68,10 @@ class MoteurM1(unittest.TestCase):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("f_structure(close, vSens, 0.5 * nz(atr15), zoneCouleur, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - vSens * margeSL * nz(atr15)", GESTION)
+        self.assertIn("float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
-        self.assertIn("if slS and not solide and barstate.isconfirmed and (vExt - vExtSL) * vSens > 0", GESTION)
+        self.assertNotIn("not solide", GESTION)      # 28 décembre : suiveur de l'ancien moteur retiré, BTC et or n'y passaient plus
 
     def test_zones_solides_le_suiveur_attend_une_vraie_resistance_cassee(self):
         """Adel, 26 decembre : « c'est une fois qu'on a casse une resistance vers le haut, a partir de la, on deplace le suiveur »."""
@@ -190,7 +190,7 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_btc_sans_entree_au_retest_or_inchange(self):
         self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", SRC)
-        self.assertEqual(SRC.count("if cassureActive and retTouche"), 1)
+        self.assertEqual(SRC.count("if cassureActive and retTouche"), 0)      # 28 décembre : ni BTC ni or n'y passaient, retiré
 
     def test_montants_jamais_ceux_de_l_or_sur_un_autre_marche(self):
         self.assertIn("float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na", SRC)
@@ -204,7 +204,6 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("bool jourFiltre = estOr and refuserContre", SRC)
         self.assertIn("jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s", SRC)
         self.assertIn("    if m1Entre and not f_contreJour(m1Sens, dD, d60) and ", SRC)
-        self.assertIn("retTouche and not f_contreJour(retSens, dD, d60) and ", SRC)
         # Le jour est lu EN DIRECT (25 decembre) : un biais vieux de 24 heures bloquait
         # des entrees pour rien. Pas de lookahead, donc aucune lecture du futur.
         # 25 decembre : f_dir() rend desormais [sens, RSI] pour le filtre de surcharge,
@@ -214,7 +213,6 @@ class DeclencheurEtProtection(unittest.TestCase):
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
         self.assertIn("and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
-        self.assertIn("f_stopLarge(retNiv, retStop - retSens * margeConf * atr15, atr15) and na(pEnt)", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
     def test_btc_zones_de_la_bonne_couleur_or_inchange(self):
@@ -286,8 +284,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 : « il ne faut pas que tu sois d'accord à moitié, il faut que tu sois d'accord à 100 % »."""
         self.assertIn("bool accordStrict = estOr or estBtc", SRC)
         accord = SRC.split("f_accord(int s", 1)[1].split("// L'extreme du retournement", 1)[0]
-        for motif in ("le stop est du mauvais cote", "stop trop serre", "la 4 h est contre", "la 1 h est contre", "la 15 min ne confirme pas",
-                      "le stop tombe au milieu d'une zone", "un support est juste devant", "une resistance est juste devant"):
+        for motif in ("le stop est du mauvais cote", "stop trop serre", "la 4 h est contre", "pas de retournement confirme en 5 min"):
             self.assertIn(motif, accord)
         self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
         # Le verrou vient après le choix du plan et avant les objectifs : aucun plan n'y échappe.

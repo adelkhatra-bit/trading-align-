@@ -44,11 +44,11 @@ class Code(unittest.TestCase):
     def test_bougies_fermees_et_4_h_jamais_contre(self):
         self.assertIn("if solide and barstate.isconfirmed and not na(atr15)", BLOC)
         self.assertIn("nz(d240) != -zs", BLOC)
-        self.assertIn("(close - (cB + cH) / 2) * cS < 0 or nz(d240) == -cS", BLOC)
+        self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                cE := 2", BLOC)
-        self.assertIn("if cE == 2 and ((cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
+        self.assertIn("if cE == 2 and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
         self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)

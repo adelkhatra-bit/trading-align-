@@ -1,0 +1,70 @@
+"""Adel, 28 décembre 17 h 38 : « il avait créé un order block vendeur, il aurait dû mettre son entrée, le SL et les TP, pareil pour le long et le short »."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_parcours_entree as parcours
+
+PINE = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+
+
+def stop_bloc(e, st, s, atr):
+    return e - s * max(abs(e - st), 1.01 * atr)
+
+
+def tp_bloc(e, st, n):
+    return e + (e - st) * n
+
+
+class Regle(unittest.TestCase):
+    def test_seulement_quand_1h_4h_et_jour_sont_d_accord_achat_et_short(self):
+        self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", MOTEUR)
+        self.assertIn("int dBloc = nz(d240) == dTend ? dTend : 0", MOTEUR)
+        self.assertIn("float oB = dBloc == 1 ? aB5 : vB5", MOTEUR)
+        self.assertIn("float oH = dBloc == 1 ? aH5 : vH5", MOTEUR)
+        self.assertIn("if cE == 0 and zs != 0 and (blc or ", MOTEUR)      # pas d'accord : zs vaut 0, rien
+
+    def test_meme_confirmation_1_min_que_les_zones(self):
+        self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
+        self.assertEqual(MOTEUR.count("cBloc := blc"), 1)
+        self.assertEqual(MOTEUR.count("cBloc := false"), 1)      # les deux mèches ne sont jamais prises pour un order block
+
+    def test_sl_et_tp_du_bon_cote_dans_les_deux_sens(self):
+        self.assertIn("f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)", PINE)
+        self.assertIn("f_tpBloc(float e, float st, float n) => e + (e - st) * n", PINE)
+        for e, st, s, atr in ((3596.0, 3600.6, -1, 5.0), (3596.0, 3591.0, 1, 5.0), (48300.0, 48420.0, -1, 90.0), (48300.0, 48250.0, 1, 90.0)):
+            sl = stop_bloc(e, st, s, atr)
+            self.assertGreaterEqual(abs(e - sl), 0.99 * atr)      # le robot refuse un stop plus serré sur l'or
+            tps = [tp_bloc(e, sl, n) for n in (1.01, 2, 3)]
+            self.assertLess((sl - e) * s, 0)
+            self.assertTrue(0 < (tps[0] - e) * s < (tps[1] - e) * s < (tps[2] - e) * s)
+
+    def test_le_stop_ne_monte_qu_au_tp_2(self):
+        self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
+        self.assertLess(MOTEUR.index("brut := vT2 ? vObj : na"), MOTEUR.index("if not na(brut) and (brut - stopEff)"))
+        self.assertIn("if nouveau and not vBloc and barstate.isconfirmed and not tousTp and vT1", MOTEUR)      # ses TP ne bougent pas
+
+    def test_dessin_plan_et_pre_alerte_viennent_de_la_meme_liste_apres_les_decisions(self):
+        ajout = MOTEUR.index("array.push(solT, 5)")
+        self.assertGreater(ajout, MOTEUR.rindex("cE := 0"))
+        self.assertGreater(ajout, MOTEUR.index("finPos  := stopTouche"))
+        self.assertIn('n == 5 ? "bloc 5 min"', PINE)
+
+
+class Telegram(parcours.ParcoursEntree):
+    def test_pre_alerte_du_bloc_recue_btc_et_or_achat_et_short(self):
+        for n, (tk, m, sens, mot, bas, haut) in enumerate((("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "VENTE (short)", 48361.4, 48420.7), ("CRYPTO:BTCUSD", "BTCUSD", "LONG", "ACHAT (long)", 47576.31, 47620.03),
+                                                           ("FOREXCOM:XAUUSD", "XAUUSD", "SHORT", "VENTE (short)", 3596.07, 3600.14), ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "ACHAT (long)", 3587.2, 3590.3))):
+            avant = len(self.envois)
+            ref = f"{'BTC' if 'BTC' in m else 'OR'}-261228-18{n}0"
+            self.alerte("ZONE_APPROCHEE", tk, self.T0 + (1 + n * 20) * 60_000, sens=sens, scenario=ref, zone_low=bas, zone_high=haut, texte=(
+                f"🎯 ZONE PROCHE — {mot} — {m} · Zone  {bas} - {haut}   (bloc 5 min) · Entree visee  {haut if sens == 'LONG' else bas}   (bord de la zone) · SL prevu  1.00"
+                " · Prix  2.00, a 0.50 de la zone · Avis  rien ne bloque, j'attends le rebond confirme · Ce n'est PAS une entree : attends ENTRY READY."))
+            self.assertEqual(len(self.envois), avant + 1, m + sens)
+            self.assertIn("PRÉ-ALERTE", self.envois[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

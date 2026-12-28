@@ -19,7 +19,7 @@ class HeureDesZones(unittest.TestCase):
 
     def test_les_listes_restent_alignees(self):
         for liste in ("solB", "solH", "solT", "solR", "solC", "solX"):
-            self.assertEqual(MOTEUR.count(f"array.push({liste}, "), 1, liste)
+            self.assertEqual(MOTEUR.count(f"array.push({liste}, "), 1 if liste == "solX" else 2, liste)      # la 2e fois : l'order block 5 min, après les décisions
         for liste in ("solB", "solH", "solT", "solR", "solC"):
             self.assertEqual(MOTEUR.count(f"array.remove({liste}, x)"), 1, liste)
 
