@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-49"
+VERSION_MOTEUR = "M1-20261228-50"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -3088,7 +3088,8 @@ if barstate.islast
             color  cTr = motif != "" ? color.silver : gOn ? color.lime : color.aqua
             string tVal = motif != "" ? "⛔ " + motT + " : PAS D'ENTREE\n" + motif + "\ntrait " : "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous "))
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
-            array.push(etiqRangs, label.new(bar_index + 10, tV, tVal + f_px(tV) + (casseP ? "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : libre and motif == "" and not pContact ? "\napres contact de la zone" : ""), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
+            // 11 h 35 : « pas d'entree, tu ne l'as pas note au bon endroit, mets-le sur le cote ». Aligne avec ENTREE, SL et TP, hors des dernieres bougies.
+            array.push(etiqRangs, label.new(bar_index + (motif != "" ? -30 : 10), tV, tVal + f_px(tV) + (casseP ? "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : libre and motif == "" and not pContact ? "\napres contact de la zone" : ""), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
     [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)

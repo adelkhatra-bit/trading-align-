@@ -500,7 +500,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-45": "meme format, memes calculs ; seul le dessin des deux traits change",
                      "M1-20261228-46": "meme format, memes calculs ; sans les trous de prix 5 min",
                      "M1-20261228-47": "meme format, memes calculs d'entree ; oublie une zone touchee au rechargement",
-                     "M1-20261228-48": "meme format ; trait de confirmation fige au contact"}
+                     "M1-20261228-48": "meme format ; trait de confirmation fige au contact",
+                     "M1-20261228-49": "meme format, memes calculs ; seule la place d'une etiquette change"}
 
 
 def version_attendue(chemin=PINE):
