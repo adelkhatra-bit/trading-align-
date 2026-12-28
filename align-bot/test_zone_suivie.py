@@ -41,6 +41,14 @@ class ZoneSuivie(unittest.TestCase):
                 sortie.append(t)
         self.assertEqual(sortie, [247, 500])
 
+    def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
+        """28 décembre 10 h : textes sortis de l'écran à gauche."""
+        traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
+        self.assertEqual(traits.count("label.new(bar_index - 28, "), 2)
+        self.assertNotIn("label.new(bar_index - 110", traits)
+        self.assertIn('"✖ " + motT + " ANNULE', traits)
+        self.assertIn('"✔ " + motT + (gOn', traits)
+
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ")', PINE)
         self.assertIn("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2", PINE)
