@@ -44,7 +44,7 @@ class ZoneSuivie(unittest.TestCase):
     def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
         """28 décembre 10 h : textes sortis de l'écran à gauche."""
         traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
-        self.assertEqual(traits.count("label.new(bar_index + 10, "), 1)
+        self.assertEqual(traits.count("label.new(bar_index + 10, "), 0)      # 13 h 42 : les 15 dernières bougies restent libres
         self.assertEqual(traits.count("style=label.style_none"), 1)      # 13 h : « pas d'entrée, il cache le TP » : une ligne de texte sans fond
         self.assertNotIn("label.new(bar_index - 110", traits)
         self.assertIn('"✖ " + motT + " ANNULE', traits)
@@ -53,10 +53,10 @@ class ZoneSuivie(unittest.TestCase):
     def test_l_entree_validee_s_allume_la_ou_elle_est_ecrite(self):
         """28 décembre, 10 h 32 : l'étiquette verte était à droite, coupée par le bord ; même ancrage que l'étiquette grise « prevu »."""
         barre = PINE.split("f_barre(float prix")[1].split("\n    e\n")[0]
-        self.assertIn("e = label.new(bar_index + 10, prix, texte", barre)
+        self.assertIn("e = label.new(bar_index - 15, prix, texte", barre)
         self.assertNotIn("_left", barre)      # le texte part vers la gauche : jamais coupé par le bord droit
-        self.assertIn("eSui := label.new(bar_index + 10, vSui", PINE)
-        self.assertIn('array.push(etiqRangs, label.new(bar_index + 10, np, array.get(nomPr, i)', PINE)
+        self.assertIn("eSui := label.new(bar_index - 15, vSui", PINE)
+        self.assertIn('array.push(etiqRangs, label.new(bar_index - 15, np, array.get(nomPr, i)', PINE)
 
     def test_le_trait_d_annulation_n_est_pas_cache_par_le_bord_de_la_zone(self):
         """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""

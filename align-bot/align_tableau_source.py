@@ -504,7 +504,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-49": "meme format, memes calculs ; seule la place d'une etiquette change",
                      "M1-20261228-50": "meme format ; annulation au bord de la zone, stop suiveur sans l'order block 1 h, nouvelle touche muette",
                      "M1-20261228-51": "meme format et memes regles ; dessin seul different (SL prevu en rouge, etiquettes allegees)",
-                     "M1-20261228-52": "meme format et memes regles ; etiquettes de prix a gauche des bougies"}
+                     "M1-20261228-52": "meme format et memes regles ; etiquettes de prix a gauche des bougies",
+                     "M1-20261228-53": "meme format et memes regles ; etiquettes de prix sur les dernieres bougies"}
 
 
 def version_attendue(chemin=PINE):
