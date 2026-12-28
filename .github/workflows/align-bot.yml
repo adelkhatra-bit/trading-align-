@@ -322,7 +322,6 @@ jobs:
             echo "ALIGN_TV_BRIDGE_PRET=1" >> "$GITHUB_OUTPUT"
             echo "SOURCE UNIQUE : ALIGN TABLEAU ; endpoints BTC et GOLD verifies."
             exit 0
-          fi
           else
             echo "ALIGN_V25_RETIRE=0" >> "$GITHUB_OUTPUT"
             echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
