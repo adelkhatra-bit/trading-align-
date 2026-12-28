@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-59"
+VERSION_MOTEUR = "M1-20261228-60"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1242,8 +1242,9 @@ f_moteur() =>
         tAchete := time
     // Adel, 28 decembre 14 h 37 : « pourquoi on loupe toutes les entrees ». Or, 13 jours TradingView : 2 entrees ; en tendance, la zone 15 min
     // attendait une surcharge inverse (RSI 70 dans un marche qui baisse) qui ne vient presque jamais. 1 h ET jour dans son sens : elle entre sans
-    // l'attendre, la 4 h ne doit toujours pas etre contre. Mesure : or 4 entrees au lieu de 2, +27,4 points au lieu de +4,1 ; BTC, 122 jours,
-    // deux places : 124 et 113 entrees au lieu de 91 et 89, +30 657 / +18 915 au lieu de +31 211 / +18 086, pire baisse 3 534 / 4 655 au lieu de 2 020 / 3 778.
+    // l'attendre, la 4 h ne doit toujours pas etre contre. Mesure EN DIRECT, comme le tableau : or, 13 jours, 3 entrees au
+    // lieu de 2, +13,0 points au lieu de +4,1 ; BTC, 122 jours, deux places : 118 et 110 entrees au lieu de 100 et 92, +25 633 / +19 976 au lieu de
+    // +26 709 / +18 860, pire baisse 3 067 / 5 558 au lieu de 2 718 / 5 086. Le mode relecture de TradingView lit a la cloture : ses trades different.
     int dTend = nz(d60) == nz(dD) ? nz(d60) : 0
     bool cNeuf = false
     // Deux meches : cMeche = le plan de cette bougie vient des meches ; dMeche = le dernier plan venait des meches.
@@ -2122,11 +2123,11 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
 // indecis ou en train de se retourner ». AFFICHAGE SEULEMENT : ces couleurs n'entrent dans aucun calcul.
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
-f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 ? 1 : v < 50 ? -1 : 0) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
+f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
 // Pourcentage : 0 % au milieu (RSI 50), 100 % quand la surcharge est atteinte (70 a l'achat, 30 a la vente).
 f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) / 20 * 100))
-f_surcharge(float v) => na(v) ? "" : (v > 70 ? "▲ ACHAT " : v < 30 ? "▼ VENTE " : v > 50 ? "▲ " : v < 50 ? "▼ " : "") + str.tostring(f_pctSurcharge(v), "#") + "%"
+f_surcharge(float v) => na(v) ? "" : (v >= 70 ? "▼ TROP HAUT " : v <= 30 ? "▲ TROP BAS " : v > 50 ? "▲ " : "▼ ") + str.tostring(f_pctSurcharge(v), "#") + "%"
 f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
 f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
 f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
@@ -2252,9 +2253,11 @@ f_face(int r, string a, string b, string top) =>
     table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
     table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
-// Adel, 28 decembre 15 h 19 : « quand le retournement est pret, allume-le en vert, pareil pour la surcharge ». pret : case pleine, la fleche garde le sens.
-f_voyant(int col, int r, string s, color c, bool pret) =>
-    table.cell(t, col, r, s, text_color=pret ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret ? #00e676 : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
+// Adel, 28 decembre 15 h 19 : « quand le retournement est pret, allume-le, pareil pour la surcharge ». 15 h 54 : « vert a 100 %, le marche va
+// repartir a la hausse ; de l'autre cote, rouge, zone de retournement en short ». pret : 1 vert (trop bas), -1 rouge (trop haut) ; la fleche montre alors
+// le retournement attendu. Un reperage : apres 100 % le prix ne se retourne vraiment qu'environ une fois sur deux. AFFICHAGE SEULEMENT.
+f_voyant(int col, int r, string s, color c, int pret) =>
+    table.cell(t, col, r, s, text_color=pret != 0 ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret != 0 ? f_teinte(pret, false) : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
 f_reste(string ut) =>
@@ -2263,10 +2266,10 @@ f_reste(string ut) =>
     s <= 0 ? "ferme" : s < 3600 ? ms : s < 86400 ? str.tostring(int(s / 3600)) + ":" + ms : str.tostring(int(s / 86400)) + "j " + str.tostring(int(s % 86400 / 3600)) + ":" + ms
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
-    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)), false)
-    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)), nz(rt) >= 100)
-    f_voyant(3, r, f_surcharge(v), #ffa726, v >= 70 or v <= 30)
-    f_voyant(4, r, f_fleche(b), f_teinte(b, false), false)
+    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)), 0)
+    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
+    f_voyant(3, r, f_surcharge(v), #ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)
+    f_voyant(4, r, f_fleche(b), f_teinte(b, false), 0)
     table.cell(t, 5, r, f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
@@ -3036,7 +3039,7 @@ if barstate.islast
                         // 12 h 56 : « j'ai jamais vu le SL ». Il etait en gris fin, son nom cache sous le tableau. En rouge. 13 h 42 : « recule 10, 15 bougies en arriere, je ne vois meme pas les graphiques » : puis 13 h 56, « aligne-les a l'entree du bloc, comme la zone d'achat, mais de l'autre cote » : bord gauche du bloc, texte vers la gauche.
                         color cPr = i == 1 ? color.red : color.gray
                         array.push(trRangs, line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1, style=line.style_dotted))
-                        array.push(etiqRangs, label.new(bar_index - 50, np, array.get(nomPr, i) + (i == 0 ? " " + sensPr : "") + " prevu\n" + f_px(np) + (i == 0 and not na(annonce) ? "\n(Telegram " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), style=i == 0 or cote == -1 ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cPr, 20), textcolor=color.white, size=size.small))
+                        array.push(etiqRangs, label.new(bar_index - 50, np, array.get(nomPr, i) + (i == 0 ? " " + sensPr : "") + " prevu\n" + f_px(np) + (i == 0 and not na(annonce) ? "\n(Telegram " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), style=i == (cote == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cPr, 20), textcolor=color.white, size=size.small))
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0

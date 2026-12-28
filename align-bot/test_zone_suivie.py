@@ -84,7 +84,8 @@ class ZoneSuivie(unittest.TestCase):
         plan = PINE.split("array<float>  nivPr = array.from")[1].split("// Adel, 27 decembre")[0]
         self.assertIn("color cPr = i == 1 ? color.red : color.gray", plan)
         self.assertIn("width=i == 1 ? 3 : 1", plan)
-        self.assertIn("i == 0 or cote == -1 ? label.style_label_lower_right : label.style_label_upper_right", plan)      # hors de la zone, long comme short
+        # 28 décembre, 15 h 50 : en short, « SHORT ANNULE » recouvrait le prix d'entrée. Du côté haut : l'entrée d'un long, le SL d'un short ; le reste dessous.
+        self.assertIn("i == (cote == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right", plan)
 
     def test_le_nom_des_zones_est_colle_au_bloc_long_comme_short(self):
         """28 décembre, 13 h 50 : « si tu vois le bloc vert, tu les alignes » : posé à 30 bougies, il était coupé par le bord."""
