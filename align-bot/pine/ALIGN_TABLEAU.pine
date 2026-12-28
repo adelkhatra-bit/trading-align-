@@ -2252,8 +2252,9 @@ f_face(int r, string a, string b, string top) =>
     table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
     table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
-f_voyant(int col, int r, string s, color c) =>
-    table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
+// Adel, 28 decembre 15 h 19 : « quand le retournement est pret, allume-le en vert, pareil pour la surcharge ». pret : case pleine, la fleche garde le sens.
+f_voyant(int col, int r, string s, color c, bool pret) =>
+    table.cell(t, col, r, s, text_color=pret ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret ? #00e676 : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
 f_reste(string ut) =>
@@ -2262,10 +2263,10 @@ f_reste(string ut) =>
     s <= 0 ? "ferme" : s < 3600 ? ms : s < 86400 ? str.tostring(int(s / 3600)) + ":" + ms : str.tostring(int(s / 86400)) + "j " + str.tostring(int(s % 86400 / 3600)) + ":" + ms
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
-    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)))
-    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)))
-    f_voyant(3, r, f_surcharge(v), f_teinte(v > 70 ? 1 : v < 30 ? -1 : 0, false))
-    f_voyant(4, r, f_fleche(b), f_teinte(b, false))
+    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)), false)
+    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)), nz(rt) >= 100)
+    f_voyant(3, r, f_surcharge(v), #ffa726, v >= 70 or v <= 30)
+    f_voyant(4, r, f_fleche(b), f_teinte(b, false), false)
     table.cell(t, 5, r, f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
@@ -2279,7 +2280,9 @@ if barstate.islast
     table.merge_cells(t, 0, 0, 5, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 5, 1)
-    f_titre(0, "Duree")
+    // 15 h 20 : heure de Paris, meme decoupage que le robot. Repere d'horaire, n'entre dans aucun calcul.
+    int hP = hour(timenow, "Europe/Paris")
+    f_titre(0, hP < 8 or hP >= 22 ? "Accumulation" : hP < 14 ? "Manipulation" : "Distribution")
     f_titre(1, "Tendance")
     f_titre(2, "RSI   retourn.")
     f_titre(3, "Surcharge")
