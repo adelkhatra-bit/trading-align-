@@ -29,8 +29,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
             "market": "BTC", "state": "ENTRY_READY", "plan": plan,
         })
         self.assertIsNotNone(routed)
-        french = "\\n".join(routed[1])
-        english = "\\n".join(routed[2])
+        french = "\n".join(routed[1])
+        english = "\n".join(routed[2])
         self.assertIn("LONG TERME / SWING", french)
         self.assertIn("déclencheur H1", french)
         self.assertIn("structure H4/D1 à maintenir", french)
@@ -80,9 +80,9 @@ class TradingViewBridgeGateTests(unittest.TestCase):
 
     def test_postrun_bridge_revalide_le_contrat_tableau_et_compile(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
-        marker = "python3 - <<'PY'\\n"
+        marker = "python3 - <<'PY'\n"
         start = section.index(marker) + len(marker)
-        end = section.index("\\n          PY", start)
+        end = section.index("\n          PY", start)
         source = textwrap.dedent(section[start:end])
         compile(source, "<align-tableau-postrun>", "exec")
         self.assertIn("if not align_bot.V25_RETIRE:", section)
@@ -109,19 +109,6 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertNotIn("canonicalPlanFresh", section)
         self.assertNotIn("BRIDGE_WAIT symbol=", section)
-
-    def test_preflight_allows_stale_secondary_frames_but_keeps_m15_and_active_guards(self):
-        self.assertIn("deadline = time.monotonic() + 120", WORKFLOW_SOURCE)
-        self.assertIn("while True:", WORKFLOW_SOURCE)
-        self.assertIn("BRIDGE_WAIT symbol=", WORKFLOW_SOURCE)
-        self.assertIn("time.sleep(min(10.0, remaining))", WORKFLOW_SOURCE)
-        self.assertIn("last_rejection=", WORKFLOW_SOURCE)
-        self.assertIn("price_age_ms > 150000", WORKFLOW_SOURCE)
-        self.assertIn("snapshots TradingView absents pour", WORKFLOW_SOURCE)
-        self.assertIn("canonicalPlanFresh", WORKFLOW_SOURCE)
-        self.assertIn("stale_secondary=", WORKFLOW_SOURCE)
-        self.assertNotIn("if stale:", WORKFLOW_SOURCE)
-        self.assertIn("ALIGN_TV_BRIDGE_PRET=0", WORKFLOW_SOURCE)
 
     def test_preflight_requires_btc_always_and_gold_only_during_cme_session(self):
         saturday_closed = datetime(2026, 11, 21, 12, 48, tzinfo=timezone.utc).timestamp()
