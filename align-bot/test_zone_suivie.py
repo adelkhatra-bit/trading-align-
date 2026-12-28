@@ -32,6 +32,15 @@ class ZoneSuivie(unittest.TestCase):
     def test_la_regle_est_dans_le_script(self):
         self.assertIn("math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB)", PINE)
 
+    def test_zone_cassee_dite_une_fois(self):
+        self.assertIn("(na(pCaT) or time - pCaT > 4 * 3600000 or math.abs(pB - pCaB) > 0.25 * atr15)", PINE)
+        dit, sortie = None, []
+        for t in (247, 251, 261, 276, 500):      # 4 h 07, 4 h 11, 4 h 21, 4 h 36, puis 8 h 20
+            if dit is None or t - dit > 240:
+                dit = t
+                sortie.append(t)
+        self.assertEqual(sortie, [247, 500])
+
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ")', PINE)
         self.assertIn("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2", PINE)

@@ -2785,12 +2785,17 @@ bool pTouchee = false
 int  pCassee = 0
 float pCasseeB = na
 float pCasseeH = na
+var int   pCaT = na
+var float pCaB = na
 if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         pS := 0
     else
         // Zone touchee, puis cassee en cloture 1 min : le plan est annule, et on le dit.
-        if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH)
+        // Une fois par zone en 4 h. BTC, 28 decembre : la meme zone 1 h annoncee cassee a 4 h 07, 4 h 11, 4 h 21 et 4 h 36.
+        if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH) and (na(pCaT) or time - pCaT > 4 * 3600000 or math.abs(pB - pCaB) > 0.25 * atr15)
+            pCaT     := time
+            pCaB     := pB
             pCassee  := pS
             pCasseeB := pB
             pCasseeH := pH
