@@ -74,11 +74,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("inputs.duree_longue && '21000'", duration_line)
 
     def test_bridge_preflight_embedded_python_compiles(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
-        start = section.index("if python3 - <<'PY'\n") + len("if python3 - <<'PY'\n")
-        end = section.index("\n          PY\n          then", start)
-        source = textwrap.dedent(section[start:end])
-        compile(source, "<align-tv-bridge-preflight>", "exec")
+        source = preflight_bridge_script()
+        compile(source, "<align-tableau-preflight>", "exec")
 
     def test_postrun_bridge_gate_requires_m15_and_active_feed_and_compiles(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
