@@ -56,7 +56,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
 
     def test_tableau_preflight_est_la_source_unique_et_fail_closed(self):
         section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
-        section = section.split("      - name: Vérifier le bridge TradingView après le worker", 1)[0]
+        section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
         self.assertIn("align_bot.V25_RETIRE", section)
         self.assertIn("/bridge/tableau?symbol=", section)
         self.assertIn('payload.get("market") != market', section)
@@ -64,7 +64,8 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn('event.get("marche") != market', section)
         self.assertIn('ALIGN_TV_BRIDGE_PRET=1', section)
         self.assertIn('ALIGN_V25_RETIRE=1', section)
-        self.assertNotIn('ALIGN_TV_BRIDGE_PRET=0', section)
+        self.assertIn('ALIGN_TV_BRIDGE_PRET=0', section)
+        self.assertIn("exit 1", section)
         self.assertIn("SOURCE UNIQUE : ALIGN TABLEAU", section)
 
     def test_run_manuel_long_est_active_par_defaut(self):
@@ -77,25 +78,37 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         source = preflight_bridge_script()
         compile(source, "<align-tableau-preflight>", "exec")
 
-    def test_postrun_bridge_gate_requires_m15_and_active_feed_and_compiles(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView après le worker", 1)[1]
-        marker = "python3 - <<'PY'\n"
+    def test_postrun_bridge_revalide_le_contrat_tableau_et_compile(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
+        marker = "python3 - <<'PY'\\n"
         start = section.index(marker) + len(marker)
-        end = section.index("\n          PY", start)
+        end = section.index("\\n          PY", start)
         source = textwrap.dedent(section[start:end])
-        compile(source, "<align-tv-bridge-postrun>", "exec")
-
-        self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', section)
-        self.assertIn('payload.get("ok") is not True or missing', section)
-        self.assertIn("canonicalPlanFresh", section)
-        self.assertIn("stale_secondary=", section)
-        self.assertNotIn("if stale:", section)
-        self.assertIn("price_age_ms <= 150000", section)
-        self.assertIn("BRIDGE_FINAL_CONFIRMED", section)
+        compile(source, "<align-tableau-postrun>", "exec")
+        self.assertIn("if not align_bot.V25_RETIRE:", section)
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn('event.get("symbole") != symbol', section)
+        self.assertIn("align_tableau_source.MAX_AGE_MS", section)
+        self.assertIn("TABLEAU_POSTRUN_OK", section)
+        self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertLess(
-            WORKFLOW_SOURCE.index("name: Vérifier le bridge TradingView après le worker"),
+            WORKFLOW_SOURCE.index("name: Vérifier ALIGN TABLEAU après le worker"),
             WORKFLOW_SOURCE.index("name: Bridge TradingView obligatoire — échec signalé"),
         )
+
+    def test_preflight_est_entierement_fonde_sur_align_tableau(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK", section)
+        self.assertIn("ALIGN_TV_BRIDGE_PRET=0", section)
+        self.assertNotIn("/bridge/robot-v12/mtf", section)
+        self.assertNotIn("canonicalPlanFresh", section)
+        self.assertNotIn("BRIDGE_WAIT symbol=", section)
 
     def test_preflight_allows_stale_secondary_frames_but_keeps_m15_and_active_guards(self):
         self.assertIn("deadline = time.monotonic() + 120", WORKFLOW_SOURCE)
@@ -119,16 +132,18 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertEqual(ab.symboles_bridge_obligatoires(sunday_open), ("BTCUSD", "XAUUSD"))
         self.assertEqual(ab.symboles_bridge_obligatoires(maintenance), ("BTCUSD",))
 
-    def test_workflow_uses_same_cme_session_rule_and_keeps_gold_fail_closed(self):
-        self.assertIn("required_symbols = align_bot.symboles_bridge_obligatoires(time.time())", WORKFLOW_SOURCE)
-        self.assertIn("requis = [s for s in align_bot.symboles_bridge_obligatoires(time.time()) if s not in verifies]", WORKFLOW_SOURCE)
-        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", WORKFLOW_SOURCE)
+    def test_workflow_verifie_btc_et_gold_dans_la_source_tableau(self):
+        preflight = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        preflight = preflight.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
+        postrun = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
+        postrun = postrun.split("      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]
+        for section in (preflight, postrun):
+            self.assertIn('("BTCUSD", "BTC")', section)
+            self.assertIn('("XAUUSD", "GOLD")', section)
+            self.assertIn("/bridge/tableau?symbol=", section)
+            self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertIn('ALIGN_REQUIRE_TV_BRIDGE: "1"', WORKFLOW_SOURCE)
-        self.assertIn('"; active_age_ms=" + str(active_age)', WORKFLOW_SOURCE)
-        self.assertIn('"; UT_périmées="', WORKFLOW_SOURCE)
-        self.assertIn('required = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")', WORKFLOW_SOURCE)
-        self.assertIn('"; last_rejection=" + rejection_text', WORKFLOW_SOURCE)
-        self.assertIn("réponse bridge JSON non-objet pour", WORKFLOW_SOURCE)
+        self.assertIn("symboles_bridge_obligatoires", WORKFLOW_SOURCE)
 
     def test_bridge_failure_detail_reports_age_of_each_stale_timeframe(self):
         detail = ab.detail_bridge_invalide({
