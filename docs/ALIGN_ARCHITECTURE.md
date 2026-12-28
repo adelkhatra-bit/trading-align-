@@ -111,48 +111,63 @@ entrée confirmée part donc même si le graphique est périmé.
 
 ---
 
-## 5. Ce qui porte encore le nom v25, et pourquoi ça trompe
+## 5. Ancien moteur : ce qui reste et ce qui est réellement neutralisé
 
-L'ancien moteur `ALIGN_MTF_PRO_v25` est abandonné. Mais **le système s'annonce toujours
-comme lui** :
+Le nom v25 subsiste dans certains contrôles historiques. Il ne désigne plus l'indicateur
+canonique : **ALIGN TABLEAU** (`align-bot/pine/ALIGN_TABLEAU.pine`) produit les
+événements officiels consommés par `TableauStore` puis `diffuser_tableau()`.
 
-| endroit | ce qu'il dit | réalité |
-|---|---|---|
-| `worker.js:25` | `const SOURCE = "ALIGN_MTF_PRO_V25"` | le vrai tuyau est `TABLEAU_SOURCE` ligne 28 |
-| `worker.js` · `/health` | annonce `source: SOURCE` donc v25 | — |
-| `align-mailbox-secrets.yml:67` | **exige** que `/health` réponde v25 | corriger le Worker casserait la CI |
-| `align_tv_bridge.py:25` | `SOURCE = "ALIGN_MTF_PRO_V25"` | — |
-| `test_align_garde_fous.py:130` | verrouille cette constante | — |
+| Élément | État du code |
+|---|---|
+| `worker.js` · `TABLEAU_SOURCE` | Source du flux officiel |
+| `worker.js` · `SOURCE` / `/health` | Ancienne étiquette v25 conservée pour compatibilité |
+| `align-mailbox-secrets.yml` | Vérifie encore cette étiquette, puis teste aussi la route `/tableau` |
+| `TableauStore` / `/bridge/tableau` | Magasin utilisé pour les décisions et annonces TABLEAU |
+| `BridgeStore` / `/bridge/robot-v12/mtf` | Ancien chemin encore présent et interrogé par `fetch_tv_mtf()` |
+| `MicropulseStore` | Flux séparé ; `MICROPULSE_TELEGRAM_ACTIF=False` |
 
-### Le bridge contient trois magasins
+**Limite importante :** `un_tour()` interroge toujours l'ancien endpoint MTF. Le verrou
+`ALIGN_TABLEAU_CANONICAL_ONLY=1` ajouté au worker de production empêche l'ancien
+`agent()` de créer un nouveau plan quand aucune position historique n'est ouverte.
+Les anciennes positions éventuellement présentes dans `cle["trade"]` restent
+suivies transitoirement par l'ancien chemin. Elles n'ont pas encore été migrées vers
+`agenda_positions` ; supprimer maintenant le `BridgeStore` ou son appel risquerait
+de casser leur suivi.
 
-| magasin | sert | reçoit quelque chose ? |
-|---|---|---|
-| `BridgeStore` (v25) | `/health`, `/bridge/robot-v12/mtf` | **jamais** |
-| `TableauStore` | `/bridge/tableau` | **oui — le seul vrai** |
-| `MicropulseStore` | `/bridge/micropulse` | source séparée |
+Les anciennes alertes de zones (`prevenir_zone()` et `prevenir_signal_zone()`),
+qui lisaient le flux ZONES historique et pouvaient publier un « ESSAI DE ZONE » avec des
+objectifs estimés, sont désactivées lorsque le worker tourne en mode TABLEAU canonique.
+Les pré-alertes officielles doivent venir des événements `ZONE_APPROCHEE` et
+`PREPARATION` du TABLEAU.
 
-À l'entrée, `do_POST` dirige une alerte `ALIGN_TABLEAU` vers `tableau`, **jamais** vers
-`store`. `BridgeStore` ne peut donc mathématiquement jamais se remplir — et c'est pourtant
-lui qui calcule `connected` dans `/health`. **Ce drapeau est faux en permanence.**
+Le contrôle de version dans `align_tableau_source.controler()` est un avertissement,
+pas un refus. Le Pine du dépôt porte actuellement `VERSION_MOTEUR = M1-20261228-65`.
+La version réellement chargée dans une alerte TradingView n'est pas lisible depuis GitHub :
+elle reste à vérifier dans TradingView, sans créer ni modifier d'alerte.
 
 ---
 
-## 6. Les alertes TradingView
+## 6. Alertes TradingView : état à vérifier en direct
 
-Trois alertes existent. **Aucune ne doit être créée, modifiée ou supprimée sans l'accord
-explicite d'Adel.**
+Le dépôt ne permet pas de lire la configuration des alertes actuellement enregistrées
+dans le compte TradingView. Les états « vivante », « dormante » ou « sans déclenchement »
+mentionnés dans d'anciens audits ne doivent donc pas être considérés comme une vérification
+actuelle.
 
-| alerte | symbole | état au 26 décembre |
-|---|---|---|
-| TABLEAU | BTCUSD 1 min | vivante |
-| TABLEAU | XAUUSD 1 min | sans déclenchement récent — à vérifier |
-| TABLEAU DOLLAR 4H | DXY 1 min | dormante depuis le 24 décembre |
+Le script canonique du dépôt est `ALIGN TABLEAU`, version moteur
+`M1-20261228-65`. Cela ne prouve pas que les alertes actives utilisent cette version,
+ni qu'un webhook récent a été reçu.
 
-**DXY** : le Worker n'accepte que BTCUSD et XAUUSD, donc ses messages sont refusés
-(`marche_inconnu`). Le contexte dollar du bot vient d'ailleurs (`macro_confluence()`,
-`dxy_info()`, via `etat["macro"]`), pas de cette alerte. Elle est inoffensive : c'est la
-moitié orpheline d'une fonction jamais terminée. Adel a demandé de la conserver.
+**Aucune alerte TradingView ne doit être créée, modifiée ou supprimée sans accord explicite.**
+La preuve de fonctionnement exige un événement réel et traçable de bout en bout :
+TradingView → Worker → relais → `TableauStore` → `diffuser_tableau()`
+→ acceptation Telegram. Un endpoint joignable avec `events=[]` prouve seulement
+le transport, pas la réception d'un signal.
+
+**DXY** reste consultatif et ne déclenche jamais une entrée BTC ou GOLD. Le Worker TABLEAU
+n'accepte que BTCUSD et XAUUSD.
+
+---
 
 ### Pourquoi on ne peut pas « couper les bips » événement par événement
 
