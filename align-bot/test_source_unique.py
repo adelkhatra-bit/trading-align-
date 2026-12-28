@@ -56,6 +56,22 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(auto_trade.REEL, False)
         self.assertIs(topstep_trade.REEL, False)
 
+    def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
+        """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \
+             mock.patch.object(ab, "plan_indicateur", side_effect=AssertionError("ancien plan consulte")):
+            self.assertEqual(ab.agent("BTC", {"require_tv_bridge": True}, {}, ""), [])
+        self.assertIn('ALIGN_TABLEAU_CANONICAL_ONLY: "1"', (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8"))
+
+    def test_alertes_de_zone_historiques_coupees_dans_le_worker_tableau(self):
+        """Les zones MTF locales ne doivent pas concurrencer les événements de l'indicateur unique."""
+        source = (ICI / "align_bot.py").read_text(encoding="utf-8")
+        garde = 'if TOKEN and not (V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"):'
+        self.assertIn(garde, source)
+        bloc = source.split(garde, 1)[1].split("\n        f_ = minutes_avant_fermeture_gold()", 1)[0]
+        self.assertIn("prevenir_zone(etat, nom_marche, r)", bloc)
+        self.assertIn("prevenir_signal_zone(etat, nom_marche, r)", bloc)
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)

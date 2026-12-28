@@ -19258,6 +19258,10 @@ def agent(m, r, cle, ferme):
     r.setdefault("confirme", 0)
     require_tv = bool(r.get("require_tv_bridge"))
     tr = cle.get("trade")
+    # V25 est retire : aucun nouveau plan ne peut etre cree par l ancien agent.
+    # Une position historique deja presente reste en suivi transitoire, sans nouvelle entree.
+    if V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1" and not tr:
+        return []
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
     out = []
@@ -22167,7 +22171,10 @@ def un_tour(etat, chats):
             cle["spot_t"] = time.time()
             if ech:
                 r["spot_lo"], r["spot_hi"] = min(ech), max(ech)
-        if TOKEN:
+        # Les alertes de zones de l'ancien flux MTF utilisent un prix local et peuvent
+        # produire un ESSAI Entry/SL/TP hors du parcours ALIGN TABLEAU : elles restent
+        # disponibles en mode historique, mais sont coupées dans le worker canonique.
+        if TOKEN and not (V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"):
             prevenir_zone(etat, nom_marche, r)
             prevenir_signal_zone(etat, nom_marche, r)
         f_ = minutes_avant_fermeture_gold()

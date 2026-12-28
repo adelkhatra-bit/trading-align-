@@ -369,6 +369,7 @@ jobs:
           ALIGN_HISTORIQUE: historique/tableau.jsonl   # alertes, SL, TP et positions : tout est gardé, jamais publié
           ALIGN_AI_HEALTHY_PROVIDER: ${{ steps.ia_preflight.outputs.provider }}
           ALIGN_REQUIRE_TV_BRIDGE: "1"
+          ALIGN_TABLEAU_CANONICAL_ONLY: "1"
           ALIGN_TV_BRIDGE_PRET: ${{ steps.bridge.outputs.ALIGN_TV_BRIDGE_PRET == '1' && '1' || '0' }}
           ALIGN_EXIGER_MEMOIRE: "1"     # jamais de redémarrage silencieux à vide (mémoire non restaurée = arrêt préventif)
           ALIGN_ETAT_VIERGE_OK: ${{ vars.ALIGN_ETAT_VIERGE_OK }}

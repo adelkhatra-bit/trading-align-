@@ -1,13 +1,12 @@
-> ## ⚠️ DOCUMENT PÉRIMÉ
+> ## ARCHITECTURE CANONIQUE
 >
-> Ce document décrit l'ancien moteur **ALIGN_MTF_PRO_v25**, qui est **abandonné**.
-> L'indicateur unique du projet est **ALIGN TABLEAU**.
+> Les règles opérationnelles de ce fichier restent applicables.
+> L'indicateur unique est **ALIGN TABLEAU**.
 >
-> **➡️ Architecture réelle : [docs/ALIGN_ARCHITECTURE.md](docs/ALIGN_ARCHITECTURE.md)**
+> **➡️ Architecture technique actuelle : [docs/ALIGN_ARCHITECTURE.md](docs/ALIGN_ARCHITECTURE.md)**
 >
-> Rien n'a été supprimé ici : le contenu est conservé pour l'historique des décisions.
-> Mais **ne suis aucune de ses instructions d'installation ou d'alertes** : elles
-> renvoient à v25 et créeraient une configuration périmée.
+> Les références à v25 et ROBOT V12 ne décrivent que des composants historiques
+> ou transitoires. Elles ne doivent jamais autoriser de nouvelles décisions de trading.
 
 ALIGN TRADING — AGENT OPERATING RULES
 Policy version: 2.1
@@ -15,7 +14,7 @@ Repository: adelkhatra-bit/trading-align-
 Production code branch: main
 Publication-only branch: live-data
 Telegram bot: @align_mtf_adel_bot
-Before every task, read docs/ALIGN_SOURCE_DE_VERITE.md and the relevant system map/documentation. This file defines agent permissions and safety gates; the source-of-truth documentation defines the current technical architecture. Verify all repository facts from GitHub at task time.
+Before every task, read docs/ALIGN_ARCHITECTURE.md for the current technical architecture. This file defines agent permissions and safety gates. Older source-of-truth and system-map documents are historical references only. Verify all repository facts from GitHub at task time.
 
 1. Purpose and operating principles
 ALIGN TRADING is a single, maintained trading-software project. AI assistants and human maintainers may investigate, diagnose, test, fix bugs, and make narrowly scoped improvements. The goal is reliable incremental maintenance—not a rewrite, redesign, migration, or replacement of the existing system.
@@ -40,34 +39,33 @@ No process can mathematically guarantee that regressions will never occur. These
 - Telegram bot: @align_mtf_adel_bot.
 - If the repository, product, symbol, indicator, branch, or requested scope is ambiguous, stop and ask the owner. Do not infer identity from a local folder, open port, process name, browser tab, or historical branch label.
 3. Canonical architecture and sources
-Read docs/ALIGN_SOURCE_DE_VERITE.md first and follow its current architecture map. The known canonical components are:
-- Pine data/bridge indicator: align-bot/pine/ALIGN_MTF_PRO_v25.pine, TradingView title ALIGN MTF PRO v25 (Inside). It is the only indicator authorized to publish snapshots consumed by ROBOT V12.
-- Visual companion: align-bot/pine/ALIGN_MTF_PRO_v24.pine. It is candle-close visuals only: no alert(), no alertcondition(), no webhook/bridge output, and no ROBOT V12 consumption. Other v24 variants, proposals, and proposition files are historical unless the current source-of-truth document explicitly changes this.
-- TradingView bridge chain, as currently documented: TradingView Pine v25 → Cloudflare Worker align-tv-mailbox → Durable Object mailbox → align_tv_mailbox_feeder.py → align-bot/align_tv_bridge.py in the GitHub runner → ROBOT V12 MTF endpoint → align-bot/align_bot.py → Telegram and generated live data.
+Read docs/ALIGN_ARCHITECTURE.md first. The known canonical components are:
+- Official indicator and signal source: align-bot/pine/ALIGN_TABLEAU.pine, TradingView title ALIGN TABLEAU, Pine v6.
+- Official event path: TradingView ALIGN TABLEAU → Cloudflare Worker /tableau → Durable Object mailbox → align_tv_mailbox_feeder.py → TableauStore in align_tv_bridge.py → /bridge/tableau → lire_tableau() / diffuser_tableau() → Telegram and live-data.
+- New official Entry, SL, TP, pre-alert and position-follow-up events must originate from ALIGN TABLEAU. Do not create a second decision engine or substitute local prices/levels.
+- Legacy BridgeStore, /bridge/robot-v12/mtf, old v25 files and ROBOT V12 helpers may remain temporarily for compatibility and historical-position follow-up. They are not an authority for new entries in production canonical mode. Do not delete them until legacy positions and every consumer have been migrated and tested.
+- Micropulse and the fast detector are separate/disabled paths; they must not publish official entries or override TABLEAU.
 - Telegram bot: @align_mtf_adel_bot.
-- Public generated data: live-data/live.json and, when produced by the bot, live-data/fermes.json.
-- Main live TradingView visual overlay: Tampermonkey userscript docs/live/align-bande-live.user.js, running on TradingView chart pages.
+- Public generated data: live-data/live.json and, when produced by the bot, live-data/fermes.json. The live-data branch is data-only.
+- Main live TradingView visual overlay: docs/live/align-bande-live.user.js, running on TradingView chart pages.
 - Auxiliary broadcast scene: docs/live/index.html, intended for TikTok LIVE Studio. It is not the TradingView overlay or its control panel.
 - Cloudflare Worker and Durable Object LIVE_SHOW are synchronization dependencies for the auxiliary scene/overlay where documented. Do not remove or bypass them without tracing and testing every producer and consumer.
-- The bot also depends on its AI-provider routing/fallback, news and risk filters, persistence/state handling, GitHub Actions, and publication path. Verify actual consumers before changing any shared interface.
+- The bot also depends on AI-provider routing/fallback, news and risk filters, persistence/state handling, GitHub Actions, and publication path. Verify actual consumers before changing any shared interface.
 If this file and the current source-of-truth documentation or implementation disagree, do not guess. Record the conflict, inspect the latest relevant commits and tests, and ask the owner when the intended behavior cannot be proven.
 4. Indicator, market-data, and signal authority
-1. Pine v25 is the canonical source for TradingView bridge snapshots and the trade plan. Never substitute a local estimate, an old Pine variant, or an unverified external source for a canonical Pine plan.
+1. ALIGN TABLEAU is the only canonical source for new official trading decisions and published Entry/SL/TP levels. Do not use the retired v25 engine, Micropulse, local estimates, fast detector, or AI output to create a competing official plan.
 2. Keep these concepts distinct in code and user-facing messages:
-   - TradingView/Pine price and snapshot provenance;
-   - local bot price/calculations;
-   - Pine/ROBOT V12 timeframe readings;
-   - local ALIGN timeframe readings;
-   - MTF plan confirmation;
-   - closed-candle entry-trigger confirmation;
-   - actual price-in-entry-zone validation.
-3. The local price may be displayed as secondary context, but must not be presented as the TradingView reference price. Label the source clearly.
-4. Entry, SL, TP1, TP2, and entry zone must come from the valid canonical Pine v25 plan. Do not manufacture or silently replace those values with local estimates.
-5. Distinguish a valid MTF-confirmed plan from an entry trigger that has actually closed and confirmed. A prepared plan is not an executable entry signal.
-6. If the required TradingView snapshot is missing, stale, malformed, symbol-mismatched, timeframe-mismatched, internally contradictory, or outside its validity window, do not present its levels as a live confirmed plan. Use the project's safe waiting state, including DIVERGENCE DES SOURCES — ATTENTE where appropriate.
-7. Never convert a local bias, forecast, proxy candle, or AI opinion into a confirmed trade entry. AI commentary may explain verified data but may not override signal authority or invent prices/levels.
-8. Preserve closed-candle rules, MTF confirmation, per-market logic, risk/reward gates, news/session filters, deduplication, and trade-state transitions. Do not weaken safety conditions to increase signal frequency.
-9. Do not introduce any third market into active paths, restore retired-market state, or allow one market's state/data to leak into another market.
+   - TradingView TABLEAU event price and level provenance;
+   - local bot price/calculations used only for explicitly labelled secondary context;
+   - MTF context and closed-candle confirmation calculated inside ALIGN TABLEAU;
+   - a preparation/pre-alert event versus a confirmed PLAN/ENTRY READY;
+   - an announced position versus a historical/transitional position.
+3. The local price may be displayed as secondary context only when clearly labelled. It must not replace the TradingView reference price or decide an official stop/target event.
+4. Entry, SL, TP1, TP2, TP3, stop movement, progression and closure levels in official messages must be copied from the corresponding TABLEAU event. Do not manufacture or silently replace those values.
+5. Distinguish a preparation/pre-alert from an executable PLAN/ENTRY READY. Never turn a local bias, forecast, proxy candle, or AI opinion into a confirmed trade entry.
+6. If a required TABLEAU event is missing, stale, malformed, symbol-mismatched, internally contradictory, or outside its validity window, fail closed. Do not fall back to the legacy MTF bridge or local estimates for a new official entry.
+7. Preserve per-market isolation, event identity, closed-candle rules, deduplication, retry behavior, Telegram delivery ordering, and position-state transitions.
+8. Do not introduce any third market into active paths, restore retired-market state, or allow one market's state/data to leak into another market.
 5. Agent authorization and permissions
 5.1 Read access
 Any assistant or AI tool may perform read-only inspection when the user requests ALIGN work and the connected integration grants access. Read access does not imply write access.
@@ -135,8 +133,8 @@ For each defect or improvement:
 10. Handoff: report evidence, unresolved checks, residual risks, and rollback. Do not describe the task as complete if any required gate is missing.
 8. Zero-regression and preservation requirements
 Preserve all verified and intended functionality, including:
-- Pine v25 calculations, alerts, payload schema, signal logic, closed-candle/MTF rules, Entry/SL/TP, and market-specific behavior;
-- ROBOT V12 strategy and risk controls;
+- ALIGN TABLEAU calculations, alert payload schema, event identity, closed-candle/MTF rules, Entry/SL/TP, and market-specific behavior;
+- Transitional legacy trade follow-up only until its positions are safely migrated to TABLEAU; no new legacy entries;
 - TradingView bridge, Cloudflare mailbox, feeder, runner endpoint, and data freshness/identity checks;
 - Telegram bot commands, callbacks, buttons, user preferences, opt-in cadence, deduplication, retry behavior, and signal/message semantics;
 - AI commentary, provider routing, quotas, consent, internal fallback, and separation between market decisions and explanatory commentary;
@@ -156,7 +154,7 @@ Python/BOT
 - Verify BTC and GOLD paths separately where market-specific behavior is involved.
 Pine/TradingView
 - Run repository Pine/source validators and relevant static tests.
-- Verify only canonical Pine v25 publishes bridge data.
+- Verify only ALIGN TABLEAU publishes official decision and position events.
 - Verify symbol/timeframe identity, snapshot freshness, schema, closed-candle behavior, MTF direction, plan confirmation, trigger confirmation, Entry/SL/TP1/TP2, and zone validation.
 - Do not claim TradingView compilation or chart execution unless actually tested in TradingView or through an authoritative available check.
 JavaScript/overlay
