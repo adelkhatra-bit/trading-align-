@@ -54,11 +54,18 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("Bridge TradingView obligatoire — échec signalé", WORKFLOW_SOURCE)
         self.assertIn("exit 1", WORKFLOW_SOURCE)
 
-    def test_v25_retire_ne_rend_jamais_le_bridge_pret(self):
-        bloc = WORKFLOW_SOURCE.split("align_bot.V25_RETIRE else 1", 1)[1].split("exit 0", 1)[0]
-        self.assertIn('ALIGN_TV_BRIDGE_PRET=0', bloc)
-        self.assertNotIn('ALIGN_TV_BRIDGE_PRET=1', bloc)
-        self.assertIn("/bridge/tableau?symbol=", WORKFLOW_SOURCE)
+    def test_tableau_preflight_est_la_source_unique_et_fail_closed(self):
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = section.split("      - name: Vérifier le bridge TradingView après le worker", 1)[0]
+        self.assertIn("align_bot.V25_RETIRE", section)
+        self.assertIn("/bridge/tableau?symbol=", section)
+        self.assertIn('payload.get("market") != market', section)
+        self.assertIn('payload.get("ok") is not True', section)
+        self.assertIn('event.get("marche") != market', section)
+        self.assertIn('ALIGN_TV_BRIDGE_PRET=1', section)
+        self.assertIn('ALIGN_V25_RETIRE=1', section)
+        self.assertNotIn('ALIGN_TV_BRIDGE_PRET=0', section)
+        self.assertIn("SOURCE UNIQUE : ALIGN TABLEAU", section)
 
     def test_run_manuel_long_est_active_par_defaut(self):
         # Le lancement manuel garde le poller et les boutons Telegram actifs jusqu'au prochain run planifié.
@@ -203,11 +210,12 @@ def postrun_gate_script():
 
 
 def preflight_bridge_script():
-    """Extrait le script Python de l'étape « Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD) » (pré-run)."""
+    """Extrait le script Python du contrôle ALIGN TABLEAU (pré-run)."""
     section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
-    marker = "if python3 - <<'PY'\n"
+    section = section.split("          if python3 - <<'PY'", 1)[0]
+    marker = "            python3 - <<'PY'\\n"
     start = section.index(marker) + len(marker)
-    end = section.index("\n          PY\n          then", start)
+    end = section.index("\\n          PY", start)
     return textwrap.dedent(section[start:end])
 
 
