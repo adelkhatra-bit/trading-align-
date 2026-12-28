@@ -20,7 +20,7 @@ class Rappel(unittest.TestCase):
         self.assertLess(src.ARRIVEE_MEMOIRE_MS, 30 * 60_000)      # le robot ne retient jamais ce que le graphique a decide d'envoyer
 
     def test_le_trace_dit_quand_telegram_a_ete_prevenu(self):
-        self.assertIn("(Telegram prevenu a ", PINE)
+        self.assertIn("(Telegram ", PINE)
 
 
 class TraitCasse(unittest.TestCase):

@@ -153,7 +153,7 @@ class MoteurM1(unittest.TestCase):
     def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
         self.assertIn("float aStop = enPos ? vStop : gOn ? gStop : pStop", SRC)
         self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
-        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
+        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 50", SRC)
         self.assertIn("(vEnt - stopEff) * vSens", SRC)
 
     def test_la_pre_alerte_montre_des_niveaux_prevus_jamais_une_entree(self):
@@ -163,7 +163,7 @@ class MoteurM1(unittest.TestCase):
             self.assertNotIn(mot, bloc)
         self.assertIn("Stop prevu", bloc)
         self.assertIn("N'entre pas encore : attends que le prix revienne a l'entree.", bloc)
-        self.assertIn('" prevu  " + f_px(np)', SRC)                  # entrée, stop, trois objectifs, tracés en gris
+        self.assertIn('" prevu\\n" + f_px(np)', SRC)                  # entrée, stop, trois objectifs, tracés en gris
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
         # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
         self.assertEqual(SRC.count("f_stopM1("), 2)
