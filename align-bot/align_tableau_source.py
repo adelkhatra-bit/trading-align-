@@ -493,7 +493,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-38": "jamais mise en service : script trop long pour TradingView",
                      "M1-20261228-39": "meme format ; la largeur d'une zone 15 min change a chaque bougie",
                      "M1-20261228-40": "meme format ; sans heure des zones ni message de retour sur le dernier sommet",
-                     "M1-20261228-41": "meme format ; une zone proche y est titree ARRIVEE SUR ZONE"}
+                     "M1-20261228-41": "meme format ; une zone proche y est titree ARRIVEE SUR ZONE",
+                     "M1-20261228-42": "meme format, memes calculs ; pivots recopies en entier"}
 
 
 def version_attendue(chemin=PINE):

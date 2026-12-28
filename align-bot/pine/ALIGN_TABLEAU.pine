@@ -543,16 +543,15 @@ f_piv() =>
     var array<float> bj = na
     var int k = 0
     var Piv v = na
-    bool change = false
     ph = ta.pivothigh(high, 5, 5)
     pl = ta.pivotlow(low, 5, 5)
     if barstate.isconfirmed
         if not na(ph)
-            change := true
+            v := na
             array.push(p, ph)
             array.push(j, int(time[5] / 86400000))
         if not na(pl)
-            change := true
+            v := na
             array.push(p, pl)
             array.push(j, int(time[5] / 86400000))
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
@@ -562,9 +561,7 @@ f_piv() =>
             array.shift(p)
             array.shift(j)
             k += 1
-            change := true
-    if change
-        v := na
+            v := na
     // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. 27 et 28 decembre : « Memory limits exceeded » en rejeu BTC,
     // 600 pivots recopies a chaque changement pendant 5 jours. Desormais une base commune, moins ses k plus anciens, et les 60 derniers au plus.
     if f_recent() and na(v)
