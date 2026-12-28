@@ -106,8 +106,9 @@ resté sur le code du 24 décembre pendant deux jours sans que rien ne le signal
 découvert le 26 décembre en constatant des pré-alertes à deux minutes d'intervalle, ce que
 la règle des dix minutes de #1638 rend impossible.
 
-Un écart de version **avertit, il ne bloque pas** : il remplit `avis`, jamais `refus`. Une
-entrée confirmée part donc même si le graphique est périmé.
+Un écart de version moteur **avertit, il ne bloque pas** : il remplit `avis`, jamais `refus`.
+La fraîcheur temporelle de l'événement est contrôlée séparément par `decider()` ; elle ne
+transforme pas cet avertissement de version en refus.
 
 ---
 
