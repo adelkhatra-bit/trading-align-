@@ -56,6 +56,11 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(auto_trade.REEL, False)
         self.assertIs(topstep_trade.REEL, False)
 
+    def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
+        """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
+        with mock.patch.object(ab, "plan_indicateur", side_effect=AssertionError("ancien plan consulte")):
+            self.assertEqual(ab.agent("BTC", {"require_tv_bridge": True}, {}, ""), [])
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
