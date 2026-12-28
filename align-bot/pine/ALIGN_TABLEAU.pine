@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-47"
+VERSION_MOTEUR = "M1-20261228-48"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1842,9 +1842,10 @@ f_moteur() =>
     if vSens != 0 or gSens != 0 or (not na(refusT) and time - refusT > 15 * 60000)
         refus := ""
 
-    // Les zones ne voyagent que sur la derniere bougie : c'est la seule ou elles sont dessinees.
-    array<int> zr = na
-    if barstate.islast and array.size(solX) > 0      // une zone cassee ne quitte pas le moteur : la suivante devient la zone 1 partout
+    // Les zones voyagent sur les 4 dernieres heures, duree du plan affiche. Avant : la derniere bougie seule. BTC, 28 decembre : zone touchee a 10 h 28,
+    // ecran recharge a 10 h 50, le contact etait oublie et le trait de confirmation avait change. Affichage et messages d'information seulement.
+    bool vives = barstate.islast or time > timenow - 14400000
+    if vives and array.size(solX) > 0      // une zone cassee ne quitte pas le moteur : la suivante devient la zone 1 partout
         for x = array.size(solX) - 1 to 0
             if array.get(solX, x) == 1
                 array.remove(solB, x)
@@ -1852,20 +1853,17 @@ f_moteur() =>
                 array.remove(solT, x)
                 array.remove(solR, x)
                 array.remove(solC, x)
-    if barstate.islast
-        zr := array.new<int>()
-        if array.size(zb) > 0
-            for x = 0 to array.size(zb) - 1
-                array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
-        if solide
-            zr := array.copy(solR)
+    array<int> zr = vives ? array.copy(solR) : na
+    if vives and not solide and array.size(zb) > 0
+        for x = 0 to array.size(zb) - 1
+            array.push(zr, f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
     // BTC : le SL et les TP que le moteur viserait si le prix rebondissait au bord de chaque zone solide. Meme fonction que la
     // vraie entree (f_objectifs), pour que la pre-alerte et le plan ne puissent pas diverger. AUCUNE decision ne les lit.
     array<float> prS = array.new<float>()
     array<float> pr1 = array.new<float>()
     array<float> pr2 = array.new<float>()
     array<float> pr3 = array.new<float>()
-    if solide and barstate.islast and array.size(solB) > 0
+    if vives and array.size(solB) > 0
         for x = 0 to array.size(solB) - 1
             int sx = array.get(solR, x)
             float ex = sx == 1 ? array.get(solH, x) : array.get(solB, x)
@@ -1877,7 +1875,7 @@ f_moteur() =>
             array.push(pr3, p3)
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, barstate.islast ? array.copy(solC) : na) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -3074,7 +3072,7 @@ if barstate.islast
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
         if tS != 0 and not na(tN)
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=4, style=line.style_solid))
-            array.push(etiqRangs, label.new(bar_index + 30, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min\n" + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
+            array.push(etiqRangs, label.new(bar_index + 10, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min\n" + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
@@ -3087,7 +3085,7 @@ if barstate.islast
                 attend := "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") + (pContact ? "" : "\nsans contact : pas d'entree")
             string tVal = "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous "))
             array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
-            array.push(etiqRangs, label.new(bar_index + 30, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
+            array.push(etiqRangs, label.new(bar_index + 10, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
     [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)

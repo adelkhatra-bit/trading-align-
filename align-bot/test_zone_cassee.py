@@ -33,7 +33,7 @@ class Regle(unittest.TestCase):
         suiveur = MOTEUR.index("if slS and solide and barstate.isconfirmed and array.size(solB) > 0")
         retrait = MOTEUR.index("array.remove(solB, x)")
         self.assertLess(suiveur, retrait)
-        self.assertLess(retrait, MOTEUR.index("zr := array.copy(solR)"))
+        self.assertLess(retrait, MOTEUR.index("zr = vives ? array.copy(solR)"))
         self.assertLess(retrait, MOTEUR.index("array.copy(solide ? solB : zb)"))
 
 
