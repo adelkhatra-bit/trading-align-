@@ -2572,13 +2572,24 @@ f_zonesDe(int cote) =>
     [cb, ch, ct]
 [vertB, vertH, vertT]    = f_zonesDe(1)
 [rougeB, rougeH, rougeT] = f_zonesDe(-1)
-[achBas, achHaut, achTouches, achDist] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
-[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
+// Adel, 28 decembre 14 h 36 : « il manque la zone, il y en a plus que 2, avant on en avait 3 ». Prix DANS la zone 1 : elle ne comptait plus, perdait
+// son nom et les autres changeaient de numero, au moment ou elle sert. Les noms se comptent depuis le bord de la zone ou se trouve le prix. Affichage seul.
+f_depuis(int cote, array<float> bb, array<float> hh) =>
+    float p = close
+    for [i, b] in bb
+        float h = array.get(hh, i)
+        if close >= b and close <= h
+            p := cote == 1 ? math.max(p, h + syminfo.mintick) : math.min(p, b - syminfo.mintick)
+    p
+float pxA = f_depuis(1, vertB, vertH)
+float pxV = f_depuis(-1, rougeB, rougeH)
+[achBas, achHaut, achTouches, achDist] = f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
+[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
 // On entre au BORD de la zone, celui que le prix touche en premier.
-float achEnt  = na(achHaut) ? na : achHaut
-float achStop = na(achBas)  ? na : achBas  - margeConf * atr15
-float shoEnt  = na(shoBas)  ? na : shoBas
-float shoStop = na(shoHaut) ? na : shoHaut + margeConf * atr15
+float achEnt  = achHaut
+float achStop = achBas  - margeConf * atr15
+float shoEnt  = shoBas
+float shoStop = shoHaut + margeConf * atr15
 // ═══ ARRIVEE SUR ZONE ═══
 // Adel, 26 decembre : « dans une zone a 49 133, des qu'on est a 49 154, il faut que la pre-alerte s'active : il regarde
 // les UT, il regarde le RSI, et il aligne la pre-entree ». CAUSE : ZONE_APPROCHEE exige au moins 1 ATR 15 min de distance ;
@@ -2924,14 +2935,7 @@ if nCasse or pCasse
 // Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Affichage seul : aucune entree, aucune alerte ne les lit.
 var array<line>  trRangs   = array.new<line>()
 var array<label> etiqRangs = array.new<label>()
-// Une etiquette de zone qui tombe sur l'entree, le stop ou un TP se decale au-dessus ou en dessous au lieu de les recouvrir.
-f_styleZone(float niv) =>
-    float gene = na
-    if vSens != 0 and not na(atr15)
-        for v in array.from(vEnt, vStop, vObj, vObj2, vObj3)
-            if not na(v) and math.abs(v - niv) < 0.35 * atr15 and (na(gene) or math.abs(v - niv) < math.abs(gene - niv))
-                gene := v
-    na(gene) ? label.style_label_left : niv >= gene ? label.style_label_lower_left : label.style_label_upper_left
+// Les noms de zones sont a droite du bloc, les prix du plan a gauche (28 decembre) : plus rien a decaler.
 // Position ouverte : toutes les zones deviennent grises, il ne reste que l'entree, le stop, les TP et la zone du prochain TP.
 // Sans position : achat en vert, short en rouge, rien d'autre. Un refus (4 h contre...) se lit dans le tableau. Adel, 26 decembre.
 f_montrerRang(int cote, int rang) =>
@@ -2939,15 +2943,16 @@ f_montrerRang(int cote, int rang) =>
     array<float> lb = cote == 1 ? vertB : rougeB
     array<float> lh = cote == 1 ? vertH : rougeH
     array<int>   lt = cote == 1 ? vertT : rougeT
-    [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang)
+    float px = cote == 1 ? pxA : pxV
+    [b, h, t, d] = f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme. Compare a la zone
     // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
-    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
+    [b2, h2, t2, d2] = f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
     if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
         float niv = cote == 1 ? h : b
         color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + f_px(niv) + "  (" + f_nomForce(t, cote) + ")", style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + f_px(niv) + "  (" + f_nomForce(t, cote) + ")", style=label.style_label_left, color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -3072,14 +3077,14 @@ if barstate.islast
                 else
                     array.push(etiqRangs, label.new(bar_index - 15, tV, "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous ")) + f_px(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : ""), style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
-    [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
-    [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
+    [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
+    [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=color.lime, width=2, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 10, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + f_px(achStop), style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 10, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + f_px(achStop), style=label.style_label_left, color=color.new(color.lime, 15), textcolor=color.black, size=size.small))
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, color=color.red, width=2, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 10, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + f_px(shoStop), style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 10, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + f_px(shoStop), style=label.style_label_left, color=color.new(color.red, 15), textcolor=color.white, size=size.small))
 
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
