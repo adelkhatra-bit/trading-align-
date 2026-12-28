@@ -118,8 +118,8 @@ class ZoneSuivie(unittest.TestCase):
 
     def test_order_blocks_5_min_montres_des_deux_cotes_jamais_une_entree(self):
         """12 h 28, or : order block vendeur 3600.05 - 3602.79 absent. Mesuré : entrer dessus perd, en 1, 5 et 15 min. Un repère seulement."""
-        self.assertIn('f_trou(blocAB, blocAH, color.teal, "ORDER BLOCK 5 min ACHETEUR', PINE)
-        self.assertIn('f_trou(blocVB, blocVH, color.purple, "ORDER BLOCK 5 min VENDEUR', PINE)
+        self.assertIn('f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR', PINE)
+        self.assertIn('f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR', PINE)
         self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 2)      # lecture et dessin, rien d'autre
 
     def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):

@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-60"
+VERSION_MOTEUR = "M1-20261228-61"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -2125,8 +2125,10 @@ string ligneSens = "5m " + f_fleche(nz(d5)) + "  15m " + f_fleche(nz(d15)) + "  
 // RSI haussier au-dessus de 55, baissier sous 45, orange entre les deux.
 f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
 // Surcharge (Adel, 27 decembre) : trop achete au-dessus de 70, trop vendu sous 30, orange au milieu.
+// 28 decembre 16 h 24 : « chaque unite n'arrive pas a 100 % au meme niveau, compare avec l'historique ». Mesure aux grands sommets et creux (4 ATR), BTC
+// et or : RSI median 65 a 67 / 33 a 35 de 1 min a 4 h, 69 / 34 en jour. Le meme niveau partout ; au passage de 70 / 30 le prix se retourne une fois sur deux.
 // Pourcentage : 0 % au milieu (RSI 50), 100 % quand la surcharge est atteinte (70 a l'achat, 30 a la vente).
-f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) / 20 * 100))
+f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) * 5))
 f_surcharge(float v) => na(v) ? "" : (v >= 70 ? "▼ TROP HAUT " : v <= 30 ? "▲ TROP BAS " : v > 50 ? "▲ " : "▼ ") + str.tostring(f_pctSurcharge(v), "#") + "%"
 f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
 f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
@@ -2182,6 +2184,7 @@ f_reperes(float mini) =>
 // Adel, 28 decembre 12 h 28, or : « il est en train de construire un order block, les gens preparent un short dans les 3602 ». Vrai : 3600.05 - 3602.79,
 // valide a 11 h 30. Montre comme un blocage, PAS comme une entree. Mesure BTC, 122 jours, deux places, entree sur order block 1, 5 ou 15 min :
 // -5 973 a -17 671 points avec la confirmation du moteur, perdant aussi en ordre pose au bord.
+// 16 h 34 : « un order block vendeur, c'est rouge, un acheteur, c'est vert ».
 [cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _, blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
@@ -2199,7 +2202,7 @@ if barstate.islast and voirZones
 var array<box> trous = array.new<box>()
 f_trou(float b, float h, color c, string nom) =>
     if not na(b)
-        array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=c == color.teal ? text.align_bottom : text.align_top))
+        array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
 if barstate.islast and voirZones
     while array.size(trous) > 0
         box.delete(array.pop(trous))
@@ -2207,8 +2210,8 @@ if barstate.islast and voirZones
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
     f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
-    f_trou(blocAB, blocAH, color.teal, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
-    f_trou(blocVB, blocVH, color.purple, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
+    f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
+    f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
@@ -2257,7 +2260,7 @@ f_face(int r, string a, string b, string top) =>
 // repartir a la hausse ; de l'autre cote, rouge, zone de retournement en short ». pret : 1 vert (trop bas), -1 rouge (trop haut) ; la fleche montre alors
 // le retournement attendu. Un reperage : apres 100 % le prix ne se retourne vraiment qu'environ une fois sur deux. AFFICHAGE SEULEMENT.
 f_voyant(int col, int r, string s, color c, int pret) =>
-    table.cell(t, col, r, s, text_color=pret != 0 ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret != 0 ? f_teinte(pret, false) : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
+    table.cell(t, col, r, s, text_color=pret != 0 ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret != 0 ? f_teinte(pret, false) : color.from_gradient(18, 0, 100, #0b0e14, c))
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
 f_reste(string ut) =>
@@ -2570,7 +2573,8 @@ var int   preBar = na
 // plateformes : +3 782 a +7 803 points, l'essentiel du gain ; les refuser l'aurait supprime).
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
-f_nomForce(int n, int cote) => f_force(n) + (f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
+// 28 decembre 16 h 24, or : « il arrive proche d'une zone, qu'est-ce qu'on attend ? ». La 4 h etait contre, l'etiquette disait seulement « apres surcharge ».
+f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()

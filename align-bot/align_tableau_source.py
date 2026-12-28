@@ -530,7 +530,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-56": "meme format ; zone contre la 4 h annoncee avec les prix de l'entree interdite",
                      "M1-20261228-57": "meme format ; plan prevu affiche meme loin du prix",
                      "M1-20261228-58": "meme format ; la zone 15 min attend toujours une surcharge, meme dans le sens de la 1 h et du jour",
-                     "M1-20261228-59": "meme moteur ; seules les couleurs du tableau changent"}
+                     "M1-20261228-59": "meme moteur ; seules les couleurs du tableau changent",
+                     "M1-20261228-60": "meme moteur ; seul le nom des zones contre la 4 h change"}
 
 
 def version_attendue(chemin=PINE):

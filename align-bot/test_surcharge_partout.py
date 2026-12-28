@@ -35,7 +35,7 @@ class Graphique(unittest.TestCase):
 
 class Pourcentage(unittest.TestCase):
     def test_meme_echelle_sur_le_graphique_et_telegram(self):
-        self.assertIn("math.min(100, math.floor(math.abs(v - 50) / 20 * 100))", PINE)
+        self.assertIn("math.min(100, math.floor(math.abs(v - 50) * 5))", PINE)
         for rsi, attendu in ((50, "surcharge 0 %"), (60, "surcharge 50 %"), (70, "surcharge 100 %"), (31, "surcharge 95 %"), (29, "VENTE 100 %")):
             self.assertIn(attendu, src.lignes_rsi(f"5 min {rsi}", "5 min 10 %")[0])
 
