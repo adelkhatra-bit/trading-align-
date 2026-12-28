@@ -282,13 +282,13 @@ jobs:
 
       - name: Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD)
         id: bridge
-        # Contrôle strict et inchangé des données TradingView/ROBOT V12. S'il échoue : MODE SANS SIGNAL.
+        # V25 est retiré : contrôle de la source canonique ALIGN TABLEAU. En cas d'échec : MODE SANS SIGNAL.
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
         run: |
           # Adel, 23 déc. 2026 : V25 est retiré ; ALIGN TABLEAU est la seule source canonique.
-          # Le préflight vérifie désormais les endpoints TABLEAU BTC et GOLD avant d'autoriser le worker.
+          # Le préflight vérifie les endpoints ALIGN TABLEAU BTC et GOLD avant d'autoriser le worker.
           if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.V25_RETIRE else 1)"; then
             # V25 est retire : le preflight doit verifier le vrai endpoint ALIGN TABLEAU,
             # jamais contourner le controle au motif que l'ancien bridge n'est plus utilise.
