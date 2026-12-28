@@ -507,7 +507,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-52": "meme format et memes regles ; etiquettes de prix a gauche des bougies",
                      "M1-20261228-53": "meme format et memes regles ; etiquettes de prix sur les dernieres bougies",
                      "M1-20261228-54": "meme format et memes regles ; nom des zones loin du bloc",
-                     "M1-20261228-55": "meme format et memes regles ; prix du plan pres du prix, pas a l'entree du bloc"}
+                     "M1-20261228-55": "meme format et memes regles ; prix du plan pres du prix, pas a l'entree du bloc",
+                     "M1-20261228-56": "meme format ; zone contre la 4 h annoncee avec les prix de l'entree interdite"}
 
 
 def version_attendue(chemin=PINE):
@@ -752,6 +753,10 @@ N'entre pas : la zone n'a pas été touchée|Do not enter: the zone was not touc
 N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
 N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
+⛔ Pas d’achat ici : la tendance 4 h est en BAISSE|⛔ No buy here: the 4h trend is DOWN
+⛔ Pas de vente ici : la tendance 4 h est en HAUSSE|⛔ No sell here: the 4h trend is UP
+🟥 On cherche une VENTE (short), à la prochaine zone :|🟥 Looking for a SELL (short), at the next zone:
+🟩 On cherche un ACHAT (long), à la prochaine zone :|🟩 Looking for a BUY (long), at the next zone:
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
 RETOUR SUR LE DERNIER SOMMET|BACK TO THE LAST HIGH
 RETOUR SUR LE DERNIER CREUX|BACK TO THE LAST LOW
@@ -979,6 +984,12 @@ def _lignes_message(evt):
         touchee = any(x.lower().startswith("etat ") and "zone touch" in x.lower() for x in texte)
         lignes = [f"{'👆' if touchee else '🎯'} {marche} — {'ZONE TOUCHÉE' if touchee else 'PRÉ-ALERTE'} : le prix {'a touché ' if touchee else 'se rapproche d’' if prevu else 'arrive sur '}une zone {'d’achat' if achat else 'de vente'}",
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
+        # Adel, 28 décembre 14 h 18 : « si la tendance est baissière, il faut qu'on cherche des positions à la baisse, là ça porte à confusion ».
+        # Le graphique (-57) envoie alors les prix du sens de la 4 h, annoncés par la ligne « Cherche » : jamais ceux d'une entrée interdite.
+        cherche = any(x.startswith("Cherche ") for x in texte)
+        if cherche:
+            lignes[1:] = [f"⛔ Pas {'d’achat' if achat else 'de vente'} ici : la tendance 4 h est en {'BAISSE' if achat else 'HAUSSE'}",
+                          "🟥 On cherche une VENTE (short), à la prochaine zone :" if achat else "🟩 On cherche un ACHAT (long), à la prochaine zone :"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
                 "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
         retour = next((x for x in texte if x.startswith("Retournement RSI ")), None)
@@ -989,10 +1000,10 @@ def _lignes_message(evt):
                 lignes += lignes_rsi(x[4:], retour[17:])
                 continue
             for debut, nom in noms.items():
-                if x.startswith(debut + " "):
+                if x.startswith(debut + " ") and not (cherche and debut in ("Declencheur", "Avis")):
                     lignes.append(f"{nom} : {re.sub(r'  +', ' ', x[len(debut):].strip())}")
                     break
-        if prevu:      # 27 decembre : prix reparti a 55 points de la zone, Adel attendait l'entree
+        if prevu and not cherche:      # 27 decembre : prix reparti a 55 points de la zone, Adel attendait l'entree
             bord = evt.get("zone_high") if achat else evt.get("zone_low")
             if any("4 h est contre" in x.lower() for x in texte):
                 lignes.append("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.")

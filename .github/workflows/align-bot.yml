@@ -18,13 +18,6 @@ permissions:
   models: read
   actions: read    # lire l'état des runs : attendre que l'ancien worker ait fini de sauvegarder sa mémoire
 
-concurrency:
-  # Un seul worker de production. Ne jamais annuler le worker actif :
-  # il doit terminer son tour et sauvegarder state.json (anti-doublons,
-  # abonnements, suivis et offsets Telegram) avant le worker suivant.
-  group: align-bot
-  cancel-in-progress: false
-
 jobs:
   validate:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -35,6 +28,13 @@ jobs:
     if: >-
       github.repository == 'adelkhatra-bit/trading-align-' &&
       needs.validate.result == 'success'
+    concurrency:
+      # Un seul worker de production. Ne jamais annuler le worker actif : il doit terminer son tour et sauvegarder state.json
+      # (anti-doublons, abonnements, suivis et offsets Telegram) avant le worker suivant.
+      # Posé sur ce job et non sur tout le workflow (28 décembre) : les contrôles du nouveau tournent pendant que l'ancien
+      # envoie encore, la coupure passe d'environ 4 minutes à moins d'une.
+      group: align-bot
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 355
     defaults:

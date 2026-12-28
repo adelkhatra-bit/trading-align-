@@ -61,7 +61,7 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn("⚠️ Entrée possible seulement si le prix touche 48806.51, ou s'il laisse 2 mèches juste avant.", lignes)
         self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
         self.assertIn('"\\nTopStep  entree " + f_top(ent)', PINE)
-        self.assertIn("    float ent = sz == 1 ? hz : bz\n", PINE)
+        self.assertIn("    float ent = autre ? (sz == 1 ? v1Bas : a1Haut) : sz == 1 ? hz : bz\n", PINE)      # contre la 4 h : prix du sens de la 4 h
 
     def test_4_h_contre_prevenu_mais_sans_promettre_d_entree(self):
         contre = self.TEXTE.replace("Avis  rien ne bloque, j'attends le rebond confirme", "Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas")
@@ -70,6 +70,37 @@ class PlanPrevu(unittest.TestCase):
             lignes = src.lignes_message(arrivee(0, bar=1, sens=sens, texte=contre))
             self.assertIn("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.", lignes)
             self.assertFalse(any("Entrée possible seulement" in x for x in lignes))
+
+    def test_contre_la_4_h_les_prix_sont_ceux_de_la_tendance(self):
+        """28 décembre 14 h 18 : « si la tendance est baissière, il faut qu'on cherche des positions à la baisse, là ça porte à confusion »."""
+        top = "TopStep  entree 3627.7, SL 3636.6, TP 3614.1 / 3605.0 / 3594.9 · "
+        for sens, titre, pas, cherche, mot, tendance in (
+                ("LONG", "ACHAT (long)", "⛔ Pas d’achat ici : la tendance 4 h est en BAISSE", "🟥 On cherche une VENTE (short), à la prochaine zone :", "VENTE (short)", "No buy here: the 4h trend is DOWN"),
+                ("SHORT", "VENTE (short)", "⛔ Pas de vente ici : la tendance 4 h est en HAUSSE", "🟩 On cherche un ACHAT (long), à la prochaine zone :", "ACHAT (long)", "No sell here: the 4h trend is UP")):
+            for etat in ("", "Etat  zone touchee · "):
+                texte = (f"{'👆 ZONE TOUCHEE' if etat else '🎯 ZONE PROCHE'} — {titre} — XAUUSD · {etat}Zone  3581.01 - 3589.60   (15 min) · Cherche  {mot} · Entree visee  3615.04   (bord de la zone) · "
+                         f"SL prevu  3623.90 · TP 1 prevu  3601.36 · TP 2 prevu  3592.30 · TP 3 prevu  3582.26 · {top}Declencheur  valide si cloture 1 min au-dessus de 3600.15, entree a la cloture de cette bougie · "
+                         "Prix  3589.50, a 0.00 de la zone · Unites  5m ▼  15m ▼  1h ▼  4h ▼  J ▼  S ▼ · RSI  5 min 38, 15 min 37, 1 h 38, 4 h 41 · "
+                         "Retournement RSI  5 min 100 %, 15 min 89 %, 1 h 85 %, 4 h 89 % · Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas · Ce n'est PAS une entree : attends ENTRY READY.")
+                self.assertLess(len(texte), 900)      # le relais coupe à 900
+                lignes = src.lignes_message(arrivee(0, bar=1, sens=sens, texte=texte, zone_low=3581.01, zone_high=3589.60))
+                self.assertEqual(lignes[1:3], [pas, cherche])
+                self.assertFalse(any("possible" in x or "Déclencheur" in x for x in lignes), lignes)
+                self.assertEqual(lignes[-1], "N'entre pas encore : attends le message d'entrée.")
+                rendu = src.rendu_telegram("\n".join(lignes))
+                visible = rendu.split("<blockquote")[0]
+                for prix in ("3615.04", "3623.90", "3601.36", "3592.30", "3582.26", "3627.7", "3636.6", "3614.1"):
+                    self.assertIn(f"<b>{prix}</b>", visible)
+                self.assertNotIn("3581.01", visible)      # la zone touchée est dans « En savoir plus »
+                anglais = src.en_anglais("\n".join(lignes))
+                self.assertIn(tendance, anglais)
+                self.assertNotRegex(anglais, "cherche|tendance|prochaine")
+
+    def test_l_ecran_montre_le_plan_du_sens_de_la_4_h(self):
+        self.assertIn("if not na(pr) and nz(d240) != -cote and (pd <= arrPortee or nz(d240) == cote) and f_roleZone(pb, ph) == cote", PINE)
+        self.assertIn("else if pS == cote and not pAnnule", PINE)      # 14 h 23 : un plan annulé ne reste plus affiché
+        self.assertIn('"SHORT  (4 h en BAISSE)"', PINE)
+        self.assertIn("if tS != 0 and not na(tN) and not contre", PINE)
 
     def test_150_points_sur_btc_et_9_sur_l_or(self):
         self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15", PINE)

@@ -16,7 +16,7 @@ class Plan(unittest.TestCase):
     def test_reste_jusqu_a_la_cassure_une_position_ou_4_h(self):
         self.assertIn("if vSens != 0 or gOn\n        pS := 0", BLOC)
         self.assertIn("(pS == 1 ? close < pB : close > pH) or time - pT > 4 * 3600000", BLOC)
-        self.assertIn("else if pS == cote\n                int garde = f_rangProche(pB, pH, cote)", DESSIN)
+        self.assertIn("else if pS == cote and not pAnnule      // 14 h 23 : « pourquoi on a encore le long en gris ? il est annule, on devrait recalculer » : zone suivante\n                int garde = f_rangProche(pB, pH, cote)", DESSIN)
 
     def test_btc_et_or_achat_et_vente(self):
         self.assertIn("if bonneUT and solide and moteurActif and barstate.isconfirmed", BLOC)

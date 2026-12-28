@@ -61,8 +61,9 @@ class Code(unittest.TestCase):
 
     def test_entree_impossible_n_affiche_plus_confirme(self):
         """11 h 13 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'une confirmation ? »."""
-        self.assertIn('if motif != ""\n                array.push(etiqRangs, label.new(bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D\'ENTREE " + motT', PINE)
-        self.assertIn('nz(d240) == -tS ? "la 4 h est en " + (tS == 1 ? "BAISSE" : "HAUSSE")', PINE)
+        self.assertIn('if motif != ""\n                    array.push(etiqRangs, label.new(bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D\'ENTREE " + motT', PINE)
+        self.assertIn('contre ? "zone contre la 4 h,', PINE)
+        self.assertIn("bool contre = nz(d240) == -tS", PINE)
         self.assertIn("not f_zoneEntree(array.get(zt, rT), tS)", PINE)      # l'unite de CETTE zone, pas de la plus proche
 
     def test_btc_et_or_utilisent_la_meme_regle(self):

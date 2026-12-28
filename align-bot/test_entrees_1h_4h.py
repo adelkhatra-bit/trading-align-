@@ -20,7 +20,8 @@ class Entrees(unittest.TestCase):
 
     def test_pre_alerte_tableau_et_traits_couvrent_les_trois_zones(self):
         """Adel, 27 decembre : « on approche la zone, ca renvoie la prealerte [...] assure-toi qu'il y a bien le trait »."""
-        for nom in ("sProB", "rProB", "a1Bas", "v1Bas"):
+        self.assertEqual(PINE.count("f_zoneRang(close, atr15, porteeZones, zb, zh, zt,"), 3)      # un seul calcul par côté, plus la zone visée
+        for nom in ("a1Bas", "v1Bas"):
             self.assertRegex(PINE, re.escape("[" + nom) + r"[^\n]*f_zoneRang\(close, atr15, porteeZones, zb, zh, zt,")
         self.assertNotIn("entB", PINE)
         # la pre-alerte et le trait disent quand la 15 min attend encore une surcharge

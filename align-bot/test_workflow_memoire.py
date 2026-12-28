@@ -66,13 +66,15 @@ class MemoireDuBot(unittest.TestCase):
         self.assertIn("inputs.duree_longue && '21000'", self.t)
 
     def test_worker_actif_jamais_annule_avant_sauvegarde(self):
-        bloc = self.t[self.t.index("concurrency:"):self.t.index("jobs:")]
+        self.assertEqual(self.t.count("concurrency:"), 1)
+        self.assertLess(self.t.index("  signaux:"), self.t.index("concurrency:"))      # 28 décembre : les contrôles du nouveau tournent pendant que l'ancien envoie
+        bloc = self.t[self.t.index("concurrency:"):self.t.index("timeout-minutes: 355")]
         self.assertIn("group: align-bot", bloc)
         self.assertIn("cancel-in-progress: false", bloc)
         self.assertNotIn("cancel-in-progress: true", bloc)
 
     def test_permissions_minimales(self):
-        entete = self.t[self.t.index("permissions:"):self.t.index("concurrency:")]
+        entete = self.t[self.t.index("permissions:"):self.t.index("jobs:")]
         self.assertIn("actions: read", entete)
         self.assertIn("contents: write", entete)                                         # uniquement la branche live-data (test_live_securite)
         self.assertNotIn("actions: write", entete)

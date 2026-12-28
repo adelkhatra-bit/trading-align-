@@ -17449,7 +17449,9 @@ def annonces_et_sessions(etat, maintenant, derniers):
         cle_evt = economic_news.event_key(e)
         bloque = bool(e.get("entry_block", e.get("impact") in ("High", "Medium")))
         # Les commentateurs BTC et Gold reçoivent les annonces fortes et les prises de parole ; les petites restent chez le propriétaire.
-        publics = tuple(MARCHES) if bloque or economic_news.famille(e)[0] == "parole" else ()
+        parole = economic_news.famille(e)[0] == "parole"
+        zone = economic_news.zone(e)
+        publics = tuple(MARCHES) if bloque or parole or zone != "USD" else ()
         sens_marche = "\n" + "\n".join(economic_news.impact_lines(e))
         if 55 * 60 < reste <= 60 * 60 and f"ev60{cle_evt}" not in vus:
             vus.append(f"ev60{cle_evt}")
@@ -17459,7 +17461,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
                            f"🔒 En position ? Vérifie ton SL ; ne le déplace pas sans validation du coach\n"
                            f"🔢 Prévu : {e.get('prev') or '?'} • avant : {e.get('avant') or '?'}{sens_marche}\n🔎 {trace}", *publics))
             else:
-                out.append(annonce(f"🔎 VEILLE MACRO USD DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']} (impact {e.get('impact', 'Low')})\n"
+                out.append(annonce(f"{'🎤 DISCOURS' if parole else '🔎 VEILLE MACRO'} {zone} DANS 1 H — {heure(e['t'])}\n🗞 {e['titre']} (impact {e.get('impact', 'Low')})\n"
                            f"{sens_marche.strip()}\n🔎 {trace}", *publics))
         # Palier 40 min supprimé : l'avertissement principal reste celui de 15 min.
         # Rapport après publication : on le garde jusqu'à 45 min pour survivre à un redémarrage.
@@ -17490,6 +17492,15 @@ def annonces_et_sessions(etat, maintenant, derniers):
             out.append(annonce(message, *publics))
             if e.get("actual") not in (None, ""):
                 vus.append(f"evactual{cle_evt}")
+        # Adel, 28 décembre : « qu'on ait le retour du discours, si c'est favorable pour le BTC ou le Gold ». À 5 min un discours commence à peine :
+        # second bilan à 30 min, sur le prix réel. Une seule fois ; perdu plutôt que tardif au-delà d'une heure.
+        if parole and 30 * 60 <= -reste <= 60 * 60 and f"evb{cle_evt}" not in vus:
+            faits = [(mk, economic_news.reaction(mk, (derniers or {}).get(mk, {}).get("m1"), e["t"])) for mk in MARCHES]
+            if any(x for _, x in faits):
+                vus.append(f"evb{cle_evt}")
+                out.append(annonce(f"🎤 RETOUR DU DISCOURS — {e['titre']}\n🕒 Commencé à {heure(e['t'])}\n"
+                                   + "\n".join(f"{ICONE.get(mk, '')} {mk} : {x}" for mk, x in faits if x)
+                                   + "\n📈 Ce que le prix a fait depuis le début, pas une prévision.\n🛡 Attends le message d'entrée.", *publics))
         # Si la valeur arrive dans le flux après le premier rapport, envoie une mise à jour unique.
         if 8 * 60 < -reste <= 45 * 60 and e.get("actual") not in (None, "") and f"evactual{cle_evt}" not in vus:
             vus.append(f"evactual{cle_evt}")
@@ -17509,7 +17520,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
                                 f"⏳ Risque élevé jusqu'à {fin}\n{sens_marche}\n🔎 {trace}")
             else:
                 impact_news = e.get("impact") or e.get("importance") or "Low"
-                texte_alerte = (f"🔎 VEILLE MACRO dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n"
+                texte_alerte = (f"{'🎤 DISCOURS' if parole else '🔎 VEILLE MACRO'} {zone} dans {round(reste / 60)} min ({heure(e['t'])})\n📰 {e['titre']} — impact {impact_news}\n"
                                 f"{sens_marche}\n🔎 {trace}")
             out.append(annonce(texte_alerte + (f"\n\n🧠 L'avis de l'IA ALIGN\n{avis}{ligne_sources(etat, cle_news)}" if avis else ""), *publics))
         # Palier 5 min supprimé : le rappel 15 min reste le dernier avertissement avant publication.
@@ -21876,13 +21887,18 @@ def _demander_arret(signum, frame):
         threading.Thread(target=_arret_garanti, name="ALIGN-Arret-Garanti", daemon=True).start()
 
 
-RELEVE_VERIF_SEC = 30     # toutes les 30 s : un worker plus récent attend-il ? (GitHub n'a pas toujours transmis le SIGINT d'annulation)
+RELEVE_VERIF_SEC = 15     # toutes les 30 s : un worker plus récent attend-il ? (GitHub n'a pas toujours transmis le SIGINT d'annulation)
 
 def statut_job_signaux(jobs):
     """Un job signaux absent d'un run queued est pending ; seul un vrai skipped ne déclenche pas la relève."""
     job = next((item for item in (jobs or []) if item.get("name") == "signaux"), None)
     if job is None:
-        return "pending"
+        # Adel, 28 décembre : « prévois la latence ». L'ancien s'arrêtait AVANT les 3 min de contrôles du nouveau : 4 min sans messages.
+        # Il travaille maintenant jusqu'à ce que ces contrôles soient réussis ; s'ils échouent, il continue.
+        controle = next((item for item in (jobs or []) if str(item.get("name") or "").startswith("validate")), None)
+        if controle is None or controle.get("status") != "completed":
+            return "controle"
+        return "pending" if controle.get("conclusion") == "success" else "completed"
     status = str(job.get("status") or "").lower()
     if status in {"queued", "in_progress", "waiting", "pending", "requested"}:
         return status
@@ -21895,7 +21911,7 @@ def releve_en_attente(runs, mon_id):
     """Vrai si un run plus récent du worker ALIGN est en file / en cours : l'ancien doit s'arrêter LUI-MÊME pour sauver sa mémoire.
     Cause réelle constatée (13/11) : annulation douce jamais reçue → annulation forcée → mémoire non sauvée → doublons au redémarrage."""
     actifs = {"queued", "in_progress", "waiting", "pending", "requested"}
-    return any(int(r.get("id") or 0) > mon_id and r.get("status") in actifs and r.get("worker_job_status") not in {"skipped", "completed", "cancelled"} for r in runs or [])
+    return any(int(r.get("id") or 0) > mon_id and r.get("status") in actifs and r.get("worker_job_status") not in {"skipped", "completed", "cancelled", "controle"} for r in runs or [])
 
 def surveiller_releve():
     """Thread : demande l'arrêt propre (sauvegarde puis sortie) dès qu'un nouveau worker est lancé."""

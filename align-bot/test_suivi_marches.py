@@ -470,12 +470,14 @@ class ReleveDuWorker(unittest.TestCase):
         self.assertFalse(ab.releve_en_attente([{"id": 12, "status": "in_progress", "worker_job_status": "skipped"}], 10))
         self.assertTrue(ab.releve_en_attente([{"id": 12, "status": "in_progress", "worker_job_status": "in_progress"}], 10))
 
-    def test_job_signaux_absent_d_un_run_queue_est_pending(self):
-        statut = ab.statut_job_signaux([])
-        self.assertEqual(statut, "pending")
-        self.assertTrue(ab.releve_en_attente([
-            {"id": 12, "status": "queued", "worker_job_status": statut}
-        ], 10))
+    def test_l_ancien_travaille_tant_que_les_controles_du_nouveau_ne_sont_pas_reussis(self):
+        """28 décembre : coupé de 11 h 35 à 11 h 39, une pré-alerte or est arrivée avec 5 min de retard."""
+        nom = "validate / validate"
+        for jobs, passe in (([], False), ([{"name": nom, "status": "in_progress"}], False), ([{"name": nom, "status": "queued"}], False),
+                            ([{"name": nom, "status": "completed", "conclusion": "failure"}], False), ([{"name": nom, "status": "completed", "conclusion": "cancelled"}], False),
+                            ([{"name": nom, "status": "completed", "conclusion": "success"}], True),
+                            ([{"name": nom, "status": "completed", "conclusion": "success"}, {"name": "signaux", "status": "pending"}], True)):
+            self.assertEqual(ab.releve_en_attente([{"id": 12, "status": "in_progress", "worker_job_status": ab.statut_job_signaux(jobs)}], 10), passe, jobs)
 
     def test_job_signaux_explicitement_skipped_ne_declenche_pas_la_releve(self):
         statut = ab.statut_job_signaux([

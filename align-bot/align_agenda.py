@@ -155,6 +155,7 @@ OUVERTURES = (   # code, nom, fuseau, heure locale, fériés
     ("chine", "Chine et Hong Kong (Asie)", "Asia/Shanghai", (9, 30), feries_chine),
     ("londres", "Londres", "Europe/London", (8, 0), feries_uk),
     ("europe", "Europe (Paris, Francfort)", "Europe/Paris", (9, 0), feries_europe),
+    ("comex", "New York, séance de l'or (COMEX)", "America/New_York", (8, 20), feries_us),
     ("wall", "Wall Street (US)", "America/New_York", (9, 30), feries_us),
     ("gold", "Gold (CME)", "America/Chicago", (17, 0), feries_or),      # réouverture du soir, dimanche compris
 )
@@ -402,7 +403,7 @@ def ligne_position(marche, pos):
 
 def textes_publics(e, p, delai):
     """(marchés, français, anglais) d'une ouverture pour les chaînes et les abonnés. Aucun niveau, aucune position."""
-    or_seul = e.get("codes") == ["gold"]
+    or_seul = set(e.get("codes") or ()) <= {"gold", "comex"} and bool(e.get("codes"))
     mk = ("GOLD",) if or_seul else ("BTC", "GOLD")
     noms, h = "Gold" if or_seul else "BTC et Gold", heure(e["t"])
     note = f" ({e['note']})" if e.get("note") else ""

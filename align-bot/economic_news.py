@@ -126,17 +126,25 @@ def _official_source(title):
     return None
 
 
+# Adel, 28 décembre 2026 : « que tous les discours [...] tout ce qui pourrait faire bouger le marché ». Hors États-Unis : seulement les annonces
+# fortes et les prises de parole des grandes banques centrales. Information : jamais bloquantes, jamais présentées comme des news USA.
+MONDE = {"EUR": "Zone euro (BCE)", "GBP": "Royaume-Uni", "JPY": "Japon", "CNY": "Chine"}
+
+
 def normaliser_evenement(raw, retrieved_at):
-    """Normalise un événement USD et conserve les limites de provenance."""
+    """Normalise un événement USD, ou une annonce forte / un discours d'une autre grande banque centrale, et conserve les limites de provenance."""
     if not isinstance(raw, dict):
         return None
     currency = _clean(raw.get("country") or raw.get("currency"), 8).upper()
     title = _clean(raw.get("title") or raw.get("name"))
     event_ts = _timestamp(raw.get("date") or raw.get("event_at"))
-    if currency != "USD" or not title or event_ts is None:
+    if not title or event_ts is None:
         return None
 
     impact = _clean(raw.get("impact") or "Unknown", 16).title()
+    monde = currency in MONDE and (impact == "High" or impact == "Medium" and famille({"titre": title})[0] == "parole")
+    if currency != "USD" and not monde:
+        return None
     lowered = title.lower()
     macro_match = any(keyword in lowered for keyword in _LOW_IMPACT_MACRO_KEYWORDS)
     if impact not in ("High", "Medium", "Low"):
@@ -146,7 +154,7 @@ def normaliser_evenement(raw, retrieved_at):
     elif impact == "Low":
         relevance = "macro_watch"
     else:
-        relevance = "calendar_impact"
+        relevance = "monde" if monde else "calendar_impact"
 
     official = _official_source(title)
     event_utc = dt.datetime.fromtimestamp(event_ts, UTC)
@@ -177,7 +185,7 @@ def normaliser_evenement(raw, retrieved_at):
     previous = _clean(raw.get("previous"), 100)
     # Les libellés FOMC (décision, taux, projections) peuvent être fournis comme
     # plusieurs lignes au même instant par le calendrier. Ils représentent un seul rendez-vous.
-    fomc_alias = any(term in lowered for term in (
+    fomc_alias = not monde and any(term in lowered for term in (
         "fomc", "economic projections", "federal funds rate", "rate decision",
     ))
     identity = "|".join((
@@ -197,7 +205,7 @@ def normaliser_evenement(raw, retrieved_at):
         "importance": impact,
         "importance_source": CALENDAR_SOURCE,
         "relevance": relevance,
-        "entry_block": impact in ("High", "Medium"),
+        "entry_block": not monde and impact in ("High", "Medium"),
         "prev": forecast,
         "forecast": forecast,
         "avant": previous,
@@ -255,13 +263,14 @@ def normaliser_evenements(raw_events, retrieved_at):
                     key=lambda value: impact_rank.get(value, 0),
                 )
                 preferred["impact"] = preferred["importance"] = impact
-                preferred["entry_block"] = impact in ("High", "Medium")
+                preferred["entry_block"] = preferred["relevance"] != "monde" and impact in ("High", "Medium")
                 daily[event["id"]] = preferred
-    all_usd = sorted(daily.values(), key=lambda event: (event["t"], event["id"]))
+    tous = sorted(daily.values(), key=lambda event: (event["t"], event["id"]))
+    all_usd = [event for event in tous if event["relevance"] != "monde"]
     blocking = [event for event in all_usd if event["impact"] in ("High", "Medium")]
     watch = [
-        event for event in all_usd
-        if event["impact"] == "Low" and event["relevance"] == "macro_watch"
+        event for event in tous
+        if event["relevance"] == "monde" or event["impact"] == "Low" and event["relevance"] == "macro_watch"
     ]
     return blocking, watch, all_usd
 
@@ -337,7 +346,7 @@ _PRIX = ("cpi", "consumer price", "ppi", "producer price", "pce", "price index",
 _TAUX = ("fed funds", "federal funds", "rate decision", "interest rate")
 _ACTIVITE = ("nonfarm", "non-farm", "payroll", "employment change", "jolts", "job openings", "gdp", "retail sales", "pmi", "ism ", "durable goods",
              "consumer confidence", "consumer sentiment", "personal spending", "personal income", "home sales", "industrial production")
-_PAROLE = ("speaks", "speech", "testifies", "press conference", "fomc statement", "meeting minutes", "economic projections", "beige book", "powell")
+_PAROLE = ("speaks", "speech", "monetary policy report hearings", "monetary policy statement", "monetary policy summary", "testifies", "press conference", "fomc statement", "meeting minutes", "economic projections", "beige book", "powell")
 
 
 def famille(event):
@@ -367,6 +376,8 @@ def impact_lines(event):
     """Ce que l'annonce veut dire pour BTC et Gold : les deux scénarios avant, le résultat après publication."""
     fam, sens = famille(event)
     garde = "⚠️ Repère habituel, pas une certitude : attends la réaction du prix."
+    if event.get("relevance") == "monde":
+        return [f"📊 {MONDE.get(event.get('currency'), 'Hors USA')} : effet indirect sur BTC et Gold, surtout par le dollar.", "Pas de sens habituel fiable : regarde la réaction du prix."]
     if fam == "parole":
         return ["📊 Impact possible sur BTC et Gold :", "🔴 Ton ferme (taux hauts plus longtemps) → plutôt BAISSE",
                 "🟢 Ton souple (baisse des taux) → plutôt HAUSSE", "Le sens dépend des mots : inconnu avant le discours.", garde]
@@ -386,6 +397,24 @@ def impact_lines(event):
     repere = f" ({prevu_txt})" if prevu_txt else ""
     return ["📊 Impact possible sur BTC et Gold :", f"{pastille[haut]} Plus HAUT que prévu{repere} → plutôt {haut}",
             f"{pastille[bas]} Plus BAS que prévu{repere} → plutôt {bas}", garde]
+
+
+def zone(event):
+    """« USD » ou le nom de la zone, pour les titres."""
+    return MONDE.get(event.get("currency"), "USD") if event.get("relevance") == "monde" else "USD"
+
+
+MOUVEMENT_MINI = {"BTC": 100.0, "GOLD": 4.0}
+
+
+def reaction(marche, bougies, depuis):
+    """« 🟢 HAUSSE (+120.0) » : ce que le PRIX a fait depuis le début d'un discours. Un fait observé, jamais une prévision. None sans bougie."""
+    apres = [x for x in bougies or [] if x.get("t", 0) >= depuis]
+    if not apres:
+        return None
+    ecart, ampleur = apres[-1]["c"] - apres[0]["o"], max(x["h"] for x in apres) - min(x["l"] for x in apres)
+    net = abs(ecart) >= MOUVEMENT_MINI.get(marche, 0) and abs(ecart) >= 0.35 * ampleur
+    return f"{('🟢 HAUSSE' if ecart > 0 else '🔴 BAISSE') if net else '⚪ sans direction nette'} ({ecart:+.1f} en {len(apres)} min)"
 
 
 def proche(evenements, maintenant, avant=15 * 60, apres=15 * 60):
