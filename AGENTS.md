@@ -1,13 +1,12 @@
-> ## ⚠️ DOCUMENT PÉRIMÉ
+> ## ARCHITECTURE CANONIQUE
 >
-> Ce document décrit l'ancien moteur **ALIGN_MTF_PRO_v25**, qui est **abandonné**.
-> L'indicateur unique du projet est **ALIGN TABLEAU**.
+> Les règles opérationnelles de ce fichier restent applicables.
+> L'indicateur unique est **ALIGN TABLEAU**.
 >
-> **➡️ Architecture réelle : [docs/ALIGN_ARCHITECTURE.md](docs/ALIGN_ARCHITECTURE.md)**
+> **➡️ Architecture technique actuelle : [docs/ALIGN_ARCHITECTURE.md](docs/ALIGN_ARCHITECTURE.md)**
 >
-> Rien n'a été supprimé ici : le contenu est conservé pour l'historique des décisions.
-> Mais **ne suis aucune de ses instructions d'installation ou d'alertes** : elles
-> renvoient à v25 et créeraient une configuration périmée.
+> Les références à v25 et ROBOT V12 ne décrivent que des composants historiques
+> ou transitoires. Elles ne doivent jamais autoriser de nouvelles décisions de trading.
 
 ALIGN TRADING — AGENT OPERATING RULES
 Policy version: 2.1
