@@ -14,7 +14,7 @@ def rejouer(bougies, bas, haut, sens, niveau):
         if etat == 0:
             if (l <= haut and c >= bas) if sens == 1 else (h >= bas and c <= haut):
                 etat, extreme = 1, l if sens == 1 else h
-        elif (c < bas) if sens == 1 else (c > haut):
+        elif (c - (bas + haut) / 2) * sens < 0:
             sorties.append("annule")
             etat = 0
         else:
@@ -44,13 +44,13 @@ class Code(unittest.TestCase):
     def test_bougies_fermees_et_4_h_jamais_contre(self):
         self.assertIn("if solide and barstate.isconfirmed and not na(atr15)", BLOC)
         self.assertIn("nz(d240) != -zs", BLOC)
-        self.assertIn("(cS == 1 ? close < cB : close > cH) or nz(d240) == -cS", BLOC)
+        self.assertIn("(close - (cB + cH) / 2) * cS < 0 or nz(d240) == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                cE := 2", BLOC)
         self.assertIn("if cE == 2 and ((cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
-        self.assertIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # cloture au-dela du bord loin : annule, comme avant
+        self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):
