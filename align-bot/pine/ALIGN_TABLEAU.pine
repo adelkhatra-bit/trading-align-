@@ -2316,10 +2316,9 @@ f_barre(float prix, string texte, color coul, string style, int epais) =>
     // En position, tous les traits partent de la bougie d'entree.
     // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
     // coupee par le bord de l'ecran. Elle part maintenant du meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
-    x1 = vSens != 0 ? math.min(math.max(vDepuis, bar_index - 4900), bar_index - 30) : bar_index - 40
-    x2 = bar_index + 14
-    l = line.new(x1, prix, x2, prix, color=coul, width=epais, style=style)
-    e = label.new(bar_index - 30, prix, texte, style=(vSens != 0 ? vSens : gOn ? gSens : aSens) == -1 ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
+    x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
+    l = line.new(x1, prix, bar_index + 14, prix, color=coul, width=epais, style=style)
+    e = label.new(bar_index - 30, prix, texte, style=aSens == -1 ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
     [l, e]
 
 if barstate.islast
@@ -3061,7 +3060,7 @@ if barstate.islast
         int rAl = f_rangProche(pB, pH, pS)
         if not na(rAl) and (pS == 1 ? close - pH : pB - close) <= arrPortee
             string manque = nz(d240) == -pS ? "4 h contre : pas d'entree" : not f_zoneEntree(array.get(zt, rAl), pS) ? "il manque la surcharge RSI 5 et 15 min" : "attend la cloture 1 min au-dela du trait"
-            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=3, bgcolor=color.new(pS == 1 ? color.lime : color.red, 70), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
+            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(pS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
@@ -3072,8 +3071,9 @@ if barstate.islast
         // Adel, 28 decembre 10 h : « pourquoi tu mets pas un trait pour avoir a quel niveau le short est annule et a quel niveau il est confirme ».
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
+        // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
         if tS != 0 and not na(tN)
-            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=2, style=line.style_solid))
+            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, xloc=xloc.bar_index, color=color.orange, width=4, style=line.style_solid))
             array.push(etiqRangs, label.new(bar_index + 30, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min\n" + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre

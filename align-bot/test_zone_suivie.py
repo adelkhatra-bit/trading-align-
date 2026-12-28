@@ -57,6 +57,11 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("eSui := label.new(bar_index - 30, vSui", PINE)
         self.assertIn('array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i)', PINE)
 
+    def test_le_trait_d_annulation_n_est_pas_cache_par_le_bord_de_la_zone(self):
+        """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""
+        self.assertIn("color=color.orange, width=4, style=line.style_solid", PINE)
+        self.assertIn("border_width=1", PINE.split("boiteTouchee := box.new(")[1].split("\n")[0])
+
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
         self.assertIn('request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)', PINE)
