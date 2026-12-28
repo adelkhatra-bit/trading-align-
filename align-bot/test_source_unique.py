@@ -88,7 +88,8 @@ class SourceUnique(unittest.TestCase):
         # Les appels legacy sont sous le garde canonique ; TABLEAU continue dans sa boucle dédiée.
         tour = next(n for n in FONCTIONS if n.name == "un_tour")
         self.assertTrue(appelle(tour, "mode_tableau_canonique"))
-        self.assertTrue(appelle(tour, "diffuser_tableau"))
+        # Le polling TABLEAU est exécuté dans le worker périodique distinct, pas dans un_tour().
+        self.assertIn("diffuser_tableau(etat)", source)
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
