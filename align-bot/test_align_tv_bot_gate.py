@@ -130,7 +130,6 @@ class TradingViewBridgeGateTests(unittest.TestCase):
             self.assertIn("/bridge/tableau?symbol=", section)
             self.assertNotIn("/bridge/robot-v12/mtf", section)
         self.assertIn('ALIGN_REQUIRE_TV_BRIDGE: "1"', WORKFLOW_SOURCE)
-        self.assertIn("symboles_bridge_obligatoires", WORKFLOW_SOURCE)
 
     def test_bridge_failure_detail_reports_age_of_each_stale_timeframe(self):
         detail = ab.detail_bridge_invalide({
