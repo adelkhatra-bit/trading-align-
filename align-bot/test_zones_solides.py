@@ -67,7 +67,7 @@ class UneSeuleSource(unittest.TestCase):
         self.assertIn("f_solide(m1Sens, m1Ext, solB, solH, solR)", MOTEUR)
         for a, b in (("zb", "solB"), ("zh", "solH"), ("zt", "solT")):
             self.assertIn(f"array.copy(solide ? {b} : {a})", MOTEUR)
-        self.assertIn("if solide\n            zr := array.copy(solR)", MOTEUR)
+        self.assertIn("array<int> zr = vives ? array.copy(solR) : na\n    if vives and not solide", MOTEUR)
 
     def test_le_tableau_ne_lit_plus_les_petites_zones_sur_btc(self):
         self.assertIn('solide ? "Achat / short" : grise ?', PINE)

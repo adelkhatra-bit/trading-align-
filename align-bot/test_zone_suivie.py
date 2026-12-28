@@ -44,7 +44,7 @@ class ZoneSuivie(unittest.TestCase):
     def test_les_deux_traits_sont_lisibles_pres_du_prix(self):
         """28 décembre 10 h : textes sortis de l'écran à gauche."""
         traits = PINE.split("string motT =")[1].split("// En position, ces deux zones")[0]
-        self.assertEqual(traits.count("label.new(bar_index + 30, "), 2)
+        self.assertEqual(traits.count("label.new(bar_index + 10, "), 2)
         self.assertNotIn("label.new(bar_index - 110", traits)
         self.assertIn('"✖ " + motT + " ANNULE', traits)
         self.assertIn('"✔ " + motT + (gOn', traits)
@@ -61,6 +61,17 @@ class ZoneSuivie(unittest.TestCase):
         """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""
         self.assertIn("color=color.orange, width=4, style=line.style_solid", PINE)
         self.assertIn("border_width=1", PINE.split("boiteTouchee := box.new(")[1].split("\n")[0])
+
+    def test_un_rechargement_n_oublie_pas_la_zone_touchee(self):
+        """BTC, 28 décembre : touchée à 10 h 28, écran rechargé à 10 h 50, plus allumée : les zones n'existaient que sur la dernière bougie."""
+        self.assertIn("bool vives = barstate.islast or time > timenow - 14400000", PINE)
+        self.assertIn("if vives and array.size(solX) > 0", PINE)
+        self.assertIn("if vives and array.size(solB) > 0", PINE)
+        self.assertEqual(PINE.count("vives ? array.copy("), 5)
+        self.assertNotIn("barstate.islast ? array.copy(", PINE)
+        # les cassées sont retirées d'un tableau recréé à chaque bougie : le moteur ne voit aucune différence
+        self.assertIn("    array<int> solX = array.new<int>()", PINE)
+        self.assertNotIn("var array<int> solX", PINE)
 
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
