@@ -161,17 +161,22 @@ class PageLive(unittest.TestCase):
         self.assertIn("https://adelkhatra-bit.github.io/trading-align-/live/align-bande-live.user.js", favori)
         self.assertNotIn("trading-auto", favori)
 
-    def test_production_bridge_requires_fresh_real_tradingview_price(self):
+    def test_production_bridge_requires_canonical_tableau_events(self):
         workflow = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
-        bridge = workflow.split("      - name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split("      - name: Analyse BTC + Gold", 1)[0]
-        self.assertIn('price = float(snap.get("price"))', bridge)
-        self.assertIn('price_updated_at = snap.get("updatedAt")', bridge)
-        self.assertIn("math.isfinite(price)", bridge)
-        self.assertIn("if not math.isfinite(price_updated_ms)", bridge)
-        self.assertIn("not math.isfinite(price_age_ms)", bridge)
-        self.assertIn("price_age_ms > 150000", bridge)  # = ACTIVE_MAX_AGE_MS du bridge (19/11)
-        self.assertIn("prix TradingView invalide ou périmé", bridge)
-        self.assertNotIn("continue-on-error: true", bridge)
+        preflight = workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+            "      - name: Restaurer le journal des alertes rapides", 1
+        )[0]
+        postrun = workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
+            "      - name: Bridge TradingView obligatoire — échec signalé", 1
+        )[0]
+        for bridge in (preflight, postrun):
+            self.assertIn("/bridge/tableau?symbol=", bridge)
+            self.assertIn('payload.get("market") != market', bridge)
+            self.assertIn('event.get("marche") != market', bridge)
+            self.assertIn("events", bridge)
+            self.assertNotIn("/bridge/robot-v12/mtf", bridge)
+        self.assertIn("TABLEAU_POSTRUN_OK", postrun)
+        self.assertIn("signal_freshness=not_proven", postrun)
 
     def test_no_forbidden_words_or_promises(self):
         mots = re.findall(r"(?i)\b(like|likes|follow|followers?|cadeau|gagn\w*|garanti\w*|profit certain|abonne\w*)\b", self.PAGE)
