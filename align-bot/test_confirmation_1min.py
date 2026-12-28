@@ -61,7 +61,7 @@ class Code(unittest.TestCase):
     def test_les_deux_traits_lisent_le_moteur_en_1_minute_sans_position(self):
         dessin = PINE.split("Etat lu =")[1]
         self.assertIn("if voirZones and solide and bonneUT and vSens == 0", dessin)
-        for x in ("✖ ANNULE si cloture 1 min", "VALIDE si cloture 1 min", "PROVISOIRE, apres contact de la zone : ", "f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)", "float cC = etat.cC", "float cB = etat.cB"):
+        for x in ("\" ANNULE\\nsi cloture 1 min\\n\"", "\" CONFIRME\\nsi cloture 1 min\\n\"", "f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : pS != 0 and (pContact or not na(pCas)) ? pC : tS == 1 ? cP : cQ, tB, tH)", "float cC = etat.cC", "float cB = etat.cB"):
             self.assertIn(x, dessin)
 
 
