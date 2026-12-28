@@ -58,8 +58,10 @@ class SourceUnique(unittest.TestCase):
 
     def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
         """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
-        with mock.patch.object(ab, "plan_indicateur", side_effect=AssertionError("ancien plan consulte")):
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \
+             mock.patch.object(ab, "plan_indicateur", side_effect=AssertionError("ancien plan consulte")):
             self.assertEqual(ab.agent("BTC", {"require_tv_bridge": True}, {}, ""), [])
+        self.assertIn('ALIGN_TABLEAU_CANONICAL_ONLY: "1"', (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8"))
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
