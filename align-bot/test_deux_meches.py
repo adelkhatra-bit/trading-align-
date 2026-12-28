@@ -68,6 +68,7 @@ class DeuxMeches(unittest.TestCase):
         self.assertIn("nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)", PINE)
         self.assertIn("#ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)", PINE)
         self.assertIn("pret != 0 ? f_teinte(pret, false)", PINE)
+        self.assertIn('(d240 == -cote ? "\\n4 h contre : pas d\'entree" : f_zoneEntree(n, cote) ? ""', PINE)      # 16 h 24 : « qu'est-ce qu'on attend ? »
         self.assertIn("f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1)", PINE)      # allumé, la flèche montre le retournement attendu
         self.assertEqual([u for _, _, u in noms], ["1", "3", "5", "15", "60", "240", "D", "W"])
 
