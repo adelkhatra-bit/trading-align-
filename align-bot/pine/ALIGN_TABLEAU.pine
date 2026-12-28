@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-40"
+VERSION_MOTEUR = "M1-20261228-41"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -311,6 +311,7 @@ type Etat
     string qL = ""
     int tVendu = 0
     int tAchete = 0
+    array<int> zc = na
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -525,28 +526,6 @@ f_zoneRang(float px, float a15, float portee, array<float> bb, array<float> hh, 
             rh := mh
             rt := mt
             rd := md
-    [rb, rh, rt, rd]
-
-f_zoneOppose(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt, int sensDeja) =>
-    // Adel, 25 decembre : « il est en pleine hesitation, il est entre deux zones ».
-    // Renvoie la zone intacte la plus proche de l'AUTRE cote du prix. Si elle
-    // existe, le prix est pris en tenaille : on n'annonce alors AUCUN sens.
-    float rb = na
-    float rh = na
-    int   rt = 0
-    float rd = na
-    if not na(px) and not na(a15) and a15 > 0 and not na(bb) and array.size(bb) > 0
-        for i = 0 to array.size(bb) - 1
-            float bas  = array.get(bb, i)
-            float haut = array.size(hh) > i ? array.get(hh, i) : na
-            if not na(bas) and not na(haut)
-                int   sc = px < bas ? -1 : px > haut ? 1 : 0
-                float d  = px < bas ? bas - px : px > haut ? px - haut : na
-                if sc != 0 and sc != sensDeja and not na(d) and d <= portee * a15 and (na(rd) or d < rd)
-                    rd := d
-                    rb := bas
-                    rh := haut
-                    rt := array.size(tt) > i ? array.get(tt, i) : 0
     [rb, rh, rt, rd]
 
 f_recent() => barstate.islast or time > timenow - 5 * 86400000 or (joursMesure > 0 and time > last_bar_time - (joursMesure + 1) * 86400000)
@@ -1204,6 +1183,11 @@ f_moteur() =>
             mort15A := vl15
         if okH15 and not na(vh15) and close > vh15 + 0.5 * tailleV
             mort15V := vh15
+    // Adel, 27 decembre 22 h 14 : « il est venu sur la zone numero 1 [...] j'ai meme pas recu la prealerte ». La zone 50 202 - 50 368 avait ete creee a
+    // 22 h, apres la touche de 21 h 31, mais dessinee en arriere. solC : l'heure ou le moteur a connu chaque zone. Affichage seul.
+    var array<float> nivVu = array.new<float>(6)
+    var array<int>   nivT  = array.new<int>(6)
+    array<int> solC = array.new<int>()
     array<int> solX = array.new<int>()      // 1 : zone cassee
     if solide
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
@@ -1211,11 +1195,15 @@ f_moteur() =>
         array<int>   sUt  = array.from(240, 240, 60, 60, 15, 15)
         array<int>   sOk  = array.from(okL240 ? 1 : 0, okH240 ? 1 : 0, okL60 ? 1 : 0, okH60 ? 1 : 0, okL15 ? 1 : 0, okH15 ? 1 : 0)
         for x = 0 to 5
+            if nz(array.get(sNiv, x)) != nz(array.get(nivVu, x))
+                array.set(nivVu, x, array.get(sNiv, x))
+                array.set(nivT, x, bar_index == 0 ? na : time)
             if array.get(sOk, x) == 1 and not na(array.get(sNiv, x)) and not na(array.get(sAtr, x))
                 array.push(solB, array.get(sNiv, x) - 0.5 * array.get(sAtr, x))
                 array.push(solH, array.get(sNiv, x) + 0.5 * array.get(sAtr, x))
                 array.push(solT, array.get(sUt, x))
                 array.push(solR, x % 2 == 0 ? 1 : -1)
+                array.push(solC, array.get(nivT, x))
                 array.push(solX, (x == 4 and vl15 == mort15A) or (x == 5 and vh15 == mort15V) ? 1 : 0)
     // BTC : la confirmation en 1 min. Adel, 27 decembre : « quand elle monte dans la zone, elle va casser quelque chose pour
     // confirmer la baisse, elle va revenir tester et a partir de la on peut rentrer [...] aligne a la zone [...] s'il casse la zone,
@@ -1861,6 +1849,7 @@ f_moteur() =>
                 array.remove(solH, x)
                 array.remove(solT, x)
                 array.remove(solR, x)
+                array.remove(solC, x)
     if barstate.islast
         zr := array.new<int>()
         if array.size(zb) > 0
@@ -1886,7 +1875,7 @@ f_moteur() =>
             array.push(pr3, p3)
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, barstate.islast ? array.copy(solC) : na) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2032,6 +2021,7 @@ if barstate.islast
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
                 string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                     + (solide and not na(array.get(etat.zc, x)) ? "   vue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
                 array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
@@ -2196,9 +2186,6 @@ tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.
 // 2. zone du PLAN : celle d'ou part le retournement
 // 3. zone du PRIX : celle ou se trouve le prix
 [apBas, apHaut, apTouches, apSens, apDist] = f_zoneDevant(close, atr15, approcheZone, zb, zh, zt)
-[opBas, opHaut, opTouches, opDist] = f_zoneOppose(close, atr15, approcheZone, zb, zh, zt, apSens)
-// Pris entre deux zones serieuses : annoncer un sens serait mentir a Adel.
-bool entreDeux = not na(apBas) and not na(opBas) and apTouches >= 3 and opTouches >= 3
 // CAUSE DES CONTRADICTIONS : la boite est coloree par la derniere cloture 1 h nette (f_role), alors que la pre-alerte
 // nommait la zone par sa position. Un ancien support casse restait vert et s'annoncait en VENTE. Le sens n'est donc
 // etabli que si la position ET la couleur disent la meme chose. Aucune regle d'entree n'est concernee.
@@ -2207,7 +2194,7 @@ if not na(apBas) and not na(zr) and not na(zb) and array.size(zr) == array.size(
     for i = 0 to array.size(zb) - 1
         if array.get(zb, i) == apBas and array.get(zh, i) == apHaut
             apRole := array.get(zr, i)
-bool sensSur = not entreDeux and apRole == apSens
+bool sensSur = apRole == apSens
 var float affBas  = na      // zone du plan, retenue quand la preparation nait
 var float affHaut = na
 if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 and nz(gSens[1]) == 0)
@@ -2898,6 +2885,27 @@ if pCassee != 0
          + (autre ? "\nProchaine zone " + (pCassee == 1 ? "d'achat  " : "de vente  ") + f_px(suivB) + " - " + f_px(suivH) : "")
          + "\nInformation seulement, attends ENTRY READY."
     alert(f_bip(tMort, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(pCassee) + f_jtexte(tMort)), alert.freq_once_per_bar_close)
+// Adel, 27 decembre 22 h 13 : « il a ete tape 2 fois, il n'a pas signale la prealerte ». Le BTC revenait sur son sommet (50 285, puis 50 270)
+// avant une chute de 630 points, sans aucune zone connue a cet endroit. Information seulement, une fois toutes les 4 h par cote : prendre ces
+// retours contre la 4 h perd (-10 042 et -16 868 points, 122 jours).
+// Un seul calcul pour les deux cotes : pour un creux, les prix sont pris au signe pres. bord : la zone la plus proche de ce cote.
+f_retourExt(int s, float bord) =>
+    var int dit = na
+    float h = s == 1 ? -low : high
+    float ext = ta.highest(h, 240)[1]
+    int k = math.max(1, -nz(ta.highestbars(h, 240)[1]))
+    float repli = ext - ta.lowest(s == 1 ? -high : low, k)
+    bool ok = bonneUT and solide and barstate.isconfirmed and vSens == 0 and not gOn and not na(zb) and k >= 15 and repli >= atr15 and math.abs(ext - h) <= 0.25 * atr15 and (na(bord) or -s * bord - ext > atr15) and (na(dit) or time - dit >= 4 * 3600000)
+    if ok
+        dit := time
+    ok ? -s * ext : na
+float retS = f_retourExt(-1, v1Bas)
+float retA = f_retourExt(1, a1Haut)
+float reN = nz(retS, retA)
+if not na(reN)
+    int reS = na(retS) ? 1 : -1
+    string tRet = "👀 RETOUR SUR LE DERNIER " + (reS == 1 ? "CREUX" : "SOMMET") + " — " + syminfo.ticker + "\nNiveau  " + f_px(reN) + f_bipTop(reN) + "\nRetournement possible, aucune zone ici" + (nz(d240) == -reS ? " et la 4 h est CONTRE" : "") + "\nInformation seulement, attends ENTRY READY."
+    alert(f_bip(tRet, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(reS) + f_jtexte(tRet)), alert.freq_once_per_bar_close)
 if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)

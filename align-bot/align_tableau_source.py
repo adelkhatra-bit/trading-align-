@@ -491,7 +491,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261227-36": "meme format ; zone touchee muette dans les 30 min apres la pre-alerte",
                      "M1-20261227-37": "meme format ; une zone 15 min cassee peut etre reproposee",
                      "M1-20261228-38": "jamais mise en service : script trop long pour TradingView",
-                     "M1-20261228-39": "meme format ; la largeur d'une zone 15 min change a chaque bougie"}
+                     "M1-20261228-39": "meme format ; la largeur d'une zone 15 min change a chaque bougie",
+                     "M1-20261228-40": "meme format ; sans heure des zones ni message de retour sur le dernier sommet"}
 
 
 def version_attendue(chemin=PINE):
@@ -737,6 +738,9 @@ N'entre pas : la 4 h est CONTRE|Do not enter: the 4h is AGAINST
 N'entre pas : zone 15 min sans surcharge 5 et 15 min avant|Do not enter: 15 min zone without a 5 and 15 min overload before
 Information seulement, attends ENTRY READY.|Information only, wait for ENTRY READY.
 ⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.|⛔ No entry for now: the 4h is against. Just watch.
+RETOUR SUR LE DERNIER SOMMET|BACK TO THE LAST HIGH
+RETOUR SUR LE DERNIER CREUX|BACK TO THE LAST LOW
+Retournement possible, aucune zone ici|Possible reversal, no zone here
 ZONE CASSÉE, ACHAT ANNULÉ|ZONE BROKEN, BUY CANCELLED
 ZONE CASSÉE, VENTE ANNULÉE|ZONE BROKEN, SELL CANCELLED
 Une bougie 1 min a fermé au-dessus de|A 1 min candle closed above
