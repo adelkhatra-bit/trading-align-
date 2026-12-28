@@ -74,6 +74,31 @@ class Telegram(parcours.ParcoursEntree):
             self.assertEqual(len(self.envois), avant + 1, m + sens)
             self.assertIn("PRÉ-ALERTE", self.envois[-1])
 
+    def test_position_complete_du_bloc_jusqu_au_tp3_achat_et_short(self):
+        """18 h 37 : « l'entrée est validée sur Telegram, pareil pour les TP, le commentateur jusqu'à la fin, BTC et Gold ». Vrai relais, vrai pont, vrai robot."""
+        self.abonnes = ["7"]
+        for n, (tk, m, s, e, r) in enumerate((("CRYPTO:BTCUSD", "BTC", -1, 48361.4, 140.0), ("FOREXCOM:XAUUSD", "GOLD", -1, 3596.17, 6.7),
+                                              ("CRYPTO:BTCUSD", "BTC", 1, 47620.0, 140.0), ("FOREXCOM:XAUUSD", "GOLD", 1, 3590.3, 6.7))):
+            with self.subTest(marche=m, sens=s):
+                self.envois, self.recus_abonnes = [], []
+                t, ref = self.T0 + n * 7_200_000, f"{'BTC' if m == 'BTC' else 'OR'}-261228-19{n}0"
+                sl, tp = round(e - s * r, 2), [round(e + s * k * r, 2) for k in (1.01, 2, 3)]
+                j = dict(sens="LONG" if s == 1 else "SHORT", scenario=ref, position=str(t), entry=e, sl=sl)
+                self.alerte("PLAN", tk, t, **j, tp1=tp[0], tp2=tp[1], tp3=tp[2])
+                self.assertIn("ENTRY READY", self.envois[-1])
+                for x in [e, sl] + tp:
+                    self.assertIn(parcours.src._px(x), self.envois[-1])
+                self.alerte("TP1", tk, t + 60_000, **j, tp1=tp[0])
+                self.alerte("TP2", tk, t + 120_000, **j, tp2=tp[1])
+                self.alerte("STOP_DEPLACE", tk, t + 180_000, **j, stop_suiveur=tp[0])
+                self.assertIn(parcours.src._px(tp[0]), self.envois[-1])
+                self.alerte("TP3", tk, t + 240_000, **j, tp3=tp[2])
+                self.alerte("PLAN_EFFACE", tk, t + 300_000, scenario=ref, position=j["position"], texte=f"🏁 DERNIER TP ATTEINT, SORS — X · Sortie  {tp[2]}")
+                self.assertEqual(len(self.envois), 6, self.envois)
+                self.assertEqual(len(self.recus_abonnes), 6)      # le VIP reçoit la même suite
+                self.assertIsNone(self.etat["agenda_positions"][m]["pos"])
+                self.etat["tableau_source"][m]["dernier_ms"] = self.etat["tableau_source"][m]["stop_ms"] = 0      # quatre positions en deux secondes : l'ecart minimal ne compte pas ici
+
 
 if __name__ == "__main__":
     unittest.main()

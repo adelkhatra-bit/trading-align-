@@ -40,8 +40,10 @@ class Plan(unittest.TestCase):
         for ecrit in ("vSens :=", "gSens :=", "cE :=", "vEnt :="):
             self.assertNotIn(ecrit, BLOC)
 
-    def test_message_seulement_sans_contact_apres_deux_approches(self):
-        self.assertIn("if not pContact and pN >= 2 and not pDeja and not nCasse", BLOC)
+    def test_trait_casse_sans_contact_ne_bipe_plus(self):
+        """28 décembre 18 h 37 : aucun bip sans entrée possible."""
+        self.assertNotIn("pCasse ", BLOC)
+        self.assertIn("pCas := time", BLOC)      # l'heure reste écrite sur le trait
 
 
 class Diffusion(parcours.ParcoursEntree):

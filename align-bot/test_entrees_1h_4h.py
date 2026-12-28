@@ -41,7 +41,7 @@ class Entrees(unittest.TestCase):
 
     def test_mesure_eteinte_par_defaut_et_reglages_non_decales(self):
         entrees = re.findall(r"^(\w+) *= input\.", PINE, re.M)
-        self.assertEqual(entrees[-1], "joursMesure")      # en dernier : les reglages deja enregistres gardent leur place
+        self.assertEqual(entrees[-2:], ["joursMesure", "voirInfos"])      # en dernier : les reglages deja enregistres gardent leur place
         self.assertIn("joursMesure = input.int(0,", PINE)
 
 

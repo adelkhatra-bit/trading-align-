@@ -96,7 +96,7 @@ class ZoneSuivie(unittest.TestCase):
 
     def test_une_nouvelle_touche_apres_30_minutes_est_annoncee(self):
         """12 h 12 : zone allumée à l'écran, aucun message, le contact de 10 h 28 comptait encore."""
-        self.assertIn("if (not pContact or time - pVuT > 1800000) and not pRedit", PINE)
+        self.assertIn("if allumee and (not pContact or pGris or time - pVuT > 1800000) and not pRedit", PINE)
         self.assertIn("pContact := true\n                pVuT := time", PINE)
 
     def test_suiveur_derriere_l_order_block_1_h_en_miroir(self):
@@ -109,7 +109,7 @@ class ZoneSuivie(unittest.TestCase):
 
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
-        self.assertIn('request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)', PINE)
+        self.assertIn('request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=4000)', PINE)
         self.assertEqual(PINE.count('"TROU 5 min A COMBLER")\n'), 2)
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertNotIn("cinqS", moteur)

@@ -44,8 +44,35 @@ class Utiles(parcours.ParcoursEntree):
             self.assertEqual(len(self.envois), avant + 2)
 
     def test_les_textes_reconnus_sont_ceux_du_graphique(self):
-        for x in BLOQUE + (LIBRE, "👀 TRAIT CASSE, SANS ENTREE", "👀 RETOUR SUR LE DERNIER ", "❌ ZONE CASSEE, "):
+        for x in BLOQUE + (LIBRE, "❌ ZONE CASSEE, "):
             self.assertIn(x, PINE)
+        for x in ("TRAIT CASSE, SANS ENTREE", "RETOUR SUR LE DERNIER "):      # 18 h 37 : plus jamais envoyés par le graphique
+            self.assertNotIn(x, PINE)
+
+
+class GrisSilencieux(unittest.TestCase):
+    """Adel, 28 décembre 18 h 37 : « on devrait recevoir les notifications et les bips uniquement quand elles s'allument »."""
+    def test_approche_et_contact_exigent_une_zone_allumee(self):
+        self.assertIn("f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, rsi15) and not f_eteinte(array.get(zt, rg), s)", PINE)
+        self.assertIn("not enPos and not gOn and f_allumee(arrSens, arrRang)", PINE)
+        self.assertIn("bool allumee = f_allumee(pS, f_rangProche(pB, pH, pS))", PINE)
+        self.assertIn("pGris := not allumee", PINE)      # touchée en gris, puis allumée : le message part à ce moment-là
+        self.assertIn("if f_allumee(tS, rAl) and", PINE)      # le bloc ne s'éclaire pas s'il est gris
+
+    def test_informations_sans_entree_muettes_par_defaut(self):
+        self.assertIn('voirInfos  = input.bool(false, ', PINE)
+        self.assertIn("if sens4 != 0 and voirInfos\n", PINE)
+        self.assertEqual(PINE.count("if voirInfos and "), 2)      # zone de retournement, zone ou vide de prix cassé
+        self.assertIn("if bonneUT and refusNeuf and (voirInfos or nz(gSens[1]) != 0)", PINE)
+        self.assertIn("pCassee  := not na(f_annonceLe(pB, pH)) ? pS : 0", PINE)
+
+    def test_plan_seulement_pres_de_l_entree_jamais_apres_le_tp_1(self):
+        def visible(cote, prix, bord, tp1, portee):
+            return cote * (prix - bord) <= min(portee, abs(tp1 - bord))
+        self.assertFalse(visible(-1, 3587.0, 3596.17, 3589.40, 3.0))      # son écran de 18 h 37
+        self.assertTrue(visible(-1, 3593.2, 3596.17, 3589.40, 3.0))
+        self.assertTrue(visible(1, 47910.0, 47866.92, 48010.0, 50.0))
+        self.assertFalse(visible(1, 47930.0, 47866.92, 48010.0, 50.0))
 
 
 class Tendance(unittest.TestCase):

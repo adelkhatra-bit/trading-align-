@@ -72,13 +72,13 @@ class PlanPrevu(unittest.TestCase):
             self.assertFalse(any("Entrée possible seulement" in x for x in lignes))
 
     def test_l_ecran_montre_le_plan_du_sens_de_la_4_h(self):
-        self.assertIn("if not na(pr) and nz(d240) != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote", PINE)
+        self.assertIn("if f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - (cote == 1 ? ph : pb))) and f_roleZone(pb, ph) == cote", PINE)
         self.assertIn("else if pS == cote and not pAnnule", PINE)      # 14 h 23 : un plan annulé ne reste plus affiché
         self.assertIn('"SHORT  (4 h en BAISSE)"', PINE)
-        self.assertIn("if tS != 0 and not na(tN) and not contre", PINE)
+        self.assertIn("if tS != 0 and not na(tN) and not loin", PINE)
 
-    def test_150_points_sur_btc_et_9_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15", PINE)
+    def test_50_points_sur_btc_et_3_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 50.0 : estOr ? 3.0 : arrDistMaxi * atr15", PINE)      # 28 décembre 18 h 52 : entrée à 3596, « la préalerte, tu l'envoies à 3593 »
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
