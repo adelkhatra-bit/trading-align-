@@ -287,8 +287,8 @@ jobs:
         # mais Telegram, commandes et news restent actifs. L'étape finale remet le run en ÉCHEC
         # pour que la panne reste visible du watchdog : rien n'est masqué, rien n'est inventé.
         run: |
-          # Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la seule source. On ne l'attend plus.
-          # ALIGN_TV_BRIDGE_PRET reste à 0 : le bot n'émet toujours AUCUN signal calculé par lui-même.
+          # Adel, 23 déc. 2026 : V25 est retiré ; ALIGN TABLEAU est la seule source canonique.
+          # Le préflight vérifie désormais les endpoints TABLEAU BTC et GOLD avant d'autoriser le worker.
           if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.V25_RETIRE else 1)"; then
             # V25 est retire : le preflight doit verifier le vrai endpoint ALIGN TABLEAU,
             # jamais contourner le controle au motif que l'ancien bridge n'est plus utilise.
