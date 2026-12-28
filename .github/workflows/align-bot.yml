@@ -290,9 +290,37 @@ jobs:
           # Adel, 23 déc. 2026 : le v25 est retiré, ALIGN TABLEAU est la seule source. On ne l'attend plus.
           # ALIGN_TV_BRIDGE_PRET reste à 0 : le bot n'émet toujours AUCUN signal calculé par lui-même.
           if python3 -c "import align_bot, sys; sys.exit(0 if align_bot.V25_RETIRE else 1)"; then
+            # V25 est retire : le preflight doit verifier le vrai endpoint ALIGN TABLEAU,
+            # jamais contourner le controle au motif que l'ancien bridge n'est plus utilise.
+            python3 - <<'PY'
+          import json, os, urllib.error, urllib.parse, urllib.request
+          base = (os.environ.get("ALIGN_TV_API_URL") or os.environ.get("ALIGN_TV_API_URL_LOCAL") or "").strip().rstrip("/")
+          token = (os.environ.get("ALIGN_TV_READ_TOKEN") or os.environ.get("ALIGN_TV_READ_TOKEN_LOCAL") or "").strip()
+          if not base or not token:
+              raise SystemExit("ECHEC: URL ou jeton ALIGN TABLEAU absent ; aucun signal autorise.")
+          for symbol, market in (("BTCUSD", "BTC"), ("XAUUSD", "GOLD")):
+              req = urllib.request.Request(
+                  base + "/bridge/tableau?symbol=" + urllib.parse.quote(symbol),
+                  headers={"Authorization": "Bearer " + token, "User-Agent": "ALIGN-TABLEAU-preflight"},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=12) as response:
+                      payload = json.loads(response.read().decode("utf-8"))
+              except Exception as exc:
+                  raise SystemExit("ECHEC: endpoint ALIGN TABLEAU inaccessible pour " + market + " (" + type(exc).__name__ + ")")
+              if not isinstance(payload, dict) or payload.get("ok") is not True or payload.get("market") != market:
+                  raise SystemExit("ECHEC: reponse ALIGN TABLEAU invalide pour " + market)
+              events = payload.get("events")
+              if not isinstance(events, list):
+                  raise SystemExit("ECHEC: liste events absente ou invalide pour " + market)
+              for event in events:
+                  if not isinstance(event, dict) or event.get("marche") != market:
+                      raise SystemExit("ECHEC: evenement ou separation de marche invalide pour " + market)
+              print("ALIGN_TABLEAU_BRIDGE_OK market=" + market + " events=" + str(len(events)))
+          PY
             echo "ALIGN_V25_RETIRE=1" >> "$GITHUB_OUTPUT"
-            echo "ALIGN_TV_BRIDGE_PRET=0" >> "$GITHUB_OUTPUT"
-            echo "SOURCE UNIQUE : ALIGN TABLEAU ; analyse v25 retirée, aucun signal calculé par le bot."
+            echo "ALIGN_TV_BRIDGE_PRET=1" >> "$GITHUB_OUTPUT"
+            echo "SOURCE UNIQUE : ALIGN TABLEAU ; endpoints BTC et GOLD verifies."
             exit 0
           fi
           if python3 - <<'PY'
