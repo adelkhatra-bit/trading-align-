@@ -72,6 +72,24 @@ class SourceUnique(unittest.TestCase):
         self.assertIn("prevenir_zone(etat, nom_marche, r)", bloc)
         self.assertIn("prevenir_signal_zone(etat, nom_marche, r)", bloc)
 
+    def test_mode_tableau_ne_consomme_pas_les_anciennes_positions_avec_le_prix_local(self):
+        """Les anciennes mémoires restent intactes, mais leurs calculs et notifications sont neutralisés."""
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}):
+            self.assertTrue(ab.mode_tableau_canonique())
+            self.assertEqual(ab.agent("BTC", {"require_tv_bridge": True}, {"trade": {"d": 1}}, ""), [])
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}):
+            self.assertFalse(ab.mode_tableau_canonique())
+        source = (ICI / "align_bot.py").read_text(encoding="utf-8")
+        self.assertIn('nouveaux = [] if tableau_canonique else', source)
+        self.assertIn('if TOKEN and not tableau_canonique:', source)
+        self.assertIn('if TOKEN and not tableau_canonique and cle.get("trade")', source)
+        self.assertIn('coach(etat, nom_marche, r, cle)', source)
+        self.assertIn('live_pnl(etat, nom_marche, cle, r)', source)
+        # Les appels legacy sont sous le garde canonique ; TABLEAU continue dans sa boucle dédiée.
+        tour = next(n for n in FONCTIONS if n.name == "un_tour")
+        self.assertTrue(appelle(tour, "mode_tableau_canonique"))
+        self.assertTrue(appelle(tour, "diffuser_tableau"))
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
