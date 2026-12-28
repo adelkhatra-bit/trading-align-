@@ -41,7 +41,9 @@ class TraitTropLoin(unittest.TestCase):
         ouvert = src.rendu_telegram(t).split("<blockquote")[0]
         self.assertIn("Trait de validation 49827.25", ouvert)
         self.assertIn("il manque la surcharge RSI 5 et 15 min", ouvert)
+        self.assertIn("J'attends d'abord : RSI 5 min et 15 min à", ouvert)
         anglais = src.en_anglais(t)
+        self.assertIn("5 and 15 min RSI at", anglais)
         self.assertIn("Validation line 49827.25 : beyond TP 2. If the entry comes from this line, SL and TPs will be recalculated.", anglais)
         self.assertIn("RSI overload is missing", anglais)
 

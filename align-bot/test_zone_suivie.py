@@ -74,14 +74,39 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("    array<int> solX = array.new<int>()", PINE)
         self.assertNotIn("var array<int> solX", PINE)
 
+    def test_on_dit_exactement_ce_qu_on_attend(self):
+        """28 décembre 12 h 17 : « qu'est-ce qu'on attend exactement, les unités de temps qu'il attend »."""
+        self.assertIn('"attend RSI 5 min ET 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\\n(maintenant "', PINE)
+        self.assertIn('"\\npuis cloture 1 min " + (tS == 1 ? "au-dessus de " : "sous ")', PINE)
+        self.assertIn('table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', PINE)
+
+    def test_une_nouvelle_touche_apres_30_minutes_est_annoncee(self):
+        """12 h 12 : zone allumée à l'écran, aucun message, le contact de 10 h 28 comptait encore."""
+        self.assertIn("if (not pContact or time - pVuT > 1800000) and not pRedit", PINE)
+        self.assertIn("pContact := true\n                pVuT := time", PINE)
+
+    def test_suiveur_derriere_l_order_block_1_h_en_miroir(self):
+        """12 h 08 : « que le SL suiveur se déplace au-dessus d'un order block, toujours »."""
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        self.assertIn("float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15", moteur)
+        self.assertIn("if (close - bloc) * vSens > 0\n                    brut := na(brut) ? bloc : vSens == 1 ? math.max(brut, bloc) : math.min(brut, bloc)", moteur)
+        self.assertLess(moteur.index("float bloc = "), moteur.index("vSui := vSens == 1 ? math.max(stopEff, brut)"))      # le cliquet reste après : jamais de recul
+        self.assertIn("if array.get(solR, x) == -vSens and", moteur)      # la résistance cassée protège toujours
+
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""
-        self.assertIn('request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)', PINE)
-        self.assertEqual(PINE.count('"5 min")\n'), 2)
+        self.assertIn('request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)', PINE)
+        self.assertEqual(PINE.count('"TROU 5 min A COMBLER")\n'), 2)
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertNotIn("cinqS", moteur)
         self.assertNotIn("f_desequilibres", moteur)
         self.assertEqual(len([l for l in PINE.split("\n") if "cinqS" in l]), 3)      # lecture et dessin, rien d'autre
+
+    def test_order_blocks_5_min_montres_des_deux_cotes_jamais_une_entree(self):
+        """12 h 28, or : order block vendeur 3600.05 - 3602.79 absent. Mesuré : entrer dessus perd, en 1, 5 et 15 min. Un repère seulement."""
+        self.assertIn('f_trou(blocAB, blocAH, color.teal, "ORDER BLOCK 5 min ACHETEUR', PINE)
+        self.assertIn('f_trou(blocVB, blocVH, color.purple, "ORDER BLOCK 5 min VENDEUR', PINE)
+        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 2)      # lecture et dessin, rien d'autre
 
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ")', PINE)

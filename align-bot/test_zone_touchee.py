@@ -45,7 +45,7 @@ class Touchee(parcours.ParcoursEntree):
 
 class Graphique(unittest.TestCase):
     def test_un_seul_message_par_contact_jamais_juste_apres_une_annonce(self):
-        self.assertIn("if not pContact and not pRedit", PINE)      # la pre-alerte ne fait plus taire le contact
+        self.assertIn("if (not pContact or time - pVuT > 1800000) and not pRedit", PINE)      # la pre-alerte ne fait plus taire le contact
         self.assertEqual(PINE.count("f_texteZone("), 3)      # la definition, l'approche, le contact
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertNotIn("pTouchee", moteur)

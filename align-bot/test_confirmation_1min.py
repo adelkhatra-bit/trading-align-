@@ -62,7 +62,7 @@ class Code(unittest.TestCase):
     def test_entree_impossible_n_affiche_plus_confirme(self):
         """11 h 13 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'une confirmation ? »."""
         self.assertIn('motif != "" ? "⛔ " + motT + " : PAS D\'ENTREE\\n" + motif', PINE)
-        self.assertIn('nz(d240) == -tS ? "la 4 h est contre"', PINE)
+        self.assertIn('nz(d240) == -tS ? "la 4 h est contre : attend qu\'elle ne soit plus en "', PINE)
         self.assertIn("not f_zoneEntree(array.get(zt, rT), tS)", PINE)      # l'unite de CETTE zone, pas de la plus proche
 
     def test_btc_et_or_utilisent_la_meme_regle(self):

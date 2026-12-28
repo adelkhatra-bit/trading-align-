@@ -501,7 +501,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-46": "meme format, memes calculs ; sans les trous de prix 5 min",
                      "M1-20261228-47": "meme format, memes calculs d'entree ; oublie une zone touchee au rechargement",
                      "M1-20261228-48": "meme format ; trait de confirmation fige au contact",
-                     "M1-20261228-49": "meme format, memes calculs ; seule la place d'une etiquette change"}
+                     "M1-20261228-49": "meme format, memes calculs ; seule la place d'une etiquette change",
+                     "M1-20261228-50": "meme format ; stop suiveur sans l'order block 1 h, nouvelle touche muette"}
 
 
 def version_attendue(chemin=PINE):
@@ -757,6 +758,12 @@ Une bougie 1 min a fermé sous|A 1 min candle closed below
 Prochaine zone d'achat|Next buy zone
 Prochaine zone de vente|Next sell zone
 ⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.|⏳ For now, the 5 and 15 min RSI overload is missing: no entry without it.
+👉 J'attends d'abord : RSI 5 min et 15 min à |👉 First I wait for: 5 and 15 min RSI at 
+30 ou moins en même temps|30 or lower together
+70 ou plus en même temps|70 or higher together
+(maintenant |(now 
+👉 Puis : une clôture 1 min au-dessus de |👉 Then: a 1 min close above 
+👉 Puis : une clôture 1 min sous |👉 Then: a 1 min close below 
 ZONE TOUCHÉE|ZONE TOUCHED
 ⏳ Pas encore validée : il faut une clôture 1 min au-dessus de|⏳ Not validated yet: it needs a 1 min close above
 ⏳ Pas encore validée : il faut une clôture 1 min sous|⏳ Not validated yet: it needs a 1 min close below
@@ -986,6 +993,12 @@ def _lignes_message(evt):
                 lignes.append("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.")
             elif any("seulement apres une surcharge" in x.lower() for x in texte):
                 lignes.append("⏳ Pour l'instant, il manque la surcharge RSI 5 et 15 min : pas d'entrée sans elle.")
+                # 28 décembre 12 h 17 : « il faut que ça soit mieux expliqué, qu'est-ce qu'on attend exactement, les unités de temps ».
+                rsi = next((m.groups() for m in (re.search(r"^RSI\s+5 min (\d+), 15 min (\d+)", x) for x in texte) if m), None)
+                trait = next((m.group(1) for m in (re.search(r"valide si cloture 1 min (?:au-dessus de|sous)\s+(\d+(?:\.\d+)?)", x, re.I) for x in texte) if m), "")
+                lignes.append(f"👉 J'attends d'abord : RSI 5 min et 15 min à {'30 ou moins' if achat else '70 ou plus'} en même temps" + (f" (maintenant {rsi[0]} et {rsi[1]})." if rsi else "."))
+                if trait:
+                    lignes.append(f"👉 Puis : une clôture 1 min {'au-dessus de' if achat else 'sous'} {trait}.")
             if bord is not None and not touchee and not any(x.startswith("⛔") for x in lignes):
                 lignes.append(f"⚠️ Entrée possible seulement si le prix touche {_px(bord)}, ou s'il laisse 2 mèches juste avant.")
             if touchee and any("rien ne bloque" in x.lower() for x in texte):
