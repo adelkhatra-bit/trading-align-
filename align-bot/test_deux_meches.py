@@ -46,7 +46,7 @@ class DeuxMeches(unittest.TestCase):
         self.assertEqual(rejoue([(1, 49950.0, .4), (9, 49955.0, .4)], (50000.0, 50120.0), sens=-1, rsi=(60, 55), d240=-1), (9, 49943.0))
 
     def test_le_graphique_applique_les_memes_regles(self):
-        for x in ("nz(d240) != -zs", "tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h", ">= 0.3 * ampleur3",
+        for x in ("d4 != -zs", "tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h", ">= 0.3 * ampleur3",
                   "math.abs(tape - mP) <= 0.25 * atr15 and time - mT <= 4 * 3600000", "mN >= 2 and rsiOk and time - mPris > 4 * 3600000",
                   "<= 50 : math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 50", "barstate.isconfirmed"):
             self.assertIn(x, BLOC)
@@ -68,7 +68,7 @@ class DeuxMeches(unittest.TestCase):
         self.assertIn("nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)", PINE)
         self.assertIn("#ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)", PINE)
         self.assertIn("pret != 0 ? f_teinte(pret, false)", PINE)
-        self.assertIn('(d240 == -cote ? "\\n4 h contre" : f_zoneEntree(n, cote) ? ""', PINE)      # 16 h 24 : « qu'est-ce qu'on attend ? »
+        self.assertIn('(d4 == -cote ? "\\n4 h contre" : f_zoneEntree(n, cote) ? ""', PINE)      # 16 h 24 : « qu'est-ce qu'on attend ? »
         self.assertIn("f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1)", PINE)      # allumé, la flèche montre le retournement attendu
         self.assertEqual([u for _, _, u in noms], ["1", "3", "5", "15", "60", "240", "D", "W"])
 

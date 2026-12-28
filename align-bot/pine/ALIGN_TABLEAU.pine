@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-61"
+VERSION_MOTEUR = "M1-20261228-62"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -46,7 +46,8 @@ VERSION_MOTEUR = "M1-20261228-61"
 // 35 (27 decembre) : la cassure du trait valide aussi a l'interieur de la zone ; DEBUT_MOTEUR avance.
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 15, 30)
+// 62 (28 decembre) : la 4 h n'interdit plus une entree sur l'or ; regle d'entree changee, DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 17, 30)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -103,6 +104,10 @@ joursMesure = input.int(0, "Rejouer les derniers jours", minval=0, maxval=20, gr
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
+// Adel, 28 decembre 17 h : « faire en sorte que la 4 heures ne freine plus ». frein4 : le SEUL interrupteur, moteur, dessin et messages.
+// Mesure en direct, les entrees CONTRE la 4 h seules : or, 13 jours, 6 dont 4 gagnees, +30,6 points ; BTC, 122 jours, deux places, elles font passer
+// de +25 633 a +10 et de +19 976 a -7 402. Avec un objectif court elles perdent encore (-11 533 au mieux). Donc or sans frein, BTC avec.
+bool frein4 = estBtc
 // BTC ET OR : zones solides 4 h, 1 h, 15 min, confirmation en 1 min, pre-alerte avec le plan prevu. Adel, 27 decembre :
 // « fais ce que tu as fait sur le BTC » sur l'or.
 bool solide = estBtc or str.contains(syminfo.ticker, "XAU")
@@ -1003,6 +1008,7 @@ f_moteur() =>
     [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, "15",  f_dir())
     [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, "60",  f_dir())
     [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, "240", f_dir())
+    int d4 = frein4 ? nz(d240) : 0
     [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, "D",   f_dir())
     [d1,   rsi1, rt1, bg1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
@@ -1271,7 +1277,7 @@ f_moteur() =>
                     float b = array.get(solB, x)
                     float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and d4 != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
                         cS  := zs
                         cB  := b
@@ -1283,7 +1289,7 @@ f_moteur() =>
         // Adel, 28 decembre 12 h 42 : « c'est pas possible que ce soit au meme endroit, sinon il ne sert a rien, vu qu'il y aura le SL ». Annule des
         // une cloture au-dela du MILIEU de la zone, plus de son bord. Mesure BTC, 122 jours, deux places : +30 247 -> +31 211 et +16 388 ->
         // +18 086 points, trades gagnants 45 -> 49 % et 41 -> 43 %. Or : non mesure.
-        else if (close - (cB + cH) / 2) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000
+        else if (close - (cB + cH) / 2) * cS < 0 or d4 == -cS or time - cT > 4 * 3600000
             cE := 0
         else
             if (cS == 1 ? low < cX : high > cX)
@@ -1319,7 +1325,7 @@ f_moteur() =>
             float b = array.get(solB, x)
             float h = array.get(solH, x)
             float tape = zs == 1 ? pl1 : ph1
-            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and nz(d240) != -zs
+            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and d4 != -zs
                 bool pres = zs == 1 ? tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h
                 bool meche = (zs == 1 ? corpsBas3 - bas3 : haut3 - corpsHaut3) >= 0.3 * ampleur3
                 if pres and meche
@@ -1507,7 +1513,7 @@ f_moteur() =>
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d4, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -1853,7 +1859,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d4, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -1907,6 +1913,7 @@ int d5 = etat.d5
 int d15 = etat.d15
 int d60 = etat.d60
 int d240 = etat.d240
+int d4 = frein4 ? nz(d240) : 0
 int dD = etat.dD
 int sensFiltre = etat.sensFiltre
 float atr15 = etat.atr15
@@ -2282,7 +2289,7 @@ if barstate.islast
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
     // Le panneau reste donc court ; le detail part dans le texte des alertes.
-    table.cell(t, 0, 0, nz(d240) != 0 and str.contains(verdict, "ATTENDS") ? "⏳ CHERCHE UN " + (d240 == 1 ? "LONG  (4 h en HAUSSE)" : "SHORT  (4 h en BAISSE)") : verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
+    table.cell(t, 0, 0, d4 != 0 and str.contains(verdict, "ATTENDS") ? "⏳ CHERCHE UN " + (d4 == 1 ? "LONG  (4 h en HAUSSE)" : "SHORT  (4 h en BAISSE)") : verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
     table.merge_cells(t, 0, 0, 5, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 5, 1)
@@ -2574,7 +2581,7 @@ var int   preBar = na
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
 // 28 decembre 16 h 24, or : « il arrive proche d'une zone, qu'est-ce qu'on attend ? ». La 4 h etait contre, l'etiquette disait seulement « apres surcharge ».
-f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
+f_nomForce(int n, int cote) => f_force(n) + (d4 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
@@ -2679,7 +2686,7 @@ int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    string avis = d4 == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
@@ -2736,7 +2743,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) an
                 float bz = array.get(zb, i)
                 float hz = array.get(zh, i)
                 bool dedans = cz == 1 ? low <= hz and close >= bz : cz == -1 ? high >= bz and close <= hz : false
-                bool refusee = nz(d240) == -cz or not f_zoneEntree(array.get(zt, i), cz)
+                bool refusee = d4 == -cz or not f_zoneEntree(array.get(zt, i), cz)
                 bool deja = not na(nVuT) and time - nVuT < 4 * 3600000 and math.abs(bz - nVuB) <= 0.25 * atr15
                 if nS == 0 and dedans and refusee and not deja
                     nS := cz
@@ -2931,13 +2938,13 @@ float retA = f_retourExt(1, a1Haut)
 float reN = nz(retS, retA)
 if not na(reN)
     int reS = na(retS) ? 1 : -1
-    string tRet = "👀 RETOUR SUR LE DERNIER " + (reS == 1 ? "CREUX" : "SOMMET") + " — " + syminfo.ticker + "\nNiveau  " + f_px(reN) + f_bipTop(reN) + "\nRetournement possible, aucune zone ici" + (nz(d240) == -reS ? " et la 4 h est CONTRE" : "") + "\nInformation seulement, attends ENTRY READY."
+    string tRet = "👀 RETOUR SUR LE DERNIER " + (reS == 1 ? "CREUX" : "SOMMET") + " — " + syminfo.ticker + "\nNiveau  " + f_px(reN) + f_bipTop(reN) + "\nRetournement possible, aucune zone ici" + (d4 == -reS ? " et la 4 h est CONTRE" : "") + "\nInformation seulement, attends ENTRY READY."
     alert(f_bip(tRet, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(reS) + f_jtexte(tRet)), alert.freq_once_per_bar_close)
 if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
          + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)
          + "\nPrix  " + f_px(close)
-         + "\nN'entre pas : " + (pCasse ? "la zone n'a pas ete touchee" + (nz(d240) == -nSens ? " et la 4 h est CONTRE" : "") : nz(d240) == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
+         + "\nN'entre pas : " + (pCasse ? "la zone n'a pas ete touchee" + (d4 == -nSens ? " et la 4 h est CONTRE" : "") : d4 == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
          + "\nInformation seulement, attends ENTRY READY."
     alert(f_bip(tCas0, f_jbase("PREPARATION") + f_jscen(nRef) + f_jsens(nSens) + f_jtexte(tCas0)), alert.freq_once_per_bar_close)
 // ═══ ZONES D'ATTENTE ET ZONE VISEE ═══
@@ -3022,11 +3029,11 @@ if barstate.islast
                     pb := array.get(zb, garde)
                     ph := array.get(zh, garde)
                     pd := 0.0
-            else if pS == -cote and nz(d240) != cote
+            else if pS == -cote and d4 != cote
                 pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
             // 14 h 57 : « on met le visuel uniquement lorsqu'on s'y approche ». Jamais un plan loin du prix, jamais un plan contre la 4 h.
-            if not na(pr) and nz(d240) != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote
+            if not na(pr) and d4 != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
                 float entPr = cote == 1 ? ph : pb      // toujours le bord de la zone, comme dans le message
@@ -3057,7 +3064,7 @@ if barstate.islast
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
-        bool contre = nz(d240) == -tS
+        bool contre = d4 == -tS
         if tS != 0 and not na(tN) and not contre
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
             array.push(etiqRangs, label.new(bar_index - 50, tN, "✖ " + motT + " ANNULE\nclot. 1 min " + (tS == 1 ? "< " : "> ") + f_px(tN), style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))

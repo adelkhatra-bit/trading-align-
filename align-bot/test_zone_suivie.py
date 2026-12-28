@@ -125,7 +125,7 @@ class ZoneSuivie(unittest.TestCase):
     def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):
         """12 h 42 : « c'est pas possible que ce soit au même endroit, sinon il ne sert à rien ». Moteur, plan et trait : le même milieu."""
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        self.assertIn("else if (close - (cB + cH) / 2) * cS < 0 or nz(d240) == -cS", moteur)
+        self.assertIn("else if (close - (cB + cH) / 2) * cS < 0 or d4 == -cS", moteur)
         self.assertIn("pAnnule := pContact and (close - (pB + pH) / 2) * pS < 0", PINE)
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : (tB + tH) / 2", PINE)
         self.assertIn("array.get(solB, x) - margeConf * atr15 : array.get(solH, x) + margeConf * atr15", PINE)      # le SL ne bouge pas : derrière la zone

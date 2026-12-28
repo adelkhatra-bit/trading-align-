@@ -53,8 +53,21 @@ class Tendance(unittest.TestCase):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", moteur)
         self.assertEqual(moteur.count("(f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs)"), 2)
-        self.assertEqual(moteur.count("nz(d240) != -zs"), 2)      # la 4 h contre interdit toujours
+        self.assertEqual(moteur.count("d4 != -zs"), 2)      # le frein 4 h, tenu par un seul interrupteur
         self.assertIn("or nz(d60) == cote and nz(dD) == cote", PINE)      # l'écran et les messages suivent la même règle
+
+
+class Frein4h(unittest.TestCase):
+    """Adel, 28 décembre 17 h : « faire en sorte que la 4 heures ne freine plus »."""
+
+    def test_un_seul_interrupteur_pour_le_moteur_le_dessin_et_les_messages(self):
+        code = "\n".join(l.split("//")[0] for l in PINE.split("\n"))
+        self.assertEqual(code.count("bool frein4 = estBtc\n"), 1)      # or sans frein, BTC avec
+        self.assertEqual(code.count("int d4 = frein4 ? nz(d240) : 0"), 2)      # moteur et affichage : même règle
+        for oublie in ("nz(d240) != -zs", "nz(d240) == -cS", "nz(d240) == -cz", "nz(d240) == -sz", "nz(d240) == -tS", "nz(d240) != -cote", "nz(d240) != cote"):
+            self.assertNotIn(oublie, code)
+        self.assertEqual(code.count("d15, d60, d4, corps15, zb"), 2)      # le dernier contrôle avant le plan ne remet pas le frein
+        self.assertNotIn("d15, d60, d240, corps15, zb", code)
 
 
 if __name__ == "__main__":
