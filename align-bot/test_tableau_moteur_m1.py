@@ -243,7 +243,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax', SRC)
         self.assertIn('bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine', SRC)
         self.assertIn('while array.size(p) > pivotsGardes or', SRC)               # le verrou est bien celui utilisé
-        self.assertIn("semaineDansZones ? pW : na)", SRC)
+        self.assertIn("if semaineDansZones and not na(pW)", SRC)
         # 25/12 : un plafond tapé 4 fois dans la même matinée doit devenir une zone.
         # Avant, la règle comptait les JOURS : un niveau intraday était invisible, donc
         # aucun short ni aucun long n'était proposé dessus (manque à gagner signalé par Adel).

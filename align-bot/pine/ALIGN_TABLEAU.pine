@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-44"
+VERSION_MOTEUR = "M1-20261228-45"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -529,25 +529,21 @@ f_zoneRang(float px, float a15, float portee, array<float> bb, array<float> hh, 
     [rb, rh, rt, rd]
 
 f_recent() => barstate.islast or time > timenow - 5 * 86400000 or (joursMesure > 0 and time > last_bar_time - (joursMesure + 1) * 86400000)
-type Piv
-    array<float> p
-    array<int> j
-    int c
 f_piv() =>
     var array<float> p = array.new<float>()
     var array<int> j = array.new<int>()
-    var Piv v = na
-    var int c = 0
+    var array<float> rp = na
+    var array<int> rj = na
+    bool change = false
     ph = ta.pivothigh(high, 5, 5)
     pl = ta.pivotlow(low, 5, 5)
     if barstate.isconfirmed
-        int avant = c
         if not na(ph)
-            c += 1
+            change := true
             array.push(p, ph)
             array.push(j, int(time[5] / 86400000))
         if not na(pl)
-            c += 1
+            change := true
             array.push(p, pl)
             array.push(j, int(time[5] / 86400000))
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
@@ -556,13 +552,16 @@ f_piv() =>
         while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
             array.shift(p)
             array.shift(j)
-            c += 1
-        if c != avant
-            v := na
-    // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. Une copie par CHANGEMENT ; c compte les changements.
-    if f_recent() and na(v)
-        v := Piv.new(array.copy(p), array.copy(j), c)
-    f_recent() ? v : na
+            change := true
+    // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. 27 decembre : une copie par CHANGEMENT, plus une par
+    // bougie. En BTC, 600 pivots recopies a chaque bougie pendant 5 jours remplissaient la memoire (« Memory limits exceeded » en rejeu).
+    if change
+        rp := na
+        rj := na
+    if f_recent() and na(rp)
+        rp := array.copy(p)
+        rj := array.copy(j)
+    [f_recent() ? rp : na, f_recent() ? rj : na]
 f_closes() =>
     var array<float> c = array.new<float>()
     if barstate.isconfirmed
@@ -1043,13 +1042,13 @@ f_moteur() =>
     // Adel, 25 decembre : " il a tape 1 fois, 2 fois, 3 fois, 4 fois [...] il manque une ligne ".
     // Un plafond bati en 2 heures ne fait que 4 bougies de 30 min : impossible d'y former un pivot
     // (il en faut 11). Les unites 5 et 15 min le voient, elles.
-    Piv p5z = request.security(syminfo.tickerid, "5",   f_piv())
-    Piv p15z = request.security(syminfo.tickerid, "15",  f_piv())
-    Piv p30 = request.security(syminfo.tickerid, "30",  f_piv())
-    Piv p60 = request.security(syminfo.tickerid, "60",  f_piv())
-    Piv p240 = request.security(syminfo.tickerid, "240", f_piv())
-    Piv pD = request.security(syminfo.tickerid, "D",   f_piv())
-    Piv pW = request.security(syminfo.tickerid, "W",   f_piv())
+    [p5z, j5z]   = request.security(syminfo.tickerid, "5",   f_piv())
+    [p15z, j15z] = request.security(syminfo.tickerid, "15",  f_piv())
+    [p30, j30]   = request.security(syminfo.tickerid, "30",  f_piv())
+    [p60, j60]   = request.security(syminfo.tickerid, "60",  f_piv())
+    [p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
+    [pD, jD]     = request.security(syminfo.tickerid, "D",   f_piv())
+    [pW, jW]     = request.security(syminfo.tickerid, "W",   f_piv())
     closes1h     = request.security(syminfo.tickerid, "60",  f_closes())
     atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)
     [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
@@ -1090,11 +1089,6 @@ f_moteur() =>
     // ───────────────────────────── stop sur la structure reelle ─────────────────────────────
     // Adel, 23 decembre : " en vente, le SL derriere le dernier order block vendeur, le dernier
     // sommet significatif ou une resistance ; en achat, l'inverse. Avec une marge contre les meches. "
-    var array<float> prix = array.new<float>()
-    var array<int> jour = array.new<int>()
-    var array<int> jours = array.new<int>()
-    var int pvN = -1
-    var float pvA = 0.0
     var array<float> zb = array.new<float>()
     var array<float> zh = array.new<float>()
     var array<int> zt = array.new<int>()
@@ -1369,25 +1363,30 @@ f_moteur() =>
     if f_recent() and not na(atr15) and atr15 > 0
         seuil = estOr ? seuilOr : atr15
         marge = 0.25 * atr15
-        bool refaire = false
         if timeframe.change("5") or array.size(zb) == 0
-            // Memes pivots et meme ATR : memes zones, inutile de les recalculer. 28 decembre : refaire ces listes (4 200 pivots en BTC) toutes les
-            // 5 minutes pendant 5 jours remplissait la memoire (« Memory limits exceeded » en rejeu).
-            array<Piv> pv = array.from(p5z, p15z, p30, p60, p240, pD, semaineDansZones ? pW : na)
-            int n = 0
-            for v in pv
-                n += na(v) ? 0 : v.c
-            refaire := n != pvN or atr15 != pvA or array.size(zb) == 0
-            if refaire
-                pvN := n
-                pvA := atr15
-                array.clear(prix)
-                array.clear(jour)
-                for v in pv
-                    if not na(v)
-                        array.concat(prix, v.p)
-                        array.concat(jour, v.j)
-        if refaire
+            prix = array.new<float>()
+            jour = array.new<int>()
+            if not na(p5z)
+                array.concat(prix, p5z)
+                array.concat(jour, j5z)
+            if not na(p15z)
+                array.concat(prix, p15z)
+                array.concat(jour, j15z)
+            if not na(p30)
+                array.concat(prix, p30)
+                array.concat(jour, j30)
+            if not na(p60)
+                array.concat(prix, p60)
+                array.concat(jour, j60)
+            if not na(p240)
+                array.concat(prix, p240)
+                array.concat(jour, j240)
+            if not na(pD)
+                array.concat(prix, pD)
+                array.concat(jour, jD)
+            if semaineDansZones and not na(pW)
+                array.concat(prix, pW)
+                array.concat(jour, jW)
             ordre = array.sort_indices(prix)
             nT = array.size(ordre)
             array.clear(zb)
@@ -1397,7 +1396,7 @@ f_moteur() =>
             while i < nT
                 debut = array.get(prix, array.get(ordre, i))
                 fin = debut
-                array.clear(jours)
+                jours = array.new<int>()
                 int touches = 0
                 while i < nT
                     k = array.get(ordre, i)
@@ -1860,10 +1859,10 @@ f_moteur() =>
             zr := array.copy(solR)
     // BTC : le SL et les TP que le moteur viserait si le prix rebondissait au bord de chaque zone solide. Meme fonction que la
     // vraie entree (f_objectifs), pour que la pre-alerte et le plan ne puissent pas diverger. AUCUNE decision ne les lit.
-    array<float> prS = barstate.islast ? array.new<float>() : na
-    array<float> pr1 = barstate.islast ? array.new<float>() : na
-    array<float> pr2 = barstate.islast ? array.new<float>() : na
-    array<float> pr3 = barstate.islast ? array.new<float>() : na
+    array<float> prS = array.new<float>()
+    array<float> pr1 = array.new<float>()
+    array<float> pr2 = array.new<float>()
+    array<float> pr3 = array.new<float>()
     if solide and barstate.islast and array.size(solB) > 0
         for x = 0 to array.size(solB) - 1
             int sx = array.get(solR, x)
@@ -1874,7 +1873,7 @@ f_moteur() =>
             array.push(pr1, p1)
             array.push(pr2, p2)
             array.push(pr3, p3)
-    // 27 decembre : meme cause. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
+    // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
     (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, barstate.islast ? array.copy(solide ? solB : zb) : na, barstate.islast ? array.copy(solide ? solH : zh) : na, barstate.islast ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, barstate.islast ? array.copy(solC) : na) : na
 
