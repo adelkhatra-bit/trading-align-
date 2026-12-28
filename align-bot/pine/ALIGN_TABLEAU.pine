@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-43"
+VERSION_MOTEUR = "M1-20261228-44"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -531,27 +531,23 @@ f_zoneRang(float px, float a15, float portee, array<float> bb, array<float> hh, 
 f_recent() => barstate.islast or time > timenow - 5 * 86400000 or (joursMesure > 0 and time > last_bar_time - (joursMesure + 1) * 86400000)
 type Piv
     array<float> p
-    array<float> j
-    int k
-    array<float> q
-    array<float> r
-f_part(array<float> a, int d) => d < array.size(a) ? array.copy(array.slice(a, d, array.size(a))) : array.new<float>()
+    array<int> j
+    int c
 f_piv() =>
     var array<float> p = array.new<float>()
-    var array<float> j = array.new<float>()
-    var array<float> bp = na
-    var array<float> bj = na
-    var int k = 0
+    var array<int> j = array.new<int>()
     var Piv v = na
+    var int c = 0
     ph = ta.pivothigh(high, 5, 5)
     pl = ta.pivotlow(low, 5, 5)
     if barstate.isconfirmed
+        int avant = c
         if not na(ph)
-            v := na
+            c += 1
             array.push(p, ph)
             array.push(j, int(time[5] / 86400000))
         if not na(pl)
-            v := na
+            c += 1
             array.push(p, pl)
             array.push(j, int(time[5] / 86400000))
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
@@ -560,25 +556,13 @@ f_piv() =>
         while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
             array.shift(p)
             array.shift(j)
-            k += 1
+            c += 1
+        if c != avant
             v := na
-    // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. 27 et 28 decembre : « Memory limits exceeded » en rejeu BTC,
-    // 600 pivots recopies a chaque changement pendant 5 jours. Desormais une base commune, moins ses k plus anciens, et les 60 derniers au plus.
+    // Copie figee : l'historique relit exactement ce qui etait connu ce jour-la. Une copie par CHANGEMENT ; c compte les changements.
     if f_recent() and na(v)
-        int n = na(bp) ? -1 : array.size(bp) - k
-        if n < 0 or array.size(p) - n > 60
-            bp := array.copy(p)
-            bj := array.copy(j)
-            k := 0
-            n := array.size(p)
-        v := Piv.new(bp, bj, k, f_part(p, n), f_part(j, n))
+        v := Piv.new(array.copy(p), array.copy(j), c)
     f_recent() ? v : na
-f_verse(array<float> prix, array<float> jour, Piv v) =>
-    if not na(v)
-        array.concat(prix, f_part(v.p, v.k))
-        array.concat(prix, v.q)
-        array.concat(jour, f_part(v.j, v.k))
-        array.concat(jour, v.r)
 f_closes() =>
     var array<float> c = array.new<float>()
     if barstate.isconfirmed
@@ -1106,6 +1090,11 @@ f_moteur() =>
     // ───────────────────────────── stop sur la structure reelle ─────────────────────────────
     // Adel, 23 decembre : " en vente, le SL derriere le dernier order block vendeur, le dernier
     // sommet significatif ou une resistance ; en achat, l'inverse. Avec une marge contre les meches. "
+    var array<float> prix = array.new<float>()
+    var array<int> jour = array.new<int>()
+    var array<int> jours = array.new<int>()
+    var int pvN = -1
+    var float pvA = 0.0
     var array<float> zb = array.new<float>()
     var array<float> zh = array.new<float>()
     var array<int> zt = array.new<int>()
@@ -1380,17 +1369,25 @@ f_moteur() =>
     if f_recent() and not na(atr15) and atr15 > 0
         seuil = estOr ? seuilOr : atr15
         marge = 0.25 * atr15
+        bool refaire = false
         if timeframe.change("5") or array.size(zb) == 0
-            prix = array.new<float>()
-            jour = array.new<float>()
-            f_verse(prix, jour, p5z)
-            f_verse(prix, jour, p15z)
-            f_verse(prix, jour, p30)
-            f_verse(prix, jour, p60)
-            f_verse(prix, jour, p240)
-            f_verse(prix, jour, pD)
-            if semaineDansZones
-                f_verse(prix, jour, pW)
+            // Memes pivots et meme ATR : memes zones, inutile de les recalculer. 28 decembre : refaire ces listes (4 200 pivots en BTC) toutes les
+            // 5 minutes pendant 5 jours remplissait la memoire (« Memory limits exceeded » en rejeu).
+            array<Piv> pv = array.from(p5z, p15z, p30, p60, p240, pD, semaineDansZones ? pW : na)
+            int n = 0
+            for v in pv
+                n += na(v) ? 0 : v.c
+            refaire := n != pvN or atr15 != pvA or array.size(zb) == 0
+            if refaire
+                pvN := n
+                pvA := atr15
+                array.clear(prix)
+                array.clear(jour)
+                for v in pv
+                    if not na(v)
+                        array.concat(prix, v.p)
+                        array.concat(jour, v.j)
+        if refaire
             ordre = array.sort_indices(prix)
             nT = array.size(ordre)
             array.clear(zb)
@@ -1400,7 +1397,7 @@ f_moteur() =>
             while i < nT
                 debut = array.get(prix, array.get(ordre, i))
                 fin = debut
-                jours = array.new<float>()
+                array.clear(jours)
                 int touches = 0
                 while i < nT
                     k = array.get(ordre, i)
