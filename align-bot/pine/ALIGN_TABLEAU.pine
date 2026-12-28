@@ -2573,7 +2573,7 @@ var int   preBar = na
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
 // 28 decembre 16 h 24, or : « il arrive proche d'une zone, qu'est-ce qu'on attend ? ». La 4 h etait contre, l'etiquette disait seulement « apres surcharge ».
-f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre : pas d'entree" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
+f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
