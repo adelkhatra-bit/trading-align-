@@ -272,6 +272,21 @@ INTERVALLE_MIN_S = 60          # deux plans du meme marche a moins d'une minute 
 VUS_MAX = 400      # plus que ce que le pont peut resservir : un evenement traite ne revient jamais
 
 
+def sans_entree_possible(memoire, evt):
+    """Adel, 28 décembre 14 h 46 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'avoir un message ? ». Une pré-alerte ne part que si rien ne
+    bloque l'entrée (son « Avis » vient du graphique) ; les simples informations restent dans le journal TradingView. Une annulation ne part
+    que si la pré-alerte de CETTE zone est partie. Entrées, stops, TP et sorties ne passent jamais par ici."""
+    texte = str(evt.get("texte") or "")
+    if est_arrivee(evt):
+        avis = re.search(r"Avis\s+(.+)", texte)
+        return bool(avis) and "rien ne bloque" not in avis.group(1).lower()
+    if evt.get("evenement") != PREPARATION:
+        return False
+    if "ZONE CASSEE" in texte:
+        return evt.get("scenario") not in (memoire.get(evt["marche"]) or {}).get("pre_envoyees", [])
+    return "RETOUR SUR LE DERNIER" in texte or "TRAIT CASSE" in texte
+
+
 def decider(memoire, evt, now_ms, position=None, termine=False):
     """Faut-il annoncer cet evenement ? Retourne (envoyer, raison). Ne modifie pas la memoire.
 
@@ -290,6 +305,8 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
+    if sans_entree_possible(memoire, evt):
+        return False, "sans_entree_possible"
     # Un suivi n'a de sens que pour une position qui existe vraiment sur le graphique.
     if ev in SUIVI_POSITION and not position:
         return False, "suivi_sans_position"
@@ -434,6 +451,8 @@ def valider_envoi(memoire, evt, now_ms):
     vus.append(evt["id"])
     del vus[:-VUS_MAX]
     ev = evt.get("evenement")
+    if est_arrivee(evt) and evt.get("scenario"):      # la seule qui donnera droit à un message « zone cassée »
+        marche["pre_envoyees"] = ([x for x in marche.get("pre_envoyees") or [] if x != evt["scenario"]] + [evt["scenario"]])[-20:]
     if ev == PLAN:
         marche["dernier_ms"] = int(now_ms)
     if ev == STOP_DEPLACE:
@@ -503,7 +522,14 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-48": "meme format ; trait de confirmation fige au contact",
                      "M1-20261228-49": "meme format, memes calculs ; seule la place d'une etiquette change",
                      "M1-20261228-50": "meme format ; annulation au bord de la zone, stop suiveur sans l'order block 1 h, nouvelle touche muette",
-                     "M1-20261228-51": "meme format et memes regles ; dessin seul different (SL prevu en rouge, etiquettes allegees)"}
+                     "M1-20261228-51": "meme format et memes regles ; dessin seul different (SL prevu en rouge, etiquettes allegees)",
+                     "M1-20261228-52": "meme format et memes regles ; etiquettes de prix a gauche des bougies",
+                     "M1-20261228-53": "meme format et memes regles ; etiquettes de prix sur les dernieres bougies",
+                     "M1-20261228-54": "meme format et memes regles ; nom des zones loin du bloc",
+                     "M1-20261228-55": "meme format et memes regles ; prix du plan pres du prix, pas a l'entree du bloc",
+                     "M1-20261228-56": "meme format ; zone contre la 4 h annoncee avec les prix de l'entree interdite",
+                     "M1-20261228-57": "meme format ; plan prevu affiche meme loin du prix",
+                     "M1-20261228-58": "meme format ; la zone 15 min attend toujours une surcharge, meme dans le sens de la 1 h et du jour"}
 
 
 def version_attendue(chemin=PINE):

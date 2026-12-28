@@ -1,6 +1,7 @@
 """Adel, 28 décembre 0 h 15 : « il a traversé la zone d'achat, pourquoi il repropose le long ? Il a clôturé en dessous. On vise la zone 1 »."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -26,7 +27,7 @@ class Regle(unittest.TestCase):
         self.assertEqual(MOTEUR.count("tailleA :="), 1); self.assertEqual(MOTEUR.count("tailleV :="), 1)
 
     def test_les_deux_entrees_la_refusent(self):
-        self.assertEqual(MOTEUR.count("array.get(solX, x) == 0 and f_utEntree("), 2)
+        self.assertEqual(MOTEUR.count("array.get(solX, x) == 0 and (f_utEntree("), 2)
         self.assertEqual(MOTEUR.count("f_utEntree(array.get(solT, x)"), 2)
 
     def test_le_suiveur_la_lit_encore_puis_elle_quitte_l_ecran(self):
@@ -38,7 +39,8 @@ class Regle(unittest.TestCase):
 
 
 class Message(parcours.ParcoursEntree):
-    def test_zone_cassee_part_une_fois_btc_et_or(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_zone_cassee_part_une_fois_btc_et_or(self, _):
         for tk, m, sens, mot, cote, prix, proch, suiv in (
                 ("CRYPTO:BTCUSD", "BTCUSD", "LONG", "ACHAT ANNULE", "sous 49179.00", "49168.00", "Prochaine zone d'achat  ", "48485.08 - 48824.60"),
                 ("FOREXCOM:XAUUSD", "XAUUSD", "SHORT", "VENTE ANNULEE", "au-dessus de 3665.44", "3666.10", "Prochaine zone de vente  ", "3680.00 - 3690.00")):

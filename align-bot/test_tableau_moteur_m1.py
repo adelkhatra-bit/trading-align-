@@ -153,7 +153,7 @@ class MoteurM1(unittest.TestCase):
     def test_le_stop_rouge_reste_fixe_et_l_orange_part_de_l_entree(self):
         self.assertIn("float aStop = enPos ? vStop : gOn ? gStop : pStop", SRC)
         self.assertIn("chart.point.from_index(vDepuis, vStop)", SRC)
-        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40", SRC)
+        self.assertIn("x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 50", SRC)
         self.assertIn("(vEnt - stopEff) * vSens", SRC)
 
     def test_la_pre_alerte_montre_des_niveaux_prevus_jamais_une_entree(self):
@@ -163,7 +163,7 @@ class MoteurM1(unittest.TestCase):
             self.assertNotIn(mot, bloc)
         self.assertIn("Stop prevu", bloc)
         self.assertIn("N'entre pas encore : attends que le prix revienne a l'entree.", bloc)
-        self.assertIn('" prevu  " + f_px(np)', SRC)                  # entrée, stop, trois objectifs, tracés en gris
+        self.assertIn('" prevu\\n" + f_px(np)', SRC)                  # entrée, stop, trois objectifs, tracés en gris
         self.assertIn("bool  gOn   = not enPos and gSens != 0", SRC)
         # un seul calcul du stop et des objectifs : la pré-alerte et l'entrée partagent les mêmes niveaux
         self.assertEqual(SRC.count("f_stopM1("), 2)
@@ -471,7 +471,7 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
         Et je veux le voir, le point d'entree. Je vois la zone d'achat et la zone de short. »"""
         self.assertIn("f_zoneRang(", self.src, "la fonction qui cherche la N-ieme zone a disparu")
-        self.assertEqual(sum("f_zoneRang(close" in l and "rangZone)" in l for l in self.src.split("\n")), 2,
+        self.assertEqual(sum("f_zoneRang(px" in l and "rangZone)" in l for l in self.src.split("\n")), 2,
                          "il faut EXACTEMENT deux appels pour la zone 3 : un cote achat, un cote short")
         self.assertIn("vertB,  vertH,  vertT,   1, rangZone", self.src, "le cote achat (zones sous le prix) manque")
         self.assertIn("rougeB, rougeH, rougeT, -1, rangZone", self.src, "le cote short (zones au-dessus) manque")
@@ -479,6 +479,27 @@ class ZoneApprochee(unittest.TestCase):
                       "le rang 3 doit etre verrouille pour le BTC ET pour l'or")
         for v in ("achEnt", "shoEnt", "achStop", "shoStop"):
             self.assertIn(v, self.src, v + " a disparu")
+
+    def test_la_zone_ou_se_trouve_le_prix_garde_son_nom(self):
+        """Adel, 28 decembre 14 h 36 : « il manque la zone, il y en a plus que 2, avant on en avait 3 ». Or a 3 588 dans la zone 3581.01 - 3589.60 :
+        elle perdait son nom et les autres remontaient d'un rang. Achat et vente en miroir."""
+        self.assertIn("p := cote == 1 ? math.max(p, h + syminfo.mintick) : math.min(p, b - syminfo.mintick)", self.src)
+        self.assertIn("float pxA = f_depuis(1, vertB, vertH)\nfloat pxV = f_depuis(-1, rougeB, rougeH)", self.src)
+        self.assertEqual(self.src.count("f_zoneRang(px, "), 2)
+
+        def noms(prix, zones, cote, tick=0.01):      # meme calcul que le graphique : bord decale, puis zones strictement du bon cote
+            p = prix
+            for b, h in zones:
+                if b <= prix <= h:
+                    p = max(p, h + tick) if cote == 1 else min(p, b - tick)
+            d = sorted((p - h if cote == 1 else b - p, b, h) for b, h in zones if (h < p if cote == 1 else b > p))
+            return [(b, h) for _, b, h in d][:3]
+        or_ = [(3581.01, 3589.60), (3553.86, 3582.26), (3561.49, 3575.24)]
+        for prix in (3595.0, 3588.35, 3589.60, 3581.01):
+            self.assertEqual(noms(prix, or_, 1), or_, prix)
+        miroir = [(-h, -b) for b, h in or_]
+        for prix in (-3595.0, -3588.35):
+            self.assertEqual(noms(prix, miroir, -1), miroir, prix)
 
     def test_les_zones_1_et_2_sont_affichees_et_rien_d_autre(self):
         """Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Dessin seul, apres le moteur, jamais une alerte."""
@@ -521,8 +542,8 @@ class ZoneApprochee(unittest.TestCase):
         """Adel, 26 decembre : « la zone d'achat 1, des fois, elle va au-dessus du carre rouge »."""
         self.assertIn("[vertB, vertH, vertT]    = f_zonesDe(1)", self.src)
         self.assertIn("[rougeB, rougeH, rougeT] = f_zonesDe(-1)", self.src)
-        self.assertIn("f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)", self.src)
-        self.assertIn("f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)", self.src)
+        self.assertIn("f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)", self.src)
+        self.assertIn("f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)", self.src)
         rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
         self.assertNotIn("zb, zh, zt", rang)
 

@@ -28,12 +28,13 @@ class Horaires(unittest.TestCase):
 
     def test_hiver_heure_de_paris(self):
         n = self.noms(ts(2027, 1, 12, 0, 0))
-        self.assertEqual(set(n), {"00:00", "01:00", "02:30", "09:00", "15:30"})
+        self.assertEqual(set(n), {"00:00", "01:00", "02:30", "09:00", "14:20", "15:30"})
+        self.assertEqual(n["14:20"], "New York, séance de l'or (COMEX)")      # 28 décembre : « regarde tout ce qu'il y a comme ouverture de marché »
         self.assertIn("Londres", n["09:00"]); self.assertIn("Europe", n["09:00"])
 
     def test_ete_tokyo_se_decale_mais_pas_wall_street(self):
         n = self.noms(ts(2026, 7, 7, 0, 0))
-        self.assertEqual(set(n), {"00:00", "02:00", "03:30", "09:00", "15:30"})
+        self.assertEqual(set(n), {"00:00", "02:00", "03:30", "09:00", "14:20", "15:30"})
 
     def test_changement_d_heure_decale_entre_europe_et_etats_unis(self):
         # 8 mars 2027 est passe : les Etats-Unis changent le 14 mars, l'Europe le 28.
@@ -165,7 +166,7 @@ class Envoi(unittest.TestCase):
 
     def test_annonce_economique_seulement_si_position(self):
         self.etat["cal"]["ev"] = [{"t": self.now + 3500, "titre": "CPI y/y", "impact": "High"}]
-        self.now -= 3600; self.etat["cal"]["ev"][0]["t"] = self.now + 3500
+        self.now -= 5400; self.etat["cal"]["ev"][0]["t"] = self.now + 3500
         self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 0)
         ag.suivre(self.etat["agenda_positions"], plan(marche="BTC", entry=47000.0, sl=46800.0, recu=self.now))
         self.assertEqual(ab.diffuser_agenda(self.etat, self.now), 1)

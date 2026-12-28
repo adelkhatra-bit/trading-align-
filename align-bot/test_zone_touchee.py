@@ -1,6 +1,7 @@
 """Adel, 27 décembre 19 h 53 : « sur le graphique, on a tout eu, et comment ça se fait que Telegram n'a pas eu de message »."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -17,7 +18,8 @@ def texte(sym, mot, etat, zone, ent, note, sl, tps, top):
 
 
 class Touchee(parcours.ParcoursEntree):
-    def test_annoncee_a_l_approche_puis_au_contact_btc_et_or(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_annoncee_a_l_approche_puis_au_contact_btc_et_or(self, _):
         for tk, sym, sens, mot, bas, haut, zone, ent, val, sl, tps, top in (
                 ("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "VENTE (short)", 50029.09, 50200.99, "50029.09 - 50200.99", "50029.09", "50077.25", "50206.02", ("49762.16", "49623.21", "49460.55"), "entree 50370, SL 50500, TP 50060 / 49920 / 49755"),
                 ("FOREXCOM:XAUUSD", "XAUUSD", "SHORT", "VENTE (short)", 3656.77, 3668.48, "3656.77 - 3668.48", "3656.77", "3657.90", "3669.60", ("3640.00", "3630.00", "3620.00"), "entree 3672.4, SL 3684.1, TP 3654.5 / 3644.5 / 3634.5")):

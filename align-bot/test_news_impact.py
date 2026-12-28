@@ -96,6 +96,40 @@ class Envoi(base.ProgrammedAnnouncementDeliveryTests):
         self.assertFalse(any("JE N'ENTRE PAS" in x or "Pause automatique" in x for x in tout))      # ALIGN TABLEAU ne lit pas les news
 
 
+    def test_discours_du_monde_et_retour_a_30_minutes(self):
+        """28 décembre 14 h 19 : « tous les discours, averti 10 ou 15 min avant, et qu'on ait le retour du discours »."""
+        t0 = int(datetime.datetime(2026, 12, 29, 14, 45, tzinfo=ab.PARIS).timestamp())
+        fiche = lambda titre, pays, impact, t=t0: {"date": datetime.datetime.fromtimestamp(t, ab.PARIS).isoformat(), "title": titre, "country": pays, "impact": impact}
+        brut = [fiche("ECB Press Conference", "EUR", "High"), fiche("BOJ Gov Ueda Speaks", "JPY", "Medium"), fiche("Main Refinancing Rate", "EUR", "High"),
+                fiche("German Factory Orders m/m", "EUR", "Low"), fiche("Spanish Flash CPI y/y", "EUR", "Medium"), fiche("RBNZ Statement", "NZD", "High")]
+        ev, veille, jour = eco.normaliser_evenements(brut, t0 - 3600)
+        self.assertEqual((ev, jour), ([], []))      # jamais une « news USA », jamais un blocage
+        self.assertEqual({e["titre"] for e in veille}, {"ECB Press Conference", "BOJ Gov Ueda Speaks", "Main Refinancing Rate"})
+        self.assertFalse(any(e["entry_block"] for e in veille))
+        etat, tout = dict(self.state), []
+        m1 = lambda o, c: [{"t": t0 + 60 * i, "o": o + (c - o) * i / 32, "c": o + (c - o) * (i + 1) / 32, "h": max(o, c), "l": min(o, c)} for i in range(32)]
+        for d in (-60 * 60 + 5, -13 * 60, 7 * 60, 32 * 60, 34 * 60, 50 * 60):
+            etat["cal"] = {"ev": ev, "veille": veille, "jour": jour, "t": t0 + d, "schema": 3, "statut": "ok"}
+            with mock.patch.object(ab, "ia", return_value=""):
+                tout += ab.annonces_et_sessions(etat, t0 + d, {"BTC": {"m1": m1(48000.0, 48300.0)}, "GOLD": {"m1": m1(3600.0, 3588.0)}} if d > 0 else {})
+        bce = [x for x in tout if "ECB Press" in x and "surveiller aujourd" not in x]
+        self.assertTrue(all(x.marches == {"BTC", "GOLD"} for x in bce))
+        self.assertEqual(sum("DISCOURS Zone euro (BCE) DANS 1 H" in x for x in bce), 1)
+        self.assertEqual(sum("DISCOURS Zone euro (BCE) dans 13 min" in x for x in bce), 1)
+        retour = [x for x in bce if "RETOUR DU DISCOURS" in x]
+        self.assertEqual(len(retour), 1)      # une seule fois, jamais en double
+        self.assertIn("BTC : 🟢 HAUSSE (+300.0", retour[0])
+        self.assertIn("GOLD : 🔴 BAISSE (-12.0", retour[0])
+        self.assertFalse(any("RETOUR DU DISCOURS — Main" in x for x in tout))      # un chiffre a déjà son compte rendu
+        self.assertFalse(any("N'ouvre AUCUN trade" in x for x in bce))
+
+    def test_reaction_sans_direction_ou_sans_bougie(self):
+        plat = [{"t": 10, "o": 100.0, "c": 101.0, "h": 180.0, "l": 90.0}]
+        self.assertIn("sans direction", eco.reaction("BTC", plat, 0))
+        self.assertIsNone(eco.reaction("BTC", plat, 20))
+        self.assertIsNone(eco.reaction("BTC", None, 0))
+
+
 class Tableau(unittest.TestCase):
     def test_une_entree_pres_d_une_annonce_le_dit(self):
         ev = [{"t": 1000, "titre": "CPI m/m", "impact": "High"}, {"t": 1000, "titre": "x", "impact": "Low"}]

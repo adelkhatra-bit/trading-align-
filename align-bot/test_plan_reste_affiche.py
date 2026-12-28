@@ -1,6 +1,7 @@
 """Adel, 27 décembre 18 h 36 : « dès qu'il arrive sur le point d'entrée, il ne faut pas l'enlever s'il redescend. Il faut laisser le plan »."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -16,7 +17,7 @@ class Plan(unittest.TestCase):
     def test_reste_jusqu_a_la_cassure_une_position_ou_4_h(self):
         self.assertIn("if vSens != 0 or gOn\n        pS := 0", BLOC)
         self.assertIn("(pS == 1 ? close < pB : close > pH) or time - pT > 4 * 3600000", BLOC)
-        self.assertIn("else if pS == cote\n                int garde = f_rangProche(pB, pH, cote)", DESSIN)
+        self.assertIn("else if pS == cote and not pAnnule      // 14 h 23 : « pourquoi on a encore le long en gris ? il est annule, on devrait recalculer » : zone suivante\n                int garde = f_rangProche(pB, pH, cote)", DESSIN)
 
     def test_btc_et_or_achat_et_vente(self):
         self.assertIn("if bonneUT and solide and moteurActif and barstate.isconfirmed", BLOC)
@@ -44,7 +45,8 @@ class Plan(unittest.TestCase):
 
 
 class Diffusion(parcours.ParcoursEntree):
-    def test_btc_et_or_recus_sans_position(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_btc_et_or_recus_sans_position(self, _):
         for tk, sym, sens, ref, mot, cote, trait, motif in (
                 ("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "BTC-261226-1300", "VENTE (short)", "sous ", "49899.00", " et la 4 h est CONTRE"),
                 ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "OR-261226-1300", "ACHAT (long)", "au-dessus de ", "3612.40", "")):

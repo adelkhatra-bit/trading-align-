@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-52"
+VERSION_MOTEUR = "M1-20261228-59"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -45,7 +45,8 @@ VERSION_MOTEUR = "M1-20261228-52"
 // 31 (27 decembre) : la zone 15 min donne de nouveau une entree, mais seulement apres une surcharge 5 ET 15 min ; DEBUT_MOTEUR avance.
 // 35 (27 decembre) : la cassure du trait valide aussi a l'interieur de la zone ; DEBUT_MOTEUR avance.
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 27, 20, 0)
+// 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 15, 30)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -1239,6 +1240,11 @@ f_moteur() =>
         tVendu := time
     if barstate.isconfirmed and math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 70
         tAchete := time
+    // Adel, 28 decembre 14 h 37 : « pourquoi on loupe toutes les entrees ». Or, 13 jours TradingView : 2 entrees ; en tendance, la zone 15 min
+    // attendait une surcharge inverse (RSI 70 dans un marche qui baisse) qui ne vient presque jamais. 1 h ET jour dans son sens : elle entre sans
+    // l'attendre, la 4 h ne doit toujours pas etre contre. Mesure : or 4 entrees au lieu de 2, +27,4 points au lieu de +4,1 ; BTC, 122 jours,
+    // deux places : 124 et 113 entrees au lieu de 91 et 89, +30 657 / +18 915 au lieu de +31 211 / +18 086, pire baisse 3 534 / 4 655 au lieu de 2 020 / 3 778.
+    int dTend = nz(d60) == nz(dD) ? nz(d60) : 0
     bool cNeuf = false
     // Deux meches : cMeche = le plan de cette bougie vient des meches ; dMeche = le dernier plan venait des meches.
     bool cMeche = false
@@ -1264,7 +1270,7 @@ f_moteur() =>
                     float b = array.get(solB, x)
                     float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and array.get(solX, x) == 0 and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
                         cS  := zs
                         cB  := b
@@ -1312,7 +1318,7 @@ f_moteur() =>
             float b = array.get(solB, x)
             float h = array.get(solH, x)
             float tape = zs == 1 ? pl1 : ph1
-            if not mFait and not cNeuf and array.get(solX, x) == 0 and f_utEntree(array.get(solT, x), zs, tVendu, tAchete) and not na(tape) and nz(d240) != -zs
+            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and nz(d240) != -zs
                 bool pres = zs == 1 ? tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h
                 bool meche = (zs == 1 ? corpsBas3 - bas3 : haut3 - corpsHaut3) >= 0.3 * ampleur3
                 if pres and meche
@@ -2034,8 +2040,8 @@ if barstate.islast
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
                 string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
-                     + (solide and not na(array.get(etat.zc, x)) ? "   vue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
-                array.push(boites, box.new(bar_index - 60, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
+                     + (solide and not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
+                array.push(boites, box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
 var array<chart.point> suiChemin = array.new<chart.point>()
@@ -2226,9 +2232,9 @@ if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 a
     affBas  := zBas
     affHaut := zHaut
 // Les trois zones sont annoncees et tracees ; une entree part de la 1 h, de la 4 h, et de la 15 min apres une surcharge.
-f_zoneEntree(int ut, int cote) => not solide or f_utEntree(ut, cote, etat.tVendu, etat.tAchete)
-[sProB, sProH, sProT, sProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
-[rProB, rProH, rProT, rProD] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
+f_zoneEntree(int ut, int cote) => not solide or f_utEntree(ut, cote, etat.tVendu, etat.tAchete) or nz(d60) == cote and nz(dD) == cote
+[a1Bas, a1Haut, a1Touches, a1Dist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
+[v1Bas, v1Haut, v1Touches, v1Dist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
 bool grise   = voirZones and vSens == 0 and gSens == 0 and not na(apBas) and apTouches >= 3
 var table t = table.new(position.bottom_left, 6, 26, border_width=1)
 // Les 9 lignes des durees et la ligne « TradingView | TopStep » passent avant « Prix » : tout le reste descend d'autant.
@@ -2246,8 +2252,9 @@ f_face(int r, string a, string b, string top) =>
     table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
     table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
-f_voyant(int col, int r, string s, color c) =>
-    table.cell(t, col, r, s, text_color=c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
+// Adel, 28 decembre 15 h 19 : « quand le retournement est pret, allume-le en vert, pareil pour la surcharge ». pret : case pleine, la fleche garde le sens.
+f_voyant(int col, int r, string s, color c, bool pret) =>
+    table.cell(t, col, r, s, text_color=pret ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret ? #00e676 : color.new(color.from_gradient(18, 0, 100, #0b0e14, c), 5))
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
 f_reste(string ut) =>
@@ -2256,10 +2263,10 @@ f_reste(string ut) =>
     s <= 0 ? "ferme" : s < 3600 ? ms : s < 86400 ? str.tostring(int(s / 3600)) + ":" + ms : str.tostring(int(s / 86400)) + "j " + str.tostring(int(s % 86400 / 3600)) + ":" + ms
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
-    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)))
-    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)))
-    f_voyant(3, r, f_surcharge(v), f_teinte(v > 70 ? 1 : v < 30 ? -1 : 0, false))
-    f_voyant(4, r, f_fleche(b), f_teinte(b, false))
+    f_voyant(1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)), false)
+    f_voyant(2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)), nz(rt) >= 100)
+    f_voyant(3, r, f_surcharge(v), #ffa726, v >= 70 or v <= 30)
+    f_voyant(4, r, f_fleche(b), f_teinte(b, false), false)
     table.cell(t, 5, r, f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
@@ -2269,11 +2276,13 @@ if barstate.islast
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
     // Le panneau reste donc court ; le detail part dans le texte des alertes.
-    table.cell(t, 0, 0, verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
+    table.cell(t, 0, 0, nz(d240) != 0 and str.contains(verdict, "ATTENDS") ? "⏳ CHERCHE UN " + (d240 == 1 ? "LONG  (4 h en HAUSSE)" : "SHORT  (4 h en BAISSE)") : verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
     table.merge_cells(t, 0, 0, 5, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 5, 1)
-    f_titre(0, "Duree")
+    // 15 h 20 : heure de Paris, meme decoupage que le robot. Repere d'horaire, n'entre dans aucun calcul.
+    int hP = hour(timenow, "Europe/Paris")
+    f_titre(0, hP < 8 or hP >= 22 ? "Accumulation" : hP < 14 ? "Manipulation" : "Distribution")
     f_titre(1, "Tendance")
     f_titre(2, "RSI   retourn.")
     f_titre(3, "Surcharge")
@@ -2301,7 +2310,7 @@ if barstate.islast
     f_face(9, "Stop suiveur", ligneSui, vSens == 0 or na(vSui) ? "—" : f_topMoi(vSui))
     bool auPlan = vSens != 0 or gSens != 0
     // BTC : la zone solide la plus proche de chaque cote, jamais les anciennes petites zones du moteur.
-    string prochesBtc = (na(sProH) ? "—" : f_px(sProH)) + " / " + (na(rProB) ? "—" : f_px(rProB))
+    string prochesBtc = (na(a1Haut) ? "—" : f_px(a1Haut)) + " / " + (na(v1Bas) ? "—" : f_px(v1Bas))
     f_ligne(10, auPlan ? "Zone du plan" : solide ? "Achat / short" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
          auPlan ? (na(affBas) ? "—" : f_px(affBas) + " - " + f_px(affHaut)) : solide ? prochesBtc : grise ? f_px(apBas) + " - " + f_px(apHaut) : na(zBas) ? "—" : f_px(zBas) + " - " + f_px(zHaut))
     if ligneContrats != ""
@@ -2324,10 +2333,10 @@ var label eSui = na
 f_barre(float prix, string texte, color coul, string style, int epais) =>
     // En position, tous les traits partent de la bougie d'entree.
     // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
-    // coupee par le bord de l'ecran. Elle part maintenant du meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
-    x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 40
+    // coupee par le bord de l'ecran. Elle finit au meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
+    x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 50
     array.push(barres, line.new(x1, prix, bar_index + 14, prix, color=coul, width=epais, style=style))
-    e = label.new(bar_index - 30, prix, texte, style=aSens == -1 ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
+    e = label.new(bar_index - 50, prix, texte, style=aSens == -1 ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(coul, 15), textcolor=coul == color.white or coul == color.lime ? color.black : color.white, size=size.small)
     array.push(etiqBarres, e)
     e
 
@@ -2342,20 +2351,20 @@ if barstate.islast
     if voirLignes and vSens != 0 and array.size(suiChemin) > 0
         array<chart.point> trace = array.copy(suiChemin)
         array.push(trace, chart.point.from_index(bar_index + 14, stopEff))
-        lSui := polyline.new(trace, xloc=xloc.bar_index, line_color=color.orange, line_width=2)
+        lSui := polyline.new(trace, line_color=color.orange, line_width=2)
     // Tant que les deux niveaux se touchent, une seule etiquette : elles se recouvraient.
     bool suiColle = not na(vSui) and math.abs(vSui - vStop) < 0.25 * nz(atr15)
     // Stop suiveur proche de l'entree : une etiquette au-dessus, l'autre en dessous.
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index - 30, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "   (au-dessus de l'entree)" : "   (en dessous de l'entree)") : "   (a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "   (sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "   (sur TP 1)" : (vSens == 1 ? "   (sous la structure)" : "   (au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index - 50, vSui, "STOP SUIVEUR  " + f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "LONG" : "SHORT"
-        label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE  " : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
+        label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)
         if suiEntree
-            label.set_style(b1, suiDessus ? label.style_label_upper_left : label.style_label_lower_left)
-        f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "   |   suiveur " + f_px(vSui) : "") + (voirTop ? "\nTopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
+            label.set_style(b1, suiDessus ? label.style_label_upper_right : label.style_label_lower_right)
+        f_barre(aStop, "STOP  " + f_px(aStop) + (enPos and suiColle ? "\nsuiveur " + f_px(vSui) : "") + (voirTop ? "\nTopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
         if not (enPos and vT1)
             f_barre(aObj1, "TP 1  " + f_px(aObj1) + (voirTop ? "\nTopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
@@ -2367,7 +2376,7 @@ if barstate.islast
         array<string> nomG = array.from("ENTREE " + (gSens == 1 ? "ACHAT (long)" : "VENTE (short)"), "STOP", "TP 1", "TP 2", "TP 3")
         for [i, v] in array.from(gEnt, gStop, gO1, gO2, gO3)
             if i < 2 + nbObj
-                f_barre(v, "PREVU · " + array.get(nomG, i) + "  " + f_px(v) + (i == 0 and voirTop ? "\nTopStep " + f_topMoi(v) : ""), color.new(color.gray, 25), line.style_dotted, i == 0 ? 2 : 1)
+                f_barre(v, "PREVU · " + array.get(nomG, i) + "\n" + f_px(v) + (i == 0 and voirTop ? "\nTopStep " + f_topMoi(v) : ""), color.new(color.gray, 25), line.style_dotted, i == 0 ? 2 : 1)
 
 // ───────────────────────────── alertes ─────────────────────────────
 // A creer une seule fois par graphique : clic droit sur le graphique, Ajouter une alerte,
@@ -2558,7 +2567,7 @@ var int   preBar = na
 // plateformes : +3 782 a +7 803 points, l'essentiel du gain ; les refuser l'aurait supprime).
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
-f_nomForce(int n, int cote) => f_force(n) + (f_zoneEntree(n, cote) ? "" : ", entree apres surcharge")
+f_nomForce(int n, int cote) => f_force(n) + (f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
@@ -2572,13 +2581,24 @@ f_zonesDe(int cote) =>
     [cb, ch, ct]
 [vertB, vertH, vertT]    = f_zonesDe(1)
 [rougeB, rougeH, rougeT] = f_zonesDe(-1)
-[achBas, achHaut, achTouches, achDist] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
-[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
+// Adel, 28 decembre 14 h 36 : « il manque la zone, il y en a plus que 2, avant on en avait 3 ». Prix DANS la zone 1 : elle ne comptait plus, perdait
+// son nom et les autres changeaient de numero, au moment ou elle sert. Les noms se comptent depuis le bord de la zone ou se trouve le prix. Affichage seul.
+f_depuis(int cote, array<float> bb, array<float> hh) =>
+    float p = close
+    for [i, b] in bb
+        float h = array.get(hh, i)
+        if close >= b and close <= h
+            p := cote == 1 ? math.max(p, h + syminfo.mintick) : math.min(p, b - syminfo.mintick)
+    p
+float pxA = f_depuis(1, vertB, vertH)
+float pxV = f_depuis(-1, rougeB, rougeH)
+[achBas, achHaut, achTouches, achDist] = f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
+[shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
 // On entre au BORD de la zone, celui que le prix touche en premier.
-float achEnt  = na(achHaut) ? na : achHaut
-float achStop = na(achBas)  ? na : achBas  - margeConf * atr15
-float shoEnt  = na(shoBas)  ? na : shoBas
-float shoStop = na(shoHaut) ? na : shoHaut + margeConf * atr15
+float achEnt  = achHaut
+float achStop = achBas  - margeConf * atr15
+float shoEnt  = shoBas
+float shoStop = shoHaut + margeConf * atr15
 // ═══ ARRIVEE SUR ZONE ═══
 // Adel, 26 decembre : « dans une zone a 49 133, des qu'on est a 49 154, il faut que la pre-alerte s'active : il regarde
 // les UT, il regarde le RSI, et il aligne la pre-entree ». CAUSE : ZONE_APPROCHEE exige au moins 1 ATR 15 min de distance ;
@@ -2632,8 +2652,6 @@ f_arriveeVue(float b, float h) =>
             if time - array.get(arrVuT, i) < (array.get(arrVuLoin, i) ? 0.5 : 4) * 3600000 and commun >= 0.5 * math.min(h - b, array.get(arrVuHaut, i) - array.get(arrVuBas, i))
                 vu := true
     vu
-[a1Bas, a1Haut, a1Touches, a1Dist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
-[v1Bas, v1Haut, v1Touches, v1Dist] = f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
 bool arrA = a1Touches >= 3 and a1Dist <= arrPortee and close < close[1] and f_roleZone(a1Bas, a1Haut) == 1
 bool arrV = v1Touches >= 3 and v1Dist <= arrPortee and close > close[1] and f_roleZone(v1Bas, v1Haut) == -1
 int   arrSens = arrA ? 1 : arrV ? -1 : 0
@@ -2654,14 +2672,14 @@ int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : estOr and not solide and nz(d60) == -sz ? "la 1 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
-         + (solide ? "\nEntree visee  " + f_px(ent) + "   (bord de la zone)"
+         + "\nEntree visee  " + f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + f_px(array.get(z3, rg))
              + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
-         + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie" : "\nEntree alignee  " + f_px(sz == 1 ? hz : bz) + "   (bord de la zone)")
+         + "\nDeclencheur  valide si cloture 1 min " + (sz == 1 ? "au-dessus de " : "sous ") + f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie"
          + "\nPrix  " + f_px(close) + ", a " + f_px(dist) + " de la zone"
          + "\nUnites  " + ligneSens
          + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + f_rsiTexte("1 h", etat.rsi60) + f_rsiTexte("4 h", etat.rsi240)
@@ -2921,14 +2939,7 @@ if nCasse or pCasse
 // Adel, 26 decembre : « voir si on peut installer zone 2 et 1 ». Affichage seul : aucune entree, aucune alerte ne les lit.
 var array<line>  trRangs   = array.new<line>()
 var array<label> etiqRangs = array.new<label>()
-// Une etiquette de zone qui tombe sur l'entree, le stop ou un TP se decale au-dessus ou en dessous au lieu de les recouvrir.
-f_styleZone(float niv) =>
-    float gene = na
-    if vSens != 0 and not na(atr15)
-        for v in array.from(vEnt, vStop, vObj, vObj2, vObj3)
-            if not na(v) and math.abs(v - niv) < 0.35 * atr15 and (na(gene) or math.abs(v - niv) < math.abs(gene - niv))
-                gene := v
-    na(gene) ? label.style_label_left : niv >= gene ? label.style_label_lower_left : label.style_label_upper_left
+// Les noms de zones sont a droite du bloc, les prix du plan a gauche (28 decembre) : plus rien a decaler.
 // Position ouverte : toutes les zones deviennent grises, il ne reste que l'entree, le stop, les TP et la zone du prochain TP.
 // Sans position : achat en vert, short en rouge, rien d'autre. Un refus (4 h contre...) se lit dans le tableau. Adel, 26 decembre.
 f_montrerRang(int cote, int rang) =>
@@ -2936,15 +2947,16 @@ f_montrerRang(int cote, int rang) =>
     array<float> lb = cote == 1 ? vertB : rougeB
     array<float> lh = cote == 1 ? vertH : rougeH
     array<int>   lt = cote == 1 ? vertT : rougeT
-    [b, h, t, d] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, rang)
+    float px = cote == 1 ? pxA : pxV
+    [b, h, t, d] = f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme. Compare a la zone
     // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
-    [b2, h2, t2, d2] = f_zoneRang(close, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
+    [b2, h2, t2, d2] = f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
     if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
         float niv = cote == 1 ? h : b
         color teinte = enCours ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "  " + str.tostring(niv, format.mintick) + "  (" + f_nomForce(t, cote) + ")", style=f_styleZone(niv), color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
+        array.push(etiqRangs, label.new(bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + f_px(niv) + "  (" + f_nomForce(t, cote) + ")", style=label.style_label_left, color=color.new(teinte, 15), textcolor=cote == 1 and not enCours ? color.black : color.white, size=size.small))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -2980,7 +2992,7 @@ if barstate.islast
         if not na(viseBas)
             // Le texte est DANS la zone : a cote, il recouvrait le tableau.
             string motVise = (viseSens == 1 ? "▲ ZONE VISEE" : "▼ ZONE VISEE") + "\nprochain objectif " + f_px(viseTp)
-            boiteVisee := box.new(bar_index - 60, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=text.align_bottom)
+            boiteVisee := box.new(bar_index - 50, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=text.align_bottom)
     if voirZones and rangZone > 1 and not na(zb)
         for rg = 1 to rangZone
             f_montrerRang(1, rg)
@@ -2997,16 +3009,17 @@ if barstate.islast
                 pb := cB
                 ph := cH
                 pd := 0.0
-            else if pS == cote
+            else if pS == cote and not pAnnule      // 14 h 23 : « pourquoi on a encore le long en gris ? il est annule, on devrait recalculer » : zone suivante
                 int garde = f_rangProche(pB, pH, cote)
                 if not na(garde)
                     pb := array.get(zb, garde)
                     ph := array.get(zh, garde)
                     pd := 0.0
-            else if pS != 0
+            else if pS == -cote and nz(d240) != cote
                 pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
-            if not na(pr) and pd <= arrPortee and f_roleZone(pb, ph) == cote
+            // 14 h 57 : « on met le visuel uniquement lorsqu'on s'y approche ». Jamais un plan loin du prix, jamais un plan contre la 4 h.
+            if not na(pr) and nz(d240) != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
                 float entPr = cote == 1 ? ph : pb      // toujours le bord de la zone, comme dans le message
@@ -3020,10 +3033,10 @@ if barstate.islast
                             table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")
                             table.cell_set_text(t, 1, i + 3 + DECAL, f_px(np))
                             table.cell_set_text(t, 3, i + 3 + DECAL, f_top(np))
-                        // 12 h 56 : « j'ai jamais vu le SL ». Il etait en gris fin, son nom cache sous le tableau. En rouge, a droite, hors de la zone.
+                        // 12 h 56 : « j'ai jamais vu le SL ». Il etait en gris fin, son nom cache sous le tableau. En rouge. 13 h 42 : « recule 10, 15 bougies en arriere, je ne vois meme pas les graphiques » : puis 13 h 56, « aligne-les a l'entree du bloc, comme la zone d'achat, mais de l'autre cote » : bord gauche du bloc, texte vers la gauche.
                         color cPr = i == 1 ? color.red : color.gray
-                        array.push(trRangs, line.new(bar_index - 30, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1, style=line.style_dotted))
-                        array.push(etiqRangs, label.new(bar_index + (i == 1 ? 10 : -30), np, array.get(nomPr, i) + (i == 0 ? " " + sensPr : "") + " prevu  " + f_px(np) + (i == 0 and not na(annonce) ? "\n(Telegram prevenu a " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), style=i != 1 ? label.style_label_right : cote == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.new(cPr, 20), textcolor=color.white, size=size.small))
+                        array.push(trRangs, line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1, style=line.style_dotted))
+                        array.push(etiqRangs, label.new(bar_index - 50, np, array.get(nomPr, i) + (i == 0 ? " " + sensPr : "") + " prevu\n" + f_px(np) + (i == 0 and not na(annonce) ? "\n(Telegram " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), style=i == 0 or cote == -1 ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cPr, 20), textcolor=color.white, size=size.small))
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
@@ -3037,9 +3050,10 @@ if barstate.islast
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
-        if tS != 0 and not na(tN)
+        bool contre = nz(d240) == -tS
+        if tS != 0 and not na(tN) and not contre
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
-            array.push(etiqRangs, label.new(bar_index + 10, tN, "✖ " + motT + " ANNULE\nsi cloture 1 min " + (tS == 1 ? "sous " : "au-dessus de ") + f_px(tN), style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=color.orange, textcolor=color.black, size=size.small))
+            array.push(etiqRangs, label.new(bar_index - 50, tN, "✖ " + motT + " ANNULE\nclot. 1 min " + (tS == 1 ? "< " : "> ") + f_px(tN), style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
@@ -3049,32 +3063,33 @@ if barstate.islast
             bool   libre = cE == 0 and not gOn
             bool   casseP = libre and nS == 0 and pS != 0 and not na(pCas)
             int    rT = f_rangProche(tB, tH, tS)
-            string motif = not libre ? "" : nz(d240) == -tS ? "la 4 h est en " + (tS == 1 ? "BAISSE" : "HAUSSE") + "\n(attend qu'elle change)" : pAnnule and tS == pS ? "annule : cloture au-dela du milieu\nattend que le prix reparte puis retouche" : not na(rT) and not f_zoneEntree(array.get(zt, rT), tS) ? "attend RSI 5 et 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\n(maintenant " + str.tostring(rsi5, "#") + " et " + str.tostring(rsi15, "#") + ")" : casseP and not pContact ? "attend que le prix touche la zone" : ""
+            string motif = not libre ? "" : contre ? "zone contre la 4 h,\non cherche un " + (tS == 1 ? "SHORT" : "LONG") : pAnnule and tS == pS ? "annule : cloture au-dela du milieu\nattend que le prix reparte puis retouche" : not na(rT) and not f_zoneEntree(array.get(zt, rT), tS) ? "attend RSI 5 et 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\n(maintenant " + str.tostring(rsi5, "#") + " et " + str.tostring(rsi15, "#") + ")" : casseP and not pContact ? "attend que le prix touche la zone" : ""
             // Adel, 27 decembre 23 h 41 : « il touche la zone, il s'allume ». La zone touchee s'eclaire et dit ce qui manque, tant que le prix est a
             // portee, que son trait n'est pas casse et qu'aucune position n'est ouverte. Affichage seul : meme zone et memes conditions que le message.
             if not gOn and pS == tS and pContact and na(pCas)
                 int rAl = f_rangProche(pB, pH, tS)
                 if not na(rAl) and (tS == 1 ? close - pH : pB - close) <= arrPortee
-                    boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE", text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
+                    boiteTouchee := box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
             if motif != ""
                 table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))
-            color  cTr = motif != "" ? color.silver : gOn ? color.lime : color.aqua
-            array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
-            string casseA = casseP ? "casse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : ""
-            // 13 h : « long, pas d'entree, il cache le TP ». La raison est dans le bandeau ; ici une seule ligne de texte, sans fond : elle ne cache plus rien.
-            if motif != ""
-                array.push(etiqRangs, label.new(bar_index - 15, tV + 0.15 * atr15, "⛔ PAS D'ENTREE " + motT + "   trait " + f_px(tV) + "  " + casseA, style=label.style_none, textcolor=color.silver, size=size.small))
-            else
-                array.push(etiqRangs, label.new(bar_index + 10, tV, "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous ")) + f_px(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : ""), style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
+            if not contre
+                color  cTr = motif != "" ? color.silver : gOn ? color.lime : color.aqua
+                array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
+                string casseA = casseP ? "casse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : ""
+                // 13 h : « long, pas d'entree, il cache le TP ». La raison est dans le bandeau ; ici une seule ligne de texte, sans fond : elle ne cache plus rien.
+                if motif != ""
+                    array.push(etiqRangs, label.new(bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D'ENTREE " + motT + "\ntrait " + f_px(tV) + "  " + casseA, style=label.style_none, textcolor=color.silver, size=size.small))
+                else
+                    array.push(etiqRangs, label.new(bar_index - 15, tV, "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous ")) + f_px(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : ""), style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
-    [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
-    [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
+    [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
+    [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
-        array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=color.new(color.lime, 0), width=2, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone  " + str.tostring(achEnt, format.mintick) + "  (" + f_nomForce(achTouches, 1) + ")  stop " + str.tostring(achStop, format.mintick), style=f_styleZone(achEnt), color=color.new(color.lime, 15), textcolor=color.black, size=size.small))
+        array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=color.lime, width=2, style=line.style_dashed))
+        array.push(etiqRangs, label.new(bar_index + 10, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + f_px(achStop), style=label.style_label_left, color=color.new(color.lime, 15), textcolor=color.black, size=size.small))
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
-        array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, color=color.new(color.red, 0), width=2, style=line.style_dashed))
-        array.push(etiqRangs, label.new(bar_index + 30, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone  " + str.tostring(shoEnt, format.mintick) + "  (" + f_nomForce(shoTouches, -1) + ")  stop " + str.tostring(shoStop, format.mintick), xloc=xloc.bar_index, style=f_styleZone(shoEnt), color=color.new(color.red, 15), textcolor=color.white, size=size.small))
+        array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, color=color.red, width=2, style=line.style_dashed))
+        array.push(etiqRangs, label.new(bar_index + 10, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + f_px(shoStop), style=label.style_label_left, color=color.new(color.red, 15), textcolor=color.white, size=size.small))
 
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte

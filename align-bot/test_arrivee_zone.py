@@ -71,6 +71,12 @@ class PlanPrevu(unittest.TestCase):
             self.assertIn("⛔ Pas d'entrée pour l'instant : la 4 h est contre. Surveille seulement.", lignes)
             self.assertFalse(any("Entrée possible seulement" in x for x in lignes))
 
+    def test_l_ecran_montre_le_plan_du_sens_de_la_4_h(self):
+        self.assertIn("if not na(pr) and nz(d240) != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote", PINE)
+        self.assertIn("else if pS == cote and not pAnnule", PINE)      # 14 h 23 : un plan annulé ne reste plus affiché
+        self.assertIn('"SHORT  (4 h en BAISSE)"', PINE)
+        self.assertIn("if tS != 0 and not na(tN) and not contre", PINE)
+
     def test_150_points_sur_btc_et_9_sur_l_or(self):
         self.assertIn("float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15", PINE)
 

@@ -1,6 +1,7 @@
 """Adel, 27 décembre 22 h 13 : le BTC revient deux fois sur son sommet sans zone connue ; la zone, créée après la chute, était dessinée en arrière."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -14,7 +15,7 @@ MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 class HeureDesZones(unittest.TestCase):
     def test_l_heure_est_celle_ou_le_moteur_connait_la_zone(self):
         self.assertIn("array.set(nivT, x, bar_index == 0 ? na : time)", MOTEUR)      # plus ancienne que le calcul : pas d'heure inventee
-        self.assertIn('"   vue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris")', PINE)
+        self.assertIn('"\\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris")', PINE)
 
     def test_les_listes_restent_alignees(self):
         for liste in ("solB", "solH", "solT", "solR", "solC", "solX"):
@@ -36,7 +37,8 @@ class Retour(parcours.ParcoursEntree):
             self.assertIn(x, f)
         self.assertNotIn("f_retourExt", MOTEUR)
 
-    def test_message_btc_et_or(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_message_btc_et_or(self, _):
         for tk, m, sens, mot, en in (("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "SOMMET", "HIGH"), ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "CREUX", "LOW")):
             avant = len(self.envois)
             t = (f"👀 RETOUR SUR LE DERNIER {mot} — {m} · Niveau  50285.05  (TopStep 50590) · Retournement possible, aucune zone ici et la 4 h est CONTRE"

@@ -88,7 +88,7 @@ class Alertes(unittest.TestCase):
         self.assertNotIn("zoneApprochee", PINE)
         self.assertNotIn("not (solide and nz(d240) == -arrSens)", PINE)      # 27 decembre 15 h 33 : prevenu meme quand la 4 h est contre
         self.assertIn('nz(d240) == -sz ? "la 4 h est CONTRE, pas d\'entree tant qu\'elle ne change pas"', PINE)
-        self.assertIn('nz(d240) == -tS ? "la 4 h est en " + (tS == 1 ? "BAISSE" : "HAUSSE") + "\\n(attend', PINE)
+        self.assertIn('contre ? "zone contre la 4 h,', PINE)
 
     def test_le_message_dit_comment_on_entre(self):
         m = "\n".join(src.lignes_message(recu(0, sens="LONG", zone_low=48551.0, zone_high=48704.0, texte=(
