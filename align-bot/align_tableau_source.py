@@ -494,7 +494,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-39": "meme format ; la largeur d'une zone 15 min change a chaque bougie",
                      "M1-20261228-40": "meme format ; sans heure des zones ni message de retour sur le dernier sommet",
                      "M1-20261228-41": "meme format ; une zone proche y est titree ARRIVEE SUR ZONE",
-                     "M1-20261228-42": "meme format, memes calculs ; pivots recopies en entier"}
+                     "M1-20261228-42": "meme format, memes calculs ; calcul des zones refait toutes les 5 min",
+                     "M1-20261228-43": "meme format, memes calculs ; retiree le 28/12, plus gourmande en memoire"}
 
 
 def version_attendue(chemin=PINE):

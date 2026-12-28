@@ -243,7 +243,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax', SRC)
         self.assertIn('bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine', SRC)
         self.assertIn('while array.size(p) > pivotsGardes or', SRC)               # le verrou est bien celui utilisé
-        self.assertIn("if semaineDansZones\n                f_verse(prix, jour, pW)", SRC)
+        self.assertIn("semaineDansZones ? pW : na)", SRC)
         # 25/12 : un plafond tapé 4 fois dans la même matinée doit devenir une zone.
         # Avant, la règle comptait les JOURS : un niveau intraday était invisible, donc
         # aucun short ni aucun long n'était proposé dessus (manque à gagner signalé par Adel).
@@ -507,7 +507,7 @@ class ZoneApprochee(unittest.TestCase):
         self.assertEqual(sum("boiteVisee := box.new(" in l for l in lignes), 1, "une seule zone visee a l'ecran")
         self.assertIn("    if voirZones and vSens != 0 and not na(zb)\n        [viseSens, viseTp, viseBas, viseHaut] = f_zoneVisee()", self.src)
         self.assertNotIn("PAS DE ZONE VISEE", self.src)
-        self.assertIn("coul == color.white ? color.black : color.white", self.src, "texte blanc sur fond blanc")
+        self.assertIn("coul == color.white or coul == color.lime ? color.black : color.white", self.src, "texte blanc sur fond blanc")
 
     def test_zones_grises_en_position_et_normales_sinon(self):
         """Adel, 26 decembre : « plus de position, on revient en normal ; position en cours, tu me grisonnes les zones »."""
