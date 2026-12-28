@@ -420,72 +420,62 @@ class PostRunBridgeRetryTests(unittest.TestCase):
         self.assertIn("ÉCHEC FINAL: bridge TradingView non frais après 120 s pour", script)
 
 
-class PreflightBridgeRetryTests(unittest.TestCase):
-    """Exécute le vrai script du pré-run (ALIGN_TV_BRIDGE_PRET) contre un bridge simulé, sans réseau ni attente réelle."""
+class TableauPreflightContractTests(unittest.TestCase):
+    """Le préflight vérifie le contrat HTTP ALIGN TABLEAU, pas les anciens snapshots ROBOT V12."""
 
     ENV = {"ALIGN_TV_API_URL": "https://bridge.test", "ALIGN_TV_READ_TOKEN": "jeton-de-test"}
 
-    def run_preflight(self, clock, bridge, symbols, out):
+    def run_preflight(self, bridge):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.ENV))
-            stack.enter_context(patch_required_symbols(symbols))
             stack.enter_context(mock.patch("urllib.request.urlopen", new=bridge))
-            stack.enter_context(mock.patch("time.time", new=clock.time))
-            stack.enter_context(mock.patch("time.monotonic", new=clock.monotonic))
-            stack.enter_context(mock.patch("time.sleep", new=clock.sleep))
+            out = io.StringIO()
             stack.enter_context(contextlib.redirect_stdout(out))
-            code = compile(preflight_bridge_script(), "<align-tv-bridge-preflight>", "exec")
+            code = compile(preflight_bridge_script(), "<align-tableau-preflight>", "exec")
             exec(code, {"__name__": "align_preflight_gate"})
+            return out.getvalue()
 
-    def test_gold_gets_its_own_120_second_window_after_a_slow_btc(self):
+    def test_btc_and_gold_tableau_endpoints_accept_empty_event_lists(self):
         clock = FakeClock()
-        start = clock.now
         bridge = FakeBridge(clock, {
-            "BTCUSD": [stale_at] * 10 + [fresh_at],  # BTC redevient frais à 100 s
-            "XAUUSD": [stale_at] * 10 + [fresh_at],  # GOLD redevient frais à 200 s, soit 100 s après BTC
+            "BTCUSD": [{"ok": True, "market": "BTC", "events": []}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
+        output = self.run_preflight(bridge)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK market=BTC events=0", output)
+        self.assertIn("ALIGN_TABLEAU_BRIDGE_OK market=GOLD events=0", output)
+        self.assertEqual([symbol for _, symbol in bridge.calls], ["BTCUSD", "XAUUSD"])
 
-        self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
-        # Avec un délai partagé (ancien code), GOLD échouait à 120 s ; avec une fenêtre propre, il passe à 200 s.
-        self.assertEqual(clock.now - start, 200)
-        self.assertEqual(sum(1 for _, symbol in bridge.calls if symbol == "XAUUSD"), 11)
-
-    def test_preflight_rechecks_gold_when_cme_opens_during_btc_retry(self):
+    def test_tableau_preflight_fails_closed_on_wrong_market(self):
         clock = FakeClock()
-        cme_opens_at = clock.now + 5  # la session CME s'ouvre pendant l'attente de BTC
         bridge = FakeBridge(clock, {
-            "BTCUSD": [stale_at, fresh_at],
-            "XAUUSD": [fresh_at],
+            "BTCUSD": [{"ok": True, "market": "GOLD", "events": []}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
         })
-        out = io.StringIO()
-
-        def requis(ts=None):
-            return ("BTCUSD", "XAUUSD") if clock.now >= cme_opens_at else ("BTCUSD",)
-
-        self.run_preflight(clock, bridge, requis, out)
-
-        text = out.getvalue()
-        self.assertIn("BRIDGE_SESSION_CLOSED symbol=XAUUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=BTCUSD", text)
-        self.assertIn("BRIDGE_CONFIRMED symbol=XAUUSD", text)
-
-    def test_preflight_stays_fail_closed_when_gold_never_becomes_fresh(self):
-        clock = FakeClock()
-        start = clock.now
-        bridge = FakeBridge(clock, {"BTCUSD": [fresh_at], "XAUUSD": [stale_at]})
-        out = io.StringIO()
-
         with self.assertRaises(SystemExit) as raised:
-            self.run_preflight(clock, bridge, ("BTCUSD", "XAUUSD"), out)
+            self.run_preflight(bridge)
+        self.assertIn("reponse ALIGN TABLEAU invalide pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
-        self.assertIn("ÉCHEC: bridge TradingView non prêt après 120 s pour XAUUSD", str(raised.exception.code))
-        self.assertNotIn("BRIDGE_CONFIRMED symbol=XAUUSD", out.getvalue())
-        self.assertEqual(clock.now - start, 120)
+    def test_tableau_preflight_fails_closed_on_cross_market_event(self):
+        clock = FakeClock()
+        bridge = FakeBridge(clock, {
+            "BTCUSD": [{"ok": True, "market": "BTC", "events": [{"marche": "GOLD"}]}],
+            "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}],
+        })
+        with self.assertRaises(SystemExit) as raised:
+            self.run_preflight(bridge)
+        self.assertIn("evenement ou separation de marche invalide pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
+
+    def test_tableau_preflight_fails_closed_when_endpoint_is_unavailable(self):
+        clock = FakeClock()
+        unavailable = urllib.error.URLError("bridge unavailable")
+        bridge = FakeBridge(clock, {"BTCUSD": [unavailable], "XAUUSD": [{"ok": True, "market": "GOLD", "events": []}]})
+        with self.assertRaises(SystemExit) as raised:
+            self.run_preflight(bridge)
+        self.assertIn("endpoint ALIGN TABLEAU inaccessible pour BTC", str(raised.exception.code))
+        self.assertEqual(len(bridge.calls), 1)
 
 
 if __name__ == "__main__":
