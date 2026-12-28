@@ -169,4 +169,4 @@ jobs:
         if: always()
         run: |
           echo "Ce check utilise la voie canonique mailbox Cloudflare + bridge runner 4100. Tout override URL externe est refusé pour éviter toute confusion avec le serveur historique." >> "$GITHUB_STEP_SUMMARY"
-          echo "Il lit les snapshots uniquement, ne démarre pas le poller Telegram, ne modifie pas state.json et n'envoie aucun message." >> "$GITHUB_STEP_SUMMARY"
+          echo "Il lit les événements ALIGN TABLEAU uniquement, ne démarre pas le poller Telegram, ne modifie pas state.json et n'envoie aucun message." >> "$GITHUB_STEP_SUMMARY"
