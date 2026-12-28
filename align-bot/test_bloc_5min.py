@@ -53,6 +53,15 @@ class Regle(unittest.TestCase):
         self.assertIn('n == 5 ? "bloc 5 min"', PINE)
 
 
+class ToutesLesUnites(unittest.TestCase):
+    def test_un_seul_moteur_lu_en_1_minute_par_toutes_les_unites(self):
+        """17 h 50 : « une seule source de vérité sur toutes les unités de temps ». Graphique en 3 min : le sens 5 min à 4 h était vide."""
+        self.assertEqual(PINE.count("f_moteur())"), 1)
+        self.assertIn('Etat lu = request.security(syminfo.tickerid, "1", f_moteur())', PINE)
+        self.assertIn("int d240 = etat.d240", PINE)
+        self.assertIn('= request.security(syminfo.tickerid, "3", f_dir())', PINE)
+
+
 class Telegram(parcours.ParcoursEntree):
     def test_pre_alerte_du_bloc_recue_btc_et_or_achat_et_short(self):
         for n, (tk, m, sens, mot, bas, haut) in enumerate((("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "VENTE (short)", 48361.4, 48420.7), ("CRYPTO:BTCUSD", "BTCUSD", "LONG", "ACHAT (long)", 47576.31, 47620.03),
