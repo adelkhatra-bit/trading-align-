@@ -77,8 +77,8 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn('"SHORT  (4 h en BAISSE)"', PINE)
         self.assertIn("if tS != 0 and not na(tN) and not loin", PINE)
 
-    def test_100_points_sur_btc_et_6_sur_l_or(self):
-        self.assertIn("float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15", PINE)      # 28 décembre 18 h 37 : « à 50, 100 près de l'entrée, pas plus »
+    def test_50_points_sur_btc_et_3_sur_l_or(self):
+        self.assertIn("float arrPortee = estBtc ? 50.0 : estOr ? 3.0 : arrDistMaxi * atr15", PINE)      # 28 décembre 18 h 52 : entrée à 3596, « la préalerte, tu l'envoies à 3593 »
 
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]

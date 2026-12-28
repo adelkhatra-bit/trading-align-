@@ -69,10 +69,10 @@ class GrisSilencieux(unittest.TestCase):
     def test_plan_seulement_pres_de_l_entree_jamais_apres_le_tp_1(self):
         def visible(cote, prix, bord, tp1, portee):
             return cote * (prix - bord) <= min(portee, abs(tp1 - bord))
-        self.assertFalse(visible(-1, 3587.0, 3596.17, 3589.40, 6.0))      # son écran de 18 h 37
-        self.assertTrue(visible(-1, 3592.0, 3596.17, 3589.40, 6.0))
-        self.assertTrue(visible(1, 47950.0, 47866.92, 48010.0, 100.0))
-        self.assertFalse(visible(1, 47980.0, 47866.92, 48010.0, 100.0))
+        self.assertFalse(visible(-1, 3587.0, 3596.17, 3589.40, 3.0))      # son écran de 18 h 37
+        self.assertTrue(visible(-1, 3593.2, 3596.17, 3589.40, 3.0))
+        self.assertTrue(visible(1, 47910.0, 47866.92, 48010.0, 50.0))
+        self.assertFalse(visible(1, 47930.0, 47866.92, 48010.0, 50.0))
 
 
 class Tendance(unittest.TestCase):

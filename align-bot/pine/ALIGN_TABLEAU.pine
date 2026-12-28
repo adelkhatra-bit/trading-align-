@@ -2619,9 +2619,10 @@ float arrDistMaxi = 0.25
 // pre-alerte » : 150 points, et 9 points sur l'or (meme proportion).
 // Mesure BTC, 122 jours, deux places : a 100 points, 7 min d'avance en mediane et 27 a 31 % des zones touchees en moins de 3 min ; a 150
 // points, 11 a 12 min et 19 a 21 %, avec 6 a 7 pre-alertes par jour (4 h contre comprise), touchees dans l'heure 6 fois sur 10.
-// 28 decembre 18 h 37 : « il faut le mettre uniquement lorsqu'on est a 50, 100 pres de l'entree, pas plus. Pre-alerte et l'entree » : 100 points sur le
-// BTC, 6 sur l'or (meme proportion). Message, plan et traits.
-float arrPortee = estBtc ? 100.0 : estOr ? 6.0 : arrDistMaxi * atr15
+// 28 decembre 18 h 37 : « il faut le mettre uniquement lorsqu'on est a 50, 100 pres de l'entree, pas plus. Pre-alerte et l'entree ». 18 h 52, or, entree
+// 3596 : « la prealerte, tu l'envoies a 3593 [...] des qu'il y a la prealerte, on voit le visuel ». 3 points sur l'or, 50 sur le BTC (meme proportion),
+// pour le message, le plan et les traits, sur toutes les unites de temps.
+float arrPortee = estBtc ? 50.0 : estOr ? 3.0 : arrDistMaxi * atr15
 var array<float> arrVuBas  = array.new<float>()
 var array<float> arrVuHaut = array.new<float>()
 var array<int>   arrVuT    = array.new<int>()
