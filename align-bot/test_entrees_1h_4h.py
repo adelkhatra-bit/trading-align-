@@ -25,7 +25,7 @@ class Entrees(unittest.TestCase):
         self.assertNotIn("entB", PINE)
         # la pre-alerte et le trait disent quand la 15 min attend encore une surcharge
         self.assertIn("zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min", PINE)
-        self.assertIn("\\napres contact + surcharge", PINE)
+        self.assertIn("il manque la surcharge RSI", PINE)
 
     def test_les_trois_zones_sont_nommees_des_deux_cotes(self):
         """Adel, 27 decembre : « comment ca se fait qu'il n'y en a plus 3 ? BTC ou Gold, regle des 2 cotes »."""

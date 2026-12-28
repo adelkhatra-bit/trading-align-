@@ -53,6 +53,18 @@ class Code(unittest.TestCase):
         self.assertIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # cloture au-dela du bord loin : annule, comme avant
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
+    def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):
+        """Adel, 28 décembre 11 h 12 : trait figé au contact (48131), le dernier creux était à 48302. Moteur, plan et zone refusée : même règle."""
+        self.assertIn("            if cE == 1\n                cC := cS == 1 ? dH1 : dL1\n            if cE == 1 and not na(cC)", BLOC)
+        self.assertIn("            if na(pCas)\n                pC := pS == 1 ? cP : cQ\n            float pTrait", PINE)
+        self.assertIn("        float nC = nS == 1 ? cP : cQ\n        float trait", PINE)
+
+    def test_entree_impossible_n_affiche_plus_confirme(self):
+        """11 h 13 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'une confirmation ? »."""
+        self.assertIn('motif != "" ? "⛔ " + motT + " : PAS D\'ENTREE\\n" + motif', PINE)
+        self.assertIn('nz(d240) == -tS ? "la 4 h est contre"', PINE)
+        self.assertIn("not f_zoneEntree(array.get(zt, rT), tS)", PINE)      # l'unite de CETTE zone, pas de la plus proche
+
     def test_btc_et_or_utilisent_la_meme_regle(self):
         self.assertIn("    if solide\n        m1Sens := cNeuf ? cS : 0", MOTEUR)
         self.assertIn('bool solide = estBtc or str.contains(syminfo.ticker, "XAU")', PINE)
@@ -61,7 +73,7 @@ class Code(unittest.TestCase):
     def test_les_deux_traits_lisent_le_moteur_en_1_minute_sans_position(self):
         dessin = PINE.split("Etat lu =")[1]
         self.assertIn("if voirZones and solide and bonneUT and vSens == 0", dessin)
-        for x in ("\" ANNULE\\nsi cloture 1 min\\n\"", "\" CONFIRME\\nsi cloture 1 min\\n\"", "f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : pS != 0 and (pContact or not na(pCas)) ? pC : tS == 1 ? cP : cQ, tB, tH)", "float cC = etat.cC", "float cB = etat.cB"):
+        for x in ("\" ANNULE\\nsi cloture 1 min\\n\"", "\" CONFIRME\\nsi cloture 1 min\\n\"", "f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)", "float cC = etat.cC", "float cB = etat.cB"):
             self.assertIn(x, dessin)
 
 
