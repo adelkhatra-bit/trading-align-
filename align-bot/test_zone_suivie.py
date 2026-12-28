@@ -53,10 +53,10 @@ class ZoneSuivie(unittest.TestCase):
     def test_l_entree_validee_s_allume_la_ou_elle_est_ecrite(self):
         """28 décembre, 10 h 32 : l'étiquette verte était à droite, coupée par le bord ; même ancrage que l'étiquette grise « prevu »."""
         barre = PINE.split("f_barre(float prix")[1].split("\n    e\n")[0]
-        self.assertIn("e = label.new(bar_index + 30, prix, texte", barre)
+        self.assertIn("e = label.new(bar_index + 10, prix, texte", barre)
         self.assertNotIn("_left", barre)      # le texte part vers la gauche : jamais coupé par le bord droit
-        self.assertIn("eSui := label.new(bar_index + 30, vSui", PINE)
-        self.assertIn('array.push(etiqRangs, label.new(bar_index + 30, np, array.get(nomPr, i)', PINE)
+        self.assertIn("eSui := label.new(bar_index + 10, vSui", PINE)
+        self.assertIn('array.push(etiqRangs, label.new(bar_index + 10, np, array.get(nomPr, i)', PINE)
 
     def test_le_trait_d_annulation_n_est_pas_cache_par_le_bord_de_la_zone(self):
         """28 décembre, 10 h 35 : même prix que le bord rouge épais, dessiné par-dessus. Même code pour long, short, BTC et or."""
@@ -84,7 +84,7 @@ class ZoneSuivie(unittest.TestCase):
         plan = PINE.split("array<float>  nivPr = array.from")[1].split("// Adel, 27 decembre")[0]
         self.assertIn("color cPr = i == 1 ? color.red : color.gray", plan)
         self.assertIn("width=i == 1 ? 3 : 1", plan)
-        self.assertIn("(i == 0) == (cote == 1) ? label.style_label_lower_right : label.style_label_upper_right", plan)      # hors de la zone, long comme short
+        self.assertIn("i == 0 or cote == -1 ? label.style_label_lower_right : label.style_label_upper_right", plan)      # hors de la zone, long comme short
 
     def test_une_nouvelle_touche_apres_30_minutes_est_annoncee(self):
         """12 h 12 : zone allumée à l'écran, aucun message, le contact de 10 h 28 comptait encore."""
