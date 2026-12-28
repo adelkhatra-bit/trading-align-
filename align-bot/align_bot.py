@@ -4845,7 +4845,7 @@ _TABLEAU_DERNIERE_SONDE = {"t": 0.0}
 
 
 def abonnes_tableau(etat, marche):
-    """Qui reçoit le TABLEAU en plus du propriétaire : la chaîne de CE marché, puis les privés qui ont activé leur coach."""
+    """Qui reçoit le TABLEAU en plus du propriétaire : la chaîne de CE marché, la chaîne VIP, puis les privés qui ont activé leur coach."""
     if not TABLEAU_PUBLIC_ACTIF or marche not in MARCHES:
         return []
     exclus = {str(x) for x in (etat.get("proprio") or [])} | {str(x) for x in (etat.get("quiet") or [])}
@@ -4853,7 +4853,18 @@ def abonnes_tableau(etat, marche):
     suivis += [str(x) for x in ((etat.get("coach_live") or {}).get(marche) or {})]
     chaine = str((etat.get("canaux_marche") or {}).get(marche) or "")
     prives = [c for c in suivis if c.isdecimal() and c not in exclus and bot_on(etat, c) and marche in marches_choisis(etat, c)]
-    return list(dict.fromkeys(([chaine] if chaine else []) + prives))
+    return list(dict.fromkeys([c for c in (chaine, chaine_vip(etat)) if c] + prives))
+
+
+def chaine_vip(etat):
+    return str(etat.get("canal") or "")
+
+
+def pour_la_chaine_vip(evt):
+    """Adel, 28 décembre 12 h : l'entrée BTC de 3 h 26 n'est jamais arrivée dans ALIGN VIP Signaux. Elle reçoit pré-alertes, annulations,
+    entrées, stops, objectifs, sorties et, 12 h 08, « qu'il commente pendant la durée complète de la position » ; pas les simples informations."""
+    texte = str(evt.get("texte") or "")
+    return "RETOUR SUR LE DERNIER" not in texte and "TRAIT CASSE" not in texte
 
 
 ARRET_ALERTES = json.dumps({"inline_keyboard": [[{"text": "🔕 Suspendre les alertes", "callback_data": "botoff:x"}]]})
@@ -4905,6 +4916,8 @@ def mettre_en_file_abonnes(etat, evt, now):
     depart = now * 1000 if ev == align_tableau_source.PLAN_EFFACE else int(evt.get("recu_ms") or 0)      # une sortie en retard reste due
     file = etat.setdefault("tableau_abonnes", [])
     for cid in abonnes_tableau(etat, marche):
+        if cid == chaine_vip(etat) and not pour_la_chaine_vip(evt):
+            continue
         file.append({"cid": cid, "m": marche, "fin": (depart + duree) / 1000,
                      "texte": align_tableau_source.en_anglais(fr) if cid in LANG_EN else fr,
                      "sonner": ev not in align_tableau_source.INFOS})
@@ -4914,7 +4927,7 @@ def mettre_en_file_abonnes(etat, evt, now):
 def mettre_en_file_ouverture(etat, public, now):
     """Une ouverture pour les chaînes BTC / Gold et les abonnés : une seule fois par personne, même inscrite aux deux marchés."""
     marches, fr, en = public
-    file, deja = etat.setdefault("tableau_abonnes", []), set()
+    file, deja = etat.setdefault("tableau_abonnes", []), {chaine_vip(etat)}      # la chaîne VIP : signaux seulement
     for marche in marches:
         for cid in abonnes_tableau(etat, marche):
             if cid not in deja:
