@@ -1,6 +1,7 @@
 """Adel, 27 décembre 18 h 36 : « dès qu'il arrive sur le point d'entrée, il ne faut pas l'enlever s'il redescend. Il faut laisser le plan »."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -44,7 +45,8 @@ class Plan(unittest.TestCase):
 
 
 class Diffusion(parcours.ParcoursEntree):
-    def test_btc_et_or_recus_sans_position(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_btc_et_or_recus_sans_position(self, _):
         for tk, sym, sens, ref, mot, cote, trait, motif in (
                 ("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "BTC-261226-1300", "VENTE (short)", "sous ", "49899.00", " et la 4 h est CONTRE"),
                 ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "OR-261226-1300", "ACHAT (long)", "au-dessus de ", "3612.40", "")):

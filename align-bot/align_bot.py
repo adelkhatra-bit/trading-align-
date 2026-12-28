@@ -5271,7 +5271,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     CHAINE["orphelin"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement")}
                     if maintenant * 1000 - int(evt.get("recu_ms") or 0) < align_tableau_source.MAX_AGE_PLAN_MS:
                         continue
-                if raison in ("information_interne", "perime", "suivi_sans_position", "entree_deja_terminee"):
+                if raison in ("information_interne", "sans_entree_possible", "perime", "suivi_sans_position", "entree_deja_terminee"):
                     align_tableau_source.ranger(memoire, evt)
                 if raison != "doublon":
                     motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""

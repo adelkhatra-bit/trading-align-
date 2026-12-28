@@ -1,6 +1,7 @@
 """Adel, 27 décembre 22 h 13 : le BTC revient deux fois sur son sommet sans zone connue ; la zone, créée après la chute, était dessinée en arrière."""
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -36,7 +37,8 @@ class Retour(parcours.ParcoursEntree):
             self.assertIn(x, f)
         self.assertNotIn("f_retourExt", MOTEUR)
 
-    def test_message_btc_et_or(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_message_btc_et_or(self, _):
         for tk, m, sens, mot, en in (("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "SOMMET", "HIGH"), ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "CREUX", "LOW")):
             avant = len(self.envois)
             t = (f"👀 RETOUR SUR LE DERNIER {mot} — {m} · Niveau  50285.05  (TopStep 50590) · Retournement possible, aucune zone ici et la 4 h est CONTRE"

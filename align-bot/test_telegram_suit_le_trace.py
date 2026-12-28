@@ -1,6 +1,7 @@
 """Adel, 27 decembre 16 h 25 : « comment ca se fait que le pre-tracage est arrive et qu'on n'a pas eu la prealerte sur Telegram ? »."""
 import pathlib
 import unittest
+from unittest import mock
 
 import align_tableau_source as src
 import test_parcours_entree as parcours
@@ -39,7 +40,8 @@ class TraitCasse(unittest.TestCase):
 
 
 class Diffusion(parcours.ParcoursEntree):
-    def test_arrive_sur_telegram_sans_creer_de_position(self):
+    @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
+    def test_arrive_sur_telegram_sans_creer_de_position(self, _):
         for tk, sym, sens, ref, mot, cote, trait, prix, motif in (
                 ("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "BTC-261226-1300", "VENTE (short)", "sous ", "49826.47", "49808.00", "la 4 h est CONTRE"),
                 ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "OR-261226-1300", "ACHAT (long)", "au-dessus de ", "3612.40", "3612.90", "zone 15 min sans surcharge 5 et 15 min avant")):
