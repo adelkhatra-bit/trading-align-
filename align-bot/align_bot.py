@@ -19258,6 +19258,10 @@ def agent(m, r, cle, ferme):
     r.setdefault("confirme", 0)
     require_tv = bool(r.get("require_tv_bridge"))
     tr = cle.get("trade")
+    # V25 est retire : aucun nouveau plan ne peut etre cree par l ancien agent.
+    # Une position historique deja presente reste en suivi transitoire, sans nouvelle entree.
+    if V25_RETIRE and not tr:
+        return []
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
     out = []
