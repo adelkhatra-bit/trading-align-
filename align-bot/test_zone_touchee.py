@@ -51,8 +51,11 @@ class Graphique(unittest.TestCase):
         self.assertNotIn("pTouchee", moteur)
 
     def test_la_zone_touchee_s_allume_sans_toucher_aux_entrees(self):
-        bloc = PINE.split("il touche la zone, il s'allume ». La zone touchee s'eclaire")[1].split("s'il casse la zone")[0]
-        self.assertIn("vSens == 0 and not gOn and pS != 0 and pContact and na(pCas)", bloc)
+        bloc = PINE.split("il touche la zone, il s'allume ». La zone touchee s'eclaire")[1].split("color  cTr")[0]
+        self.assertIn("if not gOn and pS == tS and pContact and na(pCas)", bloc)
+        dessin = PINE.split("s'il casse la zone, le trade est annule")[1].split("il touche la zone, il s'allume")[0]
+        self.assertIn("if voirZones and solide and bonneUT and vSens == 0", dessin)      # jamais en position
+        self.assertIn("if tS != 0 and not na(tN)", dessin)
         self.assertIn("ZONE TOUCHEE", bloc)
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         for nom in ("pTouT", "pContact"):

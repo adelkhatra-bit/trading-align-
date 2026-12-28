@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-48"
+VERSION_MOTEUR = "M1-20261228-49"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1278,8 +1278,11 @@ f_moteur() =>
         else
             if (cS == 1 ? low < cX : high > cX)
                 cX := cS == 1 ? low : high
-                if cE == 1
-                    cC := cS == 1 ? dH1 : dL1
+            // Adel, 28 decembre 11 h 12 : « le marche il arrive jusqu'a la pour confirmer le short, mais tu l'as loupe ». Le trait restait fige au
+            // contact ; il suit maintenant le DERNIER sommet ou creux 1 min. Mesure BTC, 122 jours, deux places, frais compris : +31 360 -> +31 123
+            // et +14 673 -> +14 905 points, entrees changees 11 a 13 min plus tot, a un prix meilleur de 45 a 85 points. Or : non mesure.
+            if cE == 1
+                cC := cS == 1 ? dH1 : dL1
             if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)
                 cE := 2
                 cT := time
@@ -2713,7 +2716,6 @@ var int   nS  = 0
 var float nB  = na
 var float nH  = na
 var float nX  = na
-var float nC  = na
 var int   nT  = na
 var int   nVuT = na
 var float nVuB = na
@@ -2738,7 +2740,6 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) an
                     nB := bz
                     nH := hz
                     nX := cz == 1 ? low : high
-                    nC := cz == 1 ? cP : cQ
                     nT := time
                     nVuT := time
                     nVuB := bz
@@ -2747,7 +2748,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) an
     else
         if nS == 1 ? low < nX : high > nX
             nX := nS == 1 ? low : high
-            nC := nS == 1 ? cP : cQ
+        float nC = nS == 1 ? cP : cQ
         float trait = f_valide(nS, nC, nB, nH)
         if not na(nC) and (nS == 1 ? close > trait : close < trait)
             nCasse := true
@@ -2834,14 +2835,12 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             pB := presB
             pH := presH
             pX := pCote == 1 ? low : high
-            pC := pCote == 1 ? cP : cQ
             pT := time
             pN := 0
             pCas := na
             pContact := false
         else if pS != 0 and (pS == 1 ? low < pX : high > pX)
             pX := pS == 1 ? low : high
-            pC := pS == 1 ? cP : cQ
             pT := time
             pCas := na
         if pS != 0
@@ -2861,6 +2860,8 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             float sommet = pS == 1 ? cQ : cP
             if sommet != nz(pS == 1 ? cQ[1] : cP[1], sommet) and (pS == 1 ? sommet <= pH + 0.6 * atr15 : sommet >= pB - 0.6 * atr15)
                 pN += 1
+            if na(pCas)
+                pC := pS == 1 ? cP : cQ
             float pTrait = f_valide(pS, pC, pB, pH)
             if na(pCas) and not na(pC) and (pS == 1 ? close > pTrait : close < pTrait)
                 pCas := time
@@ -3052,13 +3053,6 @@ if barstate.islast
                             table.cell_set_text(t, 3, i + 3 + DECAL, f_top(np))
                         array.push(trRangs, line.new(bar_index - 30, np, bar_index + 30, np, xloc=xloc.bar_index, color=color.new(color.gray, 0), width=1, style=line.style_dotted))
                         array.push(etiqRangs, label.new(bar_index - 30, np, array.get(nomPr, i) + " " + sensPr + " prevu  " + f_px(np) + (i == 0 and not na(annonce) ? "   (Telegram prevenu a " + str.format_time(annonce + 60000, "HH:mm", "Europe/Paris") + ")" : ""), xloc=xloc.bar_index, style=label.style_label_right, color=color.new(color.gray, 20), textcolor=color.white, size=size.small))
-    // Adel, 27 decembre 23 h 41 : « il touche la zone, il s'allume ». La zone touchee s'eclaire et dit ce qui manque, tant que le prix est a
-    // portee, que son trait n'est pas casse et qu'aucune position n'est ouverte. Affichage seul : meme zone et memes conditions que le message.
-    if voirZones and solide and bonneUT and vSens == 0 and not gOn and pS != 0 and pContact and na(pCas)
-        int rAl = f_rangProche(pB, pH, pS)
-        if not na(rAl) and (pS == 1 ? close - pH : pB - close) <= arrPortee
-            string manque = nz(d240) == -pS ? "4 h contre : pas d'entree" : not f_zoneEntree(array.get(zt, rAl), pS) ? "il manque la surcharge RSI 5 et 15 min" : "attend la cloture 1 min au-dela du trait"
-            boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=pS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(pS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE · " + (pS == 1 ? "ACHAT" : "SHORT") + "\n" + manque, text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
     // Adel, 27 decembre : « s'il casse la zone, le trade est annule, donc il faut que tu mettes un petit trait [...] sur la 1 minute ».
     // Les deux niveaux sont ceux du moteur, jamais recalcules. ANNULATION : l'autre bout de la zone. CONFIRMATION : la structure 1 min.
     if voirZones and solide and bonneUT and vSens == 0
@@ -3078,14 +3072,23 @@ if barstate.islast
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
         float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut
         float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pS != 0 ? pB : tS == 1 ? a1Bas : v1Bas
-        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS != 0 ? nC : pS != 0 and (pContact or not na(pCas)) ? pC : tS == 1 ? cP : cQ, tB, tH)
+        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)
         if not na(tV)
-            string attend = cE > 0 or gOn ? "" : nz(d240) == -tS ? "\n4 h CONTRE : pas d'entree" : f_zoneEntree(tS == 1 ? a1Touches : v1Touches, tS) ? "\napres contact de la zone" : "\napres contact + surcharge"
-            if cE == 0 and nS == 0 and not gOn and pS != 0 and not na(pCas)
-                attend := "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") + (pContact ? "" : "\nsans contact : pas d'entree")
-            string tVal = "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous "))
-            array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=gOn ? color.lime : color.aqua, width=gOn ? 4 : 2, style=cE > 0 or gOn ? line.style_solid : line.style_dashed))
-            array.push(etiqRangs, label.new(bar_index + 10, tV, tVal + f_px(tV) + attend, xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=gOn ? color.lime : color.aqua, textcolor=color.black, size=size.small))
+            // Adel, 11 h 13 : « s'il n'y a pas d'entree, pourquoi il y a besoin d'une confirmation ? ». Entree impossible : on le dit, avec la raison.
+            bool   libre = cE == 0 and not gOn
+            bool   casseP = libre and nS == 0 and pS != 0 and not na(pCas)
+            int    rT = f_rangProche(tB, tH, tS)
+            string motif = not libre ? "" : nz(d240) == -tS ? "la 4 h est contre" : not na(rT) and not f_zoneEntree(array.get(zt, rT), tS) ? "il manque la surcharge RSI" : casseP and not pContact ? "zone pas touchee" : ""
+            // Adel, 27 decembre 23 h 41 : « il touche la zone, il s'allume ». La zone touchee s'eclaire et dit ce qui manque, tant que le prix est a
+            // portee, que son trait n'est pas casse et qu'aucune position n'est ouverte. Affichage seul : meme zone et memes conditions que le message.
+            if not gOn and pS == tS and pContact and na(pCas)
+                int rAl = f_rangProche(pB, pH, tS)
+                if not na(rAl) and (tS == 1 ? close - pH : pB - close) <= arrPortee
+                    boiteTouchee := box.new(bar_index - 60, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE · " + (tS == 1 ? "ACHAT" : "SHORT") + "\n" + (motif == "" ? "attend la cloture 1 min au-dela du trait" : motif), text_color=color.white, text_size=size.small, text_halign=text.align_right, text_valign=text.align_bottom)
+            color  cTr = motif != "" ? color.silver : gOn ? color.lime : color.aqua
+            string tVal = motif != "" ? "⛔ " + motT + " : PAS D'ENTREE\n" + motif + "\ntrait " : "✔ " + motT + (gOn ? " VALIDE\nentree au retour a\n" : " CONFIRME\nsi cloture 1 min\n" + (tS == 1 ? "au-dessus de " : "sous "))
+            array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, xloc=xloc.bar_index, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
+            array.push(etiqRangs, label.new(bar_index + 10, tV, tVal + f_px(tV) + (casseP ? "\ncasse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : libre and motif == "" and not pContact ? "\napres contact de la zone" : ""), xloc=xloc.bar_index, style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = f_zoneRang(close, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
     [sho2B, sho2H, sho2T, sho2D] = f_zoneRang(close, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)

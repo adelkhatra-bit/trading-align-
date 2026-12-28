@@ -27,7 +27,7 @@ class TraitCasse(unittest.TestCase):
     def test_seulement_les_zones_que_le_moteur_refuse_et_en_miroir(self):
         self.assertIn("bool refusee = nz(d240) == -cz or not f_zoneEntree(array.get(zt, i), cz)", BLOC)
         self.assertIn("if vSens != 0 or gOn or cE > 0\n        nS := 0", BLOC)
-        self.assertIn("nC := cz == 1 ? cP : cQ", BLOC)
+        self.assertIn("float nC = nS == 1 ? cP : cQ", BLOC)
         self.assertIn("(nS == 1 ? close > trait : close < trait)", BLOC)
 
     def test_ne_touche_jamais_au_moteur(self):
