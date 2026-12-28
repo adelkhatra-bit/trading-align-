@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-39"
+VERSION_MOTEUR = "M1-20261228-40"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1186,17 +1186,28 @@ f_moteur() =>
     // d'entree, plus de dessin, plus de message, et la suivante devient la zone 1. Le stop suiveur, lui, la lit encore (cassure d'une zone).
     // Mesure BTC, 122 jours, deux places : zones 15 min +31 070 -> +30 004 et +12 833 -> +12 934, sans effet ; avec les zones 1 h et 4 h
     // aussi, +18 454 et +4 653 : elles restent donc valables jusqu'a leur propre cloture.
+    // Adel, 27 decembre 23 h 45 : « pourquoi la zone d'achat a bouge ? ». Centre fixe (49 280), mais largeur de 166 a 202 points : elle suivait l'ATR
+    // de chaque bougie 15 min. Chaque zone 15 min garde donc la largeur de sa creation, cote achat et cote vente separement.
+    // Mesure BTC, 122 jours, deux places : +30 004 -> +31 360 et +12 934 -> +14 673. L'or n'est pas mesure.
+    var float tailleA = na
+    var float tailleV = na
+    bool neuveA = nz(vl15) != nz(vl15[1])
+    bool neuveV = nz(vh15) != nz(vh15[1])
+    if na(tailleA) or neuveA
+        tailleA := va15
+    if na(tailleV) or neuveV
+        tailleV := va15
     var float mort15A = na
     var float mort15V = na
     if solide and barstate.isconfirmed and not na(va15)
-        if okL15 and not na(vl15) and close < vl15 - 0.5 * va15
+        if okL15 and not na(vl15) and close < vl15 - 0.5 * tailleA
             mort15A := vl15
-        if okH15 and not na(vh15) and close > vh15 + 0.5 * va15
+        if okH15 and not na(vh15) and close > vh15 + 0.5 * tailleV
             mort15V := vh15
     array<int> solX = array.new<int>()      // 1 : zone cassee
     if solide
         array<float> sNiv = array.from(vl240, vh240, vl60, vh60, vl15, vh15)
-        array<float> sAtr = array.from(va240, va240, va60, va60, va15, va15)
+        array<float> sAtr = array.from(va240, va240, va60, va60, tailleA, tailleV)
         array<int>   sUt  = array.from(240, 240, 60, 60, 15, 15)
         array<int>   sOk  = array.from(okL240 ? 1 : 0, okH240 ? 1 : 0, okL60 ? 1 : 0, okH60 ? 1 : 0, okL15 ? 1 : 0, okH15 ? 1 : 0)
         for x = 0 to 5

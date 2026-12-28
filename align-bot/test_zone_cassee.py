@@ -13,10 +13,17 @@ MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 
 class Regle(unittest.TestCase):
     def test_seules_les_zones_15_min_sont_annulees_pour_de_bon(self):
-        self.assertIn("if okL15 and not na(vl15) and close < vl15 - 0.5 * va15\n            mort15A := vl15", MOTEUR)
-        self.assertIn("if okH15 and not na(vh15) and close > vh15 + 0.5 * va15\n            mort15V := vh15", MOTEUR)
+        self.assertIn("if okL15 and not na(vl15) and close < vl15 - 0.5 * tailleA\n            mort15A := vl15", MOTEUR)
+        self.assertIn("if okH15 and not na(vh15) and close > vh15 + 0.5 * tailleV\n            mort15V := vh15", MOTEUR)
         self.assertIn("(x == 4 and vl15 == mort15A) or (x == 5 and vh15 == mort15V) ? 1 : 0", MOTEUR)
         self.assertNotIn("mort60", PINE); self.assertNotIn("mort240", PINE)
+
+    def test_la_largeur_reste_celle_de_la_creation(self):
+        """Adel, 27 décembre 23 h 45 : « pourquoi la zone d'achat a bougé ? »"""
+        self.assertIn("array.from(va240, va240, va60, va60, tailleA, tailleV)", MOTEUR)
+        self.assertIn("if na(tailleA) or neuveA\n        tailleA := va15", MOTEUR)
+        self.assertIn("if na(tailleV) or neuveV\n        tailleV := va15", MOTEUR)
+        self.assertEqual(MOTEUR.count("tailleA :="), 1); self.assertEqual(MOTEUR.count("tailleV :="), 1)
 
     def test_les_deux_entrees_la_refusent(self):
         self.assertEqual(MOTEUR.count("array.get(solX, x) == 0 and f_utEntree("), 2)
