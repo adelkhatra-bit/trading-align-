@@ -2151,12 +2151,16 @@ string ligneSui = vSens == 0 ? "—"
 // ═══════════════════════════════════════════════════════════════════════
 // Adel : " va te mettre sur la 4 heures, regarde les grosses unites de temps ".
 utFvg = "240"
-[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut] = request.security(syminfo.tickerid, utFvg, f_desequilibres(0))
+// Trous et liquidite 4 h dans une seule lecture : TradingView en accepte 40, le script en fait 39.
+f_reperes() =>
+    [a, b, c, d] = f_desequilibres(0)
+    [e, f] = f_liquidite()
+    [a, b, c, d, e, f]
+[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_reperes())
 // Adel, 28 decembre 10 h 21, or : « il a laisse une FVG en 5 minutes a 36, comment ca se fait qu'elle n'est pas marquee ». Vrai : 3630.0 - 3636.4,
 // seuls les trous 4 h etaient cherches. Un repere, PAS une zone d'entree. Mesure BTC, 122 jours, deux places : combles 2 fois sur 3 en 4 h ;
 // mais entrer dessus sans surcharge perd (-13 008 et -15 069 points), avec surcharge n'apporte rien (-446 et +739).
 [cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut] = request.security(syminfo.tickerid, "5", f_desequilibres(1), calc_bars_count=600)
-[liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_liquidite())
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
