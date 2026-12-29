@@ -120,6 +120,20 @@ class Suivi(unittest.TestCase):
         self.assertEqual(p["GOLD"]["pos"]["tp"], 2)
         self.assertEqual(len(p["GOLD"]["orphelins"]), 1)
 
+    def test_deplacement_tp2_synchronise_l_agenda_sans_inventer_tp3(self):
+        p = {}
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD"}
+        ag.suivre(p, plan(**identite, tp2=3630.0))
+        deplace = evt("OBJECTIF_DEPLACE", 1060, "GOLD", "LONG", **identite,
+                      entry=3600.0, tp2=3640.0)
+        self.assertIs(ag.suivre(p, deplace), p["GOLD"]["pos"])
+        self.assertEqual(p["GOLD"]["pos"]["tp2"], 3640.0)
+        self.assertIsNone(p["GOLD"]["pos"]["tp3"])
+        tp3_inactif = evt("OBJECTIF_DEPLACE", 1120, "GOLD", "LONG", **identite,
+                          entry=3600.0, tp3=3650.0)
+        self.assertIsNone(ag.suivre(p, tp3_inactif))
+        self.assertIn(tp3_inactif["id"], p["GOLD"]["orphelins"])
+
     def test_plan_deux_objectifs_refuse_tp3_apres_cloture_tp2(self):
         p = {}
         ag.suivre(p, plan(tp2=3630.0))
