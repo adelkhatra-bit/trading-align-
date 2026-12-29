@@ -320,6 +320,8 @@ def _avancer(fiche, evt, nom, barre):
         pos["fin_motif"] = ("tp" if "DERNIER TP ATTEINT" in texte_fin else
                             "stop" if "STOP TOUCHE" in texte_fin else
                             "fermeture" if "FERMETURE TOPSTEP" in texte_fin else "inconnu")
+        if pos["fin_motif"] == "tp":
+            pos["tp"] = max(int(pos.get("tp") or 0), int(pos.get("tp_total") or 3))
         fiche["fin"] = max(barre, fin)
         fiche["pos"], fiche["derniere"] = None, pos
         return pos
@@ -343,9 +345,10 @@ def contexte(pos):
     """Ou en est la position, avec les SEULS niveaux du graphique. Aucun prix courant : le robot n'en recoit pas de
     TradingView entre deux evenements, et n'en utilise donc aucun autre. La progression vient de PROGRESSION."""
     suivant = int(pos.get("tp") or 0) + 1
-    cible = pos.get("tp%d" % suivant) if suivant <= 3 and not (suivant > 1 and pos.get("objectifs_incertains")) else None
+    total = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")) or 3)
+    cible = pos.get("tp%d" % suivant) if suivant <= total and not (suivant > 1 and pos.get("objectifs_incertains")) else None
     return ["🎙 Position : %s  %s  •  Stop : %s" % ("ACHAT" if pos["sens"] == "LONG" else "VENTE", _px(pos["entry"]), _px(pos["stop"]))] + (
-        ["Prochain objectif : TP %d  %s" % (suivant, _px(cible))] if cible is not None else ["Dernier objectif atteint"] if suivant > 3 else [])
+        ["Prochain objectif : TP %d  %s" % (suivant, _px(cible))] if cible is not None else ["Dernier objectif atteint"] if suivant > total else [])
 
 
 def purger(positions, now, or_ouvert=True):
