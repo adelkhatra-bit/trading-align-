@@ -275,6 +275,12 @@ class PreAlerteEtObjectif(unittest.TestCase):
         self.assertIn("3620", "\n".join(src.lignes_message(evt)))
         self.assertEqual(self._evt("OBJECTIF_DEPLACE")[1], "niveau_objectif_absent")
 
+    def test_objectif_tp2_seul_pour_plan_deux_objectifs(self):
+        evt, err = self._evt("OBJECTIF_DEPLACE", tp2=3600.0)
+        self.assertIsNone(err)
+        self.assertEqual(evt["tp2"], 3600.0)
+        self.assertNotIn("tp3", evt)
+
 
 class Retournement(unittest.TestCase):
     def test_avertissement_sans_niveau_ni_ordre_de_sortie(self):
