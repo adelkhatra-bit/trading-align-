@@ -1501,8 +1501,8 @@ f_moteur() =>
                         zBas  := bas
                         zHaut := haut
                         zonePlan := true
-        // Nouveau moteur : la confirmation passe avant tout. L'entree, elle, attend le prix AU BORD DE LA ZONE d'ou part le
-        // retournement (haut d'un support pour un achat, bas d'une resistance pour une vente), BTC et or.
+        // Nouveau moteur : la confirmation passe avant le plan. Pour un OB 5 min, l'entree vise le quart interieur
+        // du bloc (75 % en vente, 25 % en achat) ; pour les autres zones, elle reste au bord d'origine.
         // Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1. Si on se fait SL, on va
         // chercher la zone 2, puis la 3 ». Ce jour-la : achat a 49 394,74 pour une zone finissant a 49 279,55.
         // Mesure TradingView, 14-26 decembre, 5 min (BTC, 30 points de frais) et 1 min (or, 0,5 point) :
@@ -1528,11 +1528,10 @@ f_moteur() =>
             if not na(orB)
                 zBas  := orB
                 zHaut := orH
-                float bordZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)
-                // BTC et or : le plan est pose au bord de la zone d'origine. Le verrou bonCotePlan
-                // refuse un prix deja passe de l'autre cote ; le retest strict doit venir du bon cote.
+                float prixZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)
+                // Le verrou bonCotePlan refuse un prix deja traverse ; le retest strict doit venir du bon cote.
                 if entreeAuBord
-                    pEnt := bordZone
+                    pEnt := prixZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
             if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1 and cBloc, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
@@ -2703,10 +2702,9 @@ f_rangZone(float b, float h) =>
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 // Allumee : une entree peut partir d'ici maintenant. Grise ou RSI en surcharge : ni bip, ni Telegram ; le message part des qu'elle s'allume.
 f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, rsi15) and not f_eteinte(array.get(zt, rg), s)
-// Le texte d'une zone, a l'approche ou au contact : une seule ecriture pour les deux messages.
-// Adel, 27 decembre 23 h 47 : « l'entree, pourquoi il monte ? Ce n'est pas normal ». L'entree affichee suivait le trait de validation :
-// 49 379, puis 49 875, puis 49 504 pour la meme zone. Elle reste au bord de la zone, d'ou partent le SL et les TP ; le trait bleu dit a part
-// ce qui valide. Affichage et message seulement : le moteur entre toujours a la cloture 1 min au-dela du trait.
+// Le texte d'une zone HTF, a l'approche ou au contact : une seule ecriture pour les deux messages.
+// Son entree visee au bord reste une indication de cette zone, jamais un PLAN executable.
+// L'OB 5 min utilise f_entreeOB5 / f_stopOB5 dans le moteur ; ENTRY READY garde seul les niveaux executables.
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = sz == 1 ? hz : bz
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
