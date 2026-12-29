@@ -28,6 +28,7 @@ class Normalisation(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual(evt["marche"], "GOLD")
         self.assertEqual(evt["symbole"], "XAUUSD")
+        self.assertEqual(evt["tickerid"], OR)  # l'origine exacte du graphique survit à la normalisation
         self.assertEqual((evt["entry"], evt["sl"], evt["tp1"], evt["tp2"], evt["tp3"]),
                          (3580.0, 3570.0, 3590.0, 3600.0, 3610.0))
         self.assertEqual(evt["texte"], "📐 PLAN TRACE\nEntree  3580.00")
