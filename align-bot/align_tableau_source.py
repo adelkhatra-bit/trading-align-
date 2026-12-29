@@ -171,6 +171,8 @@ def normaliser(payload, recu_ms):
         evt["sens"] = sens
     elif evenement not in INFOS:
         return None, "sens_inconnu"
+    if isinstance(payload.get("ob"), bool):
+        evt["ob"] = payload["ob"]
     # Une zone approchee SANS sens est un marche indecis, pas un message invalide : le
     # graphique envoie NEUTRE et le Worker omet le champ. La refuser la faisait disparaitre.
     if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PROGRESSION):      # rappel facultatif de la position en cours, pour la protection
@@ -537,7 +539,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-61": "meme moteur ; seule la couleur des zones change",
                      "M1-20261228-63": "meme format ; sans l'entree sur l'order block 5 min",
                      "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points",
-                     "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses"}
+                     "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses",
+                     "M1-20261229-66": "ancienne version de production ; suivi des positions deja ouvertes uniquement"}
 
 
 def version_attendue(chemin=PINE):
@@ -575,8 +578,13 @@ def controler(evt, attendue=None):
         # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.
         if not _or_comme_btc(evt.get("moteur")) and evt.get("jour") == -sens and evt.get("h1") != sens:      # ancien f_contreJour
             refus.append("contre la tendance du jour")
-        if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
-            refus.append("stop trop serré")
+        if evt["evenement"] == PLAN and evt.get("atr15"):
+            risque = abs(evt["entry"] - evt["sl"])
+            if evt.get("ob") is True:
+                if risque < 0.10 * evt["atr15"] or risque > 0.75 * evt["atr15"]:
+                    refus.append("stop OB hors gabarit (0,10 à 0,75 ATR15)")
+            elif risque < 1.0 * evt["atr15"]:
+                refus.append("stop trop serré")
     return refus, avis
 
 

@@ -10,10 +10,6 @@ PINE = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encodin
 MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 
 
-def stop_bloc(e, st, s, atr):
-    return e - s * max(abs(e - st), 1.01 * atr)
-
-
 def tp_bloc(e, st, n):
     return e + (e - st) * n
 
@@ -21,25 +17,126 @@ def tp_bloc(e, st, n):
 class Regle(unittest.TestCase):
     def test_seulement_quand_1h_4h_et_jour_sont_d_accord_achat_et_short(self):
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", MOTEUR)
-        self.assertIn("int dBloc = nz(d240) == dTend ? dTend : 0", MOTEUR)
-        self.assertIn("float oB = dBloc == 1 ? aB5 : vB5", MOTEUR)
-        self.assertIn("float oH = dBloc == 1 ? aH5 : vH5", MOTEUR)
-        self.assertIn("if cE == 0 and zs != 0 and (blc or ", MOTEUR)      # pas d'accord : zs vaut 0, rien
+        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
+        self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
+        self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
+        self.assertIn("bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc", MOTEUR)
+        self.assertIn("bool stopOBok = eligibleOB and toucheOB and f_stopOBValide(entreeOB, stopOB, atr15)", MOTEUR)
+        self.assertIn("if eligibleOB and toucheOB and stopOBok and (prixMeilleur or uniteMeilleure)", MOTEUR)
+        self.assertIn("else if eligibleOB and toucheOB and not stopOBok", MOTEUR)
+        self.assertIn("if cE == 0 and array.size(solB) > 0 and not (estOr and obStopBloque)", MOTEUR)
+        self.assertIn("if cE == 0 and array.size(solB) > 0", MOTEUR)
 
     def test_meme_confirmation_1_min_que_les_zones(self):
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
-        self.assertEqual(MOTEUR.count("cBloc := blc"), 1)
-        self.assertEqual(MOTEUR.count("cBloc := false"), 1)      # les deux mèches ne sont jamais prises pour un order block
+        self.assertEqual(MOTEUR.count("cBloc := true"), 2)
+        self.assertGreaterEqual(MOTEUR.count("cBloc := false"), 1)  # repli zones / double meches jamais classees OB
 
-    def test_sl_et_tp_du_bon_cote_dans_les_deux_sens(self):
-        self.assertIn("f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)", PINE)
-        self.assertIn("f_tpBloc(float e, float st, float n) => e + (e - st) * n", PINE)
-        for e, st, s, atr in ((3596.0, 3600.6, -1, 5.0), (3596.0, 3591.0, 1, 5.0), (48300.0, 48420.0, -1, 90.0), (48300.0, 48250.0, 1, 90.0)):
-            sl = stop_bloc(e, st, s, atr)
-            self.assertGreaterEqual(abs(e - sl), 0.99 * atr)      # le robot refuse un stop plus serré sur l'or
-            tps = [tp_bloc(e, sl, n) for n in (1.01, 2, 3)]
-            self.assertLess((sl - e) * s, 0)
-            self.assertTrue(0 < (tps[0] - e) * s < (tps[1] - e) * s < (tps[2] - e) * s)
+    def test_les_ob_gold_sont_classes_et_peuvent_remplacer_le_candidat(self):
+        ob = MOTEUR.index("bool blocDedans = obTf != 0")
+        repli = MOTEUR.index("if cE == 0 and array.size(solB) > 0")
+        self.assertLess(ob, repli)
+        self.assertIn("bool meilleurOB = estOr and dBloc == cS and obTf != 0", MOTEUR)
+        self.assertIn("if cE == 1 and meilleurOB", MOTEUR)
+        self.assertIn("cTf := obTf", MOTEUR)
+        self.assertIn("int dBloc = ", MOTEUR)
+        self.assertIn("f_entreeOB(orB, orH, m1Sens)", PINE)
+
+    def test_entree_dans_le_quart_du_bloc_et_stop_court_hors_zone(self):
+        def entree(bas, haut, sens):
+            return bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+        def stop(bas, haut, sens, atr, tick):
+            marge = max(3 * tick, 0.10 * atr)
+            return haut + marge if sens == -1 else bas - marge
+        def valide(e, st, atr, tick):
+            risque = abs(e - st)
+            return max(3 * tick, 0.10 * atr) <= risque <= 0.75 * atr
+
+        # Miroir parfait : vente dans le quart haut, achat dans le quart bas.
+        e_short, sl_short = entree(100.0, 110.0, -1), stop(100.0, 110.0, -1, 10.0, 0.1)
+        e_long, sl_long = entree(100.0, 110.0, 1), stop(100.0, 110.0, 1, 10.0, 0.1)
+        self.assertEqual((e_short, sl_short), (107.5, 111.0))
+        self.assertEqual((e_long, sl_long), (102.5, 99.0))
+        self.assertTrue(valide(e_short, sl_short, 10.0, 0.1))
+        self.assertTrue(valide(e_long, sl_long, 10.0, 0.1))
+        self.assertLess(abs(e_short - sl_short), 0.75 * 10.0)
+        self.assertLess(abs(e_long - sl_long), 0.75 * 10.0)
+        # Un bloc trop large est refuse, jamais retreci artificiellement dans le bloc.
+        e_wide, sl_wide = entree(100.0, 130.0, -1), stop(100.0, 130.0, -1, 10.0, 0.1)
+        self.assertFalse(valide(e_wide, sl_wide, 10.0, 0.1))
+        self.assertIn("risque <= 0.75 * atr15", PINE)
+        self.assertIn("risque >= risqueMin", PINE)
+
+    def test_entree_sl_tp_et_prevision_ob_utilisent_les_memes_regles(self):
+        self.assertIn("f_entreeOB(float bas, float haut, int sens) =>", PINE)
+        self.assertIn("f_stopOB(float bas, float haut, int sens, float atr15) =>", PINE)
+        self.assertIn("f_stopOBValide(float entree, float stop, float atr15) =>", PINE)
+        self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", PINE)
+        self.assertIn("float ex = bl ? f_entreeOB(bas, haut, sx)", MOTEUR)
+        self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15)", MOTEUR)
+        self.assertIn("if bl and not f_stopOBValide(ex, sl, atr15)", MOTEUR)
+        self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
+        self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
+        self.assertIn("repli1 = blocOB ? 1.01 : gainCible", PINE)
+        self.assertIn("pasRepli = blocOB ? 1.0 : 1.5", PINE)
+        self.assertIn("bool obstacleAvantR = false", PINE)
+        self.assertIn("if blocOB and d > 0 and d < r", PINE)
+        self.assertIn("if blocOB and nOB > 0", PINE)
+        self.assertIn("bool distincte = (na(o1) or math.abs(v - o1) >= syminfo.mintick)", PINE)
+        self.assertIn("tpBloque := bl and obstacleAvantR", MOTEUR)
+        self.assertIn("Obstacle structurel ALIGN avant 1R : pas de TP propre", PINE)
+        self.assertIn("array.from(vBD, vB240, vB60, vB15, vB5)", MOTEUR)
+        self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
+        self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
+        self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote)", PINE)
+        self.assertNotIn("f_stopOB5(", PINE)
+
+    def test_tp_ob_veto_si_une_structure_est_avant_1r(self):
+        def niveaux(entry, stop, sens, structures):
+            risque = abs(entry - stop)
+            distances = sorted(((v - entry) * sens, v) for v in structures if (v - entry) * sens > 0)
+            if any(0 < d < risque for d, _ in distances):
+                return None
+            atteignables = [v for d, v in distances if d >= risque]
+            if not atteignables:
+                pas = risque
+                return [entry + sens * risque * 1.01,
+                        entry + sens * risque * 2.01,
+                        entry + sens * risque * 3.01]
+            resultat = atteignables[:3]
+            while len(resultat) < 3:
+                resultat.append(resultat[-1] + sens * risque)
+            return resultat
+
+        # LONG : une résistance interne avant 1R bloque le plan.
+        self.assertIsNone(niveaux(100.0, 90.0, 1, [105.0, 115.0]))
+        # SHORT : un support interne avant 1R bloque le plan.
+        self.assertIsNone(niveaux(100.0, 110.0, -1, [97.0, 85.0]))
+        # Si les prochaines structures sont atteignables, elles deviennent les TP.
+        self.assertEqual(niveaux(100.0, 90.0, 1, [110.0, 125.0, 145.0]), [110.0, 125.0, 145.0])
+        self.assertEqual(niveaux(100.0, 110.0, -1, [90.0, 80.0, 70.0]), [90.0, 80.0, 70.0])
+
+    def test_identite_ob_conservee_pendant_le_retest_strict(self):
+        self.assertIn("var bool  gOB   = false", MOTEUR)
+        self.assertIn("gOB   := parM1 and cBloc", MOTEUR)
+        self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and cBloc", MOTEUR)
+        self.assertIn("gOB   := false", MOTEUR)
+        self.assertIn("bool vBloc = vOB", MOTEUR)
+
+    def test_classement_gold_ne_garde_que_les_ob_avec_mini_sl_valide(self):
+        def stop_valide(bas, haut, sens, atr, tick):
+            entree = bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+            stop = haut + max(3 * tick, 0.10 * atr) if sens == -1 else bas - max(3 * tick, 0.10 * atr)
+            risque = abs(entree - stop)
+            return risque >= max(3 * tick, 0.10 * atr) and risque <= 0.75 * atr
+
+        self.assertTrue(stop_valide(100, 110, -1, 10, 0.1))
+        self.assertFalse(stop_valide(100, 130, -1, 10, 0.1))
+        self.assertTrue(stop_valide(100, 110, 1, 10, 0.1))
+        self.assertFalse(stop_valide(100, 130, 1, 10, 0.1))
+        self.assertIn("bool obStopBloque = false", MOTEUR)
+        self.assertIn("obStopBloque := true", MOTEUR)
 
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
@@ -47,10 +144,10 @@ class Regle(unittest.TestCase):
         self.assertIn("if nouveau and not vBloc and barstate.isconfirmed and not tousTp and vT1", MOTEUR)      # ses TP ne bougent pas
 
     def test_dessin_plan_et_pre_alerte_viennent_de_la_meme_liste_apres_les_decisions(self):
-        ajout = MOTEUR.index("array.push(solT, 5)")
+        ajout = MOTEUR.index("array.push(solT, -cTf)")
         self.assertGreater(ajout, MOTEUR.rindex("cE := 0"))
         self.assertGreater(ajout, MOTEUR.index("finPos  := stopTouche"))
-        self.assertIn('n == 5 ? "bloc 5 min"', PINE)
+        self.assertIn('n < 0 ? "OB " + (ut == 1440 ? "jour"', PINE)
 
 
 class ToutesLesUnites(unittest.TestCase):

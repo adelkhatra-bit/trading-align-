@@ -28,8 +28,8 @@ class Graphique(unittest.TestCase):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         verrou = moteur.index("if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(")
         self.assertLess(moteur.index("parM1 := true"), verrou)
-        self.assertLess(moteur.rindex("pEnt := bordZone"), verrou)
-        self.assertLess(verrou, moteur.index("[o1, o2, o3] = f_objectifs(pEnt"))
+        self.assertLess(moteur.rindex("pEnt := prixZone"), verrou)
+        self.assertLess(verrou, moteur.index("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt"))
         self.assertIn("pEnt  := na", moteur[verrou:verrou + 250])
 
 

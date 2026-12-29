@@ -10,9 +10,21 @@ MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 class Entrees(unittest.TestCase):
     def test_la_zone_15_min_n_entre_qu_apres_une_surcharge_5_et_15(self):
         self.assertIn("int UT_ENTREE_MINI = 60", PINE)
-        self.assertIn("f_utEntree(int ut, int s, int tVendu, int tAchete) => ut >= UT_ENTREE_MINI or time - (s == 1 ? tVendu : tAchete) <= SURCHARGE_15_MS", PINE)
+        self.assertIn("f_utEntree(int ut, int s, int tVendu, int tAchete) => math.abs(ut) >= UT_ENTREE_MINI or time - (s == 1 ? tVendu : tAchete) <= SURCHARGE_15_MS", PINE)
         self.assertEqual(MOTEUR.count("f_utEntree(array.get(solT, x), zs, tVendu, tAchete)"), 2)      # cloture 1 min et deux meches
         self.assertNotIn("UT_ENTREE_MINI", MOTEUR)
+
+    def test_les_ob_negatifs_reutilisent_la_meme_eligibilite_timeframe(self):
+        self.assertIn("math.abs(ut) >= UT_ENTREE_MINI", PINE)
+        self.assertIn("f_utEntree(math.abs(ut), cote", PINE)
+        def eligible(ut, recent=False):
+            return abs(ut) >= 60 or recent
+        self.assertTrue(eligible(-240))
+        self.assertTrue(eligible(-60))
+        self.assertFalse(eligible(-15))
+        self.assertTrue(eligible(-15, recent=True))
+        self.assertFalse(eligible(-5))
+        self.assertTrue(eligible(-5, recent=True))
 
     def test_achat_et_vente_en_miroir(self):
         self.assertIn("math.max(nz(rsi5, 50), nz(rsi15, 50)) <= 30\n        tVendu := time", MOTEUR)

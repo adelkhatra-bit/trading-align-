@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 CHEMIN = os.environ.get("ALIGN_HISTORIQUE", "")      # vide = rien n'est écrit (tests) ; le robot le règle dans align-bot.yml
-CHAMPS = ("id", "marche", "evenement", "sens", "scenario", "position", "moteur", "entry", "sl", "tp1", "tp2", "tp3", "zone_low", "zone_high",
+CHAMPS = ("id", "marche", "evenement", "sens", "ob", "scenario", "position", "moteur", "entry", "sl", "tp1", "tp2", "tp3", "zone_low", "zone_high",
           "niveau", "stop_suiveur", "jour", "h1", "atr15", "recu_ms")
 # Nom dans le texte du graphique -> nom dans l'historique. Lus, jamais recalculés.
 _TEXTE = {"entree_visee": r"Entree visee\s+([\d.]+)", "sl_prevu": r"(?:SL|Stop) prevu\s+([\d.]+)", "tp1_prevu": r"TP 1 prevu\s+([\d.]+)",

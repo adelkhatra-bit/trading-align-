@@ -226,14 +226,39 @@ class SourceUnique(unittest.TestCase):
         source = (ICI / "align_tableau_source.py").read_text(encoding="utf-8")
         self.assertIn('str(payload.get("interval") or "").strip() != "1"', source)
 
+    def test_marqueur_ob_transmis_et_controle_sans_casser_le_minimum_non_ob(self):
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD", "interval": "1",
+            "bar_time": "1798563600000", "moteur": "M1-20261229-68", "sens": "SHORT",
+            "entry": 3600.0, "sl": 3600.5, "tp1": 3599.0, "atr15": 1.0, "ob": True,
+        }
+        evt, erreur = src.normaliser(payload, int(time.time() * 1000))
+        self.assertIsNone(erreur)
+        self.assertIs(evt["ob"], True)
+        refus, _ = src.controler(evt, attendue="M1-20261229-68")
+        self.assertNotIn("stop OB hors gabarit (0,10 à 0,75 ATR15)", refus)
+        evt["ob"] = False
+        refus_non_ob, _ = src.controler(evt, attendue="M1-20261229-68")
+        self.assertIn("stop trop serré", refus_non_ob)
+        evt["ob"] = True
+        evt["sl"] = 3600.8
+        refus_large, _ = src.controler(evt, attendue="M1-20261229-68")
+        self.assertIn("stop OB hors gabarit (0,10 à 0,75 ATR15)", refus_large)
+
     def test_version_non_compatible_ne_peut_pas_creer_un_plan(self):
         evt = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261228-65"}
-        refus, avis = src.controler(evt, attendue="M1-20261229-66")
+        refus, avis = src.controler(evt, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus)
         self.assertTrue(avis)
         evt_ancien_lisible = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261227-21"}
-        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-66")
+        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus_ancien)
+        # v66 était la version de production avant cette PR : ses sorties/TP doivent encore
+        # terminer les positions déjà ouvertes, mais ses nouveaux plans restent refusés.
+        self.assertIn("M1-20261229-66", src.VERSIONS_LISIBLES)
+        evt_production = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261229-66"}
+        refus_production, _ = src.controler(evt_production, attendue="M1-20261229-68")
+        self.assertIn("version moteur périmée", refus_production)
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""

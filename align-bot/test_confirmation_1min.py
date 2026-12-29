@@ -47,15 +47,27 @@ class Code(unittest.TestCase):
         self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
-        self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                cE := 2", BLOC)
-        self.assertIn("if cE == 2 and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
+        self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                    cE := 2", BLOC)
+        # Le chemin OB est imbrique dans le else de suivi du candidat : indentation variable.
+        self.assertRegex(BLOC, r"if cE == 2 and \(cBloc or \(cS == 1 \? close > cH : close < cB\) or f_stopLarge\(close, stopC, atr15\)\)\s+cNeuf := true")
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
         self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
+    def test_un_meme_order_block_fournit_entree_stop_et_objectifs(self):
+        # Le candidat retenu (cB/cH/cS) reste la référence jusqu au plan.
+        self.assertIn("cB  := oB", BLOC)
+        self.assertIn("cH  := oH", BLOC)
+        self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
+        self.assertIn("bool stopM1Ok = cBloc ? f_stopOBValide(f_entreeOB(cB, cH, cS), m1Stop, atr15)", MOTEUR)
+        self.assertIn("float orB = solide ? solBas : orB0", MOTEUR)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", MOTEUR)
+        self.assertIn("pStop := m1Stop", MOTEUR)
+        self.assertIn("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
+
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):
         """Adel, 28 décembre 11 h 12 : trait figé au contact (48131), le dernier creux était à 48302. Moteur, plan et zone refusée : même règle."""
-        self.assertIn("            if cE == 1\n                cC := cS == 1 ? dH1 : dL1\n            if cE == 1 and not na(cC)", BLOC)
+        self.assertIn("                if cE == 1\n                    cC := cS == 1 ? dH1 : dL1\n                if cE == 1 and not na(cC)", BLOC)
         self.assertIn("            if na(pCas)\n                pC := pS == 1 ? cP : cQ\n            float pTrait", PINE)
         self.assertIn("        float nC = nS == 1 ? cP : cQ\n        float trait", PINE)
 
@@ -68,7 +80,8 @@ class Code(unittest.TestCase):
 
     def test_btc_et_or_utilisent_la_meme_regle(self):
         self.assertIn("    if solide\n        m1Sens := cNeuf ? cS : 0", MOTEUR)
-        self.assertIn('bool solide = estBtc or str.contains(syminfo.ticker, "XAU")', PINE)
+        self.assertIn("bool solide = estBtc or estOr", PINE)
+        self.assertIn('estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")', PINE)
         self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
 
     def test_les_deux_traits_lisent_le_moteur_en_1_minute_sans_position(self):

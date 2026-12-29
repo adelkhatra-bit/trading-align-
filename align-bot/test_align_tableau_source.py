@@ -353,6 +353,14 @@ class ControleAvantAnnonce(unittest.TestCase):
         evt = self.evt(atr15=50.0)
         self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
 
+    def test_seuil_stop_non_ob_gold_est_exactement_un_atr_comme_dans_pine(self):
+        pine = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+        self.assertIn("float stopMini = estOr ? 1.0 : 0.0", pine)
+        sous_seuil = self.evt(atr15=10.0, sl=3570.05)  # risque 0,995 ATR15 : interdit par le Pine
+        self.assertIn("stop trop serré", src.controler(sous_seuil)[0])
+        au_seuil = self.evt(atr15=10.0, sl=3570.0)  # risque exactement 1 ATR15 : accepté
+        self.assertEqual(src.controler(au_seuil)[0], [])
+
     def test_ancienne_version_refuse_toute_nouvelle_entree(self):
         for moteur in ("M1-20261223-4", "M1-20261227-21", "M1-20261228-64"):
             with self.subTest(moteur=moteur):

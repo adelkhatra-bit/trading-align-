@@ -108,6 +108,7 @@ export function nettoyerTableau(payload) {
     if (typeof payload[cle] === "number" && Number.isFinite(payload[cle])) propre[cle] = payload[cle];
   }
   if (payload.sens === "LONG" || payload.sens === "SHORT") propre.sens = payload.sens;
+  if (typeof payload.ob === "boolean") propre.ob = payload.ob;
   // Contexte du contrôle fait par le bot avant d'annoncer une entrée : sens du jour, sens de la 1 h et ATR 15 min.
   if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
   if (payload.h1 === -1 || payload.h1 === 0 || payload.h1 === 1) propre.h1 = payload.h1;

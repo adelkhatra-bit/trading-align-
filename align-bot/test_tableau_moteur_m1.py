@@ -16,6 +16,16 @@ GESTION = (bloc("// Rien ne compte sur la bougie d'entree", "// ─────�
 
 
 class MoteurM1(unittest.TestCase):
+    def test_un_plan_emet_le_marqueur_ob_de_la_position(self):
+        self.assertIn("bool vOB = false", SRC)
+        self.assertIn("int vSens = etat.vSens\nbool planOB = etat.vOB", SRC)
+        self.assertIn(r' + ",\"ob\":" + (planOB ? "true" : "false")', SRC)
+
+    def test_tous_les_tickers_gold_utilisent_le_moteur_solide(self):
+        # estOr reconnait XAU, GC et MGC ; le moteur ne doit pas exclure les futures GC/MGC.
+        self.assertIn('estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")', SRC)
+        self.assertIn("bool solide = estBtc or estOr", SRC)
+
     def test_rien_n_est_compte_sur_la_bougie_d_entree(self):
         self.assertIn("if vSens != 0 and bar_index > vDepuis", GESTION)
         self.assertLess(GESTION.index("bar_index > vDepuis"), GESTION.index("vT1 := vT1 or"))
@@ -227,7 +237,8 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
+        self.assertIn("bool stopM1Ok = cBloc ? f_stopOBValide", SRC)
+        self.assertIn("and stopM1Ok and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
     def test_btc_zones_de_la_bonne_couleur_or_inchange(self):
@@ -299,12 +310,14 @@ class DeclencheurEtProtection(unittest.TestCase):
         """24/12 : « il ne faut pas que tu sois d'accord à moitié, il faut que tu sois d'accord à 100 % »."""
         self.assertIn("bool accordStrict = estOr or estBtc", SRC)
         accord = SRC.split("f_accord(int s", 1)[1].split("// L'extreme du retournement", 1)[0]
-        for motif in ("le stop est du mauvais cote", "stop trop serre", "la 4 h est contre", "pas de retournement confirme en 5 min"):
+        for motif in ("le stop est du mauvais cote", "la 4 h est contre", "pas de retournement confirme en 5 min"):
+            self.assertIn("blocOB ? f_stopOBValide(ent, st, atr15)", accord)
+            self.assertIn("stop OB hors gabarit", SRC)
             self.assertIn(motif, accord)
         self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
         # Le verrou vient après le choix du plan et avant les objectifs : aucun plan n'y échappe.
         self.assertLess(SRC.index("parM1 := true"), SRC.index("or strict and f_accord(int(pSens)"))
-        self.assertLess(SRC.index("or strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3] = f_objectifs("))
+        self.assertLess(SRC.index("or strict and f_accord(int(pSens)"), SRC.index("[o1, o2, o3, obstacleAvantR] = f_objectifs("))
 
     def test_annonce_puis_entree_au_prix_annonce(self):
         """24/12 : pré-alerte avec les niveaux, puis « entre tout de suite » quand le prix touche l'entrée."""
@@ -492,7 +505,8 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("float gainCible = estBtc ? 5.0 : gainMini", self.src)
         # les deux reglages sont bien BRANCHES, pas seulement declares
         self.assertIn("math.abs(ent - large) <= capStop * atr15", self.src)
-        self.assertIn("ent + sens * r * gainCible", self.src)
+        self.assertIn("float repli1 = blocOB ? 1.01 : gainCible", self.src)
+        self.assertIn("ent + sens * r * repli1", self.src)
         # plus aucun plafond en dur
         self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
         self.assertNotIn("r * gainMini", self.src)
@@ -577,10 +591,11 @@ class ZoneApprochee(unittest.TestCase):
         rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
         self.assertNotIn("zb, zh, zt", rang)
 
-    def test_entree_btc_gold_au_bord_et_retest_du_bon_cote(self):
+    def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
-        self.assertIn("if entreeAuBord\n                    pEnt := bordZone", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
+        self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
         self.assertIn("bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false", self.src)

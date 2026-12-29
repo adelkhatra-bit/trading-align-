@@ -63,9 +63,12 @@ class Graphique(unittest.TestCase):
         for nom in ("pTouT", "pContact"):
             self.assertNotIn(nom, moteur)
 
-    def test_l_entree_affichee_reste_au_bord_de_la_zone(self):
-        """Adel, 27 décembre 23 h 47 : « l'entrée, pourquoi il monte ? »"""
-        self.assertIn("float entPr = cote == 1 ? ph : pb", PINE)
+    def test_l_entree_affichee_est_unique_et_alignee_sur_le_type_de_zone(self):
+        """HTF reste au bord ; tout OB affiche le meme quart interieur que le plan executable."""
+        self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
+        self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote) : (cote == 1 ? ph : pb)", PINE)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", PINE)
+        self.assertNotIn("float entPr = cote == 1 ? ph : pb", PINE)
         self.assertNotIn("(trait de validation)", PINE)
 
     def test_touchee_sans_blocage_dit_le_prix_qui_valide(self):
