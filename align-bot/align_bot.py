@@ -5179,11 +5179,12 @@ def carte_marche(etat, marche, now=None):
     lignes = [f"{ICONE.get(marche, '')} {marche} — ALIGN TABLEAU".strip()]
     if marche != "BTC" and not cme_ouvert(int(maintenant)):
         lignes.append("⏸ Marché fermé")
-    if pos and not pos.get("refusee"):
+    position_annoncee = bool(pos and not pos.get("refusee") and pos.get("annoncee") is True)
+    if position_annoncee:
         lignes += ["📌 Position en cours"] + align_agenda.contexte(pos) + (["🔄 Un retournement contre la position a été signalé"] if pos.get("contre") else [])
     else:
         lignes.append("📭 Aucune position en cours")
-    if fiche.get("zone") and fiche["zone"].get("bas") is not None and not pos:
+    if fiche.get("zone") and fiche["zone"].get("bas") is not None and not position_annoncee:
         z = fiche["zone"]
         sens = {"LONG": "🟩 ACHAT possible", "SHORT": "🟥 VENTE possible"}.get(z.get("sens"), "sens pas encore établi")
         lignes.append(f"🔭 Dernière zone visée : {align_agenda._px(z['bas'])} - {align_agenda._px(z['haut'])}, {sens} ({quand(z['t'])})")
@@ -14246,7 +14247,7 @@ def controles_statut(etat, derniers, now=None):
         # Adel, 27 décembre : « une seule source de vérité ». Cette ligne affichait « plan LONG », lu dans l'ancienne analyse, alors
         # qu'ALIGN TABLEAU n'avait aucune position. Seule la position annoncée par le tableau est dite ici.
         pos = ((etat.get("agenda_positions") or {}).get(m) or {}).get("pos")
-        if pos and not pos.get("refusee"):
+        if pos and not pos.get("refusee") and pos.get("annoncee") is True:
             position = f"position {'ACHAT' if pos.get('sens') == 'LONG' else 'VENTE'} en cours, entrée {align_tableau_source._px(pos.get('entry'))}"
         else:
             position = "aucune position en cours"
@@ -20816,7 +20817,7 @@ def phrases_tableau_live(etat, maintenant):
         pos = ((etat.get("agenda_positions") or {}).get(marche) or {}).get("pos")
         zone = fiche.get("zone") or {}
         achat = {"LONG": True, "SHORT": False}
-        if pos and not pos.get("refusee"):
+        if pos and not pos.get("refusee") and pos.get("annoncee") is True:
             hausse = achat.get(pos.get("sens"))
             premiere = ["Une position est suivie en direct par ALIGN TABLEAU, dans le sens de la " + ("hausse." if hausse else "baisse."),
                         "ALIGN TABLEAU is tracking a live position, on the " + ("upside." if hausse else "downside.")]
