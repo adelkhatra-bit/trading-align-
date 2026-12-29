@@ -19,8 +19,13 @@ def evt(nom, barre=1000, marche="GOLD", sens="LONG", recu=0, **k):
     return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000, "position": "P-" + marche, "moteur": src.version_attendue()}, **k)
 
 
-def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0):
-    return evt("PLAN", barre, marche, sens, recu, entry=entry, sl=sl, tp1=tp1)
+def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0, tp2=None, tp3=None):
+    champs = {"entry": entry, "sl": sl, "tp1": tp1}
+    if tp2 is not None:
+        champs["tp2"] = tp2
+    if tp3 is not None:
+        champs["tp3"] = tp3
+    return evt("PLAN", barre, marche, sens, recu, **champs)
 
 
 class Horaires(unittest.TestCase):
@@ -85,7 +90,7 @@ class Suivi(unittest.TestCase):
                      solde=["LONG", 3600.0], texte="🛑 STOP TOUCHE, SORS — XAUUSD · Sortie  3590.00")
         ag.suivre(p, sortie)
         self.assertEqual(p["GOLD"]["derniere"]["fin_motif"], "stop")
-        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3630.0)
+        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3640.0)
         self.assertIsNone(ag.suivre(p, tardif))
         self.assertEqual(p["GOLD"]["derniere"]["tp"], 0)
         self.assertIn(tardif["id"], p["GOLD"]["orphelins"])
@@ -93,9 +98,9 @@ class Suivi(unittest.TestCase):
     def test_tp_tardif_sur_cloture_tp_final_reste_rattache(self):
         p = {}
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
-        ag.suivre(p, plan(**identite))
+        ag.suivre(p, plan(**identite, tp2=3630.0, tp3=3640.0))
         sortie = evt("PLAN_EFFACE", 1240, "GOLD", "LONG", **identite,
-                     solde=["LONG", 3600.0], texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3630.00")
+                     solde=["LONG", 3600.0], texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3640.00")
         ag.suivre(p, sortie)
         tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3630.0)
         self.assertIs(ag.suivre(p, tardif), p["GOLD"]["derniere"])
@@ -103,7 +108,7 @@ class Suivi(unittest.TestCase):
 
     def test_meme_heure_mais_autre_graphique_ou_moteur_ne_rattache_pas_le_tp(self):
         p = {}
-        ag.suivre(p, plan(position="1798286400000", tickerid="FOREXCOM:XAUUSD", moteur=src.version_attendue()))
+        ag.suivre(p, plan(position="1798286400000", tickerid="FOREXCOM:XAUUSD", moteur=src.version_attendue(), tp2=3630.0))
         autre_fournisseur = evt("TP1", 1060, "GOLD", "LONG", position="1798286400000",
                                tickerid="OANDA:XAUUSD", moteur=src.version_attendue(),
                                entry=3600.0, tp1=3620.0)
@@ -115,9 +120,20 @@ class Suivi(unittest.TestCase):
         self.assertEqual(p["GOLD"]["pos"]["tp"], 2)
         self.assertEqual(len(p["GOLD"]["orphelins"]), 1)
 
+    def test_plan_deux_objectifs_refuse_tp3_apres_cloture_tp2(self):
+        p = {}
+        ag.suivre(p, plan(tp2=3630.0))
+        fin = evt("PLAN_EFFACE", 1240, texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3630.00")
+        ag.suivre(p, fin)
+        self.assertEqual(p["GOLD"]["derniere"]["tp"], 2)
+        tp3_inactif = evt("TP3", 1240, tp3=3640.0, entry=3600.0)
+        self.assertIsNone(ag.suivre(p, tp3_inactif))
+        self.assertEqual(p["GOLD"]["derniere"]["tp"], 2)
+        self.assertIn(tp3_inactif["id"], p["GOLD"]["orphelins"])
+
     def test_cycle_final_tp_recu_apres_sortie(self):
         p = {}
-        ag.suivre(p, plan())
+        ag.suivre(p, plan(tp2=3630.0, tp3=3650.0))
         fin = evt("PLAN_EFFACE", 1240, texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3650.00")
         ag.suivre(p, fin)
         ag.suivre(p, evt("TP3", 1240, tp3=3650.0, entry=3600.0))
