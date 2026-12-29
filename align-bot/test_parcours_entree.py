@@ -436,7 +436,7 @@ class ParcoursEntree(unittest.TestCase):
                 perdues = ab.align_stats.texte_liste(self.etat["stats_tableau"], False, time.time())
                 for attendu in ("dernier TP atteint", "SL suiveur gagnant", "après 1/3 TP atteints (TP1)", "+40.0 pts", "+35.0 pts"):
                     self.assertIn(attendu, gagnees)
-                self.assertIn("stop d'origine touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
+                self.assertIn("SL initial touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
                 self.assertIn("TP1 : 2 · TP2 : 1 · TP3 : 1", gagnees)
 
     def test_e2e_plan_a_un_seul_tp_compte_exactement_1_sur_1(self):
