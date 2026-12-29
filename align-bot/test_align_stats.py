@@ -68,15 +68,16 @@ class Comptage(unittest.TestCase):
         tardif = evt("TP3", T0 + 900, sens="SHORT", entry=3600.0, tp3=3570.0, **identite)
         self.assertEqual(jouer(plan, fin, tardif)["fermees"][0]["tp"], 3)
 
-    def test_tp_d_un_autre_tickerid_ou_moteur_ne_modifie_pas_les_stats(self):
+    def test_tp_d_un_autre_tickerid_est_refuse_mais_ancienne_version_lisible_acceptee(self):
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
         plan = evt("PLAN", T0, entry=3600.0, tp1=3590.0, tp2=3580.0, tp3=3570.0, **identite)
         mauvais = evt("TP3", T0 + 60, sens="SHORT", entry=3600.0, tp3=3570.0, **dict(identite, tickerid="OANDA:XAUUSD"))
         s = jouer(plan, mauvais)
         self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 0)
-        autre_moteur = evt("TP2", T0 + 120, sens="SHORT", entry=3600.0, tp2=3580.0, **dict(identite, moteur="M1-20261229-66"))
-        s = jouer(plan, autre_moteur)
-        self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 0)
+        ancien = evt("TP2", T0 + 120, sens="SHORT", entry=3600.0, tp2=3580.0,
+                     **dict(identite, moteur="M1-20261229-66"))
+        s = jouer(plan, ancien)
+        self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 2)
 
     def test_position_d_avant_affichee_mais_non_comptee(self):
         for t in (st.DEPUIS - 3600, None):
