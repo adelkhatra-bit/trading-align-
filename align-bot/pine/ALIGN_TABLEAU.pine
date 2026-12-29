@@ -1495,12 +1495,11 @@ f_moteur() =>
                 zBas  := orB
                 zHaut := orH
                 float bordZone = m1Sens == 1 ? orH : orB
-                // BTC et or (zones solides) : l'entree reste a la cloture de confirmation. Adel, 27 decembre : « faire attention pour
-                // le point d'entree, parce que ca nous fait louper des entrees [...] pareil pour le long, pareil pour le short ».
-                // Mesure BTC, 122 jours, zones 1 h et 4 h, 30 points de frais, 20 rejeux decales (Coinbase / Bitstamp) :
-                //   retour au bord +16 718 / +6 703   cloture +24 914 / +12 893   cloture copiee 5 min plus tard +24 313 / +14 280
-                // Le stop est plus loin (604 points au lieu de 472 en mediane sur Coinbase). L'or n'avait pas ete mesure a cette date.
-                if (close - bordZone) * m1Sens > 0 and not solide
+                // BTC et or : appliquer entreeAuBord, y compris aux zones solides. Le verrou BTC etait
+                // defini a true mais neutralise ici par "and not solide" : le plan gardait donc la cloture M1
+                // au lieu du bord de zone mesure. On conserve la confirmation M1, le stop et les filtres ;
+                // seul le prix cible de retour est corrige. Aucun ordre au marché ni poursuite du prix.
+                if entreeAuBord and (close - bordZone) * m1Sens > 0
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
