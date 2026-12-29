@@ -70,7 +70,7 @@ class BandeDuLive(unittest.TestCase):
     def test_seulement_le_tableau_et_phrases_valides(self):
         zone = {"tableau_contexte": {"BTC": {"zone": {"t": 9_000_000, "sens": "LONG"}}}}
         cas = [({}, True, "attend"), ({}, False, "fermé"), (zone, True, "zone d'achat"),
-               ({"agenda_positions": {"BTC": {"pos": {"sens": "SHORT", "contre": True}}}}, True, "baisse")]
+               ({"agenda_positions": {"BTC": {"pos": {"sens": "SHORT", "contre": True, "annoncee": True}}}}, True, "baisse")]
         for etat, ouvert, mot in cas:
             p = self.phrases(etat, ouvert)
             self.assertIn(mot, json.dumps(p, ensure_ascii=False))
