@@ -5334,7 +5334,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     stop_initial is not None and stop_actuel is not None and abs(float(stop_actuel) - float(stop_initial)) > 1e-9
                 )
                 evt = dict(evt, tp_atteints=int(position.get("tp") or 0),
-                           tp_total=int(position.get("tp_total") or 0),
+                           tp_total=align_agenda.nombre_objectifs(position),
                            stop_est_suiveur=est_suiveur)
             if position and not est_plan and position.get("annoncee") is False:
                 evt = dict(evt, rappel=dict(position))
