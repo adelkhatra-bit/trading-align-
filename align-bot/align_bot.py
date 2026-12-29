@@ -5242,9 +5242,9 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 align_tableau_source.ranger(memoire, evt)
                 if nouveau_rejet and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES:
                     note = (
-                        "⚠️ ALIGN TABLEAU — MOTEUR INCONNU BLOQUÉ\\n"
-                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\\n"
-                        "Claude-era : contrôle de compatibilité.\\n"
+                        "⚠️ ALIGN TABLEAU — MOTEUR INCONNU BLOQUÉ\n"
+                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\n"
+                        "Claude-era : contrôle de compatibilité.\n"
                         "Aucune position créée et aucun signal diffusé aux abonnés."
                     )
                     for cid in proprios:
