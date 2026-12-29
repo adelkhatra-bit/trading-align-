@@ -143,6 +143,23 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("bool demiJour = (moisC == 12 and jourC == 24)", SRC)
         self.assertIn("if stopTouche or tousTp or cloture", GESTION)
 
+    def test_le_nombre_de_tp_actifs_verrouille_les_etats_et_les_alertes(self):
+        self.assertIn('nbObj       = input.int(3, "Nombre d\'objectifs", minval=1, maxval=3', SRC)
+        self.assertIn("vT2 := nbObj >= 2 and (vT2 or", GESTION)
+        self.assertIn("vT3 := nbObj >= 3 and (vT3 or", GESTION)
+        self.assertIn("if nbObj >= 2 and vT2 and not vT2[1]", SRC)
+        self.assertIn("if nbObj >= 3 and vT3 and not vT3[1]", SRC)
+        self.assertIn('finPrix := tousTp ? (nbObj >= 3 ? vObj3 : nbObj >= 2 ? vObj2 : vObj) : stopEff', GESTION)
+        self.assertIn("int   tpN   = nbObj >= 3 and vT2 ? 3 : nbObj >= 2 and vT1 ? 2 : 1", SRC)
+
+    def test_un_plan_a_deux_tp_ne_deplace_pas_ni_n_annonce_tp3(self):
+        zone = GESTION.split("if nouveau and nbObj >= 2 and not vBloc", 1)[1].split("// Fermeture quotidienne", 1)[0]
+        self.assertIn("if nbObj >= 3 and (vObj3 - vObj2)", zone)
+        self.assertIn("if nbObj >= 3 and vT2 and vPousse3", zone)
+        alertes = SRC.split("// 3. un objectif vient d'etre touche", 1)[1].split("// 3 ter.", 1)[0]
+        self.assertIn("if nbObj >= 2 and vT2", alertes)
+        self.assertIn("if nbObj >= 3 and vT3", alertes)
+
     def test_le_dernier_objectif_est_annonce(self):
         self.assertIn("int sensBip = vSens != 0 ? vSens : nz(vSens[1])", SRC)
 
