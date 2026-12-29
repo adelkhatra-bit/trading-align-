@@ -19,7 +19,7 @@ class MoteurM1(unittest.TestCase):
     def test_un_plan_emet_le_marqueur_ob_de_la_position(self):
         self.assertIn("bool vOB = false", SRC)
         self.assertIn("int vSens = etat.vSens\nbool planOB = etat.vOB", SRC)
-        self.assertIn(' + ",\"ob\":" + (planOB ? "true" : "false")', SRC)
+        self.assertIn(r' + ",\"ob\":" + (planOB ? "true" : "false")', SRC)
 
     def test_tous_les_tickers_gold_utilisent_le_moteur_solide(self):
         # estOr reconnait XAU, GC et MGC ; le moteur ne doit pas exclure les futures GC/MGC.
