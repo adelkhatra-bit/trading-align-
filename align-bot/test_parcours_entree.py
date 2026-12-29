@@ -224,7 +224,7 @@ class ParcoursEntree(unittest.TestCase):
         self.assertIn("SORS", self.envois[1])
 
     def test_evenements_d_une_ancienne_position_ne_touchent_pas_la_nouvelle(self):
-        for moteur in (None, "M1-20261226-16"):             # avec l'identite du graphique, puis avec une alerte -16
+        for moteur in (None,):             # le plan neuf doit toujours porter la version courante
             with self.subTest(moteur=moteur):
                 self.etat, self.envois = {"proprio": ["1"]}, []
                 n = 10 if moteur else 0
@@ -271,18 +271,18 @@ class ParcoursEntree(unittest.TestCase):
         self.assertIn("300 min de retard", self.envois[1])
         self.assertIn("48990", self.envois[1])
 
-    def test_reference_des_alertes_16_sans_faux_lien(self):
+    def test_ancienne_version_16_ne_peut_plus_creer_une_entree(self):
         x, t = {"moteur": "M1-20261226-16"}, self.T0
         self.alerte("ZONE_APPROCHEE", self.BTC, t, sens="LONG", zone_low=48900.0, zone_high=48950.0, **x)
         self.alerte("PREPARATION", self.BTC, t + 300_000, sens="LONG", texte="👀 PRE-ALERTE\nEntree prevue  49000.00", **x)
         self.publier("PLAN", self.BTC, t + 360_000, sens="LONG", entry=49000.0, sl=48990.0, tp1=49010.0, **x)
         self.lire()
-        refs = [re.search(r"Réf\. (\S+)", m).group(1) for m in self.envois]
-        self.assertEqual(refs, ["BTC-261226-1300", "BTC-261226-1305", "BTC-261226-1305"])      # preparation = entree ; pre-alerte non rattachee
-        self.assertNotIn("pas à jour", self.envois[-1])
-        self.sortir(self.BTC, t + 420_000, dict(x, entry=49000.0), 48990.0)
-        self.lire()
-        self.assertIn("Réf. BTC-261226-1305", self.envois[-1])
+        self.assertEqual(len(self.envois), 2, self.envois)
+        self.assertTrue(all("SIGNAL REFUSÉ" in m for m in self.envois), self.envois)
+        self.assertFalse(any("ENTRY READY" in m for m in self.envois), self.envois)
+        pos = self.etat["agenda_positions"]["BTC"]["pos"]
+        self.assertTrue(pos.get("refusee"))
+        self.assertFalse(pos.get("annoncee", False))
 
     def test_sortie_orpheline_du_26_decembre_13h14(self):
         """Message reel recu par Adel, au caractere pres. L'entree 48902.84 datait d'avant l'alerte : jamais annoncee."""
@@ -299,7 +299,7 @@ class ParcoursEntree(unittest.TestCase):
         self.assertEqual((self.etat.get("stats_tableau") or {}).get("fermees") or [], [])
         # la meme sortie, alors qu'une AUTRE position est ouverte : elle ne la ferme pas
         self.etat, self.envois = {"proprio": ["1"]}, []
-        self.publier("PLAN", self.BTC, 1798287000000, sens="LONG", entry=49150.0, sl=49000.0, tp1=49400.0, moteur="M1-20261226-16")
+        self.publier("PLAN", self.BTC, 1798287000000, sens="LONG", entry=49150.0, sl=49000.0, tp1=49400.0)
         self.lire()
         self.assertEqual(self.etat["agenda_positions"]["BTC"]["pos"]["entry"], 49150.0)
         self.assertEqual(len(self.envois), 1, self.envois)
@@ -390,7 +390,7 @@ class ParcoursEntree(unittest.TestCase):
 
     def test_deux_sorties_differentes_sur_la_meme_bougie(self):
         """Deux alertes en parallele (ancienne et nouvelle) : la sortie etrangere n'ecrase pas la bonne."""
-        t, j = self.ouvrir(self.BTC, 0, 49000.0, moteur="M1-20261226-16")
+        t, j = self.ouvrir(self.BTC, 0, 49000.0)
         self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0), 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)

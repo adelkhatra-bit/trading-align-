@@ -487,8 +487,8 @@ ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
 _VERSION = {}
-# Versions anterieures dont chaque champ necessaire a une ENTREE (sens, Entry, SL, TP 1 a 3) est present et relu a
-# l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
+# Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
+# Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
 VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
                      "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
                      "M1-20261226-18": "meme format ; sans message d'arrivee sur zone",
@@ -559,17 +559,16 @@ def _or_comme_btc(moteur):
 def controler(evt, attendue=None):
     """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
 
-    Une version non courante et non explicitement compatible ne peut pas ouvrir de nouvelle position.
-    Les événements de suivi d'une position existante restent traités par leur chemin dédié.
-    Les filtres GOLD relisent les valeurs du graphique ; aucune valeur n'est recalculée."""
+    Seule la version exacte du Pine déployé peut créer un PLAN ou une PREPARATION.
+    Les anciennes versions lisibles servent au suivi historique d'une position déjà ouverte,
+    jamais à créer une nouvelle entrée. Les filtres GOLD relisent les valeurs du graphique."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
         return [], []
     refus, avis = [], []
     attendue = attendue or version_attendue()
     if attendue and evt.get("moteur") != attendue:
         avis.append("Alerte TradingView pas à jour : vérifie la version ALIGN TABLEAU")
-        if evt.get("moteur") not in VERSIONS_LISIBLES:
-            refus.append("version moteur périmée")
+        refus.append("version moteur périmée")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
         # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.

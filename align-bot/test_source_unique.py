@@ -134,6 +134,9 @@ class SourceUnique(unittest.TestCase):
         refus, avis = src.controler(evt, attendue="M1-20261229-66")
         self.assertIn("version moteur périmée", refus)
         self.assertTrue(avis)
+        evt_ancien_lisible = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261227-21"}
+        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-66")
+        self.assertIn("version moteur périmée", refus_ancien)
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""

@@ -329,13 +329,13 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertEqual(src.controler(self.evt()), ([], []))
         self.assertIn("ENTRY READY", "\n".join(src.lignes_message(self.evt())))
 
-    AVANT = "M1-20261227-21"      # dernier moteur ou l'or avait encore ses propres refus
+    AVANT = src.version_attendue()
 
     def test_or_comme_le_btc_le_robot_ne_refuse_plus_ce_que_le_graphique_accepte(self):
         """Adel, 27/12 : « pareil BTC et Gold ». Depuis -22 le graphique entre contre le jour ; le robot disait encore « refuse »."""
         pine = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
         self.assertIn("bool jourFiltre = estOr and refuserContre and not solide", pine)
-        for moteur in ("M1-20261227-22", src.version_attendue()):
+        for moteur in (src.version_attendue(),):
             evt = self.evt(jour=-1, h1=-1, moteur=moteur)
             self.assertEqual(src.controler(evt)[0], [])
             self.assertIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
@@ -355,12 +355,16 @@ class ControleAvantAnnonce(unittest.TestCase):
         evt = self.evt(atr15=50.0)
         self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
 
-    def test_vieille_alerte_non_compatible_refusee(self):
-        evt = self.evt(moteur="M1-20261223-4")
-        texte = "\n".join(src.lignes_message(evt))
-        self.assertIn("SIGNAL REFUSÉ", texte)
-        self.assertIn("pas à jour", texte)
-        self.assertNotIn("ENTRY READY", texte)
+    def test_ancienne_version_refuse_toute_nouvelle_entree(self):
+        for moteur in ("M1-20261223-4", "M1-20261227-21", "M1-20261228-64"):
+            with self.subTest(moteur=moteur):
+                evt = self.evt(moteur=moteur)
+                refus, avis = src.controler(evt)
+                self.assertIn("version moteur périmée", refus)
+                self.assertTrue(avis)
+                texte = "\n".join(src.lignes_message(evt))
+                self.assertIn("SIGNAL REFUSÉ", texte)
+                self.assertNotIn("ENTRY READY", texte)
 
     def test_btc_jamais_juge_avec_les_regles_de_l_or(self):
         evt = dict(self.evt(jour=-1, atr15=50.0), marche="BTC")

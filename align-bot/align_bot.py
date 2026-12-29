@@ -5235,7 +5235,6 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 evt.get("evenement") not in align_tableau_source.SUIVI_POSITION
                 and evt.get("evenement") not in (align_tableau_source.PLAN, align_tableau_source.PREPARATION)
                 and evt.get("moteur") != align_tableau_source.version_attendue()
-                and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES
             ):
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
                 align_tableau_source.ranger(memoire, evt)
@@ -14308,7 +14307,7 @@ def texte_diag(cid=None):
         age_evt = max(0, int(now - int(dernier.get("recu_ms") or 0) / 1000))
         if evenement in align_tableau_source.SUIVI_POSITION:
             compat = libelle("suivi de position historique conservé", "historical position follow-up retained")
-        elif moteur == attendu or moteur in align_tableau_source.VERSIONS_LISIBLES:
+        elif moteur == attendu:
             compat = libelle("version compatible", "compatible engine version")
         else:
             compat = libelle("VERSION PÉRIMÉE — nouvel événement bloqué", "STALE VERSION — new event blocked")

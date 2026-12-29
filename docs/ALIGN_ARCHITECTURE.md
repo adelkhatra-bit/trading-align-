@@ -97,13 +97,13 @@ Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des
 
 Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-66.
 Chaque événement transporte cette version jusqu'au bot. Une version différente et
-non explicitement compatible est refusée pour un nouveau PLAN ou une PREPARATION.
+toute version différente est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
 Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
-Les versions historiques explicitement listées dans VERSIONS_LISIBLES restent
-compatibles avec les événements historiques. Les événements de suivi d'une position
-déjà ouverte (TP, déplacement de stop, sortie) restent acceptés même si le moteur a
-été mis à jour : ils ne peuvent pas ouvrir une nouvelle position.
+Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'à reprendre le
+suivi d'une position déjà ouverte (TP, déplacement de stop, sortie). Elles ne peuvent
+jamais créer un nouveau plan. Seule la version exacte M1-20261229-66 est autorisée
+pour les événements PLAN et PREPARATION.
 
 DEBUT_MOTEUR est fixé au 29 décembre 2026 à 0 h, heure de Paris. La nouvelle
 règle ne rejoue donc pas les bougies antérieures comme si elle avait été active.
