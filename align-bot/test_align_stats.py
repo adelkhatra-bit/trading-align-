@@ -91,6 +91,16 @@ class Comptage(unittest.TestCase):
         self.assertEqual(fermee["tp"], 2)
         self.assertIn("après 2/2 TP atteints (TP1, TP2)", st._ligne(fermee))
 
+    def test_cloture_tp_final_compte_exactement_un_tp_si_plan_a_un_objectif(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD"}
+        plan = evt("PLAN", T0, sens="SHORT", entry=3600.0, sl=3610.0, tp1=3590.0, **identite)
+        fin = evt("PLAN_EFFACE", T0 + 120, sens="SHORT", texte="DERNIER TP ATTEINT Sortie  3590",
+                  solde=["SHORT", 3600.0], **identite)
+        fermee = jouer(plan, fin)["fermees"][0]
+        self.assertEqual(fermee["tp_total"], 1)
+        self.assertEqual(fermee["tp"], 1)
+        self.assertIn("après 1/1 TP atteints (TP1)", st._ligne(fermee))
+
     def test_doublon_et_sortie_perdue(self):
         plan = evt("PLAN", T0, entry=3600.0)
         fin = evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590")
