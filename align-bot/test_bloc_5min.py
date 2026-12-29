@@ -37,7 +37,7 @@ class Regle(unittest.TestCase):
         self.assertIn("bool meilleurOB = estOr and obTf != 0", MOTEUR)
         self.assertIn("if cE == 1 and meilleurOB", MOTEUR)
         self.assertIn("cTf := obTf", MOTEUR)
-        self.assertIn("bool dBloc = ", MOTEUR)
+        self.assertIn("int dBloc = ", MOTEUR)
         self.assertIn("f_entreeOB(orB, orH, m1Sens)", PINE)
 
     def test_entree_dans_le_quart_du_bloc_et_stop_court_hors_zone(self):
