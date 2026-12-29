@@ -544,12 +544,12 @@ class ZoneApprochee(unittest.TestCase):
         rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
         self.assertNotIn("zb, zh, zt", rang)
 
-    def test_l_entree_est_a_la_cloture_de_confirmation_et_part_d_une_zone_solide(self):
-        """Regle remplacee le 27 decembre (« ca nous fait louper des entrees ») : BTC et or ne reviennent plus au bord. Avant :
-        Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
+    def test_l_entree_solide_revient_au_bord_de_zone_apres_confirmation(self):
+        """BTC et or : M1 confirme, les unites directrices valident, puis l'entree attend le bord de la zone."""
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
-        self.assertIn("if (close - bordZone) * m1Sens > 0 and not solide", bloc, "BTC et or : entree a la cloture, achat et vente en miroir")
+        self.assertIn("if entreeAuBord and (close - bordZone) * m1Sens > 0", bloc)
+        self.assertNotIn("and not solide", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertEqual(bloc.count("pEnt := "), 1)      # aucun autre chemin ne redeplace l'entree
         self.assertIn("pEnt := bordZone", bloc)
