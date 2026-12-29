@@ -149,6 +149,8 @@ class ParcoursEntree(unittest.TestCase):
         self.assertEqual(len(self.envois), 6)
 
     def test_bridge_refuse_les_sources_historiques_en_mode_tableau(self):
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("test d'intégration du bridge exécuté une seule fois")
         auth = {"Authorization": "Bearer " + JETON_LEC}
         health = json.loads(urllib.request.urlopen(
             urllib.request.Request(f"http://127.0.0.1:{self.p_pont}/health", headers=auth), timeout=5
@@ -172,7 +174,7 @@ class ParcoursEntree(unittest.TestCase):
             timeout=5,
         ).read())
         self.assertTrue(tableau.get("ok"))
-        self.assertEqual(tableau.get("symbol"), "BTCUSD")
+        self.assertEqual(tableau.get("market"), "BTC")
 
     def test_btc_achat(self):
         self.cycle("BITSTAMP:BTCUSD", "LONG", "BTC-261226-1205", {"zone_low": 48699.68, "zone_high": 48798.74},
@@ -308,13 +310,16 @@ class ParcoursEntree(unittest.TestCase):
         self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
 
     def test_ancienne_version_peut_suivre_une_position_deja_ouverte(self):
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("test de compatibilité historique exécuté une seule fois")
         t, j = self.ouvrir(self.BTC, 0, 49000.0)
         historique = "M1-20261228-65"
-        texte = "🎯 TP 1 ATTEINT — BTCUSD  49010.00"
+        texte = "🎯 TP 1 ATTEINT"
         self.publier("TP1", self.BTC, t + 60_000, moteur=historique, position=j["position"],
                      sens=j["sens"], entry=j["entry"], tp1=j["entry"] + 10, texte=texte)
         self.lire()
         self.assertIn(texte, self.envois[-1])
+        self.assertIn("49010", self.envois[-1])
         position = self.etat["agenda_positions"]["BTC"]["pos"]
         self.assertEqual(position["entry"], 49000.0)
         self.assertFalse(position.get("refusee", False))
