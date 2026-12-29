@@ -163,22 +163,34 @@ class SourceUnique(unittest.TestCase):
             bloc = source.split("def " + nom + "(", 1)[1].split("\n\ndef ", 1)[0]
             self.assertIn('pos.get("annoncee") is True', bloc, nom)
 
-    def test_plan_de_version_perimee_refuse_avant_toute_ecriture_ou_envoi(self):
-        now = time.time()
-        payload = {
-            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
-            "interval": "1", "moteur": "M1-20261228-65", "bar_time": str(int(now * 1000)),
-            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
-            "texte": "ENTRY READY",
-        }
-        evt, erreur = src.normaliser(payload, int(now * 1000))
-        self.assertIsNone(erreur)
-        etat, envoyes = {"proprio": ["1"]}, []
-        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}):
-            nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
-        self.assertEqual(nombre, 0)
-        self.assertEqual(envoyes, [])
-        self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
+    def test_plan_de_version_perimee_refuse_et_alerte_proprietaire_une_seule_fois(self):
+        # 64 et 65 sont des versions historiques lisibles, mais aucune ne peut créer un nouveau PLAN.
+        for version in ("M1-20261228-64", "M1-20261228-65"):
+            with self.subTest(version=version):
+                now = time.time()
+                payload = {
+                    "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+                    "interval": "1", "moteur": version, "bar_time": str(int(now * 1000)),
+                    "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+                    "texte": "ENTRY READY",
+                }
+                evt, erreur = src.normaliser(payload, int(now * 1000))
+                self.assertIsNone(erreur)
+                etat, envoyes = {"proprio": ["1"]}, []
+                with (
+                    mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}),
+                    mock.patch("builtins.print") as journal,
+                ):
+                    nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+                    # Le même événement est relu par le polling : le rejet ne doit pas spammer.
+                    nouveau = ab.diffuser_tableau(etat, now=now + 1, lecteur=lambda m: [evt] if m == "BTC" else [])
+                self.assertEqual((nombre, nouveau), (0, 0))
+                self.assertEqual(len(envoyes), 1)
+                self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", envoyes[0][0][2])
+                self.assertIn(version, envoyes[0][0][2])
+                self.assertIn("M1-20261229-66", envoyes[0][0][2])
+                self.assertEqual(journal.call_count, 1)
+                self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
 
     def test_relais_canonique_ne_transmet_que_tableau(self):
         self.assertFalse(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}))
