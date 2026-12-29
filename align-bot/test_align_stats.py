@@ -22,8 +22,17 @@ def jouer(*evts):
 
 
 def position(sortie, motif="STOP TOUCHE", marche="GOLD", avant=(), entry=3600.0):
-    return jouer(evt("PLAN", T0, marche, entry=entry), *[evt(n, T0 + 60 * (i + 1), marche) for i, n in enumerate(avant)],
-                 evt("PLAN_EFFACE", T0 + 900, marche, texte=f"{motif} — Sortie  {sortie}"))
+    suivis = []
+    for i, nom in enumerate(avant):
+        champs = {"stop_suiveur": entry + 5.0} if nom == "STOP_DEPLACE" else {}
+        if nom in ("TP1", "TP2", "TP3"):
+            champs[nom.lower()] = entry - 10.0 * int(nom[-1])
+        suivis.append(evt(nom, T0 + 60 * (i + 1), marche, **champs))
+    plan = evt("PLAN", T0, marche, entry=entry, sl=entry + 10.0,
+               tp1=entry - 10.0, tp2=entry - 20.0, tp3=entry - 30.0)
+    return jouer(plan, *suivis, evt("PLAN_EFFACE", T0 + 900, marche,
+                                    texte=f"{motif} — Sortie  {sortie}",
+                                    solde=["SHORT", entry]))
 
 
 class Comptage(unittest.TestCase):
@@ -43,8 +52,17 @@ class Comptage(unittest.TestCase):
         self.assertIn("SL suiveur négatif", st.nature(p))
         self.assertIn("après 2/3 TP atteints (TP1, TP2)", st._ligne(p))
 
+    def test_evenement_stop_deplace_sans_progres_reel_ne_compte_pas_un_suiveur(self):
+        plan = evt("PLAN", T0, entry=3600.0, sl=3610.0, tp1=3590.0, tp2=3580.0, tp3=3570.0)
+        meme_niveau = evt("STOP_DEPLACE", T0 + 60, sens="SHORT", stop_suiveur=3610.0, entry=3600.0)
+        fin = evt("PLAN_EFFACE", T0 + 120, sens="SHORT", entry=3600.0,
+                  texte="STOP TOUCHE Sortie  3590", solde=["SHORT", 3600.0])
+        p = jouer(plan, meme_niveau, fin)["fermees"][0]
+        self.assertFalse(p["suiveur"])
+        self.assertIn("SL initial", st.nature(p))
+
     def test_stop_origine_entree_et_dernier_tp(self):
-        self.assertIn("stop d'origine", st.nature(position(3612.0)["fermees"][0]))
+        self.assertIn("SL initial", st.nature(position(3612.0)["fermees"][0]))
         self.assertEqual(st.classer(position(3599.8)["fermees"][0]), "neutre")
         self.assertEqual(position(3570.0, "DERNIER TP ATTEINT")["fermees"][0]["tp"], 3)
 
