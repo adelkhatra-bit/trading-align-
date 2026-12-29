@@ -56,6 +56,8 @@ def reprendre(positions_agenda):
         barre = barre // 1000 if barre > 10 ** 11 else barre
         stats["ouvertes"][marche] = {
             "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
+            "tp1": pos.get("tp1"), "tp2": pos.get("tp2"), "tp3": pos.get("tp3"),
+            "position": pos.get("position"), "tickerid": pos.get("tickerid"), "moteur": pos.get("moteur"),
             "suiveur": pos.get("sl") is None or pos.get("stop") != pos.get("sl"), "t": barre or None}
     return stats
 
