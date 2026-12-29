@@ -5158,12 +5158,15 @@ def suivre_stats_tableau(etat, evt, position=None):
                 sl is not None and stop is not None and (float(stop) - float(sl)) * direction >= 0.015
             )
             ouverte["tp"] = max(int(ouverte.get("tp") or 0), int(position.get("tp") or 0))
+            for cle in ("tp1", "tp2", "tp3"):
+                if position.get(cle) is not None:
+                    ouverte[cle] = position[cle]
             total_tp = position.get("tp_total")
             if total_tp is None:
                 total_tp = sum(position.get(c) is not None for c in ("tp1", "tp2", "tp3"))
             ouverte["tp_total"] = int(total_tp or ouverte.get("tp_total") or 0)
-            ouverte["position"] = position.get("position", ouverte.get("position"))
-            ouverte["tickerid"] = position.get("tickerid", ouverte.get("tickerid"))
+            ouverte["position"] = position.get("position") or ouverte.get("position")
+            ouverte["tickerid"] = position.get("tickerid") or ouverte.get("tickerid")
         align_stats.suivre(stats, evt)
         align_historique.noter_positions(stats, time.time())
     except (KeyError, TypeError, ValueError) as ex:
