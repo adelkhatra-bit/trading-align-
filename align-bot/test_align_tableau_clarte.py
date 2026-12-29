@@ -32,7 +32,7 @@ class Clarte(unittest.TestCase):
         brut = FIN.format(t="🛑 STOP TOUCHE", e="-5.00")
         evt = evenement("PLAN_EFFACE", brut, position="1798286400000")
         evt.update(tp_atteints=0, tp_total=0, stop_est_suiveur=False)
-        lu = "\\n".join(src.lignes_message(evt))
+        lu = "\n".join(src.lignes_message(evt))
         self.assertIn("TP confirmés avant le SL : aucun ; total d'objectifs non documenté", lu)
         self.assertNotIn("0/0", lu)
         self.assertNotIn("0/3", lu)
