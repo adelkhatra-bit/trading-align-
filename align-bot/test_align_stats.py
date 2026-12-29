@@ -52,6 +52,20 @@ class Comptage(unittest.TestCase):
         self.assertIn("SL suiveur négatif", st.nature(p))
         self.assertIn("après 2/3 TP atteints (TP1, TP2)", st._ligne(p))
 
+    def test_objectif_deplace_synchronise_tp2_et_refuse_tp3_inactif(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD"}
+        plan = evt("PLAN", T0, sens="SHORT", entry=3600.0, sl=3610.0,
+                   tp1=3590.0, tp2=3580.0, **identite)
+        move = evt("OBJECTIF_DEPLACE", T0 + 60, sens="SHORT", entry=3600.0,
+                   tp2=3570.0, **identite)
+        stats = jouer(plan, move)
+        self.assertEqual(stats["ouvertes"]["GOLD"]["tp2"], 3570.0)
+        self.assertNotIn("tp3", stats["ouvertes"]["GOLD"])
+        tp3_inactif = evt("TP3", T0 + 120, sens="SHORT", entry=3600.0,
+                          tp3=3560.0, **identite)
+        stats = jouer(plan, tp3_inactif)
+        self.assertEqual(stats["ouvertes"]["GOLD"]["tp"], 0)
+
     def test_evenement_stop_deplace_sans_progres_reel_ne_compte_pas_un_suiveur(self):
         plan = evt("PLAN", T0, entry=3600.0, sl=3610.0, tp1=3590.0, tp2=3580.0, tp3=3570.0)
         meme_niveau = evt("STOP_DEPLACE", T0 + 60, sens="SHORT", stop_suiveur=3610.0, entry=3600.0)
