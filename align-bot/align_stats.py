@@ -81,14 +81,19 @@ def _identite_concorde(pos, evt):
     if entry is not None and abs(float(entry) - float(pos["entry"])) >= 0.015:
         return False
     ev = evt.get("evenement")
+    total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
     if ev in ("TP1", "TP2", "TP3"):
         numero = int(ev[2])
-        total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
         if numero > total_tp:
             return False
         cle = ev.lower()
         niveau, reference = evt.get(cle), pos.get(cle)
         if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
+            return False
+    if ev == "OBJECTIF_DEPLACE":
+        if evt.get("tp2") is not None and total_tp < 2:
+            return False
+        if evt.get("tp3") is not None and total_tp < 3:
             return False
     solde = evt.get("solde")
     if solde:
@@ -115,7 +120,7 @@ def suivre(stats, evt):
     marche, nom, ident = evt.get("marche"), evt.get("evenement"), evt.get("id")
     if marche not in MARCHES or ident in stats["vus"]:
         return None
-    if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3"):
+    if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3", "OBJECTIF_DEPLACE"):
         return None
     stats["vus"].append(ident)
     del stats["vus"][:-600]      # plus que ce que le relais peut resservir en 24 h
@@ -149,7 +154,11 @@ def suivre(stats, evt):
         return _fermer(stats, marche, float(prix.group(1)), motif, t)
     if evt.get("sens") != pos["sens"]:
         return None
-    if nom == "STOP_DEPLACE":
+    if nom == "OBJECTIF_DEPLACE":
+        for cle in ("tp2", "tp3"):
+            if evt.get(cle) is not None:
+                pos[cle] = float(evt[cle])
+    elif nom == "STOP_DEPLACE":
         nouveau_stop = evt.get("stop_suiveur")
         stop_initial = pos.get("sl")
         direction = 1 if pos.get("sens") == "LONG" else -1
