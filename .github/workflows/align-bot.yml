@@ -276,7 +276,59 @@ jobs:
           for _ in $(seq 1 20); do grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" && break; sleep 0.5; done
           grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" || { echo "ÉCHEC: bridge local non démarré"; cat "$RUNNER_TEMP/align_bridge.log"; exit 0; }
           ALIGN_TABLEAU_CANONICAL_ONLY=1 ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
-          sleep 12
+          FEEDER_PID=$!
+          RELAY_STATE="$RUNNER_TEMP/align_relais_etat.json"
+          RELAY_OK=0
+          # Le port local ne suffit pas : il faut un cycle récent du vrai feeder pour BTC ET GOLD.
+          # « empty » est sain (aucun événement en attente) ; une erreur HTTP/réseau/ingestion bloque.
+          for _ in $(seq 1 35); do
+            if ! kill -0 "$FEEDER_PID" 2>/dev/null; then
+              echo "ÉCHEC: feeder TABLEAU arrêté avant son premier état sain."
+              tail -n 20 "$RUNNER_TEMP/align_relais.log" || true
+              exit 1
+            fi
+            FEEDER_STAT=$(ps -o stat= -p "$FEEDER_PID" 2>/dev/null | tr -d ' ')
+            if [ -z "$FEEDER_STAT" ] || [[ "$FEEDER_STAT" == Z* ]]; then
+              echo "ÉCHEC: feeder TABLEAU absent ou zombie avant son état sain."
+              tail -n 20 "$RUNNER_TEMP/align_relais.log" || true
+              exit 1
+            fi
+            if [ -s "$RELAY_STATE" ] && python3 - "$RELAY_STATE" <<'PY'
+          import json, pathlib, sys, time
+          sys.path.insert(0, "align-bot")
+          import align_tv_mailbox_feeder as feeder
+          try:
+              etat = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          except Exception:
+              raise SystemExit(1)
+          ok, raison = feeder.verifier_etat_relais_tableau(etat, now=time.time(), max_age_s=30)
+          if not ok:
+              raise SystemExit(1)
+          relais = etat["relais"]
+          print("ALIGN_RELAIS_PREFLIGHT_OK BTCUSD=" + relais["BTCUSD"] + " XAUUSD=" + relais["XAUUSD"])
+          PY
+            then
+              RELAY_OK=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$RELAY_OK" != "1" ]; then
+            echo "ÉCHEC: aucun état récent et sain du feeder TABLEAU pour BTCUSD et XAUUSD."
+            if [ -s "$RELAY_STATE" ]; then
+              python3 - "$RELAY_STATE" <<'PY'
+          import json, pathlib, sys, time
+          try:
+              etat = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+              print("Relais observé:", json.dumps(etat.get("relais", {}), sort_keys=True))
+              print("Âge de l'état (s):", round(time.time() - float(etat.get("t", 0)), 1))
+          except Exception as exc:
+              print("État du relais illisible:", type(exc).__name__)
+          PY
+            fi
+            tail -n 20 "$RUNNER_TEMP/align_relais.log" || true
+            exit 1
+          fi
           echo "Bridge local prêt (127.0.0.1:4100) ; dernier relevé du relais :"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true
 

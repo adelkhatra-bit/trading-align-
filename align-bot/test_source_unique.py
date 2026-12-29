@@ -358,5 +358,54 @@ class Maillons(unittest.TestCase):
                 self.assertIn("il y a 10 min", lignes[1])
 
 
+class PreflightRelaisTableau(unittest.TestCase):
+    def test_deux_marches_ok_ou_vide_sont_sains(self):
+        etat = {"t": 1000, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}, "webhook": {}}
+        self.assertEqual(feeder.verifier_etat_relais_tableau(etat, now=1005), (True, "ok"))
+
+    def test_deux_marches_vides_sont_un_etat_sain(self):
+        etat = {"t": 1000, "relais": {"BTCUSD": "empty", "XAUUSD": "empty"}}
+        self.assertEqual(feeder.verifier_etat_relais_tableau(etat, now=1005), (True, "ok"))
+
+    def test_erreur_authentification_worker_bloque_le_demarrage(self):
+        etat = {"t": 1000, "relais": {"BTCUSD": "ok", "XAUUSD": "mailbox_http_401"}}
+        sain, raison = feeder.verifier_etat_relais_tableau(etat, now=1005)
+        self.assertFalse(sain)
+        self.assertIn("XAUUSD:mailbox_http_401", raison)
+
+    def test_marche_absent_bloque_le_demarrage(self):
+        etat = {"t": 1000, "relais": {"BTCUSD": "ok"}}
+        sain, raison = feeder.verifier_etat_relais_tableau(etat, now=1005)
+        self.assertFalse(sain)
+        self.assertIn("XAUUSD", raison)
+
+    def test_etat_perime_ou_horodate_dans_le_futur_est_refuse(self):
+        sain, raison = feeder.verifier_etat_relais_tableau(
+            {"t": 960, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}}, now=1000, max_age_s=30)
+        self.assertFalse(sain); self.assertEqual(raison, "etat_relais_perime")
+        sain, raison = feeder.verifier_etat_relais_tableau(
+            {"t": 1010, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}}, now=1000)
+        self.assertFalse(sain); self.assertEqual(raison, "horodatage_futur")
+        for valeur in ("NaN", "inf", "-inf", True):
+            with self.subTest(valeur=valeur):
+                sain, raison = feeder.verifier_etat_relais_tableau(
+                    {"t": valeur, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}}, now=1000)
+                self.assertFalse(sain)
+                self.assertIn("horodatage", raison)
+
+    def test_workflow_ne_lance_pas_le_worker_sans_preflight_du_relais(self):
+        workflow = (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
+        etape = workflow.split("- name: Démarrer le bridge local + relais de la boîte aux lettres TradingView", 1)[1]
+        etape = etape.split("\n      - name:", 1)[0]
+        self.assertIn("verifier_etat_relais_tableau", etape)
+        self.assertIn("align_relais_etat.json", etape)
+        self.assertIn("kill -0", etape)
+        self.assertIn("ps -o stat= -p", etape)
+        self.assertIn("FEEDER_STAT", etape)
+        self.assertIn("exit 1", etape)
+        self.assertIn("BTCUSD", etape)
+        self.assertIn("XAUUSD", etape)
+
+
 if __name__ == "__main__":
     unittest.main()
