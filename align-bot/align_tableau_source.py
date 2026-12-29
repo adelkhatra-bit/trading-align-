@@ -684,12 +684,16 @@ def expliquer_zone(texte):
 
 def clarifier(texte, stop_est_suiveur=False):
     """Le motif SL et le résultat sont deux faits distincts : ne jamais déduire un trailing stop du seul PnL."""
-    if "STOP TOUCHE" in texte:
-        titre = ("🟠 SL SUIVEUR TOUCHÉ, SORS" if stop_est_suiveur else "🛑 SL INITIAL TOUCHÉ, SORS")
-        texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
     ecart = _ECART.search(texte)
+    pts = float(ecart.group(1)) if ecart else None
+    if "STOP TOUCHE" in texte:
+        if stop_est_suiveur:
+            icone = "🟢" if pts is not None and pts > 0 else "🔴" if pts is not None and pts < 0 else "⚪"
+            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS"
+        else:
+            titre = "🛑 SL INITIAL TOUCHÉ, SORS"
+        texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
     if ecart:
-        pts = float(ecart.group(1))
         resultat = "✅ Gain" if pts > 0 else "❌ Perte" if pts < 0 else "⚪ Sortie à l'entrée"
         texte = texte.replace(ecart.group(0), f"{resultat} : {pts:+.2f} pts")
     texte = _QUATRE_NEUTRE.sub(r"\1", texte)
