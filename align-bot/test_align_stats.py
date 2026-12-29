@@ -31,7 +31,7 @@ class Comptage(unittest.TestCase):
         s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
         self.assertEqual([(st.classer(p), st.points(p), p["tp"]) for p in s["fermees"]], [("gagnante", 10.0, 1)])
         self.assertIn("SL suiveur positif", st.nature(s["fermees"][0]))
-        self.assertIn("après 1 TP touché (TP1)", st._ligne(s["fermees"][0]))
+        self.assertIn("après 1/3 TP atteints (TP1)", st._ligne(s["fermees"][0]))
         bilan = st.texte_bilan(s, T0 + 1000)
         self.assertIn("SL SUIVEURS   1", bilan)
         self.assertIn("1 SL suiveur gagnant", bilan)
@@ -41,7 +41,7 @@ class Comptage(unittest.TestCase):
         p = position(3603.0, avant=("TP1", "TP2", "STOP_DEPLACE"))["fermees"][0]
         self.assertEqual(st.classer(p), "perdante")
         self.assertIn("SL suiveur négatif", st.nature(p))
-        self.assertIn("après 2 TP touchés (TP1, TP2)", st._ligne(p))
+        self.assertIn("après 2/3 TP atteints (TP1, TP2)", st._ligne(p))
 
     def test_stop_origine_entree_et_dernier_tp(self):
         self.assertIn("stop d'origine", st.nature(position(3612.0)["fermees"][0]))
