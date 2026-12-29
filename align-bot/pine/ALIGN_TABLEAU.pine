@@ -112,7 +112,7 @@ estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC"
 bool estBtc = str.contains(syminfo.ticker, "BTC")
 // BTC ET OR : zones solides 4 h, 1 h, 15 min, confirmation en 1 min, pre-alerte avec le plan prevu. Adel, 27 decembre :
 // « fais ce que tu as fait sur le BTC » sur l'or.
-bool solide = estBtc or str.contains(syminfo.ticker, "XAU")
+bool solide = estBtc or estOr
 // Adel, 27 decembre : les entrees partent des zones 1 h et 4 h, BTC et or ; la 15 min, plus bas, apres une surcharge. Elle reste dessinee et
 // sert au stop suiveur. Mesure BTC, 122 jours de bougies 1 min, frais compris, 20 rejeux decales : depuis la 15 min, -6 815 points
 // (Coinbase) et -4 778 (Bitstamp) ; depuis 1 h et 4 h, +16 718 et +6 703. L'or n'avait pas ete mesure a cette date.
