@@ -251,6 +251,7 @@ type Etat
     color fond = na
     string raison = ""
     int vSens = 0
+    bool vOB = false
     float vEnt = na
     float vStop = na
     float vObj = na
@@ -2038,7 +2039,7 @@ f_moteur() =>
             array.push(pr3, p3)
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vOB, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2082,6 +2083,7 @@ string verdict = etat.verdict
 color fond = etat.fond
 string raison = etat.raison
 int vSens = etat.vSens
+bool planOB = etat.vOB
 float vEnt = etat.vEnt
 float vStop = etat.vStop
 float vObj = etat.vObj
@@ -2677,6 +2679,7 @@ if bonneUT and planAffiche and not bipPlan
          + f_jp("entry", aEnt) + f_jp("sl", aStop) + f_jp("tp1", aObj1)
          + (nbObj >= 2 ? f_jp("tp2", aObj2) : "") + (nbObj >= 3 ? f_jp("tp3", aObj3) : "")
          + f_jp("zone_low", planBas) + f_jp("zone_high", planHaut)
+         + ",\"ob\":" + (planOB ? "true" : "false")
          + f_jp("top_entry", f_topNum(aEnt)) + f_jp("top_sl", f_topNum(aStop))
          + f_jp("top_tp1", f_topNum(aObj1))
          + (nbObj >= 2 ? f_jp("top_tp2", f_topNum(aObj2)) : "")
