@@ -27,7 +27,7 @@ class Regle(unittest.TestCase):
 
     def test_meme_confirmation_1_min_que_les_zones(self):
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
-        self.assertEqual(MOTEUR.count("cBloc := true"), 1)
+        self.assertEqual(MOTEUR.count("cBloc := true"), 2)
         self.assertGreaterEqual(MOTEUR.count("cBloc := false"), 1)  # repli zones / double meches jamais classees OB
 
     def test_les_ob_gold_sont_classes_et_peuvent_remplacer_le_candidat(self):
