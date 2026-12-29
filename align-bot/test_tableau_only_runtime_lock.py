@@ -31,6 +31,7 @@ class TableauOnlyRuntimeLock(unittest.TestCase):
         worker = (ROOT.parent / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
         wrangler = (ROOT.parent / "cloud" / "align-tv-mailbox" / "wrangler.toml").read_text(encoding="utf-8")
         self.assertIn('String(env.ALIGN_TABLEAU_CANONICAL_ONLY ?? "1") !== "0"', worker)
+        self.assertIn('String(env.ALIGN_TABLEAU_TEST_ALLOW_LEGACY ?? "") !== "1"', worker)
         self.assertIn('payload.source !== TABLEAU_SOURCE', worker)
         self.assertIn('sources: canonique ? [TABLEAU_SOURCE]', worker)
         self.assertIn('ALIGN_TABLEAU_CANONICAL_ONLY = "1"', wrangler)
