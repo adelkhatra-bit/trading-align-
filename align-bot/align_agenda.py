@@ -262,10 +262,10 @@ def _details_coherents(pos, evt):
 
 
 def _appartient(pos, evt, barre):
-    """Cet evenement concerne-t-il CETTE position ? Origine, moteur et niveaux doivent concorder.
+    """Cet événement concerne-t-il CETTE position ? Origine, identité et niveaux doivent concorder.
 
-    Les anciennes alertes sans position gardent leur compatibilité par sens + Entry au centime,
-    mais tickerid et moteur restent obligatoires dès que la position les possède.
+    Les anciennes versions explicitement autorisées peuvent terminer le suivi d'un trade existant ;
+    tickerid reste obligatoire dès que l'origine du graphique est connue.
     """
     if not _meme_origine(pos, evt) or not _details_coherents(pos, evt):
         return False
