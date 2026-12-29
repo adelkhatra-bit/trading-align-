@@ -11,8 +11,8 @@ const namespace = {
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
   },
 };
-// Compatibilité explicitement activée uniquement dans les tests historiques de stockage.
-const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace, ALIGN_TABLEAU_CANONICAL_ONLY: "0" };
+// Compatibilité explicitement activée uniquement dans les tests historiques : les deux drapeaux sont requis.
+const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace, ALIGN_TABLEAU_CANONICAL_ONLY: "0", ALIGN_TABLEAU_TEST_ALLOW_LEGACY: "1" };
 const callWithEnv = async (targetEnv, m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), targetEnv); return [r.status, await r.json()]; };
 const call = async (m, p, body, h = {}) => callWithEnv(env, m, p, body, h);
 const ok = (c, msg) => { if (!c) { console.log("ÉCHEC", msg); process.exit(1); } console.log("OK  ", msg); };
