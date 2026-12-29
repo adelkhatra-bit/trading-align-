@@ -92,6 +92,23 @@ class SourceUnique(unittest.TestCase):
         # Le polling TABLEAU est exécuté dans le worker périodique distinct, pas dans un_tour().
         self.assertIn("diffuser_tableau(etat)", source)
 
+    def test_plan_de_version_perimee_refuse_avant_toute_ecriture_ou_envoi(self):
+        now = time.time()
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": "M1-20261228-65", "bar_time": str(int(now * 1000)),
+            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+            "texte": "ENTRY READY",
+        }
+        evt, erreur = src.normaliser(payload, int(now * 1000))
+        self.assertIsNone(erreur)
+        etat, envoyes = {"proprio": ["1"]}, []
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}):
+            nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+        self.assertEqual(nombre, 0)
+        self.assertEqual(envoyes, [])
+        self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
+
     def test_relais_canonique_ne_transmet_que_tableau(self):
         self.assertFalse(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}))
         self.assertTrue(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}))
