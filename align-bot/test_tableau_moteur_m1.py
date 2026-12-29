@@ -43,6 +43,17 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("and finDecl and m1Sens != 0 and nz(m1Pris) != m1T", regle[1])
         self.assertIn("m1Conf >= confMini", regle[1], "l'or garde sa note de confiance")
 
+    def test_retest_entree_exige_un_retour_depuis_le_bon_cote(self):
+        self.assertIn("f_toucheEntree(gSens, gEnt, close[1], low, high)", SRC)
+        self.assertIn("and plan and bonCotePlan and sensOk", SRC)
+        def touche(sens, entree, avant, bas, haut):
+            return (avant > entree and bas <= entree) if sens == 1 else (avant < entree and haut >= entree) if sens == -1 else False
+        self.assertTrue(touche(1, 100.0, 101.0, 99.0, 102.0))
+        self.assertFalse(touche(1, 100.0, 99.0, 98.0, 101.0))
+        self.assertTrue(touche(-1, 100.0, 99.0, 98.0, 101.0))
+        self.assertFalse(touche(-1, 100.0, 101.0, 99.0, 102.0))
+        self.assertFalse(touche(0, 100.0, 101.0, 99.0, 102.0))
+
     def test_m3_m5_renforcent_sans_bloquer(self):
         entree = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Entre ="))
         veto = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Veto ="))
