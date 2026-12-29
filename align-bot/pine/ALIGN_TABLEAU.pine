@@ -1325,8 +1325,9 @@ f_moteur() =>
                 float entreeOB = eligibleOB and toucheOB ? f_entreeOB(basOB, hautOB, dBloc) : na
                 float stopOB = eligibleOB and toucheOB ? f_stopOB(basOB, hautOB, dBloc, atr15) : na
                 bool stopOBok = eligibleOB and toucheOB and f_stopOBValide(entreeOB, stopOB, atr15)
-                bool prixMeilleur = obTf == 0 ? true : (dBloc == -1 ? basOB > oB + 0.25 * atr15 : hautOB < oH - 0.25 * atr15)
-                bool prixComparable = obTf != 0 and math.abs((basOB + hautOB) / 2 - (oB + oH) / 2) <= 0.25 * atr15
+                float entreeObRetenue = obTf != 0 ? f_entreeOB(oB, oH, dBloc) : na
+                bool prixMeilleur = obTf == 0 ? true : (dBloc == -1 ? entreeOB > entreeObRetenue + 0.25 * atr15 : entreeOB < entreeObRetenue - 0.25 * atr15)
+                bool prixComparable = obTf != 0 and math.abs(entreeOB - entreeObRetenue) <= 0.25 * atr15
                 bool uniteMeilleure = prixComparable and tfOB > obTf
                 if eligibleOB and toucheOB and stopOBok and (prixMeilleur or uniteMeilleure)
                     oB := basOB
@@ -1392,9 +1393,12 @@ f_moteur() =>
         else
             // Avant confirmation M1, un meilleur OB touche peut remplacer le candidat courant.
             // Vente : zone plus haute ; achat : zone plus basse. A prix comparable, le timeframe superieur gagne.
-            bool meilleurPrixOB = obTf != 0 and cBloc and (cS == -1 ? oB > cB + 0.25 * atr15 : oH < cH - 0.25 * atr15)
+            float entreeObCandidate = obTf != 0 ? f_entreeOB(oB, oH, dBloc) : na
+            float entreeObRetenue = cBloc ? f_entreeOB(cB, cH, cS) : na
+            bool meilleurPrixOB = obTf != 0 and cBloc and (cS == -1 ? entreeObCandidate > entreeObRetenue + 0.25 * atr15 : entreeObCandidate < entreeObRetenue - 0.25 * atr15)
             bool meilleurTF = obTf > cTf and obTf != 0
-            bool meilleurOB = estOr and dBloc == cS and obTf != 0 and (not cBloc or meilleurPrixOB or (meilleurTF and math.abs((oB + oH) / 2 - (cB + cH) / 2) <= 0.25 * atr15))
+            bool prixComparableOB = cBloc and obTf != 0 and math.abs(entreeObCandidate - entreeObRetenue) <= 0.25 * atr15
+            bool meilleurOB = estOr and dBloc == cS and obTf != 0 and (not cBloc or meilleurPrixOB or (meilleurTF and prixComparableOB))
             if cE == 1 and meilleurOB and not na(oB) and not na(oH)
                 cBloc := true
                 cTf := obTf
