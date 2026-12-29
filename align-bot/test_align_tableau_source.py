@@ -249,7 +249,7 @@ class EnvoiProprietaire(unittest.TestCase):
     def test_sortie_et_tp_partent_sans_attendre(self):
         self._brancher()
         sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "1766500060000",
-                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts"}, self.t * 1000)[0]
+                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts", "moteur": src.version_attendue()}, self.t * 1000)[0]
         self.assertEqual(self._diffuser(self._etat(), [self._evt(), sortie]), 2)
         self.assertIn("SORS", self.envois[1][1])
 
@@ -329,7 +329,7 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertEqual(src.controler(self.evt()), ([], []))
         self.assertIn("ENTRY READY", "\n".join(src.lignes_message(self.evt())))
 
-    AVANT = src.version_attendue()
+    AVANT = "M1-20261227-21"
 
     def test_or_comme_le_btc_le_robot_ne_refuse_plus_ce_que_le_graphique_accepte(self):
         """Adel, 27/12 : « pareil BTC et Gold ». Depuis -22 le graphique entre contre le jour ; le robot disait encore « refuse »."""
@@ -341,15 +341,15 @@ class ControleAvantAnnonce(unittest.TestCase):
             self.assertIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
 
     def test_contre_le_jour_refuse(self):
-        texte = "\n".join(src.lignes_message(self.evt(jour=-1, moteur=self.AVANT)))
-        self.assertIn("SIGNAL REFUSÉ", texte)
-        self.assertIn("contre la tendance du jour", texte)
-        self.assertNotIn("ENTRY READY", texte)
+        evt = self.evt(jour=-1, moteur=self.AVANT)
+        refus, _ = src.controler(evt, attendue=self.AVANT)
+        self.assertIn("contre la tendance du jour", refus)
+        self.assertNotIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
 
     def test_contre_le_jour_accepte_seulement_avec_la_1h(self):
-        self.assertEqual(src.controler(self.evt(jour=-1, h1=1, moteur=self.AVANT))[0], [])
+        self.assertEqual(src.controler(self.evt(jour=-1, h1=1, moteur=self.AVANT), attendue=self.AVANT)[0], [])
         for h1 in (0, -1):
-            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1, moteur=self.AVANT))[0], ["contre la tendance du jour"])
+            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1, moteur=self.AVANT), attendue=self.AVANT)[0], ["contre la tendance du jour"])
 
     def test_stop_trop_serre_refuse(self):
         evt = self.evt(atr15=50.0)

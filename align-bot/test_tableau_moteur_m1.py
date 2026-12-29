@@ -293,7 +293,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         for evenement in ("TENDANCE", "ZONE"):
             self.assertEqual(SRC.count('f_jbase("%s")' % evenement), 1)
         self.assertEqual(SRC.count("(estOr or estBtc) and barstate.isconfirmed and"), 2)
-        self.assertIn("if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240)", SRC)
+        self.assertIn("if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240)", SRC)
 
     def test_accord_complet_avant_toute_annonce(self):
         """24/12 : « il ne faut pas que tu sois d'accord à moitié, il faut que tu sois d'accord à 100 % »."""

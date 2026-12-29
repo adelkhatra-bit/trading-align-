@@ -568,7 +568,7 @@ def controler(evt, attendue=None):
     refus, avis = [], []
     attendue = attendue or version_attendue()
     if attendue and evt.get("moteur") != attendue:
-        avis.append("Alerte TradingView pas à jour : vérifie la version ALIGN TABLEAU")
+        avis.append("Alerte TradingView pas à jour : dis-le à Claude et vérifie la version ALIGN TABLEAU")
         refus.append("version moteur périmée")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1

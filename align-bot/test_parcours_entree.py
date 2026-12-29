@@ -164,7 +164,7 @@ class ParcoursEntree(unittest.TestCase):
         pos = {} if x.get("moteur") else {"position": str(t)}
         self.publier("PLAN", ticker, t, sens="LONG", entry=entry, sl=entry - 10, tp1=entry + 10, tp2=entry + 20, tp3=entry + 30, **pos, **x)
         lire and self.lire()
-        return t, dict(sens="LONG", entry=entry, sl=entry - 10, **pos, **x)
+        return t, dict(sens="LONG", entry=entry, sl=entry - 10, moteur=src.version_attendue(), **pos, **x)
 
     def sortir(self, ticker, t, j, prix):
         self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")},
