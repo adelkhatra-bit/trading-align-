@@ -102,6 +102,9 @@ class SourceUnique(unittest.TestCase):
         live = source.split("def construire_live(", 1)[1].split("\n\ndef ", 1)[0]
         self.assertIn('position.get("annoncee") is True', live)
         self.assertIn("align_tableau_source.PLAN_EFFACE", live)
+        for nom in ("carte_marche", "phrases_tableau_live", "statut_sys"):
+            bloc = source.split("def " + nom + "(", 1)[1].split("\n\ndef ", 1)[0]
+            self.assertIn('pos.get("annoncee") is True', bloc, nom)
 
     def test_plan_de_version_perimee_refuse_avant_toute_ecriture_ou_envoi(self):
         now = time.time()
