@@ -17,11 +17,12 @@ def tp_bloc(e, st, n):
 class Regle(unittest.TestCase):
     def test_seulement_quand_1h_4h_et_jour_sont_d_accord_achat_et_short(self):
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", MOTEUR)
-        self.assertIn("int dBloc = nz(d240) == dTend ? dTend : 0", MOTEUR)
-        self.assertIn("float oB = dBloc == 1 ? aB5 : vB5", MOTEUR)
-        self.assertIn("float oH = dBloc == 1 ? aH5 : vH5", MOTEUR)
-        self.assertIn("bool blocDedans = dBloc != 0", MOTEUR)
-        self.assertIn("if blocDedans and nz(d240) != -dBloc", MOTEUR)
+        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
+        self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
+        self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
+        self.assertIn("bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc", MOTEUR)
+        self.assertIn("if eligibleOB and toucheOB and (prixMeilleur or uniteMeilleure)", MOTEUR)
         self.assertIn("if cE == 0 and array.size(solB) > 0", MOTEUR)
 
     def test_meme_confirmation_1_min_que_les_zones(self):
@@ -29,12 +30,15 @@ class Regle(unittest.TestCase):
         self.assertEqual(MOTEUR.count("cBloc := true"), 1)
         self.assertGreaterEqual(MOTEUR.count("cBloc := false"), 1)  # repli zones / double meches jamais classees OB
 
-    def test_l_ob5_est_prioritaire_sur_les_zones_plus_larges(self):
-        ob = MOTEUR.index("bool blocDedans = dBloc != 0")
+    def test_les_ob_gold_sont_classes_et_peuvent_remplacer_le_candidat(self):
+        ob = MOTEUR.index("bool blocDedans = obTf != 0")
         repli = MOTEUR.index("if cE == 0 and array.size(solB) > 0")
         self.assertLess(ob, repli)
-        self.assertIn("cBloc := true", MOTEUR)
-        self.assertIn("f_entreeOB5(orB, orH, m1Sens)", PINE)
+        self.assertIn("bool meilleurOB = estOr and obTf != 0", MOTEUR)
+        self.assertIn("if cE == 1 and meilleurOB", MOTEUR)
+        self.assertIn("cTf := obTf", MOTEUR)
+        self.assertIn("bool dBloc = ", MOTEUR)
+        self.assertIn("f_entreeOB(orB, orH, m1Sens)", PINE)
 
     def test_entree_dans_le_quart_du_bloc_et_stop_court_hors_zone(self):
         def entree(bas, haut, sens):
@@ -61,20 +65,21 @@ class Regle(unittest.TestCase):
         self.assertIn("risque <= 0.75 * atr15", PINE)
         self.assertIn("risque >= risqueMin", PINE)
 
-    def test_entree_sl_et_prevision_ob5_utilisent_la_meme_regle(self):
-        self.assertIn("f_entreeOB5(float bas, float haut, int sens) =>", PINE)
-        self.assertIn("f_stopOB5(float bas, float haut, int sens, float atr15) =>", PINE)
+    def test_entree_sl_tp_et_prevision_ob_utilisent_les_memes_regles(self):
+        self.assertIn("f_entreeOB(float bas, float haut, int sens) =>", PINE)
+        self.assertIn("f_stopOB(float bas, float haut, int sens, float atr15) =>", PINE)
+        self.assertIn("f_stopOBValide(float entree, float stop, float atr15) =>", PINE)
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", PINE)
-        self.assertIn("f_tpBloc(float e, float st, float n) => e + (e - st) * n", PINE)
-        # Le previsionnel visuel et le PLAN utilisent les memes fonctions OB5.
-        self.assertIn("float ex = bl ? f_entreeOB5(bas, haut, sx)", MOTEUR)
-        self.assertIn("float sl = bl ? f_stopOB5(bas, haut, sx, atr15)", MOTEUR)
-        self.assertIn("if bl and not f_stopOB5Valide(ex, sl, atr15)", MOTEUR)
-        self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB5(cB, cH, cS, atr15)", MOTEUR)
-        # Le trait et le tableau PREVU reprennent aussi le prix interieur, pas l'ancien bord.
-        self.assertIn("bool ob5 = array.get(zt, pr) == 5", PINE)
-        self.assertIn("float entPr = ob5 ? f_entreeOB5(pb, ph, cote) : (cote == 1 ? ph : pb)", PINE)
-        self.assertNotIn("f_stopBloc(", PINE)
+        self.assertIn("float ex = bl ? f_entreeOB(bas, haut, sx)", MOTEUR)
+        self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15)", MOTEUR)
+        self.assertIn("if bl and not f_stopOBValide(ex, sl, atr15)", MOTEUR)
+        self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
+        self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl)", MOTEUR)
+        self.assertIn("repli1 = blocOB ? 1.01 : gainCible", PINE)
+        self.assertIn("pasRepli = blocOB ? 1.0 : 1.5", PINE)
+        self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
+        self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote)", PINE)
+        self.assertNotIn("f_stopOB5(", PINE)
 
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
@@ -82,10 +87,10 @@ class Regle(unittest.TestCase):
         self.assertIn("if nouveau and not vBloc and barstate.isconfirmed and not tousTp and vT1", MOTEUR)      # ses TP ne bougent pas
 
     def test_dessin_plan_et_pre_alerte_viennent_de_la_meme_liste_apres_les_decisions(self):
-        ajout = MOTEUR.index("array.push(solT, 5)")
+        ajout = MOTEUR.index("array.push(solT, -cTf)")
         self.assertGreater(ajout, MOTEUR.rindex("cE := 0"))
         self.assertGreater(ajout, MOTEUR.index("finPos  := stopTouche"))
-        self.assertIn('n == 5 ? "bloc 5 min"', PINE)
+        self.assertIn('n < 0 ? "OB " + (ut == 1440 ? "jour"', PINE)
 
 
 class ToutesLesUnites(unittest.TestCase):
