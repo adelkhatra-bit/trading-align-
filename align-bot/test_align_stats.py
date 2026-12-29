@@ -37,10 +37,11 @@ class Comptage(unittest.TestCase):
         self.assertIn("1 SL suiveur gagnant", bilan)
         self.assertNotIn("SL suiveur perdant", bilan)
 
-    def test_stop_suiveur_negatif_reste_une_perte(self):
-        p = position(3603.0, avant=("STOP_DEPLACE",))["fermees"][0]
+    def test_stop_suiveur_negatif_reste_une_perte_et_affiche_les_tp(self):
+        p = position(3603.0, avant=("TP1", "TP2", "STOP_DEPLACE"))["fermees"][0]
         self.assertEqual(st.classer(p), "perdante")
-        self.assertIn("perte réduite", st.nature(p))
+        self.assertIn("SL suiveur négatif", st.nature(p))
+        self.assertIn("après 2 TP touchés (TP1, TP2)", st._ligne(p))
 
     def test_stop_origine_entree_et_dernier_tp(self):
         self.assertIn("stop d'origine", st.nature(position(3612.0)["fermees"][0]))
