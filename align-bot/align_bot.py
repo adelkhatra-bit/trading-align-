@@ -5142,11 +5142,27 @@ def lire_tableau(marche):
     return evenements
 
 
-def suivre_stats_tableau(etat, evt):
-    """Statistiques des positions du TABLEAU : jamais d'impact sur l'annonce elle-même."""
+def suivre_stats_tableau(etat, evt, position=None):
+    """Les statistiques reprennent l'état de l'agenda, lui-même alimenté uniquement par ALIGN TABLEAU."""
     try:
-        align_stats.suivre(etat.setdefault("stats_tableau", align_stats.nouveau()), evt)
-        align_historique.noter_positions(etat["stats_tableau"], time.time())
+        stats = etat.setdefault("stats_tableau", align_stats.nouveau())
+        ouverte = (stats.get("ouvertes") or {}).get(evt.get("marche"))
+        if position and ouverte and evt.get("evenement") != align_tableau_source.PLAN:
+            # Reprise d'une position existante et état réel du stop avant la clôture :
+            # l'agenda sait si le SL a vraiment avancé, même si les stats datent d'une ancienne version.
+            sl = position.get("sl")
+            stop = position.get("stop", sl)
+            direction = 1 if position.get("sens") == "LONG" else -1
+            ouverte["sl"], ouverte["stop"] = sl, stop
+            ouverte["suiveur"] = bool(position.get("suiveur")) or (
+                sl is not None and stop is not None and (float(stop) - float(sl)) * direction >= 0.015
+            )
+            ouverte["tp"] = max(int(ouverte.get("tp") or 0), int(position.get("tp") or 0))
+            ouverte["tp_total"] = int(position.get("tp_total") or ouverte.get("tp_total") or 0)
+            ouverte["position"] = position.get("position", ouverte.get("position"))
+            ouverte["tickerid"] = position.get("tickerid", ouverte.get("tickerid"))
+        align_stats.suivre(stats, evt)
+        align_historique.noter_positions(stats, time.time())
     except (KeyError, TypeError, ValueError) as ex:
         print("ALIGN_STATS_ERREUR", type(ex).__name__, flush=True)
 
@@ -5323,7 +5339,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 if retard * 1000 > align_tableau_source.MAX_AGE_MS:
                     evt = dict(evt, retard_min=int(retard // 60))
             if position and not est_plan:      # une entrée n'est comptée qu'une fois annoncée (plus bas) ; un orphelin, jamais
-                suivre_stats_tableau(etat, evt)
+                suivre_stats_tableau(etat, evt, position)
             try:
                 envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position,
                                                                est_plan and align_agenda.terminee(positions, evt))
@@ -5370,7 +5386,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     print("ALIGN_TABLEAU_ABONNES_ERREUR", type(ex).__name__, flush=True)
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:
-                    suivre_stats_tableau(etat, evt)
+                    suivre_stats_tableau(etat, evt, position)
                 if refus or avis:
                     print(f"ALIGN_TABLEAU_CONTROLE marche={marche} refus={len(refus)} version_ok={not avis}", flush=True)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:      # l'entrée confirmée sonne deux fois de plus
