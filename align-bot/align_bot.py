@@ -5304,7 +5304,9 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     CHAINE["orphelin"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement")}
                     if maintenant * 1000 - int(evt.get("recu_ms") or 0) < align_tableau_source.MAX_AGE_PLAN_MS:
                         continue
-                if raison in ("information_interne", "sans_entree_possible", "perime", "suivi_sans_position", "entree_deja_terminee"):
+                if raison != "doublon":
+                    # Toute décision négative terminale est mémorisée. Le seul cas conservé
+                    # en attente est l'orphelin récent, traité par le continue ci-dessus.
                     align_tableau_source.ranger(memoire, evt)
                 if raison != "doublon":
                     motif = " motif=" + str(evt.get("texte") or "").replace("\n", " ")[:160] if evt.get("evenement") == "REFUS" else ""
