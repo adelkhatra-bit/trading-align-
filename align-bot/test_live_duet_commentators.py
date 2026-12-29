@@ -134,16 +134,19 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("document.visibilityState !== 'visible'", self.js)
         self.assertIn("ts <= dernierDialogueCoachTs", self.js)
 
-    def test_show_page_reads_public_state_published_from_the_tradingview_bridge(self):
+    def test_show_page_reads_public_state_from_the_canonical_TABLEAU_pipeline(self):
         self.assertIn("live-data/live.json", self.page)
         bot = (ROOT / "align_bot.py").read_text(encoding="utf-8")
-        self.assertIn('if r.get("require_tv_bridge"):', bot)
-        self.assertIn('bridge = r.get("tv_indicator_mtf") or {}', bot)
-        self.assertIn("plan = plan_indicateur(r)", bot)
-        self.assertIn('if not complet:', bot)
-        # ALIGN TABLEAU est la source unique : « perime » reste réservé au flux de prix
-        # réellement en retard, l'absence de plan n'est plus une panne.
-        self.assertIn('"perime" if statut == "perime" else "calme")', bot)
+        start = bot.index("def construire_live(")
+        end = bot.index("\\ndef _api_github", start)
+        builder = bot[start:end]
+        self.assertIn("evenements = lire_tableau(m)", builder)
+        self.assertIn('e.get("moteur") == attendu', builder)
+        self.assertIn('position.get("annoncee") is True', builder)
+        self.assertIn('"source": "ALIGN_TABLEAU"', builder)
+        self.assertNotIn("plan_indicateur(r)", builder)
+        self.assertNotIn("tv_indicator_mtf", builder)
+        self.assertIn("ALIGN_TABLEAU", self.page)
 
     def test_voice_relay_is_separate_from_market_mailboxes_and_ntfy(self):
         worker = (ROOT.parent / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
