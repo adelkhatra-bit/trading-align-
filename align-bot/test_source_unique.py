@@ -58,8 +58,10 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(topstep_trade.REEL, False)
 
     def test_statut_sys_utilise_la_fraicheur_tableau_en_mode_canonique(self):
-        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \\
-             mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}}):
+        with (
+            mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}}),
+        ):
             message = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
             self.assertIn("TABLEAU✅", message)
             self.assertNotIn("TV❌", message)
