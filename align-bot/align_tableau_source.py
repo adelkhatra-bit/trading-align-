@@ -609,6 +609,16 @@ def lignes_message(evt, public=False):
         return [f"{ICONES.get(evt['marche'], '')} {evt['marche']} — ALIGN TABLEAU".strip(), "⛔ SIGNAL REFUSÉ — n'entre pas",
                 "Raison : " + " et ".join(refus)] + ["⚠️ " + a for a in avis]
     lignes = _lignes_message(evt)
+    if evt.get("evenement") == PLAN_EFFACE and "STOP TOUCHE" in str(evt.get("texte") or "") and evt.get("tp_atteints") is not None:
+        atteints = max(0, min(3, int(evt.get("tp_atteints") or 0)))
+        total = max(0, min(3, int(evt.get("tp_total") or 0)))
+        noms_tp = " + ".join(f"TP{k}" for k in range(1, atteints + 1))
+        detail = (f"🧭 TP atteints avant le SL : {atteints}/{total}"
+                  + (f" ({noms_tp})" if noms_tp else " (aucun TP confirmé)"))
+        lignes.insert(2 if len(lignes) >= 2 else len(lignes), detail)
+        if total and atteints >= total:
+            lignes.insert(3 if len(lignes) >= 3 else len(lignes),
+                          "⚠️ INCOHÉRENCE : le dernier TP est déjà confirmé, mais l'événement de clôture indique un SL. Vérification nécessaire.")
     rappel = evt.get("rappel")
     if rappel:      # l'entree n'a jamais pu etre livree : on le dit, avec les niveaux exacts du graphique
         lignes = lignes[:1] + ["⚠️ Entrée non reçue sur Telegram, position ouverte sur le graphique",
@@ -672,13 +682,14 @@ def expliquer_zone(texte):
     return _CASSEE_JOURS.sub(lambda m: f"{m.group(1)}{m.group(2)}\n💪 Le prix s'y était déjà retourné {m.group(3)} jours différents", texte)
 
 
-def clarifier(texte):
-    """Français correct, et une sortie dit tout de suite si c'est un gain ou une perte (demande d'Adel, 24/12/2026)."""
+def clarifier(texte, stop_est_suiveur=False):
+    """Le motif SL et le résultat sont deux faits distincts : ne jamais déduire un trailing stop du seul PnL."""
+    if "STOP TOUCHE" in texte:
+        titre = ("🟠 SL SUIVEUR TOUCHÉ, SORS" if stop_est_suiveur else "🛑 SL INITIAL TOUCHÉ, SORS")
+        texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
     ecart = _ECART.search(texte)
     if ecart:
         pts = float(ecart.group(1))
-        if pts > 0:
-            texte = texte.replace("🛑 STOP TOUCHE, SORS", "🟢 STOP SUIVEUR TOUCHE, SORS EN GAIN")
         resultat = "✅ Gain" if pts > 0 else "❌ Perte" if pts < 0 else "⚪ Sortie à l'entrée"
         texte = texte.replace(ecart.group(0), f"{resultat} : {pts:+.2f} pts")
     texte = _QUATRE_NEUTRE.sub(r"\1", texte)
@@ -1010,7 +1021,8 @@ def _lignes_message(evt):
     ev = evt.get("evenement")
     marche = evt.get("marche")
     # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
-    texte = [x.strip() for x in clarifier(str(evt.get("texte") or "")).replace("\n", " · ").split(" · ") if x.strip()]
+    texte = [x.strip() for x in clarifier(str(evt.get("texte") or ""),
+                                                  stop_est_suiveur=evt.get("stop_est_suiveur") is True).replace("\n", " · ").split(" · ") if x.strip()]
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
     # Adel, 25 decembre : le texte du graphique d'une zone approchee contient
     # « PREVU · Entree / Stop / TP ». Ce sont des reperes que le moteur n'a PAS valides.
