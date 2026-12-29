@@ -1852,8 +1852,8 @@ f_moteur() =>
         if not stopTouche
             vExt := vSens == 1 ? math.max(vExt, high) : math.min(vExt, low)
             vT1 := vT1 or (not na(vObj)  and (vExt - vObj)  * vSens >= 0)
-            vT2 := vT2 or (not na(vObj2) and (vExt - vObj2) * vSens >= 0)
-            vT3 := vT3 or (not na(vObj3) and (vExt - vObj3) * vSens >= 0)
+            vT2 := nbObj >= 2 and (vT2 or (not na(vObj2) and (vExt - vObj2) * vSens >= 0))
+            vT3 := nbObj >= 3 and (vT3 or (not na(vObj3) and (vExt - vObj3) * vSens >= 0))
             tousTp := nbObj >= 3 and not na(vObj3) ? vT3 : nbObj >= 2 and not na(vObj2) ? vT2 : vT1
             float rPlan = math.abs(vEnt - vStop)
             bool vBloc = vOB
@@ -1897,14 +1897,14 @@ f_moteur() =>
             stopEff := na(vSui) ? vStop : vSui
             // Objectifs dynamiques : TP 1 reste fixe. Apres TP 1, tant que M3 et M5 vont dans le sens,
             // TP 2 recule une fois et TP 3 jusqu'a cinq fois, seulement quand le prix s'en approche.
-            if nouveau and not vBloc and barstate.isconfirmed and not tousTp and vT1 and s3m == vSens and s5m == vSens
+            if nouveau and nbObj >= 2 and not vBloc and barstate.isconfirmed and not tousTp and vT1 and s3m == vSens and s5m == vSens
                 float pas = math.max(rPlan, nz(atr15))
                 if not vT2 and vPousse2 < 1 and (close - vObj) * vSens >= 0.6 * (vObj2 - vObj) * vSens
                     vObj2 := f_apres(vObj2, vSens, pas, zb, zh)
                     vPousse2 += 1
-                    if (vObj3 - vObj2) * vSens < 0.5 * pas
+                    if nbObj >= 3 and (vObj3 - vObj2) * vSens < 0.5 * pas
                         vObj3 := f_apres(vObj2, vSens, pas, zb, zh)
-                if vT2 and vPousse3 < 5 and (close - vObj2) * vSens >= 0.6 * (vObj3 - vObj2) * vSens
+                if nbObj >= 3 and vT2 and vPousse3 < 5 and (close - vObj2) * vSens >= 0.6 * (vObj3 - vObj2) * vSens
                     vObj3 := f_apres(vObj3, vSens, pas, zb, zh)
                     vPousse3 += 1
         // Fermeture quotidienne TopStep.
@@ -1913,14 +1913,15 @@ f_moteur() =>
             stopEff := close
         if stopTouche or tousTp or cloture
             finPos  := stopTouche ? "STOP TOUCHE" : tousTp ? "DERNIER TP ATTEINT" : "FERMETURE TOPSTEP"
-            finPrix := tousTp ? vObj3 : stopEff
+            finPrix := tousTp ? (nbObj >= 3 ? vObj3 : nbObj >= 2 ? vObj2 : vObj) : stopEff
             finSens := vSens
             if joursMesure > 0
                 float qPts = (finPrix - vEnt) * vSens - (estBtc ? 30.0 : 0.5)
                 qN += 1
                 qG += qPts > 0 ? 1 : 0
                 qP += qPts
-                qL := str.format_time(vHeure, "dd/MM HH:mm", "Europe/Paris") + (vSens == 1 ? "  ACHAT  " : "  VENTE  ") + str.tostring(vEnt, "#.#") + "   " + (qPts > 0 ? "+" : "") + str.tostring(qPts, "#.#") + "   sortie " + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (vT3 ? "  TP 3" : vT2 ? "  TP 2" : vT1 ? "  TP 1" : "") + "\n" + (str.length(qL) > 1500 ? str.substring(qL, 0, 1500) : qL)
+                int tpAtteintFin = nbObj >= 3 and vT3 ? 3 : nbObj >= 2 and vT2 ? 2 : vT1 ? 1 : 0
+                qL := str.format_time(vHeure, "dd/MM HH:mm", "Europe/Paris") + (vSens == 1 ? "  ACHAT  " : "  VENTE  ") + str.tostring(vEnt, "#.#") + "   " + (qPts > 0 ? "+" : "") + str.tostring(qPts, "#.#") + "   sortie " + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (tpAtteintFin > 0 ? "  TP " + str.tostring(tpAtteintFin) : "") + "\n" + (str.length(qL) > 1500 ? str.substring(qL, 0, 1500) : qL)
             vSens := 0
             vOB   := false
             vSui  := na
@@ -3254,25 +3255,25 @@ if bonneUT and sensBip != 0
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
         alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
-    if vT2 and not vT2[1]
+    if nbObj >= 2 and vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
         alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
-    if vT3 and not vT3[1]
+    if nbObj >= 3 and vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
         alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
-    if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
+    if nbObj >= 2 and vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or (nbObj >= 3 and vPousse3 > vPousse3[1]))
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
-             + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3)
-        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("tp3", vObj3) + f_jtexte(tObj)), alert.freq_once_per_bar_close)
+             + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + (nbObj >= 3 ? "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3) : "")
+        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(vSens) + f_jp("tp2", vObj2) + (nbObj >= 3 ? f_jp("tp3", vObj3) : "") + f_jtexte(tObj)), alert.freq_once_per_bar_close)
     // 3 ter. progression : mesuree ICI, avec le prix du graphique. Le robot n'utilise aucune autre cotation.
     if vSens != 0
         if vHeure != nz(progT)
             progT  := vHeure
             progE  := 0
             progD  := false
-        int   tpN   = vT2 ? 3 : vT1 ? 2 : 1
+        int   tpN   = nbObj >= 3 and vT2 ? 3 : nbObj >= 2 and vT1 ? 2 : 1
         float cible = tpN == 3 ? vObj3 : tpN == 2 ? vObj2 : vObj
         float part  = tpN <= nbObj and not na(cible) and (cible - vEnt) * vSens > 0 ? (close - vEnt) / (cible - vEnt) : na
         int   etape = na(part) or part >= 1 ? 0 : part >= 0.8 ? tpN * 100 + 80 : part >= 0.5 ? tpN * 100 + 50 : 0
