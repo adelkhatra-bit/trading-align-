@@ -57,6 +57,7 @@ def reprendre(positions_agenda):
         stats["ouvertes"][marche] = {
             "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
             "tp1": pos.get("tp1"), "tp2": pos.get("tp2"), "tp3": pos.get("tp3"),
+            "tp_total": pos.get("tp_total", sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))),
             "position": pos.get("position"), "tickerid": pos.get("tickerid"), "moteur": pos.get("moteur"),
             "suiveur": pos.get("sl") is None or pos.get("stop") != pos.get("sl"), "t": barre or None}
     return stats
@@ -115,6 +116,7 @@ def suivre(stats, evt):
             _fermer(stats, marche, None, "inconnu", t)
         stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
                                      "tp1": evt.get("tp1"), "tp2": evt.get("tp2"), "tp3": evt.get("tp3"),
+                                     "tp_total": sum(evt.get(c) is not None for c in ("tp1", "tp2", "tp3")),
                                      "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
                                      "suiveur": False, "t": t}
         return None
@@ -248,6 +250,9 @@ def _ligne(pos, anglais=False):
             tp = f" · après {n_tp} TP touché" + ("s" if n_tp != 1 else "") if n_tp else " · avant tout TP"
         if n_tp:
             tp += " (" + ", ".join(f"TP{k}" for k in range(1, n_tp + 1)) + ")"
+        total_tp = int(pos.get("tp_total") or 0)
+        if total_tp:
+            tp += f" / {total_tp}" if anglais else f" / {total_tp}"
     else:
         tp = f" · TP{n_tp} {w['touche']}" if n_tp and pos.get("motif") != "tp" else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
