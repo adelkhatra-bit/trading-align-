@@ -27,10 +27,15 @@ def position(sortie, motif="STOP TOUCHE", marche="GOLD", avant=(), entry=3600.0)
 
 
 class Comptage(unittest.TestCase):
-    def test_stop_suiveur_positif_est_un_gain(self):
+    def test_stop_suiveur_positif_est_un_gain_et_garde_le_nombre_de_tp(self):
         s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
         self.assertEqual([(st.classer(p), st.points(p), p["tp"]) for p in s["fermees"]], [("gagnante", 10.0, 1)])
-        self.assertIn("gain protégé", st.nature(s["fermees"][0]))
+        self.assertIn("SL suiveur positif", st.nature(s["fermees"][0]))
+        self.assertIn("après 1 TP touché (TP1)", st._ligne(s["fermees"][0]))
+        bilan = st.texte_bilan(s, T0 + 1000)
+        self.assertIn("SL SUIVEURS   1", bilan)
+        self.assertIn("1 SL suiveur gagnant", bilan)
+        self.assertNotIn("SL suiveur perdant", bilan)
 
     def test_stop_suiveur_negatif_reste_une_perte(self):
         p = position(3603.0, avant=("STOP_DEPLACE",))["fermees"][0]
