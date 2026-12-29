@@ -74,6 +74,39 @@ class Comptage(unittest.TestCase):
         self.assertEqual(st.classer(s["fermees"][0]), "inconnue")
         self.assertNotIn("+0.0 pts\n✅ Gagnantes   1", st.texte_bilan(s, T0 + 6000))
 
+    def test_sl_initiaux_et_sl_suiveurs_sont_deux_categories_separees(self):
+        initial = position(3612.0)["fermees"][0]
+        suivi = position(3590.0, avant=("TP1", "STOP_DEPLACE"))["fermees"][0]
+        s = st.nouveau()
+        s["fermees"] = [initial, suivi]
+        bilan = st.texte_bilan(s, T0 + 1000)
+        self.assertIn("SL INITIAUX   1", bilan)
+        self.assertIn("SL SUIVEURS   1", bilan)
+        self.assertIn("1 SL suiveur gagnant", bilan)
+
+    def test_stats_reprennent_tp_et_sl_reels_de_l_agenda(self):
+        identity = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD"}
+        etat = {"stats_tableau": {"ouvertes": {"GOLD": {
+            "m": "GOLD", "sens": "SHORT", "entry": 3600.0, "sl": 3610.0, "stop": 3610.0,
+            "tp": 0, "tp1": 3590.0, "tp2": 3580.0, "tp3": 3570.0, "tp_total": 3,
+            "position": identity["position"], "tickerid": identity["tickerid"], "suiveur": True, "t": T0
+        }}, "fermees": [], "vus": []}}
+        pos_agenda = {"sens": "SHORT", "entry": 3600.0, "sl": 3610.0, "stop": 3610.0,
+                      "tp": 1, "tp1": 3590.0, "tp2": 3580.0, "tp3": 3570.0, "tp_total": 3,
+                      "position": identity["position"], "tickerid": identity["tickerid"], "suiveur": False}
+        tp = evt("TP1", T0 + 60, sens="SHORT", entry=3600.0, tp1=3590.0, **identity)
+        ab.suivre_stats_tableau(etat, tp, pos_agenda)
+        ouverte = etat["stats_tableau"]["ouvertes"]["GOLD"]
+        self.assertEqual(ouverte["tp"], 1)
+        self.assertFalse(ouverte["suiveur"])     # l'ancien booléen True est remplacé par l'état prouvé du TABLEAU
+
+        pos_agenda.update(stop=3605.0, suiveur=True)
+        deplacement = evt("STOP_DEPLACE", T0 + 120, sens="SHORT", entry=3600.0,
+                          stop_suiveur=3605.0, **identity)
+        ab.suivre_stats_tableau(etat, deplacement, pos_agenda)
+        self.assertTrue(ouverte["suiveur"])
+        self.assertEqual(ouverte["stop"], 3605.0)
+
     def test_tp_tardif_apres_stop_n_est_pas_compte(self):
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
         plan = evt("PLAN", T0, entry=3600.0, tp1=3590.0, tp2=3580.0, tp3=3570.0, **identite)
