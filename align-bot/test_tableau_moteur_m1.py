@@ -495,7 +495,8 @@ class ZoneApprochee(unittest.TestCase):
         self.assertIn("float gainCible = estBtc ? 5.0 : gainMini", self.src)
         # les deux reglages sont bien BRANCHES, pas seulement declares
         self.assertIn("math.abs(ent - large) <= capStop * atr15", self.src)
-        self.assertIn("ent + sens * r * gainCible", self.src)
+        self.assertIn("float repli1 = blocOB ? 1.01 : gainCible", self.src)
+        self.assertIn("ent + sens * r * repli1", self.src)
         # plus aucun plafond en dur
         self.assertNotIn("math.abs(ent - large) <= 2 * atr15", self.src)
         self.assertNotIn("r * gainMini", self.src)
