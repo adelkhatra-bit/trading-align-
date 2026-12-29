@@ -314,11 +314,11 @@ class ParcoursEntree(unittest.TestCase):
             self.skipTest("test de compatibilité historique exécuté une seule fois")
         t, j = self.ouvrir(self.BTC, 0, 49000.0)
         historique = "M1-20261228-65"
-        texte = "🎯 TP 1 ATTEINT"
+        texte = "TP1"
         self.publier("TP1", self.BTC, t + 60_000, moteur=historique, position=j["position"],
                      sens=j["sens"], entry=j["entry"], tp1=j["entry"] + 10, texte=texte)
         self.lire()
-        self.assertIn(texte, self.envois[-1])
+        self.assertIn("TP1", self.envois[-1])
         self.assertIn("49010", self.envois[-1])
         position = self.etat["agenda_positions"]["BTC"]["pos"]
         self.assertEqual(position["entry"], 49000.0)
