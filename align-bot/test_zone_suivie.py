@@ -129,7 +129,7 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("else if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", moteur)
         self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
-        self.assertIn("array.get(solB, x) - margeConf * atr15 : array.get(solH, x) + margeConf * atr15", PINE)      # le SL ne bouge pas : derrière la zone
+        self.assertIn("float sl = bl ? f_stopOB5(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)", PINE)  # OB5 special, autres zones inchangées
 
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE\\n" : "ENTREE ")', PINE)
