@@ -155,6 +155,8 @@ class Contrat(unittest.TestCase):
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", PINE)
         self.assertIn("if entreeAuBord and (close - bordZone) * m1Sens > 0", PINE)
         self.assertNotIn("if (close - bordZone) * m1Sens > 0 and not solide", PINE)
+        self.assertIn("cNeuf and sensFiltre != 0 and sensFiltre == cS", PINE)
+        self.assertIn("BTC : M15 + M5 doivent être alignés ; GOLD : H1 + H4 + M5 doivent être alignés.", PINE)
 
 
 class Maillons(unittest.TestCase):
