@@ -34,7 +34,7 @@ class Regle(unittest.TestCase):
         ob = MOTEUR.index("bool blocDedans = obTf != 0")
         repli = MOTEUR.index("if cE == 0 and array.size(solB) > 0")
         self.assertLess(ob, repli)
-        self.assertIn("bool meilleurOB = estOr and obTf != 0", MOTEUR)
+        self.assertIn("bool meilleurOB = estOr and dBloc == cS and obTf != 0", MOTEUR)
         self.assertIn("if cE == 1 and meilleurOB", MOTEUR)
         self.assertIn("cTf := obTf", MOTEUR)
         self.assertIn("int dBloc = ", MOTEUR)
