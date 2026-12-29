@@ -18,7 +18,7 @@ GESTION = (bloc("// Rien ne compte sur la bougie d'entree", "// ─────�
 class MoteurM1(unittest.TestCase):
     def test_tous_les_tickers_gold_utilisent_le_moteur_solide(self):
         # estOr reconnait XAU, GC et MGC ; le moteur ne doit pas exclure les futures GC/MGC.
-        self.assertIn("bool estOr = str.contains(syminfo.ticker, \\"XAU\\") or str.contains(syminfo.ticker, \\"GC\\") or str.contains(syminfo.ticker, \\"MGC\\")", SRC)
+        self.assertIn('bool estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")', SRC)
         self.assertIn("bool solide = estBtc or estOr", SRC)
 
     def test_rien_n_est_compte_sur_la_bougie_d_entree(self):
