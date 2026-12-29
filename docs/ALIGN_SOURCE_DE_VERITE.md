@@ -1,21 +1,20 @@
-> ## ⚠️ DOCUMENT PÉRIMÉ
+> ## ⚠️ ARCHIVE HISTORIQUE — NON AUTORITATIVE
 >
-> Ce document décrit l'ancien moteur **ALIGN_MTF_PRO_v25**, qui est **abandonné**.
-> L'indicateur unique du projet est **ALIGN TABLEAU**.
+> Ce fichier conserve des décisions et descriptions anciennes, parfois contradictoires avec l'état actuel.
+> **Il ne constitue plus la source de vérité et aucune instruction opérationnelle ci-dessous ne doit être appliquée telle quelle.**
 >
-> **➡️ Architecture réelle : [docs/ALIGN_ARCHITECTURE.md](ALIGN_ARCHITECTURE.md)**
+> **Référence canonique unique : [docs/ALIGN_ARCHITECTURE.md](ALIGN_ARCHITECTURE.md)** — architecture, indicateur actif, règles de signal, chaîne TradingView → bridge → bot → Telegram/live.
+> **Procédure de maintenance : [AGENTS.md](../AGENTS.md)** — branche, tests, PR, garde-fous et limites de production.
 >
-> Rien n'a été supprimé ici : le contenu est conservé pour l'historique des décisions.
-> Mais **ne suis aucune de ses instructions d'installation ou d'alertes** : elles
-> renvoient à v25 et créeraient une configuration périmée.
+> Le dépôt, la branche et le SHA doivent être vérifiés à chaque intervention. Les notes historiques ne remplacent jamais le code actif ni les validations runtime.
 
-# ALIGN — source de vérité unique (à lire AVANT toute action)
+# ALIGN — notes historiques de source de vérité
 
-Ce fichier définit la source de vérité du projet pour les mainteneurs humains et les outils explicitement autorisés.
-System map (flows, component roles, folders and reliability checks): `docs/ALIGN_SYSTEM_MAP.md`.
+Ce fichier est un historique de décisions. Il ne prévaut pas sur les sources canoniques actuelles.
+En cas de contradiction, **docs/ALIGN_ARCHITECTURE.md et le code actif de main font foi**.
+# ALIGN — notes historiques de source de vérité
 
-Si une information ci-dessous contredit ce que tu crois savoir : **ce fichier gagne**.
-Si l'**identité du projet** est ambiguë (autre dépôt, autre branche de production, autre indicateur, autre projet) : **arrête-toi et demande**. Une tâche de maintenance ALIGN normale (test, workflow, bot) se traite normalement.
+Ce fichier conserve des notes historiques pour les mainteneurs. Il ne définit pas le système actuel et ne gagne jamais contre l'architecture active. Pour les flux, composants, branches et règles de production, lire `docs/ALIGN_ARCHITECTURE.md` et `AGENTS.md`. Une note historique doit être revalidée dans le code et les PR avant d'être réutilisée.
 
 ## 1. Identité du projet
 
