@@ -209,6 +209,9 @@ def legacy_relays_enabled(environ=None):
 
 
 def main():
+    # Le relais lancé en production ne consulte que la boîte d'événements TABLEAU.
+    os.environ["ALIGN_TABLEAU_CANONICAL_ONLY"] = "1"
+    print("ALIGN_RELAIS_SOURCE=ALIGN_TABLEAU", flush=True)
     mailbox_url = (os.environ.get("ALIGN_TV_MAILBOX_URL") or DEFAULT_MAILBOX_URL).rstrip("/")
     mailbox_token = jeton_lecture()
     if "--print-derived-token-to-github-mask" in sys.argv:
