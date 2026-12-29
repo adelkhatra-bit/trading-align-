@@ -111,6 +111,9 @@ class SourceUnique(unittest.TestCase):
         fast = source.split("def _demarrer_detecteur_rapide():", 1)[1].split("\n\ndef ", 1)[0]
         self.assertIn("if mode_tableau_canonique():", fast)
         self.assertIn("FAST_LAYER_STOP.set()", fast)
+        agent = source.split("def agent(", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", agent)
+        self.assertIn("return []", agent)
 
     def test_toutes_les_alertes_et_les_deux_ponts_exigent_m1(self):
         for garde in (

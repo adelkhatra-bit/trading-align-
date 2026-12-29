@@ -14253,9 +14253,8 @@ def texte_statut(etat, derniers, now=None):
 
 
 def texte_diag(cid=None):
-    """Diagnostic bridge live et compteurs STALE en lecture seule ; aucun payload ni secret."""
+    """Diagnostic du bridge TABLEAU et compteurs STALE en lecture seule ; aucun payload ni secret."""
     anglais = str(cid or "") in LANG_EN
-    requis = ("M5", "M15", "H1", "H4", "D1", "W1")
 
     def entier(value):
         if isinstance(value, bool) or value is None:
@@ -19183,17 +19182,15 @@ def mode_tableau_canonique():
 
 
 def agent(m, r, cle, ferme):
-    """Ancien moteur de compatibilité ; neutralisé pour toute nouvelle entrée en mode ALIGN TABLEAU."""
+    """Ancien moteur neutralisé intégralement en mode ALIGN TABLEAU canonique."""
+    if mode_tableau_canonique():
+        return []
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
     r.setdefault("confirme", 0)
     require_tv = bool(r.get("require_tv_bridge"))
     tr = cle.get("trade")
-    # V25 est retire : aucun nouveau plan ne peut etre cree par l ancien agent.
-    # Une position historique deja presente reste en suivi transitoire, sans nouvelle entree.
-    if mode_tableau_canonique() and not tr:
-        return []
     local_bars = r.get("m1") or []
     local_r5 = r.get("r5") or []
     out = []
