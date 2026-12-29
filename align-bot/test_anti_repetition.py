@@ -1,4 +1,5 @@
 import unittest.mock
+import os
 """Anti-répétition des messages Telegram : un même message (mêmes informations) n'est envoyé qu'une fois ; une information nouvelle passe toujours."""
 import unittest
 from unittest.mock import patch
