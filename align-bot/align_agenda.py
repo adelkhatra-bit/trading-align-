@@ -235,6 +235,26 @@ def _meme(pos, sens, entry):
     return sens == pos["sens"] and entry is not None and abs(entry - pos["entry"]) < 0.015      # un centime, arrondi compris
 
 
+def nombre_objectifs(pos):
+    """Nombre d'objectifs réellement présents dans une position, y compris les états antérieurs à tp_total.
+
+    Les versions précédentes n'enregistraient pas tp_total. On recompte donc les niveaux conservés ;
+    si aucun niveau n'est disponible, seul un total explicitement stocké peut être utilisé.
+    """
+    if not isinstance(pos, dict):
+        return 0
+    presents = sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))
+    if presents:
+        return presents
+    try:
+        declare = pos.get("tp_total")
+        if isinstance(declare, bool):
+            return 0
+        return max(0, min(3, int(declare or 0)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _meme_origine(pos, evt):
     """Une position du même marché n'est pas forcément celle du même graphique."""
     attendu = pos.get("tickerid")
@@ -254,7 +274,7 @@ def _details_coherents(pos, evt):
     if solde and not _meme(pos, *(solde or (None, None))):
         return False
     ev = evt.get("evenement")
-    total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
+    total_tp = nombre_objectifs(pos)
     if ev in ("TP1", "TP2", "TP3"):
         numero = int(ev[2])
         if numero > total_tp:
@@ -328,7 +348,9 @@ def _avancer(fiche, evt, nom, barre):
                             "stop" if "STOP TOUCHE" in texte_fin else
                             "fermeture" if "FERMETURE TOPSTEP" in texte_fin else "inconnu")
         if pos["fin_motif"] == "tp":
-            pos["tp"] = max(int(pos.get("tp") or 0), int(pos.get("tp_total") or 3))
+            total_tp = nombre_objectifs(pos)
+            pos["tp_total"] = total_tp      # migration en mémoire des positions ouvertes avant tp_total
+            pos["tp"] = max(int(pos.get("tp") or 0), total_tp)
         fiche["fin"] = max(barre, fin)
         fiche["pos"], fiche["derniere"] = None, pos
         return pos
@@ -352,10 +374,14 @@ def contexte(pos):
     """Ou en est la position, avec les SEULS niveaux du graphique. Aucun prix courant : le robot n'en recoit pas de
     TradingView entre deux evenements, et n'en utilise donc aucun autre. La progression vient de PROGRESSION."""
     suivant = int(pos.get("tp") or 0) + 1
-    total = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")) or 3)
-    cible = pos.get("tp%d" % suivant) if suivant <= total and not (suivant > 1 and pos.get("objectifs_incertains")) else None
-    return ["🎙 Position : %s  %s  •  Stop : %s" % ("ACHAT" if pos["sens"] == "LONG" else "VENTE", _px(pos["entry"]), _px(pos["stop"]))] + (
-        ["Prochain objectif : TP %d  %s" % (suivant, _px(cible))] if cible is not None else ["Dernier objectif atteint"] if suivant > total else [])
+    total = nombre_objectifs(pos)
+    cible = pos.get("tp%d" % suivant) if 0 < suivant <= total and not (suivant > 1 and pos.get("objectifs_incertains")) else None
+    lignes = ["🎙 Position : %s  %s  •  Stop : %s" % ("ACHAT" if pos["sens"] == "LONG" else "VENTE", _px(pos["entry"]), _px(pos["stop"]))]
+    if cible is not None:
+        lignes.append("Prochain objectif : TP %d  %s" % (suivant, _px(cible)))
+    elif total > 0 and suivant > total:
+        lignes.append("Dernier objectif atteint")
+    return lignes
 
 
 def purger(positions, now, or_ouvert=True):
