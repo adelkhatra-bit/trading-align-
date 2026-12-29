@@ -161,8 +161,8 @@ def classer(pos):
 
 MOTS = {
     "fr": {"inconnue": "❔ sortie non reçue, non comptée", "neutre": "⚪ sortie à l'entrée", "tp": "🎯 dernier TP atteint",
-           "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 stop suiveur positif : gain protégé",
-           "suiveur-": "🟠 stop suiveur négatif : perte réduite", "stop": "🛑 stop d'origine touché",
+           "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 SL suiveur gagnant : gain protégé",
+           "suiveur-": "🟠 SL suiveur perdant : perte réduite", "stop": "🛑 SL initial touché",
            "LONG": "🟢 ACHAT", "SHORT": "🔴 VENTE", "touche": "touché",
            "bilan": "🏆 STATISTIQUES ALIGN", "depuis": "📅 Depuis le", "vide": "📭 Aucune position terminée pour l'instant",
            "g": "✅ Gagnantes", "n": "⚪ Neutres", "p": "❌ Perdantes", "taux": "📈 Réussite",
@@ -176,8 +176,8 @@ MOTS = {
                     "🟢 Stop suiveur touché en positif = gain, pas perte",
                     "⚠️ Les résultats passés ne garantissent rien"]},
     "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached",
-           "fermeture": "🌙 evening close", "suiveur+": "🟢 positive trailing stop: profit protected",
-           "suiveur-": "🟠 negative trailing stop: smaller loss", "stop": "🛑 initial stop hit",
+           "fermeture": "🌙 evening close", "suiveur+": "🟢 winning trailing stop: profit protected",
+           "suiveur-": "🟠 losing trailing stop: smaller loss", "stop": "🛑 initial SL hit",
            "LONG": "🟢 BUY", "SHORT": "🔴 SELL", "touche": "hit",
            "bilan": "🏆 ALIGN STATISTICS", "depuis": "📅 Since", "vide": "📭 No closed position yet",
            "g": "✅ Winners", "n": "⚪ Neutral", "p": "❌ Losers", "taux": "📈 Win rate",
