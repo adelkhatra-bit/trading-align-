@@ -104,7 +104,7 @@ def _fermer(stats, marche, sortie, motif, t):
         return None
     pos.update({"sortie": sortie, "motif": motif, "fin": t})
     if motif == "tp":
-        pos["tp"] = max(pos["tp"], 3)
+        pos["tp"] = max(pos["tp"], int(pos.get("tp_total") or 3))
     stats["fermees"].append(pos)
     del stats["fermees"][:-GARDER]
     return pos
