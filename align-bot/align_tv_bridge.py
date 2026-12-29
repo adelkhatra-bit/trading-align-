@@ -1136,6 +1136,9 @@ def make_handler(store: BridgeStore, micro=None):
 
 
 def main():
+    # En production, le bridge n'expose jamais les routes MTF/Micropulse historiques.
+    os.environ["ALIGN_TABLEAU_CANONICAL_ONLY"] = "1"
+    print("ALIGN_BRIDGE_SOURCE=ALIGN_TABLEAU", flush=True)
     ingest_token = os.environ.get("ALIGN_TV_INGEST_TOKEN", "").strip()
     read_token = os.environ.get("ALIGN_TV_READ_TOKEN", "").strip()
     if (
