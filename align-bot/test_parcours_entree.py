@@ -128,7 +128,7 @@ class ParcoursEntree(unittest.TestCase):
             ab.diffuser_tableau(self.etat, lecteur=ab.lire_tableau)
 
     def cycle(self, ticker, sens, ref, zone, plan, debut=1_798_286_400_000):
-        b, j = (lambda n: debut + n * 60_000), {"sens": sens, "scenario": ref, "position": str(debut + 3 * 60_000)}
+        b, j = (lambda n: debut + n * 60_000), {"sens": sens, "scenario": ref, "position": str(debut + 3 * 60_000), "tickerid": ticker, "moteur": src.version_attendue()}
         rappel = {"entry": plan["entry"], "sl": plan["sl"]}
         self.alerte("ZONE_APPROCHEE", ticker, b(1), sens=sens, scenario=ref, **zone)
         self.alerte("PREPARATION", ticker, b(2), sens=sens, scenario=ref)
@@ -193,10 +193,10 @@ class ParcoursEntree(unittest.TestCase):
         pos = {} if x.get("moteur") else {"position": str(t)}
         self.publier("PLAN", ticker, t, sens="LONG", entry=entry, sl=entry - 10, tp1=entry + 10, tp2=entry + 20, tp3=entry + 30, **pos, **x)
         lire and self.lire()
-        return t, dict(sens="LONG", entry=entry, sl=entry - 10, moteur=src.version_attendue(), **pos, **x)
+        return t, dict(sens="LONG", entry=entry, sl=entry - 10, tickerid=ticker, moteur=src.version_attendue(), **pos, **x)
 
     def sortir(self, ticker, t, j, prix):
-        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")},
+        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur", "tickerid")},
                      texte=f"🛑 STOP TOUCHE, SORS — X  ACHAT · Sortie  {prix} · Ecart avec l'entree  {prix - j['entry']:+.2f} pts")
 
     def test_deux_positions_completes_pendant_une_coupure_rien_n_est_remplace(self):
