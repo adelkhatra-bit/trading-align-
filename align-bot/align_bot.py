@@ -5161,12 +5161,10 @@ def suivre_stats_tableau(etat, evt, position=None):
             )
             ouverte["tp"] = max(int(ouverte.get("tp") or 0), int(position.get("tp") or 0))
             for cle in ("tp1", "tp2", "tp3"):
-                if position.get(cle) is not None:
-                    ouverte[cle] = position[cle]
-            total_tp = position.get("tp_total")
-            if total_tp is None:
-                total_tp = sum(position.get(c) is not None for c in ("tp1", "tp2", "tp3"))
-            ouverte["tp_total"] = int(total_tp or ouverte.get("tp_total") or 0)
+                # Reproduire les niveaux réellement conservés par l'agenda, y compris
+                # les absences : une ancienne fiche ne doit pas garder un TP d'un autre plan.
+                ouverte[cle] = position.get(cle)
+            ouverte["tp_total"] = align_stats.nombre_objectifs(position)
             ouverte["position"] = position.get("position") or ouverte.get("position")
             ouverte["tickerid"] = position.get("tickerid") or ouverte.get("tickerid")
         align_stats.suivre(stats, evt)
