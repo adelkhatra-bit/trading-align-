@@ -318,7 +318,7 @@ class ParcoursEntree(unittest.TestCase):
         self.publier("TP1", self.BTC, t + 60_000, moteur=historique, position=j["position"],
                      sens=j["sens"], entry=j["entry"], tp1=j["entry"] + 10, texte=texte)
         self.lire()
-        self.assertIn("TP1", self.envois[-1])
+        self.assertIn("TP 1 ATTEINT", self.envois[-1])
         self.assertIn("49010", self.envois[-1])
         position = self.etat["agenda_positions"]["BTC"]["pos"]
         self.assertEqual(position["entry"], 49000.0)
