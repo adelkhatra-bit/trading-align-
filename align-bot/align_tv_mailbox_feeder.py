@@ -202,6 +202,41 @@ def noter_etat(tableau, webhook, dossier=None):
         print("ALIGN_RELAIS_ETAT_ECHEC", type(exc).__name__, flush=True)
 
 
+def verifier_etat_relais_tableau(etat, now=None, max_age_s=30):
+    """Valide le dernier battement réel du feeder avant d'autoriser le worker de production.
+
+    « empty » signifie qu'aucun événement récent n'attend dans la boîte : ce n'est pas une panne.
+    En revanche, les deux marchés doivent avoir été interrogés et chaque résultat doit être
+    l'un des statuts de transport explicitement non bloquants. Aucun payload ni secret n'est lu.
+    """
+    maintenant = time.time() if now is None else float(now)
+    if not isinstance(etat, dict):
+        return False, "etat_absent_ou_invalide"
+    try:
+        horodatage = float(etat.get("t"))
+    except (TypeError, ValueError):
+        return False, "horodatage_absent_ou_invalide"
+    age = maintenant - horodatage
+    if age < -5:
+        return False, "horodatage_futur"
+    if age > float(max_age_s):
+        return False, "etat_relais_perime"
+    relais = etat.get("relais")
+    if not isinstance(relais, dict):
+        return False, "statuts_relais_absents"
+    manquants = [symbole for symbole in SYMBOLS if symbole not in relais]
+    if manquants:
+        return False, "marches_absents:" + ",".join(manquants)
+    erreurs = [
+        f"{symbole}:{str(relais.get(symbole) or 'absent')[:60]}"
+        for symbole in SYMBOLS
+        if relais.get(symbole) not in STATUTS_SANS_PANNE
+    ]
+    if erreurs:
+        return False, "relais_en_echec:" + ",".join(erreurs)
+    return True, "ok"
+
+
 def legacy_relays_enabled(environ=None):
     """Les relais MTF/Micropulse sont historiques ; seul TABLEAU tourne en mode canonique."""
     env = os.environ if environ is None else environ
