@@ -440,7 +440,7 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertIn("TP1 : 2 · TP2 : 1 · TP3 : 1", gagnees)
 
     def test_e2e_plan_a_un_seul_tp_compte_exactement_1_sur_1(self):
-        """TradingView → Worker simulé → feeder → bridge → agenda → Telegram → stats, avec un seul objectif."""
+        """TradingView → Worker réel (Durable Object local simulé) → feeder → bridge → agenda → Telegram → stats."""
         if self.__class__ is not ParcoursEntree:
             self.skipTest("test bout en bout exécuté une seule fois")
         ticker, marche, entry = self.OR, "GOLD", 3600.0
