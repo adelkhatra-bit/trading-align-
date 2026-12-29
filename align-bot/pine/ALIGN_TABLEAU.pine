@@ -1261,9 +1261,21 @@ f_moteur() =>
     // Un Daily neutre ne doit pas effacer un OB H1/H4 valide. Les unites inferieures gardent la regle surcharge / H1+Daily.
     // Le choix favorise le plus haut OB vendeur (ou le plus bas OB acheteur) touche ; a prix comparable, le TF superieur gagne.
     int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)
-    array<float> obBas = dBloc == 1 ? array.from(aBD, aB240, aB60, aB15, aB5) : array.from(vBD, vB240, vB60, vB15, vB5)
-    array<float> obHaut = dBloc == 1 ? array.from(aHD, aH240, aH60, aH15, aH5) : array.from(vHD, vH240, vH60, vH15, vH5)
-    array<int> obUnites = array.from(1440, 240, 60, 15, 5)
+    // Tableaux persistants : evite de recreer trois arrays a chaque bougie M1.
+    var array<float> obBas = array.new_float(5, na)
+    var array<float> obHaut = array.new_float(5, na)
+    var array<int> obUnites = array.from(1440, 240, 60, 15, 5)
+    if dBloc != 0 and not estBtc
+        array.set(obBas, 0, dBloc == 1 ? aBD : vBD)
+        array.set(obBas, 1, dBloc == 1 ? aB240 : vB240)
+        array.set(obBas, 2, dBloc == 1 ? aB60 : vB60)
+        array.set(obBas, 3, dBloc == 1 ? aB15 : vB15)
+        array.set(obBas, 4, dBloc == 1 ? aB5 : vB5)
+        array.set(obHaut, 0, dBloc == 1 ? aHD : vHD)
+        array.set(obHaut, 1, dBloc == 1 ? aH240 : vH240)
+        array.set(obHaut, 2, dBloc == 1 ? aH60 : vH60)
+        array.set(obHaut, 3, dBloc == 1 ? aH15 : vH15)
+        array.set(obHaut, 4, dBloc == 1 ? aH5 : vH5)
     float oB = na
     float oH = na
     int obTf = 0
@@ -1350,7 +1362,7 @@ f_moteur() =>
             // Vente : zone plus haute ; achat : zone plus basse. A prix comparable, le timeframe superieur gagne.
             bool meilleurPrixOB = obTf != 0 and cBloc and (cS == -1 ? oB > cB + 0.25 * atr15 : oH < cH - 0.25 * atr15)
             bool meilleurTF = obTf > cTf and obTf != 0
-            bool meilleurOB = estOr and obTf != 0 and (not cBloc or meilleurPrixOB or (meilleurTF and math.abs((oB + oH) / 2 - (cB + cH) / 2) <= 0.25 * atr15))
+            bool meilleurOB = estOr and dBloc == cS and obTf != 0 and (not cBloc or meilleurPrixOB or (meilleurTF and math.abs((oB + oH) / 2 - (cB + cH) / 2) <= 0.25 * atr15))
             if cE == 1 and meilleurOB and not na(oB) and not na(oH)
                 cBloc := true
                 cTf := obTf
