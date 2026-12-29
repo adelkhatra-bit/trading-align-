@@ -22,7 +22,10 @@ class Regle(unittest.TestCase):
         self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
         self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
         self.assertIn("bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc", MOTEUR)
-        self.assertIn("if eligibleOB and toucheOB and (prixMeilleur or uniteMeilleure)", MOTEUR)
+        self.assertIn("bool stopOBok = eligibleOB and toucheOB and f_stopOBValide(entreeOB, stopOB, atr15)", MOTEUR)
+        self.assertIn("if eligibleOB and toucheOB and stopOBok and (prixMeilleur or uniteMeilleure)", MOTEUR)
+        self.assertIn("else if eligibleOB and toucheOB and not stopOBok", MOTEUR)
+        self.assertIn("if cE == 0 and array.size(solB) > 0 and not (estOr and obStopBloque)", MOTEUR)
         self.assertIn("if cE == 0 and array.size(solB) > 0", MOTEUR)
 
     def test_meme_confirmation_1_min_que_les_zones(self):
@@ -79,6 +82,8 @@ class Regle(unittest.TestCase):
         self.assertIn("pasRepli = blocOB ? 1.0 : 1.5", PINE)
         self.assertIn("bool obstacleAvantR = false", PINE)
         self.assertIn("if blocOB and d > 0 and d < r", PINE)
+        self.assertIn("if blocOB and nOB > 0", PINE)
+        self.assertIn("bool distincte = (na(o1) or math.abs(v - o1) >= syminfo.mintick)", PINE)
         self.assertIn("tpBloque := bl and obstacleAvantR", MOTEUR)
         self.assertIn("Obstacle structurel ALIGN avant 1R : pas de TP propre", PINE)
         self.assertIn("array.from(vBD, vB240, vB60, vB15, vB5)", MOTEUR)
@@ -118,6 +123,20 @@ class Regle(unittest.TestCase):
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and cBloc", MOTEUR)
         self.assertIn("gOB   := false", MOTEUR)
         self.assertIn("bool vBloc = vOB", MOTEUR)
+
+    def test_classement_gold_ne_garde_que_les_ob_avec_mini_sl_valide(self):
+        def stop_valide(bas, haut, sens, atr, tick):
+            entree = bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+            stop = haut + max(3 * tick, 0.10 * atr) if sens == -1 else bas - max(3 * tick, 0.10 * atr)
+            risque = abs(entree - stop)
+            return risque >= max(3 * tick, 0.10 * atr) and risque <= 0.75 * atr
+
+        self.assertTrue(stop_valide(100, 110, -1, 10, 0.1))
+        self.assertFalse(stop_valide(100, 130, -1, 10, 0.1))
+        self.assertTrue(stop_valide(100, 110, 1, 10, 0.1))
+        self.assertFalse(stop_valide(100, 130, 1, 10, 0.1))
+        self.assertIn("bool obStopBloque = false", MOTEUR)
+        self.assertIn("obStopBloque := true", MOTEUR)
 
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
