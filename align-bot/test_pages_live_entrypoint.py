@@ -18,7 +18,7 @@ class PagesLiveEntrypointTests(unittest.TestCase):
         end = page.index("function charger()", start)
         exchange = page[start:end]
         self.assertIn("dernierEtatCoachParMarche", page)
-        self.assertIn("var signature = [m.etat, m.biais, m.ut, m.seuil, m.profil].join", exchange)
+        self.assertIn("var signature = [m.etat, m.biais, m.source, m.profil].join", exchange)
         self.assertIn("construireCommentaireEtat(m)", exchange)
         self.assertNotIn("Math.random()", exchange)
         self.assertIn("age > 600", exchange)
@@ -30,20 +30,23 @@ class PagesLiveEntrypointTests(unittest.TestCase):
         builder = page[start:end]
         self.assertIn("m.etat", builder)
         self.assertIn("m.biais", builder)
-        self.assertIn("m.ut", builder)
-        self.assertIn("m.seuil", builder)
+        self.assertIn("m.source", builder)
+        self.assertNotIn("m.ut", builder)
+        self.assertNotIn("m.seuil", builder)
         self.assertNotIn("tv_price", builder)
         self.assertNotIn("entry", builder.lower().replace("entrée", ""))
 
-    def test_coach_commentary_uses_eleven_units_and_separate_threshold(self):
+    def test_coach_commentary_names_the_single_TABLEAU_source(self):
         page = (ROOT / "docs" / "live" / "index.html").read_text(encoding="utf-8")
         start = page.index("function construireCommentaireEtat(m) {")
         end = page.index("function echange()", start)
         builder = page[start:end]
-        self.assertIn('unités alignées sur 11 (seuil requis : " + seuil + ")', builder)
-        self.assertIn('timeframes aligned out of 11 (required threshold: " + seuil + ")', builder)
-        self.assertNotIn('unités alignées sur " + seuil', builder)
-        self.assertNotIn('timeframes aligned out of " + seuil', builder)
+        self.assertIn("Source unique :", builder)
+        self.assertIn("ALIGN TABLEAU", builder)
+        self.assertNotIn("unités alignées sur 11", builder)
+        self.assertNotIn("timeframes aligned out of 11", builder)
+        self.assertNotIn("seuil requis", builder)
+        self.assertNotIn("required threshold", builder)
 
     def test_live_dashboard_target_exists(self):
         self.assertTrue((ROOT / "docs" / "live" / "index.html").is_file())
