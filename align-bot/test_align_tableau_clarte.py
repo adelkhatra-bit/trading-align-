@@ -6,6 +6,10 @@ import align_tableau_source as src
 FIN = "{t}, SORS — XAUUSD  VENTE\nSortie  3641.40  (TopStep 3656.13)\nEcart avec l'entree  {e} pts"
 
 
+def evenement(nom, texte, **extra):
+    return {"evenement": nom, "marche": "GOLD", "sens": "SHORT", "texte": texte, **extra}
+
+
 class Clarte(unittest.TestCase):
     def test_stop_suiveur_en_gain_est_identifie_par_le_suivi(self):
         t = src.clarifier(FIN.format(t="🛑 STOP TOUCHE", e="+6.64"), stop_est_suiveur=True)
