@@ -206,8 +206,11 @@ class DonneesLive(unittest.TestCase):
 
     def test_publication_error_is_silent_for_token_and_backs_off(self):
         etat = {}
+        donnees = {"v": 1, "maj": 1000, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 0, "seuil": 1, "profil": "aucun", "source": "ALIGN_TABLEAU"}
+        ]}
         with patch.dict("os.environ", {"GITHUB_TOKEN": "ghs_SECRETTOKEN123"}), patch.object(ab, "_api_github", side_effect=RuntimeError("boom ghs_SECRETTOKEN123")), \
-             patch.object(ab, "cme_ouvert", return_value=True), patch("builtins.print") as pr:
+             patch.object(ab, "construire_live", return_value=donnees), patch("builtins.print") as pr:
             self.assertFalse(ab.publier_live(etat, {"GOLD": self._r()}, 1000))
         self.assertNotIn("ghs_SECRETTOKEN123", " ".join(str(a) for c in pr.call_args_list for a in c.args))
         self.assertGreaterEqual(etat["live_t"], 1000 + 180)
