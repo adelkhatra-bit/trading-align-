@@ -179,7 +179,7 @@ class Telegram(unittest.TestCase):
     def test_visibles_par_un_abonne_en_deux_langues(self):
         etat = {"proprio": ["1"], "stats_tableau": position(3590.0, avant=("TP1", "STOP_DEPLACE"))}
         fr = ab.texte_bilan(etat, "42")
-        self.assertIn("stop suiveur positif", fr)
+        self.assertIn("SL suiveur gagnant", fr)
         with mock.patch.object(ab, "LANG_EN", {"42"}):
             en = ab.texte_bilan(etat, "42")
             liste = ab.texte_journal(etat, True, cid="42")
