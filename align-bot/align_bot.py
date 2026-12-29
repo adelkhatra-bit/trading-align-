@@ -5126,10 +5126,15 @@ def lire_tableau(marche):
     CHAINE["lu"][marche] = time.time()
     if not isinstance(corps, dict) or corps.get("ok") is not True or corps.get("market") != marche:
         return []
-    # Une réponse valide peut contenir zéro événement (marché calme) : on mémorise
-    # séparément la validité métier, sans confondre celle-ci avec la simple réponse HTTP.
+    evenements = corps.get("events")
+    # Le contrat exige une liste d'événements tous rattachés au marché demandé.
+    # Une liste vide est valide (marché calme) ; un type ou marché incohérent ne l'est pas.
+    if not isinstance(evenements, list) or any(
+        not isinstance(e, dict) or e.get("marche") != marche for e in evenements
+    ):
+        return []
+    # Séparer la validité métier de la simple réponse HTTP.
     CHAINE.setdefault("valide", {})[marche] = time.time()
-    evenements = [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
     if evenements:
         CHAINE["recu"][marche] = time.time()
     return evenements
