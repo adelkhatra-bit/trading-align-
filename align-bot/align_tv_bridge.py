@@ -1010,6 +1010,7 @@ def make_handler(store: BridgeStore, micro=None):
     # Source MICROPULSE_SIMPLE : boîte séparée, jamais mélangée au plan canonique Pine v25 (BridgeStore).
     micro = micro if micro is not None else align_micropulse.MicropulseStore()
     tableau = align_tableau_source.TableauStore()
+    canonical_only = os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY", "0") == "1"
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ALIGN-TV-Bridge/1.0"
@@ -1026,9 +1027,15 @@ def make_handler(store: BridgeStore, micro=None):
         def do_GET(self):  # noqa: N802
             parsed = urlsplit(self.path)
             if parsed.path == "/health":
-                self._send(200, store.health())
+                health = store.health()
+                if canonical_only:
+                    health.update({"canonicalSource": align_tableau_source.SOURCE, "legacySourcesDisabled": True})
+                self._send(200, health)
                 return
             if parsed.path == "/bridge/robot-v12/mtf":
+                if canonical_only:
+                    self._send(410, {"ok": False, "error": "source_unique_align_tableau"})
+                    return
                 auth = self.headers.get("Authorization", "")
                 prefix = "Bearer "
                 supplied = auth[len(prefix):].strip() if auth.startswith(prefix) else ""
@@ -1051,6 +1058,9 @@ def make_handler(store: BridgeStore, micro=None):
                 self._send(status, payload)
                 return
             if parsed.path == "/bridge/micropulse":
+                if canonical_only:
+                    self._send(410, {"ok": False, "error": "source_unique_align_tableau"})
+                    return
                 auth = self.headers.get("Authorization", "")
                 supplied = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
                 if not supplied or not hmac.compare_digest(supplied.encode(), store.read_token.encode()):
@@ -1083,6 +1093,11 @@ def make_handler(store: BridgeStore, micro=None):
                 # Existing human-readable Pine alert() messages share the alert stream.
                 # Ignore them without logging their contents; only the JSON marker is ingested.
                 self._send(202, {"ok": True, "ignored": True, "reason": "non_json_alert"})
+                return
+            if canonical_only and not (
+                isinstance(payload, dict) and payload.get("source") == align_tableau_source.SOURCE
+            ):
+                self._send(410, {"ok": False, "error": "source_unique_align_tableau"})
                 return
             if isinstance(payload, dict) and payload.get("source") == align_tableau_source.SOURCE:
                 if not hmac.compare_digest(parts[1].encode(), store.ingest_token.encode()):
