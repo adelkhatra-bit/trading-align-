@@ -60,6 +60,31 @@ def reprendre(positions_agenda):
     return stats
 
 
+def _identite_concorde(pos, evt):
+    """Le suivi statistique doit concerner le même graphique, moteur et trade que le PLAN."""
+    for cle in ("position", "tickerid", "moteur"):
+        attendu = pos.get(cle)
+        if attendu and evt.get(cle) != attendu:
+            return False
+    if evt.get("sens") is not None and evt.get("sens") != pos.get("sens"):
+        return False
+    entry = evt.get("entry")
+    if entry is not None and abs(float(entry) - float(pos["entry"])) >= 0.015:
+        return False
+    ev = evt.get("evenement")
+    if ev in ("TP1", "TP2", "TP3"):
+        cle = ev.lower()
+        niveau, reference = evt.get(cle), pos.get(cle)
+        if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
+            return False
+    solde = evt.get("solde")
+    if solde:
+        sens, entree = solde
+        if sens != pos.get("sens") or abs(float(entree) - float(pos["entry"])) >= 0.015:
+            return False
+    return True
+
+
 def _fermer(stats, marche, sortie, motif, t):
     pos = stats["ouvertes"].pop(marche, None)
     if pos is None:
@@ -87,14 +112,18 @@ def suivre(stats, evt):
         if pos is not None:                       # la sortie précédente n'est jamais arrivée : on le dit, on ne l'invente pas
             _fermer(stats, marche, None, "inconnu", t)
         stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
+                                     "tp1": evt.get("tp1"), "tp2": evt.get("tp2"), "tp3": evt.get("tp3"),
+                                     "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
                                      "suiveur": False, "t": t}
         return None
-    if pos is None and nom in ("TP1", "TP2", "TP3"):      # TP et sortie sur la même bougie : le TP peut arriver juste après
+    if pos is None and nom in ("TP1", "TP2", "TP3"):      # un TP tardif n'est recevable qu'après une clôture par TP final
         derniere = next((p for p in reversed(stats["fermees"]) if p["m"] == marche), None)
-        if derniere and derniere.get("fin") == t and derniere["sens"] == evt.get("sens"):
+        if derniere and derniere.get("motif") == "tp" and derniere.get("fin") == t and _identite_concorde(derniere, evt):
             derniere["tp"] = max(derniere["tp"], int(nom[2]))
         return None
     if pos is None or (pos.get("t") and t < pos["t"]):
+        return None
+    if not _identite_concorde(pos, evt):
         return None
     if nom == "PLAN_EFFACE":
         texte = str(evt.get("texte") or "")
