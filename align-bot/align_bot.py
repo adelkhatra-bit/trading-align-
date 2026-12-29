@@ -6500,7 +6500,7 @@ def analyse_marche(etat, pair):
                 r["tv_indicator_mtf"] = {"available": False, "reason": "bridge_unavailable"}
             fusionne_lectures_tradingview(r)
         directions = r.get("dirs_cloturees") or r.get("dirs") or []
-        if r["require_tv_bridge"] and mode_tableau_canonique():
+        if mode_tableau_canonique():
             # Aucun plan local/MTF n'est autorisé à concurrencer ALIGN TABLEAU.
             r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}
             r["confirme"] = 0
@@ -14709,6 +14709,10 @@ def _demarrer_detecteur_rapide():
     # d'entree, aucun SL et aucun TP (ceux-la viennent des alertes TradingView par
     # le bridge) ; il n'alimentait que le commentaire tick par tick, qui s'arrete.
     # Pour le rallumer un jour : ALIGN_FAST_LAYER_ENABLED=1.
+    if mode_tableau_canonique():
+        FAST_LAYER_STOP.set()
+        print("ALIGN_FAST_LAYER_DISABLED_CANONICAL_TABLEAU=1", flush=True)
+        return False
     if os.environ.get("ALIGN_FAST_LAYER_ENABLED", os.environ.get("FAST_LAYER_ENABLED", "0")) != "1":
         print("ALIGN_FAST_LAYER_DISABLED=1", flush=True)
         return False
@@ -19174,8 +19178,8 @@ def extension_tp_pine(r, d, e, t2):
 
 
 def mode_tableau_canonique():
-    """Le worker de production publie exclusivement les événements de l'indicateur ALIGN TABLEAU."""
-    return V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"
+    """Le mode canonique est une politique explicite du worker, indépendante des anciens drapeaux V25."""
+    return os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"
 
 
 def agent(m, r, cle, ferme):

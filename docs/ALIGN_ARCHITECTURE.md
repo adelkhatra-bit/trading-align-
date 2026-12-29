@@ -127,7 +127,9 @@ Le Worker et TableauStore refusent tout intervalle différent de 1.
 Le relais de production est lancé avec ALIGN_TABLEAU_CANONICAL_ONLY=1 :
 les boîtes MTF historiques et Micropulse ne sont pas relayées. Le bot neutralise
 également les plans locaux/MTF et n'utilise que les événements du TABLEAU pour
-les nouvelles entrées.
+les nouvelles entrées. Le détecteur rapide externe (ticks Bybit) est lui aussi forcé à
+l'arrêt en mode canonique : il ne peut ni produire un ENTRY READY concurrent ni remplacer
+le prix du graphique.
 
 BridgeStore et /bridge/robot-v12/mtf restent dans le dépôt pour compatibilité
 historique hors mode canonique. Ils ne sont ni lus ni relayés en production canonique

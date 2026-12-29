@@ -103,11 +103,14 @@ class SourceUnique(unittest.TestCase):
 
     def test_analyse_et_diagnostic_ne_consultent_pas_les_anciens_plans_en_mode_tableau(self):
         source = (ICI / "align_bot.py").read_text(encoding="utf-8")
-        self.assertIn('if r["require_tv_bridge"] and mode_tableau_canonique():', source)
+        self.assertIn('if mode_tableau_canonique():', source)
         self.assertIn('r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}', source)
         diag = source.split("def texte_diag(cid=None):", 1)[1].split("\n\ndef ", 1)[0]
         self.assertIn("lire_tableau(marche)", diag)
         self.assertNotIn("fetch_tv_mtf", diag)
+        fast = source.split("def _demarrer_detecteur_rapide():", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", fast)
+        self.assertIn("FAST_LAYER_STOP.set()", fast)
 
     def test_toutes_les_alertes_et_les_deux_ponts_exigent_m1(self):
         for garde in (
