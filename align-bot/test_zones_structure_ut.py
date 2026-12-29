@@ -25,8 +25,8 @@ from align_tv_bridge import BridgeStore, _zones_struct
 from test_align_fast_detector import bridge_payload
 from test_align_tv_bridge import BASE_MS, INGEST, valid_payload
 
-PINE = Path(__file__).resolve().parent / "pine" / "ALIGN_MTF_PRO_v25.pine"
-PINE_BTC = Path(__file__).resolve().parent / "pine" / "ALIGN_BTC_MTF_PRO_v25.pine"
+PINE = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_MTF_PRO_v25.pine"
+PINE_BTC = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_BTC_MTF_PRO_v25.pine"
 
 ZONES = {
     "H1": {"up": [3720.0, 3731.5, 1], "dn": [3640.0, 3650.0, 4], "in": None},
