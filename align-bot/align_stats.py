@@ -166,7 +166,8 @@ MOTS = {
            "LONG": "🟢 ACHAT", "SHORT": "🔴 VENTE", "touche": "touché",
            "bilan": "🏆 STATISTIQUES ALIGN", "depuis": "📅 Depuis le", "vide": "📭 Aucune position terminée pour l'instant",
            "g": "✅ Gagnantes", "n": "⚪ Neutres", "p": "❌ Perdantes", "taux": "📈 Réussite",
-           "protegees": "dont {} par le stop suiveur positif", "reduites": "dont {} à perte réduite par le stop suiveur",
+           "protegees": "dont {} SL suiveur gagnant(s)", "reduites": "dont {} SL suiveur perdant(s)",
+           "suiveurs": "🟠 SL SUIVEURS", "suiveur0": "⚪ SL suiveur neutre",
            "atteints": "🎯 TP touchés", "recues": "❔ Sorties non reçues", "jour": "Aujourd'hui", "semaine": "Cette semaine", "mois": "Ce mois",
            "cours": "⏳ Position en cours", "avant": "🗂 Avant le nouveau réglage (non comptée)",
            "gagnantes": "🏆 POSITIONS GAGNANTES", "perdantes": "❌ POSITIONS PERDANTES", "aucune": "📭 Aucune pour l'instant",
@@ -180,7 +181,8 @@ MOTS = {
            "LONG": "🟢 BUY", "SHORT": "🔴 SELL", "touche": "hit",
            "bilan": "🏆 ALIGN STATISTICS", "depuis": "📅 Since", "vide": "📭 No closed position yet",
            "g": "✅ Winners", "n": "⚪ Neutral", "p": "❌ Losers", "taux": "📈 Win rate",
-           "protegees": "{} via a positive trailing stop", "reduites": "{} made smaller by the trailing stop",
+           "protegees": "{} winning trailing stop(s)", "reduites": "{} losing trailing stop(s)",
+           "suiveurs": "🟠 TRAILING STOPS", "suiveur0": "⚪ neutral trailing stop",
            "atteints": "🎯 TPs hit", "recues": "❔ Exits not received", "jour": "Today", "semaine": "This week", "mois": "This month",
            "cours": "⏳ Open position", "avant": "🗂 Before the new settings (not counted)",
            "gagnantes": "🏆 WINNING POSITIONS", "perdantes": "❌ LOSING POSITIONS", "aucune": "📭 None yet",
@@ -197,13 +199,20 @@ def _mots(anglais):
 
 def nature(pos, anglais=False):
     w, classe = _mots(anglais), classer(pos)
-    if classe in ("inconnue", "neutre"):
-        return w[classe]
-    if pos["motif"] in ("tp", "fermeture"):
-        return w[pos["motif"]]
-    if classe == "gagnante":
-        return w["suiveur+"]
-    return w["suiveur-"] if pos.get("suiveur") else w["stop"]
+    motif = pos.get("motif")
+    if motif == "stop" and pos.get("suiveur"):
+        if classe == "gagnante":
+            return w["suiveur+"]
+        if classe == "perdante":
+            return w["suiveur-"]
+        return w["suiveur0"]
+    if motif in ("tp", "fermeture"):
+        return w[motif]
+    if classe == "inconnue":
+        return w["inconnue"]
+    if classe == "neutre":
+        return w["neutre"]
+    return w["stop"]
 
 
 def comptee(pos):
@@ -231,7 +240,16 @@ def _periodes(now):
 def _ligne(pos, anglais=False):
     w, pts = _mots(anglais), points(pos)
     heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
-    tp = f" · TP{pos['tp']} {w['touche']}" if pos["tp"] and pos["motif"] != "tp" else ""
+    n_tp = max(0, min(3, int(pos.get("tp") or 0)))
+    if pos.get("motif") == "stop":
+        if anglais:
+            tp = f" · after {n_tp} TP hit" + ("s" if n_tp != 1 else "") if n_tp else " · before any TP"
+        else:
+            tp = f" · après {n_tp} TP touché" + ("s" if n_tp != 1 else "") if n_tp else " · avant tout TP"
+        if n_tp:
+            tp += " (" + ", ".join(f"TP{k}" for k in range(1, n_tp + 1)) + ")"
+    else:
+        tp = f" · TP{n_tp} {w['touche']}" if n_tp and pos.get("motif") != "tp" else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
             + (f"  {_pts(pts)}" if pts is not None else "") + f"\n   {nature(pos, anglais)}{tp} · {heure}")
 
@@ -253,14 +271,18 @@ def texte_bilan(stats, now, anglais=False):
         if not siennes:
             continue
         n, total = _resume(siennes)
-        protegees = sum(1 for p in siennes if classer(p) == "gagnante" and p["motif"] == "stop")
+        protegees = sum(1 for p in siennes if classer(p) == "gagnante" and p["motif"] == "stop" and p.get("suiveur"))
         reduites = sum(1 for p in siennes if classer(p) == "perdante" and p["motif"] == "stop" and p.get("suiveur"))
+        suiveurs = [p for p in siennes if p.get("motif") == "stop" and p.get("suiveur")]
+        suiveurs_neutres = sum(1 for p in suiveurs if classer(p) == "neutre")
         inconnues = sum(1 for p in siennes if classer(p) == "inconnue")
         comptes = sum(n.values())
         lignes += [f"{ICONES[marche]} {marche}   {_pts(total)}",
                    f"{w['g']}   {n['gagnante']}" + (f"   ({w['protegees'].format(protegees)})" if protegees else ""),
                    f"{w['n']}   {n['neutre']}",
                    f"{w['p']}   {n['perdante']}" + (f"   ({w['reduites'].format(reduites)})" if reduites else "")]
+        if suiveurs:
+            lignes.append(f"{w['suiveurs']}   {len(suiveurs)} · {w['protegees'].format(protegees)} · {w['reduites'].format(reduites)} · neutres : {suiveurs_neutres}")
         if comptes:
             lignes.append(f"{w['taux']}   {round(100 * n['gagnante'] / comptes)}" + ("%" if anglais else " %") + f"   ({n['gagnante']}/{comptes})")
         lignes.append(w["atteints"] + "   " + " · ".join(f"TP{k} : {sum(1 for p in siennes if p['tp'] >= k)}" for k in (1, 2, 3)))
