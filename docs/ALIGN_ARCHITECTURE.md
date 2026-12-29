@@ -158,8 +158,10 @@ le graphique M1 de BTC et une sur le graphique M1 de GOLD. Aucune alerte par
 unité de temps supplémentaire.
 
 TradingView conserve le code du script au moment de la création de l'alerte.
-Après mise à jour de l'indicateur vers la version 66, chaque alerte existante
-doit être recréée sur le graphique M1 correspondant, sans en ajouter d'autres.
+Une alerte existante peut donc encore exécuter l'ancien moteur 65 après la mise
+à jour du graphique. Il faut contrôler la version réellement reçue dans le journal
+du bridge. Aucune nouvelle alerte n'est créée par ce dépôt ; toute mise à jour ou
+recréation d'une alerte existante reste une action manuelle, après accord explicite.
 Un événement réel et traçable est nécessaire pour valider toute la chaîne :
 TradingView → Worker → relais → TableauStore → diffuser_tableau() → Telegram.
 
