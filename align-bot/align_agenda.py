@@ -253,6 +253,10 @@ def _details_coherents(pos, evt):
         return False
     ev = evt.get("evenement")
     if ev in ("TP1", "TP2", "TP3"):
+        numero = int(ev[2])
+        total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
+        if numero > total_tp:
+            return False     # le TABLEAU ne compte jamais une cible absente du PLAN initial
         cle = ev.lower()
         niveau = evt.get(cle)
         reference = pos.get(cle)
