@@ -431,7 +431,7 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertEqual(lu, [(40.0, "tp", 3), (-10.0, "stop", 0), (35.0, "stop", 1)])
                 gagnees = ab.align_stats.texte_liste(self.etat["stats_tableau"], True, time.time())
                 perdues = ab.align_stats.texte_liste(self.etat["stats_tableau"], False, time.time())
-                for attendu in ("dernier TP atteint", "stop suiveur positif", "TP1 touché", "+40.0 pts", "+35.0 pts"):
+                for attendu in ("dernier TP atteint", "SL suiveur gagnant", "TP1 touché", "+40.0 pts", "+35.0 pts"):
                     self.assertIn(attendu, gagnees)
                 self.assertIn("stop d'origine touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
                 self.assertIn("TP1 : 2 · TP2 : 1 · TP3 : 1", gagnees)
