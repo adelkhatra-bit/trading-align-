@@ -263,7 +263,7 @@ class ParcoursEntree(unittest.TestCase):
     def test_sortie_recue_tres_en_retard_dite_quand_meme(self):
         t, j = self.ouvrir(self.BTC, 0, 49000.0)
         sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": self.BTC, "bar_time": str(t + 60_000), "position": j["position"],
-                                 "texte": "🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  48990.0"}, time.time() * 1000)[0]
+                                 "texte": "🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  48990.0", "moteur": src.version_attendue()}, time.time() * 1000)[0]
         with mock.patch.multiple(ab, TABLEAU_TELEGRAM_ACTIF=True, abonnes_tableau=lambda e, m: [], _telegram_envoyer_tableau=lambda e, c, x, m: self.telegram(x)):
             for _ in range(2):
                 ab.diffuser_tableau(self.etat, now=time.time() + 5 * 3600, lecteur=lambda m: [dict(sortie)] if m == "BTC" else [])
@@ -391,7 +391,7 @@ class ParcoursEntree(unittest.TestCase):
     def test_deux_sorties_differentes_sur_la_meme_bougie(self):
         """Deux alertes en parallele (ancienne et nouvelle) : la sortie etrangere n'ecrase pas la bonne."""
         t, j = self.ouvrir(self.BTC, 0, 49000.0)
-        self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0), 48990.0)
+        self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0, position="BTC-OLD-POS"), 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)
         self.lire()
