@@ -168,13 +168,19 @@ class DonneesLive(unittest.TestCase):
             if methode == "GET" and "contents" in chemin:
                 return {"sha": "abc"}
             return {}
+        calme = {"v": 1, "maj": 1000, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 0, "seuil": 1, "profil": "aucun", "source": "ALIGN_TABLEAU"}
+        ]}
+        preparation = {"v": 1, "maj": 1530, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "preparation", "biais": "baissier", "ut": 1, "seuil": 1, "profil": "TABLEAU", "source": "ALIGN_TABLEAU"}
+        ]}
         with patch.dict("os.environ", {"GITHUB_TOKEN": "ghs_SECRETTOKEN123"}), patch.object(ab, "_api_github", side_effect=faux_api), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+             patch.object(ab, "construire_live", side_effect=[calme, calme, calme, preparation]):
             self.assertTrue(ab.publier_live(etat, derniers, 1000))
             self.assertFalse(ab.publier_live(etat, derniers, 1060))               # < 2 min
             self.assertFalse(ab.publier_live(etat, derniers, 1130))               # inchangé et < 5 min : pas de commit
             self.assertTrue(ab.publier_live(etat, derniers, 1400))                # rafraîchissement forcé après 5 min
-            self.assertTrue(ab.publier_live(etat, {"GOLD": self._r(bear=7)}, 1530))   # vraie évolution
+            self.assertTrue(ab.publier_live(etat, derniers, 1530))                # évolution TABLEAU
         puts = [a for a in appels if a[1] == "PUT"]
         self.assertEqual(len(puts), 3)
         for chemin, _, corps in puts:
