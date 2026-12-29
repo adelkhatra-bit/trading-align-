@@ -64,7 +64,7 @@ def reprendre(positions_agenda):
 
 def _identite_concorde(pos, evt):
     """Le suivi statistique doit concerner le même graphique, moteur et trade que le PLAN."""
-    for cle in ("position", "tickerid", "moteur"):
+    for cle in ("position", "tickerid"):
         attendu = pos.get(cle)
         if attendu and evt.get(cle) != attendu:
             return False
