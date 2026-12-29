@@ -1363,8 +1363,11 @@ f_moteur() =>
     // BTC : M15 + M5 doivent être alignés ; GOLD : H1 + H4 + M5 doivent être alignés.
     // Le chemin solide validait auparavant cNeuf même lorsque sensFiltre == 0 ou opposé :
     // les unités affichées n'autorisaient donc pas réellement l'entrée. M1 reste le déclencheur.
-    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS
-         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+    // M1 autorise ; M1, M3 et M5 doivent tous porter la meme direction, sur leurs dernieres structures CONFIRMEES.
+    // f_struct renvoie les donnees de la bougie precedente : aucune direction M3/M5 en formation ne peut valider le plan.
+    bool petitesAlignees(int s) => s != 0 and s1m == s and s3m == s and s5m == s
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees(cS)
+         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees(m1Sens) and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
 
@@ -1502,7 +1505,7 @@ f_moteur() =>
                 // defini a true mais neutralise ici par "and not solide" : le plan gardait donc la cloture M1
                 // au lieu du bord de zone mesure. On conserve la confirmation M1, le stop et les filtres ;
                 // seul le prix cible de retour est corrige. Aucun ordre au marché ni poursuite du prix.
-                if entreeAuBord and (close - bordZone) * m1Sens > 0
+                if entreeAuBord
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
