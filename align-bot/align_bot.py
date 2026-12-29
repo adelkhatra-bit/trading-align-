@@ -5147,9 +5147,11 @@ def suivre_stats_tableau(etat, evt, position=None):
     try:
         stats = etat.setdefault("stats_tableau", align_stats.nouveau())
         ouverte = (stats.get("ouvertes") or {}).get(evt.get("marche"))
-        if position and ouverte and evt.get("evenement") != align_tableau_source.PLAN:
-            # Reprise d'une position existante et état réel du stop avant la clôture :
-            # l'agenda sait si le SL a vraiment avancé, même si les stats datent d'une ancienne version.
+        if (position and ouverte and evt.get("evenement") != align_tableau_source.PLAN
+                and align_stats._identite_concorde(ouverte, evt)):
+            # Ne synchroniser que si l'événement appartient à CETTE position statistique.
+            # Sinon un ancien TP/SL rejoué pourrait copier ses compteurs dans le trade suivant,
+            # avant même que suivre() ne rejette cet événement par identité.
             sl = position.get("sl")
             stop = position.get("stop", sl)
             direction = 1 if position.get("sens") == "LONG" else -1
