@@ -355,8 +355,8 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertIsNone((self.etat["agenda_positions"].get(marche) or {}).get("pos"))      # rien de cela n'est une entree
                 t, j = self.ouvrir(ticker, 0, e, scenario=ref)
                 recu = self.evenements(marche)["PLAN"]
-                self.assertEqual({k: recu[k] for k in ("marche", "sens", "position", "scenario", "entry", "sl", "tp1", "tp2", "tp3")},
-                                 {"marche": marche, "sens": "LONG", "position": str(t), "scenario": ref, "entry": e, "sl": e - 10, "tp1": e + 10, "tp2": e + 20, "tp3": e + 30})
+                self.assertEqual({k: recu[k] for k in ("marche", "sens", "position", "scenario", "entry", "sl", "tp1", "tp2", "tp3", "tickerid")},
+                                 {"marche": marche, "sens": "LONG", "position": str(t), "scenario": ref, "entry": e, "sl": e - 10, "tp1": e + 10, "tp2": e + 20, "tp3": e + 30, "tickerid": ticker})
                 self.assertEqual(recu["id"], f"{marche}|PLAN|{t}")
                 self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
                 self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
@@ -375,6 +375,32 @@ class ParcoursEntree(unittest.TestCase):
                 self.ouvrir(ticker, 2, e + 50)
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["entry"], e + 50)
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["tp"], 0)
+
+    def test_stop_suiveur_apres_tp_retablit_ordre_des_bougies_et_affiche_le_bilan(self):
+        """Les webhooks arrivent en désordre ; le graphique, les TP suivis et Telegram doivent raconter le même trade."""
+        ticker, entry = self.OR, 3600.0
+        t, j = self.ouvrir(ticker, 0, entry, lire=False)
+        # Le STOP est reçu AVANT les événements plus anciens : ce n'est pas leur ordre de marché.
+        self.sortir(ticker, t + 180_000, j, entry + 5)
+        self.publier("TP1", ticker, t + 60_000, **j, tp1=entry + 10)
+        self.publier("STOP_DEPLACE", ticker, t + 120_000, **j, stop_suiveur=entry + 5)
+        self.lire()
+
+        self.assertEqual(len(self.envois), 4, self.envois)
+        self.assertIn("TP 1 ATTEINT", self.envois[1])
+        self.assertIn("STOP DÉPLACÉ", self.envois[2])
+        sortie = self.envois[3]
+        self.assertIn("SL SUIVEUR TOUCHÉ", sortie)
+        self.assertIn("TP atteints avant le SL : 1/3 (TP1)", sortie)
+        self.assertIn("✅ Gain : +5.00 pts", sortie)
+
+        fermees = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == "GOLD"]
+        self.assertEqual(len(fermees), 1)
+        self.assertEqual((fermees[0]["motif"], fermees[0]["suiveur"], fermees[0]["tp"]), ("stop", True, 1))
+        bilan = ab.align_stats.texte_bilan(self.etat["stats_tableau"], time.time())
+        self.assertIn("SL SUIVEURS   1", bilan)
+        self.assertIn("1 SL suiveur gagnant", bilan)
+        self.assertIn("après 1/3 TP atteints (TP1)", ab.align_stats._ligne(fermees[0]))
 
     def test_statistiques_tp_et_stops_apres_de_vrais_parcours(self):
         """Une position gagnee au dernier TP, une perdue au stop, une sortie au stop suiveur : chacune comptee une fois, au point pres."""
