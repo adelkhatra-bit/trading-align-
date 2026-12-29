@@ -136,10 +136,12 @@ les nouvelles entrées. Le détecteur rapide externe (ticks Bybit) est lui aussi
 l'arrêt en mode canonique : il ne peut ni produire un ENTRY READY concurrent ni remplacer
 le prix du graphique.
 
-BridgeStore et /bridge/robot-v12/mtf restent dans le dépôt pour compatibilité
-historique hors mode canonique. Ils ne sont ni lus ni relayés en production canonique
-et ne peuvent pas autoriser une entrée. Le Worker conserve l'étiquette V25 uniquement
-pour cette compatibilité ; elle n'est pas la source officielle.
+BridgeStore, /bridge/robot-v12/mtf et /bridge/micropulse restent dans le dépôt pour
+compatibilité historique hors mode canonique. En mode canonique, le bridge local renvoie
+HTTP 410 à ces routes et à toute ingestion qui n'est pas ALIGN_TABLEAU. Le Worker conserve
+les anciennes boîtes pour compatibilité, mais le relais ne les transmet pas et le bridge
+local les refuse. Elles ne peuvent donc pas autoriser une entrée. L'étiquette V25 n'est
+pas la source officielle.
 
 diffuser_tableau() est le seul chemin qui valide les événements et écrit l'agenda des
 positions et les statistiques officielles. Toute décision négative terminale est
