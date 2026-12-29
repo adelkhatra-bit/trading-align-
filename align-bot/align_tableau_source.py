@@ -846,7 +846,12 @@ La 5 min se retourne|The 5 min is turning
  à la HAUSSE.| UP.
  à la BAISSE.| DOWN.
 Stop à respecter|Stop to respect
-STOP SUIVEUR TOUCHÉ, SORS EN GAIN|TRAILING STOP HIT, EXIT IN PROFIT
+🟢 SL SUIVEUR TOUCHÉ, SORS|🟢 TRAILING STOP HIT, EXIT IN PROFIT
+🔴 SL SUIVEUR TOUCHÉ, SORS|🔴 TRAILING STOP HIT, EXIT
+⚪ SL SUIVEUR TOUCHÉ, SORS|⚪ TRAILING STOP HIT, EXIT AT BREAKEVEN
+🛑 SL INITIAL TOUCHÉ, SORS|🛑 INITIAL SL HIT, EXIT
+🧭 TP atteints avant le SL : |🧭 TPs reached before SL: 
+⚠️ INCOHÉRENCE : le dernier TP est déjà confirmé, mais l'événement de clôture indique un SL. Vérification nécessaire.|⚠️ INCONSISTENCY: the final TP is already confirmed, but the exit event says SL. Review required.
 STOP TOUCHÉ, SORS|STOP HIT, EXIT
 DERNIER TP ATTEINT, SORS|LAST TP HIT, EXIT
 FERMETURE TOPSTEP, SORS|TOPSTEP CLOSE, EXIT
