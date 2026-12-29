@@ -77,7 +77,7 @@ class Regle(unittest.TestCase):
         self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15)", MOTEUR)
         self.assertIn("if bl and not f_stopOBValide(ex, sl, atr15)", MOTEUR)
         self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
-        self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl)", MOTEUR)
+        self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
         self.assertIn("repli1 = blocOB ? 1.01 : gainCible", PINE)
         self.assertIn("pasRepli = blocOB ? 1.0 : 1.5", PINE)
         self.assertIn("bool obstacleAvantR = false", PINE)
