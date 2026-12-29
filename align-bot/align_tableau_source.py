@@ -190,10 +190,14 @@ def normaliser(payload, recu_ms):
                 evt[cle] = _nombre(payload.get(cle))
         return evt, None
     if evenement == OBJECTIF_DEPLACE:
+        tp2 = _nombre(payload.get("tp2"))
         tp3 = _nombre(payload.get("tp3"))
-        if tp3 is None:
+        if tp2 is None and tp3 is None:
             return None, "niveau_objectif_absent"
-        evt.update({"tp2": _nombre(payload.get("tp2")), "tp3": tp3})
+        if tp2 is not None:
+            evt["tp2"] = tp2
+        if tp3 is not None:
+            evt["tp3"] = tp3
         return evt, None
 
     if evenement in CASSURES:
