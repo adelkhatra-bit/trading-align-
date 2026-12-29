@@ -32,7 +32,7 @@ En mode canonique :
 - `/tableau` reste la seule lecture du flux de signaux ;
 - `/health` annonce `canonicalSource: "ALIGN_TABLEAU"` et la seule source active.
 
-La valeur `"0"` n'est prévue que pour les tests historiques de compatibilité locale. **Ne jamais définir cette valeur dans un environnement Cloudflare de production.** Le bot, le feeder et le bridge forcent également le verrou au démarrage.
+Le seul mode de compatibilité local exige simultanément `ALIGN_TABLEAU_CANONICAL_ONLY="0"` et `ALIGN_TABLEAU_TEST_ALLOW_LEGACY="1"`. La configuration de production `ALIGN_TABLEAU_CANONICAL_ONLY="1"` est prioritaire et ne peut pas être neutralisée par le drapeau de test. **Ne jamais définir le drapeau de test dans Cloudflare.** Le bot, le feeder et le bridge forcent également le verrou au démarrage.
 
 ## Routes actives
 
