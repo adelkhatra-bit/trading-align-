@@ -6131,7 +6131,19 @@ def telegram(methode, **params):
         if methode == "sendMessage" and chat_id is not None and (
             "HTTP Error 429" in str(ex) or "cooldown actif" in str(ex).lower()
         ):
-            _telegram_file_ajouter(params_initiaux)
+            # TABLEAU possède déjà son mécanisme de retry durable : l'événement reste
+            # dans la boîte Worker tant que le propriétaire ne l'a pas livré, et les
+            # abonnés restent dans tableau_abonnes. Le rejouer aussi dans l'outbox
+            # générique perdrait l'autorisation tableau_envoi en mode pull et créerait
+            # une entrée inutile ; le retry doit rester dans sa file source, avec son
+            # contrôle de marché et son échéance d'origine.
+            contexte_tableau = getattr(TELEGRAM_PULL_CONTEXT, "tableau_envoi", None)
+            est_tableau = contexte_tableau == (
+                str(params_initiaux.get("chat_id") or ""),
+                str(params_initiaux.get("text") or ""),
+            )
+            if not est_tableau:
+                _telegram_file_ajouter(params_initiaux)
         raise
     if isinstance(resultat, dict) and resultat.get("ok") is True:
         if methode in ("sendMessage", "sendPhoto", "copyMessage"):
