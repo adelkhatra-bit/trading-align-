@@ -210,11 +210,16 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
 {
   const tab = (x = {}) => JSON.stringify({ source: "ALIGN_TABLEAU", event: "PLAN", tickerid: "FOREXCOM:XAUUSD", interval: "1",
     bar_time: "1", sens: "LONG", entry: 3611.98, sl: 3606.06, tp1: 3619.9, texte: "PLAN", ...x });
-  let [s, b] = await call("POST", "/ingest/tradingview", "📐 PLAN TRACE — XAUUSD  ACHAT\nEntree  3611.98\n" + tab({ ob: true }), TV);
+  const identite = { position: "1798286400000", scenario: "GOLD-261229-0001", moteur: "M1-20261229-68" };
+  let [s, b] = await call("POST", "/ingest/tradingview", "📐 PLAN TRACE — XAUUSD  ACHAT\nEntree  3611.98\n" + tab({ ob: true, ...identite }), TV);
   ok(s === 200 && b.symbol === "XAUUSD" && b.event === "PLAN", "TABLEAU : texte lisible + JSON accepté");
   [s] = await call("GET", "/tableau?symbol=XAUUSD"); ok(s === 401, "lecture TABLEAU refusée sans jeton");
   [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
-  ok(b.events.length === 1 && b.events[0].payload.entry === 3611.98 && b.events[0].payload.ob === true, "lecture TABLEAU GOLD conserve le marqueur OB");
+  const plan = b.events[0]?.payload;
+  ok(b.events.length === 1 && plan.entry === 3611.98 && plan.ob === true, "lecture TABLEAU GOLD conserve le marqueur OB");
+  ok(plan.tickerid === "FOREXCOM:XAUUSD" && plan.position === identite.position &&
+     plan.scenario === identite.scenario && plan.moteur === identite.moteur,
+     "TABLEAU : tickerid fournisseur, position, scénario et moteur préservés sans normalisation");
   [s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 0, "TABLEAU : pas de fuite GOLD → BTC");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ tickerid: "TVC:DXY" }), TV); ok(s === 400, "TABLEAU : dollar refusé");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ interval: "5" }), TV); ok(s === 400, "TABLEAU : autre unité refusée");
