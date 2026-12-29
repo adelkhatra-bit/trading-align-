@@ -713,8 +713,7 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
         role := close > haut ? 1 : close < bas ? -1 : 0
     role
 f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
-// Order block 5 min : stop a au moins une bougie 15 min moyenne (regle de l'or, le robot la verifie aussi), TP a 1, 2 et 3 fois cette distance.
-f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
+// L'entree, le stop et les TP indicatifs d'un OB5 utilisent exactement les memes fonctions que le PLAN executable.
 // Entree sur l'OB 5 min : 75 % du bloc pour une vente, 25 % pour un achat.
 // Le plan attend toujours le retest depuis le bon cote ; on ne poursuit jamais le prix.
 f_entreeOB5(float bas, float haut, int sens) =>
@@ -1920,11 +1919,15 @@ f_moteur() =>
     if vives and array.size(solB) > 0
         for x = 0 to array.size(solB) - 1
             int sx = array.get(solR, x)
-            float ex = sx == 1 ? array.get(solH, x) : array.get(solB, x)
-            float sl = sx == 1 ? array.get(solB, x) - margeConf * atr15 : array.get(solH, x) + margeConf * atr15
+            float bas = array.get(solB, x)
+            float haut = array.get(solH, x)
             bool bl = array.get(solT, x) == 5
-            if bl
-                sl := f_stopBloc(ex, sl, sx, atr15)
+            // La pre-alerte OB5 reprend exactement l'entree et le SL du futur PLAN executable.
+            float ex = bl ? f_entreeOB5(bas, haut, sx) : (sx == 1 ? haut : bas)
+            float sl = bl ? f_stopOB5(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)
+            if bl and not f_stopOB5Valide(ex, sl, atr15)
+                ex := na
+                sl := na
             [p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh)
             array.push(prS, sl)
             array.push(pr1, bl ? f_tpBloc(ex, sl, 1.01) : p1)
