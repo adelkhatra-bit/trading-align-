@@ -52,7 +52,7 @@ class Comptage(unittest.TestCase):
 
     def test_tp_tardif_apres_stop_n_est_pas_compte(self):
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
-        plan = evt("PLAN", T0, entry=3600.0, tp1=3610.0, tp2=3620.0, tp3=3630.0, **identite)
+        plan = evt("PLAN", T0, entry=3600.0, tp1=3590.0, tp2=3580.0, tp3=3570.0, **identite)
         fin = evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590",
                   solde=["SHORT", 3600.0], **identite)
         tardif = evt("TP3", T0 + 900, sens="SHORT", entry=3600.0, tp3=3570.0, **identite)
@@ -70,7 +70,7 @@ class Comptage(unittest.TestCase):
 
     def test_tp_d_un_autre_tickerid_ou_moteur_ne_modifie_pas_les_stats(self):
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
-        plan = evt("PLAN", T0, entry=3600.0, tp1=3610.0, tp2=3620.0, tp3=3630.0, **identite)
+        plan = evt("PLAN", T0, entry=3600.0, tp1=3590.0, tp2=3580.0, tp3=3570.0, **identite)
         mauvais = evt("TP3", T0 + 60, sens="SHORT", entry=3600.0, tp3=3570.0, **dict(identite, tickerid="OANDA:XAUUSD"))
         s = jouer(plan, mauvais)
         self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 0)
