@@ -178,6 +178,17 @@ class Diffusion(unittest.TestCase):
         self.assertIn("Claude", lu["111"])
         self.assertNotIn("Claude", lu["-1001"])
 
+    def test_plan_refuse_est_marque_et_ne_rejoue_pas(self):
+        evt = plan()
+        with mock.patch.object(src, "decider", return_value=(False, "trop_rapproche")):
+            self._tour([evt])
+            position = self.etat["agenda_positions"]["GOLD"]["pos"]
+            self.assertTrue(position["refusee"])
+            self.assertIn(evt["id"], self.etat["tableau_source"]["GOLD"]["vus"])
+            self._tour([evt], 30)
+        self.assertEqual(self.envois, [])
+        self.assertTrue(self.etat["agenda_positions"]["GOLD"]["pos"]["refusee"])
+
     def test_panne_garde_l_ordre_puis_perime(self):
         self.echec = {"-1001": "HTTP Error 429: Too Many Requests: retry after 400"}
         tp = evenement("TP1", MESSAGES[10][1])
