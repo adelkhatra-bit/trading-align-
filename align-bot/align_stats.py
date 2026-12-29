@@ -82,6 +82,10 @@ def _identite_concorde(pos, evt):
         return False
     ev = evt.get("evenement")
     if ev in ("TP1", "TP2", "TP3"):
+        numero = int(ev[2])
+        total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
+        if numero > total_tp:
+            return False
         cle = ev.lower()
         niveau, reference = evt.get(cle), pos.get(cle)
         if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
