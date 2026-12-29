@@ -190,7 +190,7 @@ def suivre(positions, evt):
             print("ALIGN_ORPHELIN marche=%s evenement=%s bougie=%s identite=%s" % (marche, nom, barre, evt.get("position") or evt.get("solde") or "absente"), flush=True)
         for vieux in list(orphelins)[:-60]:
             del orphelins[vieux]
-        return fiche.get("pos")
+        return None
     (fiche.get("orphelins") or {}).pop(str(evt.get("id")), None)
     vus.append(evt.get("id"))
     del vus[:-400]
@@ -201,7 +201,9 @@ def suivre(positions, evt):
         lies[str(evt.get("id"))] = position
     for vieux in list(lies)[:-120]:
         del lies[vieux]
-    return fiche.get("pos")
+    # Retourne la position réellement rattachée à l'événement. Pour une sortie/TP tardif,
+    # il peut s'agir de fiche["derniere"] alors que fiche["pos"] est déjà vide.
+    return position if position is not None else (fiche.get("pos") if nom not in SUITES else None)
 
 
 def terminee(positions, evt):
