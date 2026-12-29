@@ -184,7 +184,7 @@ class Telegram(unittest.TestCase):
             en = ab.texte_bilan(etat, "42")
             liste = ab.texte_journal(etat, True, cid="42")
         for txt in (en, liste):
-            self.assertIn("positive trailing stop", txt)
+            self.assertIn("winning trailing stop", txt)
             self.assertEqual(ab.traduire(txt), txt)          # déjà en anglais : le dictionnaire n'y touche pas
             self.assertNotRegex(txt, r"[éèàçùê]| : ")
 
