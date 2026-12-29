@@ -325,7 +325,7 @@ def texte_bilan(stats, now, anglais=False):
         if initiaux:
             lignes.append(f"{w['initiaux']}   {len(initiaux)} · {w['initiaux_detail'].format(initiaux_gagnants, initiaux_perdants, initiaux_neutres)}")
         if suiveurs:
-            lignes.append(f"{w['suiveurs']}   {len(suiveurs)} · {w['protegees'].format(protegees)} · {w['reduites'].format(reduites)} · neutres : {suiveurs_neutres}")
+            lignes.append(f"{w['suiveurs']}   {len(suiveurs)} · {w['protegees'].format(protegees)} · {w['reduites'].format(reduites)} · {w['suiveur0']} : {suiveurs_neutres}")
         if comptes:
             lignes.append(f"{w['taux']}   {round(100 * n['gagnante'] / comptes)}" + ("%" if anglais else " %") + f"   ({n['gagnante']}/{comptes})")
         lignes.append(w["atteints"] + "   " + " · ".join(f"TP{k} : {sum(1 for p in siennes if p['tp'] >= k)}" for k in (1, 2, 3)))
