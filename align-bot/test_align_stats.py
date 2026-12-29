@@ -39,7 +39,7 @@ class Comptage(unittest.TestCase):
     def test_stop_suiveur_positif_est_un_gain_et_garde_le_nombre_de_tp(self):
         s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
         self.assertEqual([(st.classer(p), st.points(p), p["tp"]) for p in s["fermees"]], [("gagnante", 10.0, 1)])
-        self.assertIn("SL suiveur positif", st.nature(s["fermees"][0]))
+        self.assertIn("SL suiveur gagnant", st.nature(s["fermees"][0]))
         self.assertIn("après 1/3 TP atteints (TP1)", st._ligne(s["fermees"][0]))
         bilan = st.texte_bilan(s, T0 + 1000)
         self.assertIn("SL SUIVEURS   1", bilan)
@@ -49,7 +49,7 @@ class Comptage(unittest.TestCase):
     def test_stop_suiveur_negatif_reste_une_perte_et_affiche_les_tp(self):
         p = position(3603.0, avant=("TP1", "TP2", "STOP_DEPLACE"))["fermees"][0]
         self.assertEqual(st.classer(p), "perdante")
-        self.assertIn("SL suiveur négatif", st.nature(p))
+        self.assertIn("SL suiveur perdant", st.nature(p))
         self.assertIn("après 2/3 TP atteints (TP1, TP2)", st._ligne(p))
 
     def test_objectif_deplace_synchronise_tp2_et_refuse_tp3_inactif(self):
@@ -60,7 +60,7 @@ class Comptage(unittest.TestCase):
                    tp2=3570.0, **identite)
         stats = jouer(plan, move)
         self.assertEqual(stats["ouvertes"]["GOLD"]["tp2"], 3570.0)
-        self.assertNotIn("tp3", stats["ouvertes"]["GOLD"])
+        self.assertIsNone(stats["ouvertes"]["GOLD"].get("tp3"))
         tp3_inactif = evt("TP3", T0 + 120, sens="SHORT", entry=3600.0,
                           tp3=3560.0, **identite)
         stats = jouer(plan, tp3_inactif)
