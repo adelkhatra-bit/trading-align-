@@ -280,7 +280,7 @@ jobs:
           echo "Bridge local prêt (127.0.0.1:4100) ; dernier relevé du relais :"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true
 
-      - name: Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD)
+      - name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)
         id: bridge
         # V25 est retiré : contrôle de la source canonique ALIGN TABLEAU. En cas d'échec : MODE SANS SIGNAL.
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),

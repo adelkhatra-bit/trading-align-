@@ -163,7 +163,7 @@ class PageLive(unittest.TestCase):
 
     def test_production_bridge_requires_canonical_tableau_events(self):
         workflow = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
-        preflight = workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+        preflight = workflow.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1].split(
             "      - name: Restaurer le journal des alertes rapides", 1
         )[0]
         postrun = workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(

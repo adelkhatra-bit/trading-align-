@@ -22114,7 +22114,7 @@ def un_tour(etat, chats):
         # Les alertes de zones de l'ancien flux MTF utilisent un prix local et peuvent
         # produire un ESSAI Entry/SL/TP hors du parcours ALIGN TABLEAU : elles restent
         # disponibles en mode historique, mais sont coupées dans le worker canonique.
-        if TOKEN and not (V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"):
+        if TOKEN and not mode_tableau_canonique():
             prevenir_zone(etat, nom_marche, r)
             prevenir_signal_zone(etat, nom_marche, r)
         f_ = minutes_avant_fermeture_gold()

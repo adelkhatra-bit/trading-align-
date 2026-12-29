@@ -121,6 +121,7 @@ class SourceUnique(unittest.TestCase):
     def test_analyse_et_diagnostic_ne_consultent_pas_les_anciens_plans_en_mode_tableau(self):
         source = (ICI / "align_bot.py").read_text(encoding="utf-8")
         self.assertIn('if mode_tableau_canonique():', source)
+        self.assertIn('if TOKEN and not mode_tableau_canonique():', source)
         self.assertIn('r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}', source)
         diag = source.split("def texte_diag(cid=None):", 1)[1].split("\n\ndef ", 1)[0]
         self.assertIn("lire_tableau(marche)", diag)

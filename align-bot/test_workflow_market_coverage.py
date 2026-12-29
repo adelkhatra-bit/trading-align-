@@ -15,7 +15,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.bot = (Path(__file__).parent / "align_bot.py").read_text(encoding="utf-8")
 
     def test_worker_operational_scope_is_btc_and_gold_only(self):
-        preflight = self.workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+        preflight = self.workflow.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1].split(
             "      - name: Restaurer le journal des alertes rapides", 1
         )[0]
         postrun = self.workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
@@ -144,7 +144,7 @@ class ProductionMarketCoverageTest(unittest.TestCase):
         self.assertNotIn("NASDAQ", block)
 
     def test_bridge_requires_canonical_tableau_contract_not_legacy_mtf_snapshots(self):
-        for section in (self.workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+        for section in (self.workflow.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1].split(
                 "      - name: Restaurer le journal des alertes rapides", 1)[0],
                 self.workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
                 "      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]):
