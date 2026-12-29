@@ -10,6 +10,7 @@ import time
 from unittest.mock import patch
 
 import align_bot as ab
+import align_tableau_source as src
 from test_parite_pine import jeu_simule
 
 # Adel, 23 decembre 00h20 : la CI est passee au rouge sur toutes les PR alors qu'aucune
@@ -471,13 +472,29 @@ class SensDansLeGratuit(unittest.TestCase):
             ab.alerte_gratuite_preparation(etat, "🔔 JE PRÉPARE UNE POSITION — 🥇 GOLD\n🟥 SHORT ⬇️ descend\n📌 Entrée : 4012,5")
         self.assertEqual(envois, [])  # aucun teaser privé automatique
 
-    def test_live_page_json_still_has_the_bias(self):
-        etat = {}
-        r = {"dirPlan": -1, "bull": 1, "bear": 10, "sens": -1, "pctH": 20, "strat": "SWING", "dirs": [-1] * 11, "dirW": 0, "atr": 2.0, "prix": 3983.5,
-             "m1": [{"t": 1_800_000_000 - 20, "c": 3983.5}], "zone_pine": None}
-        with patch.object(ab, "cme_ouvert", return_value=True):
-            d = ab.construire_live(etat, {"GOLD": r}, 1_800_000_000)
-        self.assertEqual(d["marches"][0]["biais"], "baissier"); self.assertEqual(d["marches"][0]["ut"], 10)
+    def test_live_page_json_uses_TABLEAU_bias_not_legacy_MTF_bias(self):
+        now = 1_800_000_000
+        event, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": src.version_attendue(), "bar_time": str(now * 1000),
+            "sens": "SHORT", "entry": 3993.5, "sl": 4000.0, "tp1": 3980.0,
+            "texte": "ENTRY READY",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        etat = {"agenda_positions": {"GOLD": {"pos": {
+            "sens": "SHORT", "entry": 3993.5, "maj": now, "annoncee": True, "refusee": False,
+        }}}}
+        # Contradiction volontaire : le contexte MTF local indique LONG, TABLEAU reste SHORT.
+        r = {"market": "GOLD", "dirPlan": 1, "bull": 10, "bear": 1, "sens": 1,
+             "strat": "SWING", "dirs": [1] * 11, "prix": 3983.5,
+             "m1": [{"t": now - 20, "c": 3983.5}], "zone_pine": None}
+        chaine = {"lu": {"GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", return_value=[event]), \
+             patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            d = ab.construire_live(etat, {"GOLD": r}, now)
+        self.assertEqual(d["marches"][0]["biais"], "baissier")
+        self.assertEqual(d["marches"][0]["ut"], 1)
+        self.assertEqual(d["marches"][0]["source"], "ALIGN_TABLEAU")
 
 
 class PropositionPineV25(unittest.TestCase):
