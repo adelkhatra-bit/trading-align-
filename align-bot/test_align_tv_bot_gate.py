@@ -55,7 +55,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertIn("exit 1", WORKFLOW_SOURCE)
 
     def test_tableau_preflight_est_la_source_unique_et_fail_closed(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1]
         section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
         self.assertIn("align_bot.V25_RETIRE", section)
         self.assertIn("/bridge/tableau?symbol=", section)
@@ -99,7 +99,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         )
 
     def test_preflight_est_entierement_fonde_sur_align_tableau(self):
-        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        section = WORKFLOW_SOURCE.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1]
         section = section.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
         self.assertIn("/bridge/tableau?symbol=", section)
         self.assertIn('payload.get("market") != market', section)
@@ -120,7 +120,7 @@ class TradingViewBridgeGateTests(unittest.TestCase):
         self.assertEqual(ab.symboles_bridge_obligatoires(maintenance), ("BTCUSD",))
 
     def test_workflow_verifie_btc_et_gold_dans_la_source_tableau(self):
-        preflight = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+        preflight = WORKFLOW_SOURCE.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1]
         preflight = preflight.split("      - name: Restaurer le journal des alertes rapides", 1)[0]
         postrun = WORKFLOW_SOURCE.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1]
         postrun = postrun.split("      - name: Bridge TradingView obligatoire — échec signalé", 1)[0]
@@ -209,7 +209,7 @@ def postrun_gate_script():
 
 def preflight_bridge_script():
     """Extrait le script Python du contrôle ALIGN TABLEAU (pré-run)."""
-    section = WORKFLOW_SOURCE.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1]
+    section = WORKFLOW_SOURCE.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1]
     section = section.split("          if python3 - <<'PY'", 1)[0]
     marker = "            python3 - <<'PY'\n"
     start = section.index(marker) + len(marker)

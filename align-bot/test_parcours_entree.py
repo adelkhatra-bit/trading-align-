@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.request
 from unittest import mock
 
@@ -57,7 +58,7 @@ class ParcoursEntree(unittest.TestCase):
         self.p_relais, self.p_pont = port_libre(), port_libre()
         env = dict(os.environ, JI=JETON_IN, JB=JETON_BOITE, PORT=str(self.p_relais), ALIGN_TV_INGEST_TOKEN=JETON_IN,
                    ALIGN_TV_READ_TOKEN=JETON_LEC, ALIGN_TV_BRIDGE_PORT=str(self.p_pont), ALIGN_TV_MAILBOX_TOKEN=JETON_BOITE,
-                   ALIGN_TV_MAILBOX_URL=f"http://127.0.0.1:{self.p_relais}", ALIGN_TV_LOCAL_URL=f"http://127.0.0.1:{self.p_pont}")
+                   ALIGN_TV_MAILBOX_URL=f"http://127.0.0.1:{self.p_relais}", ALIGN_TV_LOCAL_URL=f"http://127.0.0.1:{self.p_pont}", ALIGN_TABLEAU_CANONICAL_ONLY="1")
         self.env = env
         env["RUNNER_TEMP"] = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, env["RUNNER_TEMP"], True)
@@ -147,6 +148,34 @@ class ParcoursEntree(unittest.TestCase):
         self.lire()                                         # relu : rien ne repart
         self.assertEqual(len(self.envois), 6)
 
+    def test_bridge_refuse_les_sources_historiques_en_mode_tableau(self):
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("test d'intégration du bridge exécuté une seule fois")
+        auth = {"Authorization": "Bearer " + JETON_LEC}
+        health = json.loads(urllib.request.urlopen(
+            urllib.request.Request(f"http://127.0.0.1:{self.p_pont}/health", headers=auth), timeout=5
+        ).read())
+        self.assertEqual(health.get("canonicalSource"), "ALIGN_TABLEAU")
+        self.assertTrue(health.get("legacySourcesDisabled"))
+        for path in ("/bridge/robot-v12/mtf?symbol=BTCUSD", "/bridge/micropulse?symbol=BTCUSD"):
+            with self.assertRaises(urllib.error.HTTPError) as erreur:
+                urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.p_pont}{path}", headers=auth), timeout=5)
+            self.assertEqual(erreur.exception.code, 410)
+        ancien = json.dumps({"source": "ALIGN_MTF_PRO_V25", "symbol": "BTCUSD", "timeframe": "M1"}).encode()
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.p_pont}/ingest/{JETON_IN}", data=ancien,
+            headers={"Content-Type": "application/json"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as erreur:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(erreur.exception.code, 410)
+        tableau = json.loads(urllib.request.urlopen(
+            urllib.request.Request(f"http://127.0.0.1:{self.p_pont}/bridge/tableau?symbol=BTCUSD", headers=auth),
+            timeout=5,
+        ).read())
+        self.assertTrue(tableau.get("ok"))
+        self.assertEqual(tableau.get("market"), "BTC")
+
     def test_btc_achat(self):
         self.cycle("BITSTAMP:BTCUSD", "LONG", "BTC-261226-1205", {"zone_low": 48699.68, "zone_high": 48798.74},
                    {"entry": 48798.74, "sl": 48412.31, "tp1": 49185.17, "tp2": 49900.5, "tp3": 50730.25})
@@ -164,7 +193,7 @@ class ParcoursEntree(unittest.TestCase):
         pos = {} if x.get("moteur") else {"position": str(t)}
         self.publier("PLAN", ticker, t, sens="LONG", entry=entry, sl=entry - 10, tp1=entry + 10, tp2=entry + 20, tp3=entry + 30, **pos, **x)
         lire and self.lire()
-        return t, dict(sens="LONG", entry=entry, sl=entry - 10, **pos, **x)
+        return t, dict(sens="LONG", entry=entry, sl=entry - 10, moteur=src.version_attendue(), **pos, **x)
 
     def sortir(self, ticker, t, j, prix):
         self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")},
@@ -224,7 +253,7 @@ class ParcoursEntree(unittest.TestCase):
         self.assertIn("SORS", self.envois[1])
 
     def test_evenements_d_une_ancienne_position_ne_touchent_pas_la_nouvelle(self):
-        for moteur in (None, "M1-20261226-16"):             # avec l'identite du graphique, puis avec une alerte -16
+        for moteur in (None,):             # le plan neuf doit toujours porter la version courante
             with self.subTest(moteur=moteur):
                 self.etat, self.envois = {"proprio": ["1"]}, []
                 n = 10 if moteur else 0
@@ -263,7 +292,7 @@ class ParcoursEntree(unittest.TestCase):
     def test_sortie_recue_tres_en_retard_dite_quand_meme(self):
         t, j = self.ouvrir(self.BTC, 0, 49000.0)
         sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": self.BTC, "bar_time": str(t + 60_000), "position": j["position"],
-                                 "texte": "🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  48990.0"}, time.time() * 1000)[0]
+                                 "texte": "🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  48990.0", "moteur": src.version_attendue()}, time.time() * 1000)[0]
         with mock.patch.multiple(ab, TABLEAU_TELEGRAM_ACTIF=True, abonnes_tableau=lambda e, m: [], _telegram_envoyer_tableau=lambda e, c, x, m: self.telegram(x)):
             for _ in range(2):
                 ab.diffuser_tableau(self.etat, now=time.time() + 5 * 3600, lecteur=lambda m: [dict(sortie)] if m == "BTC" else [])
@@ -271,18 +300,29 @@ class ParcoursEntree(unittest.TestCase):
         self.assertIn("300 min de retard", self.envois[1])
         self.assertIn("48990", self.envois[1])
 
-    def test_reference_des_alertes_16_sans_faux_lien(self):
+    def test_ancienne_version_16_ne_peut_plus_creer_une_entree(self):
         x, t = {"moteur": "M1-20261226-16"}, self.T0
         self.alerte("ZONE_APPROCHEE", self.BTC, t, sens="LONG", zone_low=48900.0, zone_high=48950.0, **x)
         self.alerte("PREPARATION", self.BTC, t + 300_000, sens="LONG", texte="👀 PRE-ALERTE\nEntree prevue  49000.00", **x)
         self.publier("PLAN", self.BTC, t + 360_000, sens="LONG", entry=49000.0, sl=48990.0, tp1=49010.0, **x)
         self.lire()
-        refs = [re.search(r"Réf\. (\S+)", m).group(1) for m in self.envois]
-        self.assertEqual(refs, ["BTC-261226-1300", "BTC-261226-1305", "BTC-261226-1305"])      # preparation = entree ; pre-alerte non rattachee
-        self.assertNotIn("pas à jour", self.envois[-1])
-        self.sortir(self.BTC, t + 420_000, dict(x, entry=49000.0), 48990.0)
+        self.assertEqual(self.envois, [])
+        self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
+
+    def test_ancienne_version_peut_suivre_une_position_deja_ouverte(self):
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("test de compatibilité historique exécuté une seule fois")
+        t, j = self.ouvrir(self.BTC, 0, 49000.0)
+        historique = "M1-20261228-65"
+        texte = "TP1"
+        self.publier("TP1", self.BTC, t + 60_000, moteur=historique, position=j["position"],
+                     sens=j["sens"], entry=j["entry"], tp1=j["entry"] + 10, texte=texte)
         self.lire()
-        self.assertIn("Réf. BTC-261226-1305", self.envois[-1])
+        self.assertIn("TP 1 ATTEINT", self.envois[-1])
+        self.assertIn("49010", self.envois[-1])
+        position = self.etat["agenda_positions"]["BTC"]["pos"]
+        self.assertEqual(position["entry"], 49000.0)
+        self.assertFalse(position.get("refusee", False))
 
     def test_sortie_orpheline_du_26_decembre_13h14(self):
         """Message reel recu par Adel, au caractere pres. L'entree 48902.84 datait d'avant l'alerte : jamais annoncee."""
@@ -299,7 +339,7 @@ class ParcoursEntree(unittest.TestCase):
         self.assertEqual((self.etat.get("stats_tableau") or {}).get("fermees") or [], [])
         # la meme sortie, alors qu'une AUTRE position est ouverte : elle ne la ferme pas
         self.etat, self.envois = {"proprio": ["1"]}, []
-        self.publier("PLAN", self.BTC, 1798287000000, sens="LONG", entry=49150.0, sl=49000.0, tp1=49400.0, moteur="M1-20261226-16")
+        self.publier("PLAN", self.BTC, 1798287000000, sens="LONG", entry=49150.0, sl=49000.0, tp1=49400.0)
         self.lire()
         self.assertEqual(self.etat["agenda_positions"]["BTC"]["pos"]["entry"], 49150.0)
         self.assertEqual(len(self.envois), 1, self.envois)
@@ -390,8 +430,8 @@ class ParcoursEntree(unittest.TestCase):
 
     def test_deux_sorties_differentes_sur_la_meme_bougie(self):
         """Deux alertes en parallele (ancienne et nouvelle) : la sortie etrangere n'ecrase pas la bonne."""
-        t, j = self.ouvrir(self.BTC, 0, 49000.0, moteur="M1-20261226-16")
-        self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0), 48990.0)
+        t, j = self.ouvrir(self.BTC, 0, 49000.0)
+        self.sortir(self.BTC, t + 60_000, dict(j, entry=48500.0, position="BTC-OLD-POS"), 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)
         self.sortir(self.BTC, t + 60_000, j, 48990.0)
         self.lire()

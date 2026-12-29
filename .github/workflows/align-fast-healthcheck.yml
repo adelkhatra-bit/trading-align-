@@ -92,7 +92,7 @@ jobs:
             echo "ALIGN_FAST_BRIDGE_MODE=runner-mailbox"
           } >> "$GITHUB_ENV"
 
-          ALIGN_TV_INGEST_TOKEN="$ING" ALIGN_TV_READ_TOKEN="$LEC" nohup python3 align_tv_bridge.py > "$RUNNER_TEMP/align_bridge.log" 2>&1 &
+          ALIGN_TABLEAU_CANONICAL_ONLY=1 ALIGN_TV_INGEST_TOKEN="$ING" ALIGN_TV_READ_TOKEN="$LEC" nohup python3 align_tv_bridge.py > "$RUNNER_TEMP/align_bridge.log" 2>&1 &
           for _ in $(seq 1 20); do
             grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" && break
             sleep 0.5
@@ -103,7 +103,7 @@ jobs:
             exit 1
           fi
 
-          ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
+          ALIGN_TABLEAU_CANONICAL_ONLY=1 ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
           sleep 12
           echo "BRIDGE_MODE=runner-mailbox (127.0.0.1:4100)"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true

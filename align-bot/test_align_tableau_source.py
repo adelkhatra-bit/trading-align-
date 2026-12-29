@@ -13,7 +13,7 @@ BTC = "BINANCE:BTCUSDT"
 
 def plan(**extra):
     base = {
-        "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": OR, "interval": "1",
+        "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": OR, "interval": "1", "moteur": src.version_attendue(),
         "bar_time": "1766500000000", "sens": "LONG",
         "entry": 3580.0, "sl": 3570.0, "tp1": 3590.0, "tp2": 3600.0, "tp3": 3610.0,
         "texte": "📐 PLAN TRACE\nEntree  3580.00",
@@ -126,6 +126,10 @@ class Boite(unittest.TestCase):
         self.assertEqual(src.decider({}, evts[0], tard), (False, "perime"))
         self.assertEqual(store.read(OR, now_ms=10_000 + src.CONSERVATION_MS + 1)[1]["events"], [])
 
+    def test_intervalle_non_m1_refuse_par_la_boite(self):
+        store = src.TableauStore()
+        self.assertEqual(store.ingest(plan(interval="5"), now_ms=10_000)[0], 422)
+
     def test_message_invalide_refuse(self):
         self.assertEqual(src.TableauStore().ingest(plan(sl=3595.0), now_ms=10_000)[0], 422)
 
@@ -216,6 +220,13 @@ class EnvoiProprietaire(unittest.TestCase):
         for mot in ("ACHAT", "3580.00", "3570.00", "TopStep 3595.00", "3610.00"):
             self.assertIn(mot, self.envois[0][1])
 
+    def test_version_65_est_ignoree_avant_creation_de_position_ou_envoi(self):
+        self._brancher()
+        etat = self._etat()
+        self.assertEqual(self._diffuser(etat, [self._evt(moteur="M1-20261228-65")]), 0)
+        self.assertEqual(self.envois, [])
+        self.assertFalse((etat.get("agenda_positions") or {}).get("GOLD", {}).get("pos"))
+
     def test_echec_de_livraison_sera_retente(self):
         self._brancher(ok=False)
         etat = self._etat()
@@ -236,14 +247,14 @@ class EnvoiProprietaire(unittest.TestCase):
     def test_sortie_et_tp_partent_sans_attendre(self):
         self._brancher()
         sortie = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR, "bar_time": "1766500060000",
-                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts"}, self.t * 1000)[0]
+                                 "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  3570.00 · Ecart avec l'entree  -10.00 pts", "moteur": src.version_attendue()}, self.t * 1000)[0]
         self.assertEqual(self._diffuser(self._etat(), [self._evt(), sortie]), 2)
         self.assertIn("SORS", self.envois[1][1])
 
 
 class PreAlerteEtObjectif(unittest.TestCase):
     def _evt(self, event, **extra):
-        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG"}, **extra), 1_000)
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue()}, **extra), 1_000)
 
     def test_pre_alerte_sans_niveau_et_vite_perimee(self):
         evt, err = self._evt("PREPARATION", entry=3580.0, sl=3570.0)
@@ -316,36 +327,42 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertEqual(src.controler(self.evt()), ([], []))
         self.assertIn("ENTRY READY", "\n".join(src.lignes_message(self.evt())))
 
-    AVANT = "M1-20261227-21"      # dernier moteur ou l'or avait encore ses propres refus
+    AVANT = "M1-20261227-21"
 
     def test_or_comme_le_btc_le_robot_ne_refuse_plus_ce_que_le_graphique_accepte(self):
         """Adel, 27/12 : « pareil BTC et Gold ». Depuis -22 le graphique entre contre le jour ; le robot disait encore « refuse »."""
         pine = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
         self.assertIn("bool jourFiltre = estOr and refuserContre and not solide", pine)
-        for moteur in ("M1-20261227-22", src.version_attendue()):
+        for moteur in (src.version_attendue(),):
             evt = self.evt(jour=-1, h1=-1, moteur=moteur)
             self.assertEqual(src.controler(evt)[0], [])
             self.assertIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
 
     def test_contre_le_jour_refuse(self):
-        texte = "\n".join(src.lignes_message(self.evt(jour=-1, moteur=self.AVANT)))
-        self.assertIn("SIGNAL REFUSÉ", texte)
-        self.assertIn("contre la tendance du jour", texte)
-        self.assertNotIn("ENTRY READY", texte)
+        evt = self.evt(jour=-1, moteur=self.AVANT)
+        refus, _ = src.controler(evt, attendue=self.AVANT)
+        self.assertIn("contre la tendance du jour", refus)
+        self.assertNotIn("ENTRY READY", "\n".join(src.lignes_message(evt)))
 
     def test_contre_le_jour_accepte_seulement_avec_la_1h(self):
-        self.assertEqual(src.controler(self.evt(jour=-1, h1=1, moteur=self.AVANT))[0], [])
+        self.assertEqual(src.controler(self.evt(jour=-1, h1=1, moteur=self.AVANT), attendue=self.AVANT)[0], [])
         for h1 in (0, -1):
-            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1, moteur=self.AVANT))[0], ["contre la tendance du jour"])
+            self.assertEqual(src.controler(self.evt(jour=-1, h1=h1, moteur=self.AVANT), attendue=self.AVANT)[0], ["contre la tendance du jour"])
 
     def test_stop_trop_serre_refuse(self):
         evt = self.evt(atr15=50.0)
         self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
 
-    def test_vieille_alerte_signalee_sans_perdre_l_entree(self):
-        texte = "\n".join(src.lignes_message(self.evt(moteur="M1-20261223-4")))
-        self.assertIn("ENTRY READY", texte)
-        self.assertIn("pas à jour", texte)
+    def test_ancienne_version_refuse_toute_nouvelle_entree(self):
+        for moteur in ("M1-20261223-4", "M1-20261227-21", "M1-20261228-64"):
+            with self.subTest(moteur=moteur):
+                evt = self.evt(moteur=moteur)
+                refus, avis = src.controler(evt)
+                self.assertIn("version moteur périmée", refus)
+                self.assertTrue(avis)
+                texte = "\n".join(src.lignes_message(evt))
+                self.assertIn("SIGNAL REFUSÉ", texte)
+                self.assertNotIn("ENTRY READY", texte)
 
     def test_btc_jamais_juge_avec_les_regles_de_l_or(self):
         evt = dict(self.evt(jour=-1, atr15=50.0), marche="BTC")

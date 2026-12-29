@@ -4,13 +4,14 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import align_bot as ab
 import align_stats as st
+import align_tableau_source as src
 
 PINE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
 T0 = st.DEPUIS + 600
 
 
 def evt(nom, t, marche="GOLD", sens="SHORT", texte="", **k):
-    return {"evenement": nom, "marche": marche, "sens": sens, "id": f"{marche}|{nom}|{t * 1000}", "texte": texte, "recu_ms": t * 1000, **k}
+    return {"evenement": nom, "marche": marche, "sens": sens, "id": f"{marche}|{nom}|{t * 1000}", "texte": texte, "recu_ms": t * 1000, "moteur": src.version_attendue(), **k}
 
 
 def jouer(*evts):

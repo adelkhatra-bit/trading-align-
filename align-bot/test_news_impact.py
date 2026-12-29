@@ -136,7 +136,7 @@ class Tableau(unittest.TestCase):
         self.assertEqual(eco.proche(ev, 400)["titre"], "CPI m/m")
         self.assertIsNone(eco.proche(ev, 1000 - 16 * 60))
         self.assertIsNone(eco.proche(ev[1:], 1000))
-        evt = {"evenement": "PREPARATION", "marche": "BTC", "sens": "LONG", "texte": "👀 PRE-ALERTE — BTCUSD  ACHAT (long)", "news_proche": "CPI m/m à 14:30"}
+        evt = {"evenement": "PREPARATION", "marche": "BTC", "sens": "LONG", "moteur": src.version_attendue(), "texte": "👀 PRE-ALERTE — BTCUSD  ACHAT (long)", "news_proche": "CPI m/m à 14:30"}
         self.assertIn("📰 News USA : CPI m/m à 14:30. Le prix peut sauter ton stop.", src.lignes_message(evt))
 
 

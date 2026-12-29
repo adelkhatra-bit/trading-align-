@@ -11,6 +11,7 @@ from unittest import mock
 
 import align_bot as ab
 import align_tableau_source as src
+import align_tv_mailbox_feeder as feeder
 import auto_trade
 import topstep_trade
 
@@ -56,6 +57,20 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(auto_trade.REEL, False)
         self.assertIs(topstep_trade.REEL, False)
 
+    def test_statut_sys_utilise_la_fraicheur_tableau_en_mode_canonique(self):
+        with (
+            mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}}),
+        ):
+            message = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
+            self.assertIn("TABLEAU✅", message)
+            self.assertNotIn("TV❌", message)
+            perime = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1061.0)
+            self.assertIn("TABLEAU❌", perime)
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}):
+            historique = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
+            self.assertIn("TV❌", historique)
+
     def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
         """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
         with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \
@@ -66,7 +81,7 @@ class SourceUnique(unittest.TestCase):
     def test_alertes_de_zone_historiques_coupees_dans_le_worker_tableau(self):
         """Les zones MTF locales ne doivent pas concurrencer les événements de l'indicateur unique."""
         source = (ICI / "align_bot.py").read_text(encoding="utf-8")
-        garde = 'if TOKEN and not (V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"):'
+        garde = 'if TOKEN and not mode_tableau_canonique():'
         self.assertIn(garde, source)
         bloc = source.split(garde, 1)[1].split("\n        f_ = minutes_avant_fermeture_gold()", 1)[0]
         self.assertIn("prevenir_zone(etat, nom_marche, r)", bloc)
@@ -85,11 +100,97 @@ class SourceUnique(unittest.TestCase):
         self.assertIn('if TOKEN and not tableau_canonique and cle.get("trade")', source)
         self.assertIn('coach(etat, nom_marche, r, cle)', source)
         self.assertIn('live_pnl(etat, nom_marche, cle, r)', source)
+        for nom in ("_maj_chronos_verrouille", "synchroniser_veille_auto",
+                    "_demarrer_scanner_scalp_test", "_demarrer_scanner_scalp_auto"):
+            bloc = source.split("def " + nom + "(", 1)[1].split("\n\ndef ", 1)[0]
+            self.assertIn("if mode_tableau_canonique():", bloc, nom)
+        self.assertIn("if not tableau_canonique:\n            synchroniser_veille_auto", source)
+        self.assertIn("notifier_canal_marche(etat, nom_marche, r, cle)", source)
         # Les appels legacy sont sous le garde canonique ; TABLEAU continue dans sa boucle dédiée.
         tour = next(n for n in FONCTIONS if n.name == "un_tour")
         self.assertTrue(appelle(tour, "mode_tableau_canonique"))
         # Le polling TABLEAU est exécuté dans le worker périodique distinct, pas dans un_tour().
         self.assertIn("diffuser_tableau(etat)", source)
+        self.assertIn('if est_plan and position and raison != "doublon":', source)
+        self.assertIn('align_agenda.marquer(positions, evt, "refusee")', source)
+        live = source.split("def construire_live(", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn('position.get("annoncee") is True', live)
+        self.assertIn("align_tableau_source.PLAN_EFFACE", live)
+        for nom in ("carte_marche", "phrases_tableau_live"):
+            bloc = source.split("def " + nom + "(", 1)[1].split("\n\ndef ", 1)[0]
+            self.assertIn('pos.get("annoncee") is True', bloc, nom)
+
+    def test_plan_de_version_perimee_refuse_avant_toute_ecriture_ou_envoi(self):
+        now = time.time()
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": "M1-20261228-65", "bar_time": str(int(now * 1000)),
+            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+            "texte": "ENTRY READY",
+        }
+        evt, erreur = src.normaliser(payload, int(now * 1000))
+        self.assertIsNone(erreur)
+        etat, envoyes = {"proprio": ["1"]}, []
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}):
+            nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+        self.assertEqual(nombre, 0)
+        self.assertEqual(envoyes, [])
+        self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
+
+    def test_relais_canonique_ne_transmet_que_tableau(self):
+        self.assertFalse(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}))
+        self.assertTrue(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}))
+        workflow = (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
+        self.assertIn("ALIGN_TABLEAU_CANONICAL_ONLY=1", workflow)
+        healthcheck = (ICI.parent / ".github" / "workflows" / "align-fast-healthcheck.yml").read_text(encoding="utf-8")
+        self.assertIn("ALIGN_TABLEAU_CANONICAL_ONLY=1", healthcheck)
+        relay = (ICI / "align_tv_mailbox_feeder.py").read_text(encoding="utf-8")
+        self.assertIn("relay_micropulse_once(fetch_tableau, ingest)", relay)
+        self.assertIn('results = {"disabled": "canonical_tableau_only"}', relay)
+
+    def test_analyse_et_diagnostic_ne_consultent_pas_les_anciens_plans_en_mode_tableau(self):
+        source = (ICI / "align_bot.py").read_text(encoding="utf-8")
+        self.assertIn('if mode_tableau_canonique():', source)
+        self.assertIn('if TOKEN and not mode_tableau_canonique():', source)
+        self.assertIn('r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}', source)
+        diag = source.split("def texte_diag(cid=None):", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("lire_tableau(marche)", diag)
+        self.assertNotIn("fetch_tv_mtf", diag)
+        fast = source.split("def _demarrer_detecteur_rapide():", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", fast)
+        self.assertIn("FAST_LAYER_STOP.set()", fast)
+        agent = source.split("def agent(", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", agent)
+        self.assertIn("return []", agent)
+
+    def test_toutes_les_alertes_et_les_deux_ponts_exigent_m1(self):
+        for garde in (
+            'if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed',
+            'if voirInfos and bonneUT and (estOr or estBtc)',
+            'if bonneUT and planAffiche and not bipPlan',
+            'if bonneUT and not nouveau and prepareNeuf',
+            'if bonneUT and pTouchee',
+            'if bonneUT and pCassee != 0',
+            'if bonneUT and not nouveau and retNouveau',
+            'if bonneUT and finPos != ""',
+            'if bonneUT and sensBip != 0',
+        ):
+            self.assertIn(garde, PINE)
+        self.assertIn('String(payload.interval ?? "").trim() !== "1"', WORKER)
+        self.assertIn('canonicalSource: TABLEAU_SOURCE', WORKER)
+        deploy = (ICI.parent / ".github" / "workflows" / "align-mailbox-secrets.yml").read_text(encoding="utf-8")
+        self.assertIn('sante.get("canonicalSource") == "ALIGN_TABLEAU"', deploy)
+        source = (ICI / "align_tableau_source.py").read_text(encoding="utf-8")
+        self.assertIn('str(payload.get("interval") or "").strip() != "1"', source)
+
+    def test_version_non_compatible_ne_peut_pas_creer_un_plan(self):
+        evt = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261228-65"}
+        refus, avis = src.controler(evt, attendue="M1-20261229-66")
+        self.assertIn("version moteur périmée", refus)
+        self.assertTrue(avis)
+        evt_ancien_lisible = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261227-21"}
+        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-66")
+        self.assertIn("version moteur périmée", refus_ancien)
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
@@ -104,7 +205,7 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(ab.LECTURE_ANCIENNE_ACTIVE, False)
         partis = []
         ancien = "🎯 BTC LONG dominant 6/11 — attendre Pine v25\nPrix local M1 : 49365,93"
-        etat = {"agenda_positions": {"BTC": {"pos": {"sens": "LONG", "entry": 49000.0, "sl": 48900.0, "stop": 48950.0, "tp": 1, "tp1": 49100.0, "tp2": 49200.0, "tp3": None}}}}
+        etat = {"agenda_positions": {"BTC": {"pos": {"sens": "LONG", "entry": 49000.0, "sl": 48900.0, "stop": 48950.0, "tp": 1, "tp1": 49100.0, "tp2": 49200.0, "tp3": None, "annoncee": True}}}}
         with mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
              mock.patch.object(ab, "http_json", side_effect=lambda url, corps=None, **k: partis.append(corps) or {"ok": True, "result": {}}):
             self.assertFalse(ab.telegram("sendMessage", chat_id="-1", text=ancien)["ok"])
@@ -161,7 +262,7 @@ class Contrat(unittest.TestCase):
         """« RETOURNEMENT EN PREPARATION » : texte seul, réservé à l'ancien mode ; jamais émis avec « Nouveau (M1) »."""
         nues = [m.start() for m in re.finditer(r"(?m)^\s*alert\((?!f_bip)", PINE)]
         self.assertEqual(len(nues), 1)
-        self.assertTrue(PINE[:nues[0]].rstrip().endswith("if not nouveau and prepareNeuf"))
+        self.assertTrue(PINE[:nues[0]].rstrip().endswith("if bonneUT and not nouveau and prepareNeuf"))
         self.assertRegex(PINE, r'moteur\s*=\s*input\.string\("Nouveau \(M1\)"|moteur = "Nouveau \(M1\)"')
 
     def test_duree_annoncee_egale_duree_appliquee(self):

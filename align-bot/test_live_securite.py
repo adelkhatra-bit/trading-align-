@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import align_bot as ab
+import align_tableau_source as src
 
 RACINE = Path(__file__).resolve().parent.parent
 LIEN = "https://t.me/+PaidSubscriptionLink"
@@ -80,22 +81,111 @@ class DonneesLive(unittest.TestCase):
         r.update(kw)
         return r
 
-    def test_public_json_has_free_level_only(self):
-        etat = {"GOLD": {"ordre": {"e": 4000, "sl": 4010, "tp1": 3950}}, "BTC": {}, "NASDAQ": {"trade": {"e": 1}}, "bot": "align_mtf_adel_bot"}
-        derniers = {"GOLD": self._r(), "BTC": self._r(strat="", dirPlan=0, sens=0, bull=3, bear=4), "NASDAQ": self._r()}
+    def test_public_json_uses_only_current_align_tableau_events(self):
+        now = 1_800_000_000
+        moteur = src.version_attendue()
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": moteur, "bar_time": str(now * 1000),
+            "sens": "LONG", "entry": 4000.0, "sl": 3990.0, "tp1": 4020.0,
+            "texte": "ENTRY READY",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        preparation, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PREPARATION", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": moteur, "bar_time": str(now * 1000),
+            "sens": "SHORT", "texte": "PREPARATION",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        derniers = {"GOLD": self._r(), "BTC": self._r()}
+        etat = {
+            "bot": "align_mtf_adel_bot",
+            "agenda_positions": {"GOLD": {"pos": {
+                "sens": "LONG", "entry": 4000.0, "maj": now, "annoncee": True, "refusee": False
+            }}},
+        }
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        evenements = {"BTC": [preparation], "GOLD": [plan]}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: evenements[m]), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live(etat, derniers, now)
+        self.assertEqual(set(data), {"v", "maj", "bot", "marches"})
+        self.assertEqual({m["m"]: m["etat"] for m in data["marches"]}, {"BTC": "preparation", "GOLD": "entree"})
+        self.assertEqual({m["m"]: m["biais"] for m in data["marches"]}, {"BTC": "baissier", "GOLD": "haussier"})
+        for market in data["marches"]:
+            self.assertEqual(market["source"], "ALIGN_TABLEAU")
+            self.assertEqual(set(market), {"m", "etat", "biais", "ut", "seuil", "profil", "source"})
+        text = json.dumps(data)
+        for forbidden in ("4000", "3990", "4020", "entry", "sl", "tp", "price", "token"):
+            self.assertNotIn(forbidden, text.lower())
+
+    def test_public_live_does_not_promote_an_unannounced_plan(self):
+        now = 1_800_000_000
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": src.version_attendue(), "bar_time": str(now * 1000),
+            "sens": "LONG", "entry": 4000.0, "sl": 3990.0, "tp1": 4020.0,
+            "texte": "ENTRY READY",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        derniers = {"GOLD": self._r(), "BTC": self._r()}
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        etat = {"agenda_positions": {"GOLD": {"pos": {
+            "sens": "LONG", "entry": 4000.0, "maj": now, "annoncee": False, "refusee": False
+        }}}}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: [plan] if m == "GOLD" else []), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live(etat, derniers, now)
+        gold = next(m for m in data["marches"] if m["m"] == "GOLD")
+        self.assertEqual((gold["etat"], gold["biais"], gold["profil"]), ("calme", "indecis", "aucun"))
+
+    def test_public_live_rejects_expired_and_legacy_plans(self):
+        now = 1_800_000_000
+        moteur = src.version_attendue()
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": moteur, "bar_time": str((now - 600) * 1000),
+            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+            "texte": "ENTRY READY",
+        }, (now - 600) * 1000)
+        self.assertIsNone(erreur)
+        ancien = dict(plan, moteur="M1-20261228-65", recu_ms=now * 1000)
+        expire = dict(plan, recu_ms=now * 1000 - src.MAX_AGE_PLAN_MS - 1)
+        derniers = {"BTC": self._r(), "GOLD": self._r()}
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: [ancien, expire] if m == "BTC" else []), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live({}, derniers, now)
+        btc = next(m for m in data["marches"] if m["m"] == "BTC")
+        self.assertEqual((btc["etat"], btc["biais"], btc["profil"]), ("calme", "indecis", "aucun"))
+
+    def test_system_status_reports_the_active_TABLEAU_bridge_not_retired_MTF(self):
+        now = 1_800_000_000
+        r = {"market": "BTC", "tv_indicator_mtf": {"available": False}}
+        with patch.object(ab, "mode_tableau_canonique", return_value=True), \
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now}}):
+            healthy = ab.statut_sys({}, r, now)
+        self.assertIn("TABLEAU✅", healthy)
+        self.assertNotIn("TV❌", healthy)
+        with patch.object(ab, "mode_tableau_canonique", return_value=True), \
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now - 120}}):
+            stale = ab.statut_sys({}, r, now)
+        self.assertIn("TABLEAU❌", stale)
+        self.assertNotIn("TV❌", stale)
+
+    def test_private_card_and_ai_commentary_hide_unannounced_positions(self):
+        now = 1_800_000_000
+        etat = {"agenda_positions": {"BTC": {"pos": {
+            "sens": "LONG", "entry": 49000.0, "maj": now, "annoncee": False, "refusee": False
+        }}}}
         with patch.object(ab, "cme_ouvert", return_value=True):
-            d = ab.construire_live(etat, derniers, 1_800_000_000)
-        txt = json.dumps(d)
-        self.assertEqual(set(d), {"v", "maj", "bot", "marches"})
-        for m in d["marches"]:
-            self.assertEqual(set(m), {"m", "etat", "biais", "ut", "seuil", "profil"})
-        for interdit in ("3983", "3990", "4000", "4001", "4010", "3950", "sl", "tp", "entree_prix", "token", "ghp_", "prix"):
-            self.assertNotIn(interdit, txt.replace('"entree"', ""))
-        etats = {m["m"]: m["etat"] for m in d["marches"]}
-        self.assertEqual(etats, {"GOLD": "preparation", "BTC": "calme"})
-        with patch.object(ab, "cme_ouvert", return_value=False):
-            ferme = {m["m"]: m["etat"] for m in ab.construire_live(etat, derniers, 1_800_000_000)["marches"]}
-        self.assertEqual((ferme["GOLD"], ferme["BTC"]), ("ferme", "calme"))
+            carte = ab.carte_marche(etat, "BTC", now)
+            phrases = ab.phrases_tableau_live(etat, now)
+        self.assertIn("Aucune position en cours", carte)
+        self.assertNotIn("Position en cours", carte)
+        texte_live = " ".join(" ".join(part) for part in phrases["BTC"])
+        self.assertNotIn("position est suivie en direct", texte_live)
+        self.assertIn("aucune zone proche", texte_live)
 
     def test_publication_throttled_unchanged_skipped_token_never_exposed(self):
         etat, appels = {}, []
@@ -106,13 +196,19 @@ class DonneesLive(unittest.TestCase):
             if methode == "GET" and "contents" in chemin:
                 return {"sha": "abc"}
             return {}
+        calme = {"v": 1, "maj": 1000, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 0, "seuil": 1, "profil": "aucun", "source": "ALIGN_TABLEAU"}
+        ]}
+        preparation = {"v": 1, "maj": 1530, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "preparation", "biais": "baissier", "ut": 1, "seuil": 1, "profil": "TABLEAU", "source": "ALIGN_TABLEAU"}
+        ]}
         with patch.dict("os.environ", {"GITHUB_TOKEN": "ghs_SECRETTOKEN123"}), patch.object(ab, "_api_github", side_effect=faux_api), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+             patch.object(ab, "construire_live", side_effect=[calme, calme, calme, preparation]):
             self.assertTrue(ab.publier_live(etat, derniers, 1000))
             self.assertFalse(ab.publier_live(etat, derniers, 1060))               # < 2 min
             self.assertFalse(ab.publier_live(etat, derniers, 1130))               # inchangé et < 5 min : pas de commit
             self.assertTrue(ab.publier_live(etat, derniers, 1400))                # rafraîchissement forcé après 5 min
-            self.assertTrue(ab.publier_live(etat, {"GOLD": self._r(bear=7)}, 1530))   # vraie évolution
+            self.assertTrue(ab.publier_live(etat, derniers, 1530))                # évolution TABLEAU
         puts = [a for a in appels if a[1] == "PUT"]
         self.assertEqual(len(puts), 3)
         for chemin, _, corps in puts:
@@ -124,8 +220,11 @@ class DonneesLive(unittest.TestCase):
 
     def test_publication_error_is_silent_for_token_and_backs_off(self):
         etat = {}
+        donnees = {"v": 1, "maj": 1000, "bot": "@align_mtf_adel_bot", "marches": [
+            {"m": "GOLD", "etat": "calme", "biais": "indecis", "ut": 0, "seuil": 1, "profil": "aucun", "source": "ALIGN_TABLEAU"}
+        ]}
         with patch.dict("os.environ", {"GITHUB_TOKEN": "ghs_SECRETTOKEN123"}), patch.object(ab, "_api_github", side_effect=RuntimeError("boom ghs_SECRETTOKEN123")), \
-             patch.object(ab, "cme_ouvert", return_value=True), patch("builtins.print") as pr:
+             patch.object(ab, "construire_live", return_value=donnees), patch("builtins.print") as pr:
             self.assertFalse(ab.publier_live(etat, {"GOLD": self._r()}, 1000))
         self.assertNotIn("ghs_SECRETTOKEN123", " ".join(str(a) for c in pr.call_args_list for a in c.args))
         self.assertGreaterEqual(etat["live_t"], 1000 + 180)
@@ -148,9 +247,13 @@ class PageLive(unittest.TestCase):
         self.assertIn("@align_mtf_adel_bot", self.PAGE)
         self.assertIn("Position en préparation sur", self.PAGE)
 
-    def test_live_page_does_not_claim_levels_before_mtf_confirmation(self):
-        self.assertIn("les niveaux seront publiés sur le Telegram gratuit", self.PAGE)
-        self.assertIn("après confirmation MTF", self.PAGE)
+    def test_live_page_uses_align_tableau_as_its_only_signal_source(self):
+        self.assertIn("Source unique :", self.PAGE)
+        self.assertIn("ALIGN_TABLEAU", self.PAGE)
+        self.assertNotIn("confirmation MTF", self.PAGE)
+        self.assertNotIn("UT alignées", self.PAGE)
+        self.assertNotIn("out of 11", self.PAGE)
+        self.assertIn("après confirmation de l’indicateur ALIGN TABLEAU", self.PAGE)
         self.assertIn("Les niveaux détaillés seront publiés sur le Telegram gratuit", self.PAGE)
         self.assertIn("après confirmation du signal", self.PAGE)
         self.assertNotIn("les niveaux sont sur le Telegram gratuit", self.PAGE)
@@ -163,7 +266,7 @@ class PageLive(unittest.TestCase):
 
     def test_production_bridge_requires_canonical_tableau_events(self):
         workflow = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
-        preflight = workflow.split("name: Vérifier le bridge TradingView ROBOT V12", 1)[1].split(
+        preflight = workflow.split("name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)", 1)[1].split(
             "      - name: Restaurer le journal des alertes rapides", 1
         )[0]
         postrun = workflow.split("name: Vérifier ALIGN TABLEAU après le worker", 1)[1].split(
@@ -200,6 +303,14 @@ class PageLive(unittest.TestCase):
         self.assertIn("anglaisPremiere", coach)
         self.assertIn("secondeEN", coach)
 
+    def test_worker_deployment_checks_the_actual_tableau_response_schema(self):
+        workflow = (RACINE / ".github" / "workflows" / "align-mailbox-secrets.yml").read_text(encoding="utf-8")
+        worker = (RACINE / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
+        self.assertIn('sante.get("canonicalSource") == "ALIGN_TABLEAU"', workflow)
+        self.assertIn('corps.get("symbol") == symbol', workflow)
+        self.assertNotIn('corps.get("market") == market', workflow)
+        self.assertIn('return json(200, { ok: true, symbol, events:', worker)
+
     def test_bot_workflow_may_write_only_for_live_branch(self):
         wf = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
         self.assertIn("contents: write", wf)
@@ -208,8 +319,8 @@ class PageLive(unittest.TestCase):
     def test_production_requires_real_ai_and_tradingview_bridge_for_all_markets(self):
         wf = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
         bot = (RACINE / "align-bot" / "align_bot.py").read_text(encoding="utf-8")
-        self.assertNotIn("continue-on-error: true", wf.split("Vérifier une connexion IA réelle", 1)[1].split("Vérifier le bridge TradingView", 1)[0])
-        bridge = wf.split("Vérifier le bridge TradingView", 1)[1].split("Analyse BTC + Gold", 1)[0]
+        self.assertNotIn("continue-on-error: true", wf.split("Vérifier une connexion IA réelle", 1)[1].split("Vérifier le bridge canonique ALIGN TABLEAU", 1)[0])
+        bridge = wf.split("Vérifier le bridge canonique ALIGN TABLEAU", 1)[1].split("Analyse BTC + Gold", 1)[0]
         self.assertNotIn("continue-on-error: true", bridge)
         self.assertIn("raise SystemExit", bridge)
         self.assertIn("ALIGN_TV_API_URL", bridge)

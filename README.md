@@ -20,10 +20,10 @@ Toutes les demandes, corrections, tests et mises à jour mentionnant **ALIGN**, 
 - Ne jamais supprimer une branche, PR, archive ou fichier historique sans inventaire de provenance et comparaison préalable.
 - Aucun ordre broker réel dans le cadre de la maintenance.
 
-## Documentation canonique
+## Documentation active
 
-1. [Source de vérité du projet](docs/ALIGN_SOURCE_DE_VERITE.md) — identité, branches, indicateur canonique, chaîne de données, intégrations et règles de sécurité.
-2. [Carte du système](docs/ALIGN_SYSTEM_MAP.md) — architecture, flux et contrôles de fiabilité.
-3. [Règles pour les agents et mainteneurs](AGENTS.md) — méthode de travail, tests, zéro régression et conditions de fusion.
+1. [Architecture technique unique](docs/ALIGN_ARCHITECTURE.md) — indicateur ALIGN TABLEAU, transport, bot, Telegram et publication live.
+2. [Règles opérationnelles](AGENTS.md) — autorisations, sécurité, tests, zéro régression et approbation des fusions.
+3. [Ancienne carte du système](docs/ALIGN_SYSTEM_MAP.md) et [ancien document source](docs/ALIGN_SOURCE_DE_VERITE.md) — références historiques marquées périmées, jamais des instructions actives.
 
-En cas de contradiction, suivre `docs/ALIGN_SOURCE_DE_VERITE.md` pour l'architecture et `AGENTS.md` pour la méthode de maintenance. Ne pas déduire qu'il existe deux projets à partir de l'ancien nom Trading Auto.
+En cas de contradiction, `docs/ALIGN_ARCHITECTURE.md` fait foi pour l'architecture et `AGENTS.md` pour les autorisations et la maintenance. Ne pas déduire qu'il existe deux projets à partir de l'ancien nom Trading Auto.

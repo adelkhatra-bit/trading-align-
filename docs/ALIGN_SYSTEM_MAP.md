@@ -11,7 +11,7 @@
 
 # ALIGN — carte du système et règles de fiabilité
 
-> Document de repérage. La source de vérité reste `docs/ALIGN_SOURCE_DE_VERITE.md`.
+> Document de repérage historique. La référence d'architecture active reste `docs/ALIGN_ARCHITECTURE.md`.
 > Aucun code de production, secret, branche live ou workflow n'est modifié par ce document.
 
 ## 1. Une chaîne runtime

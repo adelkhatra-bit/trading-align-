@@ -1,4 +1,5 @@
 import unittest.mock
+import os
 """Anti-répétition des messages Telegram : un même message (mêmes informations) n'est envoyé qu'une fois ; une information nouvelle passe toujours."""
 import unittest
 from unittest.mock import patch
@@ -465,10 +466,31 @@ class StatutOperationnel(unittest.TestCase):
             self.assertIn(k, t)
         self.assertNotIn("⚠️ 1 point", t)
 
+    def test_bridge_tableau_non_joignable_empeche_tout_operationnel(self):
+        with (
+            patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            patch.object(ab, "CHAINE", dict(ab.CHAINE, lu={"BTC": self.T - 120, "GOLD": self.T - 120})),
+            patch.object(ab, "cme_ouvert", return_value=True),
+        ):
+            texte = ab.texte_statut(self.etat(), self.derniers(), self.T)
+        self.assertIn("point(s) à surveiller", texte)
+        self.assertIn("ALIGN TABLEAU bridge non joignable", texte)
+        self.assertNotIn("Tout est opérationnel", texte)
+
+    def test_bridge_tableau_frais_est_reconnu(self):
+        with (
+            patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            patch.object(ab, "CHAINE", dict(ab.CHAINE, lu={"BTC": self.T - 30, "GOLD": self.T - 30})),
+            patch.object(ab, "cme_ouvert", return_value=True),
+        ):
+            texte = ab.texte_statut(self.etat(), self.derniers(), self.T)
+        self.assertIn("Tout est opérationnel", texte)
+        self.assertIn("ALIGN TABLEAU connecté", texte)
+
     def test_jamais_le_plan_de_l_ancienne_analyse_seulement_la_position_du_tableau(self):
         self.assertNotIn("plan SHORT", self.statut())      # l'ancienne analyse dit SHORT, le tableau n'a rien
         self.assertNotIn("/11 UT", self.statut())
-        t = self.statut(self.etat(agenda_positions={"BTC": {"pos": {"sens": "LONG", "entry": 49351.47}}}))
+        t = self.statut(self.etat(agenda_positions={"BTC": {"pos": {"sens": "LONG", "entry": 49351.47, "annoncee": True}}}))
         self.assertIn("BTC : données à jour, ALIGN TABLEAU : position ACHAT en cours, entrée 49351.47", t)
         self.assertIn("GOLD : données à jour, ALIGN TABLEAU : aucune position en cours", t)      # jamais un marché sur l'autre
 

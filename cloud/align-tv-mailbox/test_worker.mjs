@@ -14,7 +14,7 @@ const namespace = {
 const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace };
 const call = async (m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), env); return [r.status, await r.json()]; };
 const ok = (c, msg) => { if (!c) { console.log("ÉCHEC", msg); process.exit(1); } console.log("OK  ", msg); };
-let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok, "health");
+let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok && b.canonicalSource === "ALIGN_TABLEAU", "health source canonique TABLEAU");
 [s] = await call("POST", "/ingest/" + "x".repeat(40), "{}"); ok(s === 401, "ingest refusé sans bon jeton");
 [s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"AUTRE"}'); ok(s === 202 && b.ignored, "message non ALIGN ignoré");
 [s] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"EURUSD"}'); ok(s === 400, "symbole hors liste refusé");
@@ -44,7 +44,7 @@ const TV = { "cf-connecting-ip": "52.89.214.238" };
 const AUTH = { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN };
 const micro = (o) => JSON.stringify({ source: "MICROPULSE_SIMPLE", event: "ENTRY_LONG", tickerid: "COINBASE:BTCUSD", bar_time: "2026-12-13T18:00:00Z",
   interval: "1", close: 47900, entry: 47903.03, sl: 47885.25, tp: 47940.96, ...o });
-[s, b] = await call("GET", "/health"); ok(b.sources.includes("MICROPULSE_SIMPLE") && b.source === "ALIGN_MTF_PRO_V25", "health annonce la 2e source sans changer la source ALIGN");
+[s, b] = await call("GET", "/health"); ok(b.canonicalSource === "ALIGN_TABLEAU" && b.legacySources.includes("ALIGN_MTF_PRO_V25") && b.legacySources.includes("MICROPULSE_SIMPLE"), "health distingue TABLEAU canonique des flux historiques");
 [s, b] = await call("POST", "/ingest/tradingview", micro({}), TV); ok(s === 200 && b.symbol === "BTCUSD" && b.event === "ENTRY_LONG", "Micropulse BTC accepté depuis une IP TradingView");
 [s] = await call("POST", "/ingest/tradingview", micro({}), { "cf-connecting-ip": "1.2.3.4" }); ok(s === 401, "Micropulse refusé hors IP TradingView");
 [s, b] = await call("GET", "/micropulse?symbol=BTCUSD"); ok(s === 401, "lecture Micropulse refusée sans jeton");

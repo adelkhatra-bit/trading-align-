@@ -240,6 +240,8 @@ class TableauStore:
         self._evenements = {m: deque(maxlen=GARDER_PAR_MARCHE) for m in SYMBOLE_MARCHE}
 
     def ingest(self, payload, now_ms=None):
+        if not isinstance(payload, dict) or str(payload.get("interval") or "").strip() != "1":
+            return 422, {"ok": False, "error": "intervalle_non_m1"}
         maintenant = int(now_ms if now_ms is not None else time.time() * 1000)
         evt, erreur = normaliser(payload, _recu_ms(payload, maintenant))
         if erreur:
@@ -485,8 +487,8 @@ ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
 _VERSION = {}
-# Versions anterieures dont chaque champ necessaire a une ENTREE (sens, Entry, SL, TP 1 a 3) est present et relu a
-# l'identique. Ce n'est PAS une compatibilite totale : voir ce qui leur manque.
+# Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
+# Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
 VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
                      "M1-20261226-17": "meme format ; entree a la cloture au lieu du bord de la zone",
                      "M1-20261226-18": "meme format ; sans message d'arrivee sur zone",
@@ -534,7 +536,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-60": "meme moteur ; seul le nom des zones contre la 4 h change",
                      "M1-20261228-61": "meme moteur ; seule la couleur des zones change",
                      "M1-20261228-63": "meme format ; sans l'entree sur l'order block 5 min",
-                     "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points"}
+                     "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points",
+                     "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses"}
 
 
 def version_attendue(chemin=PINE):
@@ -557,14 +560,16 @@ def _or_comme_btc(moteur):
 def controler(evt, attendue=None):
     """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
 
-    refus : l'entrée viole une règle mesurée de l'or (contre le jour sans la 1 h, stop trop serré). Rien n'est recalculé :
-    on relit les valeurs envoyées par le graphique. Valeur absente = règle non jugée."""
+    Seule la version exacte du Pine déployé peut créer un PLAN ou une PREPARATION.
+    Les anciennes versions lisibles servent au suivi historique d'une position déjà ouverte,
+    jamais à créer une nouvelle entrée. Les filtres GOLD relisent les valeurs du graphique."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
         return [], []
     refus, avis = [], []
     attendue = attendue or version_attendue()
-    if attendue and evt.get("moteur") != attendue and evt.get("moteur") not in VERSIONS_LISIBLES:
-        avis.append("Alerte TradingView pas à jour : dis-le à Claude")
+    if attendue and evt.get("moteur") != attendue:
+        avis.append("Alerte TradingView pas à jour : dis-le à Claude et vérifie la version ALIGN TABLEAU")
+        refus.append("version moteur périmée")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
         # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.
