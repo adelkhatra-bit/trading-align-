@@ -169,10 +169,10 @@ def normaliser(payload, recu_ms):
     sens = str(payload.get("sens") or "").strip().upper()
     if sens in SENS:
         evt["sens"] = sens
-    if isinstance(payload.get("ob"), bool):
-        evt["ob"] = payload["ob"]
     elif evenement not in INFOS:
         return None, "sens_inconnu"
+    if isinstance(payload.get("ob"), bool):
+        evt["ob"] = payload["ob"]
     # Une zone approchee SANS sens est un marche indecis, pas un message invalide : le
     # graphique envoie NEUTRE et le Worker omet le champ. La refuser la faisait disparaitre.
     if evenement in TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, PROGRESSION):      # rappel facultatif de la position en cours, pour la protection
