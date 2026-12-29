@@ -480,12 +480,23 @@ class StatutOperationnel(unittest.TestCase):
     def test_bridge_tableau_frais_est_reconnu(self):
         with (
             patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
-            patch.object(ab, "CHAINE", dict(ab.CHAINE, lu={"BTC": self.T - 30, "GOLD": self.T - 30})),
+            patch.object(ab, "CHAINE", dict(ab.CHAINE, lu={"BTC": self.T - 30, "GOLD": self.T - 30}, valide={"BTC": self.T - 30, "GOLD": self.T - 30})),
             patch.object(ab, "cme_ouvert", return_value=True),
         ):
             texte = ab.texte_statut(self.etat(), self.derniers(), self.T)
         self.assertIn("Tout est opérationnel", texte)
         self.assertIn("ALIGN TABLEAU connecté", texte)
+
+    def test_bridge_joignable_mais_payload_tableau_invalide_ne_compte_pas_operationnel(self):
+        with (
+            patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            patch.object(ab, "CHAINE", dict(ab.CHAINE, lu={"BTC": self.T - 30, "GOLD": self.T - 30}, valide={})),
+            patch.object(ab, "cme_ouvert", return_value=True),
+        ):
+            texte = ab.texte_statut(self.etat(), self.derniers(), self.T)
+        self.assertIn("point(s) à surveiller", texte)
+        self.assertIn("bridge répond, payload TABLEAU invalide", texte)
+        self.assertNotIn("Tout est opérationnel", texte)
 
     def test_jamais_le_plan_de_l_ancienne_analyse_seulement_la_position_du_tableau(self):
         self.assertNotIn("plan SHORT", self.statut())      # l'ancienne analyse dit SHORT, le tableau n'a rien

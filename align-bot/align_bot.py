@@ -3840,7 +3840,8 @@ def statut_sys(etat, r, now=None):
     if mode_tableau_canonique():
         marche = (r or {}).get("market")
         dernier_lu = ((CHAINE.get("lu") or {}).get(marche)) if marche in MARCHES else None
-        tv = isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+        dernier_valide = ((CHAINE.get("valide") or {}).get(marche)) if marche in MARCHES else None
+        tv = isinstance(dernier_valide, (int, float)) and 0 <= now - float(dernier_valide) <= 60
         source = "TABLEAU"
     else:
         tv = bool(((r or {}).get("tv_indicator_mtf") or {}).get("available"))
@@ -4973,7 +4974,7 @@ def livrer_abonnes(etat, now):
 # Adel, 25 decembre : « il ne faut plus jamais qu'on ait ce probleme-la ».
 # Il n'avait aucun moyen de distinguer une chaine morte d'un marche sans rien a
 # dire. Ce message repond a cette question, et a elle seule : jamais de signal.
-CHAINE = {"lu": {}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+CHAINE = {"lu": {}, "valide": {}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
 RELAIS_ETAT = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "align_relais_etat.json")
 BATTEMENT_PERIODE_S = int(os.environ.get("ALIGN_BATTEMENT_S", "3600") or 3600)
 BATTEMENT_MUET_S = int(os.environ.get("ALIGN_BATTEMENT_MUET_S", "5400") or 5400)
@@ -5123,9 +5124,17 @@ def lire_tableau(marche):
     # qu'il a livre un evenement. Un bridge qui repond de travers n'est pas une
     # panne de liaison : il ne doit pas etre annonce comme injoignable.
     CHAINE["lu"][marche] = time.time()
-    if not isinstance(corps, dict) or not corps.get("ok") or corps.get("market") != marche:
+    if not isinstance(corps, dict) or corps.get("ok") is not True or corps.get("market") != marche:
         return []
-    evenements = [e for e in (corps.get("events") or []) if isinstance(e, dict) and e.get("marche") == marche]
+    evenements = corps.get("events")
+    # Le contrat exige une liste d'événements tous rattachés au marché demandé.
+    # Une liste vide est valide (marché calme) ; un type ou marché incohérent ne l'est pas.
+    if not isinstance(evenements, list) or any(
+        not isinstance(e, dict) or e.get("marche") != marche for e in evenements
+    ):
+        return []
+    # Séparer la validité métier de la simple réponse HTTP.
+    CHAINE.setdefault("valide", {})[marche] = time.time()
     if evenements:
         CHAINE["recu"][marche] = time.time()
     return evenements
@@ -14260,8 +14269,15 @@ def controles_statut(etat, derniers, now=None):
             position = "aucune position en cours"
         if mode_tableau_canonique():
             dernier_lu = ((CHAINE.get("lu") or {}).get(m))
-            tableau_ok = isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
-            source = "ALIGN TABLEAU connecté" if tableau_ok else "ALIGN TABLEAU bridge non joignable (lecture absente ou >60 s)"
+            dernier_valide = ((CHAINE.get("valide") or {}).get(m))
+            bridge_recent = isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+            tableau_ok = isinstance(dernier_valide, (int, float)) and 0 <= now - float(dernier_valide) <= 60
+            if tableau_ok:
+                source = "ALIGN TABLEAU connecté"
+            elif bridge_recent:
+                source = "bridge répond, payload TABLEAU invalide ou non conforme"
+            else:
+                source = "ALIGN TABLEAU bridge non joignable (lecture absente ou >60 s)"
             out.append(("ok" if tableau_ok else "attention", f"{ic} {m} : données à jour, {source}, {position}"))
         else:
             out.append(("ok", f"{ic} {m} : données à jour, ALIGN TABLEAU : {position}"))
@@ -16298,9 +16314,9 @@ def construire_live(etat, derniers, now=None):
         except Exception as exc:
             print("ALIGN_LIVE_TABLEAU_READ_FAILED market=" + m + " error=" + type(exc).__name__, flush=True)
             evenements = []
-        dernier_lu = (CHAINE.get("lu") or {}).get(m)
+        dernier_valide = (CHAINE.get("valide") or {}).get(m)
         bridge_ok = bool(evenements) or (
-            isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+            isinstance(dernier_valide, (int, float)) and 0 <= now - float(dernier_valide) <= 60
         )
         cycles = [
             e for e in evenements

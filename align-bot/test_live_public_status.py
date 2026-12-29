@@ -37,6 +37,7 @@ class LivePublicStatusTests(unittest.TestCase):
             r.update(legacy)
         chaine = {
             "lu": {"BTC": self.NOW if lu else self.NOW - 600, "GOLD": self.NOW if lu else self.NOW - 600},
+            "valide": {"BTC": self.NOW if lu else self.NOW - 600, "GOLD": self.NOW if lu else self.NOW - 600},
             "recu": {}, "evt": {}, "livre": {}, "orphelin": {},
         }
         with patch.object(ab, "CHAINE", chaine), \

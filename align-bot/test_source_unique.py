@@ -60,7 +60,7 @@ class SourceUnique(unittest.TestCase):
     def test_statut_sys_utilise_la_fraicheur_tableau_en_mode_canonique(self):
         with (
             mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
-            mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}}),
+            mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}, "valide": {"BTC": 1000.0}}),
         ):
             message = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
             self.assertIn("TABLEAU✅", message)
@@ -70,6 +70,49 @@ class SourceUnique(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}):
             historique = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
             self.assertIn("TV❌", historique)
+
+    def test_bridge_repondant_avec_payload_invalide_ne_devient_pas_vert(self):
+        with (
+            mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}),
+            mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}, "valide": {}}),
+        ):
+            message = ab.statut_sys({}, {"market": "BTC"}, now=1030.0)
+            self.assertIn("TABLEAU❌", message)
+            self.assertNotIn("TABLEAU✅", message)
+
+    def test_lire_tableau_distingue_reponse_valide_vide_et_payload_invalide(self):
+        def lecture(payload):
+            reponse = mock.MagicMock()
+            reponse.__enter__.return_value.read.return_value = json.dumps(payload).encode("utf-8")
+            chaine = {"lu": {}, "valide": {}, "recu": {}}
+            with (
+                mock.patch.object(ab, "ALIGN_TV_API_URL", "http://bridge"),
+                mock.patch.object(ab, "ALIGN_TV_READ_TOKEN", "lecture-test"),
+                mock.patch.object(ab, "CHAINE", chaine),
+                mock.patch.object(ab.urllib.request, "urlopen", return_value=reponse),
+            ):
+                resultat = ab.lire_tableau("BTC")
+            return resultat, chaine
+
+        evenements, valide = lecture({"ok": True, "market": "BTC", "events": []})
+        self.assertEqual(evenements, [])
+        self.assertIn("BTC", valide["valide"])  # marché calme, réponse métier valide
+
+        evenements, invalide = lecture({"ok": False, "market": "BTC", "events": []})
+        self.assertEqual(evenements, [])
+        self.assertIn("BTC", invalide["lu"])     # transport joignable
+        self.assertNotIn("BTC", invalide["valide"])  # réponse métier invalide
+
+        for payload in (
+            {"ok": True, "market": "BTC", "events": {}},
+            {"ok": True, "market": "BTC", "events": [{"marche": "GOLD"}]},
+            {"ok": True, "market": "GOLD", "events": []},
+        ):
+            with self.subTest(payload=payload):
+                evenements, invalide = lecture(payload)
+                self.assertEqual(evenements, [])
+                self.assertIn("BTC", invalide["lu"])
+                self.assertNotIn("BTC", invalide["valide"])
 
     def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
         """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
