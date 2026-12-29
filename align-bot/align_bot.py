@@ -5247,7 +5247,17 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         return 0
     for marche in MARCHES:
         ferme = marche != "BTC" and not cme_ouvert(int(maintenant))
-        for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
+        def ordre_evenement(evt):
+            # La bougie du graphique prime sur l'heure d'arrivée du webhook : une TP de la
+            # minute précédente ne doit pas être perdue parce que son POST est arrivé après le STOP.
+            morceaux = str(evt.get("id") or "").split("~")[0].split("|")
+            brut = morceaux[2] if len(morceaux) >= 3 else ""
+            barre = int(brut) if brut.isdigit() and len(brut) >= 12 else int(evt.get("recu_ms") or 0)
+            evenement = evt.get("evenement")
+            priorite = 0 if evenement == align_tableau_source.PLAN else 1 if evenement == align_tableau_source.PLAN_EFFACE else 2
+            return barre, priorite, int(evt.get("recu_ms") or 0)
+
+        for evt in sorted(lecteur(marche) or [], key=ordre_evenement):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
@@ -5294,6 +5304,14 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             est_plan = evt.get("evenement") == align_tableau_source.PLAN
             if est_plan and position and align_tableau_source.controler(evt)[0]:
                 align_agenda.marquer(positions, evt, "refusee")      # « n'entre pas » : aucun suivi ne doit laisser croire le contraire
+            if position and evt.get("evenement") == align_tableau_source.PLAN_EFFACE and "STOP TOUCHE" in str(evt.get("texte") or ""):
+                stop_initial, stop_actuel = position.get("sl"), position.get("stop")
+                est_suiveur = bool(position.get("suiveur")) or (
+                    stop_initial is not None and stop_actuel is not None and abs(float(stop_actuel) - float(stop_initial)) > 1e-9
+                )
+                evt = dict(evt, tp_atteints=int(position.get("tp") or 0),
+                           tp_total=int(position.get("tp_total") or 0),
+                           stop_est_suiveur=est_suiveur)
             if position and not est_plan and position.get("annoncee") is False:
                 evt = dict(evt, rappel=dict(position))
             if position and evt.get("evenement") in align_tableau_source.SUIVI_POSITION:
