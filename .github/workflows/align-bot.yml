@@ -252,7 +252,7 @@ jobs:
         run: python3 ai_healthcheck.py
 
       - name: Démarrer le bridge local + relais de la boîte aux lettres TradingView
-        # Chaîne réelle : alertes du Pine v25 → Worker Cloudflare (IP TradingView uniquement)
+        # Chaîne réelle : alertes ALIGN TABLEAU M1 → Worker Cloudflare (IP TradingView uniquement)
         # → relais (lecture avec jeton dérivé de CLOUDFLARE_API_TOKEN) → align_tv_bridge.py
         # (127.0.0.1:4100, seule validation) → bot. Jetons locaux aléatoires, masqués, propres au run.
         # Sans secret Cloudflare (ou si ALIGN_TV_API_URL est déjà fourni), l'étape ne fait rien.
