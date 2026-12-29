@@ -86,6 +86,12 @@ class SourceUnique(unittest.TestCase):
         self.assertIn('if TOKEN and not tableau_canonique and cle.get("trade")', source)
         self.assertIn('coach(etat, nom_marche, r, cle)', source)
         self.assertIn('live_pnl(etat, nom_marche, cle, r)', source)
+        for nom in ("_maj_chronos_verrouille", "synchroniser_veille_auto",
+                    "_demarrer_scanner_scalp_test", "_demarrer_scanner_scalp_auto"):
+            bloc = source.split("def " + nom + "(", 1)[1].split("\\n\\ndef ", 1)[0]
+            self.assertIn("if mode_tableau_canonique():", bloc, nom)
+        self.assertIn("if not tableau_canonique:\\n            synchroniser_veille_auto", source)
+        self.assertIn("notifier_canal_marche(etat, nom_marche, r, cle)", source)
         # Les appels legacy sont sous le garde canonique ; TABLEAU continue dans sa boucle dédiée.
         tour = next(n for n in FONCTIONS if n.name == "un_tour")
         self.assertTrue(appelle(tour, "mode_tableau_canonique"))
