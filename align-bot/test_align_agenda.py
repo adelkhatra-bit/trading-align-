@@ -108,12 +108,12 @@ class Suivi(unittest.TestCase):
                                tickerid="OANDA:XAUUSD", moteur=src.version_attendue(),
                                entry=3600.0, tp1=3620.0)
         self.assertIsNone(ag.suivre(p, autre_fournisseur))
-        autre_moteur = evt("TP2", 1120, "GOLD", "LONG", position="1798286400000",
-                           tickerid="FOREXCOM:XAUUSD", moteur="M1-20261229-66",
-                           entry=3600.0, tp2=3630.0)
-        self.assertIsNone(ag.suivre(p, autre_moteur))
-        self.assertEqual(p["GOLD"]["pos"]["tp"], 0)
-        self.assertEqual(len(p["GOLD"]["orphelins"]), 2)
+        ancien_moteur = evt("TP2", 1120, "GOLD", "LONG", position="1798286400000",
+                             tickerid="FOREXCOM:XAUUSD", moteur="M1-20261229-66",
+                             entry=3600.0, tp2=3630.0)
+        self.assertIs(ag.suivre(p, ancien_moteur), p["GOLD"]["pos"])
+        self.assertEqual(p["GOLD"]["pos"]["tp"], 2)
+        self.assertEqual(len(p["GOLD"]["orphelins"]), 1)
 
     def test_cycle_final_tp_recu_apres_sortie(self):
         p = {}
