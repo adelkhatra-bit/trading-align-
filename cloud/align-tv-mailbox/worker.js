@@ -383,7 +383,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, sources: [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE] });
+      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, canonicalSource: TABLEAU_SOURCE, legacySources: [SOURCE, MICRO_SOURCE], sources: [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE] });
     }
 
     // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.

@@ -124,7 +124,9 @@ TradingView ALIGN TABLEAU (Pine)
         → diffuser_tableau()
         → Telegram
 
-Le Worker et TableauStore refusent tout intervalle différent de 1.
+Le Worker et TableauStore refusent tout intervalle différent de 1. Le endpoint /health
+annonce explicitement canonicalSource=ALIGN_TABLEAU ; le workflow de déploiement vérifie
+les endpoints /tableau de BTC et GOLD, pas seulement l'ancienne boîte /mailbox.
 Le relais de production est lancé avec ALIGN_TABLEAU_CANONICAL_ONLY=1 :
 les boîtes MTF historiques et Micropulse ne sont pas relayées. Le bot neutralise
 également les plans locaux/MTF et n'utilise que les événements du TABLEAU pour

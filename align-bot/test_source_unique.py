@@ -129,6 +129,9 @@ class SourceUnique(unittest.TestCase):
         ):
             self.assertIn(garde, PINE)
         self.assertIn('String(payload.interval ?? "").trim() !== "1"', WORKER)
+        self.assertIn('canonicalSource: TABLEAU_SOURCE', WORKER)
+        deploy = (ICI.parent / ".github" / "workflows" / "align-mailbox-secrets.yml").read_text(encoding="utf-8")
+        self.assertIn('sante.get("canonicalSource") == "ALIGN_TABLEAU"', deploy)
         source = (ICI / "align_tableau_source.py").read_text(encoding="utf-8")
         self.assertIn('str(payload.get("interval") or "").strip() != "1"', source)
 
