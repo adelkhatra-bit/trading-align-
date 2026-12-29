@@ -105,7 +105,7 @@ compatibles avec les événements historiques. Les événements de suivi d'une p
 déjà ouverte (TP, déplacement de stop, sortie) restent acceptés même si le moteur a
 été mis à jour : ils ne peuvent pas ouvrir une nouvelle position.
 
-DEBUT_MOTEUR est fixé au 29 décembre 2026 à 12 h, heure de Paris. La nouvelle
+DEBUT_MOTEUR est fixé au 29 décembre 2026 à 0 h, heure de Paris. La nouvelle
 règle ne rejoue donc pas les bougies antérieures comme si elle avait été active.
 
 ---
