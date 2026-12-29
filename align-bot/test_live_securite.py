@@ -98,7 +98,12 @@ class DonneesLive(unittest.TestCase):
         }, now * 1000)
         self.assertIsNone(erreur)
         derniers = {"GOLD": self._r(), "BTC": self._r()}
-        etat = {"bot": "align_mtf_adel_bot"}
+        etat = {
+            "bot": "align_mtf_adel_bot",
+            "agenda_positions": {"GOLD": {"pos": {
+                "sens": "LONG", "entry": 4000.0, "maj": now, "annoncee": True, "refusee": False
+            }}},
+        }
         chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
         evenements = {"BTC": [preparation], "GOLD": [plan]}
         with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: evenements[m]), \
@@ -113,6 +118,26 @@ class DonneesLive(unittest.TestCase):
         text = json.dumps(data)
         for forbidden in ("4000", "3990", "4020", "entry", "sl", "tp", "price", "token"):
             self.assertNotIn(forbidden, text.lower())
+
+    def test_public_live_does_not_promote_an_unannounced_plan(self):
+        now = 1_800_000_000
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": src.version_attendue(), "bar_time": str(now * 1000),
+            "sens": "LONG", "entry": 4000.0, "sl": 3990.0, "tp1": 4020.0,
+            "texte": "ENTRY READY",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        derniers = {"GOLD": self._r(), "BTC": self._r()}
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        etat = {"agenda_positions": {"GOLD": {"pos": {
+            "sens": "LONG", "entry": 4000.0, "maj": now, "annoncee": False, "refusee": False
+        }}}}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: [plan] if m == "GOLD" else []), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live(etat, derniers, now)
+        gold = next(m for m in data["marches"] if m["m"] == "GOLD")
+        self.assertEqual((gold["etat"], gold["biais"], gold["profil"]), ("calme", "indecis", "aucun"))
 
     def test_public_live_rejects_expired_and_legacy_plans(self):
         now = 1_800_000_000
