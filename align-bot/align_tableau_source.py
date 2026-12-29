@@ -583,7 +583,7 @@ def controler(evt, attendue=None):
             if evt.get("ob") is True:
                 if risque < 0.10 * evt["atr15"] or risque > 0.75 * evt["atr15"]:
                     refus.append("stop OB hors gabarit (0,10 à 0,75 ATR15)")
-            elif risque < 0.99 * evt["atr15"]:
+            elif risque < 1.0 * evt["atr15"]:
                 refus.append("stop trop serré")
     return refus, avis
 
