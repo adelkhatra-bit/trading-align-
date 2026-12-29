@@ -277,7 +277,8 @@ def _ligne(pos, anglais=False):
     w, pts = _mots(anglais), points(pos)
     heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
     n_tp = max(0, min(3, int(pos.get("tp") or 0)))
-    if pos.get("motif") == "stop":
+    motif = pos.get("motif")
+    if motif in ("stop", "tp"):
         total_tp = int(pos.get("tp_total") or 0)
         noms_tp = ", ".join(f"TP{k}" for k in range(1, n_tp + 1))
         if anglais:
@@ -285,7 +286,7 @@ def _ligne(pos, anglais=False):
         else:
             tp = (f" · après {n_tp}/{total_tp} TP atteints ({noms_tp})" if n_tp else f" · avant tout TP (0/{total_tp})") if total_tp else (f" · après {n_tp} TP" if n_tp else " · avant tout TP")
     else:
-        tp = f" · TP{n_tp} {w['touche']}" if n_tp and pos.get("motif") != "tp" else ""
+        tp = f" · TP{n_tp} {w['touche']}" if n_tp else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
             + (f"  {_pts(pts)}" if pts is not None else "") + f"\n   {nature(pos, anglais)}{tp} · {heure}")
 
