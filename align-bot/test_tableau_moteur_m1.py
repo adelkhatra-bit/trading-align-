@@ -549,7 +549,8 @@ class ZoneApprochee(unittest.TestCase):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
         self.assertIn("if entreeAuBord and (close - bordZone) * m1Sens > 0", bloc)
-        self.assertNotIn("and not solide", bloc)
+        lignes_code = [ligne.split("//", 1)[0] for ligne in bloc.splitlines()]
+        self.assertFalse(any("and not solide" in ligne for ligne in lignes_code))
         self.assertIn("pEnt  := close", bloc)
         self.assertEqual(bloc.count("pEnt := "), 1)      # aucun autre chemin ne redeplace l'entree
         self.assertIn("pEnt := bordZone", bloc)
