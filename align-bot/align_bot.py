@@ -5234,6 +5234,21 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
             evenement_suivi = evt.get("evenement") in align_tableau_source.SUIVI_POSITION
             if moteur_perime and evt.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
+                # Les anciens plans sont rejetés avant toute écriture de position ou diffusion abonnés.
+                # Le rejet est mémorisé une seule fois ; un moteur inconnu déclenche en plus une note privée au propriétaire.
+                vus = (memoire.get(marche) or {}).get("vus") or []
+                nouveau_rejet = evt.get("id") not in vus
+                noter_statut(etat, evt, "version_moteur_perimee", maintenant)
+                align_tableau_source.ranger(memoire, evt)
+                if nouveau_rejet and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES:
+                    note = (
+                        "⚠️ ALIGN TABLEAU — MOTEUR INCONNU BLOQUÉ\\n"
+                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\\n"
+                        "Claude-era : contrôle de compatibilité.\\n"
+                        "Aucune position créée et aucun signal diffusé aux abonnés."
+                    )
+                    for cid in proprios:
+                        _telegram_envoyer_tableau(etat, cid, note, marche)
                 print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee", flush=True)
                 continue
             if moteur_perime and (
@@ -16228,75 +16243,74 @@ LIVE_BRANCHE, LIVE_FICHIER = "live-data", "live.json"
 LIVE_INTERVALLE, LIVE_RAFRAICHIR = 120, 300      # tentative toutes les 2 min ; republication forcée au plus toutes les 5 min
 
 def construire_live(etat, derniers, now=None):
-    """Contenu public sans niveaux : en mode bridge obligatoire, biais/UT/profil viennent uniquement de Pine v25."""
+    """État public sans niveaux : direction et statut viennent exclusivement des événements ALIGN TABLEAU."""
     now = now or time.time()
     marches = []
-    tf_requis = tuple(tf for tf, _ in TELEGRAM_TF_VIEWS)
+    attendu = align_tableau_source.version_attendue()
+    positions = etat.get("agenda_positions") or {}
     for m in MARCHES:
         r = derniers.get(m)
         if not r:
             continue
-        cle = etat.get(m, {})
-        statut, _ = etat_marche_hb(m, r, now)
-        if r.get("require_tv_bridge"):
-            bridge = r.get("tv_indicator_mtf") or {}
-            snapshots = bridge.get("snapshots") if isinstance(bridge.get("snapshots"), dict) else {}
-            active_tf = str(bridge.get("activeTimeframe") or "").upper()
-            active = snapshots.get(active_tf) or {}
-            m15_snapshot = snapshots.get("M15") or {}
-            # M15 canonique + UT réellement affichée doivent rester fraîches. Les autres UT sont
-            # secondaires pour ce résumé public : elles sont comptées uniquement si fraîches,
-            # sans rendre tout le marché « périmé » lorsqu'une UT longue manque.
-            complet = (
-                bridge.get("available") is True
-                and bridge.get("canonicalPlanFresh") is True
-                and m15_snapshot.get("fresh") is True
-                and active_tf in {tf for tf, _ in TELEGRAM_TF_VIEWS}
-                and active.get("fresh") is True
+        statut_marche, _ = etat_marche_hb(m, r, now)
+        fiche_position = positions.get(m) if isinstance(positions, dict) else {}
+        position = (fiche_position or {}).get("pos") if isinstance(fiche_position, dict) else None
+        position_active = isinstance(position, dict) and not position.get("refusee")
+        try:
+            evenements = lire_tableau(m) or []
+        except Exception as exc:
+            print("ALIGN_LIVE_TABLEAU_READ_FAILED market=" + m + " error=" + type(exc).__name__, flush=True)
+            evenements = []
+        dernier_lu = (CHAINE.get("lu") or {}).get(m)
+        bridge_ok = bool(evenements) or (
+            isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+        )
+        cycles = [
+            e for e in evenements
+            if isinstance(e, dict)
+            and e.get("marche") == m
+            and e.get("moteur") == attendu
+            and e.get("evenement") in (
+                align_tableau_source.PLAN, align_tableau_source.PLAN_EFFACE,
+                align_tableau_source.PREPARATION, "ZONE_APPROCHEE"
             )
-            if not complet:
-                # Jamais de biais/compteur local lorsque Pine est obligatoire ou que M15/UT active est périmée.
-                sens, nb_ut, profil = 0, 0, "aucun"
-                # Adel, 25 déc. 2026 : ALIGN TABLEAU est la source unique ; les instantanés
-                # par unité de temps du v25 retiré n'arrivent plus jamais. L'absence de plan
-                # n'est donc pas une panne : « perime » reste réservé au flux de prix
-                # réellement en retard (etat_marche_hb), sinon le marché est simplement calme.
-                etat_l = ("ferme" if statut == "ferme" else
-                          "perime" if statut == "perime" else "calme")
-            else:
-                directions = [
-                    snapshots[tf].get("direction")
-                    for tf in tf_requis
-                    if isinstance(snapshots.get(tf), dict)
-                    and snapshots[tf].get("fresh") is True
-                    and snapshots[tf].get("direction") in (-1, 1)
-                ]
-                haussieres = sum(1 for direction in directions if direction == 1)
-                baissieres = sum(1 for direction in directions if direction == -1)
-                robot = m15_snapshot.get("robotV12") or {}
-                plan = plan_indicateur(r)
-                if plan and plan.get("available"):
-                    sens = int(plan["direction"])
-                    nb_ut = haussieres if sens == 1 else baissieres
-                elif haussieres >= MIN_ALIGN and haussieres > baissieres:
-                    sens, nb_ut = 1, haussieres
-                elif baissieres >= MIN_ALIGN and baissieres > haussieres:
-                    sens, nb_ut = -1, baissieres
+            and 0 <= now * 1000 - int(e.get("recu_ms") or 0) <= align_tableau_source.CONSERVATION_MS
+        ]
+        dernier = max(cycles, key=lambda e: int(e.get("recu_ms") or 0)) if cycles else None
+        sens = 0
+        profil = "aucun"
+        etat_live = "calme"
+        if statut_marche == "ferme":
+            etat_live = "ferme"
+        elif statut_marche == "perime" or not bridge_ok:
+            etat_live = "perime"
+        elif position_active:
+            sens = 1 if position.get("sens") == "LONG" else -1 if position.get("sens") == "SHORT" else 0
+            etat_live = "entree" if sens else "calme"
+            profil = "TABLEAU" if sens else "aucun"
+        elif dernier:
+            evenement = dernier.get("evenement")
+            age_ms = now * 1000 - int(dernier.get("recu_ms") or 0)
+            if evenement == align_tableau_source.PLAN and age_ms <= align_tableau_source.MAX_AGE_PLAN_MS:
+                refusee = isinstance(position, dict) and position.get("refusee") is True
+                sens = 1 if dernier.get("sens") == "LONG" else -1 if dernier.get("sens") == "SHORT" else 0
+                if sens and not refusee:
+                    etat_live, profil = "entree", "TABLEAU"
                 else:
-                    sens, nb_ut = 0, max(haussieres, baissieres)
-                strategie = str((plan or {}).get("strategy") or robot.get("strategy") or "").upper()
-                profil = {"SWING": "SWING", "DAY": "INTRADAY", "SCALPING": "SCALP"}.get(strategie, "aucun")
-                etat_l = ("ferme" if statut == "ferme" else "entree" if cle.get("trade") else
-                          "preparation" if plan and plan.get("available") else "calme")
-        else:
-            # Compatibilité des environnements historiques sans obligation TradingView.
-            e = hb_etat_surveille(r)
-            sens, nb_ut = e["sens"], int(e["n"])
-            profil = {"SWING": "SWING", "DAY": "INTRADAY", "SCALPING": "SCALP"}.get(e["strat"], "aucun")
-            etat_l = ("ferme" if statut == "ferme" else "perime" if statut == "perime" else "entree" if cle.get("trade") else
-                      "preparation" if (cle.get("ordre") or cle.get("prep") or e["strat"]) else "calme")
-        marches.append({"m": m, "etat": etat_l, "biais": {1: "haussier", -1: "baissier", 0: "indecis"}[sens],
-                        "ut": int(nb_ut), "seuil": MIN_ALIGN, "profil": profil})
+                    sens = 0
+            elif evenement in (align_tableau_source.PREPARATION, "ZONE_APPROCHEE") and age_ms <= align_tableau_source.MAX_AGE_MS:
+                sens = 1 if dernier.get("sens") == "LONG" else -1 if dernier.get("sens") == "SHORT" else 0
+                etat_live, profil = "preparation", "TABLEAU"
+            # PLAN_EFFACE, événement trop ancien ou événement non directionnel : calme, jamais de repli MTF.
+        marches.append({
+            "m": m,
+            "etat": etat_live,
+            "biais": {1: "haussier", -1: "baissier", 0: "indecis"}[sens],
+            "ut": 1 if profil == "TABLEAU" else 0,
+            "seuil": 1,
+            "profil": profil,
+            "source": "ALIGN_TABLEAU",
+        })
     return {"v": 1, "maj": int(now), "bot": "@" + str(etat.get("bot") or "align_mtf_adel_bot"), "marches": marches}
 
 def _api_github(chemin, methode="GET", corps=None):
