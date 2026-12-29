@@ -386,6 +386,12 @@ class PreflightRelaisTableau(unittest.TestCase):
         sain, raison = feeder.verifier_etat_relais_tableau(
             {"t": 1010, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}}, now=1000)
         self.assertFalse(sain); self.assertEqual(raison, "horodatage_futur")
+        for valeur in ("NaN", "inf", "-inf", True):
+            with self.subTest(valeur=valeur):
+                sain, raison = feeder.verifier_etat_relais_tableau(
+                    {"t": valeur, "relais": {"BTCUSD": "ok", "XAUUSD": "empty"}}, now=1000)
+                self.assertFalse(sain)
+                self.assertIn("horodatage", raison)
 
     def test_workflow_ne_lance_pas_le_worker_sans_preflight_du_relais(self):
         workflow = (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
