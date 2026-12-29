@@ -147,6 +147,32 @@ class ParcoursEntree(unittest.TestCase):
         self.lire()                                         # relu : rien ne repart
         self.assertEqual(len(self.envois), 6)
 
+    def test_bridge_refuse_les_sources_historiques_en_mode_tableau(self):
+        auth = {"Authorization": "Bearer " + JETON_LEC}
+        health = json.loads(urllib.request.urlopen(
+            urllib.request.Request(f"http://127.0.0.1:{self.p_pont}/health", headers=auth), timeout=5
+        ).read())
+        self.assertEqual(health.get("canonicalSource"), "ALIGN_TABLEAU")
+        self.assertTrue(health.get("legacySourcesDisabled"))
+        for path in ("/bridge/robot-v12/mtf?symbol=BTCUSD", "/bridge/micropulse?symbol=BTCUSD"):
+            with self.assertRaises(urllib.error.HTTPError) as erreur:
+                urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.p_pont}{path}", headers=auth), timeout=5)
+            self.assertEqual(erreur.exception.code, 410)
+        ancien = json.dumps({"source": "ALIGN_MTF_PRO_V25", "symbol": "BTCUSD", "timeframe": "M1"}).encode()
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.p_pont}/ingest/{JETON_IN}", data=ancien,
+            headers={"Content-Type": "application/json"},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as erreur:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(erreur.exception.code, 410)
+        tableau = json.loads(urllib.request.urlopen(
+            urllib.request.Request(f"http://127.0.0.1:{self.p_pont}/bridge/tableau?symbol=BTCUSD", headers=auth),
+            timeout=5,
+        ).read())
+        self.assertTrue(tableau.get("ok"))
+        self.assertEqual(tableau.get("symbol"), "BTCUSD")
+
     def test_btc_achat(self):
         self.cycle("BITSTAMP:BTCUSD", "LONG", "BTC-261226-1205", {"zone_low": 48699.68, "zone_high": 48798.74},
                    {"entry": 48798.74, "sl": 48412.31, "tp1": 49185.17, "tp2": 49900.5, "tp3": 50730.25})
