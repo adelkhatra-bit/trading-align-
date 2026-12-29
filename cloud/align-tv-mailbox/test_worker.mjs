@@ -31,7 +31,7 @@ let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok && b.canonicalSo
     { "cf-connecting-ip": "52.89.214.238" });
   ok(s === 202 && b.ignored && b.reason === "canonical_source_only", "Micropulse rejeté en production");
   for (const path of ["/mailbox?symbol=BTCUSD", "/micropulse?symbol=BTCUSD", "/stats", "/debug"]) {
-    [s, b] = await callWithEnv(prod, "GET", path, undefined, AUTH);
+    [s, b] = await callWithEnv(prod, "GET", path, undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
     ok(s === 410 && b.error === "source_unique_align_tableau", path + " désactivé en production");
   }
 }
