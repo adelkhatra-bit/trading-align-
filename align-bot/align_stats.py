@@ -37,6 +37,22 @@ def nouveau():
     return {"ouvertes": {}, "fermees": [], "vus": []}
 
 
+def nombre_objectifs(pos):
+    """Compte les niveaux TP conservés, avec repli sur un total explicitement stocké seulement."""
+    if not isinstance(pos, dict):
+        return 0
+    presents = sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))
+    if presents:
+        return presents
+    try:
+        declare = pos.get("tp_total")
+        if isinstance(declare, bool):
+            return 0
+        return max(0, min(3, int(declare or 0)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _barre(evt):
     """Heure de la bougie (secondes) ; à défaut, l'heure de réception."""
     brut = (str(evt.get("id") or "").split("~")[0].split("|") + [""] * 3)[2]
@@ -57,7 +73,7 @@ def reprendre(positions_agenda):
         stats["ouvertes"][marche] = {
             "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
             "tp1": pos.get("tp1"), "tp2": pos.get("tp2"), "tp3": pos.get("tp3"),
-            "tp_total": pos.get("tp_total", sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))),
+            "tp_total": nombre_objectifs(pos),
             "sl": pos.get("sl"), "stop": pos.get("stop", pos.get("sl")),
             "position": pos.get("position"), "tickerid": pos.get("tickerid"), "moteur": pos.get("moteur"),
             "suiveur": bool(pos.get("suiveur")) or (pos.get("sl") is not None and pos.get("stop") is not None
@@ -81,7 +97,7 @@ def _identite_concorde(pos, evt):
     if entry is not None and abs(float(entry) - float(pos["entry"])) >= 0.015:
         return False
     ev = evt.get("evenement")
-    total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
+    total_tp = nombre_objectifs(pos)
     if ev in ("TP1", "TP2", "TP3"):
         numero = int(ev[2])
         if numero > total_tp:
@@ -108,8 +124,10 @@ def _fermer(stats, marche, sortie, motif, t):
     if pos is None:
         return None
     pos.update({"sortie": sortie, "motif": motif, "fin": t})
+    total_tp = nombre_objectifs(pos)
+    pos["tp_total"] = total_tp
     if motif == "tp":
-        pos["tp"] = max(pos["tp"], int(pos.get("tp_total") or 0))
+        pos["tp"] = max(pos["tp"], total_tp)
     stats["fermees"].append(pos)
     del stats["fermees"][:-GARDER]
     return pos
@@ -279,7 +297,7 @@ def _ligne(pos, anglais=False):
     n_tp = max(0, min(3, int(pos.get("tp") or 0)))
     motif = pos.get("motif")
     if motif in ("stop", "tp"):
-        total_tp = int(pos.get("tp_total") or 0)
+        total_tp = nombre_objectifs(pos)
         noms_tp = ", ".join(f"TP{k}" for k in range(1, n_tp + 1))
         if anglais:
             tp = (f" · after {n_tp}/{total_tp} TPs ({noms_tp})" if n_tp else f" · before any TP (0/{total_tp})") if total_tp else (f" · after {n_tp} TPs" if n_tp else " · before any TP")
