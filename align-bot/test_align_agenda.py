@@ -77,6 +77,53 @@ class Suivi(unittest.TestCase):
         ag.suivre(p, evt("TP3", 1240, tp3=3650.0, entry=3600.0, sl=3602.0))   # arrive dans le desordre
         self.assertIsNone(p["GOLD"]["pos"])
 
+    def test_tp_tardif_apres_stop_ne_devient_pas_un_tp_du_trade_cloture(self):
+        p = {}
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
+        ag.suivre(p, plan(**identite))
+        sortie = evt("PLAN_EFFACE", 1240, "GOLD", "LONG", **identite,
+                     solde=["LONG", 3600.0], texte="🛑 STOP TOUCHE, SORS — XAUUSD · Sortie  3590.00")
+        ag.suivre(p, sortie)
+        self.assertEqual(p["GOLD"]["derniere"]["fin_motif"], "stop")
+        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3630.0)
+        self.assertIsNone(ag.suivre(p, tardif))
+        self.assertEqual(p["GOLD"]["derniere"]["tp"], 0)
+        self.assertIn(tardif["id"], p["GOLD"]["orphelins"])
+
+    def test_tp_tardif_sur_cloture_tp_final_reste_rattache(self):
+        p = {}
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
+        ag.suivre(p, plan(**identite))
+        sortie = evt("PLAN_EFFACE", 1240, "GOLD", "LONG", **identite,
+                     solde=["LONG", 3600.0], texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3630.00")
+        ag.suivre(p, sortie)
+        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3630.0)
+        self.assertIs(ag.suivre(p, tardif), p["GOLD"]["derniere"])
+        self.assertEqual(p["GOLD"]["derniere"]["tp"], 3)
+
+    def test_meme_heure_mais_autre_graphique_ou_moteur_ne_rattache_pas_le_tp(self):
+        p = {}
+        ag.suivre(p, plan(position="1798286400000", tickerid="FOREXCOM:XAUUSD", moteur=src.version_attendue()))
+        autre_fournisseur = evt("TP1", 1060, "GOLD", "LONG", position="1798286400000",
+                               tickerid="OANDA:XAUUSD", moteur=src.version_attendue(),
+                               entry=3600.0, tp1=3620.0)
+        self.assertIsNone(ag.suivre(p, autre_fournisseur))
+        autre_moteur = evt("TP2", 1120, "GOLD", "LONG", position="1798286400000",
+                           tickerid="FOREXCOM:XAUUSD", moteur="M1-20261229-66",
+                           entry=3600.0, tp2=3630.0)
+        self.assertIsNone(ag.suivre(p, autre_moteur))
+        self.assertEqual(p["GOLD"]["pos"]["tp"], 0)
+        self.assertEqual(len(p["GOLD"]["orphelins"]), 2)
+
+    def test_cycle_final_tp_recu_apres_sortie(self):
+        p = {}
+        ag.suivre(p, plan())
+        fin = evt("PLAN_EFFACE", 1240, texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3650.00")
+        ag.suivre(p, fin)
+        ag.suivre(p, evt("TP3", 1240, tp3=3650.0, entry=3600.0))
+        self.assertIsNone(p["GOLD"]["pos"])
+        self.assertEqual(p["GOLD"]["derniere"]["tp"], 3)
+
     def test_vente(self):
         p = {}
         ag.suivre(p, plan(sens="SHORT", entry=3600.0, sl=3610.0))
