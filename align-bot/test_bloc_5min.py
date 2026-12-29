@@ -10,10 +10,6 @@ PINE = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encodin
 MOTEUR = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
 
 
-def stop_bloc(e, st, s, atr):
-    return e - s * max(abs(e - st), 1.01 * atr)
-
-
 def tp_bloc(e, st, n):
     return e + (e - st) * n
 
@@ -65,15 +61,17 @@ class Regle(unittest.TestCase):
         self.assertIn("risque <= 0.75 * atr15", PINE)
         self.assertIn("risque >= risqueMin", PINE)
 
-    def test_sl_et_tp_du_bon_cote_dans_les_deux_sens(self):
-        self.assertIn("f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)", PINE)
+    def test_entree_sl_et_prevision_ob5_utilisent_la_meme_regle(self):
+        self.assertIn("f_entreeOB5(float bas, float haut, int sens) =>", PINE)
+        self.assertIn("f_stopOB5(float bas, float haut, int sens, float atr15) =>", PINE)
+        self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", PINE)
         self.assertIn("f_tpBloc(float e, float st, float n) => e + (e - st) * n", PINE)
-        for e, st, s, atr in ((3596.0, 3600.6, -1, 5.0), (3596.0, 3591.0, 1, 5.0), (48300.0, 48420.0, -1, 90.0), (48300.0, 48250.0, 1, 90.0)):
-            sl = stop_bloc(e, st, s, atr)
-            self.assertGreaterEqual(abs(e - sl), 0.99 * atr)      # le robot refuse un stop plus serré sur l'or
-            tps = [tp_bloc(e, sl, n) for n in (1.01, 2, 3)]
-            self.assertLess((sl - e) * s, 0)
-            self.assertTrue(0 < (tps[0] - e) * s < (tps[1] - e) * s < (tps[2] - e) * s)
+        # Le previsionnel visuel et le PLAN utilisent les memes fonctions OB5.
+        self.assertIn("float ex = bl ? f_entreeOB5(bas, haut, sx)", MOTEUR)
+        self.assertIn("float sl = bl ? f_stopOB5(bas, haut, sx, atr15)", MOTEUR)
+        self.assertIn("if bl and not f_stopOB5Valide(ex, sl, atr15)", MOTEUR)
+        self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB5(cB, cH, cS, atr15)", MOTEUR)
+        self.assertNotIn("f_stopBloc(", PINE)
 
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
