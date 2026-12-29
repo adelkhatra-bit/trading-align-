@@ -203,8 +203,9 @@ function parseShowMessage(raw, type) {
 }
 
 function tableauOnly(env) {
-  // Fermé par défaut : seul un environnement de test/compatibilité explicite peut rouvrir les anciens flux.
-  return String(env.ALIGN_TABLEAU_CANONICAL_ONLY ?? "1") !== "0";
+  // Une configuration canonique explicite est prioritaire ; l'exception exige deux drapeaux réservés aux tests locaux.
+  if (String(env.ALIGN_TABLEAU_CANONICAL_ONLY ?? "1") !== "0") return true;
+  return String(env.ALIGN_TABLEAU_TEST_ALLOW_LEGACY ?? "") !== "1";
 }
 
 function sameSecret(a, b) {
