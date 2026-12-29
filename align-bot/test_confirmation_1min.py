@@ -47,7 +47,7 @@ class Code(unittest.TestCase):
         self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
-        self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                cE := 2", BLOC)
+        self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                    cE := 2", BLOC)
         self.assertIn("if cE == 2 and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))\n                cNeuf := true", BLOC)      # 27 decembre 19 h 30 : aussi dans la zone
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
         self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
@@ -55,7 +55,7 @@ class Code(unittest.TestCase):
 
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):
         """Adel, 28 décembre 11 h 12 : trait figé au contact (48131), le dernier creux était à 48302. Moteur, plan et zone refusée : même règle."""
-        self.assertIn("            if cE == 1\n                cC := cS == 1 ? dH1 : dL1\n            if cE == 1 and not na(cC)", BLOC)
+        self.assertIn("                if cE == 1\n                    cC := cS == 1 ? dH1 : dL1\n                if cE == 1 and not na(cC)", BLOC)
         self.assertIn("            if na(pCas)\n                pC := pS == 1 ? cP : cQ\n            float pTrait", PINE)
         self.assertIn("        float nC = nS == 1 ? cP : cQ\n        float trait", PINE)
 
