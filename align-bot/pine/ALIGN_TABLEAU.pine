@@ -2050,7 +2050,7 @@ array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
 f_force(int n) =>
     int ut = math.abs(n)
-    solide ? (n < 0 ? "OB " + (ut == 1440 ? "jour" : ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 15 ? "15 min" : "5 min") : ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 5 ? "bloc 5 min" : "15 min") : str.tostring(n) + " rebonds
+    n < 0 ? "OB " + (ut == 1440 ? "jour" : ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 15 ? "15 min" : "5 min") : solide ? (ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 5 ? "bloc 5 min" : "15 min") : str.tostring(n) + " rebonds
 float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
@@ -2744,9 +2744,7 @@ f_rangZone(float b, float h) =>
 int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
 // Allumee : une entree peut partir d'ici maintenant. Grise ou RSI en surcharge : ni bip, ni Telegram ; le message part des qu'elle s'allume.
 f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, rsi15) and not f_eteinte(array.get(zt, rg), s)
-// Le texte d'une zone HTF, a l'approche ou au contact : une seule ecriture pour les deux messages.
-// Son entree visee au bord reste une indication de cette zone, jamais un PLAN executable.
-// L'OB 5 min utilise f_entreeOB5 / f_stopOB5 dans le moteur ; ENTRY READY garde seul les niveaux executables.
+// Texte d'une zone HTF ou OB a l'approche / au contact ; les niveaux d'OB sont generes par les fonctions communes du moteur.
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = ut < 0 ? f_entreeOB(bz, hz, sz) : (sz == 1 ? hz : bz)
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
