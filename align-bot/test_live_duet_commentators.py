@@ -138,7 +138,7 @@ class LiveDuetCommentators(unittest.TestCase):
         self.assertIn("live-data/live.json", self.page)
         bot = (ROOT / "align_bot.py").read_text(encoding="utf-8")
         start = bot.index("def construire_live(")
-        end = bot.index("\\ndef _api_github", start)
+        end = bot.index("def _api_github", start)
         builder = bot[start:end]
         self.assertIn("evenements = lire_tableau(m)", builder)
         self.assertIn('e.get("moteur") == attendu', builder)
