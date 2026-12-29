@@ -3008,7 +3008,8 @@ if barstate.islast
             if f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - (cote == 1 ? ph : pb))) and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
-                float entPr = cote == 1 ? ph : pb      // toujours le bord de la zone, comme dans le message
+                bool ob5 = array.get(zt, pr) == 5
+                float entPr = ob5 ? f_entreeOB5(pb, ph, cote) : (cote == 1 ? ph : pb)  // OB5 au quart interieur ; autres zones au bord
                 array<float>  nivPr = array.from(entPr, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
                 array<string> nomPr = array.from("ENTREE", "SL", "TP 1", "TP 2", "TP 3")
                 for i = 0 to 4
