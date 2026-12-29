@@ -159,6 +159,20 @@ class DonneesLive(unittest.TestCase):
         btc = next(m for m in data["marches"] if m["m"] == "BTC")
         self.assertEqual((btc["etat"], btc["biais"], btc["profil"]), ("calme", "indecis", "aucun"))
 
+    def test_private_card_and_ai_commentary_hide_unannounced_positions(self):
+        now = 1_800_000_000
+        etat = {"agenda_positions": {"BTC": {"pos": {
+            "sens": "LONG", "entry": 49000.0, "maj": now, "annoncee": False, "refusee": False
+        }}}}
+        with patch.object(ab, "cme_ouvert", return_value=True):
+            carte = ab.carte_marche(etat, "BTC", now)
+            phrases = ab.phrases_tableau_live(etat, now)
+        self.assertIn("Aucune position en cours", carte)
+        self.assertNotIn("Position en cours", carte)
+        texte_live = " ".join(" ".join(part) for part in phrases["BTC"])
+        self.assertNotIn("position est suivie en direct", texte_live)
+        self.assertIn("aucune zone proche", texte_live)
+
     def test_publication_throttled_unchanged_skipped_token_never_exposed(self):
         etat, appels = {}, []
         derniers = {"GOLD": self._r()}
