@@ -66,7 +66,11 @@ def reprendre(positions_agenda):
 
 
 def _identite_concorde(pos, evt):
-    """Le suivi statistique doit concerner le même graphique, moteur et trade que le PLAN."""
+    """Le suivi statistique doit concerner le même graphique et le même trade que le PLAN.
+
+    Le bot filtre en amont les moteurs historiques : ils peuvent suivre un trade existant,
+    jamais ouvrir un nouveau plan.
+    """
     for cle in ("position", "tickerid"):
         attendu = pos.get(cle)
         if attendu and evt.get(cle) != attendu:
