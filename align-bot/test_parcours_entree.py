@@ -280,6 +280,18 @@ class ParcoursEntree(unittest.TestCase):
         self.assertEqual(self.envois, [])
         self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
 
+    def test_ancienne_version_peut_suivre_une_position_deja_ouverte(self):
+        t, j = self.ouvrir(self.BTC, 0, 49000.0)
+        historique = "M1-20261228-65"
+        texte = "🎯 TP 1 ATTEINT — BTCUSD  49010.00"
+        self.publier("TP1", self.BTC, t + 60_000, moteur=historique, position=j["position"],
+                     sens=j["sens"], entry=j["entry"], tp1=j["entry"] + 10, texte=texte)
+        self.lire()
+        self.assertIn(texte, self.envois[-1])
+        position = self.etat["agenda_positions"]["BTC"]["pos"]
+        self.assertEqual(position["entry"], 49000.0)
+        self.assertFalse(position.get("refusee", False))
+
     def test_sortie_orpheline_du_26_decembre_13h14(self):
         """Message reel recu par Adel, au caractere pres. L'entree 48902.84 datait d'avant l'alerte : jamais annoncee."""
         texte = ("🛑 STOP TOUCHE, SORS — BTCUSD  ACHAT · Sortie  49179.21  (TopStep 49470) · Ecart avec l'entree  +276.37 pts")
