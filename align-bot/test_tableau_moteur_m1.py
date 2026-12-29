@@ -197,7 +197,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("[h1m, b1m, s1m, t1m, n1m, x1m] = request.security(syminfo.tickerid, \"1\", f_struct(3), lookahead=barmerge.lookahead_on)", SRC)
         self.assertIn("[h3m, b3m, s3m, t3m, n3m, x3m] = request.security(syminfo.tickerid, \"3\", f_struct(2), lookahead=barmerge.lookahead_on)", SRC)
         self.assertIn("[h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, \"5\", f_struct(1), lookahead=barmerge.lookahead_on)", SRC)
-        self.assertIn("    [vh, vl, a, okH[1], okL[1]]", SRC)
+        self.assertIn("[ph[1], pl[1], sens[1], tC[1], niv[1], st[1]]", SRC)
 
     def test_entree_btc_gold_toujours_posee_au_bord(self):
         self.assertIn("if entreeAuBord\\n                    pEnt := bordZone", SRC)
