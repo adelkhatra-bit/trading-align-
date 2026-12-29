@@ -163,12 +163,12 @@ class DonneesLive(unittest.TestCase):
         now = 1_800_000_000
         r = {"market": "BTC", "tv_indicator_mtf": {"available": False}}
         with patch.object(ab, "mode_tableau_canonique", return_value=True), \
-             patch.object(ab, "CHAINE", {"lu": {"BTC": now}}):
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now}, "valide": {"BTC": now}}):
             healthy = ab.statut_sys({}, r, now)
         self.assertIn("TABLEAU✅", healthy)
         self.assertNotIn("TV❌", healthy)
         with patch.object(ab, "mode_tableau_canonique", return_value=True), \
-             patch.object(ab, "CHAINE", {"lu": {"BTC": now - 120}}):
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now - 120}, "valide": {"BTC": now - 120}}):
             stale = ab.statut_sys({}, r, now)
         self.assertIn("TABLEAU❌", stale)
         self.assertNotIn("TV❌", stale)
