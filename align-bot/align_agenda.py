@@ -235,10 +235,9 @@ def _meme(pos, sens, entry):
 
 def _meme_origine(pos, evt):
     """Une position du même marché n'est pas forcément celle du même graphique."""
-    for cle in ("tickerid", "moteur"):
-        attendu = pos.get(cle)
-        if attendu and evt.get(cle) != attendu:
-            return False
+    attendu = pos.get("tickerid")
+    if attendu and evt.get("tickerid") != attendu:
+        return False
     return True
 
 
