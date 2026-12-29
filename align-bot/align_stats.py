@@ -185,6 +185,7 @@ MOTS = {
            "g": "✅ Gagnantes", "n": "⚪ Neutres", "p": "❌ Perdantes", "taux": "📈 Réussite",
            "protegees": "dont {} SL suiveur gagnant(s)", "reduites": "dont {} SL suiveur perdant(s)",
            "suiveurs": "🟠 SL SUIVEURS", "suiveur0": "⚪ SL suiveur neutre",
+           "initiaux": "🛑 SL INITIAUX", "initiaux_detail": "gagnants {} · perdants {} · neutres {}",
            "atteints": "🎯 TP touchés", "recues": "❔ Sorties non reçues", "jour": "Aujourd'hui", "semaine": "Cette semaine", "mois": "Ce mois",
            "cours": "⏳ Position en cours", "avant": "🗂 Avant le nouveau réglage (non comptée)",
            "gagnantes": "🏆 POSITIONS GAGNANTES", "perdantes": "❌ POSITIONS PERDANTES", "aucune": "📭 Aucune pour l'instant",
@@ -200,6 +201,7 @@ MOTS = {
            "g": "✅ Winners", "n": "⚪ Neutral", "p": "❌ Losers", "taux": "📈 Win rate",
            "protegees": "{} winning trailing stop(s)", "reduites": "{} losing trailing stop(s)",
            "suiveurs": "🟠 TRAILING STOPS", "suiveur0": "⚪ neutral trailing stop",
+           "initiaux": "🛑 INITIAL SLs", "initiaux_detail": "winners {} · losers {} · neutral {}",
            "atteints": "🎯 TPs hit", "recues": "❔ Exits not received", "jour": "Today", "semaine": "This week", "mois": "This month",
            "cours": "⏳ Open position", "avant": "🗂 Before the new settings (not counted)",
            "gagnantes": "🏆 WINNING POSITIONS", "perdantes": "❌ LOSING POSITIONS", "aucune": "📭 None yet",
@@ -292,12 +294,18 @@ def texte_bilan(stats, now, anglais=False):
         reduites = sum(1 for p in siennes if classer(p) == "perdante" and p["motif"] == "stop" and p.get("suiveur"))
         suiveurs = [p for p in siennes if p.get("motif") == "stop" and p.get("suiveur")]
         suiveurs_neutres = sum(1 for p in suiveurs if classer(p) == "neutre")
+        initiaux = [p for p in siennes if p.get("motif") == "stop" and not p.get("suiveur")]
+        initiaux_gagnants = sum(1 for p in initiaux if classer(p) == "gagnante")
+        initiaux_perdants = sum(1 for p in initiaux if classer(p) == "perdante")
+        initiaux_neutres = sum(1 for p in initiaux if classer(p) == "neutre")
         inconnues = sum(1 for p in siennes if classer(p) == "inconnue")
         comptes = sum(n.values())
         lignes += [f"{ICONES[marche]} {marche}   {_pts(total)}",
                    f"{w['g']}   {n['gagnante']}" + (f"   ({w['protegees'].format(protegees)})" if protegees else ""),
                    f"{w['n']}   {n['neutre']}",
                    f"{w['p']}   {n['perdante']}" + (f"   ({w['reduites'].format(reduites)})" if reduites else "")]
+        if initiaux:
+            lignes.append(f"{w['initiaux']}   {len(initiaux)} · {w['initiaux_detail'].format(initiaux_gagnants, initiaux_perdants, initiaux_neutres)}")
         if suiveurs:
             lignes.append(f"{w['suiveurs']}   {len(suiveurs)} · {w['protegees'].format(protegees)} · {w['reduites'].format(reduites)} · neutres : {suiveurs_neutres}")
         if comptes:
