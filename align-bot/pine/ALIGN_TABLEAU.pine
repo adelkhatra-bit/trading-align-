@@ -2018,7 +2018,7 @@ f_moteur() =>
                 ex := na
                 sl := na
             array<float> obCibleBas = sx == 1 ? array.from(vBD, vB240, vB60, vB15, vB5) : array.from(aBD, aB240, aB60, aB15, aB5)
-            array<float> obCibleHaut = sx == 1 ? array.from(vHD, vH240, vH60, vH15, vH5) : array.from(aHD, aH240, aH15, aH5, aH5)
+            array<float> obCibleHaut = sx == 1 ? array.from(vHD, vH240, vH60, vH15, vH5) : array.from(aHD, aH240, aH60, aH15, aH5)
             [p1, p2, p3, obstacleAvantR] = f_objectifs(ex, sl, float(sx), zb, zh, bl, obCibleBas, obCibleHaut)
             array.push(prS, sl)
             array.push(pr1, p1)
