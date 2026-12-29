@@ -277,7 +277,7 @@ function echange() {
     var m = donnees.marches[i];
     var nom = String(m.m || "").toUpperCase();
     if (nom !== "BTC" && nom !== "GOLD") continue;
-    var signature = [m.etat, m.biais, m.ut, m.seuil, m.profil].join("|");
+    var signature = [m.etat, m.biais, m.source, m.profil].join("|");
     if (dernierEtatCoachParMarche[nom] === signature) continue;
     dernierEtatCoachParMarche[nom] = signature;
     var textes = construireCommentaireEtat(m);
