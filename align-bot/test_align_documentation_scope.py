@@ -26,7 +26,7 @@ class AlignDocumentationScopeTests(unittest.TestCase):
 
     def test_code_agent_and_runtime_ai_are_separate_in_active_architecture(self):
         source = (ROOT / "docs" / "ALIGN_ARCHITECTURE.md").read_text(encoding="utf-8")
-        self.assertIn("## 8. IA et commentaires", source)
+        self.assertIn("## 9. IA et commentaires", source)
         self.assertIn("Les agents de code et l'IA runtime sont deux rôles séparés", source)
         self.assertIn("La seule autorité pour un nouveau signal officiel reste ALIGN TABLEAU", source)
 
