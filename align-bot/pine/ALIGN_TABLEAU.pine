@@ -863,7 +863,8 @@ f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, b
             float d = (v - ent) * sens
             if blocOB and d > 0 and d < r
                 obstacleAvantR := true
-            if d >= r
+            bool distincte = not blocOB or (na(o1) or math.abs(v - o1) >= syminfo.mintick) and (na(o2) or math.abs(v - o2) >= syminfo.mintick) and (na(o3) or math.abs(v - o3) >= syminfo.mintick)
+            if d >= r and distincte
                 if na(o1) or d < (o1 - ent) * sens
                     o3 := o2
                     o2 := o1
@@ -873,15 +874,16 @@ f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, b
                     o2 := v
                 else if na(o3) or d < (o3 - ent) * sens
                     o3 := v
-    // Une position vise aussi les OB du cote oppose : support OB pour un short, resistance OB pour un long.
+    // Les OB du cote oppose comptent aussi comme objectifs et obstacles, mais seulement pour un PLAN OB.
     int nOB = array.size(obCibleBas)
-    if nOB > 0
+    if blocOB and nOB > 0
         for y = 0 to nOB - 1
             float v = sens == 1 ? array.get(obCibleBas, y) : array.get(obCibleHaut, y)
             float d = (v - ent) * sens
-            if blocOB and d > 0 and d < r
+            if d > 0 and d < r
                 obstacleAvantR := true
-            if d >= r
+            bool distincte = (na(o1) or math.abs(v - o1) >= syminfo.mintick) and (na(o2) or math.abs(v - o2) >= syminfo.mintick) and (na(o3) or math.abs(v - o3) >= syminfo.mintick)
+            if d >= r and distincte
                 if na(o1) or d < (o1 - ent) * sens
                     o3 := o2
                     o2 := o1
@@ -1302,6 +1304,7 @@ f_moteur() =>
     float oB = na
     float oH = na
     int obTf = 0
+    bool obStopBloque = false
     if dBloc != 0
         if estBtc
             float basOB = dBloc == 1 ? aB5 : vB5
@@ -1318,13 +1321,18 @@ f_moteur() =>
                 float hautOB = array.get(obHaut, k)
                 bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc
                 bool toucheOB = not na(basOB) and not na(hautOB) and (dBloc == 1 ? low <= hautOB and high >= basOB and close >= basOB : high >= basOB and low <= hautOB and close <= hautOB)
+                float entreeOB = eligibleOB and toucheOB ? f_entreeOB(basOB, hautOB, dBloc) : na
+                float stopOB = eligibleOB and toucheOB ? f_stopOB(basOB, hautOB, dBloc, atr15) : na
+                bool stopOBok = eligibleOB and toucheOB and f_stopOBValide(entreeOB, stopOB, atr15)
                 bool prixMeilleur = obTf == 0 ? true : (dBloc == -1 ? basOB > oB + 0.25 * atr15 : hautOB < oH - 0.25 * atr15)
                 bool prixComparable = obTf != 0 and math.abs((basOB + hautOB) / 2 - (oB + oH) / 2) <= 0.25 * atr15
                 bool uniteMeilleure = prixComparable and tfOB > obTf
-                if eligibleOB and toucheOB and (prixMeilleur or uniteMeilleure)
+                if eligibleOB and toucheOB and stopOBok and (prixMeilleur or uniteMeilleure)
                     oB := basOB
                     oH := hautOB
                     obTf := tfOB
+                else if eligibleOB and toucheOB and not stopOBok
+                    obStopBloque := true
     var bool cBloc = false
     var int cTf = 0
     bool cNeuf = false
@@ -1360,7 +1368,7 @@ f_moteur() =>
                 cT  := time
                 cVu := oB
             // Repli sur une zone structurelle si aucun OB eligible n'a ete retenu.
-            if cE == 0 and array.size(solB) > 0
+            if cE == 0 and array.size(solB) > 0 and not (estOr and obStopBloque)
                 for x = 0 to array.size(solB) - 1
                     int   zs = array.get(solR, x)
                     float b = array.get(solB, x)
