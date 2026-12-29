@@ -14258,7 +14258,13 @@ def controles_statut(etat, derniers, now=None):
             position = f"position {'ACHAT' if pos.get('sens') == 'LONG' else 'VENTE'} en cours, entrée {align_tableau_source._px(pos.get('entry'))}"
         else:
             position = "aucune position en cours"
-        out.append(("ok", f"{ic} {m} : données à jour, ALIGN TABLEAU : {position}"))
+        if mode_tableau_canonique():
+            dernier_lu = ((CHAINE.get("lu") or {}).get(m))
+            tableau_ok = isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+            source = "ALIGN TABLEAU connecté" if tableau_ok else "ALIGN TABLEAU bridge non joignable (lecture absente ou >60 s)"
+            out.append(("ok" if tableau_ok else "attention", f"{ic} {m} : données à jour, {source}, {position}"))
+        else:
+            out.append(("ok", f"{ic} {m} : données à jour, ALIGN TABLEAU : {position}"))
     ia_st, ia_f = etat.get("ia_dernier_statut"), etat.get("ia_dernier_fournisseur")
     if ia_st == "CONNECTED" and ia_f:
         out.append(("ok", f"🧠 IA : connectée ({ia_f})"))
