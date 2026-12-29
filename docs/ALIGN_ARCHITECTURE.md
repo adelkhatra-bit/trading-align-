@@ -100,9 +100,11 @@ Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
 Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'à reprendre le
 suivi d'une position déjà ouverte (TP, déplacement de stop, sortie). Elles ne peuvent
-jamais créer un nouveau plan ni une nouvelle pré-alerte. Même la version 65 est admise
-uniquement pour terminer le suivi d'une position qu'elle aurait déjà ouverte. Seule
-la version exacte M1-20261229-68 est autorisée pour PLAN et PREPARATION.
+jamais créer un nouveau plan ni une nouvelle pré-alerte. Les versions 65 et 66 sont
+admises uniquement pour terminer le suivi des positions qu'elles avaient déjà ouvertes.
+En particulier, la version 66 était la version de production avant cette mise à jour :
+ses TP, déplacements de stop et sorties restent recevables, mais ses nouveaux plans sont
+refusés. Seule la version exacte M1-20261229-68 est autorisée pour PLAN et PREPARATION.
 
 DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
 
