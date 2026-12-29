@@ -287,6 +287,12 @@ jobs:
               tail -n 20 "$RUNNER_TEMP/align_relais.log" || true
               exit 1
             fi
+            FEEDER_STAT=$(ps -o stat= -p "$FEEDER_PID" 2>/dev/null | tr -d ' ')
+            if [ -z "$FEEDER_STAT" ] || [[ "$FEEDER_STAT" == Z* ]]; then
+              echo "ÉCHEC: feeder TABLEAU absent ou zombie avant son état sain."
+              tail -n 20 "$RUNNER_TEMP/align_relais.log" || true
+              exit 1
+            fi
             if [ -s "$RELAY_STATE" ] && python3 - "$RELAY_STATE" <<'PY'
           import json, pathlib, sys, time
           sys.path.insert(0, "align-bot")
