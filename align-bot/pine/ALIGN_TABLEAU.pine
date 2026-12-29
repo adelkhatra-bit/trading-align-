@@ -715,6 +715,10 @@ f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> clo
 f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
 f_tpBloc(float e, float st, float n) => e + (e - st) * n
 f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
+// Un retest valide doit venir du bon cote : un achat revient vers le niveau depuis le dessus,
+// une vente depuis le dessous. Un niveau deja traverse ne peut jamais declencher ENTRY READY.
+f_toucheEntree(int sens, float entree, float clotureAvant, float bas, float haut) =>
+    sens == 1 ? clotureAvant > entree and bas <= entree : sens == -1 ? clotureAvant < entree and haut >= entree : false
 // ───────────────────────────── accord complet ─────────────────────────────
 // Adel, 24 decembre : " il ne faut pas que tu sois d'accord a moitie ". Une entree n'est annoncee que si tout la
 // confirme ; sinon le tableau dit ce qui manque. Rend "" quand tout est d'accord.
@@ -1627,11 +1631,12 @@ f_moteur() =>
     var int   gT    = na
     var bool  gM1   = false
     string annule = ""
-    bool pret = moteurActif and vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000)) and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
+    bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false
+    bool pret = moteurActif and vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000)) and barstate.isconfirmed and plan and bonCotePlan and sensOk and microOk and gain1 >= 1.0
     bool ouvrir = pret and not strict
     if strict and barstate.isconfirmed
         if gSens != 0
-            bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
+            bool touche = f_toucheEntree(gSens, gEnt, close[1], low, high)
             bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
             if vSens != 0 or reel or ferme or parti or time - gT > dureePre * 60000
                 annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
