@@ -165,7 +165,7 @@ les animations et commentaires, sans afficher de compteur MTF obsolète.
 
 ---
 
-## 6. Alertes TradingView : configuration à vérifier en direct
+## 7. Alertes TradingView : configuration à vérifier en direct
 
 Le dépôt ne permet pas de lire les alertes actuellement enregistrées dans le compte
 TradingView. Il ne prouve donc pas que les alertes existantes sont actives ou
@@ -198,7 +198,7 @@ La bonne réponse est de réduire les événements à la source : toutes les ale
 sont verrouillées sur M1 et le minimum d'espacement entre pré-alertes reste appliqué
 par le Pine.
 
-## 7. Mode démo et mode réel
+## 8. Mode démo et mode réel
 
 Le mode démo est une vitrine commerciale : beau, fictif, figé, remis à zéro au
 rafraîchissement. **Il n'écrit jamais en base et ne prouve jamais rien.** Seul le mode réel
@@ -208,7 +208,7 @@ Un dépôt vert ne prouve pas qu'ALIGN fonctionne. **La seule preuve est le traj
 de TradingView jusqu'à Telegram.**
 
 
-## 8. IA et commentaires
+## 9. IA et commentaires
 
 L'IA runtime peut expliquer l'état du marché et produire des commentaires contextuels ; elle ne décide jamais d'une entrée et ne crée aucun Entry, SL ou TP. Les agents de code et l'IA runtime sont deux rôles séparés. La seule autorité pour un nouveau signal officiel reste ALIGN TABLEAU. Les informations locales ou macroéconomiques peuvent être présentées comme contexte secondaire clairement étiqueté, jamais comme un signal concurrent.
 
