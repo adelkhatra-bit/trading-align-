@@ -5233,6 +5233,9 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 continue
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
             evenement_suivi = evt.get("evenement") in align_tableau_source.SUIVI_POSITION
+            if moteur_perime and evt.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
+                print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee", flush=True)
+                continue
             if moteur_perime and (
                 (evenement_suivi and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES)
                 or (not evenement_suivi and evt.get("evenement") not in (align_tableau_source.PLAN, align_tableau_source.PREPARATION))

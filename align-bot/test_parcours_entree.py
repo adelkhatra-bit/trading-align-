@@ -277,12 +277,8 @@ class ParcoursEntree(unittest.TestCase):
         self.alerte("PREPARATION", self.BTC, t + 300_000, sens="LONG", texte="👀 PRE-ALERTE\nEntree prevue  49000.00", **x)
         self.publier("PLAN", self.BTC, t + 360_000, sens="LONG", entry=49000.0, sl=48990.0, tp1=49010.0, **x)
         self.lire()
-        self.assertEqual(len(self.envois), 2, self.envois)
-        self.assertTrue(all("SIGNAL REFUSÉ" in m for m in self.envois), self.envois)
-        self.assertFalse(any("ENTRY READY" in m for m in self.envois), self.envois)
-        pos = self.etat["agenda_positions"]["BTC"]["pos"]
-        self.assertTrue(pos.get("refusee"))
-        self.assertFalse(pos.get("annoncee", False))
+        self.assertEqual(self.envois, [])
+        self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
 
     def test_sortie_orpheline_du_26_decembre_13h14(self):
         """Message reel recu par Adel, au caractere pres. L'entree 48902.84 datait d'avant l'alerte : jamais annoncee."""

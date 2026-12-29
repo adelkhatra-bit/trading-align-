@@ -103,7 +103,7 @@ jobs:
             exit 1
           fi
 
-          ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
+          ALIGN_TABLEAU_CANONICAL_ONLY=1 ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
           sleep 12
           echo "BRIDGE_MODE=runner-mailbox (127.0.0.1:4100)"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true

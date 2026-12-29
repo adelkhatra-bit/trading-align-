@@ -220,14 +220,12 @@ class EnvoiProprietaire(unittest.TestCase):
         for mot in ("ACHAT", "3580.00", "3570.00", "TopStep 3595.00", "3610.00"):
             self.assertIn(mot, self.envois[0][1])
 
-    def test_version_65_est_refusee_et_jamais_marquee_annoncee(self):
+    def test_version_65_est_ignoree_avant_creation_de_position_ou_envoi(self):
         self._brancher()
         etat = self._etat()
-        self.assertEqual(self._diffuser(etat, [self._evt(moteur="M1-20261228-65")]), 1)
-        self.assertIn("SIGNAL REFUSÉ", self.envois[0][1])
-        pos = etat["agenda_positions"]["GOLD"]["pos"]
-        self.assertTrue(pos.get("refusee"))
-        self.assertFalse(pos.get("annoncee", False))
+        self.assertEqual(self._diffuser(etat, [self._evt(moteur="M1-20261228-65")]), 0)
+        self.assertEqual(self.envois, [])
+        self.assertFalse((etat.get("agenda_positions") or {}).get("GOLD", {}).get("pos"))
 
     def test_echec_de_livraison_sera_retente(self):
         self._brancher(ok=False)

@@ -67,7 +67,7 @@ class SourceUnique(unittest.TestCase):
     def test_alertes_de_zone_historiques_coupees_dans_le_worker_tableau(self):
         """Les zones MTF locales ne doivent pas concurrencer les événements de l'indicateur unique."""
         source = (ICI / "align_bot.py").read_text(encoding="utf-8")
-        garde = 'if TOKEN and not (V25_RETIRE and os.environ.get("ALIGN_TABLEAU_CANONICAL_ONLY") == "1"):'
+        garde = 'if TOKEN and not mode_tableau_canonique():'
         self.assertIn(garde, source)
         bloc = source.split(garde, 1)[1].split("\n        f_ = minutes_avant_fermeture_gold()", 1)[0]
         self.assertIn("prevenir_zone(etat, nom_marche, r)", bloc)
@@ -114,6 +114,8 @@ class SourceUnique(unittest.TestCase):
         self.assertTrue(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}))
         workflow = (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
         self.assertIn("ALIGN_TABLEAU_CANONICAL_ONLY=1", workflow)
+        healthcheck = (ICI.parent / ".github" / "workflows" / "align-fast-healthcheck.yml").read_text(encoding="utf-8")
+        self.assertIn("ALIGN_TABLEAU_CANONICAL_ONLY=1", healthcheck)
         relay = (ICI / "align_tv_mailbox_feeder.py").read_text(encoding="utf-8")
         self.assertIn("relay_micropulse_once(fetch_tableau, ingest)", relay)
         self.assertIn('results = {"disabled": "canonical_tableau_only"}', relay)
