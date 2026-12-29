@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""ALIGN MTF BOT — même logique que l'indicateur TradingView ALIGN MTF PRO.
-Signaux : TradingView uniquement, via les alertes ALIGN TABLEAU et le bridge (fail-closed : pas de bridge, pas de signal).
-Tourne toutes les 5 minutes (GitHub Actions). Aucune dépendance externe."""
+"""ALIGN BOT — orchestration, sécurité, Telegram et suivi autour d'ALIGN TABLEAU.
+L'unique autorité des nouvelles décisions et niveaux est TradingView ALIGN TABLEAU,
+transmis par le bridge canonique (fail-closed : pas d'événement TABLEAU valide, pas de nouveau signal).
+Les moteurs MTF historiques restent isolés pour compatibilité et ne décident pas des nouvelles entrées.
+Tourne dans le workflow GitHub Actions ; aucune décision d'entrée n'est calculée par l'IA."""
 import tempfile
 import json, unicodedata, os, re, time, hashlib, urllib.request, urllib.error, urllib.parse, datetime, threading, queue, signal, email.utils, math, traceback
 from zoneinfo import ZoneInfo
