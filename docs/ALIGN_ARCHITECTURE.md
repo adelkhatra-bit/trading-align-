@@ -76,7 +76,7 @@ alignées dans le même sens. Les filtres directeurs restent spécifiques au mar
 
 | Contrôle | BTC | GOLD |
 |---|---|---|
-| Filtre directeur | M15 + M5 ; le jour ne doit pas être opposé | H1 + H4 ; contrôle journalier selon H1 |
+| Filtre directeur | M15 + M5 ; le jour ne doit pas être opposé | H1 + H4 + M5 ; aucune de ces grandes unités ne doit être opposée, y compris le jour |
 | Déclencheur | confirmation M1 clôturée | confirmation M1 clôturée |
 | Confirmation structurelle | M1 = M3 = M5 | M1 = M3 = M5 |
 | Prix du plan | OB structurel : quart intérieur ; autres zones : bord | OB structurel : quart intérieur ; autres zones : bord |
