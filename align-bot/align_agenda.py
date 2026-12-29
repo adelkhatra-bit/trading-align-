@@ -252,15 +252,20 @@ def _details_coherents(pos, evt):
     if solde and not _meme(pos, *(solde or (None, None))):
         return False
     ev = evt.get("evenement")
+    total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
     if ev in ("TP1", "TP2", "TP3"):
         numero = int(ev[2])
-        total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
         if numero > total_tp:
             return False     # le TABLEAU ne compte jamais une cible absente du PLAN initial
         cle = ev.lower()
         niveau = evt.get(cle)
         reference = pos.get(cle)
         if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
+            return False
+    if ev == "OBJECTIF_DEPLACE":
+        if evt.get("tp2") is not None and total_tp < 2:
+            return False
+        if evt.get("tp3") is not None and total_tp < 3:
             return False
     return True
 
