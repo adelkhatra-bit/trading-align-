@@ -3835,13 +3835,20 @@ def niveaux_rs(r):
     return min((v for v in niv if v > prix), default=None), max((v for v in niv if v < prix), default=None)
 
 def statut_sys(etat, r, now=None):
-    """Micro-ligne de preuve : chaque ✅ / ❌ vient d'un état réel (TradingView, news, DXY, agent)."""
+    """Micro-ligne de preuve : le statut du signal reflète la source active, jamais le MTF retiré."""
     now = time.time() if now is None else now
-    tv = bool(((r or {}).get("tv_indicator_mtf") or {}).get("available"))
+    if mode_tableau_canonique():
+        marche = (r or {}).get("market")
+        dernier_lu = ((CHAINE.get("lu") or {}).get(marche)) if marche in MARCHES else None
+        tv = isinstance(dernier_lu, (int, float)) and 0 <= now - float(dernier_lu) <= 60
+        source = "TABLEAU"
+    else:
+        tv = bool(((r or {}).get("tv_indicator_mtf") or {}).get("available"))
+        source = "TV"
     news = bool([e for e in ((etat or {}).get("cal", {}) or {}).get("ev", []) if e["t"] >= now - 15 * 60])
     dxy = bool(((r or {}).get("macro_data") or {}).get("disponible"))
     ok = lambda b: "✅" if b else "❌"
-    return f"🔌 Sys: TV{ok(tv)} News{ok(news)} DXY{ok(dxy)} Agent✅"
+    return f"🔌 Sys: {source}{ok(tv)} News{ok(news)} DXY{ok(dxy)} Agent✅"
 
 def carte_coach(m, r, cle, genre, tr=None, raison=None, declencheur=None, signal=None, validite=None, etat=None):
     """Carte unique (charte du propriétaire) : titre, [raison], ordre, contexte (DXY, news, niveaux), agent auto-trade, action, statut système.
