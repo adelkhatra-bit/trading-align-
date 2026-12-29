@@ -57,6 +57,18 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(auto_trade.REEL, False)
         self.assertIs(topstep_trade.REEL, False)
 
+    def test_statut_sys_utilise_la_fraicheur_tableau_en_mode_canonique(self):
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \\
+             mock.patch.object(ab, "CHAINE", {"lu": {"BTC": 1000.0}}):
+            message = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
+            self.assertIn("TABLEAU✅", message)
+            self.assertNotIn("TV❌", message)
+            perime = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1061.0)
+            self.assertIn("TABLEAU❌", perime)
+        with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}):
+            historique = ab.statut_sys({}, {"market": "BTC", "tv_indicator_mtf": {"available": False}}, now=1030.0)
+            self.assertIn("TV❌", historique)
+
     def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
         """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
         with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \
