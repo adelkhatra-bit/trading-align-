@@ -288,7 +288,8 @@ def _avancer(fiche, evt, nom, barre):
         neuve = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt["sl"], "stop": evt["sl"], "tp1": evt.get("tp1"),
                  "tp2": evt.get("tp2"), "tp3": evt.get("tp3"), "scenario": evt.get("scenario"), "annoncee": False,
                  "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
-                 "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
+                 "tp": 0, "tp_total": sum(evt.get(c) is not None for c in ("tp1", "tp2", "tp3")),
+                 "suiveur": False, "barre": barre, "maj": recu_s, "contre": False}
         for o in (fiche.get("orphelins") or {}).values():      # sa sortie est arrivee avant elle
             if o["nom"] == "PLAN_EFFACE" and _appartient(neuve, {"evenement": "PLAN_EFFACE", **o}, o["barre"]):
                 fiche["fin"] = max(o["barre"], fin)
@@ -326,6 +327,7 @@ def _avancer(fiche, evt, nom, barre):
         d = 1 if pos["sens"] == "LONG" else -1
         if (evt["stop_suiveur"] - pos["stop"]) * d > 0:         # le stop n'avance que dans le sens du gain
             pos["stop"] = evt["stop_suiveur"]
+            pos["suiveur"] = True
     elif nom == "RETOURNEMENT":
         pos["contre"] = True
     elif nom != "PROGRESSION":
