@@ -228,11 +228,11 @@ class SourceUnique(unittest.TestCase):
 
     def test_version_non_compatible_ne_peut_pas_creer_un_plan(self):
         evt = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261228-65"}
-        refus, avis = src.controler(evt, attendue="M1-20261229-67")
+        refus, avis = src.controler(evt, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus)
         self.assertTrue(avis)
         evt_ancien_lisible = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261227-21"}
-        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-67")
+        refus_ancien, _ = src.controler(evt_ancien_lisible, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus_ancien)
 
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
