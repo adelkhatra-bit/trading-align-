@@ -96,8 +96,8 @@ Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des
 ## 4. VERSION_MOTEUR — le garde-fou
 
 Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-66.
-Chaque événement transporte cette version jusqu'au bot. Une version différente et
-toute version différente est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
+Chaque événement transporte cette version jusqu'au bot. Toute version différente
+est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
 Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
 Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'à reprendre le
@@ -122,7 +122,9 @@ TradingView ALIGN TABLEAU (Pine)
         → /bridge/tableau?symbol=...
         → align_bot.lire_tableau()
         → diffuser_tableau()
-        → Telegram
+        → agenda_positions (position uniquement après livraison Telegram réussie)
+             ├→ Telegram
+             └→ construire_live() → live-data/live.json → docs/live/index.html
 
 Le Worker et TableauStore refusent tout intervalle différent de 1. Le endpoint /health
 annonce explicitement canonicalSource=ALIGN_TABLEAU ; le workflow de déploiement vérifie
@@ -139,9 +141,18 @@ historique hors mode canonique. Ils ne sont ni lus ni relayés en production can
 et ne peuvent pas autoriser une entrée. Le Worker conserve l'étiquette V25 uniquement
 pour cette compatibilité ; elle n'est pas la source officielle.
 
-diffuser_tableau() est le seul chemin qui écrit l'agenda des positions et les
-statistiques officielles. Un plan refusé pour version périmée reste marqué refusé,
-jamais annoncé. Les événements de suivi des positions déjà ouvertes restent préservés.
+diffuser_tableau() est le seul chemin qui valide les événements et écrit l'agenda des
+positions et les statistiques officielles. Toute décision négative terminale est
+mémorisée et un PLAN refusé est marqué « refusee » : il ne peut pas devenir une position
+active. La publication publique exige en plus annoncee=True, après livraison Telegram
+réussie. Un PLAN reçu mais non traité, refusé, expiré ou non livré reste absent du live.
+Les événements de suivi des positions déjà ouvertes restent préservés.
+
+construire_live() relit exclusivement les événements ALIGN TABLEAU et l'agenda dérivé
+de ces événements. Il ne reprend ni le vote MTF local ni les anciens snapshots. Le JSON
+public ne contient aucun prix, Entry, SL ou TP ; il expose uniquement l'état, le biais,
+le profil et la source ALIGN_TABLEAU. La page live affiche cette même source et conserve
+les animations et commentaires, sans afficher de compteur MTF obsolète.
 
 ---
 
@@ -186,3 +197,10 @@ fait foi : vraies données, vraie sauvegarde, vraie persistance, vrai rendu clie
 
 Un dépôt vert ne prouve pas qu'ALIGN fonctionne. **La seule preuve est le trajet complet,
 de TradingView jusqu'à Telegram.**
+
+
+## 8. IA et commentaires
+
+L'IA runtime peut expliquer l'état du marché et produire des commentaires contextuels ; elle ne décide jamais d'une entrée et ne crée aucun Entry, SL ou TP. Les agents de code et l'IA runtime sont deux rôles séparés. La seule autorité pour un nouveau signal officiel reste ALIGN TABLEAU. Les informations locales ou macroéconomiques peuvent être présentées comme contexte secondaire clairement étiqueté, jamais comme un signal concurrent.
+
+La fusion de toute PR et le déploiement restent des actions manuelles soumises à l'approbation explicite du propriétaire ; aucun agent ne les exécute de sa propre initiative.
