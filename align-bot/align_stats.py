@@ -244,15 +244,12 @@ def _ligne(pos, anglais=False):
     heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
     n_tp = max(0, min(3, int(pos.get("tp") or 0)))
     if pos.get("motif") == "stop":
-        if anglais:
-            tp = f" · after {n_tp} TP hit" + ("s" if n_tp != 1 else "") if n_tp else " · before any TP"
-        else:
-            tp = f" · après {n_tp} TP touché" + ("s" if n_tp != 1 else "") if n_tp else " · avant tout TP"
-        if n_tp:
-            tp += " (" + ", ".join(f"TP{k}" for k in range(1, n_tp + 1)) + ")"
         total_tp = int(pos.get("tp_total") or 0)
-        if total_tp:
-            tp += f" / {total_tp}" if anglais else f" / {total_tp}"
+        noms_tp = ", ".join(f"TP{k}" for k in range(1, n_tp + 1))
+        if anglais:
+            tp = (f" · after {n_tp}/{total_tp} TPs ({noms_tp})" if n_tp else f" · before any TP (0/{total_tp})") if total_tp else (f" · after {n_tp} TPs" if n_tp else " · before any TP")
+        else:
+            tp = (f" · après {n_tp}/{total_tp} TP atteints ({noms_tp})" if n_tp else f" · avant tout TP (0/{total_tp})") if total_tp else (f" · après {n_tp} TP" if n_tp else " · avant tout TP")
     else:
         tp = f" · TP{n_tp} {w['touche']}" if n_tp and pos.get("motif") != "tp" else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
