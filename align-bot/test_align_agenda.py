@@ -19,12 +19,13 @@ def evt(nom, barre=1000, marche="GOLD", sens="LONG", recu=0, **k):
     return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000, "position": "P-" + marche, "moteur": src.version_attendue()}, **k)
 
 
-def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0, tp2=None, tp3=None):
+def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0, tp2=None, tp3=None, **extra):
     champs = {"entry": entry, "sl": sl, "tp1": tp1}
     if tp2 is not None:
         champs["tp2"] = tp2
     if tp3 is not None:
         champs["tp3"] = tp3
+    champs.update(extra)
     return evt("PLAN", barre, marche, sens, recu, **champs)
 
 
@@ -163,7 +164,7 @@ class Suivi(unittest.TestCase):
     def test_marches_jamais_melanges(self):
         p = {}
         ag.suivre(p, plan()); ag.suivre(p, plan(marche="BTC", sens="SHORT", entry=47000.0, sl=47200.0))
-        ag.suivre(p, evt("PLAN_EFFACE", 1100, "BTC"))
+        ag.suivre(p, evt("PLAN_EFFACE", 1100, "BTC", sens="SHORT"))
         self.assertIsNotNone(p["GOLD"]["pos"]); self.assertIsNone(p["BTC"]["pos"])
 
     def test_un_suivi_ne_cree_jamais_une_position(self):
