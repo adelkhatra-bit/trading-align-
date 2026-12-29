@@ -44,7 +44,7 @@ class Comptage(unittest.TestCase):
         bilan = st.texte_bilan(s, T0 + 1000)
         self.assertIn("SL SUIVEURS   1", bilan)
         self.assertIn("1 SL suiveur gagnant", bilan)
-        self.assertNotIn("SL suiveur perdant", bilan)
+        self.assertIn("dont 0 SL suiveur perdant(s)", bilan)
 
     def test_stop_suiveur_negatif_reste_une_perte_et_affiche_les_tp(self):
         p = position(3603.0, avant=("TP1", "TP2", "STOP_DEPLACE"))["fermees"][0]
