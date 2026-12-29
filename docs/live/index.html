@@ -147,13 +147,13 @@ function rendre() {
     var etat = age > 600 ? "perime" : m.etat;
     if (etat === "preparation" || etat === "entree") prep.push(m.m);
     var c = document.createElement("div"); c.className = "carte";
-    var barre = ""; for (var i = 1; i <= 11; i++) barre += '<i class="' + (i <= m.ut ? "on" : "") + (i === m.seuil ? " seuil" : "") + '"></i>';
+    var barre = '<i class="' + (m.source === "ALIGN_TABLEAU" ? "on seuil" : "") + '"></i>';
     c.innerHTML = '<div class="ligne1"><div class="nom">' + (ICONES[m.m] || "") + " " + m.m + '</div><div class="badge b-' + etat + '">' + ETATS[etat] + "</div></div>" +
-      '<div class="detail"><span>Biais : ' + m.biais + "</span><span>UT alignées : " + m.ut + "/11 (seuil " + m.seuil + ")</span><span>Profil : " + m.profil + "</span></div>" +
+      '<div class="detail"><span>Source unique : ' + String(m.source || "—") + "</span><span>Biais : " + m.biais + "</span><span>Profil : " + m.profil + "</span></div>" +
       '<div class="barre">' + barre + "</div>";
     cartes.appendChild(c);
   });
-  if (prep.length) { ann.style.display = "block"; ann.textContent = "🔔 Position en préparation sur " + prep.join(" + ") + " → les niveaux seront publiés sur le Telegram gratuit " + BOT + " après confirmation MTF."; }
+  if (prep.length) { ann.style.display = "block"; ann.textContent = "🔔 Position en préparation sur " + prep.join(" + ") + " → les niveaux seront publiés sur le Telegram gratuit " + BOT + " après confirmation de l’indicateur ALIGN TABLEAU."; }
 }
 
 /* ─────────── Les deux animateurs : phrases composées à partir des données, jamais deux fois la même de suite ─────────── */
@@ -162,28 +162,28 @@ function pick(liste) {
   var x = (choix.length ? choix : liste)[Math.floor(Math.random() * (choix.length ? choix.length : liste.length))];
   recents.push(x); if (recents.length > 12) recents.shift(); return x;
 }
-function remplir(t, m) { return t.replace(/\{m\}/g, m.m).replace(/\{ut\}/g, m.ut).replace(/\{seuil\}/g, m.seuil).replace(/\{biais\}/g, BIAIS[m.biais] || m.biais).replace(/\{profil\}/g, m.profil); }
+function remplir(t, m) { return t.replace(/\{m\}/g, m.m).replace(/\{source\}/g, m.source || "ALIGN TABLEAU").replace(/\{biais\}/g, BIAIS[m.biais] || m.biais).replace(/\{profil\}/g, m.profil); }
 var DIALOGUES = {
   calme: [
-    ["{m} est calme pour l'instant : {ut} unités alignées sur 11, il en faut {seuil}.", "On laisse le marché venir, rien à forcer."],
+    ["{m} est calme pour l'instant. Source unique : {source}.", "On laisse le marché venir, rien à forcer."],
     ["Sur {m}, ça respire. Le biais reste {biais}, mais rien n'est validé.", "Et on attend la clôture, pas une mèche."],
-    ["{ut}/11 sur {m} : le seuil de {seuil} n'est pas atteint.", "Donc aucune entrée proposée, on reste patients."],
+    ["Aucun plan confirmé sur {m} par {source}.", "Donc aucune entrée proposée, on reste patients."],
     ["Petit point {m} : peu de mouvement, profil visé {profil}.", "Le calme, c'est aussi une information."],
-    ["Côté {m}, les unités ne sont pas d'accord entre elles.", "Quand elles ne s'alignent pas, on ne force rien."],
-    ["{m} traîne un peu, {ut} unités sur 11 dans le même sens.", "On regarde, on note, on ne devance pas."]
+    ["Côté {m}, aucun événement de décision récent n'est confirmé par {source}.", "On ne force rien."],
+    ["{m} reste en attente d'un événement confirmé par {source}.", "On regarde, on note, on ne devance pas."]
   ],
   preparation: [
-    ["{m} se prépare : {ut}/11 alignées, biais {biais}.", "Attention, préparer ne veut pas dire entrer. On attend la validation."],
+    ["{m} se prépare selon {source}, biais {biais}.", "Attention, préparer ne veut pas dire entrer. On attend ENTRY READY."],
     ["Ça bouge sur {m}, le profil {profil} se dessine.", "Les niveaux précis sont sur Telegram, ici on reste sur la lecture."],
     ["{m} s'approche d'une zone de décision.", "Une bougie doit d'abord clôturer au bon endroit, sinon rien."],
-    ["Sur {m}, {ut} unités vont dans le même sens.", "C'est encourageant, mais le seuil et la clôture décident."],
-    ["{m} : mise en place en cours, biais {biais}.", "On garde la tête froide, le plan passe avant l'envie."],
-    ["Le scénario {profil} prend forme sur {m}.", "Et il peut s'annuler à la prochaine clôture, comme toujours."]
+    ["Sur {m}, {source} a publié une préparation.", "C'est informatif, mais seule l'entrée confirmée autorise l'action."],
+    ["{m} : mise en place en cours selon {source}, biais {biais}.", "On garde la tête froide, le plan passe avant l'envie."],
+    ["Le scénario {profil} prend forme sur {m} via {source}.", "Et il peut s'annuler à la prochaine clôture, comme toujours."]
   ],
   entree: [
     ["Une position est en cours sur {m}.", "Les niveaux sont dans Telegram, le suivi aussi. Ici on commente seulement."],
     ["{m} : l'entrée a été validée par l'indicateur.", "Chacun reste responsable de sa gestion du risque."],
-    ["Sur {m}, le plan {profil} est actif.", "On surveille les clôtures, pas les émotions."],
+    ["Sur {m}, le plan {profil} de {source} est actif.", "On surveille les clôtures, pas les émotions."],
     ["{m} est en mouvement, biais {biais}.", "Le stop existe pour protéger le capital, on le respecte."]
   ],
   ferme: [
@@ -244,14 +244,13 @@ function construireCommentaireEtat(m) {
   var nom = String(m.m || "").toUpperCase();
   var etat = String(m.etat || "");
   var biais = BIAIS[m.biais] || "indécis";
-  var ut = Math.max(0, Number(m.ut) || 0);
-  var seuil = Math.max(1, Number(m.seuil) || 8);
+  var source = String(m.source || "ALIGN TABLEAU");
   var profil = String(m.profil || "non défini");
   var premiere;
   if (etat === "calme") {
-    premiere = nom + " reste calme. Le biais publié est " + biais + ", avec " + ut + " unités alignées sur 11 (seuil requis : " + seuil + ").";
+    premiere = nom + " reste calme. Source unique : " + source + ". Biais publié : " + biais + ".";
   } else if (etat === "preparation") {
-    premiere = nom + " passe en préparation. Biais " + biais + ", " + ut + " unités alignées sur 11 (seuil requis : " + seuil + "), profil " + profil + ".";
+    premiere = nom + " passe en préparation selon " + source + ". Biais " + biais + ", profil " + profil + ".";
   } else if (etat === "entree") {
     premiere = "Le flux public indique l'état entrée sur " + nom + ". Vérifie la confirmation et les niveaux sur Telegram.";
   } else if (etat === "ferme") {
@@ -262,8 +261,8 @@ function construireCommentaireEtat(m) {
   var seconde = "Nous commentons uniquement l'état public reçu. Les points d'entrée, le stop et les objectifs restent ceux confirmés par l'indicateur et le robot.";
   var biaisEN = m.biais === "haussier" ? "bullish" : m.biais === "baissier" ? "bearish" : "neutral";
   var anglaisPremiere;
-  if (etat === "calme") anglaisPremiere = nom + " is quiet. The published bias is " + biaisEN + ", with " + ut + " timeframes aligned out of 11 (required threshold: " + seuil + ").";
-  else if (etat === "preparation") anglaisPremiere = nom + " is setting up. Bias " + biaisEN + ", " + ut + " timeframes aligned out of 11 (required threshold: " + seuil + "), profile " + profil + ".";
+  if (etat === "calme") anglaisPremiere = nom + " is quiet. Single source: " + source + ". Published bias: " + biaisEN + ".";
+  else if (etat === "preparation") anglaisPremiere = nom + " is setting up according to " + source + ". Bias " + biaisEN + ", profile " + profil + ".";
   else if (etat === "entree") anglaisPremiere = "The public feed reports an active signal phase on " + nom + ". Check confirmation and levels on Telegram.";
   else if (etat === "ferme") anglaisPremiere = nom + " is closed. No new market read is being announced.";
   else return null;
@@ -309,8 +308,8 @@ function charger() {
 var demo = /[?&]demo=1/.test(location.search);
 if (demo) {
   donnees = { maj: Math.floor(Date.now() / 1000), bot: BOT, marches: [
-    { m: "BTC", etat: "calme", biais: "indecis", ut: 5, seuil: 8, profil: "aucun" },
-    { m: "GOLD", etat: "preparation", biais: "baissier", ut: 6, seuil: 8, profil: "INTRADAY" },
+    { m: "BTC", etat: "calme", biais: "indecis", ut: 0, seuil: 1, profil: "aucun", source: "ALIGN_TABLEAU" },
+    { m: "GOLD", etat: "preparation", biais: "baissier", ut: 1, seuil: 1, profil: "TABLEAU", source: "ALIGN_TABLEAU" },
   ] };
   rendre();
 } else { charger(); setInterval(charger, 30000); }
