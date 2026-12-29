@@ -19,7 +19,7 @@ Le Worker `align-tv-mailbox` est une couche de transport isolée :
 - `POST /historique` et `GET /historique` : persistance et relecture historiques.
 - `GET /show/*` : synchronisation de présentation LIVE_SHOW ; cette voie ne participe jamais aux décisions.
 
-Les routes `/mailbox` (V25 historique) et `/micropulse` (flux séparé historique) sont conservées dans le code pour compatibilité, mais ne doivent pas créer de nouveaux plans officiels ou concurrents. Le mode canonique production doit garder `ALIGN_TABLEAU_CANONICAL_ONLY=1`.
+La route `/mailbox` dessert le flux V25 historique et reste hors du chemin canonique. La route `/micropulse` est un flux séparé ; le bot la désactive pour les notifications officielles en mode canonique (`MICROPULSE_TELEGRAM_ACTIF=False`). Aucune de ces voies ne peut créer ou remplacer une position ALIGN officielle. Le mode canonique production doit garder `ALIGN_TABLEAU_CANONICAL_ONLY=1`.
 
 ## Sécurité et invariants
 
