@@ -97,6 +97,11 @@ class SourceUnique(unittest.TestCase):
         self.assertTrue(appelle(tour, "mode_tableau_canonique"))
         # Le polling TABLEAU est exécuté dans le worker périodique distinct, pas dans un_tour().
         self.assertIn("diffuser_tableau(etat)", source)
+        self.assertIn('if est_plan and position and raison != "doublon":', source)
+        self.assertIn('align_agenda.marquer(positions, evt, "refusee")', source)
+        live = source.split("def construire_live(", 1)[1].split("\\n\\ndef ", 1)[0]
+        self.assertIn('position.get("annoncee") is True', live)
+        self.assertIn("align_tableau_source.PLAN_EFFACE", live)
 
     def test_plan_de_version_perimee_refuse_avant_toute_ecriture_ou_envoi(self):
         now = time.time()
