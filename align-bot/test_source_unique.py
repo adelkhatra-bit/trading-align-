@@ -394,6 +394,8 @@ class PreflightRelaisTableau(unittest.TestCase):
         self.assertIn("verifier_etat_relais_tableau", etape)
         self.assertIn("align_relais_etat.json", etape)
         self.assertIn("kill -0", etape)
+        self.assertIn("ps -o stat= -p", etape)
+        self.assertIn("FEEDER_STAT", etape)
         self.assertIn("exit 1", etape)
         self.assertIn("BTCUSD", etape)
         self.assertIn("XAUUSD", etape)
