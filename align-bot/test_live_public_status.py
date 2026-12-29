@@ -1,157 +1,99 @@
+"""ALIGN LIVE public state is derived only from the canonical TABLEAU event stream."""
 import unittest
 from unittest.mock import patch
 
 import align_bot as ab
+import align_tableau_source as src
 
 
 class LivePublicStatusTests(unittest.TestCase):
-    def _pine(self, direction=1, stale=None, strategy="DAY"):
-        snapshots = {}
-        for tf, _ in ab.TELEGRAM_TF_VIEWS:
-            snapshots[tf] = {
-                "fresh": tf != stale,
-                "direction": direction,
-                "rsi": 55.0,
-                "price": 100.0,
-                "bar_time": 1_795_542_000_000,
-                "robotV12": {"strategy": strategy} if tf == "M15" else {},
-            }
-        return {
-            "available": stale != "M15",
-            "canonicalPlanFresh": stale != "M15",
-            "activeTimeframe": "M15",
-            "snapshots": snapshots,
-        }
+    NOW = 1_800_000_000
 
-    def test_required_bridge_unavailable_never_publishes_local_bias_or_profile(self):
-        r = {
+    def _r(self):
+        return {"market": "BTC", "m1": [{"t": self.NOW, "c": 49000.0}]}
+
+    def _event(self, event, sens="LONG", age_ms=0, moteur=None):
+        payload = {
+            "source": "ALIGN_TABLEAU",
+            "event": event,
+            "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1",
+            "moteur": moteur or src.version_attendue(),
+            "bar_time": str((self.NOW * 1000) - age_ms),
+            "sens": sens,
+            "texte": event,
+        }
+        if event == "PLAN":
+            payload.update({"entry": 49000.0, "sl": 48900.0, "tp1": 49200.0})
+        evt, erreur = src.normaliser(payload, self.NOW * 1000)
+        self.assertIsNone(erreur)
+        return evt
+
+    def _build(self, events=None, etat=None, status="ouvert", lu=True, legacy=None):
+        events = events or {}
+        r = self._r()
+        if legacy:
+            r.update(legacy)
+        chaine = {
+            "lu": {"BTC": self.NOW if lu else self.NOW - 600, "GOLD": self.NOW if lu else self.NOW - 600},
+            "recu": {}, "evt": {}, "livre": {}, "orphelin": {},
+        }
+        with patch.object(ab, "CHAINE", chaine), \
+             patch.object(ab, "lire_tableau", side_effect=lambda m: events.get(m, [])), \
+             patch.object(ab, "etat_marche_hb", return_value=(status, None)), \
+             patch.object(ab, "cme_ouvert", return_value=True):
+            return ab.construire_live(etat or {}, {"BTC": r}, now=self.NOW)
+
+    def test_legacy_mtf_snapshots_never_create_a_public_bias(self):
+        legacy = {
             "require_tv_bridge": True,
-            "tv_indicator_mtf": {"available": False, "snapshots": {}},
-            # These legacy/local values must be ignored while Pine is mandatory.
-            "dirPlan": 1, "strat": "SWING", "bull": 10, "bear": 1,
-            "dirs": [1] * 11,
+            "tv_indicator_mtf": {"available": True, "snapshots": {"M15": {"direction": 1}}},
+            "dirPlan": 1, "strat": "SWING", "bull": 10, "bear": 0, "dirs": [1] * 11,
         }
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
-            payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        # Le prix est frais : pas de plan n'est pas une panne (ALIGN TABLEAU, source unique).
-        # La garantie protégée ici reste entière : aucun biais ni profil local publié.
-        self.assertEqual(market["etat"], "calme")
-        self.assertEqual(market["biais"], "indecis")
-        self.assertEqual(market["ut"], 0)
-        self.assertEqual(market["profil"], "aucun")
+        market = self._build(legacy=legacy)["marches"][0]
+        self.assertEqual((market["etat"], market["biais"], market["profil"]), ("calme", "indecis", "aucun"))
+        self.assertEqual(market["source"], "ALIGN_TABLEAU")
 
-    def test_required_bridge_uses_only_twelve_fresh_pine_snapshots(self):
-        bridge = self._pine(direction=1, strategy="DAY")
-        # Eight bullish Pine snapshots meet the configured threshold.
-        for tf, _ in ab.TELEGRAM_TF_VIEWS[8:]:
-            bridge["snapshots"][tf]["direction"] = -1
-        r = {
-            "require_tv_bridge": True,
-            "tv_indicator_mtf": bridge,
-            "dirPlan": -1, "strat": "SWING", "bull": 0, "bear": 11,
-            "dirs": [-1] * 11,
-        }
-        plan = {"available": True, "direction": 1, "strategy": "DAY"}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
-             patch.object(ab, "plan_indicateur", return_value=plan):
-            payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "preparation")
-        self.assertEqual(market["biais"], "haussier")
-        self.assertEqual(market["ut"], 8)
-        self.assertEqual(market["seuil"], ab.MIN_ALIGN)
-        self.assertEqual(market["profil"], "INTRADAY")
+    def test_fresh_tableau_preparation_publishes_only_its_direction(self):
+        event = self._event("PREPARATION", sens="SHORT")
+        market = self._build({"BTC": [event]})["marches"][0]
+        self.assertEqual((market["etat"], market["biais"], market["profil"]), ("preparation", "baissier", "TABLEAU"))
 
-    def test_stale_secondary_timeframe_is_excluded_but_does_not_stale_fresh_m15_and_active(self):
-        bridge = self._pine(direction=-1, stale="M3", strategy="SWING")
-        # M3 est périmée et ne doit pas compter, même si sa direction est opposée.
-        bridge["snapshots"]["M3"]["direction"] = 1
-        r = {
-            "require_tv_bridge": True,
-            "tv_indicator_mtf": bridge,
-            # Ces valeurs locales doivent rester ignorées lorsque Pine est obligatoire.
-            "dirPlan": 1, "strat": "DAY", "bull": 11, "bear": 0,
-            "dirs": [1] * 11,
-        }
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
-            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "calme")
-        self.assertEqual(market["biais"], "baissier")
-        self.assertEqual(market["ut"], 11)
-        self.assertEqual(market["profil"], "SWING")
+    def test_announced_tableau_position_is_the_only_public_entry(self):
+        event = self._event("PLAN", sens="LONG")
+        etat = {"agenda_positions": {"BTC": {"pos": {
+            "sens": "LONG", "entry": 49000.0, "maj": self.NOW, "annoncee": True, "refusee": False,
+        }}}}
+        market = self._build({"BTC": [event]}, etat=etat)["marches"][0]
+        self.assertEqual((market["etat"], market["biais"], market["profil"]), ("entree", "haussier", "TABLEAU"))
 
-    def test_stale_canonical_m15_still_fails_closed(self):
-        bridge = self._pine(direction=1, stale="M15", strategy="DAY")
-        r = {
-            "require_tv_bridge": True,
-            "tv_indicator_mtf": bridge,
-            "dirPlan": 1, "strat": "DAY", "bull": 11, "bear": 0,
-            "dirs": [1] * 11,
-        }
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
-            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        # Prix frais, plan absent : marché calme, et surtout AUCUN biais local publié.
-        self.assertEqual(market["etat"], "calme")
-        self.assertEqual(market["biais"], "indecis")
-        self.assertEqual(market["ut"], 0)
-        self.assertEqual(market["profil"], "aucun")
+    def test_unannounced_or_refused_plan_never_becomes_a_public_entry(self):
+        event = self._event("PLAN", sens="LONG")
+        for announced, refused in ((False, False), (True, True)):
+            etat = {"agenda_positions": {"BTC": {"pos": {
+                "sens": "LONG", "entry": 49000.0, "maj": self.NOW,
+                "annoncee": announced, "refusee": refused,
+            }}}}
+            market = self._build({"BTC": [event]}, etat=etat)["marches"][0]
+            self.assertEqual((market["etat"], market["biais"], market["profil"]), ("calme", "indecis", "aucun"))
 
-    def test_stale_active_timeframe_still_fails_closed(self):
-        bridge = self._pine(direction=1, strategy="DAY")
-        bridge["activeTimeframe"] = "M3"
-        bridge["snapshots"]["M3"]["fresh"] = False
-        r = {"require_tv_bridge": True, "tv_indicator_mtf": bridge}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)):
-            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "calme")
-        self.assertEqual(market["biais"], "indecis")
-        self.assertEqual(market["ut"], 0)
+    def test_expired_tableau_plan_fails_closed(self):
+        event = self._event("PLAN", sens="LONG", age_ms=src.MAX_AGE_PLAN_MS + 1)
+        market = self._build({"BTC": [event]})["marches"][0]
+        self.assertEqual((market["etat"], market["biais"], market["profil"]), ("calme", "indecis", "aucun"))
+
+    def test_stale_bridge_read_reports_perime_instead_of_fabricating_calm(self):
+        market = self._build({}, lu=False)["marches"][0]
+        self.assertEqual((market["etat"], market["biais"]), ("perime", "indecis"))
 
     def test_stale_price_feed_still_reports_perime(self):
-        """Le vrai « périmé » : le flux de prix lui-même est en retard (etat_marche_hb).
-        Ce cas ne doit JAMAIS être masqué par l'absence de plan ALIGN TABLEAU."""
-        r = {
-            "require_tv_bridge": True,
-            "tv_indicator_mtf": {"available": False, "snapshots": {}},
-            "dirPlan": 1, "strat": "SWING", "bull": 10, "bear": 1,
-            "dirs": [1] * 11,
-        }
-        with patch.object(ab, "etat_marche_hb", return_value=("perime", None)):
-            payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "perime")
-        self.assertEqual(market["biais"], "indecis")
-        self.assertEqual(market["ut"], 0)
-        self.assertEqual(market["profil"], "aucun")
+        event = self._event("PREPARATION", sens="SHORT")
+        market = self._build({"BTC": [event]}, status="perime")["marches"][0]
+        self.assertEqual((market["etat"], market["biais"]), ("perime", "indecis"))
 
-    def test_closed_market_remains_closed_without_fabricating_a_pine_bias(self):
-        r = {
-            "require_tv_bridge": True,
-            "tv_indicator_mtf": {"available": False, "snapshots": {}},
-            "dirPlan": 1, "strat": "SWING", "bull": 10, "bear": 0,
-        }
-        with patch.object(ab, "etat_marche_hb", return_value=("ferme", "session fermée")):
-            payload = ab.construire_live({}, {"GOLD": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "ferme")
-        self.assertEqual(market["biais"], "indecis")
-        self.assertEqual(market["ut"], 0)
-
-    def test_non_bridge_mode_keeps_legacy_public_summary(self):
-        r = {"dirPlan": 1, "strat": "SWING", "bull": 9, "bear": 2}
-        summary = {"sens": -1, "n": 7, "strat": "DAY"}
-        with patch.object(ab, "etat_marche_hb", return_value=("ouvert", None)), \
-             patch.object(ab, "hb_etat_surveille", return_value=summary):
-            payload = ab.construire_live({}, {"BTC": r}, now=1_795_542_100)
-        market = payload["marches"][0]
-        self.assertEqual(market["etat"], "preparation")
-        self.assertEqual(market["biais"], "baissier")
-        self.assertEqual(market["ut"], 7)
-        self.assertEqual(market["profil"], "INTRADAY")
+    def test_closed_market_remains_closed_without_fabricating_a_bias(self):
+        market = self._build({}, status="ferme")["marches"][0]
+        self.assertEqual((market["etat"], market["biais"], market["profil"]), ("ferme", "indecis", "aucun"))
 
 
 if __name__ == "__main__":
