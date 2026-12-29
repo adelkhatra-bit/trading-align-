@@ -258,7 +258,7 @@ function construireCommentaireEtat(m) {
   } else {
     return null;
   }
-  var seconde = "Nous commentons uniquement l'état public reçu. Les points d'entrée, le stop et les objectifs restent ceux confirmés par l'indicateur et le robot.";
+  var seconde = "Nous commentons uniquement l'état public reçu. Les points d'entrée, le stop et les objectifs restent ceux publiés par ALIGN TABLEAU.";
   var biaisEN = m.biais === "haussier" ? "bullish" : m.biais === "baissier" ? "bearish" : "neutral";
   var anglaisPremiere;
   if (etat === "calme") anglaisPremiere = nom + " is quiet. Single source: " + source + ". Published bias: " + biaisEN + ".";
@@ -266,7 +266,7 @@ function construireCommentaireEtat(m) {
   else if (etat === "entree") anglaisPremiere = "The public feed reports an active signal phase on " + nom + ". Check confirmation and levels on Telegram.";
   else if (etat === "ferme") anglaisPremiere = nom + " is closed. No new market read is being announced.";
   else return null;
-  var secondeEN = "We only comment on the public state received. Direction, protection and objectives remain those confirmed by the indicator and the robot.";
+  var secondeEN = "We only comment on the public state received. Direction, protection and objectives remain those published by ALIGN TABLEAU.";
   return [{ fr: premiere, en: anglaisPremiere }, { fr: seconde, en: secondeEN }];
 }
 function echange() {
