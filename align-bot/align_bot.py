@@ -5295,6 +5295,11 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if not envoyer:
                 if raison != "doublon":
                     noter_statut(etat, evt, raison, maintenant)
+                # align_agenda.suivre() a déjà créé le lien de ce PLAN. Si le moteur
+                # refuse ensuite sa diffusion (expiration, cadence ou autre garde),
+                # cette position ne doit jamais rester active dans live.json.
+                if est_plan and position and raison != "doublon":
+                    align_agenda.marquer(positions, evt, "refusee")
                 if raison == "suivi_sans_position":      # orphelin : isolé et signalé, jamais annoncé ; son entrée a 3 min pour arriver
                     CHAINE["orphelin"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement")}
                     if maintenant * 1000 - int(evt.get("recu_ms") or 0) < align_tableau_source.MAX_AGE_PLAN_MS:
@@ -16267,7 +16272,11 @@ def construire_live(etat, derniers, now=None):
         statut_marche, _ = etat_marche_hb(m, r, now)
         fiche_position = positions.get(m) if isinstance(positions, dict) else {}
         position = (fiche_position or {}).get("pos") if isinstance(fiche_position, dict) else None
-        position_active = isinstance(position, dict) and not position.get("refusee")
+        position_active = (
+            isinstance(position, dict)
+            and not position.get("refusee")
+            and position.get("annoncee") is True
+        )
         try:
             evenements = lire_tableau(m) or []
         except Exception as exc:
@@ -16289,6 +16298,12 @@ def construire_live(etat, derniers, now=None):
             and 0 <= now * 1000 - int(e.get("recu_ms") or 0) <= align_tableau_source.CONSERVATION_MS
         ]
         dernier = max(cycles, key=lambda e: int(e.get("recu_ms") or 0)) if cycles else None
+        # Un nouvel événement PLAN / PLAN_EFFACE prime sur l'ancien état en mémoire
+        # jusqu'à ce que diffuser_tableau ait confirmé le traitement de cet événement.
+        if position_active and dernier and dernier.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PLAN_EFFACE):
+            maj_position_ms = int(float(position.get("maj") or 0) * 1000)
+            if int(dernier.get("recu_ms") or 0) > maj_position_ms:
+                position_active = False
         sens = 0
         profil = "aucun"
         etat_live = "calme"
@@ -16304,12 +16319,10 @@ def construire_live(etat, derniers, now=None):
             evenement = dernier.get("evenement")
             age_ms = now * 1000 - int(dernier.get("recu_ms") or 0)
             if evenement == align_tableau_source.PLAN and age_ms <= align_tableau_source.MAX_AGE_PLAN_MS:
-                refusee = isinstance(position, dict) and position.get("refusee") is True
-                sens = 1 if dernier.get("sens") == "LONG" else -1 if dernier.get("sens") == "SHORT" else 0
-                if sens and not refusee:
-                    etat_live, profil = "entree", "TABLEAU"
-                else:
-                    sens = 0
+                # Un PLAN seul n'est pas encore un état public : il faut que Telegram
+                # l'ait livré et que l'agenda ait marqué la position « annoncee ».
+                # Sans cette preuve, le live reste en attente plutôt que d'inventer une entrée.
+                sens = 0
             elif evenement in (align_tableau_source.PREPARATION, "ZONE_APPROCHEE") and age_ms <= align_tableau_source.MAX_AGE_MS:
                 sens = 1 if dernier.get("sens") == "LONG" else -1 if dernier.get("sens") == "SHORT" else 0
                 etat_live, profil = "preparation", "TABLEAU"
