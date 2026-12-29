@@ -1365,9 +1365,9 @@ f_moteur() =>
     // les unités affichées n'autorisaient donc pas réellement l'entrée. M1 reste le déclencheur.
     // M1 autorise ; M1, M3 et M5 doivent tous porter la meme direction, sur leurs dernieres structures CONFIRMEES.
     // f_struct renvoie les donnees de la bougie precedente : aucune direction M3/M5 en formation ne peut valider le plan.
-    bool petitesAlignees(int s) => s != 0 and s1m == s and s3m == s and s5m == s
-    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees(cS)
-         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees(m1Sens) and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+    bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees and s1m == cS
+         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
 
