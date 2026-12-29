@@ -5231,10 +5231,11 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
-            if (
-                evt.get("evenement") not in align_tableau_source.SUIVI_POSITION
-                and evt.get("evenement") not in (align_tableau_source.PLAN, align_tableau_source.PREPARATION)
-                and evt.get("moteur") != align_tableau_source.version_attendue()
+            moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
+            evenement_suivi = evt.get("evenement") in align_tableau_source.SUIVI_POSITION
+            if moteur_perime and (
+                (evenement_suivi and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES)
+                or (not evenement_suivi and evt.get("evenement") not in (align_tableau_source.PLAN, align_tableau_source.PREPARATION))
             ):
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
                 align_tableau_source.ranger(memoire, evt)

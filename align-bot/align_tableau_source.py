@@ -536,7 +536,8 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-60": "meme moteur ; seul le nom des zones contre la 4 h change",
                      "M1-20261228-61": "meme moteur ; seule la couleur des zones change",
                      "M1-20261228-63": "meme format ; sans l'entree sur l'order block 5 min",
-                     "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points"}
+                     "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points",
+                     "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses"}
 
 
 def version_attendue(chemin=PINE):
