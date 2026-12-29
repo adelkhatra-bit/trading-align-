@@ -395,6 +395,7 @@ export default {
         source: TABLEAU_SOURCE,
         canonicalSource: TABLEAU_SOURCE,
         sources: canonique ? [TABLEAU_SOURCE] : [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE],
+        legacySources: canonique ? [] : [SOURCE, MICRO_SOURCE],
         legacySourcesDisabled: canonique,
       });
     }
