@@ -191,7 +191,7 @@ class SourceUnique(unittest.TestCase):
         self.assertIs(ab.LECTURE_ANCIENNE_ACTIVE, False)
         partis = []
         ancien = "🎯 BTC LONG dominant 6/11 — attendre Pine v25\nPrix local M1 : 49365,93"
-        etat = {"agenda_positions": {"BTC": {"pos": {"sens": "LONG", "entry": 49000.0, "sl": 48900.0, "stop": 48950.0, "tp": 1, "tp1": 49100.0, "tp2": 49200.0, "tp3": None}}}}
+        etat = {"agenda_positions": {"BTC": {"pos": {"sens": "LONG", "entry": 49000.0, "sl": 48900.0, "stop": 48950.0, "tp": 1, "tp1": 49100.0, "tp2": 49200.0, "tp3": None, "annoncee": True}}}}
         with mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True), mock.patch.object(ab, "DERNIER_ETAT", etat), \
              mock.patch.object(ab, "http_json", side_effect=lambda url, corps=None, **k: partis.append(corps) or {"ok": True, "result": {}}):
             self.assertFalse(ab.telegram("sendMessage", chat_id="-1", text=ancien)["ok"])
