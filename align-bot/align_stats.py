@@ -58,8 +58,10 @@ def reprendre(positions_agenda):
             "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
             "tp1": pos.get("tp1"), "tp2": pos.get("tp2"), "tp3": pos.get("tp3"),
             "tp_total": pos.get("tp_total", sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))),
+            "sl": pos.get("sl"), "stop": pos.get("stop", pos.get("sl")),
             "position": pos.get("position"), "tickerid": pos.get("tickerid"), "moteur": pos.get("moteur"),
-            "suiveur": pos.get("sl") is None or pos.get("stop") != pos.get("sl"), "t": barre or None}
+            "suiveur": bool(pos.get("suiveur")) or (pos.get("sl") is not None and pos.get("stop") is not None
+                and abs(float(pos.get("stop")) - float(pos.get("sl"))) >= 0.015), "t": barre or None}
     return stats
 
 
@@ -117,6 +119,7 @@ def suivre(stats, evt):
         stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
                                      "tp1": evt.get("tp1"), "tp2": evt.get("tp2"), "tp3": evt.get("tp3"),
                                      "tp_total": sum(evt.get(c) is not None for c in ("tp1", "tp2", "tp3")),
+                                     "sl": evt.get("sl"), "stop": evt.get("sl"),
                                      "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
                                      "suiveur": False, "t": t}
         return None
@@ -139,7 +142,19 @@ def suivre(stats, evt):
     if evt.get("sens") != pos["sens"]:
         return None
     if nom == "STOP_DEPLACE":
-        pos["suiveur"] = True
+        nouveau_stop = evt.get("stop_suiveur")
+        stop_initial = pos.get("sl")
+        direction = 1 if pos.get("sens") == "LONG" else -1
+        if nouveau_stop is None or stop_initial is None:
+            return None
+        nouveau_stop = float(nouveau_stop)
+        # Un STOP_DEPLACE ne prouve un SL suiveur que si le niveau est réellement
+        # rapproché de l'entrée par rapport au SL initial. Le PnL de sortie n'intervient pas.
+        if (nouveau_stop - float(stop_initial)) * direction >= 0.015:
+            precedent = pos.get("stop", stop_initial)
+            if (nouveau_stop - float(precedent)) * direction > 0.014:
+                pos["stop"] = nouveau_stop
+                pos["suiveur"] = True
     else:
         pos["tp"] = max(pos["tp"], int(nom[2]))
     return None
