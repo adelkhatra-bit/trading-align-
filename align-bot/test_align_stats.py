@@ -65,8 +65,10 @@ class Comptage(unittest.TestCase):
         fermee = st._fermer(stats, "GOLD", 3590.0, "tp", T0 + 900)
         self.assertEqual(fermee["tp_total"], 0)
         self.assertEqual(fermee["tp"], 0)
-        self.assertIn("avant tout TP", st._ligne(fermee))
+        self.assertIn("nombre d'objectifs non documenté", st._ligne(fermee))
+        self.assertNotIn("avant tout TP", st._ligne(fermee))
         self.assertNotIn("(0/3)", st._ligne(fermee))
+        self.assertIn("target count not recorded", st._ligne(fermee, anglais=True))
 
     def test_stop_suiveur_positif_est_un_gain_et_garde_le_nombre_de_tp(self):
         s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
