@@ -24,12 +24,46 @@ class Regle(unittest.TestCase):
         self.assertIn("int dBloc = nz(d240) == dTend ? dTend : 0", MOTEUR)
         self.assertIn("float oB = dBloc == 1 ? aB5 : vB5", MOTEUR)
         self.assertIn("float oH = dBloc == 1 ? aH5 : vH5", MOTEUR)
-        self.assertIn("if cE == 0 and zs != 0 and (blc or ", MOTEUR)      # pas d'accord : zs vaut 0, rien
+        self.assertIn("bool blocDedans = dBloc != 0", MOTEUR)
+        self.assertIn("if blocDedans and nz(d240) != -dBloc", MOTEUR)
+        self.assertIn("if cE == 0 and array.size(solB) > 0", MOTEUR)
 
     def test_meme_confirmation_1_min_que_les_zones(self):
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
-        self.assertEqual(MOTEUR.count("cBloc := blc"), 1)
-        self.assertEqual(MOTEUR.count("cBloc := false"), 1)      # les deux mèches ne sont jamais prises pour un order block
+        self.assertEqual(MOTEUR.count("cBloc := true"), 1)
+        self.assertGreaterEqual(MOTEUR.count("cBloc := false"), 1)  # repli zones / double meches jamais classees OB
+
+    def test_l_ob5_est_prioritaire_sur_les_zones_plus_larges(self):
+        ob = MOTEUR.index("bool blocDedans = dBloc != 0")
+        repli = MOTEUR.index("if cE == 0 and array.size(solB) > 0")
+        self.assertLess(ob, repli)
+        self.assertIn("cBloc := true", MOTEUR)
+        self.assertIn("f_entreeOB5(orB, orH, m1Sens)", PINE)
+
+    def test_entree_dans_le_quart_du_bloc_et_stop_court_hors_zone(self):
+        def entree(bas, haut, sens):
+            return bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+        def stop(bas, haut, sens, atr, tick):
+            marge = max(3 * tick, 0.10 * atr)
+            return haut + marge if sens == -1 else bas - marge
+        def valide(e, st, atr, tick):
+            risque = abs(e - st)
+            return max(3 * tick, 0.10 * atr) <= risque <= 0.75 * atr
+
+        # Miroir parfait : vente dans le quart haut, achat dans le quart bas.
+        e_short, sl_short = entree(100.0, 110.0, -1), stop(100.0, 110.0, -1, 10.0, 0.1)
+        e_long, sl_long = entree(100.0, 110.0, 1), stop(100.0, 110.0, 1, 10.0, 0.1)
+        self.assertEqual((e_short, sl_short), (107.5, 111.0))
+        self.assertEqual((e_long, sl_long), (102.5, 99.0))
+        self.assertTrue(valide(e_short, sl_short, 10.0, 0.1))
+        self.assertTrue(valide(e_long, sl_long, 10.0, 0.1))
+        self.assertLess(abs(e_short - sl_short), 0.75 * 10.0)
+        self.assertLess(abs(e_long - sl_long), 0.75 * 10.0)
+        # Un bloc trop large est refuse, jamais retreci artificiellement dans le bloc.
+        e_wide, sl_wide = entree(100.0, 130.0, -1), stop(100.0, 130.0, -1, 10.0, 0.1)
+        self.assertFalse(valide(e_wide, sl_wide, 10.0, 0.1))
+        self.assertIn("risque <= 0.75 * atr15", PINE)
+        self.assertIn("risque >= risqueMin", PINE)
 
     def test_sl_et_tp_du_bon_cote_dans_les_deux_sens(self):
         self.assertIn("f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)", PINE)
