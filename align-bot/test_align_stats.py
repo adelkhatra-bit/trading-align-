@@ -50,10 +50,33 @@ class Comptage(unittest.TestCase):
         self.assertEqual(st.classer(s["fermees"][0]), "inconnue")
         self.assertNotIn("+0.0 pts\n✅ Gagnantes   1", st.texte_bilan(s, T0 + 6000))
 
-    def test_tp_recu_apres_la_sortie_de_la_meme_bougie(self):
-        plan, fin = evt("PLAN", T0, entry=3600.0), evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590")
-        self.assertEqual(jouer(plan, fin, evt("TP1", T0 + 900))["fermees"][0]["tp"], 1)
-        self.assertEqual(jouer(plan, fin, evt("TP1", T0 + 960))["fermees"][0]["tp"], 0)      # autre bougie : rien n'est inventé
+    def test_tp_tardif_apres_stop_n_est_pas_compte(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
+        plan = evt("PLAN", T0, entry=3600.0, tp1=3610.0, tp2=3620.0, tp3=3630.0, **identite)
+        fin = evt("PLAN_EFFACE", T0 + 900, texte="STOP TOUCHE Sortie  3590",
+                  solde=["SHORT", 3600.0], **identite)
+        tardif = evt("TP3", T0 + 900, sens="SHORT", entry=3600.0, tp3=3570.0, **identite)
+        self.assertEqual(jouer(plan, fin, tardif)["fermees"][0]["tp"], 0)
+        autre_bougie = evt("TP1", T0 + 960, sens="SHORT", entry=3600.0, tp1=3590.0, **identite)
+        self.assertEqual(jouer(plan, fin, autre_bougie)["fermees"][0]["tp"], 0)
+
+    def test_tp_tardif_apres_cloture_tp_final_est_admis(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
+        plan = evt("PLAN", T0, entry=3600.0, tp1=3590.0, tp2=3580.0, tp3=3570.0, **identite)
+        fin = evt("PLAN_EFFACE", T0 + 900, sens="SHORT", texte="DERNIER TP ATTEINT Sortie  3570",
+                  solde=["SHORT", 3600.0], **identite)
+        tardif = evt("TP3", T0 + 900, sens="SHORT", entry=3600.0, tp3=3570.0, **identite)
+        self.assertEqual(jouer(plan, fin, tardif)["fermees"][0]["tp"], 3)
+
+    def test_tp_d_un_autre_tickerid_ou_moteur_ne_modifie_pas_les_stats(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}
+        plan = evt("PLAN", T0, entry=3600.0, tp1=3610.0, tp2=3620.0, tp3=3630.0, **identite)
+        mauvais = evt("TP3", T0 + 60, sens="SHORT", entry=3600.0, tp3=3570.0, **dict(identite, tickerid="OANDA:XAUUSD"))
+        s = jouer(plan, mauvais)
+        self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 0)
+        autre_moteur = evt("TP2", T0 + 120, sens="SHORT", entry=3600.0, tp2=3580.0, **dict(identite, moteur="M1-20261229-66"))
+        s = jouer(plan, autre_moteur)
+        self.assertEqual(s["ouvertes"]["GOLD"]["tp"], 0)
 
     def test_position_d_avant_affichee_mais_non_comptee(self):
         for t in (st.DEPUIS - 3600, None):
