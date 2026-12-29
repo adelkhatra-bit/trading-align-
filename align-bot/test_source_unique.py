@@ -150,6 +150,13 @@ class Contrat(unittest.TestCase):
         self.assertNotIn("pas revenu en 15 min", PINE)
 
 
+    def test_btc_gold_utilisent_reellement_le_prix_au_bord_de_zone(self):
+        """Le verrou entreeAuBord ne doit pas être neutralisé pour les marchés solides."""
+        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", PINE)
+        self.assertIn("if entreeAuBord and (close - bordZone) * m1Sens > 0", PINE)
+        self.assertNotIn("if (close - bordZone) * m1Sens > 0 and not solide", PINE)
+
+
 class Maillons(unittest.TestCase):
     """Un relais joignable ne prouve ni un webhook reçu, ni un message livré."""
 
