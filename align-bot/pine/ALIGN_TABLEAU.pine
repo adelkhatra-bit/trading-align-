@@ -850,30 +850,53 @@ f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, 
     [e, s, age]
 // Les objectifs : prochaines zones structurelles ALIGN dans le sens du trade, a au moins une fois le risque.
 // Pour un OB, les multiples de R ne servent que de repli si aucune zone cible n'existe.
-f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, bool blocOB) =>
+f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, bool blocOB, array<float> obCibleBas, array<float> obCibleHaut) =>
     float r = math.abs(ent - st)
     float o1 = na
     float o2 = na
     float o3 = na
+    bool obstacleAvantR = false
     int n = array.size(zb)
     if n > 0
         for y = 0 to n - 1
             float v = sens == 1 ? array.get(zb, y) : array.get(zh, y)
-            if (v - ent) * sens >= r
-                if na(o1) or (v - ent) * sens < (o1 - ent) * sens
+            float d = (v - ent) * sens
+            if blocOB and d > 0 and d < r
+                obstacleAvantR := true
+            if d >= r
+                if na(o1) or d < (o1 - ent) * sens
                     o3 := o2
                     o2 := o1
                     o1 := v
-                else if na(o2) or (v - ent) * sens < (o2 - ent) * sens
+                else if na(o2) or d < (o2 - ent) * sens
                     o3 := o2
                     o2 := v
-                else if na(o3) or (v - ent) * sens < (o3 - ent) * sens
+                else if na(o3) or d < (o3 - ent) * sens
+                    o3 := v
+    // Une position vise aussi les OB du cote oppose : support OB pour un short, resistance OB pour un long.
+    int nOB = array.size(obCibleBas)
+    if nOB > 0
+        for y = 0 to nOB - 1
+            float v = sens == 1 ? array.get(obCibleBas, y) : array.get(obCibleHaut, y)
+            float d = (v - ent) * sens
+            if blocOB and d > 0 and d < r
+                obstacleAvantR := true
+            if d >= r
+                if na(o1) or d < (o1 - ent) * sens
+                    o3 := o2
+                    o2 := o1
+                    o1 := v
+                else if na(o2) or d < (o2 - ent) * sens
+                    o3 := o2
+                    o2 := v
+                else if na(o3) or d < (o3 - ent) * sens
                     o3 := v
     float repli1 = blocOB ? 1.01 : gainCible
     float pasRepli = blocOB ? 1.0 : 1.5
-    float a = na(o1) ? ent + sens * r * repli1 : o1
-    float b = na(o2) ? a + sens * r * pasRepli : o2
-    [a, b, na(o3) ? b + sens * r * pasRepli : o3]
+    float a = obstacleAvantR ? na : na(o1) ? ent + sens * r * repli1 : o1
+    float b = na(a) ? na : na(o2) ? a + sens * r * pasRepli : o2
+    float c = na(a) ? na : na(o3) ? b + sens * r * pasRepli : o3
+    [a, b, c, obstacleAvantR]
 f_corps(int n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
 // La zone suivante au-dela d'un niveau, pour repousser un objectif ; a defaut, un pas fixe.
 f_apres(float niveau, int sens, float pas, array<float> zb, array<float> zh) =>
@@ -1458,6 +1481,7 @@ f_moteur() =>
     float pObj1 = na
     float pObj2 = na
     float pObj3 = na
+    bool tpBloque = false
     float zBas  = na
     float zHaut = na
     int   pAge  = na
@@ -1595,7 +1619,10 @@ f_moteur() =>
         // Les objectifs : les zones suivantes dans le sens du trade, a au moins une fois le risque.
         if not na(pEnt) and not na(pStop) and pSens != 0
             bool bl = parM1 and cBloc
-            [o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl)
+            array<float> obCibleBas = pSens == 1 ? array.from(vBD, vB240, vB60, vB15, vB5) : array.from(aBD, aB240, aB60, aB15, aB5)
+            array<float> obCibleHaut = pSens == 1 ? array.from(vHD, vH240, vH60, vH15, vH5) : array.from(aHD, aH240, aH60, aH15, aH5)
+            [o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)
+            tpBloque := bl and obstacleAvantR
             pObj1 := o1
             pObj2 := o2
             pObj3 := o3
@@ -1617,7 +1644,11 @@ f_moteur() =>
     string verdict = "⏳ ATTENDS"
     color  fond    = color.new(color.orange, 15)
     string raison  = "Pas de confirmation"
-    if plan and not sensOk
+    if tpBloque
+        verdict := "⛔ STOP"
+        fond := color.new(color.red, 15)
+        raison := "Obstacle structurel ALIGN avant 1R : pas de TP propre"
+    else if plan and not sensOk
         verdict := "⛔ STOP"
         fond := color.new(color.red, 15)
         raison := "Unites de temps contre le plan"
@@ -1986,7 +2017,9 @@ f_moteur() =>
             if bl and not f_stopOBValide(ex, sl, atr15)
                 ex := na
                 sl := na
-            [p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh, bl)
+            array<float> obCibleBas = sx == 1 ? array.from(vBD, vB240, vB60, vB15, vB5) : array.from(aBD, aB240, aB60, aB15, aB5)
+            array<float> obCibleHaut = sx == 1 ? array.from(vHD, vH240, vH60, vH15, vH5) : array.from(aHD, aH240, aH15, aH5, aH5)
+            [p1, p2, p3, obstacleAvantR] = f_objectifs(ex, sl, float(sx), zb, zh, bl, obCibleBas, obCibleHaut)
             array.push(prS, sl)
             array.push(pr1, p1)
             array.push(pr2, p2)
