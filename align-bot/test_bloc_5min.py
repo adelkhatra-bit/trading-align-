@@ -124,6 +124,31 @@ class Regle(unittest.TestCase):
         self.assertIn("gOB   := false", MOTEUR)
         self.assertIn("bool vBloc = vOB", MOTEUR)
 
+    def test_classement_compare_l_entree_reelle_et_non_le_bord_de_l_ob(self):
+        def entree(bas, haut, sens):
+            return bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+
+        # SHORT : le bord bas de B est plus haut et l'ancien critere le preferait,
+        # mais son prix d'entree interieur est plus bas : A est la meilleure vente.
+        a_short, b_short = (100.0, 102.5), (100.3, 100.8)
+        self.assertGreater(b_short[0], a_short[0] + 0.25)
+        self.assertLess(entree(*b_short, -1), entree(*a_short, -1))
+
+        # LONG miroir : le bord haut de B est plus bas et l'ancien critere le preferait,
+        # mais son prix d'entree interieur est plus haut : A est le meilleur achat.
+        a_long, b_long = (97.5, 100.0), (99.2, 99.7)
+        self.assertLess(b_long[1], a_long[1] - 0.25)
+        self.assertGreater(entree(*b_long, 1), entree(*a_long, 1))
+
+        # Les deux niveaux de selection utilisent exactement la formule de l'entree du PLAN.
+        self.assertIn("float entreeObRetenue = obTf != 0 ? f_entreeOB(oB, oH, dBloc) : na", MOTEUR)
+        self.assertIn("entreeOB > entreeObRetenue + 0.25 * atr15", MOTEUR)
+        self.assertIn("entreeOB < entreeObRetenue - 0.25 * atr15", MOTEUR)
+        self.assertIn("math.abs(entreeOB - entreeObRetenue) <= 0.25 * atr15", MOTEUR)
+        self.assertIn("f_entreeOB(oB, oH, dBloc)", MOTEUR)
+        self.assertIn("f_entreeOB(cB, cH, cS)", MOTEUR)
+        self.assertIn("math.abs(entreeObCandidate - entreeObRetenue) <= 0.25 * atr15", MOTEUR)
+
     def test_classement_gold_ne_garde_que_les_ob_avec_mini_sl_valide(self):
         def stop_valide(bas, haut, sens, atr, tick):
             entree = bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
