@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
 import sys
 import tempfile
@@ -213,9 +214,14 @@ def verifier_etat_relais_tableau(etat, now=None, max_age_s=30):
     if not isinstance(etat, dict):
         return False, "etat_absent_ou_invalide"
     try:
-        horodatage = float(etat.get("t"))
-    except (TypeError, ValueError):
+        valeur_horodatage = etat.get("t")
+        if isinstance(valeur_horodatage, bool):
+            raise ValueError("horodatage booléen")
+        horodatage = float(valeur_horodatage)
+    except (TypeError, ValueError, OverflowError):
         return False, "horodatage_absent_ou_invalide"
+    if not math.isfinite(horodatage):
+        return False, "horodatage_non_fini"
     age = maintenant - horodatage
     if age < -5:
         return False, "horodatage_futur"
