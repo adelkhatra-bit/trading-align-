@@ -347,9 +347,9 @@ def _avancer(fiche, evt, nom, barre):
         pos["fin_motif"] = ("tp" if "DERNIER TP ATTEINT" in texte_fin else
                             "stop" if "STOP TOUCHE" in texte_fin else
                             "fermeture" if "FERMETURE TOPSTEP" in texte_fin else "inconnu")
+        total_tp = nombre_objectifs(pos)
+        pos["tp_total"] = total_tp      # migration en mémoire, quelle que soit la raison de clôture
         if pos["fin_motif"] == "tp":
-            total_tp = nombre_objectifs(pos)
-            pos["tp_total"] = total_tp      # migration en mémoire des positions ouvertes avant tp_total
             pos["tp"] = max(int(pos.get("tp") or 0), total_tp)
         fiche["fin"] = max(barre, fin)
         fiche["pos"], fiche["derniere"] = None, pos
