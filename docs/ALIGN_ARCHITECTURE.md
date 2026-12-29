@@ -135,7 +135,7 @@ Le verrou n'est pas seulement une variable du workflow :
 - en production, seuls les événements `ALIGN_TABLEAU` sont acceptés. Les anciennes sources sont ignorées et les routes de lecture MTF/Micropulse retournent HTTP 410 ;
 - le feeder ne lit que `/tableau`, et le bot neutralise les décisions locales/MTF ainsi que les scanners concurrents.
 
-Les routes et classes historiques de compatibilité restent présentes dans le code et dans les tests hérités, mais elles ne sont plus exposées par les processus de production. Leur mode de test local doit être explicitement activé ; ne jamais définir `ALIGN_TABLEAU_CANONICAL_ONLY=0` dans un environnement réel.
+Les routes et classes historiques de compatibilité restent présentes dans le code et dans les tests hérités, mais elles ne sont plus exposées par les processus de production. Le mode de compatibilité de test local exige simultanément `ALIGN_TABLEAU_CANONICAL_ONLY=0` et `ALIGN_TABLEAU_TEST_ALLOW_LEGACY=1`. La valeur de production `ALIGN_TABLEAU_CANONICAL_ONLY=1` est prioritaire ; ne jamais définir le drapeau de test dans Cloudflare.
 
 Les anciens enregistrements déjà présents dans les Durable Objects MTF/Micropulse ne sont pas effacés par ce verrou : ils deviennent inaccessibles depuis les routes de production, mais leur purge physique doit être réalisée séparément par le propriétaire après vérification des positions encore ouvertes. La file officielle TABLEAU et le coffre `HISTORIQUE` ne doivent pas être purgés.
 
