@@ -27,6 +27,7 @@ class LivePublicStatusTests(unittest.TestCase):
             payload.update({"entry": 49000.0, "sl": 48900.0, "tp1": 49200.0})
         evt, erreur = src.normaliser(payload, self.NOW * 1000)
         self.assertIsNone(erreur)
+        evt["recu_ms"] = (self.NOW * 1000) - age_ms
         return evt
 
     def _build(self, events=None, etat=None, status="ouvert", lu=True, legacy=None):
