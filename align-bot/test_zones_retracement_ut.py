@@ -25,8 +25,8 @@ from align_tv_bridge import BridgeStore, _zones_ut_retracement
 from test_align_fast_detector import bridge_payload
 from test_align_tv_bridge import BASE_MS, INGEST, valid_payload
 
-PINE = Path(__file__).resolve().parent / "pine" / "ALIGN_MTF_PRO_v25.pine"
-PINE_BTC = Path(__file__).resolve().parent / "pine" / "ALIGN_BTC_MTF_PRO_v25.pine"
+PINE = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_MTF_PRO_v25.pine"
+PINE_BTC = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_BTC_MTF_PRO_v25.pine"
 
 
 def _wait_payload(**extra):

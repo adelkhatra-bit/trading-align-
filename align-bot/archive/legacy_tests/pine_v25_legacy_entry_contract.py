@@ -1,4 +1,4 @@
-"""Regression contract: the public entry path must use Pine v25 plan levels."""
+"""HISTORICAL V25 CONTRACT — retained as reference, not an active canonical test."""
 from pathlib import Path
 import unittest
 
@@ -6,10 +6,10 @@ import align_bot as ab
 
 BOT = Path(__file__).resolve().parent / "align_bot.py"
 BRIDGE = Path(__file__).resolve().parent / "align_tv_bridge.py"
-PINE = Path(__file__).resolve().parent / "pine" / "ALIGN_MTF_PRO_v25.pine"
+PINE = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_MTF_PRO_v25.pine"
 
 
-class PineCanonicalEntryContract(unittest.TestCase):
+class PineV25LegacyEntryContract(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.bot = BOT.read_text(encoding="utf-8")

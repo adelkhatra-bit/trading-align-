@@ -1401,7 +1401,7 @@ class VoixNaturelleSeulementV1228(unittest.TestCase):
         self.assertIn("window.speechSynthesis.cancel()", bande)
 
     def test_pine_plus_de_point_entree_trace(self):
-        pine = self._lire(["align-bot", "pine", "ALIGN_MTF_PRO_v25.pine"])
+        pine = self._lire(["align-bot", "archive", "pine", "ALIGN_MTF_PRO_v25.pine"])
         self.assertNotIn('label.new(x1, ent, "ENTRÉE "', pine)
         self.assertNotIn("lE := line.new(x1, ent", pine)
         self.assertIn("🎯 ENTRÉE PLANIFIÉE — ATTENTE DÉCLENCHEUR", pine)

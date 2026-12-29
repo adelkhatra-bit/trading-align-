@@ -92,7 +92,7 @@ class BridgeStoreTests(unittest.TestCase):
         self.store = BridgeStore(INGEST, READ)
 
     def test_pine_bridge_uses_closed_candle_clock_for_bar_timestamps(self):
-        pine_path = Path(__file__).resolve().parent / "pine" / "ALIGN_MTF_PRO_v25.pine"
+        pine_path = Path(__file__).resolve().parent / "archive" / "pine" / "ALIGN_MTF_PRO_v25.pine"
         pine = pine_path.read_text(encoding="utf-8")
         expected = {
             "bridgeTimeM1": '"1"',

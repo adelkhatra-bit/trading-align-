@@ -24,6 +24,6 @@ Toutes les demandes, corrections, tests et mises à jour mentionnant **ALIGN**, 
 
 1. [Architecture technique unique](docs/ALIGN_ARCHITECTURE.md) — indicateur ALIGN TABLEAU, transport, bot, Telegram et publication live.
 2. [Règles opérationnelles](AGENTS.md) — autorisations, sécurité, tests, zéro régression et approbation des fusions.
-3. [Ancienne carte du système](docs/ALIGN_SYSTEM_MAP.md) et [ancien document source](docs/ALIGN_SOURCE_DE_VERITE.md) — références historiques marquées périmées, jamais des instructions actives.
+Les anciennes cartes, guides de bridge et scripts V24/V25 sont conservés dans `docs/archive/` et `align-bot/archive/` uniquement à titre historique ; ils ne sont pas des composants actifs.
 
 En cas de contradiction, `docs/ALIGN_ARCHITECTURE.md` fait foi pour l'architecture et `AGENTS.md` pour les autorisations et la maintenance. Ne pas déduire qu'il existe deux projets à partir de l'ancien nom Trading Auto.

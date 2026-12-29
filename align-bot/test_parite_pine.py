@@ -560,7 +560,7 @@ class ParitePine(unittest.TestCase):
 
     def test_priorite_direction_pine_identique_au_moteur_align(self):
         """Le Pine doit appliquer la même priorité de direction que le moteur Python."""
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v24.pine")
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive", "pine", "ALIGN_MTF_PRO_v24.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         expression = "dirBrut = zoneHaut ? 1 : zoneBas ? -1 : longT >= 2 ? 1 : longT <= -2 ? -1 : retHaut ? 1 : retBas ? -1 : sens"
@@ -577,7 +577,7 @@ class ParitePine(unittest.TestCase):
 
 class AffichageTPGraphique(unittest.TestCase):
     def test_v24_reference_script_is_not_modified_by_visual_proposal(self):
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v24.pine")
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive", "pine", "ALIGN_MTF_PRO_v24.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         bloc = pine[pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):pine.index("// ═════════ BARRE (en bas")]
@@ -588,7 +588,7 @@ class AffichageTPGraphique(unittest.TestCase):
         self.assertNotIn('eTP2 := label.new(x1, tp2, "TP2 "', bloc)
 
     def test_option_apres_tp1_ne_recree_pas_de_lignes_superposees(self):
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v24.pine")
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive", "pine", "ALIGN_MTF_PRO_v24.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         bloc = pine[pine.index("// Les deux objectifs restent visibles"):pine.index("// ═════════ LIGNES BLANCHES")]
@@ -598,7 +598,7 @@ class AffichageTPGraphique(unittest.TestCase):
 
 class AffichageTPGraphique(unittest.TestCase):
     def test_v25_trace_tp1_et_tp2_uniquement_apres_confirmation_mtf(self):
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v25.pine")
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive", "pine", "ALIGN_MTF_PRO_v25.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         bloc = pine[pine.index("// ═════════ LIGNES DU PLAN (TP1, TP2, STOP)"):pine.index("// ═════════ BARRE (en bas")]
@@ -609,7 +609,7 @@ class AffichageTPGraphique(unittest.TestCase):
         self.assertIn('eTP2 := label.new(x2, tp2, (planPendingUi ? "TP2 PRÉVU "', bloc)
 
     def test_v25_option_apres_tp1_n_empile_pas_de_lignes(self):
-        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_MTF_PRO_v25.pine")
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archive", "pine", "ALIGN_MTF_PRO_v25.pine")
         with open(chemin, encoding="utf-8") as f:
             pine = f.read()
         bloc = pine[pine.index("// Les deux objectifs restent visibles"):pine.index("// ═════════ LIGNES BLANCHES")]

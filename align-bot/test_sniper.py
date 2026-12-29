@@ -499,7 +499,7 @@ class SensDansLeGratuit(unittest.TestCase):
 
 class PropositionPineV25(unittest.TestCase):
     """Le v24 visuel ne change que sur le RSI et la suppression des sorties d'alerte ; son design reste protégé."""
-    RACINE = __import__("pathlib").Path(__file__).resolve().parent / "pine"
+    RACINE = __import__("pathlib").Path(__file__).resolve().parent
     RSI_CROSSOVER_BLOCK = """rsiCrossSigUp   = ta.crossover(rC, rsiSig)
 rsiCross30Up     = ta.crossover(rC, 30)
 rsiCross50Up     = ta.crossover(rC, 50)
@@ -529,7 +529,7 @@ alertcondition(sigBas, "Signal VENTE", "Signal VENTE ALIGN MTF")
 
     def test_v24_untouched_and_diff_has_no_design_change(self):
         import hashlib
-        v24 = (self.RACINE / "ALIGN_MTF_PRO_v24.pine").read_text(encoding="utf-8").replace("\r\n", "\n")
+        v24 = (self.RACINE / "archive" / "pine" / "ALIGN_MTF_PRO_v24.pine").read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertEqual(v24.count(self.RSI_CROSSOVER_BLOCK), 1)
         self.assertEqual(v24.count(self.VISUAL_ONLY_MARKER), 1)
         normalized = v24.replace(self.RSI_CROSSOVER_BLOCK, self.RSI_CROSSOVER_BASELINE_BLOCK, 1)

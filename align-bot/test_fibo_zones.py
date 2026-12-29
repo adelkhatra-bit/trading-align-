@@ -7,7 +7,7 @@ from unittest import mock
 import align_bot as ab
 
 ROOT = Path(__file__).resolve().parent
-PINE = ROOT / "pine" / "ALIGN_MTF_PRO_v24.pine"
+PINE = ROOT / "archive" / "pine" / "ALIGN_MTF_PRO_v24.pine"
 BOT = ROOT / "align_bot.py"
 LIVE_JS = ROOT.parent / "docs" / "live" / "align-bande-live.user.js"
 
