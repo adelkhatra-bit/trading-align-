@@ -266,6 +266,14 @@ class PageLive(unittest.TestCase):
         self.assertIn("anglaisPremiere", coach)
         self.assertIn("secondeEN", coach)
 
+    def test_worker_deployment_checks_the_actual_tableau_response_schema(self):
+        workflow = (RACINE / ".github" / "workflows" / "align-mailbox-secrets.yml").read_text(encoding="utf-8")
+        worker = (RACINE / "cloud" / "align-tv-mailbox" / "worker.js").read_text(encoding="utf-8")
+        self.assertIn('sante.get("canonicalSource") == "ALIGN_TABLEAU"', workflow)
+        self.assertIn('corps.get("symbol") == symbol', workflow)
+        self.assertNotIn('corps.get("market") == market', workflow)
+        self.assertIn('return json(200, { ok: true, symbol, events:', worker)
+
     def test_bot_workflow_may_write_only_for_live_branch(self):
         wf = (RACINE / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
         self.assertIn("contents: write", wf)
