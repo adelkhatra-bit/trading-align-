@@ -188,6 +188,21 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn('string utDecl  = estBtc ? "5" : "1"', SRC)
         self.assertIn("and finDecl and m1Sens != 0", SRC)
 
+    def test_entree_exige_alignement_structurel_confirme_m1_m3_m5(self):
+        # M1 reste l'autorisation ; les structures des trois petites UT doivent toutes porter le meme sens.
+        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", SRC)
+        self.assertIn("and petitesAlignees and s1m == m1Sens", SRC)
+        self.assertIn("and petitesAlignees and s1m == cS", SRC)
+        # Les directions de f_struct sont les dernieres structures confirmees, pas les bougies M3/M5 en formation.
+        self.assertIn("[h1m, b1m, s1m, t1m, n1m, x1m] = request.security(syminfo.tickerid, \"1\", f_struct(3), lookahead=barmerge.lookahead_on)", SRC)
+        self.assertIn("[h3m, b3m, s3m, t3m, n3m, x3m] = request.security(syminfo.tickerid, \"3\", f_struct(2), lookahead=barmerge.lookahead_on)", SRC)
+        self.assertIn("[h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, \"5\", f_struct(1), lookahead=barmerge.lookahead_on)", SRC)
+        self.assertIn("    [vh, vl, a, okH[1], okL[1]]", SRC)
+
+    def test_entree_btc_gold_toujours_posee_au_bord(self):
+        self.assertIn("if entreeAuBord\\n                    pEnt := bordZone", SRC)
+        self.assertNotIn("if entreeAuBord and (close - bordZone) * m1Sens > 0", SRC)
+
     def test_btc_sans_entree_au_retest_or_inchange(self):
         self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", SRC)
         self.assertEqual(SRC.count("if cassureActive and retTouche"), 0)      # 28 décembre : ni BTC ni or n'y passaient, retiré
