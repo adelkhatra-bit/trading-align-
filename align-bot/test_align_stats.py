@@ -36,6 +36,40 @@ def position(sortie, motif="STOP TOUCHE", marche="GOLD", avant=(), entry=3600.0)
 
 
 class Comptage(unittest.TestCase):
+    def test_migration_des_positions_legacy_recompte_un_ou_deux_tp(self):
+        for objectifs, attendu in (
+            ({"tp1": 3590.0}, 1),
+            ({"tp1": 3590.0, "tp2": 3580.0}, 2),
+        ):
+            with self.subTest(attendu=attendu):
+                position_legacy = {
+                    "sens": "SHORT", "entry": 3600.0, "sl": 3610.0, "stop": 3610.0,
+                    "tp": 0, "barre": T0, "position": "1798286400000",
+                    "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue(),
+                    **objectifs,
+                }
+                etat = {"agenda_positions": {"GOLD": {"pos": position_legacy}}}
+                self.assertTrue(st.migrer(etat))
+                ouverte = etat["stats_tableau"]["ouvertes"]["GOLD"]
+                self.assertEqual(ouverte["tp_total"], attendu)
+                fermee = st._fermer(etat["stats_tableau"], "GOLD", 3580.0, "tp", T0 + 900)
+                self.assertEqual(fermee["tp"], attendu)
+                self.assertEqual(fermee["tp_total"], attendu)
+                self.assertIn(f"après {attendu}/{attendu} TP atteints", st._ligne(fermee))
+
+    def test_position_legacy_sans_aucun_niveau_ne_fabrique_pas_trois_tp(self):
+        pos = {"tp": 0, "sens": "SHORT", "entry": 3600.0, "sl": 3610.0}
+        self.assertEqual(st.nombre_objectifs(pos), 0)
+        stats = st.nouveau()
+        stats["ouvertes"]["GOLD"] = dict({"m": "GOLD", "sortie": None, "tp": 0}, **pos)
+        fermee = st._fermer(stats, "GOLD", 3590.0, "tp", T0 + 900)
+        self.assertEqual(fermee["tp_total"], 0)
+        self.assertEqual(fermee["tp"], 0)
+        self.assertIn("nombre d'objectifs non documenté", st._ligne(fermee))
+        self.assertNotIn("avant tout TP", st._ligne(fermee))
+        self.assertNotIn("(0/3)", st._ligne(fermee))
+        self.assertIn("target count not recorded", st._ligne(fermee, anglais=True))
+
     def test_stop_suiveur_positif_est_un_gain_et_garde_le_nombre_de_tp(self):
         s = position(3590.0, avant=("TP1", "STOP_DEPLACE"))
         self.assertEqual([(st.classer(p), st.points(p), p["tp"]) for p in s["fermees"]], [("gagnante", 10.0, 1)])

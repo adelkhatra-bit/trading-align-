@@ -474,6 +474,40 @@ class ParcoursEntree(unittest.TestCase):
         bilan = ab.align_stats.texte_bilan(self.etat["stats_tableau"], time.time())
         self.assertIn("TP1 : 1 · TP2 : 0 · TP3 : 0", bilan)
 
+    def test_restauration_legacy_1tp_ou_2tp_ne_fabrique_pas_un_tp3(self):
+        """Une position antérieure à tp_total garde ses vrais niveaux après migration et clôture."""
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("migration legacy exécutée une seule fois")
+        ticker, marche, entry = self.OR, "GOLD", 3600.0
+        t = self.T0 + 8 * 3_600_000
+        identite = {"sens": "LONG", "entry": entry, "position": str(t),
+                    "tickerid": ticker, "moteur": src.version_attendue()}
+        # Forme persistée avant PR #1754 : les niveaux existent, mais tp_total n'existe pas.
+        legacy = {**identite, "sl": entry - 10, "stop": entry - 10,
+                  "tp1": entry + 10, "tp2": entry + 20, "tp3": None,
+                  "tp": 0, "suiveur": False, "barre": t, "annoncee": True}
+        self.etat = {"proprio": ["1"], "agenda_positions": {
+            marche: {"pos": legacy, "fin": t - 1, "vus": [], "orphelins": {}, "lies": {}}
+        }}
+        self.assertTrue(ab.align_stats.migrer(self.etat))
+        self.assertEqual(self.etat["stats_tableau"]["ouvertes"][marche]["tp_total"], 2)
+
+        self.alerte("TP1", ticker, t + 60_000, **identite, tp1=entry + 10)
+        self.alerte("STOP_DEPLACE", ticker, t + 120_000, **identite, stop_suiveur=entry + 5)
+        self.alerte("PLAN_EFFACE", ticker, t + 180_000, **identite,
+                    texte=f"🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  {entry + 5:.2f} · Ecart avec l'entree  +5.00 pts")
+
+        sortie = next(m for m in reversed(self.envois) if "SORS" in m)
+        self.assertIn("TP atteints avant le SL : 1/2 (TP1)", sortie)
+        self.assertNotIn("1/3", sortie)
+        fermee = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == marche]
+        self.assertEqual(len(fermee), 1)
+        self.assertEqual((fermee[0]["tp"], fermee[0]["tp_total"], fermee[0]["suiveur"]), (1, 2, True))
+        self.assertIn("après 1/2 TP atteints (TP1)", ab.align_stats._ligne(fermee[0]))
+        agenda_fin = self.etat["agenda_positions"][marche]["derniere"]
+        self.assertEqual((agenda_fin["tp"], agenda_fin["tp_total"]), (1, 2))
+        self.assertIsNone(agenda_fin.get("tp3"))
+
     def test_desordre_total(self):
         """Suivi avant l'entree : applique une fois l'entree connue. Sortie avant l'entree : l'entree n'est jamais annoncee."""
         t = self.T0

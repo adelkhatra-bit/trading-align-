@@ -83,6 +83,35 @@ class Suivi(unittest.TestCase):
         ag.suivre(p, evt("TP3", 1240, tp3=3650.0, entry=3600.0, sl=3602.0))   # arrive dans le desordre
         self.assertIsNone(p["GOLD"]["pos"])
 
+    def test_position_legacy_sans_tp_total_cloture_avec_ses_vrais_objectifs(self):
+        identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD",
+                    "moteur": src.version_attendue()}
+        for objectifs, attendu in (
+            ({"tp1": 3610.0}, 1),
+            ({"tp1": 3610.0, "tp2": 3620.0}, 2),
+        ):
+            with self.subTest(attendu=attendu):
+                legacy = {"sens": "LONG", "entry": 3600.0, "sl": 3590.0, "stop": 3590.0,
+                          "tp": 0, "barre": 1798286400000, "annoncee": True, **identite, **objectifs}
+                p = {"GOLD": {"pos": legacy, "fin": 0, "vus": [], "orphelins": {}, "lies": {}}}
+                sortie = evt("PLAN_EFFACE", 1798286460000, "GOLD", "LONG", **identite,
+                             entry=3600.0, solde=["LONG", 3600.0],
+                             texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3620.00")
+                fermee = ag.suivre(p, sortie)
+                self.assertIs(fermee, legacy)
+                self.assertEqual(fermee["tp_total"], attendu)
+                self.assertEqual(fermee["tp"], attendu)
+                self.assertNotIn("tp3", fermee)
+                self.assertIn("Dernier objectif atteint", ag.contexte(fermee))
+                self.assertNotIn("TP %d" % (attendu + 1), " ".join(ag.contexte(fermee)))
+
+    def test_position_sans_niveau_tp_ne_devient_pas_un_plan_a_trois_objectifs(self):
+        pos = {"sens": "LONG", "entry": 3600.0, "stop": 3590.0, "tp": 0}
+        self.assertEqual(ag.nombre_objectifs(pos), 0)
+        contexte = " ".join(ag.contexte(pos))
+        self.assertNotIn("Dernier objectif atteint", contexte)
+        self.assertNotIn("Prochain objectif", contexte)
+
     def test_tp_tardif_apres_stop_ne_devient_pas_un_tp_du_trade_cloture(self):
         p = {}
         identite = {"position": "1798286400000", "tickerid": "FOREXCOM:XAUUSD", "moteur": src.version_attendue()}

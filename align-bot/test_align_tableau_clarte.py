@@ -28,6 +28,15 @@ class Clarte(unittest.TestCase):
         self.assertIn("🛑 SL INITIAL TOUCHÉ, SORS", t)
         self.assertIn("❌ Perte : -3.51 pts", t)
 
+    def test_message_stop_sans_total_tp_n_affiche_pas_un_ratio_0_sur_0(self):
+        brut = FIN.format(t="🛑 STOP TOUCHE", e="-5.00")
+        evt = evenement("PLAN_EFFACE", brut, position="1798286400000")
+        evt.update(tp_atteints=0, tp_total=0, stop_est_suiveur=False)
+        lu = "\n".join(src.lignes_message(evt))
+        self.assertIn("TP confirmés avant le SL : aucun ; total d'objectifs non documenté", lu)
+        self.assertNotIn("0/0", lu)
+        self.assertNotIn("0/3", lu)
+
     def test_message_de_sortie_distingue_un_suiveur_et_affiche_les_tp_avant_sl(self):
         brut = FIN.format(t="🛑 STOP TOUCHE", e="+6.64")
         evt = evenement("PLAN_EFFACE", brut, position="1798286400000")
