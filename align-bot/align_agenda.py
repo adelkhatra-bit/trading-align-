@@ -183,7 +183,9 @@ def suivre(positions, evt):
     if position is None and nom in SUITES:      # orphelin : isole, relu si son entree arrive apres lui, sans aucun effet d'ici la
         orphelins = fiche.setdefault("orphelins", {})
         if evt.get("id") not in orphelins:
-            orphelins[str(evt.get("id"))] = {"nom": nom, "barre": barre, "position": evt.get("position"), "solde": evt.get("solde"),
+            orphelins[str(evt.get("id"))] = {"nom": nom, "barre": barre, "position": evt.get("position"),
+                                             "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
+                                             "sens": evt.get("sens"), "entry": evt.get("entry"), "solde": evt.get("solde"),
                                              "recu": int(evt.get("recu_ms") or 0) // 1000}
             print("ALIGN_ORPHELIN marche=%s evenement=%s bougie=%s identite=%s" % (marche, nom, barre, evt.get("position") or evt.get("solde") or "absente"), flush=True)
         for vieux in list(orphelins)[:-60]:
@@ -231,11 +233,43 @@ def _meme(pos, sens, entry):
     return sens == pos["sens"] and entry is not None and abs(entry - pos["entry"]) < 0.015      # un centime, arrondi compris
 
 
-def _appartient(pos, evt, barre):
-    """Cet evenement concerne-t-il CETTE position ? Il faut une preuve ; dans le doute, non.
+def _meme_origine(pos, evt):
+    """Une position du même marché n'est pas forcément celle du même graphique."""
+    for cle in ("tickerid", "moteur"):
+        attendu = pos.get(cle)
+        if attendu and evt.get(cle) != attendu:
+            return False
+    return True
 
-    1. identite donnee par le graphique des deux cotes : elle doit etre identique, rien d'autre ne compte ;
-    2. sinon (version -16) : jamais avant l'entree, et meme sens + meme Entry au centime."""
+
+def _details_coherents(pos, evt):
+    sens = evt.get("sens")
+    if sens is not None and sens != pos.get("sens"):
+        return False
+    entry = evt.get("entry")
+    if entry is not None and (abs(float(entry) - float(pos["entry"])) >= 0.015):
+        return False
+    solde = evt.get("solde")
+    if solde and not _meme(pos, *(solde or (None, None))):
+        return False
+    ev = evt.get("evenement")
+    if ev in ("TP1", "TP2", "TP3"):
+        cle = ev.lower()
+        niveau = evt.get(cle)
+        reference = pos.get(cle)
+        if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
+            return False
+    return True
+
+
+def _appartient(pos, evt, barre):
+    """Cet evenement concerne-t-il CETTE position ? Origine, moteur et niveaux doivent concorder.
+
+    Les anciennes alertes sans position gardent leur compatibilité par sens + Entry au centime,
+    mais tickerid et moteur restent obligatoires dès que la position les possède.
+    """
+    if not _meme_origine(pos, evt) or not _details_coherents(pos, evt):
+        return False
     if evt.get("position") and pos.get("position"):
         return evt["position"] == pos["position"]
     if barre and barre < int(pos.get("barre") or 0):
@@ -254,7 +288,8 @@ def _avancer(fiche, evt, nom, barre):
             return None      # plus ancienne que ce qui est deja suivi ou termine
         neuve = {"sens": evt["sens"], "entry": evt["entry"], "sl": evt["sl"], "stop": evt["sl"], "tp1": evt.get("tp1"),
                  "tp2": evt.get("tp2"), "tp3": evt.get("tp3"), "scenario": evt.get("scenario"), "annoncee": False,
-                 "position": evt.get("position"), "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
+                 "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
+                 "tp": 0, "barre": barre, "maj": recu_s, "contre": False}
         for o in (fiche.get("orphelins") or {}).values():      # sa sortie est arrivee avant elle
             if o["nom"] == "PLAN_EFFACE" and _appartient(neuve, {"evenement": "PLAN_EFFACE", **o}, o["barre"]):
                 fiche["fin"] = max(o["barre"], fin)
@@ -263,8 +298,11 @@ def _avancer(fiche, evt, nom, barre):
             print("ALIGN_POSITION_REMPLACEE bougie=%s" % barre, flush=True)      # le graphique a confirme une nouvelle entree
         fiche["pos"] = neuve
         return neuve
-    derniere = fiche.get("derniere")      # TP et sortie sur la meme bougie : le graphique envoie la sortie d'abord
-    if nom in ("TP1", "TP2", "TP3") and not pos and derniere and barre == fin and _appartient(derniere, evt, barre):
+    derniere = fiche.get("derniere")      # Le webhook TP peut arriver apres la sortie sur la meme bougie.
+    # Ce rattrapage n'est legitime que si le graphique a ferme par le TP final :
+    # un STOP prioritaire ne peut pas etre suivi d'un TP du meme moteur/position sur cette bougie.
+    if (nom in ("TP1", "TP2", "TP3") and not pos and derniere and derniere.get("fin_motif") == "tp"
+            and barre == fin and _appartient(derniere, evt, barre)):
         derniere["tp"] = max(int(derniere.get("tp") or 0), int(nom[2]))
         return derniere
     if nom not in SUITES or not pos:
@@ -274,6 +312,10 @@ def _avancer(fiche, evt, nom, barre):
             pos["objectifs_incertains"] = True
         return None
     if nom == "PLAN_EFFACE":
+        texte_fin = str(evt.get("texte") or "")
+        pos["fin_motif"] = ("tp" if "DERNIER TP ATTEINT" in texte_fin else
+                            "stop" if "STOP TOUCHE" in texte_fin else
+                            "fermeture" if "FERMETURE TOPSTEP" in texte_fin else "inconnu")
         fiche["fin"] = max(barre, fin)
         fiche["pos"], fiche["derniere"] = None, pos
         return pos
