@@ -9,7 +9,7 @@ FIN = "{t}, SORS — XAUUSD  VENTE\nSortie  3641.40  (TopStep 3656.13)\nEcart av
 class Clarte(unittest.TestCase):
     def test_stop_suiveur_en_gain_est_identifie_par_le_suivi(self):
         t = src.clarifier(FIN.format(t="🛑 STOP TOUCHE", e="+6.64"), stop_est_suiveur=True)
-        self.assertIn("🟠 SL SUIVEUR TOUCHÉ, SORS", t)
+        self.assertIn("🟢 SL SUIVEUR TOUCHÉ, SORS", t)
         self.assertIn("✅ Gain : +6.64 pts", t)
         self.assertNotIn("SL INITIAL", t)
 
@@ -29,7 +29,7 @@ class Clarte(unittest.TestCase):
         evt = evenement("PLAN_EFFACE", brut, position="1798286400000")
         evt.update(tp_atteints=2, tp_total=3, stop_est_suiveur=True)
         lu = "\n".join(src.lignes_message(evt))
-        self.assertIn("🟠 SL SUIVEUR TOUCHÉ, SORS", lu)
+        self.assertIn("🟢 SL SUIVEUR TOUCHÉ, SORS", lu)
         self.assertIn("🧭 TP atteints avant le SL : 2/3 (TP1 + TP2)", lu)
         self.assertIn("✅ Gain : +6.64 pts", lu)
         self.assertNotIn("INCOHÉRENCE", lu)
