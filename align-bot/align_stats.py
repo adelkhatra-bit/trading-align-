@@ -56,8 +56,51 @@ def reprendre(positions_agenda):
         barre = barre // 1000 if barre > 10 ** 11 else barre
         stats["ouvertes"][marche] = {
             "m": marche, "sens": pos.get("sens"), "entry": float(pos["entry"]), "tp": int(pos.get("tp") or 0),
-            "suiveur": pos.get("sl") is None or pos.get("stop") != pos.get("sl"), "t": barre or None}
+            "tp1": pos.get("tp1"), "tp2": pos.get("tp2"), "tp3": pos.get("tp3"),
+            "tp_total": pos.get("tp_total", sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3"))),
+            "sl": pos.get("sl"), "stop": pos.get("stop", pos.get("sl")),
+            "position": pos.get("position"), "tickerid": pos.get("tickerid"), "moteur": pos.get("moteur"),
+            "suiveur": bool(pos.get("suiveur")) or (pos.get("sl") is not None and pos.get("stop") is not None
+                and abs(float(pos.get("stop")) - float(pos.get("sl"))) >= 0.015), "t": barre or None}
     return stats
+
+
+def _identite_concorde(pos, evt):
+    """Le suivi statistique doit concerner le même graphique et le même trade que le PLAN.
+
+    Le bot filtre en amont les moteurs historiques : ils peuvent suivre un trade existant,
+    jamais ouvrir un nouveau plan.
+    """
+    for cle in ("position", "tickerid"):
+        attendu = pos.get(cle)
+        if attendu and evt.get(cle) != attendu:
+            return False
+    if evt.get("sens") is not None and evt.get("sens") != pos.get("sens"):
+        return False
+    entry = evt.get("entry")
+    if entry is not None and abs(float(entry) - float(pos["entry"])) >= 0.015:
+        return False
+    ev = evt.get("evenement")
+    total_tp = int(pos.get("tp_total") or sum(pos.get(c) is not None for c in ("tp1", "tp2", "tp3")))
+    if ev in ("TP1", "TP2", "TP3"):
+        numero = int(ev[2])
+        if numero > total_tp:
+            return False
+        cle = ev.lower()
+        niveau, reference = evt.get(cle), pos.get(cle)
+        if niveau is not None and reference is not None and abs(float(niveau) - float(reference)) >= 0.015:
+            return False
+    if ev == "OBJECTIF_DEPLACE":
+        if evt.get("tp2") is not None and total_tp < 2:
+            return False
+        if evt.get("tp3") is not None and total_tp < 3:
+            return False
+    solde = evt.get("solde")
+    if solde:
+        sens, entree = solde
+        if sens != pos.get("sens") or abs(float(entree) - float(pos["entry"])) >= 0.015:
+            return False
+    return True
 
 
 def _fermer(stats, marche, sortie, motif, t):
@@ -66,7 +109,7 @@ def _fermer(stats, marche, sortie, motif, t):
         return None
     pos.update({"sortie": sortie, "motif": motif, "fin": t})
     if motif == "tp":
-        pos["tp"] = max(pos["tp"], 3)
+        pos["tp"] = max(pos["tp"], int(pos.get("tp_total") or 0))
     stats["fermees"].append(pos)
     del stats["fermees"][:-GARDER]
     return pos
@@ -77,7 +120,7 @@ def suivre(stats, evt):
     marche, nom, ident = evt.get("marche"), evt.get("evenement"), evt.get("id")
     if marche not in MARCHES or ident in stats["vus"]:
         return None
-    if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3"):
+    if nom not in ("PLAN", "PLAN_EFFACE", "STOP_DEPLACE", "TP1", "TP2", "TP3", "OBJECTIF_DEPLACE"):
         return None
     stats["vus"].append(ident)
     del stats["vus"][:-600]      # plus que ce que le relais peut resservir en 24 h
@@ -87,14 +130,20 @@ def suivre(stats, evt):
         if pos is not None:                       # la sortie précédente n'est jamais arrivée : on le dit, on ne l'invente pas
             _fermer(stats, marche, None, "inconnu", t)
         stats["ouvertes"][marche] = {"m": marche, "sens": evt["sens"], "entry": float(evt["entry"]), "tp": 0,
+                                     "tp1": evt.get("tp1"), "tp2": evt.get("tp2"), "tp3": evt.get("tp3"),
+                                     "tp_total": sum(evt.get(c) is not None for c in ("tp1", "tp2", "tp3")),
+                                     "sl": evt.get("sl"), "stop": evt.get("sl"),
+                                     "position": evt.get("position"), "tickerid": evt.get("tickerid"), "moteur": evt.get("moteur"),
                                      "suiveur": False, "t": t}
         return None
-    if pos is None and nom in ("TP1", "TP2", "TP3"):      # TP et sortie sur la même bougie : le TP peut arriver juste après
+    if pos is None and nom in ("TP1", "TP2", "TP3"):      # un TP tardif n'est recevable qu'après une clôture par TP final
         derniere = next((p for p in reversed(stats["fermees"]) if p["m"] == marche), None)
-        if derniere and derniere.get("fin") == t and derniere["sens"] == evt.get("sens"):
+        if derniere and derniere.get("motif") == "tp" and derniere.get("fin") == t and _identite_concorde(derniere, evt):
             derniere["tp"] = max(derniere["tp"], int(nom[2]))
         return None
     if pos is None or (pos.get("t") and t < pos["t"]):
+        return None
+    if not _identite_concorde(pos, evt):
         return None
     if nom == "PLAN_EFFACE":
         texte = str(evt.get("texte") or "")
@@ -105,8 +154,24 @@ def suivre(stats, evt):
         return _fermer(stats, marche, float(prix.group(1)), motif, t)
     if evt.get("sens") != pos["sens"]:
         return None
-    if nom == "STOP_DEPLACE":
-        pos["suiveur"] = True
+    if nom == "OBJECTIF_DEPLACE":
+        for cle in ("tp2", "tp3"):
+            if evt.get(cle) is not None:
+                pos[cle] = float(evt[cle])
+    elif nom == "STOP_DEPLACE":
+        nouveau_stop = evt.get("stop_suiveur")
+        stop_initial = pos.get("sl")
+        direction = 1 if pos.get("sens") == "LONG" else -1
+        if nouveau_stop is None or stop_initial is None:
+            return None
+        nouveau_stop = float(nouveau_stop)
+        # Un STOP_DEPLACE ne prouve un SL suiveur que si le niveau est réellement
+        # rapproché de l'entrée par rapport au SL initial. Le PnL de sortie n'intervient pas.
+        if (nouveau_stop - float(stop_initial)) * direction >= 0.015:
+            precedent = pos.get("stop", stop_initial)
+            if (nouveau_stop - float(precedent)) * direction > 0.014:
+                pos["stop"] = nouveau_stop
+                pos["suiveur"] = True
     else:
         pos["tp"] = max(pos["tp"], int(nom[2]))
     return None
@@ -130,12 +195,14 @@ def classer(pos):
 
 MOTS = {
     "fr": {"inconnue": "❔ sortie non reçue, non comptée", "neutre": "⚪ sortie à l'entrée", "tp": "🎯 dernier TP atteint",
-           "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 stop suiveur positif : gain protégé",
-           "suiveur-": "🟠 stop suiveur négatif : perte réduite", "stop": "🛑 stop d'origine touché",
+           "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 SL suiveur gagnant : gain protégé",
+           "suiveur-": "🟠 SL suiveur perdant : perte réduite", "stop": "🛑 SL initial touché",
            "LONG": "🟢 ACHAT", "SHORT": "🔴 VENTE", "touche": "touché",
            "bilan": "🏆 STATISTIQUES ALIGN", "depuis": "📅 Depuis le", "vide": "📭 Aucune position terminée pour l'instant",
            "g": "✅ Gagnantes", "n": "⚪ Neutres", "p": "❌ Perdantes", "taux": "📈 Réussite",
-           "protegees": "dont {} par le stop suiveur positif", "reduites": "dont {} à perte réduite par le stop suiveur",
+           "protegees": "dont {} SL suiveur gagnant(s)", "reduites": "dont {} SL suiveur perdant(s)",
+           "suiveurs": "🟠 SL SUIVEURS", "suiveur0": "⚪ SL suiveur neutre",
+           "initiaux": "🛑 SL INITIAUX", "initiaux_detail": "gagnants {} · perdants {} · neutres {}",
            "atteints": "🎯 TP touchés", "recues": "❔ Sorties non reçues", "jour": "Aujourd'hui", "semaine": "Cette semaine", "mois": "Ce mois",
            "cours": "⏳ Position en cours", "avant": "🗂 Avant le nouveau réglage (non comptée)",
            "gagnantes": "🏆 POSITIONS GAGNANTES", "perdantes": "❌ POSITIONS PERDANTES", "aucune": "📭 Aucune pour l'instant",
@@ -144,12 +211,14 @@ MOTS = {
                     "🟢 Stop suiveur touché en positif = gain, pas perte",
                     "⚠️ Les résultats passés ne garantissent rien"]},
     "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached",
-           "fermeture": "🌙 evening close", "suiveur+": "🟢 positive trailing stop: profit protected",
-           "suiveur-": "🟠 negative trailing stop: smaller loss", "stop": "🛑 initial stop hit",
+           "fermeture": "🌙 evening close", "suiveur+": "🟢 winning trailing stop: profit protected",
+           "suiveur-": "🟠 losing trailing stop: smaller loss", "stop": "🛑 initial SL hit",
            "LONG": "🟢 BUY", "SHORT": "🔴 SELL", "touche": "hit",
            "bilan": "🏆 ALIGN STATISTICS", "depuis": "📅 Since", "vide": "📭 No closed position yet",
            "g": "✅ Winners", "n": "⚪ Neutral", "p": "❌ Losers", "taux": "📈 Win rate",
-           "protegees": "{} via a positive trailing stop", "reduites": "{} made smaller by the trailing stop",
+           "protegees": "{} winning trailing stop(s)", "reduites": "{} losing trailing stop(s)",
+           "suiveurs": "🟠 TRAILING STOPS", "suiveur0": "⚪ neutral trailing stop",
+           "initiaux": "🛑 INITIAL SLs", "initiaux_detail": "winners {} · losers {} · neutral {}",
            "atteints": "🎯 TPs hit", "recues": "❔ Exits not received", "jour": "Today", "semaine": "This week", "mois": "This month",
            "cours": "⏳ Open position", "avant": "🗂 Before the new settings (not counted)",
            "gagnantes": "🏆 WINNING POSITIONS", "perdantes": "❌ LOSING POSITIONS", "aucune": "📭 None yet",
@@ -166,13 +235,20 @@ def _mots(anglais):
 
 def nature(pos, anglais=False):
     w, classe = _mots(anglais), classer(pos)
-    if classe in ("inconnue", "neutre"):
-        return w[classe]
-    if pos["motif"] in ("tp", "fermeture"):
-        return w[pos["motif"]]
-    if classe == "gagnante":
-        return w["suiveur+"]
-    return w["suiveur-"] if pos.get("suiveur") else w["stop"]
+    motif = pos.get("motif")
+    if motif == "stop" and pos.get("suiveur"):
+        if classe == "gagnante":
+            return w["suiveur+"]
+        if classe == "perdante":
+            return w["suiveur-"]
+        return w["suiveur0"]
+    if motif in ("tp", "fermeture"):
+        return w[motif]
+    if classe == "inconnue":
+        return w["inconnue"]
+    if classe == "neutre":
+        return w["neutre"]
+    return w["stop"]
 
 
 def comptee(pos):
@@ -200,7 +276,17 @@ def _periodes(now):
 def _ligne(pos, anglais=False):
     w, pts = _mots(anglais), points(pos)
     heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
-    tp = f" · TP{pos['tp']} {w['touche']}" if pos["tp"] and pos["motif"] != "tp" else ""
+    n_tp = max(0, min(3, int(pos.get("tp") or 0)))
+    motif = pos.get("motif")
+    if motif in ("stop", "tp"):
+        total_tp = int(pos.get("tp_total") or 0)
+        noms_tp = ", ".join(f"TP{k}" for k in range(1, n_tp + 1))
+        if anglais:
+            tp = (f" · after {n_tp}/{total_tp} TPs ({noms_tp})" if n_tp else f" · before any TP (0/{total_tp})") if total_tp else (f" · after {n_tp} TPs" if n_tp else " · before any TP")
+        else:
+            tp = (f" · après {n_tp}/{total_tp} TP atteints ({noms_tp})" if n_tp else f" · avant tout TP (0/{total_tp})") if total_tp else (f" · après {n_tp} TP" if n_tp else " · avant tout TP")
+    else:
+        tp = f" · TP{n_tp} {w['touche']}" if n_tp else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
             + (f"  {_pts(pts)}" if pts is not None else "") + f"\n   {nature(pos, anglais)}{tp} · {heure}")
 
@@ -222,14 +308,24 @@ def texte_bilan(stats, now, anglais=False):
         if not siennes:
             continue
         n, total = _resume(siennes)
-        protegees = sum(1 for p in siennes if classer(p) == "gagnante" and p["motif"] == "stop")
+        protegees = sum(1 for p in siennes if classer(p) == "gagnante" and p["motif"] == "stop" and p.get("suiveur"))
         reduites = sum(1 for p in siennes if classer(p) == "perdante" and p["motif"] == "stop" and p.get("suiveur"))
+        suiveurs = [p for p in siennes if p.get("motif") == "stop" and p.get("suiveur")]
+        suiveurs_neutres = sum(1 for p in suiveurs if classer(p) == "neutre")
+        initiaux = [p for p in siennes if p.get("motif") == "stop" and not p.get("suiveur")]
+        initiaux_gagnants = sum(1 for p in initiaux if classer(p) == "gagnante")
+        initiaux_perdants = sum(1 for p in initiaux if classer(p) == "perdante")
+        initiaux_neutres = sum(1 for p in initiaux if classer(p) == "neutre")
         inconnues = sum(1 for p in siennes if classer(p) == "inconnue")
         comptes = sum(n.values())
         lignes += [f"{ICONES[marche]} {marche}   {_pts(total)}",
                    f"{w['g']}   {n['gagnante']}" + (f"   ({w['protegees'].format(protegees)})" if protegees else ""),
                    f"{w['n']}   {n['neutre']}",
                    f"{w['p']}   {n['perdante']}" + (f"   ({w['reduites'].format(reduites)})" if reduites else "")]
+        if initiaux:
+            lignes.append(f"{w['initiaux']}   {len(initiaux)} · {w['initiaux_detail'].format(initiaux_gagnants, initiaux_perdants, initiaux_neutres)}")
+        if suiveurs:
+            lignes.append(f"{w['suiveurs']}   {len(suiveurs)} · {w['protegees'].format(protegees)} · {w['reduites'].format(reduites)} · {w['suiveur0']} : {suiveurs_neutres}")
         if comptes:
             lignes.append(f"{w['taux']}   {round(100 * n['gagnante'] / comptes)}" + ("%" if anglais else " %") + f"   ({n['gagnante']}/{comptes})")
         lignes.append(w["atteints"] + "   " + " · ".join(f"TP{k} : {sum(1 for p in siennes if p['tp'] >= k)}" for k in (1, 2, 3)))

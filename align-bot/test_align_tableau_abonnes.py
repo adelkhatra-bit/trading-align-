@@ -191,7 +191,7 @@ class Diffusion(unittest.TestCase):
 
     def test_panne_garde_l_ordre_puis_perime(self):
         self.echec = {"-1001": "HTTP Error 429: Too Many Requests: retry after 400"}
-        tp = evenement("TP1", MESSAGES[10][1])
+        tp = evenement("TP1", MESSAGES[10][1], tp1=3642.0)
         self._tour([plan(), tp])
         self.assertEqual([c for c, _, _ in self.envois if c == "-1001"], [])
         self.echec = {}

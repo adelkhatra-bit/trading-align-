@@ -110,7 +110,19 @@ DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélecti
 
 ---
 
-## 5. Chaîne unique : ALIGN TABLEAU
+## 5. Identité des positions, TP et sorties
+
+Chaque événement conserve le `tickerid` exact du graphique, en plus du marché, de la référence de position et du moteur. Les graphiques XAUUSD de fournisseurs différents partagent le marché GOLD dans le relais, mais leurs événements ne doivent jamais être rattachés à la même position. Un événement de suivi doit aussi concorder avec le sens, l'Entry et le niveau du TP concerné. Si l'identité ne concorde pas, l'événement est isolé comme orphelin et n'est pas attribué au trade.
+
+Les webhooks sont traités selon l'heure de la bougie TradingView (`bar_time`), pas selon leur heure d'arrivée HTTP. Cela évite qu'un TP d'une bougie précédente soit traité après un stop simplement parce que son webhook est arrivé plus tard. Sur une même bougie, la fermeture `PLAN_EFFACE` est traitée avant les événements TP : c'est le contrat du Pine, qui donne priorité au stop lorsqu'un stop et un objectif sont touchés sur la même bougie. Le TP tardif de cette bougie n'est accepté que si la fermeture dit explicitement `DERNIER TP ATTEINT`, jamais après `STOP TOUCHE`.
+
+Le moteur porte de un à trois niveaux actifs, selon le réglage du plan : `TP1`, puis éventuellement `TP2` et `TP3`. TP2 peut être repoussé une fois et TP3 jusqu'à cinq fois ; un déplacement de cible n'est pas un nouveau TP. Un TP absent du PLAN ne peut jamais être annoncé, compté ou utilisé comme prix de clôture. Le nombre affiché à la sortie est donc `x/y`, où `y` est le nombre de niveaux présents dans le PLAN initial (au plus 3) et `x` le nombre d'objectifs confirmés avant le SL.
+
+Un `STOP TOUCHE` reste une sortie par SL, même si le résultat est positif. Le message précise s'il s'agit du SL initial ou d'un SL suiveur réellement déplacé, puis affiche le PnL transmis par le graphique et les TP confirmés avant la sortie. Les statistiques séparent SL initiaux et SL suiveurs ; elles comptent les SL suiveurs gagnants, perdants et neutres d'après le prix réel de sortie, sans les reclasser comme des sorties au TP.
+
+---
+
+## 6. Chaîne unique : ALIGN TABLEAU
 
 TradingView ALIGN TABLEAU (Pine)
         → alert() sur M1 uniquement
@@ -153,7 +165,7 @@ les animations et commentaires, sans afficher de compteur MTF obsolète.
 
 ---
 
-## 6. Alertes TradingView : configuration à vérifier en direct
+## 7. Alertes TradingView : configuration à vérifier en direct
 
 Le dépôt ne permet pas de lire les alertes actuellement enregistrées dans le compte
 TradingView. Il ne prouve donc pas que les alertes existantes sont actives ou
@@ -186,7 +198,7 @@ La bonne réponse est de réduire les événements à la source : toutes les ale
 sont verrouillées sur M1 et le minimum d'espacement entre pré-alertes reste appliqué
 par le Pine.
 
-## 7. Mode démo et mode réel
+## 8. Mode démo et mode réel
 
 Le mode démo est une vitrine commerciale : beau, fictif, figé, remis à zéro au
 rafraîchissement. **Il n'écrit jamais en base et ne prouve jamais rien.** Seul le mode réel
@@ -196,7 +208,7 @@ Un dépôt vert ne prouve pas qu'ALIGN fonctionne. **La seule preuve est le traj
 de TradingView jusqu'à Telegram.**
 
 
-## 8. IA et commentaires
+## 9. IA et commentaires
 
 L'IA runtime peut expliquer l'état du marché et produire des commentaires contextuels ; elle ne décide jamais d'une entrée et ne crée aucun Entry, SL ou TP. Les agents de code et l'IA runtime sont deux rôles séparés. La seule autorité pour un nouveau signal officiel reste ALIGN TABLEAU. Les informations locales ou macroéconomiques peuvent être présentées comme contexte secondaire clairement étiqueté, jamais comme un signal concurrent.
 

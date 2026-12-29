@@ -28,6 +28,7 @@ class Normalisation(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual(evt["marche"], "GOLD")
         self.assertEqual(evt["symbole"], "XAUUSD")
+        self.assertEqual(evt["tickerid"], OR)  # l'origine exacte du graphique survit à la normalisation
         self.assertEqual((evt["entry"], evt["sl"], evt["tp1"], evt["tp2"], evt["tp3"]),
                          (3580.0, 3570.0, 3590.0, 3600.0, 3610.0))
         self.assertEqual(evt["texte"], "📐 PLAN TRACE\nEntree  3580.00")
@@ -273,6 +274,12 @@ class PreAlerteEtObjectif(unittest.TestCase):
         self.assertIsNone(err)
         self.assertIn("3620", "\n".join(src.lignes_message(evt)))
         self.assertEqual(self._evt("OBJECTIF_DEPLACE")[1], "niveau_objectif_absent")
+
+    def test_objectif_tp2_seul_pour_plan_deux_objectifs(self):
+        evt, err = self._evt("OBJECTIF_DEPLACE", tp2=3600.0)
+        self.assertIsNone(err)
+        self.assertEqual(evt["tp2"], 3600.0)
+        self.assertNotIn("tp3", evt)
 
 
 class Retournement(unittest.TestCase):

@@ -5142,11 +5142,35 @@ def lire_tableau(marche):
     return evenements
 
 
-def suivre_stats_tableau(etat, evt):
-    """Statistiques des positions du TABLEAU : jamais d'impact sur l'annonce elle-même."""
+def suivre_stats_tableau(etat, evt, position=None):
+    """Les statistiques reprennent l'état de l'agenda, lui-même alimenté uniquement par ALIGN TABLEAU."""
     try:
-        align_stats.suivre(etat.setdefault("stats_tableau", align_stats.nouveau()), evt)
-        align_historique.noter_positions(etat["stats_tableau"], time.time())
+        stats = etat.setdefault("stats_tableau", align_stats.nouveau())
+        ouverte = (stats.get("ouvertes") or {}).get(evt.get("marche"))
+        if (position and ouverte and evt.get("evenement") != align_tableau_source.PLAN
+                and align_stats._identite_concorde(ouverte, evt)):
+            # Ne synchroniser que si l'événement appartient à CETTE position statistique.
+            # Sinon un ancien TP/SL rejoué pourrait copier ses compteurs dans le trade suivant,
+            # avant même que suivre() ne rejette cet événement par identité.
+            sl = position.get("sl")
+            stop = position.get("stop", sl)
+            direction = 1 if position.get("sens") == "LONG" else -1
+            ouverte["sl"], ouverte["stop"] = sl, stop
+            ouverte["suiveur"] = bool(position.get("suiveur")) or (
+                sl is not None and stop is not None and (float(stop) - float(sl)) * direction >= 0.015
+            )
+            ouverte["tp"] = max(int(ouverte.get("tp") or 0), int(position.get("tp") or 0))
+            for cle in ("tp1", "tp2", "tp3"):
+                if position.get(cle) is not None:
+                    ouverte[cle] = position[cle]
+            total_tp = position.get("tp_total")
+            if total_tp is None:
+                total_tp = sum(position.get(c) is not None for c in ("tp1", "tp2", "tp3"))
+            ouverte["tp_total"] = int(total_tp or ouverte.get("tp_total") or 0)
+            ouverte["position"] = position.get("position") or ouverte.get("position")
+            ouverte["tickerid"] = position.get("tickerid") or ouverte.get("tickerid")
+        align_stats.suivre(stats, evt)
+        align_historique.noter_positions(stats, time.time())
     except (KeyError, TypeError, ValueError) as ex:
         print("ALIGN_STATS_ERREUR", type(ex).__name__, flush=True)
 
@@ -5247,7 +5271,17 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         return 0
     for marche in MARCHES:
         ferme = marche != "BTC" and not cme_ouvert(int(maintenant))
-        for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
+        def ordre_evenement(evt):
+            # La bougie du graphique prime sur l'heure d'arrivée du webhook : une TP de la
+            # minute précédente ne doit pas être perdue parce que son POST est arrivé après le STOP.
+            morceaux = str(evt.get("id") or "").split("~")[0].split("|")
+            brut = morceaux[2] if len(morceaux) >= 3 else ""
+            barre = int(brut) if brut.isdigit() and len(brut) >= 12 else int(evt.get("recu_ms") or 0)
+            evenement = evt.get("evenement")
+            priorite = 0 if evenement == align_tableau_source.PLAN else 1 if evenement == align_tableau_source.PLAN_EFFACE else 2
+            return barre, priorite, int(evt.get("recu_ms") or 0)
+
+        for evt in sorted(lecteur(marche) or [], key=ordre_evenement):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
@@ -5294,6 +5328,14 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             est_plan = evt.get("evenement") == align_tableau_source.PLAN
             if est_plan and position and align_tableau_source.controler(evt)[0]:
                 align_agenda.marquer(positions, evt, "refusee")      # « n'entre pas » : aucun suivi ne doit laisser croire le contraire
+            if position and evt.get("evenement") == align_tableau_source.PLAN_EFFACE and "STOP TOUCHE" in str(evt.get("texte") or ""):
+                stop_initial, stop_actuel = position.get("sl"), position.get("stop")
+                est_suiveur = bool(position.get("suiveur")) or (
+                    stop_initial is not None and stop_actuel is not None and abs(float(stop_actuel) - float(stop_initial)) > 1e-9
+                )
+                evt = dict(evt, tp_atteints=int(position.get("tp") or 0),
+                           tp_total=int(position.get("tp_total") or 0),
+                           stop_est_suiveur=est_suiveur)
             if position and not est_plan and position.get("annoncee") is False:
                 evt = dict(evt, rappel=dict(position))
             if position and evt.get("evenement") in align_tableau_source.SUIVI_POSITION:
@@ -5305,7 +5347,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 if retard * 1000 > align_tableau_source.MAX_AGE_MS:
                     evt = dict(evt, retard_min=int(retard // 60))
             if position and not est_plan:      # une entrée n'est comptée qu'une fois annoncée (plus bas) ; un orphelin, jamais
-                suivre_stats_tableau(etat, evt)
+                suivre_stats_tableau(etat, evt, position)
             try:
                 envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position,
                                                                est_plan and align_agenda.terminee(positions, evt))
@@ -5352,7 +5394,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                     print("ALIGN_TABLEAU_ABONNES_ERREUR", type(ex).__name__, flush=True)
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:
-                    suivre_stats_tableau(etat, evt)
+                    suivre_stats_tableau(etat, evt, position)
                 if refus or avis:
                     print(f"ALIGN_TABLEAU_CONTROLE marche={marche} refus={len(refus)} version_ok={not avis}", flush=True)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:      # l'entrée confirmée sonne deux fois de plus

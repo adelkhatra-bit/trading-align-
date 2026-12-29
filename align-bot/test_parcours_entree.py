@@ -128,7 +128,7 @@ class ParcoursEntree(unittest.TestCase):
             ab.diffuser_tableau(self.etat, lecteur=ab.lire_tableau)
 
     def cycle(self, ticker, sens, ref, zone, plan, debut=1_798_286_400_000):
-        b, j = (lambda n: debut + n * 60_000), {"sens": sens, "scenario": ref, "position": str(debut + 3 * 60_000)}
+        b, j = (lambda n: debut + n * 60_000), {"sens": sens, "scenario": ref, "position": str(debut + 3 * 60_000), "tickerid": ticker, "moteur": src.version_attendue()}
         rappel = {"entry": plan["entry"], "sl": plan["sl"]}
         self.alerte("ZONE_APPROCHEE", ticker, b(1), sens=sens, scenario=ref, **zone)
         self.alerte("PREPARATION", ticker, b(2), sens=sens, scenario=ref)
@@ -193,10 +193,10 @@ class ParcoursEntree(unittest.TestCase):
         pos = {} if x.get("moteur") else {"position": str(t)}
         self.publier("PLAN", ticker, t, sens="LONG", entry=entry, sl=entry - 10, tp1=entry + 10, tp2=entry + 20, tp3=entry + 30, **pos, **x)
         lire and self.lire()
-        return t, dict(sens="LONG", entry=entry, sl=entry - 10, moteur=src.version_attendue(), **pos, **x)
+        return t, dict(sens="LONG", entry=entry, sl=entry - 10, tickerid=ticker, moteur=src.version_attendue(), **pos, **x)
 
     def sortir(self, ticker, t, j, prix):
-        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur")},
+        self.publier("PLAN_EFFACE", ticker, t, **{k: v for k, v in j.items() if k in ("position", "moteur", "tickerid")},
                      texte=f"🛑 STOP TOUCHE, SORS — X  ACHAT · Sortie  {prix} · Ecart avec l'entree  {prix - j['entry']:+.2f} pts")
 
     def test_deux_positions_completes_pendant_une_coupure_rien_n_est_remplace(self):
@@ -355,8 +355,8 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertIsNone((self.etat["agenda_positions"].get(marche) or {}).get("pos"))      # rien de cela n'est une entree
                 t, j = self.ouvrir(ticker, 0, e, scenario=ref)
                 recu = self.evenements(marche)["PLAN"]
-                self.assertEqual({k: recu[k] for k in ("marche", "sens", "position", "scenario", "entry", "sl", "tp1", "tp2", "tp3")},
-                                 {"marche": marche, "sens": "LONG", "position": str(t), "scenario": ref, "entry": e, "sl": e - 10, "tp1": e + 10, "tp2": e + 20, "tp3": e + 30})
+                self.assertEqual({k: recu[k] for k in ("marche", "sens", "position", "scenario", "entry", "sl", "tp1", "tp2", "tp3", "tickerid")},
+                                 {"marche": marche, "sens": "LONG", "position": str(t), "scenario": ref, "entry": e, "sl": e - 10, "tp1": e + 10, "tp2": e + 20, "tp3": e + 30, "tickerid": ticker})
                 self.assertEqual(recu["id"], f"{marche}|PLAN|{t}")
                 self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
                 self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
@@ -376,6 +376,32 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["entry"], e + 50)
                 self.assertEqual(self.etat["agenda_positions"][marche]["pos"]["tp"], 0)
 
+    def test_stop_suiveur_apres_tp_retablit_ordre_des_bougies_et_affiche_le_bilan(self):
+        """Les webhooks arrivent en désordre ; le graphique, les TP suivis et Telegram doivent raconter le même trade."""
+        ticker, entry = self.OR, 3600.0
+        t, j = self.ouvrir(ticker, 0, entry, lire=False)
+        # Le STOP est reçu AVANT les événements plus anciens : ce n'est pas leur ordre de marché.
+        self.sortir(ticker, t + 180_000, j, entry + 5)
+        self.publier("TP1", ticker, t + 60_000, **j, tp1=entry + 10)
+        self.publier("STOP_DEPLACE", ticker, t + 120_000, **j, stop_suiveur=entry + 5)
+        self.lire()
+
+        self.assertEqual(len(self.envois), 4, self.envois)
+        self.assertIn("TP 1 ATTEINT", self.envois[1])
+        self.assertIn("STOP DÉPLACÉ", self.envois[2])
+        sortie = self.envois[3]
+        self.assertIn("SL SUIVEUR TOUCHÉ", sortie)
+        self.assertIn("TP atteints avant le SL : 1/3 (TP1)", sortie)
+        self.assertIn("✅ Gain : +5.00 pts", sortie)
+
+        fermees = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == "GOLD"]
+        self.assertEqual(len(fermees), 1)
+        self.assertEqual((fermees[0]["motif"], fermees[0]["suiveur"], fermees[0]["tp"]), ("stop", True, 1))
+        bilan = ab.align_stats.texte_bilan(self.etat["stats_tableau"], time.time())
+        self.assertIn("SL SUIVEURS   1", bilan)
+        self.assertIn("1 SL suiveur gagnant", bilan)
+        self.assertIn("après 1/3 TP atteints (TP1)", ab.align_stats._ligne(fermees[0]))
+
     def test_statistiques_tp_et_stops_apres_de_vrais_parcours(self):
         """Une position gagnee au dernier TP, une perdue au stop, une sortie au stop suiveur : chacune comptee une fois, au point pres."""
         for ticker, marche, e in ((self.BTC, "BTC", 49000.0), (self.OR, "GOLD", 3600.0)):
@@ -384,7 +410,10 @@ class ParcoursEntree(unittest.TestCase):
                 t, j = self.ouvrir(ticker, 0, e)                                   # 1. TP 1, TP 2, puis TP 3 et sortie sur la meme bougie
                 self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
                 self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
-                self.publier("PLAN_EFFACE", ticker, t + 180_000, position=j["position"],
+                # Le TABLEAU a déplacé TP3 : le parcours doit transmettre ce déplacement
+                # avant la clôture, sinon le contrôle de cohérence doit rejeter le TP3 divergent.
+                self.alerte("OBJECTIF_DEPLACE", ticker, t + 120_000, **j, tp2=e + 20, tp3=e + 40)
+                self.publier("PLAN_EFFACE", ticker, t + 180_000, **j,
                              texte=f"🏁 DERNIER TP ATTEINT, SORS — X  ACHAT · Sortie  {e + 40} · Ecart avec l'entree  +40.00 pts")
                 self.publier("TP3", ticker, t + 180_000, **j, tp3=e + 40)
                 self.lire()
@@ -405,10 +434,45 @@ class ParcoursEntree(unittest.TestCase):
                 self.assertEqual(lu, [(40.0, "tp", 3), (-10.0, "stop", 0), (35.0, "stop", 1)])
                 gagnees = ab.align_stats.texte_liste(self.etat["stats_tableau"], True, time.time())
                 perdues = ab.align_stats.texte_liste(self.etat["stats_tableau"], False, time.time())
-                for attendu in ("dernier TP atteint", "stop suiveur positif", "TP1 touché", "+40.0 pts", "+35.0 pts"):
+                for attendu in ("dernier TP atteint", "SL suiveur gagnant", "après 1/3 TP atteints (TP1)", "+40.0 pts", "+35.0 pts"):
                     self.assertIn(attendu, gagnees)
-                self.assertIn("stop d'origine touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
+                self.assertIn("SL initial touché" if marche == "GOLD" else "sortie à l'entrée", perdues)      # 10 points sur BTC : sous le seuil des frais
                 self.assertIn("TP1 : 2 · TP2 : 1 · TP3 : 1", gagnees)
+
+    def test_e2e_plan_a_un_seul_tp_compte_exactement_1_sur_1(self):
+        """TradingView → Worker simulé → feeder → bridge → agenda → Telegram → stats, avec un seul objectif."""
+        if self.__class__ is not ParcoursEntree:
+            self.skipTest("test bout en bout exécuté une seule fois")
+        ticker, marche, entry = self.OR, "GOLD", 3600.0
+        t = self.T0 + 3 * 3_600_000
+        j = {"sens": "LONG", "entry": entry, "position": str(t),
+             "tickerid": ticker, "moteur": src.version_attendue()}
+
+        # Le PLAN ne contient volontairement ni TP2 ni TP3, comme le JSON Pine avec nbObj=1.
+        self.publier("PLAN", ticker, t, **j, sl=entry - 10, tp1=entry + 10)
+        self.lire()
+        self.assertTrue(any("ENTRY READY" in message for message in self.envois), self.envois)
+        self.assertIsNone(self.etat["agenda_positions"][marche].get("pos", {}).get("tp2"))
+        self.assertIsNone(self.etat["agenda_positions"][marche].get("pos", {}).get("tp3"))
+
+        # Le Pine envoie la clôture finale et l'alerte TP1 sur la même bougie.
+        # Le bridge/bot traite d'abord PLAN_EFFACE, puis rattache le TP tardif à la sortie TP.
+        self.publier("PLAN_EFFACE", ticker, t + 60_000, **j,
+                     texte=f"🏁 DERNIER TP ATTEINT, SORS — X  ACHAT · Sortie  {entry + 10:.2f} · Ecart avec l'entree  +10.00 pts")
+        self.publier("TP1", ticker, t + 60_000, **j, tp1=entry + 10)
+        self.lire()
+
+        fermees = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == marche]
+        self.assertEqual(len(fermees), 1, fermees)
+        fermee = fermees[0]
+        self.assertEqual((fermee["motif"], fermee["tp"], fermee["tp_total"]), ("tp", 1, 1))
+        self.assertIsNone(fermee.get("tp2"))
+        self.assertIsNone(fermee.get("tp3"))
+        self.assertNotIn(f"{marche}|TP1|{t + 60_000}", self.etat["agenda_positions"][marche].get("orphelins") or {})
+        ligne = ab.align_stats._ligne(fermee)
+        self.assertIn("après 1/1 TP atteints (TP1)", ligne)
+        bilan = ab.align_stats.texte_bilan(self.etat["stats_tableau"], time.time())
+        self.assertIn("TP1 : 1 · TP2 : 0 · TP3 : 0", bilan)
 
     def test_desordre_total(self):
         """Suivi avant l'entree : applique une fois l'entree connue. Sortie avant l'entree : l'entree n'est jamais annoncee."""
