@@ -43,126 +43,56 @@ class AlignTelegramDiagTests(unittest.TestCase):
     def diag_file(self, directory):
         return os.path.join(directory, "align_diag.json")
 
-    def test_diag_reports_real_entry_sl_tp_rr_and_trigger_gate(self):
-        bridge = self.bridge_ok("M15")
-        bridge["snapshots"]["M15"].update({
-            "price": 100.5,
-            "confirmed": True,
-            "robotFresh": True,
-            "robotV12": {
-                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
-                "signal": "LONG", "verdict": "LONG", "confirmed": True, "entryTriggered": True,
-                "entry": 100, "sl": 95, "tp1": 110, "tp2": 115,
-                "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
-                "entryBarTime": 1795430000000, "entryBarOpen": 100,
-                "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
-            },
-        })
-        with tempfile.TemporaryDirectory() as runner_temp, \
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+    def test_diag_reports_only_tableau_bridge_and_current_motor(self):
+        now = 1_795_431_000
+        expected = ab.align_tableau_source.version_attendue()
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {"BTC": now - 15, "GOLD": now - 20}}
+        btc = [{"marche": "BTC", "evenement": "PLAN", "moteur": expected, "recu_ms": (now - 15) * 1000}]
+        gold = [{"marche": "GOLD", "evenement": "ZONE_APPROCHEE", "moteur": expected, "recu_ms": (now - 20) * 1000}]
+        with patch.object(ab, "CHAINE", state), patch.object(ab, "lire_tableau", side_effect=[btc, gold]) as read, \
+             patch.object(ab.time, "time", return_value=now), patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("PLAN M15 LONG", rendered)
-        self.assertIn("Entrée 100", rendered)
-        self.assertIn("SL 95", rendered)
-        self.assertIn("TP1 110", rendered)
-        self.assertIn("TP2 115", rendered)
-        self.assertIn("R/R 1:2,00", rendered)
-        self.assertIn("GARDES DU PLAN OK", rendered)
+        self.assertEqual([c.args[0] for c in read.call_args_list], ["BTC", "GOLD"])
+        self.assertIn("BTC : TABLEAU BRIDGE CONNECTÉ", rendered)
+        self.assertIn("GOLD : TABLEAU BRIDGE CONNECTÉ", rendered)
+        self.assertIn("moteur " + expected, rendered)
+        self.assertNotIn("MTF", rendered)
+        self.assertNotIn("ROBOT V12", rendered)
 
-    def test_diag_reports_pine_candidate_as_watch_only_without_entry_levels(self):
-        bridge = self.bridge_ok("M15")
-        bridge["snapshots"]["M15"].update({
-            "price": 100.5,
-            "confirmed": False,
-            "robotFresh": True,
-            "robotV12": {
-                "signal": "WAIT",
-                "planTimeframe": "M15",
-                "strategy": "DAY",
-                "entryTimeframe": "M5",
-                "confirmed": False,
-                "entryTriggered": False,
-                "candidatePlan": {
-                    "direction": "LONG", "score": 65,
-                    "entry": 100, "sl": 95, "tp1": 110, "tp2": 115,
-                    "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
-                    "strategy": "DAY", "entryTimeframe": "M5",
-                    "confirmed": False, "entryTriggered": False,
-                },
-            },
-        })
-        with tempfile.TemporaryDirectory() as runner_temp, \
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, self.bridge_ok("H4")]), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+    def test_diag_signale_et_bloque_un_moteur_perime(self):
+        now = 1_795_431_000
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {"BTC": now - 10, "GOLD": now - 20}}
+        stale = [{"marche": "BTC", "evenement": "PLAN", "moteur": "M1-20261228-65", "recu_ms": (now - 10) * 1000}]
+        with patch.object(ab, "CHAINE", state), patch.object(ab, "lire_tableau", side_effect=[stale, []]), \
+             patch.object(ab.time, "time", return_value=now), patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("CANDIDAT PINE NON CONFIRMÉ • LONG • 65/100 • DAY/M5", rendered)
-        self.assertIn("Aucune entrée autorisée", rendered)
-        self.assertNotIn("Entrée 100", rendered)
-        self.assertNotIn("SL 95", rendered)
-        self.assertNotIn("TP1 110", rendered)
+        self.assertIn("VERSION PÉRIMÉE", rendered)
+        self.assertIn("nouvel événement bloqué", rendered)
 
-    def test_diag_distinguishes_commentator_bias_from_missing_pine_candidate(self):
-        bridge = self.bridge_ok("M15")
-        bridge["snapshots"]["M15"].update({
-            "price": 100.5,
-            "confirmed": False,
-            "robotFresh": True,
-            "robotV12": {
-                "signal": "WAIT",
-                "verdict": "ATTENTE — biais candidat LONG",
-                "planTimeframe": "M15",
-                "strategy": "DAY",
-                "entryTimeframe": "M5",
-                "confirmed": False,
-                "entryTriggered": False,
-            },
-        })
-        with tempfile.TemporaryDirectory() as runner_temp, \
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, self.bridge_ok("H4")]), \
-             patch.object(ab, "cme_ouvert", return_value=True):
+    def test_diag_signale_un_bridge_tableau_non_configure(self):
+        now = 1_795_431_000
+        with patch.object(ab, "CHAINE", {"lu": {}, "recu": {}}), patch.object(ab, "lire_tableau", return_value=[]), \
+             patch.object(ab.time, "time", return_value=now), patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("aucun candidat Pine M15 explicite transmis", rendered)
-        self.assertIn("biais commentateur ne vaut pas un plan", rendered)
-        self.assertNotIn("CANDIDAT PINE NON CONFIRMÉ", rendered)
-
-    def test_diag_rejects_bad_sl_geometry_instead_of_reporting_entry_ready(self):
-        bridge = self.bridge_ok("M15")
-        bridge["snapshots"]["M15"].update({
-            "price": 100.5, "confirmed": True, "robotFresh": True,
-            "robotV12": {
-                "planTimeframe": "M15", "strategy": "SCALPING", "entryTimeframe": "M1",
-                "signal": "LONG", "confirmed": True, "entryTriggered": True,
-                "entry": 100, "sl": 105, "tp1": 110, "tp2": 115,
-                "entryZoneLow": 99, "entryZoneHigh": 101, "entryDecision": 100,
-                "entryBarTime": 1795430000000, "entryBarOpen": 100,
-                "entryBarHigh": 101, "entryBarLow": 99, "entryBarClose": 100.5,
-            },
-        })
-        with tempfile.TemporaryDirectory() as runner_temp, \
-             patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
-             patch.object(ab, "fetch_tv_mtf", side_effect=[bridge, bridge]), \
-             patch.object(ab, "cme_ouvert", return_value=True):
-            rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("SIGNAL EN ATTENTE", rendered)
-        self.assertIn("géométrie zone / entrée / SL / TP incohérente", rendered)
-        self.assertNotIn("GARDES DU PLAN OK", rendered)
+        self.assertIn("BTC : TABLEAU BRIDGE NON CONFIGURÉ", rendered)
+        self.assertIn("GOLD : TABLEAU BRIDGE NON CONFIGURÉ", rendered)
 
     def test_diag_includes_telegram_delivery_counters(self):
+        now = 1_795_431_000
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {}}
         with tempfile.TemporaryDirectory() as runner_temp, \
              patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
              patch.dict(ab.TELEGRAM_AUDIT, {
                  "messages_sent": 5, "signal_plans_sent": 2, "api_errors": 1,
                  "fast_events_received": 4, "fast_events_routed": 2,
                  "fast_events_rejected": 1, "fast_events_dropped": 1,
-                 "last_fast_event": {"market": "BTC", "state": "ENTRY_READY", "at": time.time() - 12},
+                 "last_fast_event": {"market": "BTC", "state": "ENTRY_READY", "at": now - 12},
                  "pull_blocks": {"sendMessage": 1},
-             }), \
-             patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), \
-             patch.object(ab, "cme_ouvert", return_value=True), \
+             }), patch.object(ab, "CHAINE", state), patch.object(ab, "lire_tableau", return_value=[]), \
+             patch.object(ab.time, "time", return_value=now), patch.object(ab, "cme_ouvert", return_value=True), \
              patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("messages API acceptés 5", rendered)
@@ -173,33 +103,23 @@ class AlignTelegramDiagTests(unittest.TestCase):
         self.assertIn("dernier BTC/ENTRY_READY", rendered)
 
     def test_diag_renders_btc_and_gold_counters_read_only(self):
+        now = 1_795_431_000
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {}}
         with tempfile.TemporaryDirectory() as runner_temp:
             path = self.diag_file(runner_temp)
             diagnostic = {
-                "version": 1,
-                "startedAtMs": 1795430000000,
-                "updatedAtMs": 1795431000000,
+                "version": 1, "startedAtMs": 1795430000000, "updatedAtMs": 1795431000000,
                 "triggerStale": {
-                    "BTCUSD": {
-                        "count": 3,
-                        "lastAtMs": 1795430990000,
-                        "lastAgeMs": 720000,
-                        "lastThresholdMs": 630000,
-                        "lastEntryTfMs": 300000,
-                    },
-                    "XAUUSD": {
-                        "count": 1,
-                        "lastAtMs": 1795430980000,
-                        "lastAgeMs": 900000,
-                        "lastThresholdMs": 7230000,
-                        "lastEntryTfMs": 3600000,
-                    },
+                    "BTCUSD": {"count": 3, "lastAtMs": 1795430990000, "lastAgeMs": 720000, "lastThresholdMs": 630000, "lastEntryTfMs": 300000},
+                    "XAUUSD": {"count": 1, "lastAtMs": 1795430980000, "lastAgeMs": 900000, "lastThresholdMs": 7230000, "lastEntryTfMs": 3600000},
                 },
             }
             with open(path, "w", encoding="utf-8") as stream:
                 json.dump(diagnostic, stream)
             before = Path(path).read_text(encoding="utf-8")
-            with patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), patch.object(ab, "cme_ouvert", return_value=True):
+            with patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "CHAINE", state), \
+                 patch.object(ab, "lire_tableau", return_value=[]), patch.object(ab.time, "time", return_value=now), \
+                 patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "FAST_LAYER_THREAD", None):
                 rendered = ab.texte_diag(str(OWNER_ID))
             after = Path(path).read_text(encoding="utf-8")
             self.assertIn("BTC", rendered)
@@ -208,45 +128,38 @@ class AlignTelegramDiagTests(unittest.TestCase):
             self.assertIn("1", rendered)
             self.assertIn("720", rendered)
             self.assertIn("630", rendered)
-            self.assertTrue("lecture seule" in rendered.lower() or "read-only" in rendered.lower())
-            self.assertIn("BTC : BRIDGE CONNECTÉ", rendered)
-            self.assertIn("GOLD : BRIDGE CONNECTÉ", rendered)
-            self.assertIn("MTF 6/6", rendered)
+            self.assertIn("lecture seule", rendered.lower())
+            self.assertIn("BTC : TABLEAU BRIDGE CONNECTÉ", rendered)
+            self.assertIn("GOLD : TABLEAU BRIDGE CONNECTÉ", rendered)
+            self.assertNotIn("MTF", rendered)
             self.assertEqual(after, before)
 
     def test_diag_missing_stale_file_does_not_claim_bridge_is_down(self):
-        with tempfile.TemporaryDirectory() as runner_temp, patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), patch.object(ab, "cme_ouvert", return_value=True):
+        now = 1_795_431_000
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {}}
+        with tempfile.TemporaryDirectory() as runner_temp, patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), \
+             patch.object(ab, "CHAINE", state), patch.object(ab, "lire_tableau", return_value=[]), \
+             patch.object(ab.time, "time", return_value=now), patch.object(ab, "cme_ouvert", return_value=True), \
+             patch.object(ab, "FAST_LAYER_THREAD", None):
             rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("aucun rejet stale", rendered.lower())
-        self.assertIn("BTC : BRIDGE CONNECTÉ", rendered)
-        self.assertIn("GOLD : BRIDGE CONNECTÉ", rendered)
+        self.assertIn("BTC : TABLEAU BRIDGE CONNECTÉ", rendered)
+        self.assertIn("GOLD : TABLEAU BRIDGE CONNECTÉ", rendered)
         self.assertNotIn("bridge ne s'est pas démarré", rendered.lower())
 
     def test_diag_corrupt_file_returns_safe_message_without_raising(self):
+        now = 1_795_431_000
+        state = {"lu": {"BTC": now, "GOLD": now}, "recu": {}}
         with tempfile.TemporaryDirectory() as runner_temp:
             with open(self.diag_file(runner_temp), "w", encoding="utf-8") as stream:
                 stream.write("{not-json")
-            with patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "fetch_tv_mtf", side_effect=[self.bridge_ok("M15"), self.bridge_ok("H4")]), patch.object(ab, "cme_ouvert", return_value=True):
+            with patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "CHAINE", state), \
+                 patch.object(ab, "lire_tableau", return_value=[]), patch.object(ab.time, "time", return_value=now), \
+                 patch.object(ab, "cme_ouvert", return_value=True), patch.object(ab, "FAST_LAYER_THREAD", None):
                 rendered = ab.texte_diag(str(OWNER_ID))
         self.assertIn("illisible", rendered.lower())
-        self.assertIn("BTC : BRIDGE CONNECTÉ", rendered)
-        self.assertIn("GOLD : BRIDGE CONNECTÉ", rendered)
-
-    def test_diag_shows_bridge_unavailable_for_each_market(self):
-        unavailable = {"available": False, "reason": "bridge inaccessible", "snapshots": {}}
-        with tempfile.TemporaryDirectory() as runner_temp, patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "fetch_tv_mtf", side_effect=[unavailable, unavailable]), patch.object(ab, "cme_ouvert", return_value=True):
-            rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("BTC : BRIDGE INDISPONIBLE", rendered)
-        self.assertIn("GOLD : BRIDGE INDISPONIBLE", rendered)
-
-    def test_diag_marks_bridge_partial_when_one_timeframe_is_stale(self):
-        partial = self.bridge_ok()
-        partial["snapshots"]["W1"]["fresh"] = False
-        with tempfile.TemporaryDirectory() as runner_temp, patch.dict(os.environ, {"RUNNER_TEMP": runner_temp}), patch.object(ab, "fetch_tv_mtf", side_effect=[partial, partial]), patch.object(ab, "cme_ouvert", return_value=True):
-            rendered = ab.texte_diag(str(OWNER_ID))
-        self.assertIn("BTC : BRIDGE PARTIEL", rendered)
-        self.assertIn("GOLD : BRIDGE PARTIEL", rendered)
-        self.assertIn("MTF 5/6", rendered)
+        self.assertIn("BTC : TABLEAU BRIDGE CONNECTÉ", rendered)
+        self.assertIn("GOLD : TABLEAU BRIDGE CONNECTÉ", rendered)
 
     def test_diag_owner_private_command_runs_before_first_visit_logic(self):
         state = {"proprio": [OWNER_ID], "prospects": []}

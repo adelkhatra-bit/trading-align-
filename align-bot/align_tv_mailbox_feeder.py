@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """ALIGN — relais boîte aux lettres Cloudflare → bridge Python local.
 
-La boîte aux lettres (cloud/align-tv-mailbox/worker.js) ne valide rien : elle garde
-le dernier message TradingView par marché. Ce relais le transmet au bridge
-align_tv_bridge.py qui tourne dans le runner (127.0.0.1:4100). La seule
-validation reste donc celle de BridgeStore : un seul bridge, aucune copie.
+La boîte aux lettres Worker transporte plusieurs boîtes séparées. En mode canonique,
+le relais ne transmet que les événements ALIGN_TABLEAU vers TableauStore ; les relais
+MTF V25 et Micropulse sont désactivés. Le prix et les niveaux ne sont jamais recalculés.
 """
 from __future__ import annotations
 
@@ -203,6 +202,12 @@ def noter_etat(tableau, webhook, dossier=None):
         print("ALIGN_RELAIS_ETAT_ECHEC", type(exc).__name__, flush=True)
 
 
+def legacy_relays_enabled(environ=None):
+    """Les relais MTF/Micropulse sont historiques ; seul TABLEAU tourne en mode canonique."""
+    env = os.environ if environ is None else environ
+    return str(env.get("ALIGN_TABLEAU_CANONICAL_ONLY", "0")) != "1"
+
+
 def main():
     mailbox_url = (os.environ.get("ALIGN_TV_MAILBOX_URL") or DEFAULT_MAILBOX_URL).rstrip("/")
     mailbox_token = jeton_lecture()
@@ -250,19 +255,25 @@ def main():
     interval = float(os.environ.get("ALIGN_TV_RELAY_INTERVAL", "10"))
     once = "--once" in sys.argv
     while True:
-        results = relay_once(fetch, ingest)
-        try:
-            micro = relay_micropulse_once(fetch_micro, ingest)
-        except Exception as exc:  # jamais d'impact sur le relais ALIGN
-            micro = {"error": type(exc).__name__}
-        try:      # ALIGN TABLEAU : même relais d'événements que Micropulse, boîte à part
+        legacy = legacy_relays_enabled()
+        if legacy:
+            results = relay_once(fetch, ingest)
+            try:
+                micro = relay_micropulse_once(fetch_micro, ingest)
+            except Exception as exc:  # jamais d'impact sur le relais ALIGN
+                micro = {"error": type(exc).__name__}
+        else:
+            results = {"disabled": "canonical_tableau_only"}
+            micro = {"disabled": "canonical_tableau_only"}
+        try:      # ALIGN TABLEAU : seul flux relayé en mode canonique
             tableau = relay_micropulse_once(fetch_tableau, ingest)
         except Exception as exc:
             tableau = {"error": type(exc).__name__}
         noter_etat(tableau, webhook)
         print(json.dumps({"relay": results, "micropulse": micro, "tableau": tableau}), flush=True)
         if once:
-            return 1 if relay_failed(results) else 0
+            legacy_failed = legacy and (relay_failed(results) or relay_failed(micro))
+            return 1 if legacy_failed or relay_failed(tableau) else 0
         time.sleep(interval)
 
 

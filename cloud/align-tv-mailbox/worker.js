@@ -1,7 +1,8 @@
 // ALIGN — boîte aux lettres TradingView (Cloudflare Worker + Durable Object).
-// Rôle UNIQUE : recevoir les alertes JSON du Pine v25 et garder la dernière par marché.
-// Aucune validation métier ici : la seule source de validation reste
-// align-bot/align_tv_bridge.py (BridgeStore), exécuté dans GitHub Actions.
+// Rôle : transport isolé des flux TradingView. La source officielle des signaux est ALIGN_TABLEAU.
+// Le flux MTF V25 ci-dessous est conservé pour compatibilité historique, sans autorité d'entrée
+// en mode ALIGN_TABLEAU_CANONICAL_ONLY. Les événements officiels vont dans la boîte TABLEAU
+// séparée, puis dans TableauStore ; le Worker ne recalcule aucun prix.
 //
 // Stockage : un Durable Object par marché (lecture toujours à jour, contrairement
 // à KV dont le cache peut dépasser la fenêtre de fraîcheur de 30 s du bridge).
@@ -24,7 +25,7 @@
 // aux boîtes ALIGN ; /mailbox ne la sert pas. Le marché vient du graphique réel (tickerid), jamais d'un libellé libre.
 // Liaison : ALIGN_TV_MAILBOX (Durable Object). Secrets : ALIGN_TV_INGEST_TOKEN, ALIGN_TV_MAILBOX_TOKEN.
 
-const SOURCE = "ALIGN_MTF_PRO_V25";
+const SOURCE = "ALIGN_MTF_PRO_V25"; // compatibilité MTF historique, non canonique
 const MICRO_SOURCE = "MICROPULSE_SIMPLE";
 const MICRO_EVENTS = new Set(["ENTRY_LONG", "ENTRY_SHORT", "SORTIE_LONG", "SORTIE_SHORT"]);
 const TABLEAU_SOURCE = "ALIGN_TABLEAU"; // indicateur unique du graphique : boîte SÉPARÉE (« TABLEAU:<symbole> »)

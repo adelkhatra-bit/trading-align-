@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import align_agenda as ag
 import align_bot as ab
+import align_tableau_source as src
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -15,7 +16,7 @@ def ts(*a, tz=PARIS):
 
 
 def evt(nom, barre=1000, marche="GOLD", sens="LONG", recu=0, **k):
-    return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000, "position": "P-" + marche}, **k)
+    return dict({"id": f"{marche}|{nom}|{barre}", "marche": marche, "evenement": nom, "sens": sens, "recu_ms": recu * 1000, "position": "P-" + marche, "moteur": src.version_attendue()}, **k)
 
 
 def plan(barre=1000, marche="GOLD", sens="LONG", recu=0, entry=3600.0, sl=3590.0, tp1=3620.0):

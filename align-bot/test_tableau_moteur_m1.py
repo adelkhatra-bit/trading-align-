@@ -37,11 +37,12 @@ class MoteurM1(unittest.TestCase):
 
     def test_entree_sur_bougie_m1_cloturee(self):
         regle = SRC[SRC.index("    bool m1Entre = solide ?"):].split("\n", 2)[:2]
-        for marche in regle:      # BTC puis or : jamais sur une bougie en cours
+        for marche in regle:
             self.assertIn("nouveau and barstate.isconfirmed and ", marche)
-        self.assertIn("barstate.isconfirmed and cNeuf", regle[0], "BTC : la confirmation 1 min (test_confirmation_1min.py)")
-        self.assertIn("and finDecl and m1Sens != 0 and nz(m1Pris) != m1T", regle[1])
-        self.assertIn("m1Conf >= confMini", regle[1], "l'or garde sa note de confiance")
+        self.assertIn("barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS", regle[0])
+        self.assertIn("and petitesAlignees and s1m == cS", regle[0])
+        self.assertIn("and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T", regle[1])
+        self.assertIn("m1Conf >= confMini", regle[1], "le chemin non solide conserve son seuil de confiance")
 
     def test_retest_entree_exige_un_retour_depuis_le_bon_cote(self):
         self.assertIn("f_toucheEntree(gSens, gEnt, close[1], low, high)", SRC)
@@ -54,11 +55,14 @@ class MoteurM1(unittest.TestCase):
         self.assertFalse(touche(-1, 100.0, 101.0, 99.0, 102.0))
         self.assertFalse(touche(0, 100.0, 101.0, 99.0, 102.0))
 
-    def test_m3_m5_renforcent_sans_bloquer(self):
-        entree = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Entre ="))
-        veto = next(l for l in SRC.splitlines() if l.strip().startswith("bool m1Veto ="))
-        for mot in ("s3m", "s5m"):
-            self.assertNotIn(mot, entree + veto)
+    def test_m1_m3_m5_confirment_reellement_les_structures(self):
+        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", SRC)
+        self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3), lookahead=barmerge.lookahead_on)', SRC)
+        self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2), lookahead=barmerge.lookahead_on)', SRC)
+        self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)', SRC)
+        self.assertIn("and petitesAlignees and s1m == cS", SRC)
+        self.assertIn("and petitesAlignees and s1m == m1Sens", SRC)
+        self.assertIn("[ph[1], pl[1], sens[1], tC[1], niv[1], st[1]]", SRC)
 
     def test_visuel_historique_sans_les_ajouts(self):
         for mot in ("plotshape", "Si ca casse", "RETEST ACHAT", '"Retournement"', '"1m 3m 5m"',
@@ -402,6 +406,24 @@ class DesequilibresEtLiquidite(unittest.TestCase):
             self.assertIn(garde, self.src)
 
 
+    def test_toutes_les_alertes_sont_verrouillees_sur_m1(self):
+        for garde in (
+            'if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed',
+            'if voirInfos and bonneUT and (estOr or estBtc)',
+            'if bonneUT and planAffiche and not bipPlan',
+            'if bonneUT and not nouveau and prepareNeuf',
+            'if bonneUT and pTouchee',
+            'if bonneUT and pCassee != 0',
+            'if bonneUT and not nouveau and retNouveau',
+            'if bonneUT and finPos != ""',
+            'else if bonneUT and bipPlan and not planAffiche',
+            'if bonneUT and vSens != 0 and m1Entre',
+            'if bonneUT and sensBip != 0',
+        ):
+            self.assertIn(garde, SRC)
+        self.assertIn('bool bonneUT = timeframe.period == "1"', SRC)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -555,21 +577,17 @@ class ZoneApprochee(unittest.TestCase):
         rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
         self.assertNotIn("zb, zh, zt", rang)
 
-    def test_l_entree_est_a_la_cloture_de_confirmation_et_part_d_une_zone_solide(self):
-        """Regle remplacee le 27 decembre (« ca nous fait louper des entrees ») : BTC et or ne reviennent plus au bord. Avant :
-        Adel, 26 decembre : « le point d'entree aurait du etre sur la zone d'achat numero 1 », pareil en vente, pareil sur l'or."""
+    def test_entree_btc_gold_au_bord_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float bordZone = m1Sens == 1 ? orH : orB", bloc)
-        self.assertIn("if (close - bordZone) * m1Sens > 0 and not solide", bloc, "BTC et or : entree a la cloture, achat et vente en miroir")
+        self.assertIn("if entreeAuBord\n                    pEnt := bordZone", bloc)
         self.assertIn("pEnt  := close", bloc)
-        self.assertEqual(bloc.count("pEnt := "), 1)      # aucun autre chemin ne redeplace l'entree
-        self.assertIn("pEnt := bordZone", bloc)
+        self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
+        self.assertIn("bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false", self.src)
+        self.assertIn("and plan and bonCotePlan and sensOk and microOk", self.src)
+        self.assertIn("f_toucheEntree(gSens, gEnt, close[1], low, high)", self.src)
         self.assertIn("float orB = solide ? solBas : orB0", bloc)
-        self.assertIn("if na(orB)\n                parM1 := false", bloc, "aucune entree sans zone, sur les deux marches")
-        self.assertNotIn("estOr", bloc)
-        # l'entree modifiee passe ensuite par tous les controles et par le calcul des objectifs
-        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("or strict and f_accord(int(pSens), pEnt"))
-        self.assertLess(self.src.index("pEnt := bordZone"), self.src.index("[o1, o2, o3] = f_objectifs(pEnt, pStop, pSens, zb, zh)"))
+        self.assertIn("if na(orB)\n                parM1 := false", bloc)
 
     def test_les_zones_d_attente_ne_touchent_jamais_le_moteur(self):
         """Mesure faite sur une imitation des zones, pas sur le vrai moteur : tant que ce n'est pas

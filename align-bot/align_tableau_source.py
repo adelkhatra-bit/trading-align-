@@ -240,6 +240,8 @@ class TableauStore:
         self._evenements = {m: deque(maxlen=GARDER_PAR_MARCHE) for m in SYMBOLE_MARCHE}
 
     def ingest(self, payload, now_ms=None):
+        if not isinstance(payload, dict) or str(payload.get("interval") or "").strip() != "1":
+            return 422, {"ok": False, "error": "intervalle_non_m1"}
         maintenant = int(now_ms if now_ms is not None else time.time() * 1000)
         evt, erreur = normaliser(payload, _recu_ms(payload, maintenant))
         if erreur:
@@ -557,14 +559,17 @@ def _or_comme_btc(moteur):
 def controler(evt, attendue=None):
     """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
 
-    refus : l'entrée viole une règle mesurée de l'or (contre le jour sans la 1 h, stop trop serré). Rien n'est recalculé :
-    on relit les valeurs envoyées par le graphique. Valeur absente = règle non jugée."""
+    Une version non courante et non explicitement compatible ne peut pas ouvrir de nouvelle position.
+    Les événements de suivi d'une position existante restent traités par leur chemin dédié.
+    Les filtres GOLD relisent les valeurs du graphique ; aucune valeur n'est recalculée."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
         return [], []
     refus, avis = [], []
     attendue = attendue or version_attendue()
-    if attendue and evt.get("moteur") != attendue and evt.get("moteur") not in VERSIONS_LISIBLES:
-        avis.append("Alerte TradingView pas à jour : dis-le à Claude")
+    if attendue and evt.get("moteur") != attendue:
+        avis.append("Alerte TradingView pas à jour : vérifie la version ALIGN TABLEAU")
+        if evt.get("moteur") not in VERSIONS_LISIBLES:
+            refus.append("version moteur périmée")
     if evt["marche"] == "GOLD":
         sens = 1 if evt.get("sens") == "LONG" else -1
         # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.

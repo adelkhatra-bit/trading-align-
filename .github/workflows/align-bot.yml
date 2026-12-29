@@ -275,12 +275,12 @@ jobs:
           ALIGN_TV_INGEST_TOKEN="$ING" ALIGN_TV_READ_TOKEN="$LEC" nohup python3 align_tv_bridge.py > "$RUNNER_TEMP/align_bridge.log" 2>&1 &
           for _ in $(seq 1 20); do grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" && break; sleep 0.5; done
           grep -q ALIGN_TV_BRIDGE_READY "$RUNNER_TEMP/align_bridge.log" || { echo "ÉCHEC: bridge local non démarré"; cat "$RUNNER_TEMP/align_bridge.log"; exit 0; }
-          ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
+          ALIGN_TABLEAU_CANONICAL_ONLY=1 ALIGN_TV_INGEST_TOKEN="$ING" nohup python3 align_tv_mailbox_feeder.py > "$RUNNER_TEMP/align_relais.log" 2>&1 &
           sleep 12
           echo "Bridge local prêt (127.0.0.1:4100) ; dernier relevé du relais :"
           tail -n 1 "$RUNNER_TEMP/align_relais.log" || true
 
-      - name: Vérifier le bridge TradingView ROBOT V12 (BTC + GOLD)
+      - name: Vérifier le bridge canonique ALIGN TABLEAU (BTC + GOLD)
         id: bridge
         # V25 est retiré : contrôle de la source canonique ALIGN TABLEAU. En cas d'échec : MODE SANS SIGNAL.
         # Aucun signal n'est émis (ALIGN_REQUIRE_TV_BRIDGE=1 : le bot refuse tout plan sans bridge),
@@ -624,7 +624,7 @@ jobs:
           if [ "$BRIDGE_OUTCOME" = "skipped" ]; then
             echo "ÉCHEC: bridge TradingView non vérifié, une étape précédente du run a échoué (voir le journal). Aucun signal n'a été émis."
           else
-            echo "ÉCHEC: bridge TradingView ROBOT V12 indisponible (secrets ALIGN_TV_* absents ou données invalides). Aucun signal n'a été émis."
+            echo "ÉCHEC: bridge ALIGN TABLEAU indisponible (secrets ALIGN_TV_* absents ou données invalides). Aucun signal n'a été émis."
           fi
           exit 1
 

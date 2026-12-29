@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261228-65"
+VERSION_MOTEUR = "M1-20261229-66"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -47,7 +47,8 @@ VERSION_MOTEUR = "M1-20261228-65"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)
+// 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 12, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -1363,9 +1364,11 @@ f_moteur() =>
         m1Stop := cNeuf ? (cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15) : na
         if cNeuf and cBloc
             m1Stop := f_stopBloc(close, m1Stop, cS, atr15)
-    // BTC : le rebond confirme en 5 min doit partir d'une zone solide ; la note de confiance ne decide plus.
-    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf
-         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+    // M1 autorise le declenchement ; les structures cloturees M1, M3 et M5 doivent confirmer le meme sens.
+    // BTC et or gardent en plus leur filtre directeur propre (M15/M5 pour BTC, H1/H4 pour l'or).
+    bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees and s1m == cS
+         : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
 
@@ -1499,12 +1502,9 @@ f_moteur() =>
                 zBas  := orB
                 zHaut := orH
                 float bordZone = m1Sens == 1 ? orH : orB
-                // BTC et or (zones solides) : l'entree reste a la cloture de confirmation. Adel, 27 decembre : « faire attention pour
-                // le point d'entree, parce que ca nous fait louper des entrees [...] pareil pour le long, pareil pour le short ».
-                // Mesure BTC, 122 jours, zones 1 h et 4 h, 30 points de frais, 20 rejeux decales (Coinbase / Bitstamp) :
-                //   retour au bord +16 718 / +6 703   cloture +24 914 / +12 893   cloture copiee 5 min plus tard +24 313 / +14 280
-                // Le stop est plus loin (604 points au lieu de 472 en mediane sur Coinbase). L'or n'avait pas ete mesure a cette date.
-                if (close - bordZone) * m1Sens > 0 and not solide
+                // BTC et or : le plan est pose au bord de la zone d'origine. Le verrou bonCotePlan
+                // refuse un prix deja passe de l'autre cote ; le retest strict doit venir du bon cote.
+                if entreeAuBord
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
@@ -2463,7 +2463,7 @@ f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
-if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
+if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
     if sens4 != 0 and voirInfos
         string t4 = "🧭 LA 4 H PASSE EN " + f_mot(d240) + " — " + syminfo.ticker
              + "\n" + f_grosses(0)
@@ -2473,7 +2473,7 @@ if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240) != 0 and
 // Une zone touchee au moins 5 fois est de nouveau atteinte. Au plus un message par demi-heure, et par 3 h pour la meme zone.
 var int   zVue  = 0
 var float zVueN = na
-if voirInfos and (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and not na(zb) and array.size(zb) > 0
+if voirInfos and bonneUT and (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and not na(zb) and array.size(zb) > 0
     int zi = -1
     for y = 0 to array.size(zb) - 1
         if array.get(zt, y) >= 5 and high >= array.get(zb, y) and low <= array.get(zh, y) and (zi < 0 or array.get(zt, y) > array.get(zt, zi))
@@ -2529,7 +2529,7 @@ if scenSuivi == ""
     scenSuivi := scenPlan
 
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
-if planAffiche and not bipPlan
+if bonneUT and planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
          + "\n👉 ENTRE TOUT DE SUITE" + (accordStrict ? ", le prix a touche l'entree annoncee" : ", au prix du marche")
          + "\nEntree  " + f_px(aEnt)  + f_bipTop(aEnt)
@@ -2550,7 +2550,7 @@ if planAffiche and not bipPlan
          + f_jtexte(tPlan)
     alert(f_bip(tPlan, jPlan), alert.freq_once_per_bar_close)
 // 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
-if not nouveau and prepareNeuf
+if bonneUT and not nouveau and prepareNeuf
     alert((prepare == 1 ? "👀 RETOURNEMENT HAUSSIER EN PREPARATION — " : "👀 RETOURNEMENT BAISSIER EN PREPARATION — ") + syminfo.ticker
          + "\nLa 1 min et la 3 min ont tourne dans un order block. N'entre pas encore : attends la 5 min puis le retest.", alert.freq_once_per_bar_close)
 // Pre-alerte : tout est d'accord, les niveaux sont traces en gris pointille. Une seule par plan annonce.
@@ -2864,7 +2864,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             float pTrait = f_valide(pS, pC, pB, pH)
             if na(pCas) and not na(pC) and (pS == 1 ? close > pTrait : close < pTrait)
                 pCas := time
-if pTouchee
+if bonneUT and pTouchee
     int prT = f_rangZone(pB, pH)
     if not na(prT)
         array.push(arrVuBas, pB)
@@ -2882,7 +2882,7 @@ if pTouchee
         scenSens := pS
         string tTou = f_texteZone(pS, pB, pH, prT, array.get(zt, prT), 0.0, true, pC)
         alert(f_bip(tTou, f_jbase("ZONE_APPROCHEE") + f_jscen(scenZone) + f_jsens(pS) + f_jp("zone_low", pB) + f_jp("zone_high", pH) + f_jtexte(tTou)), alert.freq_once_per_bar_close)
-if pCassee != 0
+if bonneUT and pCassee != 0
     float suivB = pCassee == 1 ? a1Bas  : v1Bas
     float suivH = pCassee == 1 ? a1Haut : v1Haut
     bool  autre = not na(suivB) and math.min(suivH, pCasseeH) - math.max(suivB, pCasseeB) < 0.5 * math.min(suivH - suivB, pCasseeH - pCasseeB)
@@ -3079,37 +3079,37 @@ if bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
          + "\nN'entre pas encore : attends ENTRE TOUT DE SUITE."
     alert(f_bip(tRel, f_jbase("PREPARATION") + f_jscen(scenPlan) + f_jsens(gSens) + f_jtexte(tRel)), alert.freq_once_per_bar_close)
 // 1 bis. la ligne de retournement vient de casser
-if not nouveau and retNouveau
+if bonneUT and not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
          + "\nLigne cassee a " + f_px(retNiv) + f_bipTop(retNiv) + "\nN'entre pas encore : attends le retest de la ligne."
     alert(f_bip(tCas, f_jbase(retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS") + f_jsens(retSens) + f_jp("niveau", retNiv) + f_jtexte(tCas)), alert.freq_once_per_bar_close)
 // 2. la position est finie : dire clairement de sortir, pourquoi, a quel prix et avec quel resultat
-if finPos != ""
+if bonneUT and finPos != ""
     float finPts = (finPrix - vEnt) * finSens
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
     alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(finSens) + f_jp("entry", vEnt) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
-else if bipPlan and not planAffiche
+else if bonneUT and bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
     alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jtexte(tEff)), alert.freq_once_per_bar_close)
 // 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
 // signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
 var int bipInverse = na
-if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
+if bonneUT and vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     bipInverse := m1T
     string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
          + "\nLa " + nomDecl + " se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
          + "\nStop a respecter  " + f_px(stopEff) + f_bipTop(stopEff)
     alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jscen(scenSuivi) + f_jsens(vSens) + f_jpos() + f_jtexte(tInv)), alert.freq_once_per_bar_close)
-bipPlan := planAffiche
+bipPlan := bonneUT and planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
 var int  progT = 0
 var int  progE = 0
 var bool progD = false
 int sensBip = vSens != 0 ? vSens : nz(vSens[1])
-if sensBip != 0
+if bonneUT and sensBip != 0
     // 3. un objectif vient d'etre touche : sa barre disparait du graphique
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)

@@ -238,7 +238,7 @@ def detail_bridge_invalide(payload):
 
 
 def fetch_tv_mtf(pair):
-    """Lit les snapshots Pine/ROBOT V12 conservés par symbole et timeframe ; jamais de données inventées."""
+    """Lit les snapshots MTF historiques en mode compatibilité ; jamais source d'entrée en mode TABLEAU."""
     if not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
         return {"available": False, "reason": "bridge TradingView non configuré", "snapshots": {}}
     symbol = {"XBTUSD": "BTCUSD"}.get(pair, pair.upper())
@@ -5231,6 +5231,16 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         for evt in sorted(lecteur(marche) or [], key=lambda e: e.get("recu_ms", 0)):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
+            if (
+                evt.get("evenement") not in align_tableau_source.SUIVI_POSITION
+                and evt.get("evenement") not in (align_tableau_source.PLAN, align_tableau_source.PREPARATION)
+                and evt.get("moteur") != align_tableau_source.version_attendue()
+                and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES
+            ):
+                noter_statut(etat, evt, "version_moteur_perimee", maintenant)
+                align_tableau_source.ranger(memoire, evt)
+                print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee", flush=True)
+                continue
             evt = align_tableau_source.completer_scenario(memoire, evt)
             noter_contexte(etat, evt)
             CHAINE["evt"][marche] = {"t": int(evt.get("recu_ms") or 0) / 1000, "ev": evt.get("evenement"), "moteur": evt.get("moteur")}
@@ -5289,14 +5299,14 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 envoyes += 1
                 CHAINE["livre"][marche] = {"t": maintenant, "ev": evt.get("evenement")}
                 align_tableau_source.valider_envoi(memoire, evt, int(maintenant * 1000))
-                if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.SUIVI_POSITION:
+                refus, avis = align_tableau_source.controler(evt)
+                if evt.get("evenement") in (align_tableau_source.PLAN,) + align_tableau_source.SUIVI_POSITION and not (est_plan and refus):
                     align_agenda.marquer(positions, evt, "annoncee")
                 try:      # les abonnés n'empêchent jamais l'annonce au propriétaire
                     mettre_en_file_abonnes(etat, evt, maintenant)
                 except (KeyError, TypeError, ValueError, AttributeError) as ex:
                     print("ALIGN_TABLEAU_ABONNES_ERREUR", type(ex).__name__, flush=True)
                 print(f"ALIGN_TABLEAU_ENVOYE marche={marche} evenement={evt.get('evenement')}", flush=True)
-                refus, avis = align_tableau_source.controler(evt)
                 if evt.get("evenement") == align_tableau_source.PLAN and not refus:
                     suivre_stats_tableau(etat, evt)
                 if refus or avis:
@@ -6479,17 +6489,29 @@ def analyse_marche(etat, pair):
     r = analyser(pair, (etat or {}).setdefault(m, {}).setdefault("pine", {}) if m else None, market=m)
     if m:
         r["market"] = m
-        try:
-            r["tv_indicator_mtf"] = fetch_tv_mtf(pair)
-        except Exception as ex:
-            print(m, "bridge TradingView indisponible", ex)
-            r["tv_indicator_mtf"] = {"available": False, "reason": "bridge_unavailable"}
         r["require_tv_bridge"] = os.environ.get("ALIGN_REQUIRE_TV_BRIDGE", "1") == "1" and m in MARCHES
-        fusionne_lectures_tradingview(r)
+        if mode_tableau_canonique():
+            r["tv_indicator_mtf"] = {"available": False, "reason": "legacy_mtf_disabled_in_tableau_mode", "snapshots": {}}
+        else:
+            try:
+                r["tv_indicator_mtf"] = fetch_tv_mtf(pair)
+            except Exception as ex:
+                print(m, "bridge TradingView historique indisponible", ex)
+                r["tv_indicator_mtf"] = {"available": False, "reason": "bridge_unavailable"}
+            fusionne_lectures_tradingview(r)
         directions = r.get("dirs_cloturees") or r.get("dirs") or []
-        if r["require_tv_bridge"]:
-            # En production, le plan M15 Pine est la direction canonique : ne pas le filtrer
-            # avec le vote historique H1/H4 calculé localement.
+        if r["require_tv_bridge"] and mode_tableau_canonique():
+            # Aucun plan local/MTF n'est autorisé à concurrencer ALIGN TABLEAU.
+            r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}
+            r["confirme"] = 0
+            r["dirPlan"] = 0
+            r["strat"] = ""
+            r["zone_pine"] = None
+            r["sigHaut"] = r["sigBas"] = False
+            r["nom"] = ""
+            r["sniper"] = (None, "SOURCE_UNIQUE_ALIGN_TABLEAU")
+        elif r["require_tv_bridge"]:
+            # Mode historique uniquement : les anciens snapshots ne sont jamais la source officielle en production.
             plan_tv = plan_indicateur(r)
             r["plan_tv"] = plan_tv
             d_plan = int(plan_tv.get("direction") or 0) if (
@@ -6548,7 +6570,8 @@ def analyse_marche(etat, pair):
                 m, directions, r.get("confirme"), r
             )
             r["sniper"] = entree_sniper(r)
-        tendance_armee(r, (etat or {}).setdefault(m, {}))
+        if not mode_tableau_canonique():
+            tendance_armee(r, (etat or {}).setdefault(m, {}))
     r["annonce"] = annonce_proche(etat or {}, int(time.time()))
     r["news"] = news_txt(etat or {})
     try:
@@ -14246,151 +14269,51 @@ def texte_diag(cid=None):
         return english if anglais else francais
 
     lignes = [
-        libelle("📡 DIAGNOSTIC BRIDGE ALIGN — lecture seule",
-                "📡 ALIGN BRIDGE DIAGNOSTICS — read-only")
+        libelle("📡 DIAGNOSTIC ALIGN TABLEAU — lecture seule",
+                "📡 ALIGN TABLEAU DIAGNOSTICS — read-only")
     ]
-
-    # Interroge exactement la même route MTF que l'analyse du bot.
-    # Deux lectures indépendantes : une pour BTC, une pour GOLD.
     now = time.time()
-    for pair, label in (("XBTUSD", "BTC"), ("XAUUSD", "GOLD")):
-        # Pendant la pause/week-end CME, aucun snapshot XAUUSD n'est requis.
-        # Le silence normal de la session ne doit pas apparaître comme une panne bridge.
-        if label == "GOLD" and not cme_ouvert(int(now)):
-            reouverture = prochaine_ouverture_cme(now)
-            suffixe = f" • réouverture {quand_txt(reouverture)}" if reouverture else ""
-            lignes.append(
-                libelle("GOLD : MARCHÉ CME FERMÉ (normal) — snapshot non requis",
-                        "GOLD: CME SESSION CLOSED (normal) — snapshot not required")
-                + suffixe
-            )
-            continue
+    attendu = align_tableau_source.version_attendue()
+    for marche in ("BTC", "GOLD"):
         try:
-            bridge = fetch_tv_mtf(pair)
+            evenements = lire_tableau(marche) or []
         except Exception as exc:
-            print(f"ALIGN_DIAG_BRIDGE_READ_FAILED market={label} error={type(exc).__name__}", flush=True)
-            bridge = {"available": False, "reason": "bridge inaccessible", "snapshots": {}}
-
-        if not isinstance(bridge, dict) or bridge.get("available") is not True:
-            reason = bridge.get("reason") if isinstance(bridge, dict) else None
-            if reason == "bridge TradingView non configuré":
-                state = libelle("BRIDGE NON CONFIGURÉ", "BRIDGE NOT CONFIGURED")
-            elif reason == "réponse bridge invalide":
-                state = libelle("BRIDGE INVALIDE", "INVALID BRIDGE RESPONSE")
-            else:
-                state = libelle("BRIDGE INDISPONIBLE", "BRIDGE UNAVAILABLE")
-            detail = str(bridge.get("detail") or "").strip() if isinstance(bridge, dict) else ""
-            raison = str(reason or "bridge TradingView indisponible")
-            lignes.append(f"{label} : {state}" + (f" • {detail}" if detail else ""))
-            lignes.append(
-                f"{label} : SIGNAL EN ATTENTE — {detail or raison}"
-            )
-            continue
-
-        snapshots = bridge.get("snapshots")
-        snapshots = snapshots if isinstance(snapshots, dict) else {}
-        fresh = [
-            tf for tf in requis
-            if isinstance(snapshots.get(tf) or snapshots.get(tf.lower()), dict)
-            and (snapshots.get(tf) or snapshots.get(tf.lower())).get("fresh") is True
-        ]
-        active = str(bridge.get("activeTimeframe") or "—").upper()
-        age_ms = entier(bridge.get("activeTimeframeAgeMs"))
-        age_text = (
-            f" • {libelle('âge', 'age')} {max(0, age_ms) // 1000}s"
-            if age_ms is not None else ""
-        )
-        canonical_fresh = bridge.get("canonicalPlanFresh") is True
-        state = (
-            libelle("BRIDGE CONNECTÉ", "BRIDGE CONNECTED")
-            if len(fresh) == len(requis) and active != "—" and canonical_fresh
-            else libelle("BRIDGE PARTIEL", "BRIDGE PARTIAL")
-        )
-        lignes.append(
-            f"{label} : {state} • {libelle('UT active', 'active timeframe')} {active} • MTF {len(fresh)}/{len(requis)}"
-            + f" • M15 {'OK' if canonical_fresh else 'STALE'}"
-            + age_text
-        )
-
-        # Les plans de préparation stockés à part ne sont jamais des entrées :
-        # les afficher comme candidats évite de confondre biais commentateur et plan Pine.
-        m15_snapshot = snapshots.get("M15") or snapshots.get("m15") or {}
-        m15_robot = m15_snapshot.get("robotV12") if isinstance(m15_snapshot, dict) else None
-        candidate = m15_robot.get("candidatePlan") if isinstance(m15_robot, dict) else None
-        if isinstance(candidate, dict) and candidate.get("confirmed") is False and candidate.get("entryTriggered") is False:
-            candidate_direction = str(candidate.get("direction") or "?").upper()
-            candidate_strategy = str(candidate.get("strategy") or "—").upper()
-            candidate_tf = str(candidate.get("entryTimeframe") or "—").upper()
-            candidate_score = entier(candidate.get("score"))
-            score_text = f"{candidate_score}/100" if candidate_score is not None else "score —"
-            lignes.append(
-                f"{label} : CANDIDAT PINE NON CONFIRMÉ • {candidate_direction} • "
-                f"{score_text} • {candidate_strategy}/{candidate_tf} • veille uniquement"
-            )
-            lignes.append(
-                libelle("  Aucune entrée autorisée : attendre la confirmation MTF et le déclencheur Pine clôturé.",
-                        "  No entry authorized: wait for MTF confirmation and the closed Pine trigger.")
-            )
-        elif m15_robot and str(m15_robot.get("signal") or "").upper() == "WAIT":
-            lignes.append(
-                libelle(
-                    f"{label} : aucun candidat Pine M15 explicite transmis — un biais commentateur ne vaut pas un plan.",
-                    f"{label}: no explicit Pine M15 candidate received — commentator bias is not a trade plan."
-                )
-            )
-
-        # Le diagnostic descend jusqu'au plan réellement exploitable : direction,
-        # Entry/SL/TP, géométrie, R/R et clôture du déclencheur Pine.
-        try:
-            plan = plan_indicateur({"tv_indicator_mtf": bridge})
-        except Exception as exc:
-            print(f"ALIGN_DIAG_PLAN_READ_FAILED market={label} error={type(exc).__name__}", flush=True)
-            plan = {"available": False, "reason": "données du plan Pine illisibles"}
-        if plan.get("available") is not True:
-            lignes.append(
-                f"{label} : SIGNAL EN ATTENTE — "
-                + str(plan.get("reason") or "plan Pine M15 non exploitable")
-            )
+            print(f"ALIGN_DIAG_TABLEAU_READ_FAILED market={marche} error={type(exc).__name__}", flush=True)
+            evenements = []
+        lu = (CHAINE.get("lu") or {}).get(marche)
+        recu = (CHAINE.get("recu") or {}).get(marche)
+        age_lu = max(0, int(now - float(lu))) if isinstance(lu, (int, float)) else None
+        if age_lu is not None and age_lu <= 60:
+            etat_bridge = libelle("TABLEAU BRIDGE CONNECTÉ", "TABLEAU BRIDGE CONNECTED")
+        elif not ALIGN_TV_API_URL or not ALIGN_TV_READ_TOKEN:
+            etat_bridge = libelle("TABLEAU BRIDGE NON CONFIGURÉ", "TABLEAU BRIDGE NOT CONFIGURED")
         else:
-            risk = abs(float(plan["entry"]) - float(plan["sl"]))
-            rr = abs(float(plan["tp1"]) - float(plan["entry"])) / risk
-            rr_text = f"{rr:.2f}".replace(".", ",")
-            direction = "LONG" if plan.get("direction") == 1 else "SHORT"
-            tp2_text = px(plan["tp2"]) if plan.get("tp2") is not None else "—"
-            if anglais:
-                lignes.append(
-                    f"{label} : M15 PLAN {direction} • Entry {px(plan['entry'])} • SL {px(plan['sl'])}"
-                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
-                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
-                )
-                if plan.get("confirmed") is not True:
-                    gate = "WAIT — Pine/ROBOT V12 confirmation missing"
-                elif plan.get("triggered") is not True:
-                    gate = "WAIT — closed Pine trigger not confirmed"
-                elif plan.get("price_on_decision_side") is not True:
-                    gate = "BLOCKED — TradingView price is on the wrong side of the decision line"
-                elif rr < RR_MIN_ENTREE:
-                    gate = f"BLOCKED — R/R below 1:{RR_MIN_ENTREE:g}"
-                else:
-                    gate = "PLAN GUARDS OK — final detector confirmation still required"
+            etat_bridge = libelle("TABLEAU BRIDGE NON JOIGNABLE", "TABLEAU BRIDGE UNREACHABLE")
+        suffixe = f" • {libelle('lecture', 'read')} {age_lu}s" if age_lu is not None else ""
+        lignes.append(f"{marche} : {etat_bridge}{suffixe}")
+        if marche == "GOLD" and not cme_ouvert(int(now)):
+            reouverture = prochaine_ouverture_cme(now)
+            detail = f" • réouverture {quand_txt(reouverture)}" if reouverture else ""
+            lignes.append(libelle("GOLD : MARCHÉ CME FERMÉ (normal)", "GOLD: CME SESSION CLOSED (normal)") + detail)
+        if not evenements:
+            age_recu = max(0, int(now - float(recu))) if isinstance(recu, (int, float)) else None
+            if age_recu is None:
+                lignes.append(libelle(f"{marche} : aucun événement TABLEAU récent", f"{marche}: no recent TABLEAU event"))
             else:
-                lignes.append(
-                    f"{label} : PLAN M15 {direction} • Entrée {px(plan['entry'])} • SL {px(plan['sl'])}"
-                    + f" • TP1 {px(plan['tp1'])} • TP2 {tp2_text} • R/R 1:{rr_text}"
-                    + f" • {plan.get('strategy')} / {plan.get('entry_timeframe')}"
-                )
-                if plan.get("confirmed") is not True:
-                    gate = "ATTENTE — confirmation Pine/ROBOT V12 absente"
-                elif plan.get("triggered") is not True:
-                    gate = "ATTENTE — déclencheur Pine clôturé non confirmé"
-                elif plan.get("price_on_decision_side") is not True:
-                    gate = "BLOQUÉ — prix TradingView du mauvais côté de la ligne de décision"
-                elif rr < RR_MIN_ENTREE:
-                    gate = f"BLOQUÉ — R/R inférieur au seuil 1:{RR_MIN_ENTREE:g}"
-                else:
-                    gate = "GARDES DU PLAN OK — confirmation finale du détecteur encore requise"
-            lignes.append(f"{label} : {gate}")
-
+                lignes.append(libelle(f"{marche} : dernier événement reçu il y a {age_recu}s", f"{marche}: last event received {age_recu}s ago"))
+            continue
+        dernier = max(evenements, key=lambda e: int((e or {}).get("recu_ms") or 0))
+        evenement = str(dernier.get("evenement") or "—")
+        moteur = str(dernier.get("moteur") or "absent")
+        age_evt = max(0, int(now - int(dernier.get("recu_ms") or 0) / 1000))
+        if evenement in align_tableau_source.SUIVI_POSITION:
+            compat = libelle("suivi de position historique conservé", "historical position follow-up retained")
+        elif moteur == attendu or moteur in align_tableau_source.VERSIONS_LISIBLES:
+            compat = libelle("version compatible", "compatible engine version")
+        else:
+            compat = libelle("VERSION PÉRIMÉE — nouvel événement bloqué", "STALE VERSION — new event blocked")
+        lignes.append(f"{marche} : dernier événement {evenement} • moteur {moteur} • âge {age_evt}s")
+        lignes.append(f"{marche} : {compat}")
     # Les compteurs STALE sont complémentaires : l'absence du fichier
     # ne signifie pas que le bridge est arrêté, seulement qu'aucun rejet
     # n'a encore été écrit pendant ce run.
@@ -19256,7 +19179,7 @@ def mode_tableau_canonique():
 
 
 def agent(m, r, cle, ferme):
-    """Pine v25 fournit le plan canonique ; les validations live suivent le profil SCALPING/DAY/SWING."""
+    """Ancien moteur de compatibilité ; neutralisé pour toute nouvelle entrée en mode ALIGN TABLEAU."""
     if m not in MARCHES:
         return []
     r.setdefault("market", m)
@@ -22153,14 +22076,24 @@ def un_tour(etat, chats):
             if SHUTDOWN_REQUESTED.is_set():
                 return
             r["market"] = nom_marche
-            r["tv_indicator_mtf"] = fetch_tv_mtf(pair)
+            tableau_canonique = mode_tableau_canonique()
             r["require_tv_bridge"] = os.environ.get("ALIGN_REQUIRE_TV_BRIDGE", "1") == "1" and nom_marche in MARCHES
-            fusionne_lectures_tradingview(r)
-            # Revalider après lecture du bridge : Gold ne peuvent pas ouvrir de position sans ROBOT V12 M5/M15/H1 frais.
-            r["confirme"] = direction_confirmee_marche(
-                nom_marche, r.get("dirs_cloturees") or r.get("dirs"), r.get("confirme"), r
-            )
-            r["sniper"] = entree_sniper(r)
+            if tableau_canonique:
+                r["tv_indicator_mtf"] = {"available": False, "reason": "legacy_mtf_disabled_in_tableau_mode", "snapshots": {}}
+                r["confirme"] = 0
+                r["dirPlan"] = 0
+                r["strat"] = ""
+                r["zone_pine"] = None
+                r["sigHaut"] = r["sigBas"] = False
+                r["nom"] = ""
+                r["sniper"] = (None, "SOURCE_UNIQUE_ALIGN_TABLEAU")
+            else:
+                r["tv_indicator_mtf"] = fetch_tv_mtf(pair)
+                fusionne_lectures_tradingview(r)
+                r["confirme"] = direction_confirmee_marche(
+                    nom_marche, r.get("dirs_cloturees") or r.get("dirs"), r.get("confirme"), r
+                )
+                r["sniper"] = entree_sniper(r)
         except Exception as ex:
             print(nom_marche, "erreur", ex)
             if TOKEN:
@@ -22169,7 +22102,8 @@ def un_tour(etat, chats):
         cle = etat.setdefault(nom_marche, {})
         if nom_marche == "BTC":
             topstep_horaires(etat)
-        tendance_armee(r, cle)
+        if not tableau_canonique:
+            tendance_armee(r, cle)
         r["annonce"] = annonce_proche(etat, int(time.time()))
         if nom_marche == "GOLD":
             ech = [v for t_, v in _CACHE.get("spot_hist", []) if t_ > cle.get("spot_t", 0)]

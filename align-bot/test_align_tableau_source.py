@@ -13,7 +13,7 @@ BTC = "BINANCE:BTCUSDT"
 
 def plan(**extra):
     base = {
-        "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": OR, "interval": "1",
+        "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": OR, "interval": "1", "moteur": src.version_attendue(),
         "bar_time": "1766500000000", "sens": "LONG",
         "entry": 3580.0, "sl": 3570.0, "tp1": 3590.0, "tp2": 3600.0, "tp3": 3610.0,
         "texte": "📐 PLAN TRACE\nEntree  3580.00",
@@ -126,6 +126,10 @@ class Boite(unittest.TestCase):
         self.assertEqual(src.decider({}, evts[0], tard), (False, "perime"))
         self.assertEqual(store.read(OR, now_ms=10_000 + src.CONSERVATION_MS + 1)[1]["events"], [])
 
+    def test_intervalle_non_m1_refuse_par_la_boite(self):
+        store = src.TableauStore()
+        self.assertEqual(store.ingest(plan(interval="5"), now_ms=10_000)[0], 422)
+
     def test_message_invalide_refuse(self):
         self.assertEqual(src.TableauStore().ingest(plan(sl=3595.0), now_ms=10_000)[0], 422)
 
@@ -216,6 +220,15 @@ class EnvoiProprietaire(unittest.TestCase):
         for mot in ("ACHAT", "3580.00", "3570.00", "TopStep 3595.00", "3610.00"):
             self.assertIn(mot, self.envois[0][1])
 
+    def test_version_65_est_refusee_et_jamais_marquee_annoncee(self):
+        self._brancher()
+        etat = self._etat()
+        self.assertEqual(self._diffuser(etat, [self._evt(moteur="M1-20261228-65")]), 1)
+        self.assertIn("SIGNAL REFUSÉ", self.envois[0][1])
+        pos = etat["agenda_positions"]["GOLD"]["pos"]
+        self.assertTrue(pos.get("refusee"))
+        self.assertFalse(pos.get("annoncee", False))
+
     def test_echec_de_livraison_sera_retente(self):
         self._brancher(ok=False)
         etat = self._etat()
@@ -243,7 +256,7 @@ class EnvoiProprietaire(unittest.TestCase):
 
 class PreAlerteEtObjectif(unittest.TestCase):
     def _evt(self, event, **extra):
-        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG"}, **extra), 1_000)
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue()}, **extra), 1_000)
 
     def test_pre_alerte_sans_niveau_et_vite_perimee(self):
         evt, err = self._evt("PREPARATION", entry=3580.0, sl=3570.0)
@@ -342,10 +355,12 @@ class ControleAvantAnnonce(unittest.TestCase):
         evt = self.evt(atr15=50.0)
         self.assertEqual(src.controler(evt)[0], ["stop trop serré"])
 
-    def test_vieille_alerte_signalee_sans_perdre_l_entree(self):
-        texte = "\n".join(src.lignes_message(self.evt(moteur="M1-20261223-4")))
-        self.assertIn("ENTRY READY", texte)
+    def test_vieille_alerte_non_compatible_refusee(self):
+        evt = self.evt(moteur="M1-20261223-4")
+        texte = "\n".join(src.lignes_message(evt))
+        self.assertIn("SIGNAL REFUSÉ", texte)
         self.assertIn("pas à jour", texte)
+        self.assertNotIn("ENTRY READY", texte)
 
     def test_btc_jamais_juge_avec_les_regles_de_l_or(self):
         evt = dict(self.evt(jour=-1, atr15=50.0), marche="BTC")

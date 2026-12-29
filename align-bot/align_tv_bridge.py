@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Isolated TradingView -> ALIGN ROBOT V12 bridge (stdlib only).
+"""Bridge local ALIGN : flux canonique TABLEAU et compatibilité MTF historique (stdlib only).
 
-The service listens on loopback port 4100 by default. Expose it only through a
-separate HTTPS tunnel; do not reuse the legacy server on port 4000.
+En production ALIGN_TABLEAU_CANONICAL_ONLY, seul TableauStore est alimenté et lu
+pour les décisions. BridgeStore / ROBOT V12 reste une compatibilité hors mode canonique.
+Le service écoute sur 127.0.0.1:4100 ; ne pas réutiliser l'ancien serveur port 4000.
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 import align_micropulse  # source MICROPULSE_SIMPLE : boîte séparée, sans lien avec BridgeStore
 import align_tableau_source  # source ALIGN_TABLEAU : plan de l'indicateur unique, boîte séparée
 
-SOURCE = "ALIGN_MTF_PRO_V25"
+SOURCE = "ALIGN_MTF_PRO_V25"  # flux MTF historique uniquement ; pas source de signal en mode TABLEAU
 ALLOWED_SYMBOLS = {"BTCUSD", "XAUUSD"}
 # Le symbole exporté par Pine est déduit du ticker du graphique ; le bridge vérifie
 # indépendamment syminfo.tickerid pour interdire tout mélange BTC / GOLD.
@@ -39,6 +40,7 @@ def tickerid_matches_symbol(symbol, tickerid):
         return False
     hits = [m for m, marks in TICKER_MARKERS.items() if any(k in ticker for k in marks)]
     return hits == [symbol]
+# Contrat du BridgeStore historique uniquement. La production canonique n'attend pas 12 alertes MTF.
 ACTIVE_TIMEFRAMES = {"M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1"}
 REQUIRED_TIMEFRAMES = ("M1", "M3", "M5", "M10", "M15", "M30", "M45", "H1", "H2", "H4", "D1", "W1")
 TIMEFRAME_MS = {

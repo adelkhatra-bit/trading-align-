@@ -11,6 +11,7 @@ from unittest import mock
 
 import align_bot as ab
 import align_tableau_source as src
+import align_tv_mailbox_feeder as feeder
 import auto_trade
 import topstep_trade
 
@@ -91,6 +92,46 @@ class SourceUnique(unittest.TestCase):
         # Le polling TABLEAU est exécuté dans le worker périodique distinct, pas dans un_tour().
         self.assertIn("diffuser_tableau(etat)", source)
 
+    def test_relais_canonique_ne_transmet_que_tableau(self):
+        self.assertFalse(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}))
+        self.assertTrue(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}))
+        workflow = (ICI.parent / ".github" / "workflows" / "align-bot.yml").read_text(encoding="utf-8")
+        self.assertIn("ALIGN_TABLEAU_CANONICAL_ONLY=1", workflow)
+        relay = (ICI / "align_tv_mailbox_feeder.py").read_text(encoding="utf-8")
+        self.assertIn("relay_micropulse_once(fetch_tableau, ingest)", relay)
+        self.assertIn('results = {"disabled": "canonical_tableau_only"}', relay)
+
+    def test_analyse_et_diagnostic_ne_consultent_pas_les_anciens_plans_en_mode_tableau(self):
+        source = (ICI / "align_bot.py").read_text(encoding="utf-8")
+        self.assertIn('if r["require_tv_bridge"] and mode_tableau_canonique():', source)
+        self.assertIn('r["plan_tv"] = {"available": False, "reason": "SOURCE_UNIQUE_ALIGN_TABLEAU"}', source)
+        diag = source.split("def texte_diag(cid=None):", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("lire_tableau(marche)", diag)
+        self.assertNotIn("fetch_tv_mtf", diag)
+
+    def test_toutes_les_alertes_et_les_deux_ponts_exigent_m1(self):
+        for garde in (
+            'if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed',
+            'if voirInfos and bonneUT and (estOr or estBtc)',
+            'if bonneUT and planAffiche and not bipPlan',
+            'if bonneUT and not nouveau and prepareNeuf',
+            'if bonneUT and pTouchee',
+            'if bonneUT and pCassee != 0',
+            'if bonneUT and not nouveau and retNouveau',
+            'if bonneUT and finPos != ""',
+            'if bonneUT and sensBip != 0',
+        ):
+            self.assertIn(garde, PINE)
+        self.assertIn('String(payload.interval ?? "").trim() !== "1"', WORKER)
+        source = (ICI / "align_tableau_source.py").read_text(encoding="utf-8")
+        self.assertIn('str(payload.get("interval") or "").strip() != "1"', source)
+
+    def test_version_non_compatible_ne_peut_pas_creer_un_plan(self):
+        evt = {"evenement": "PLAN", "marche": "BTC", "moteur": "M1-20261228-65"}
+        refus, avis = src.controler(evt, attendue="M1-20261229-66")
+        self.assertIn("version moteur périmée", refus)
+        self.assertTrue(avis)
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
@@ -161,7 +202,7 @@ class Contrat(unittest.TestCase):
         """« RETOURNEMENT EN PREPARATION » : texte seul, réservé à l'ancien mode ; jamais émis avec « Nouveau (M1) »."""
         nues = [m.start() for m in re.finditer(r"(?m)^\s*alert\((?!f_bip)", PINE)]
         self.assertEqual(len(nues), 1)
-        self.assertTrue(PINE[:nues[0]].rstrip().endswith("if not nouveau and prepareNeuf"))
+        self.assertTrue(PINE[:nues[0]].rstrip().endswith("if bonneUT and not nouveau and prepareNeuf"))
         self.assertRegex(PINE, r'moteur\s*=\s*input\.string\("Nouveau \(M1\)"|moteur = "Nouveau \(M1\)"')
 
     def test_duree_annoncee_egale_duree_appliquee(self):

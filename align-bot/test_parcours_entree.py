@@ -57,7 +57,7 @@ class ParcoursEntree(unittest.TestCase):
         self.p_relais, self.p_pont = port_libre(), port_libre()
         env = dict(os.environ, JI=JETON_IN, JB=JETON_BOITE, PORT=str(self.p_relais), ALIGN_TV_INGEST_TOKEN=JETON_IN,
                    ALIGN_TV_READ_TOKEN=JETON_LEC, ALIGN_TV_BRIDGE_PORT=str(self.p_pont), ALIGN_TV_MAILBOX_TOKEN=JETON_BOITE,
-                   ALIGN_TV_MAILBOX_URL=f"http://127.0.0.1:{self.p_relais}", ALIGN_TV_LOCAL_URL=f"http://127.0.0.1:{self.p_pont}")
+                   ALIGN_TV_MAILBOX_URL=f"http://127.0.0.1:{self.p_relais}", ALIGN_TV_LOCAL_URL=f"http://127.0.0.1:{self.p_pont}", ALIGN_TABLEAU_CANONICAL_ONLY="1")
         self.env = env
         env["RUNNER_TEMP"] = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, env["RUNNER_TEMP"], True)

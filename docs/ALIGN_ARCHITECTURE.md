@@ -1,7 +1,7 @@
 # ALIGN — l'architecture réelle
 
 **Ce document est la seule référence d'architecture du projet.**
-Écrit le 26 décembre 2026, à partir du code vérifié ligne par ligne, pas de mémoire.
+Mis à jour le 29 décembre 2026, à partir du code vérifié ligne par ligne, pas de mémoire.
 
 Tout autre document qui décrit une architecture différente est périmé. Chacun porte
 désormais un bandeau qui renvoie ici.
@@ -15,6 +15,13 @@ désormais un bandeau qui renvoie ici.
 Il remplace à lui seul le bandeau v25, l'ARBITRE et le tableau des ZONES. Il ne lit aucun
 autre indicateur : tout est recalculé sur place, ce qui lui permet de tourner sur l'or et
 sur le BTC en même temps sans dépendre d'une liaison entre indicateurs.
+
+Règle d'entrée de la version M1-20261229-66 : le moteur travaille sur la bougie M1 clôturée.
+Les structures clôturées M1, M3 et M5 doivent confirmer le même sens. Le filtre directeur
+reste propre au marché : BTC (M15 + M5, sans veto journalier opposé) ; GOLD (H1 + H4,
+avec le contrôle journalier prévu par le Pine). Le plan est posé au bord de la zone pour
+les deux marchés. bonCotePlan interdit un plan lorsque le prix a déjà traversé le niveau ;
+le mode strict exige ensuite un retest depuis le bon côté.
 
 Vérifié le 26 décembre sur les deux graphiques d'Adel : **un seul indicateur chargé par
 graphique, aucun autre**.
@@ -63,123 +70,106 @@ Telegram est donc toujours un défaut de transport, jamais un désaccord de calc
 
 ---
 
-## 3. Les verrous par marché — à lire avant de toucher un réglage
+## 3. Règles d'entrée par marché
 
-Le code impose ses propres valeurs sur l'or et sur le BTC, **quoi que dise la fenêtre de
-réglages** :
+La règle d'entrée est exécutée dans le moteur M1 de ALIGN_TABLEAU.pine.
+M1 autorise le déclenchement ; les structures clôturées M1, M3 et M5 doivent être
+alignées dans le même sens. Les filtres directeurs restent spécifiques au marché.
 
-```pine
-sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
-```
-
-| réglage | BTC | or |
+| Contrôle | BTC | GOLD |
 |---|---|---|
-| Le sens vient de | M15 + M5 | H1 + H4 |
+| Filtre directeur | M15 + M5 ; le jour ne doit pas être opposé | H1 + H4 ; contrôle journalier selon H1 |
+| Déclencheur | confirmation M1 clôturée | confirmation M1 clôturée |
+| Confirmation structurelle | M1 = M3 = M5 | M1 = M3 = M5 |
+| Prix du plan | bord de la zone | bord de la zone |
+| Protection | prix du bon côté, puis retest depuis le bon côté | prix du bon côté, puis retest depuis le bon côté |
 | Pivots gardés | 600 | 150 |
 | Pivots de la semaine | oui | non |
-| Entrée au bord de la zone | non | oui |
-| Stop collé à la structure | non | non |
-| Envoi vers Telegram | toujours | toujours |
 | Stop maximum | 3 ATR | 2 ATR |
 
-Ces verrous ont été posés après le 24 décembre, où l'alerte BTC avait tourné pendant neuf
-minutes avec les réglages de l'or.
-
-Le 26 décembre, les deux graphiques affichaient **le réglage de l'autre marché**. Le moteur
-ne s'était pas trompé — les verrous ont tenu — mais la légende mentait à l'œil humain. Les
-réglages verrouillés portent désormais un cadenas 🔒 et ne s'affichent plus dans la légende.
+Le verrou bonCotePlan interdit un plan si le prix a déjà traversé l'entrée.
+En mode strict, f_toucheEntree exige que le retour se fasse depuis le bon côté.
+Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des bougies inachevées.
 
 ---
 
-## 4. VERSION_MOTEUR — le garde-fou à ne jamais oublier
+## 4. VERSION_MOTEUR — le garde-fou
 
-`VERSION_MOTEUR` est écrit dans le Pine et voyage dans chaque alerte. Le bot lit la valeur
-du dépôt (`align_tableau_source.version_attendue()`) et la compare à celle de l'alerte. S'il
-y a un écart, il écrit `version_ok=False` et prévient : « Alerte TradingView pas à jour ».
+Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-66.
+Chaque événement transporte cette version jusqu'au bot. Une version différente et
+non explicitement compatible est refusée pour un nouveau PLAN ou une PREPARATION.
+Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
-**Il faut l'avancer dès qu'une règle d'entrée change. Sans exception.**
+Les versions historiques explicitement listées dans VERSIONS_LISIBLES restent
+compatibles avec les événements historiques. Les événements de suivi d'une position
+déjà ouverte (TP, déplacement de stop, sortie) restent acceptés même si le moteur a
+été mis à jour : ils ne peuvent pas ouvrir une nouvelle position.
 
-Le 25 décembre, la PR #1638 a corrigé les pré-alertes en rafale **sans avancer le numéro**.
-Résultat : le graphique corrigé et le graphique périmé portaient tous les deux
-`M1-20261224-13`, et il est devenu impossible de les distinguer. Le graphique d'Adel est
-resté sur le code du 24 décembre pendant deux jours sans que rien ne le signale — on l'a
-découvert le 26 décembre en constatant des pré-alertes à deux minutes d'intervalle, ce que
-la règle des dix minutes de #1638 rend impossible.
-
-Un écart de version moteur **avertit, il ne bloque pas** : il remplit `avis`, jamais `refus`.
-La fraîcheur temporelle de l'événement est contrôlée séparément par `decider()` ; elle ne
-transforme pas cet avertissement de version en refus.
+DEBUT_MOTEUR est fixé au 29 décembre 2026 à 12 h, heure de Paris. La nouvelle
+règle ne rejoue donc pas les bougies antérieures comme si elle avait été active.
 
 ---
 
-## 5. Ancien moteur : ce qui reste et ce qui est réellement neutralisé
+## 5. Chaîne unique : ALIGN TABLEAU
 
-Le nom v25 subsiste dans certains contrôles historiques. Il ne désigne plus l'indicateur
-canonique : **ALIGN TABLEAU** (`align-bot/pine/ALIGN_TABLEAU.pine`) produit les
-événements officiels consommés par `TableauStore` puis `diffuser_tableau()`.
+TradingView ALIGN TABLEAU (Pine)
+        → alert() sur M1 uniquement
+        → Cloudflare Worker TABLEAU_SOURCE
+        → /tableau?symbol=BTCUSD ou XAUUSD
+        → align_tv_mailbox_feeder.py
+        → align_tv_bridge.py / TableauStore
+        → /bridge/tableau?symbol=...
+        → align_bot.lire_tableau()
+        → diffuser_tableau()
+        → Telegram
 
-| Élément | État du code |
-|---|---|
-| `worker.js` · `TABLEAU_SOURCE` | Source du flux officiel |
-| `worker.js` · `SOURCE` / `/health` | Ancienne étiquette v25 conservée pour compatibilité |
-| `align-mailbox-secrets.yml` | Vérifie encore cette étiquette, puis teste aussi la route `/tableau` |
-| `TableauStore` / `/bridge/tableau` | Magasin utilisé pour les décisions et annonces TABLEAU |
-| `BridgeStore` / `/bridge/robot-v12/mtf` | Ancien chemin encore présent et interrogé par `fetch_tv_mtf()` |
-| `MicropulseStore` | Flux séparé ; `MICROPULSE_TELEGRAM_ACTIF=False` |
+Le Worker et TableauStore refusent tout intervalle différent de 1.
+Le relais de production est lancé avec ALIGN_TABLEAU_CANONICAL_ONLY=1 :
+les boîtes MTF historiques et Micropulse ne sont pas relayées. Le bot neutralise
+également les plans locaux/MTF et n'utilise que les événements du TABLEAU pour
+les nouvelles entrées.
 
-**Limite importante :** `un_tour()` interroge toujours l'ancien endpoint MTF. Le verrou
-`ALIGN_TABLEAU_CANONICAL_ONLY=1` ajouté au worker de production empêche l'ancien
-`agent()` de créer un nouveau plan quand aucune position historique n'est ouverte.
-Les anciennes positions éventuellement présentes dans `cle["trade"]` restent
-suivies transitoirement par l'ancien chemin. Elles n'ont pas encore été migrées vers
-`agenda_positions` ; supprimer maintenant le `BridgeStore` ou son appel risquerait
-de casser leur suivi.
+BridgeStore et /bridge/robot-v12/mtf restent dans le dépôt pour compatibilité
+historique hors mode canonique. Ils ne sont ni lus ni relayés en production canonique
+et ne peuvent pas autoriser une entrée. Le Worker conserve l'étiquette V25 uniquement
+pour cette compatibilité ; elle n'est pas la source officielle.
 
-Les anciennes alertes de zones (`prevenir_zone()` et `prevenir_signal_zone()`),
-qui lisaient le flux ZONES historique et pouvaient publier un « ESSAI DE ZONE » avec des
-objectifs estimés, sont désactivées lorsque le worker tourne en mode TABLEAU canonique.
-Les pré-alertes officielles doivent venir des événements `ZONE_APPROCHEE` et
-`PREPARATION` du TABLEAU.
-
-Le contrôle de version dans `align_tableau_source.controler()` est un avertissement,
-pas un refus. Le Pine du dépôt porte actuellement `VERSION_MOTEUR = M1-20261228-65`.
-La version réellement chargée dans une alerte TradingView n'est pas lisible depuis GitHub :
-elle reste à vérifier dans TradingView, sans créer ni modifier d'alerte.
+diffuser_tableau() est le seul chemin qui écrit l'agenda des positions et les
+statistiques officielles. Un plan refusé pour version périmée reste marqué refusé,
+jamais annoncé. Les événements de suivi des positions déjà ouvertes restent préservés.
 
 ---
 
-## 6. Alertes TradingView : état à vérifier en direct
+## 6. Alertes TradingView : configuration à vérifier en direct
 
-Le dépôt ne permet pas de lire la configuration des alertes actuellement enregistrées
-dans le compte TradingView. Les états « vivante », « dormante » ou « sans déclenchement »
-mentionnés dans d'anciens audits ne doivent donc pas être considérés comme une vérification
-actuelle.
+Le dépôt ne permet pas de lire les alertes actuellement enregistrées dans le compte
+TradingView. Il ne prouve donc pas que les alertes existantes sont actives ou
+qu'elles utilisent le bon instantané de script.
 
-Le script canonique du dépôt est `ALIGN TABLEAU`, version moteur
-`M1-20261228-65`. Cela ne prouve pas que les alertes actives utilisent cette version,
-ni qu'un webhook récent a été reçu.
+Tous les appels alert() de ALIGN_TABLEAU.pine sont verrouillés par
+bonneUT = timeframe.period == "1". Le Worker et TableauStore appliquent le
+même verrou côté réception. Il faut une alerte Any alert() function call sur
+le graphique M1 de BTC et une sur le graphique M1 de GOLD. Aucune alerte par
+unité de temps supplémentaire.
 
-**Aucune alerte TradingView ne doit être créée, modifiée ou supprimée sans accord explicite.**
-La preuve de fonctionnement exige un événement réel et traçable de bout en bout :
-TradingView → Worker → relais → `TableauStore` → `diffuser_tableau()`
-→ acceptation Telegram. Un endpoint joignable avec `events=[]` prouve seulement
-le transport, pas la réception d'un signal.
+TradingView conserve le code du script au moment de la création de l'alerte.
+Après mise à jour de l'indicateur vers la version 66, chaque alerte existante
+doit être recréée sur le graphique M1 correspondant, sans en ajouter d'autres.
+Un événement réel et traçable est nécessaire pour valider toute la chaîne :
+TradingView → Worker → relais → TableauStore → diffuser_tableau() → Telegram.
 
-**DXY** reste consultatif et ne déclenche jamais une entrée BTC ou GOLD. Le Worker TABLEAU
-n'accepte que BTCUSD et XAUUSD.
-
----
-
-### Pourquoi on ne peut pas « couper les bips » événement par événement
-
-Dans TradingView, `alert()` est **à la fois la sonnerie et le tuyau de données**. Supprimer
-le bip d'un événement revient à priver le Worker de cet événement. Et une seule alerte
-« Any alert() function call » n'a qu'un seul réglage de notification.
-
-La seule bonne réponse est donc de **réduire les événements à la source** — c'est ce que
-fait #1638 avec son minimum de dix minutes entre deux pré-alertes.
+DXY reste consultatif et ne déclenche jamais une entrée BTC ou GOLD. Le Worker
+TABLEAU n'accepte que BTCUSD et XAUUSD.
 
 ---
+
+### Pourquoi on ne peut pas couper les bips événement par événement
+
+Dans TradingView, alert() est à la fois la sonnerie et le tuyau de données.
+Supprimer le bip d'un événement revient à priver le Worker de cet événement.
+La bonne réponse est de réduire les événements à la source : toutes les alertes
+sont verrouillées sur M1 et le minimum d'espacement entre pré-alertes reste appliqué
+par le Pine.
 
 ## 7. Mode démo et mode réel
 
