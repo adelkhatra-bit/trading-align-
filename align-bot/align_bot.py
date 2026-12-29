@@ -7600,6 +7600,10 @@ def _cycle_scanner_scalp_auto(etat, now=None):
 def _demarrer_scanner_scalp_auto(etat):
     """Démarre la veille automatique indépendante M1/M3/M5 sans action utilisateur préalable."""
     global SCALP_AUTO_THREAD
+    if mode_tableau_canonique():
+        SCALP_AUTO_STOP.set()
+        print("ALIGN_SCALP_AUTO_DISABLED_CANONICAL_TABLEAU=1", flush=True)
+        return False
     if SCALP_AUTO_THREAD is not None and SCALP_AUTO_THREAD.is_alive():
         return True
     SCALP_AUTO_STOP.clear()
@@ -7716,6 +7720,10 @@ def _cycle_scanner_scalp_test(etat, now=None):
 def _demarrer_scanner_scalp_test(etat):
     """Démarre la veille de test en tâche indépendante, même si le cycle d'analyse principal tarde."""
     global SCALP_TEST_THREAD
+    if mode_tableau_canonique():
+        SCALP_TEST_STOP.set()
+        print("ALIGN_SCALP_TEST_DISABLED_CANONICAL_TABLEAU=1", flush=True)
+        return False
     if SCALP_TEST_THREAD is not None and SCALP_TEST_THREAD.is_alive():
         return True
     SCALP_TEST_STOP.clear()
@@ -8925,6 +8933,8 @@ def _editer_chrono_ou_recreer(cid, chrono, texte, etat=None, marche=None):
 
 def _maj_chronos_verrouille(etat, m, r):
     """Actualise le compte à rebours seulement pour un opt-in toujours actif."""
+    if mode_tableau_canonique():
+        return 0
     ch = etat.setdefault("chrono", {}).setdefault(m, {})
     cle = etat.get(m, {})
     for cid, c in list(ch.items()):
@@ -9454,6 +9464,8 @@ def armer_clotures_multi(etat, cid, m, r):
 
 def synchroniser_veille_auto(etat, m, r):
     """Migre aussi les réservations déjà enregistrées vers le suivi multi-UT."""
+    if mode_tableau_canonique():
+        return 0
     surveillances = etat.setdefault("veille_cloture", {}).setdefault(m, {})
     for cid in list(etat.get("auto", {}).get(m, [])):
         suivi = surveillances.get(str(cid), {})
@@ -22255,10 +22267,11 @@ def un_tour(etat, chats):
                         _envoi_sur(p_, text=f"🧘 {ICONE.get(nom_marche, '')} {nom_marche} : {SERIE_SL_PAUSE} SL de suite\n"
                                             "🤖 Trading auto en pause 2 h : je retravaille mes positions\n🧠 L'IA relit ses leçons avant de reprendre")
         derniers[nom_marche] = r; DERNIERS[nom_marche] = r
-        synchroniser_veille_auto(etat, nom_marche, r)
+        if not tableau_canonique:
+            synchroniser_veille_auto(etat, nom_marche, r)
+            notifier_canal_marche(etat, nom_marche, r, cle)
         if LECTURE_ANCIENNE_ACTIVE:
             notifier_clotures(etat, nom_marche, r, cle); notifier_coach_live(etat, nom_marche, r, cle)
-        notifier_canal_marche(etat, nom_marche, r, cle)
         # Veille « je surveille » marché par marché remplacée par le RADAR unique (radar_tick, après la boucle des marchés).
         for cle_p, oui, txt in (("distrib_vu", r.get("distrib"),
                                  f"⚠️ {ICONE.get(nom_marche, '')} {nom_marche} : DISTRIBUTION possible\n🕯 Le haut s'essouffle (divergence RSI {'4h' if r['div4h'][0] else '1h'})\n"
