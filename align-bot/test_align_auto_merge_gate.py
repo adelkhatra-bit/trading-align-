@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 AUTO_MERGE = WORKFLOWS / "align-auto-merge.yml"
 AGENTS = ROOT / "AGENTS.md"
-SOURCE_OF_TRUTH = ROOT / "docs" / "ALIGN_SOURCE_DE_VERITE.md"
+ARCHITECTURE = ROOT / "docs" / "ALIGN_ARCHITECTURE.md"
 
 FORBIDDEN_MERGE_PATTERNS = (
     r"\bgh\s+pr\s+merge\b",
@@ -38,13 +38,19 @@ class PorteFusion(unittest.TestCase):
         self.assertIn("All merges require explicit owner approval", agents)
         self.assertNotIn("Owner-approved exception", agents)
 
-    def test_source_de_verite_interdit_la_fusion_automatique(self):
-        source = SOURCE_OF_TRUTH.read_text(encoding="utf-8")
-        self.assertIn("Fusion manuelle uniquement", source)
-        self.assertNotIn("Fusion automatique : prévue", source)
+    def test_architecture_active_identifie_tableau_comme_source_unique(self):
+        source = ARCHITECTURE.read_text(encoding="utf-8")
+        self.assertIn("Ce document est la seule référence d'architecture", source)
+        self.assertIn("ALIGN TABLEAU", source)
+        self.assertIn("construire_live()", source)
 
-    def test_source_de_verite_ne_publie_pas_les_statuts_des_secrets(self):
-        source = SOURCE_OF_TRUTH.read_text(encoding="utf-8")
+    def test_regles_agents_interdisent_la_fusion_ou_le_deploiement_sans_accord(self):
+        source = AGENTS.read_text(encoding="utf-8")
+        self.assertIn("never merge or deploy without separate explicit owner approval", source)
+        self.assertIn("The owner manually reviews, merges, and deploys", source)
+
+    def test_architecture_active_ne_publie_pas_les_statuts_des_secrets(self):
+        source = ARCHITECTURE.read_text(encoding="utf-8")
         self.assertNotIn("État au 18/11/2026", source)
         self.assertNotIn("**absents**", source)
 
