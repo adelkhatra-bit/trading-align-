@@ -77,9 +77,40 @@ class Regle(unittest.TestCase):
         self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl)", MOTEUR)
         self.assertIn("repli1 = blocOB ? 1.01 : gainCible", PINE)
         self.assertIn("pasRepli = blocOB ? 1.0 : 1.5", PINE)
+        self.assertIn("bool obstacleAvantR = false", PINE)
+        self.assertIn("if blocOB and d > 0 and d < r", PINE)
+        self.assertIn("tpBloque := bl and obstacleAvantR", MOTEUR)
+        self.assertIn("Obstacle structurel ALIGN avant 1R : pas de TP propre", PINE)
+        self.assertIn("array.from(vBD, vB240, vB60, vB15, vB5)", MOTEUR)
+        self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
         self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
         self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote)", PINE)
         self.assertNotIn("f_stopOB5(", PINE)
+
+    def test_tp_ob_veto_si_une_structure_est_avant_1r(self):
+        def niveaux(entry, stop, sens, structures):
+            risque = abs(entry - stop)
+            distances = sorted(((v - entry) * sens, v) for v in structures if (v - entry) * sens > 0)
+            if any(0 < d < risque for d, _ in distances):
+                return None
+            atteignables = [v for d, v in distances if d >= risque]
+            if not atteignables:
+                pas = risque
+                return [entry + sens * risque * 1.01,
+                        entry + sens * risque * 2.01,
+                        entry + sens * risque * 3.01]
+            resultat = atteignables[:3]
+            while len(resultat) < 3:
+                resultat.append(resultat[-1] + sens * risque)
+            return resultat
+
+        # LONG : une résistance interne avant 1R bloque le plan.
+        self.assertIsNone(niveaux(100.0, 90.0, 1, [105.0, 115.0]))
+        # SHORT : un support interne avant 1R bloque le plan.
+        self.assertIsNone(niveaux(100.0, 110.0, -1, [97.0, 85.0]))
+        # Si les prochaines structures sont atteignables, elles deviennent les TP.
+        self.assertEqual(niveaux(100.0, 90.0, 1, [110.0, 125.0, 145.0]), [110.0, 125.0, 145.0])
+        self.assertEqual(niveaux(100.0, 110.0, -1, [90.0, 80.0, 70.0]), [90.0, 80.0, 70.0])
 
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
