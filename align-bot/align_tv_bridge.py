@@ -1027,9 +1027,16 @@ def make_handler(store: BridgeStore, micro=None):
         def do_GET(self):  # noqa: N802
             parsed = urlsplit(self.path)
             if parsed.path == "/health":
-                health = store.health()
                 if canonical_only:
-                    health.update({"canonicalSource": align_tableau_source.SOURCE, "legacySourcesDisabled": True})
+                    health = {
+                        "ok": True,
+                        "service": "ALIGN TABLEAU bridge",
+                        "canonicalSource": align_tableau_source.SOURCE,
+                        "legacySourcesDisabled": True,
+                        "port": int(os.environ.get("ALIGN_TV_BRIDGE_PORT", "4100")),
+                    }
+                else:
+                    health = store.health()
                 self._send(200, health)
                 return
             if parsed.path == "/bridge/robot-v12/mtf":
