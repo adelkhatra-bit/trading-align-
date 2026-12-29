@@ -143,6 +143,9 @@ def normaliser(payload, recu_ms):
         "recu_ms": int(recu_ms),
         "texte": str(payload.get("texte") or "").strip()[:900],      # meme limite que le relais (worker.js)
         "moteur": str(payload.get("moteur") or "").strip()[:40],
+        # Origine exacte du graphique. Le Worker la vérifie et la conserve ; ne pas
+        # l'effacer ici : deux fournisseurs XAUUSD partagent la même boîte GOLD.
+        "tickerid": str(payload.get("tickerid") or "").strip()[:64],
     }
     # Reference du scenario, fabriquee par le graphique et lui seul. Absente (alerte
     # TradingView plus ancienne) ou mal formee : rien n'est invente ici.
