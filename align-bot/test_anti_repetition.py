@@ -468,7 +468,7 @@ class StatutOperationnel(unittest.TestCase):
     def test_jamais_le_plan_de_l_ancienne_analyse_seulement_la_position_du_tableau(self):
         self.assertNotIn("plan SHORT", self.statut())      # l'ancienne analyse dit SHORT, le tableau n'a rien
         self.assertNotIn("/11 UT", self.statut())
-        t = self.statut(self.etat(agenda_positions={"BTC": {"pos": {"sens": "LONG", "entry": 49351.47}}}))
+        t = self.statut(self.etat(agenda_positions={"BTC": {"pos": {"sens": "LONG", "entry": 49351.47, "annoncee": True}}}))
         self.assertIn("BTC : données à jour, ALIGN TABLEAU : position ACHAT en cours, entrée 49351.47", t)
         self.assertIn("GOLD : données à jour, ALIGN TABLEAU : aucune position en cours", t)      # jamais un marché sur l'autre
 
