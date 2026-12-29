@@ -410,7 +410,7 @@ class ParcoursEntree(unittest.TestCase):
                 t, j = self.ouvrir(ticker, 0, e)                                   # 1. TP 1, TP 2, puis TP 3 et sortie sur la meme bougie
                 self.alerte("TP1", ticker, t + 60_000, **j, tp1=e + 10)
                 self.alerte("TP2", ticker, t + 120_000, **j, tp2=e + 20)
-                self.publier("PLAN_EFFACE", ticker, t + 180_000, position=j["position"],
+                self.publier("PLAN_EFFACE", ticker, t + 180_000, **j,
                              texte=f"🏁 DERNIER TP ATTEINT, SORS — X  ACHAT · Sortie  {e + 40} · Ecart avec l'entree  +40.00 pts")
                 self.publier("TP3", ticker, t + 180_000, **j, tp3=e + 40)
                 self.lire()
