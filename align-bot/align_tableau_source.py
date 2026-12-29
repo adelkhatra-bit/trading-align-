@@ -617,8 +617,12 @@ def lignes_message(evt, public=False):
         atteints = max(0, min(3, int(evt.get("tp_atteints") or 0)))
         total = max(0, min(3, int(evt.get("tp_total") or 0)))
         noms_tp = " + ".join(f"TP{k}" for k in range(1, atteints + 1))
-        detail = (f"🧭 TP atteints avant le SL : {atteints}/{total}"
-                  + (f" ({noms_tp})" if noms_tp else " (aucun TP confirmé)"))
+        if total:
+            detail = (f"🧭 TP atteints avant le SL : {atteints}/{total}"
+                      + (f" ({noms_tp})" if noms_tp else " (aucun TP confirmé)"))
+        else:
+            confirmes = noms_tp if noms_tp else "aucun"
+            detail = f"🧭 TP confirmés avant le SL : {confirmes} ; total d'objectifs non documenté"
         lignes.insert(2 if len(lignes) >= 2 else len(lignes), detail)
         if total and atteints >= total:
             lignes.insert(3 if len(lignes) >= 3 else len(lignes),
