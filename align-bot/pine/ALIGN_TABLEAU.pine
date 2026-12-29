@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261229-66"
+VERSION_MOTEUR = "M1-20261229-67"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -48,7 +48,8 @@ VERSION_MOTEUR = "M1-20261229-66"
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
 // 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 0, 0)
+// 67 (29 decembre) : OB 5 min prioritaire ; entree 25/75 % dans le bloc ; stop derriere le bloc, risque plafonne a 0,75 ATR15. Confirmations conservees.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 16, 14)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -714,6 +715,20 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
 f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
 // Order block 5 min : stop a au moins une bougie 15 min moyenne (regle de l'or, le robot la verifie aussi), TP a 1, 2 et 3 fois cette distance.
 f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
+// Entree sur l'OB 5 min : 75 % du bloc pour une vente, 25 % pour un achat.
+// Le plan attend toujours le retest depuis le bon cote ; on ne poursuit jamais le prix.
+f_entreeOB5(float bas, float haut, int sens) =>
+    float part = sens == -1 ? 0.75 : sens == 1 ? 0.25 : na
+    bas + (haut - bas) * part
+// Stop juste hors du bord invalide du bloc, avec un coussin de 0,10 ATR15 ou 3 ticks.
+f_stopOB5(float bas, float haut, int sens, float atr15) =>
+    float marge = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
+    sens == -1 ? haut + marge : sens == 1 ? bas - marge : na
+// Pas de trade si le stop est trop petit pour le bruit ou dépasse 0,75 ATR15 : fail-closed.
+f_stopOB5Valide(float entree, float stop, float atr15) =>
+    float risque = math.abs(entree - stop)
+    float risqueMin = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
+    not na(entree) and not na(stop) and not na(atr15) and atr15 > 0 and risque >= risqueMin and risque <= 0.75 * atr15
 f_tpBloc(float e, float st, float n) => e + (e - st) * n
 f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
 // Un retest valide doit venir du bon cote : un achat revient vers le niveau depuis le dessus,
@@ -727,13 +742,13 @@ f_toucheEntree(int sens, float entree, float clotureAvant, float bas, float haut
 // or, 19 octobre - 24 decembre 2026 : avant 408 entrees +605 points (47 % gagnantes, creux 102) ; apres 148 entrees
 // +511 points (55 % gagnantes, creux 74). BTC, 26 octobre - 24 decembre : avant 226 entrees +11 839 points (creux 2 106) ;
 // apres 179 entrees +15 037 (creux 2 571). Les entrees retirees sur l'or ne rapportaient rien au total.
-f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
+f_accord(int s, float ent, float st, bool declencheur, bool bloc5, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     string m = ""
     if s != 0
         // Un plan de zone pouvait sortir avec un stop du mauvais cote (or, 23 decembre : vente 3585.56, stop 3584.28).
         if (ent - st) * s <= 0
             m := "le stop est du mauvais cote"
-        else if not f_stopLarge(ent, st, atr15)
+        else if not (bloc5 ? f_stopOB5Valide(ent, st, atr15) : f_stopLarge(ent, st, atr15))
             m := "stop trop serre"
         else if nz(x240) == -s
             m := "la 4 h est contre"
@@ -1269,16 +1284,29 @@ f_moteur() =>
         if cE == 0
             if not na(cVu) and (low > cH + atr15 or high < cB - atr15)
                 cVu := na
-            if array.size(solB) > 0
-                for x = 0 to array.size(solB)      // la derniere, en plus des zones : l'order block 5 min
-                    bool  blc = x == array.size(solB)
-                    int   zs = blc ? dBloc : array.get(solR, x)
-                    float b = blc ? oB : array.get(solB, x)
-                    float h = blc ? oH : array.get(solH, x)
+            // Priorite a l'OB 5 min lorsqu'il existe et que H1, H4 et le jour sont alignes.
+            // Une zone plus large ne doit pas voler le point d'entree du bloc qui a declenche le retournement.
+            bool blocDedans = dBloc != 0 and not na(oB) and not na(oH) and (dBloc == 1 ? low <= oH and close >= oB : high >= oB and close <= oH)
+            if blocDedans and nz(d240) != -dBloc and (na(cVu) or math.abs(oB - cVu) > 0.25 * atr15)
+                cE  := 1
+                cBloc := true
+                cS  := dBloc
+                cB  := oB
+                cH  := oH
+                cX  := dBloc == 1 ? low : high
+                cC  := dBloc == 1 ? dH1 : dL1
+                cT  := time
+                cVu := oB
+            // Repli sur une zone 4 h / 1 h / 15 min uniquement si aucun OB 5 min prioritaire n'a ete retenu.
+            if cE == 0 and array.size(solB) > 0
+                for x = 0 to array.size(solB) - 1
+                    int   zs = array.get(solR, x)
+                    float b = array.get(solB, x)
+                    float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and zs != 0 and (blc or array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs)) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and zs != 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
-                        cBloc := blc
+                        cBloc := false
                         cS  := zs
                         cB  := b
                         cH  := h
@@ -1361,14 +1389,13 @@ f_moteur() =>
     if solide
         m1Sens := cNeuf ? cS : 0
         m1T    := cNeuf ? time : na
-        m1Stop := cNeuf ? (cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15) : na
-        if cNeuf and cBloc
-            m1Stop := f_stopBloc(close, m1Stop, cS, atr15)
+        m1Stop := cNeuf ? (cBloc ? f_stopOB5(cB, cH, cS, atr15) : (cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15)) : na
     // M1 autorise le declenchement ; les structures cloturees M1, M3 et M5 doivent confirmer le meme sens.
     // BTC et or gardent en plus leur filtre directeur propre (M15/M5 pour BTC, H1/H4 pour l'or).
     bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m
     bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees and s1m == cS
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
+    bool stopM1Ok = cBloc ? f_stopOB5Valide(f_entreeOB5(cB, cH, cS), m1Stop, atr15) : f_stopLarge(close, m1Stop, atr15)
 
 
 
@@ -1482,7 +1509,7 @@ f_moteur() =>
         //   BTC  cloture 32 trades, 15 gagnes, +5 757   bord de zone 20 trades, 12 gagnes, +5 824
         //   or   cloture 21 trades,  8 gagnes,     -4   bord de zone 13 trades,  6 gagnes,    +32
         // Periode courte : a surveiller. Un prix qui repart sans revenir annule le plan (dureePre), il n'est jamais poursuivi.
-        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
+        if m1Entre and not f_contreJour(m1Sens, dD, d60) and stopM1Ok and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
             parM1 := true
             parCassure := false
             pSens := float(m1Sens)
@@ -1501,14 +1528,14 @@ f_moteur() =>
             if not na(orB)
                 zBas  := orB
                 zHaut := orH
-                float bordZone = m1Sens == 1 ? orH : orB
+                float bordZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)
                 // BTC et or : le plan est pose au bord de la zone d'origine. Le verrou bonCotePlan
                 // refuse un prix deja passe de l'autre cote ; le retest strict doit venir du bon cote.
                 if entreeAuBord
                     pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1 and cBloc, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -1855,7 +1882,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not stopM1Ok ? (cBloc ? "stop OB hors gabarit (0,10 a 0,75 ATR15)" : "stop trop serre") : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, cBloc, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
