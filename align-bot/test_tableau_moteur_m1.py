@@ -580,11 +580,11 @@ class ZoneApprochee(unittest.TestCase):
         rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
         self.assertNotIn("zb, zh, zt", rang)
 
-    def test_entree_btc_gold_au_bord_et_retest_du_bon_cote(self):
+    def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float bordZone = cBloc ? f_entreeOB5(orB, orH, m1Sens)", bloc)
-        self.assertIn("float bordZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
-        self.assertIn("if entreeAuBord\n                    pEnt := bordZone", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB5(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
+        self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
         self.assertIn("bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false", self.src)
