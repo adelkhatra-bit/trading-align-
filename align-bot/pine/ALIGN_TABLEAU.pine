@@ -1360,7 +1360,10 @@ f_moteur() =>
         if cNeuf and cBloc
             m1Stop := f_stopBloc(close, m1Stop, cS, atr15)
     // BTC : le rebond confirme en 5 min doit partir d'une zone solide ; la note de confiance ne decide plus.
-    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf
+    // BTC : M15 + M5 doivent être alignés ; GOLD : H1 + H4 + M5 doivent être alignés.
+    // Le chemin solide validait auparavant cNeuf même lorsque sensFiltre == 0 ou opposé :
+    // les unités affichées n'autorisaient donc pas réellement l'entrée. M1 reste le déclencheur.
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
 
 
