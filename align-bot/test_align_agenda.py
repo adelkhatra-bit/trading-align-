@@ -102,7 +102,7 @@ class Suivi(unittest.TestCase):
         sortie = evt("PLAN_EFFACE", 1240, "GOLD", "LONG", **identite,
                      solde=["LONG", 3600.0], texte="🏁 DERNIER TP ATTEINT, SORS — XAUUSD · Sortie  3640.00")
         ag.suivre(p, sortie)
-        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3630.0)
+        tardif = evt("TP3", 1240, "GOLD", "LONG", **identite, entry=3600.0, tp3=3640.0)
         self.assertIs(ag.suivre(p, tardif), p["GOLD"]["derniere"])
         self.assertEqual(p["GOLD"]["derniere"]["tp"], 3)
 
