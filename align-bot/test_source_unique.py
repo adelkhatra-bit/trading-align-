@@ -103,6 +103,17 @@ class SourceUnique(unittest.TestCase):
         self.assertIn("BTC", invalide["lu"])     # transport joignable
         self.assertNotIn("BTC", invalide["valide"])  # réponse métier invalide
 
+        for payload in (
+            {"ok": True, "market": "BTC", "events": {}},
+            {"ok": True, "market": "BTC", "events": [{"marche": "GOLD"}]},
+            {"ok": True, "market": "GOLD", "events": []},
+        ):
+            with self.subTest(payload=payload):
+                evenements, invalide = lecture(payload)
+                self.assertEqual(evenements, [])
+                self.assertIn("BTC", invalide["lu"])
+                self.assertNotIn("BTC", invalide["valide"])
+
     def test_agent_historique_ne_cree_aucun_nouveau_plan_apres_retrait_v25(self):
         """Le bridge MTF historique ne doit plus pouvoir ouvrir une nouvelle position."""
         with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}), \
