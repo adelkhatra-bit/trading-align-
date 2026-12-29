@@ -169,6 +169,8 @@ def normaliser(payload, recu_ms):
     sens = str(payload.get("sens") or "").strip().upper()
     if sens in SENS:
         evt["sens"] = sens
+    if isinstance(payload.get("ob"), bool):
+        evt["ob"] = payload["ob"]
     elif evenement not in INFOS:
         return None, "sens_inconnu"
     # Une zone approchee SANS sens est un marche indecis, pas un message invalide : le
@@ -575,8 +577,13 @@ def controler(evt, attendue=None):
         # Depuis -22 l'or suit les règles du BTC (Adel, 27 décembre) : le graphique n'a plus ce refus, le robot non plus.
         if not _or_comme_btc(evt.get("moteur")) and evt.get("jour") == -sens and evt.get("h1") != sens:      # ancien f_contreJour
             refus.append("contre la tendance du jour")
-        if evt["evenement"] == PLAN and evt.get("atr15") and abs(evt["entry"] - evt["sl"]) < 0.99 * evt["atr15"]:
-            refus.append("stop trop serré")
+        if evt["evenement"] == PLAN and evt.get("atr15"):
+            risque = abs(evt["entry"] - evt["sl"])
+            if evt.get("ob") is True:
+                if risque < 0.10 * evt["atr15"] or risque > 0.75 * evt["atr15"]:
+                    refus.append("stop OB hors gabarit (0,10 à 0,75 ATR15)")
+            elif risque < 0.99 * evt["atr15"]:
+                refus.append("stop trop serré")
     return refus, avis
 
 
