@@ -216,5 +216,52 @@ class Diffusion(unittest.TestCase):
         self.assertFalse(ab._telegram_sortant_autorise("sendMessage", {"chat_id": "-1001", "text": "x"}))
 
 
+class TelegramTableau429(unittest.TestCase):
+    """Le 429 d'un message TABLEAU est retenté par la file source, jamais par l'outbox générique."""
+
+    def setUp(self):
+        self.etat = {"proprio": ["111"], "canaux_marche": {"BTC": "-100BTC", "GOLD": "-100GOLD"}}
+        self.ancien_etat = ab._ETAT_COURANT.get("etat")
+        self.ancien_dernier = ab.DERNIER_ETAT
+        self.ancien_token = ab.TOKEN
+        self.ancien_pull = ab.TELEGRAM_PULL_MODE
+        self.anciens_cooldowns = dict(ab.TELEGRAM_RETRY_UNTIL)
+        ab._ETAT_COURANT["etat"] = self.etat
+        ab.DERNIER_ETAT = self.etat
+        ab.TOKEN = "test-token"
+        ab.TELEGRAM_PULL_MODE = True
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+
+    def tearDown(self):
+        if self.ancien_etat is None:
+            ab._ETAT_COURANT.pop("etat", None)
+        else:
+            ab._ETAT_COURANT["etat"] = self.ancien_etat
+        ab.DERNIER_ETAT = self.ancien_dernier
+        ab.TOKEN = self.ancien_token
+        ab.TELEGRAM_PULL_MODE = self.ancien_pull
+        ab.TELEGRAM_RETRY_UNTIL.clear()
+        ab.TELEGRAM_RETRY_UNTIL.update(self.anciens_cooldowns)
+        ab.TELEGRAM_PULL_CONTEXT.tableau_envoi = None
+
+    def test_429_tableau_reste_dans_sa_file_et_est_reessaye_une_seule_fois(self):
+        texte = "✅ ENTRY READY — BTC ACHAT"
+        with mock.patch.object(ab, "http_json",
+                               side_effect=RuntimeError("HTTP Error 429: Too Many Requests: retry after 30")):
+            premier = ab._telegram_envoyer_tableau(self.etat, "111", texte, "BTC")
+        self.assertFalse(premier.get("ok"))
+        self.assertIn("111", ab.TELEGRAM_RETRY_UNTIL)
+        # La source TABLEAU (Worker pour le propriétaire, tableau_abonnes pour les inscrits)
+        # garde l'événement en attente ; l'outbox privée générique ne doit pas le copier.
+        self.assertEqual(self.etat.get("telegram_outbox", []), [])
+
+        ab.TELEGRAM_RETRY_UNTIL.clear()  # simule l'expiration du cooldown Telegram
+        with mock.patch.object(ab, "http_json", return_value={"ok": True, "result": {"message_id": 77}}) as envoi:
+            second = ab._telegram_envoyer_tableau(self.etat, "111", texte, "BTC")
+        self.assertTrue(second.get("ok"))
+        self.assertEqual(envoi.call_count, 1)
+        self.assertEqual(self.etat.get("telegram_outbox", []), [])
+
+
 if __name__ == "__main__":
     unittest.main()
