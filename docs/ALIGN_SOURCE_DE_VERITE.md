@@ -1,12 +1,13 @@
-# Source de vérité ALIGN
+> ## ⚠️ DOCUMENT PÉRIMÉ
+>
+> Ce document est remplacé et ne constitue plus une spécification opérationnelle.
+> **Source de vérité technique unique : [docs/ALIGN_ARCHITECTURE.md](ALIGN_ARCHITECTURE.md).**
+> **Indicateur actif unique : ALIGN TABLEAU** — `align-bot/pine/ALIGN_TABLEAU.pine` (Pine v6).
+>
+> Les anciens composants Node, extension TradingView, MT5 et dossiers associés **ont été retirés de l'arbre actif** par **PR #960, fusionnée le 25/11/2026**. Les anciens scripts Pine V24/V25 sont également conservés uniquement dans `align-bot/archive/pine/` pour la traçabilité et les tests historiques.
+>
+> Les décisions historiques de ce fichier sont conservées dans [l'archive historique](archive/legacy-2026-12-29/ALIGN_SOURCE_DE_VERITE.md). Elles ne priment jamais sur l'architecture canonique, le code actif ou les validations runtime.
 
-> **Document remplacé — ne pas utiliser comme spécification opérationnelle.**
-
-La seule source de vérité technique est [docs/ALIGN_ARCHITECTURE.md](ALIGN_ARCHITECTURE.md).
-Les autorisations, les règles de maintenance et les contrôles sont définis dans [AGENTS.md](../AGENTS.md).
-
-Les décisions historiques précédemment conservées dans ce fichier ont été archivées dans [docs/archive/legacy-2026-12-29/ALIGN_SOURCE_DE_VERITE.md](archive/legacy-2026-12-29/ALIGN_SOURCE_DE_VERITE.md).
-
-**Indicateur actif unique :** `align-bot/pine/ALIGN_TABLEAU.pine` — TradingView **ALIGN TABLEAU**, Pine v6.
-
-Les anciens scripts et chaînes de données V24/V25 ne sont pas des sources actives de nouveaux signaux.
+# Source de vérité ALIGN — renvoi
+Consulter exclusivement [docs/ALIGN_ARCHITECTURE.md](ALIGN_ARCHITECTURE.md) pour l'architecture, les responsabilités, les directions, les plans, Entry/SL/TP et la chaîne TradingView → bridge → bot → Telegram/live.
+Consulter [AGENTS.md](../AGENTS.md) pour la procédure de maintenance et les garde-fous.
