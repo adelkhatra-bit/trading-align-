@@ -166,7 +166,7 @@ class Regle(unittest.TestCase):
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
         self.assertLess(MOTEUR.index("brut := vT2 ? vObj : na"), MOTEUR.index("if not na(brut) and (brut - stopEff)"))
-        self.assertIn("if nouveau and not vBloc and barstate.isconfirmed and not tousTp and vT1", MOTEUR)      # ses TP ne bougent pas
+        self.assertIn("if nouveau and nbObj >= 2 and not vBloc and barstate.isconfirmed and not tousTp and vT1", MOTEUR)      # ses TP ne bougent pas
 
     def test_dessin_plan_et_pre_alerte_viennent_de_la_meme_liste_apres_les_decisions(self):
         ajout = MOTEUR.index("array.push(solT, -cTf)")
