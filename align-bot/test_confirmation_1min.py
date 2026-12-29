@@ -48,7 +48,8 @@ class Code(unittest.TestCase):
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                    cE := 2", BLOC)
-        # Le chemin OB est maintenant imbrique dans le else de suivi du candidat : ne pas figer l indentation.\n        self.assertRegex(BLOC, r"if cE == 2 and \\(cBloc or \\(cS == 1 \\? close > cH : close < cB\\) or f_stopLarge\\(close, stopC, atr15\\)\\)\\s+cNeuf := true")
+        # Le chemin OB est imbrique dans le else de suivi du candidat : indentation variable.
+        self.assertRegex(BLOC, r"if cE == 2 and \(cBloc or \(cS == 1 \? close > cH : close < cB\) or f_stopLarge\(close, stopC, atr15\)\)\s+cNeuf := true")
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
         self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
