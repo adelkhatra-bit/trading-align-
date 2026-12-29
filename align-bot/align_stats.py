@@ -212,7 +212,7 @@ def classer(pos):
 
 
 MOTS = {
-    "fr": {"inconnue": "❔ sortie non reçue, non comptée", "neutre": "⚪ sortie à l'entrée", "tp": "🎯 dernier TP atteint",
+    "fr": {"inconnue": "❔ sortie non reçue, non comptée", "neutre": "⚪ sortie à l'entrée", "tp": "🎯 dernier TP atteint", "tp_sans_total": "🎯 sortie sur TP final · nombre d'objectifs non documenté",
            "fermeture": "🌙 fermeture du soir", "suiveur+": "🟢 SL suiveur gagnant : gain protégé",
            "suiveur-": "🟠 SL suiveur perdant : perte réduite", "stop": "🛑 SL initial touché",
            "LONG": "🟢 ACHAT", "SHORT": "🔴 VENTE", "touche": "touché",
@@ -228,7 +228,7 @@ MOTS = {
            "pied": ["ℹ️ Comptée une fois, à la sortie, hors frais",
                     "🟢 Stop suiveur touché en positif = gain, pas perte",
                     "⚠️ Les résultats passés ne garantissent rien"]},
-    "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached",
+    "en": {"inconnue": "❔ exit not received, not counted", "neutre": "⚪ closed at entry", "tp": "🎯 final TP reached", "tp_sans_total": "🎯 final TP exit · target count not recorded",
            "fermeture": "🌙 evening close", "suiveur+": "🟢 winning trailing stop: profit protected",
            "suiveur-": "🟠 losing trailing stop: smaller loss", "stop": "🛑 initial SL hit",
            "LONG": "🟢 BUY", "SHORT": "🔴 SELL", "touche": "hit",
@@ -260,6 +260,8 @@ def nature(pos, anglais=False):
         if classe == "perdante":
             return w["suiveur-"]
         return w["suiveur0"]
+    if motif == "tp" and nombre_objectifs(pos) == 0:
+        return w["tp_sans_total"]
     if motif in ("tp", "fermeture"):
         return w[motif]
     if classe == "inconnue":
@@ -296,13 +298,15 @@ def _ligne(pos, anglais=False):
     heure = datetime.datetime.fromtimestamp(pos["fin"], PARIS).strftime("%d/%m %H:%M")
     n_tp = max(0, min(3, int(pos.get("tp") or 0)))
     motif = pos.get("motif")
-    if motif in ("stop", "tp"):
+    if motif == "tp" and nombre_objectifs(pos) == 0:
+        tp = ""      # le motif de sortie est connu, mais aucun niveau n'est conservé pour établir un ratio
+    elif motif in ("stop", "tp"):
         total_tp = nombre_objectifs(pos)
         noms_tp = ", ".join(f"TP{k}" for k in range(1, n_tp + 1))
         if anglais:
-            tp = (f" · after {n_tp}/{total_tp} TPs ({noms_tp})" if n_tp else f" · before any TP (0/{total_tp})") if total_tp else (f" · after {n_tp} TPs" if n_tp else " · before any TP")
+            tp = f" · after {n_tp}/{total_tp} TPs ({noms_tp})" if n_tp else f" · before any TP (0/{total_tp})"
         else:
-            tp = (f" · après {n_tp}/{total_tp} TP atteints ({noms_tp})" if n_tp else f" · avant tout TP (0/{total_tp})") if total_tp else (f" · après {n_tp} TP" if n_tp else " · avant tout TP")
+            tp = f" · après {n_tp}/{total_tp} TP atteints ({noms_tp})" if n_tp else f" · avant tout TP (0/{total_tp})"
     else:
         tp = f" · TP{n_tp} {w['touche']}" if n_tp else ""
     return (f"{ICONES[pos['m']]} {w[pos['sens']]} {_prix(pos['entry'])}" + (f" → {_prix(pos['sortie'])}" if pts is not None else "")
