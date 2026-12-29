@@ -1922,7 +1922,7 @@ f_moteur() =>
             float bas = array.get(solB, x)
             float haut = array.get(solH, x)
             bool bl = array.get(solT, x) == 5
-            // La pre-alerte OB5 reprend exactement l'entree et le SL du futur PLAN executable.
+            // La pre-alerte OB5 reprend exactement l'entree et le SL du futur PLAN confirme.
             float ex = bl ? f_entreeOB5(bas, haut, sx) : (sx == 1 ? haut : bas)
             float sl = bl ? f_stopOB5(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)
             if bl and not f_stopOB5Valide(ex, sl, atr15)
