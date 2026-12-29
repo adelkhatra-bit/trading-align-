@@ -159,6 +159,20 @@ class DonneesLive(unittest.TestCase):
         btc = next(m for m in data["marches"] if m["m"] == "BTC")
         self.assertEqual((btc["etat"], btc["biais"], btc["profil"]), ("calme", "indecis", "aucun"))
 
+    def test_system_status_reports_the_active_TABLEAU_bridge_not_retired_MTF(self):
+        now = 1_800_000_000
+        r = {"market": "BTC", "tv_indicator_mtf": {"available": False}}
+        with patch.object(ab, "mode_tableau_canonique", return_value=True), \
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now}}):
+            healthy = ab.statut_sys({}, r, now)
+        self.assertIn("TABLEAU✅", healthy)
+        self.assertNotIn("TV❌", healthy)
+        with patch.object(ab, "mode_tableau_canonique", return_value=True), \
+             patch.object(ab, "CHAINE", {"lu": {"BTC": now - 120}}):
+            stale = ab.statut_sys({}, r, now)
+        self.assertIn("TABLEAU❌", stale)
+        self.assertNotIn("TV❌", stale)
+
     def test_private_card_and_ai_commentary_hide_unannounced_positions(self):
         now = 1_800_000_000
         etat = {"agenda_positions": {"BTC": {"pos": {
