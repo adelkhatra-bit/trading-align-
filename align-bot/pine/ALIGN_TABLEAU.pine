@@ -1740,6 +1740,7 @@ f_moteur() =>
     var float gO3   = na
     var int   gT    = na
     var bool  gM1   = false
+    var bool  gOB   = false
     string annule = ""
     bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false
     bool pret = moteurActif and vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000)) and barstate.isconfirmed and plan and bonCotePlan and sensOk and microOk and gain1 >= 1.0
@@ -1751,6 +1752,7 @@ f_moteur() =>
             if vSens != 0 or reel or ferme or parti or time - gT > dureePre * 60000
                 annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
                 gSens := 0
+                gOB := false
             else if touche
                 ouvrir := true
                 pSens := float(gSens)
@@ -1763,6 +1765,7 @@ f_moteur() =>
                 gSens := 0
         if pret and not ouvrir
             gSens := int(pSens)
+            gOB   := parM1 and cBloc
             gEnt  := pEnt
             gStop := pStop
             gO1   := pObj1
@@ -1775,7 +1778,8 @@ f_moteur() =>
                 m1Pris := m1T
     if ouvrir
         vSens := int(pSens)
-        vOB   := parM1 and cBloc
+        vOB   := strict and parM1 ? gOB : parM1 and cBloc
+        gOB   := false
         vEnt  := pEnt
         vStop := pStop
         vObj  := pObj1
