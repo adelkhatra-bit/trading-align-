@@ -11,10 +11,30 @@ const namespace = {
     return { fetch: (u, init) => o.fetch(new Request(u, init)) };
   },
 };
-const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace };
-const call = async (m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), env); return [r.status, await r.json()]; };
+// Compatibilité explicitement activée uniquement dans les tests historiques : les deux drapeaux sont requis.
+const env = { ALIGN_TV_INGEST_TOKEN: "i".repeat(40), ALIGN_TV_MAILBOX_TOKEN: "r".repeat(40), ALIGN_PRESENCE_TOKEN: "p".repeat(40), ALIGN_TV_MAILBOX: namespace, ALIGN_TABLEAU_CANONICAL_ONLY: "0", ALIGN_TABLEAU_TEST_ALLOW_LEGACY: "1" };
+const callWithEnv = async (targetEnv, m, p, body, h = {}) => { const r = await w.fetch(new Request("https://x" + p, { method: m, body, headers: h }), targetEnv); return [r.status, await r.json()]; };
+const call = async (m, p, body, h = {}) => callWithEnv(env, m, p, body, h);
 const ok = (c, msg) => { if (!c) { console.log("ÉCHEC", msg); process.exit(1); } console.log("OK  ", msg); };
 let [s, b] = await call("GET", "/health"); ok(s === 200 && b.ok && b.canonicalSource === "ALIGN_TABLEAU", "health source canonique TABLEAU");
+// En production, le mode TABLEAU est actif par défaut : aucun ancien flux n'entre ni ne se lit.
+{
+  const prod = { ...env, ALIGN_TABLEAU_CANONICAL_ONLY: "1" };
+  [s, b] = await callWithEnv(prod, "GET", "/health");
+  ok(s === 200 && b.sources.length === 1 && b.sources[0] === "ALIGN_TABLEAU" && b.legacySourcesDisabled,
+    "health production : ALIGN TABLEAU seul");
+  [s, b] = await callWithEnv(prod, "POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN,
+    JSON.stringify({ source: "ALIGN_MTF_PRO_V25", symbol: "BTCUSD", tickerid: "CRYPTO:BTCUSD" }));
+  ok(s === 202 && b.ignored && b.reason === "canonical_source_only", "ancien Pine rejeté en production");
+  [s, b] = await callWithEnv(prod, "POST", "/ingest/tradingview",
+    JSON.stringify({ source: "MICROPULSE_SIMPLE", event: "ENTRY_LONG", tickerid: "COINBASE:BTCUSD", interval: "1" }),
+    { "cf-connecting-ip": "52.89.214.238" });
+  ok(s === 202 && b.ignored && b.reason === "canonical_source_only", "Micropulse rejeté en production");
+  for (const path of ["/mailbox?symbol=BTCUSD", "/micropulse?symbol=BTCUSD", "/stats", "/debug"]) {
+    [s, b] = await callWithEnv(prod, "GET", path, undefined, { authorization: "Bearer " + env.ALIGN_TV_MAILBOX_TOKEN });
+    ok(s === 410 && b.error === "source_unique_align_tableau", path + " désactivé en production");
+  }
+}
 [s] = await call("POST", "/ingest/" + "x".repeat(40), "{}"); ok(s === 401, "ingest refusé sans bon jeton");
 [s, b] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"AUTRE"}'); ok(s === 202 && b.ignored, "message non ALIGN ignoré");
 [s] = await call("POST", "/ingest/" + env.ALIGN_TV_INGEST_TOKEN, '{"source":"ALIGN_MTF_PRO_V25","symbol":"EURUSD"}'); ok(s === 400, "symbole hors liste refusé");

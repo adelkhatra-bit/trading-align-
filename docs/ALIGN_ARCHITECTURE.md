@@ -129,19 +129,15 @@ TradingView ALIGN TABLEAU (Pine)
 Le Worker et TableauStore refusent tout intervalle différent de 1. Le endpoint /health
 annonce explicitement canonicalSource=ALIGN_TABLEAU ; le workflow de déploiement vérifie
 les endpoints /tableau de BTC et GOLD, pas seulement l'ancienne boîte /mailbox.
-Le relais de production est lancé avec ALIGN_TABLEAU_CANONICAL_ONLY=1 :
-les boîtes MTF historiques et Micropulse ne sont pas relayées. Le bot neutralise
-également les plans locaux/MTF et n'utilise que les événements du TABLEAU pour
-les nouvelles entrées. Le détecteur rapide externe (ticks Bybit) est lui aussi forcé à
-l'arrêt en mode canonique : il ne peut ni produire un ENTRY READY concurrent ni remplacer
-le prix du graphique.
+Le verrou n'est pas seulement une variable du workflow :
+- `align_bot.main()`, `align_tv_mailbox_feeder.main()` et `align_tv_bridge.main()` imposent eux-mêmes `ALIGN_TABLEAU_CANONICAL_ONLY=1` avant de démarrer leur boucle/serveur ;
+- `wrangler.toml` fixe la même valeur pour le Worker ; le Worker est fermé par défaut si la variable est absente ;
+- en production, seuls les événements `ALIGN_TABLEAU` sont acceptés. Les anciennes sources sont ignorées et les routes de lecture MTF/Micropulse retournent HTTP 410 ;
+- le feeder ne lit que `/tableau`, et le bot neutralise les décisions locales/MTF ainsi que les scanners concurrents.
 
-BridgeStore, /bridge/robot-v12/mtf et /bridge/micropulse restent dans le dépôt pour
-compatibilité historique hors mode canonique. En mode canonique, le bridge local renvoie
-HTTP 410 à ces routes et à toute ingestion qui n'est pas ALIGN_TABLEAU. Le Worker conserve
-les anciennes boîtes pour compatibilité, mais le relais ne les transmet pas et le bridge
-local les refuse. Elles ne peuvent donc pas autoriser une entrée. L'étiquette V25 n'est
-pas la source officielle.
+Les routes et classes historiques de compatibilité restent présentes dans le code et dans les tests hérités, mais elles ne sont plus exposées par les processus de production. Le mode de compatibilité de test local exige simultanément `ALIGN_TABLEAU_CANONICAL_ONLY=0` et `ALIGN_TABLEAU_TEST_ALLOW_LEGACY=1`. La valeur de production `ALIGN_TABLEAU_CANONICAL_ONLY=1` est prioritaire ; ne jamais définir le drapeau de test dans Cloudflare.
+
+Les anciens enregistrements déjà présents dans les Durable Objects MTF/Micropulse ne sont pas effacés par ce verrou : ils deviennent inaccessibles depuis les routes de production, mais leur purge physique doit être réalisée séparément par le propriétaire après vérification des positions encore ouvertes. La file officielle TABLEAU et le coffre `HISTORIQUE` ne doivent pas être purgés.
 
 diffuser_tableau() est le seul chemin qui valide les événements et écrit l'agenda des
 positions et les statistiques officielles. Toute décision négative terminale est

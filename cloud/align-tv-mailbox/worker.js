@@ -202,6 +202,12 @@ function parseShowMessage(raw, type) {
   } catch { return null; }
 }
 
+function tableauOnly(env) {
+  // Une configuration canonique explicite est prioritaire ; l'exception exige deux drapeaux réservés aux tests locaux.
+  if (String(env.ALIGN_TABLEAU_CANONICAL_ONLY ?? "1") !== "0") return true;
+  return String(env.ALIGN_TABLEAU_TEST_ALLOW_LEGACY ?? "") !== "1";
+}
+
 function sameSecret(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length || a.length < 32) return false;
   let diff = 0;
@@ -383,12 +389,22 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/health") {
-      return json(200, { ok: true, service: "align-tv-mailbox", source: SOURCE, canonicalSource: TABLEAU_SOURCE, legacySources: [SOURCE, MICRO_SOURCE], sources: [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE] });
+      const canonique = tableauOnly(env);
+      return json(200, {
+        ok: true,
+        service: "align-tv-mailbox",
+        source: TABLEAU_SOURCE,
+        canonicalSource: TABLEAU_SOURCE,
+        sources: canonique ? [TABLEAU_SOURCE] : [SOURCE, MICRO_SOURCE, TABLEAU_SOURCE],
+        legacySources: canonique ? [] : [SOURCE, MICRO_SOURCE],
+        legacySourcesDisabled: canonique,
+      });
     }
 
     // /stats : âge et nombre de messages par marché et par timeframe — sans exposer les données.
     // Authentification : même jeton que /mailbox.
     if (request.method === "GET" && url.pathname === "/stats") {
+      if (tableauOnly(env)) return json(410, { ok: false, error: "source_unique_align_tableau" });
       const auth = request.headers.get("authorization") || "";
       if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
         return json(401, { ok: false, error: "unauthorized" });
@@ -413,6 +429,7 @@ export default {
     // /debug : dump complet de tous les payloads stockés (timeframe + age + contenu).
     // Authentification : même jeton que /mailbox.
     if (request.method === "GET" && url.pathname === "/debug") {
+      if (tableauOnly(env)) return json(410, { ok: false, error: "source_unique_align_tableau" });
       const auth = request.headers.get("authorization") || "";
       if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
         return json(401, { ok: false, error: "unauthorized" });
@@ -444,6 +461,9 @@ export default {
       if (raw.length > MAX_BODY) return json(413, { ok: false, error: "payload_too_large" });
       const payload = lireMessage(raw);
       if (payload === undefined) return json(202, { ok: true, ignored: true, reason: "not_json" });
+      if (tableauOnly(env) && (!payload || payload.source !== TABLEAU_SOURCE)) {
+        return json(202, { ok: true, ignored: true, reason: "canonical_source_only" });
+      }
       if (payload && payload.source === TABLEAU_SOURCE) {
         const propre = nettoyerTableau(payload);
         if (!propre) return json(400, { ok: false, error: "invalid_tableau_event" });
@@ -498,6 +518,7 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/mailbox") {
+      if (tableauOnly(env)) return json(410, { ok: false, error: "source_unique_align_tableau" });
       const auth = request.headers.get("authorization") || "";
       if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
         return json(401, { ok: false, error: "unauthorized" });
@@ -517,6 +538,7 @@ export default {
     }
 
     if (request.method === "GET" && (url.pathname === "/micropulse" || url.pathname === "/tableau")) {
+      if (tableauOnly(env) && url.pathname === "/micropulse") return json(410, { ok: false, error: "source_unique_align_tableau" });
       const auth = request.headers.get("authorization") || "";
       if (!sameSecret(auth.replace(/^Bearer\s+/i, ""), env.ALIGN_TV_MAILBOX_TOKEN)) {
         return json(401, { ok: false, error: "unauthorized" });

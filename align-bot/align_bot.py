@@ -22572,6 +22572,9 @@ def sauver_etat(etat, chats=None):
 
 
 def main():
+    # Le processus de production ne peut jamais réactiver les anciens moteurs par variable absente.
+    os.environ["ALIGN_TABLEAU_CANONICAL_ONLY"] = "1"
+    print("ALIGN_SOURCE_UNIQUE=ALIGN_TABLEAU", flush=True)
     global TELEGRAM_PULL_MODE
     TELEGRAM_PULL_MODE = True
     etat = charger_etat()
