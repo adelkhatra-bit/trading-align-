@@ -227,7 +227,7 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("bool stopM1Ok = cBloc ? f_stopOB5Valide", SRC)
+        self.assertIn("bool stopM1Ok = cBloc ? f_stopOBValide", SRC)
         self.assertIn("and stopM1Ok and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
@@ -301,7 +301,7 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("bool accordStrict = estOr or estBtc", SRC)
         accord = SRC.split("f_accord(int s", 1)[1].split("// L'extreme du retournement", 1)[0]
         for motif in ("le stop est du mauvais cote", "la 4 h est contre", "pas de retournement confirme en 5 min"):
-            self.assertIn("bloc5 ? f_stopOB5Valide(ent, st, atr15)", accord)
+            self.assertIn("blocOB ? f_stopOBValide(ent, st, atr15)", accord)
             self.assertIn("stop OB hors gabarit", SRC)
             self.assertIn(motif, accord)
         self.assertEqual(SRC.count("f_accord("), 3)                # définition, verrou du plan, motif affiché
@@ -582,8 +582,8 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = cBloc ? f_entreeOB5(orB, orH, m1Sens)", bloc)
-        self.assertIn("float prixZone = cBloc ? f_entreeOB5(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
         self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
