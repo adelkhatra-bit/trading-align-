@@ -112,6 +112,13 @@ class Regle(unittest.TestCase):
         self.assertEqual(niveaux(100.0, 90.0, 1, [110.0, 125.0, 145.0]), [110.0, 125.0, 145.0])
         self.assertEqual(niveaux(100.0, 110.0, -1, [90.0, 80.0, 70.0]), [90.0, 80.0, 70.0])
 
+    def test_identite_ob_conservee_pendant_le_retest_strict(self):
+        self.assertIn("var bool  gOB   = false", MOTEUR)
+        self.assertIn("gOB   := parM1 and cBloc", MOTEUR)
+        self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and cBloc", MOTEUR)
+        self.assertIn("gOB   := false", MOTEUR)
+        self.assertIn("bool vBloc = vOB", MOTEUR)
+
     def test_le_stop_ne_monte_qu_au_tp_2(self):
         self.assertIn("if vBloc\n                brut := vT2 ? vObj : na", MOTEUR)
         self.assertLess(MOTEUR.index("brut := vT2 ? vObj : na"), MOTEUR.index("if not na(brut) and (brut - stopEff)"))
