@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import align_bot as ab
+import align_tableau_source as src
 
 RACINE = Path(__file__).resolve().parent.parent
 LIEN = "https://t.me/+PaidSubscriptionLink"
@@ -80,22 +81,58 @@ class DonneesLive(unittest.TestCase):
         r.update(kw)
         return r
 
-    def test_public_json_has_free_level_only(self):
-        etat = {"GOLD": {"ordre": {"e": 4000, "sl": 4010, "tp1": 3950}}, "BTC": {}, "NASDAQ": {"trade": {"e": 1}}, "bot": "align_mtf_adel_bot"}
-        derniers = {"GOLD": self._r(), "BTC": self._r(strat="", dirPlan=0, sens=0, bull=3, bear=4), "NASDAQ": self._r()}
-        with patch.object(ab, "cme_ouvert", return_value=True):
-            d = ab.construire_live(etat, derniers, 1_800_000_000)
-        txt = json.dumps(d)
-        self.assertEqual(set(d), {"v", "maj", "bot", "marches"})
-        for m in d["marches"]:
-            self.assertEqual(set(m), {"m", "etat", "biais", "ut", "seuil", "profil"})
-        for interdit in ("3983", "3990", "4000", "4001", "4010", "3950", "sl", "tp", "entree_prix", "token", "ghp_", "prix"):
-            self.assertNotIn(interdit, txt.replace('"entree"', ""))
-        etats = {m["m"]: m["etat"] for m in d["marches"]}
-        self.assertEqual(etats, {"GOLD": "preparation", "BTC": "calme"})
-        with patch.object(ab, "cme_ouvert", return_value=False):
-            ferme = {m["m"]: m["etat"] for m in ab.construire_live(etat, derniers, 1_800_000_000)["marches"]}
-        self.assertEqual((ferme["GOLD"], ferme["BTC"]), ("ferme", "calme"))
+    def test_public_json_uses_only_current_align_tableau_events(self):
+        now = 1_800_000_000
+        moteur = src.version_attendue()
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": moteur, "bar_time": str(now * 1000),
+            "sens": "LONG", "entry": 4000.0, "sl": 3990.0, "tp1": 4020.0,
+            "texte": "ENTRY READY",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        preparation, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PREPARATION", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": moteur, "bar_time": str(now * 1000),
+            "sens": "SHORT", "texte": "PREPARATION",
+        }, now * 1000)
+        self.assertIsNone(erreur)
+        derniers = {"GOLD": self._r(), "BTC": self._r()}
+        etat = {"bot": "align_mtf_adel_bot"}
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        evenements = {"BTC": [preparation], "GOLD": [plan]}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: evenements[m]), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live(etat, derniers, now)
+        self.assertEqual(set(data), {"v", "maj", "bot", "marches"})
+        self.assertEqual({m["m"]: m["etat"] for m in data["marches"]}, {"BTC": "preparation", "GOLD": "entree"})
+        self.assertEqual({m["m"]: m["biais"] for m in data["marches"]}, {"BTC": "baissier", "GOLD": "haussier"})
+        for market in data["marches"]:
+            self.assertEqual(market["source"], "ALIGN_TABLEAU")
+            self.assertEqual(set(market), {"m", "etat", "biais", "ut", "seuil", "profil", "source"})
+        text = json.dumps(data)
+        for forbidden in ("4000", "3990", "4020", "entry", "sl", "tp", "price", "token"):
+            self.assertNotIn(forbidden, text.lower())
+
+    def test_public_live_rejects_expired_and_legacy_plans(self):
+        now = 1_800_000_000
+        moteur = src.version_attendue()
+        plan, erreur = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": moteur, "bar_time": str((now - 600) * 1000),
+            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+            "texte": "ENTRY READY",
+        }, (now - 600) * 1000)
+        self.assertIsNone(erreur)
+        ancien = dict(plan, moteur="M1-20261228-65", recu_ms=now * 1000)
+        expire = dict(plan, recu_ms=now * 1000 - src.MAX_AGE_PLAN_MS - 1)
+        derniers = {"BTC": self._r(), "GOLD": self._r()}
+        chaine = {"lu": {"BTC": now, "GOLD": now}, "recu": {}, "evt": {}, "livre": {}, "orphelin": {}}
+        with patch.object(ab, "CHAINE", chaine), patch.object(ab, "lire_tableau", side_effect=lambda m: [ancien, expire] if m == "BTC" else []), \
+             patch.object(ab, "etat_marche_hb", return_value=("ok", None)), patch.object(ab, "cme_ouvert", return_value=True):
+            data = ab.construire_live({}, derniers, now)
+        btc = next(m for m in data["marches"] if m["m"] == "BTC")
+        self.assertEqual((btc["etat"], btc["biais"], btc["profil"]), ("calme", "indecis", "aucun"))
 
     def test_publication_throttled_unchanged_skipped_token_never_exposed(self):
         etat, appels = {}, []
@@ -148,9 +185,13 @@ class PageLive(unittest.TestCase):
         self.assertIn("@align_mtf_adel_bot", self.PAGE)
         self.assertIn("Position en préparation sur", self.PAGE)
 
-    def test_live_page_does_not_claim_levels_before_mtf_confirmation(self):
-        self.assertIn("les niveaux seront publiés sur le Telegram gratuit", self.PAGE)
-        self.assertIn("après confirmation MTF", self.PAGE)
+    def test_live_page_uses_align_tableau_as_its_only_signal_source(self):
+        self.assertIn("Source unique :", self.PAGE)
+        self.assertIn("ALIGN_TABLEAU", self.PAGE)
+        self.assertNotIn("confirmation MTF", self.PAGE)
+        self.assertNotIn("UT alignées", self.PAGE)
+        self.assertNotIn("out of 11", self.PAGE)
+        self.assertIn("après confirmation de l’indicateur ALIGN TABLEAU", self.PAGE)
         self.assertIn("Les niveaux détaillés seront publiés sur le Telegram gratuit", self.PAGE)
         self.assertIn("après confirmation du signal", self.PAGE)
         self.assertNotIn("les niveaux sont sur le Telegram gratuit", self.PAGE)
