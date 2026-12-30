@@ -387,6 +387,31 @@ class ControleAvantAnnonce(unittest.TestCase):
         evt = dict(self.evt(jour=-1, moteur="vieux"), evenement="PLAN_EFFACE")
         self.assertEqual(src.controler(evt), ([], []))
 
+    def test_cloture_conserve_tp_et_nature_du_suiveur(self):
+        evt, err = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR,
+            "sens": "SHORT", "entry": 3575.0, "sl": 3585.0, "stop_suiveur": 3560.0,
+            "stop_est_suiveur": True, "tp_atteints": 2, "tp_total": 3,
+            "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  VENTE · Sortie 3560.00 · Ecart avec l'entree +15.00 pts"
+        }, 1_000)
+        self.assertIsNone(err)
+        self.assertEqual((evt["tp_atteints"], evt["tp_total"]), (2, 3))
+        self.assertTrue(evt["stop_est_suiveur"])
+        message = "\n".join(src.lignes_message(evt))
+        self.assertIn("GAIN SÉCURISÉ", message)
+        self.assertIn("TP atteints avant le SL : 2/3 (TP1 + TP2)", message)
+        self.assertNotIn("SL INITIAL TOUCHÉ", message)
+
+    def test_cloture_sans_tp_ne_fabrique_pas_de_tp(self):
+        evt, err = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR,
+            "sens": "LONG", "entry": 3575.0, "tp_atteints": 0, "tp_total": 3,
+            "stop_est_suiveur": False, "texte": "🛑 STOP TOUCHE, SORS"
+        }, 1_000)
+        self.assertIsNone(err)
+        self.assertEqual(evt["tp_atteints"], 0)
+        self.assertFalse(evt["stop_est_suiveur"])
+
 
 
 class MemeListePartout(unittest.TestCase):

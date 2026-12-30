@@ -167,6 +167,17 @@ def normaliser(payload, recu_ms):
         solde = _position_soldee(payload)
         if solde:
             evt["solde"] = solde
+        # Le graphique transmet les faits de clôture : TP validés et nature du stop.
+        for cle in ("tp_atteints", "tp_total"):
+            valeur = payload.get(cle)
+            if isinstance(valeur, (int, float)) and not isinstance(valeur, bool):
+                evt[cle] = max(0, min(3, int(valeur)))
+        if isinstance(payload.get("stop_est_suiveur"), bool):
+            evt["stop_est_suiveur"] = payload["stop_est_suiveur"]
+        for cle in ("stop_suiveur", "sl"):
+            valeur = _nombre(payload.get(cle))
+            if valeur is not None:
+                evt[cle] = valeur
         return evt, None
 
     sens = str(payload.get("sens") or "").strip().upper()
@@ -697,7 +708,8 @@ def clarifier(texte, stop_est_suiveur=False):
     if "STOP TOUCHE" in texte:
         if stop_est_suiveur:
             icone = "🟢" if pts is not None and pts > 0 else "🔴" if pts is not None and pts < 0 else "⚪"
-            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS"
+            resultat = "GAIN SÉCURISÉ" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À BE"
+            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS — {resultat}"
         else:
             titre = "🛑 SL INITIAL TOUCHÉ, SORS"
         texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)

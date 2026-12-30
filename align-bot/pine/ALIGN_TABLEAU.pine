@@ -1887,9 +1887,10 @@ f_moteur() =>
                 float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15
                 if (close - bloc) * vSens > 0
                     brut := na(brut) ? bloc : vSens == 1 ? math.max(brut, bloc) : math.min(brut, bloc)
-            // Order block 5 min : le stop ne bouge pas avant TP 2, puis il passe a TP 1. Le remonter plus tot (entree a +1) coupait le gain.
+            // Order block 5 min : BE apres TP 1, puis stop au TP 1 apres TP 2.
             if vBloc
-                brut := vT2 ? vObj : na
+                // OB 5 min : dès TP1, protection à BE ; dès TP2, le stop remonte à TP1.
+                brut := vT2 ? vObj : vT1 ? nz(vBE, vEnt) : na
             // Cliquet : le stop ne s'eloigne jamais.
             // Il ne compte comme deplace que s'il progresse vraiment : sinon un bip annoncait le meme prix.
             if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick
@@ -3226,10 +3227,17 @@ if bonneUT and not nouveau and retNouveau
 // 2. la position est finie : dire clairement de sortir, pourquoi, a quel prix et avec quel resultat
 if bonneUT and finPos != ""
     float finPts = (finPrix - vEnt) * finSens
+    int tpAtteintFin = nbObj >= 3 and vT3 ? 3 : nbObj >= 2 and vT2 ? 2 : vT1 ? 1 : 0
+    bool finSuiveur = finPos == "STOP TOUCHE" and not na(vStop) and math.abs(finPrix - vStop) >= syminfo.mintick
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
-    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(finSens) + f_jp("entry", vEnt) + f_jtexte(tFin)), alert.freq_once_per_bar_close)
+    alert(f_bip(tFin, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(finSens)
+                 + f_jp("entry", vEnt) + f_jp("sl", vStop)
+                 + (finSuiveur ? f_jp("stop_suiveur", finPrix) : "")
+                 + f_jp("tp_atteints", tpAtteintFin) + f_jp("tp_total", nbObj)
+                 + ",\"stop_est_suiveur\":" + (finSuiveur ? "true" : "false")
+                 + f_jtexte(tFin)), alert.freq_once_per_bar_close)
 else if bonneUT and bipPlan and not planAffiche
     string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
     alert(f_bip(tEff, f_jbase("PLAN_EFFACE") + f_jscen(scenSuivi) + f_jtexte(tEff)), alert.freq_once_per_bar_close)

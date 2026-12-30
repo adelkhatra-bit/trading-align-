@@ -220,6 +220,20 @@ console.log("OK   boîte par timeframe : le plan M15 survit aux alertes M1 et M3
   ok(plan.tickerid === "FOREXCOM:XAUUSD" && plan.position === identite.position &&
      plan.scenario === identite.scenario && plan.moteur === identite.moteur,
      "TABLEAU : tickerid fournisseur, position, scénario et moteur préservés sans normalisation");
+  [s, b] = await call("POST", "/ingest/tradingview", tab({ event: "PLAN_EFFACE", entry: 3611.98, sl: 3606.06,
+    stop_suiveur: 3611.98, tp_atteints: 2, tp_total: 3, stop_est_suiveur: true, texte: "STOP TOUCHE" }), TV);
+  ok(s === 200 && b.event === "PLAN_EFFACE", "TABLEAU : clôture acceptée");
+  [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
+  const cloture = b.events.map((e) => e.payload).find((p) => p.event === "PLAN_EFFACE");
+  ok(cloture?.tp_atteints === 2 && cloture?.tp_total === 3 && cloture?.stop_est_suiveur === true &&
+     cloture?.stop_suiveur === 3611.98 && cloture?.sl === 3606.06,
+     "TABLEAU : Worker préserve les TP atteints et la preuve du stop suiveur jusqu'au bridge");
+  [s, b] = await call("POST", "/ingest/tradingview", tab({ event: "PLAN_EFFACE", tp_atteints: "2",
+    tp_total: 4, stop_est_suiveur: "true" }), TV);
+  [s, b] = await call("GET", "/tableau?symbol=XAUUSD", undefined, AUTH);
+  const invalide = b.events.map((e) => e.payload).find((p) => p.event === "PLAN_EFFACE" && p.tp_total === undefined);
+  ok(invalide && !("tp_atteints" in invalide) && !("stop_est_suiveur" in invalide),
+     "TABLEAU : champs de clôture mal typés ou hors plage refusés");
   [s, b] = await call("GET", "/tableau?symbol=BTCUSD", undefined, AUTH); ok(b.events.length === 0, "TABLEAU : pas de fuite GOLD → BTC");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ tickerid: "TVC:DXY" }), TV); ok(s === 400, "TABLEAU : dollar refusé");
   [s, b] = await call("POST", "/ingest/tradingview", tab({ interval: "5" }), TV); ok(s === 400, "TABLEAU : autre unité refusée");
