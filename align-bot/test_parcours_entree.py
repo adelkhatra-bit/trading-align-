@@ -306,7 +306,13 @@ class ParcoursEntree(unittest.TestCase):
         self.alerte("PREPARATION", self.BTC, t + 300_000, sens="LONG", texte="👀 PRE-ALERTE\nEntree prevue  49000.00", **x)
         self.publier("PLAN", self.BTC, t + 360_000, sens="LONG", entry=49000.0, sl=48990.0, tp1=49010.0, **x)
         self.lire()
-        self.assertEqual(self.envois, [])
+        # PREPARATION et PLAN sont deux événements distincts : chacun est notifié une fois au propriétaire.
+        # Aucun des deux ne doit créer de position ni être diffusé aux abonnés.
+        self.assertEqual(len(self.envois), 2)
+        for message in self.envois:
+            self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", message)
+            self.assertIn("M1-20261226-16", message)
+        self.assertEqual(self.recus_abonnes, [])
         self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
 
     def test_ancienne_version_peut_suivre_une_position_deja_ouverte(self):

@@ -175,7 +175,8 @@ class Diffusion(unittest.TestCase):
         evt = plan(); evt["moteur"] = "ancien"
         self._tour([evt])
         lu = dict((c, t) for c, t, _ in self.envois)
-        self.assertIn("Claude", lu["111"])
+        self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", lu["111"])
+        self.assertIn("Version reçue : ancien", lu["111"])
         self.assertNotIn("-1001", lu)
 
     def test_plan_refuse_est_marque_et_ne_rejoue_pas(self):
