@@ -4,6 +4,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 import urllib.parse
 
 import align_bot as ab
@@ -120,10 +121,28 @@ class CopieDurable(unittest.TestCase):
         self.assertEqual(h.restaurer("https://x", "j", self.chemin, self.appel), 120)
         self.assertEqual(open(self.chemin, encoding="utf-8").read(), avant)
 
-    def test_branchee_dans_le_robot_sans_pouvoir_le_bloquer(self):
-        for action in ("copier", "restaurer"):
-            self.assertRegex(WORKFLOW, r"run: timeout \d+ python3 align_historique.py " + action + r' \|\| echo "ALIGN_COFFRE_ECHEC')
+    def test_le_workflow_ne_convertit_plus_les_echecs_du_coffre_en_succes(self):
+        self.assertIn("run: timeout 90 python3 align_historique.py restaurer", WORKFLOW)
+        self.assertIn("run: timeout 150 python3 align_historique.py copier", WORKFLOW)
+        self.assertNotIn("align_historique.py restaurer || echo", WORKFLOW)
+        self.assertNotIn("align_historique.py copier || echo", WORKFLOW)
         self.assertLess(WORKFLOW.index("align_historique.py copier"), WORKFLOW.index("- name: Sauver l'historique complet"))
+
+    def test_main_signale_une_panne_de_copie_du_coffre(self):
+        with mock.patch.object(h, "CHEMIN", self.chemin), \\
+             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value="jeton-test"), \\
+             mock.patch.object(h, "copier", side_effect=OSError("coffre indisponible")):
+            self.assertEqual(h.main(["align_historique.py", "copier"]), 1)
+
+    def test_main_signale_un_jeton_absent_pour_la_copie_durable(self):
+        with mock.patch.object(h, "CHEMIN", self.chemin), \\
+             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""):
+            self.assertEqual(h.main(["align_historique.py", "copier"]), 2)
+
+    def test_restauration_ne_requiert_pas_le_reseau_quand_le_cache_local_existe(self):
+        with mock.patch.object(h, "CHEMIN", self.chemin), \\
+             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""):
+            self.assertEqual(h.main(["align_historique.py", "restaurer"]), 0)
 
 
 if __name__ == "__main__":
