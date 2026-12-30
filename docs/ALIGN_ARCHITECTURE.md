@@ -99,20 +99,23 @@ Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des
 
 ## 4. VERSION_MOTEUR — le garde-fou
 
-Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-68.
+Le Pine du dépôt porte VERSION_MOTEUR = M1-20261230-69.
 Chaque événement transporte cette version jusqu'au bot. Toute version différente
 est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
 Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
-Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'à reprendre le
-suivi d'une position déjà ouverte (TP, déplacement de stop, sortie). Elles ne peuvent
-jamais créer un nouveau plan ni une nouvelle pré-alerte. Les versions 65 et 66 sont
-admises uniquement pour terminer le suivi des positions qu'elles avaient déjà ouvertes.
-En particulier, la version 66 était la version de production avant cette mise à jour :
-ses TP, déplacements de stop et sorties restent recevables, mais ses nouveaux plans sont
-refusés. Seule la version exacte M1-20261229-68 est autorisée pour PLAN et PREPARATION.
+Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'au rattachement d'un
+contexte de scénario et au suivi des positions déjà ouvertes ; elles ne peuvent jamais créer
+un nouveau plan ni une nouvelle pré-alerte. v68 est conservée pour les positions déjà ouvertes
+sous les anciennes règles GOLD H1+H4. v69 devient la seule version autorisée pour les nouveaux
+PLAN et PREPARATION ; v68 est bloquée sur ces événements mais reste recevable pour les TP,
+déplacements de stop et sorties déjà liés à une position ouverte.
 
-DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
+DEBUT_MOTEUR est actuellement à 30 décembre 2026, 00 h, heure de Paris, comme seuil provisoire
+d'intégration. **Avant toute publication du Pine dans TradingView, ce seuil doit être avancé à
+l'heure exacte d'activation** afin de ne pas reconstruire rétroactivement un plan avec des bougies
+historiques qui n'ont jamais été annoncées par l'ancienne alerte. Cette étape n'est pas faite
+dans GitHub et constitue un blocage explicite avant activation live.
 
 ---
 
