@@ -195,6 +195,21 @@ class Diffusion(unittest.TestCase):
         self.assertIn("Avis : rien ne bloque", publics[0])
         self.assertNotIn("ENTRY READY, ENTREE CONFIRMEE", publics[0])
 
+    def test_prealerte_zone_approchee_v68_reste_diffusable_sans_creer_de_plan(self):
+        evt = evenement(
+            src.ZONE_APPROCHEE,
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\\nAvis rien ne bloque",
+            ticker=BTC,
+            moteur="M1-20261229-68",
+            zone_low=49329.65,
+            zone_high=49473.57,
+        )
+        self._tour([evt])
+        publics = [texte for cid, texte, _ in self.envois if cid == "-1002"]
+        self.assertEqual(len(publics), 1)
+        self.assertIn("PRÉ-ALERTE", publics[0])
+        self.assertNotIn("ENTRY READY, ENTREE CONFIRMEE", publics[0])
+
     def test_prealerte_zone_approchee_d_un_moteur_inconnu_reste_bloquee(self):
         evt = evenement(
             src.ZONE_APPROCHEE,
