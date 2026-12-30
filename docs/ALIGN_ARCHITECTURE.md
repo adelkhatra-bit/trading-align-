@@ -106,7 +106,7 @@ En particulier, la version 66 était la version de production avant cette mise �
 ses TP, déplacements de stop et sorties restent recevables, mais ses nouveaux plans sont
 refusés. Seule la version exacte M1-20261230-70 est autorisée pour les nouveaux PLAN et PREPARATION. Les versions M1-20261230-69 et M1-20261229-68 restent lisibles uniquement pour le suivi des positions déjà ouvertes.
 
-DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
+DEBUT_MOTEUR est fixé au 30 décembre 2026 à 15 h 45, heure de Paris, pour empêcher le rejeu des plans antérieurs à la règle OB M1. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
 
 ---
 
