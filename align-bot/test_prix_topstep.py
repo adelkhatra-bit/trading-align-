@@ -31,6 +31,8 @@ class TestNiveaux(unittest.TestCase):
         self.assertIn('f_topNum(float v) => na(v) or not aTop ? na : f_arrondiTop(v + ecartTop)', pine)
         self.assertIn('estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!"', pine)
         self.assertNotIn('"COMEX:GC1!"', pine)
+        self.assertIn("math.abs(ecartMesure - ecartRegle) > 8 ? na : ecartMesure", pine)
+        self.assertNotIn("math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle", pine)
         self.assertIn('str.tostring(f_arrondiTop(v + monEntree - aEnt)', pine)
 
     def test_texte_gold(self):
