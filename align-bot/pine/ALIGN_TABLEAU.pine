@@ -1104,8 +1104,10 @@ f_moteur() =>
     [h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)
     bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
     // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
-    [aB60Conf, aH60Conf, vB60Conf, vH60Conf] = request.security(syminfo.tickerid, "60", f_ob_confirme(), lookahead=barmerge.lookahead_on)
     [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
+    // f_ob() renvoie deja les niveaux de la derniere bougie H1 terminee ([1]).
+    float aB60Conf = aB60
+    float vH60Conf = vH60
     [aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
     [aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
     // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
