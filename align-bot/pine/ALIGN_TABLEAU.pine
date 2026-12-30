@@ -50,6 +50,8 @@ VERSION_MOTEUR = "M1-20261230-70"
 // 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
 // 67 (29 decembre) : OB5 prioritaire ; entree interieure et risque plafonne a 0,75 ATR15.
  // 68 (29 decembre) : selection OB 5m/15m/1h/4h/jour selon le filtre directeur unique ; remplacement par un OB superieur touche ; TP sur les prochaines structures ALIGN.
+// 69 (30 decembre) : stop suiveur sur chaque nouvel OB H1 confirme, a 2 ticks MGC/MBT ; entrees et objectifs TradingView inchanges.
+// 70 (30 decembre) : ecart GOLD mesure sur le micro-contrat MGC1! comme Topstep MGCG27 ; sans cotation valide, aucun equivalent Topstep n'est invente.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 17, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
