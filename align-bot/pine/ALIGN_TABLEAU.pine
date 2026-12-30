@@ -3228,7 +3228,7 @@ if bonneUT and not nouveau and retNouveau
 if bonneUT and finPos != ""
     float finPts = (finPrix - vEnt) * finSens
     int tpAtteintFin = nbObj >= 3 and vT3 ? 3 : nbObj >= 2 and vT2 ? 2 : vT1 ? 1 : 0
-    bool finSuiveur = finPos == "STOP TOUCHE" and tpAtteintFin > 0 and (finPrix - vEnt) * finSens >= 0
+    bool finSuiveur = finPos == "STOP TOUCHE" and not na(vStop) and math.abs(finPrix - vStop) >= syminfo.mintick
     string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + (finSens == 1 ? "ACHAT" : "VENTE")
          + "\nSortie  " + f_px(finPrix) + f_bipTop(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + f_px(finPts) + " pts"
