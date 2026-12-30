@@ -130,6 +130,44 @@ class SourceUnique(unittest.TestCase):
         self.assertIn("prevenir_zone(etat, nom_marche, r)", bloc)
         self.assertIn("prevenir_signal_zone(etat, nom_marche, r)", bloc)
 
+    def test_file_abonnes_plan_garde_le_delai_de_3_minutes_depuis_la_bougie(self):
+        maintenant_ms = 1_798_590_000_000
+        bar_ms = maintenant_ms - 170_000
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD",
+            "interval": "1", "moteur": src.version_attendue(), "bar_time": str(bar_ms),
+            "sens": "LONG", "entry": 3580.0, "sl": 3570.0,
+            "tp1": 3590.0, "tp2": 3600.0, "tp3": 3610.0,
+        }
+        evt, erreur = src.normaliser(payload, maintenant_ms)
+        self.assertIsNone(erreur)
+        etat = {}
+        with mock.patch.object(ab, "abonnes_tableau", return_value=["123"]), \
+             mock.patch.object(ab, "chaine_vip", return_value="999"):
+            ab.mettre_en_file_abonnes(etat, evt, maintenant_ms / 1000)
+        file = etat["tableau_abonnes"]
+        self.assertEqual(len(file), 1)
+        self.assertEqual(file[0]["fin"], (bar_ms + src.MAX_AGE_PLAN_MS) / 1000)
+        self.assertLess(file[0]["fin"], maintenant_ms / 1000 + 20)
+
+    def test_file_abonnes_refuse_plan_source_perime_absent_ou_futur(self):
+        maintenant_ms = 1_798_590_000_000
+        cas = (
+            ("absent", None),
+            ("perime", maintenant_ms - src.MAX_AGE_PLAN_MS - 1),
+            ("futur", maintenant_ms + src.MAX_FUTURE_BAR_SKEW_MS + 1),
+        )
+        for nom, bar_ms in cas:
+            with self.subTest(cas=nom):
+                evt = {"marche": "GOLD", "evenement": "PLAN", "recu_ms": maintenant_ms}
+                if bar_ms is not None:
+                    evt["bar_time_ms"] = bar_ms
+                etat = {}
+                with mock.patch.object(ab, "abonnes_tableau", return_value=["123"]), \
+                     mock.patch.object(ab, "chaine_vip", return_value="999"):
+                    ab.mettre_en_file_abonnes(etat, evt, maintenant_ms / 1000)
+                self.assertEqual(etat.get("tableau_abonnes", []), [])
+
     def test_mode_tableau_ne_consomme_pas_les_anciennes_positions_avec_le_prix_local(self):
         """Les anciennes mémoires restent intactes, mais leurs calculs et notifications sont neutralisés."""
         with mock.patch.dict(os.environ, {"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}):
