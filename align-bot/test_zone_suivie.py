@@ -102,7 +102,7 @@ class ZoneSuivie(unittest.TestCase):
     def test_suiveur_derriere_l_order_block_1_h_en_miroir(self):
         moteur = PINE[PINE.index("    if vSens != 0 and bar_index > vDepuis"):PINE.index("// ───────────────────────────── cassures")]
         self.assertIn("float bordOb = vSens == 1 ? aB60Conf : vH60Conf", moteur)
-        self.assertIn("float margeOb = margeOBTicks * syminfo.mintick", moteur)
+        self.assertIn("float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)", moteur)
         self.assertIn("float stopOb = bordOb - vSens * margeOb", moteur)
         self.assertIn("if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)", moteur)
         self.assertLess(moteur.index("float stopOb ="), moteur.index("vSui := vSens == 1 ? math.max(stopEff, brut)"))
