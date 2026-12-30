@@ -2154,11 +2154,12 @@ int dW = nz(dWbrut)
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
-f_prixTop(float v) => estBtc ? str.tostring(math.round((v + ecartTop) / 5) * 5, "#") : str.tostring(v + ecartTop, format.mintick)
+f_arrondiTop(float v) => estBtc ? math.round(v / 5.0) * 5.0 : math.round(v / 0.1) * 0.1
+f_prixTop(float v) => na(v) or na(ecartTop) ? "—" : str.tostring(f_arrondiTop(v + ecartTop), estBtc ? "#" : "#.0")
 // Adel, 25 decembre : " on leur donne le montant de top step pour les points
 // d'entree, les SL et les TP ". Meme conversion, mais en NOMBRE, pour pouvoir
 // la mettre dans le message que le robot Telegram relit.
-f_topNum(float v) => na(v) or not aTop ? na : (estBtc ? math.round((v + ecartTop) / 5) * 5 : v + ecartTop)
+f_topNum(float v) => na(v) or not aTop ? na : f_arrondiTop(v + ecartTop)
 
 // Les trois zones sont annoncees et tracees ; une entree part de la 1 h, de la 4 h, et de la 15 min apres une surcharge.
 f_zoneEntree(int ut, int cote) => not solide or f_utEntree(math.abs(ut), cote, etat.tVendu, etat.tAchete) or nz(d60) == cote and nz(dD) == cote
@@ -2271,7 +2272,7 @@ f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 bool  niveauxLa = not na(aEnt) and not na(aStop)
 float attendu   = aEnt + nz(ecartTop)
 bool  monPrixOk = monEntree > 0 and not reel and niveauxLa and math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))
-f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + monEntree - aEnt) / (estBtc ? 5 : 0.1)) * (estBtc ? 5 : 0.1), estBtc ? "#" : "#.0") : f_top(v)
+f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(f_arrondiTop(v + monEntree - aEnt), estBtc ? "#" : "#.0") : f_top(v)
 bool  voirTop   = aTop or monPrixOk
 string titreTop = monEntree <= 0 or reel ? (estBtc ? "TopStep MBT" : "TopStep") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
 f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
