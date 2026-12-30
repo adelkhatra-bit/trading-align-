@@ -5285,22 +5285,27 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
             evenement_suivi = evt.get("evenement") in align_tableau_source.SUIVI_POSITION
             if moteur_perime and evt.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
-                # Les anciens plans sont rejetés avant toute écriture de position ou diffusion abonnés.
-                # Le rejet est mémorisé une seule fois ; un moteur inconnu déclenche en plus une note privée au propriétaire.
+                # Tout plan d'un moteur différent est bloqué et signalé au propriétaire,
+                # même si cette version reste lisible pour le suivi des positions historiques.
+                # Le rejet est mémorisé une fois : ni notification ni log répété au polling suivant.
                 vus = (memoire.get(marche) or {}).get("vus") or []
                 nouveau_rejet = evt.get("id") not in vus
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
                 align_tableau_source.ranger(memoire, evt)
-                if nouveau_rejet and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES:
+                if nouveau_rejet:
+                    attendue = align_tableau_source.version_attendue() or "indisponible"
                     note = (
-                        "⚠️ ALIGN TABLEAU — MOTEUR INCONNU BLOQUÉ\n"
-                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\n"
-                        "Claude-era : contrôle de compatibilité.\n"
-                        "Aucune position créée et aucun signal diffusé aux abonnés."
+                        "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\\n"
+                        f"Marché : {marche}\\n"
+                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\\n"
+                        f"Version attendue : {attendue}\\n"
+                        "Aucun nouveau plan créé et aucun signal diffusé aux abonnés.\\n"
+                        "Action : charger ALIGN TABLEAU à jour sur le graphique M1 et remplacer "
+                        "l'alerte concernée pour actualiser son instantané TradingView."
                     )
                     for cid in proprios:
                         _telegram_envoyer_tableau(etat, cid, note, marche)
-                print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee", flush=True)
+                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee moteur={evt.get('moteur')} attendue={attendue}", flush=True)
                 continue
             if moteur_perime and (
                 (evenement_suivi and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES)
