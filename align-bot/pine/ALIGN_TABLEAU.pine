@@ -1182,7 +1182,7 @@ f_moteur() =>
 
     // Note de confiance. Rien n'y bloque a soi seul ; un seul veto : 15 min, 1 h ET 4 h toutes contre,
     // loin de tout order block, et l'anticipation H4 qui ne voit rien venir.
-    // Même détecteur M1 pour l'affichage et la décision : f_moteur tourne dans request.security(..., "1", ...).
+    // Même détecteur M1 pour l'affichage et la décision : f_moteur calcule dans le contexte M1 du moteur unique.
     [m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
     bool m1OBPlan = not solide and (m1Sens == 1 ? f_dedansA(m1Ext, m1ObAB, m1ObAH, atr15)
          : m1Sens == -1 ? f_dedansV(m1Ext, m1ObVB, m1ObVH, atr15) : false)
