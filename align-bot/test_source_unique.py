@@ -260,6 +260,43 @@ class SourceUnique(unittest.TestCase):
         refus_production, _ = src.controler(evt_production, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus_production)
 
+    def test_information_zone_ancienne_version_lisible_n_est_pas_rejetee_par_version(self):
+        now = time.time()
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "ZONE_APPROCHEE",
+            "tickerid": "BINANCE:BTCUSDT", "interval": "1",
+            "moteur": "M1-20261228-64", "bar_time": str(int(now * 1000)),
+            "sens": "LONG", "zone_low": 49000.0, "zone_high": 49100.0,
+            "texte": "ARRIVEE SUR ZONE — BTCUSD"
+        }
+        evt, erreur = src.normaliser(payload, int(now * 1000))
+        self.assertIsNone(erreur)
+        # Information de marché sans niveaux de trade : la version connue reste lisible.
+        self.assertIn(evt["moteur"], src.VERSIONS_LISIBLES)
+        etat, envoyes = {"proprio": ["1"]}, []
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}):
+            nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+        self.assertEqual(nombre, 1)
+        self.assertTrue(envoyes)
+        self.assertEqual(envoyes[0][1], "1")
+
+    def test_information_zone_moteur_inconnu_reste_bloquee(self):
+        now = time.time()
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "ZONE_APPROCHEE",
+            "tickerid": "BINANCE:BTCUSDT", "interval": "1",
+            "moteur": "M1-20990101-999", "bar_time": str(int(now * 1000)),
+            "sens": "LONG", "zone_low": 49000.0, "zone_high": 49100.0,
+            "texte": "ARRIVEE SUR ZONE — BTCUSD"
+        }
+        evt, erreur = src.normaliser(payload, int(now * 1000))
+        self.assertIsNone(erreur)
+        etat, envoyes = {"proprio": ["1"]}, []
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=lambda *a, **k: envoyes.append(a) or {"ok": True}):
+            nombre = ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+        self.assertEqual(nombre, 0)
+        self.assertEqual(envoyes, [])
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
