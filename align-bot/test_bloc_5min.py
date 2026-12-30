@@ -21,7 +21,8 @@ class Regle(unittest.TestCase):
         self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
         self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
         self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
-        self.assertIn("bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc", MOTEUR)
+        self.assertIn("bool eligibleOB = tfOB == 5 ? s5m == dBloc : (f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc)", MOTEUR)
+        self.assertIn("tfOB == 5 ? s5m == dBloc", MOTEUR)  # l’OB5 GOLD reste éligible avec le sens M5 confirmé, même si le Daily est neutre
         self.assertIn("bool stopOBok = eligibleOB and toucheOB and f_stopOBValide(entreeOB, stopOB, atr15)", MOTEUR)
         self.assertIn("if eligibleOB and toucheOB and stopOBok and (prixMeilleur or uniteMeilleure)", MOTEUR)
         self.assertIn("else if eligibleOB and toucheOB and not stopOBok", MOTEUR)
