@@ -472,6 +472,14 @@ class DesequilibresEtLiquidite(unittest.TestCase):
             self.assertIn(garde, SRC)
         self.assertIn('bool bonneUT = timeframe.period == "1"', SRC)
 
+    def test_detecteur_m1_confirme_a_la_deuxieme_cloture(self):
+        fn = self.src.split("f_obM1() =>", 1)[1].split("// Une meche qui depasse", 1)[0]
+        self.assertIn("if barstate.isconfirmed", fn)
+        self.assertIn("if close > high[1] and close[1] < open[1]", fn)
+        self.assertIn("if close < low[1] and close[1] > open[1]", fn)
+        self.assertNotIn("ta.pivothigh", fn)
+        self.assertNotIn("ta.pivotlow", fn)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -723,7 +731,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("float m1ObVB = etat.m1ObVB", self.src)
         self.assertIn("float m1ObVH = etat.m1ObVH", self.src)
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
-        self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", moteur)
+        self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()", moteur)
         self.assertNotIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src[self.src.index("var array<box> trous"):])
         self.assertIn('if timeframe.period == "1"', self.src)
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
