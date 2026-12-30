@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261229-68"
+VERSION_MOTEUR = "M1-20261230-69"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -71,6 +71,7 @@ gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : la confirmation M1 declenche, M3, M5, order blocks et H4 donnent une note de confiance. Ancien : zones et retest seulement.")
 modeSL = input.string("Structure", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
 margeSL = input.float(0.20, "Marge du stop contre les meches (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS)
+int margeOBTicks = input.int(2, "Stop derriere le nouvel Order Block (ticks)", minval=1, maxval=10, group=gS, tooltip="A chaque nouvel Order Block 1 h confirme pendant une position : stop sous le bloc pour un LONG, au-dessus pour un SHORT. Marge en ticks du contrat, sans ecart ATR.")
 confMini = input.int(50, "Confiance minimum pour entrer (sur 100)", minval=0, maxval=100, step=5, group=gS)
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
@@ -1104,6 +1105,9 @@ f_moteur() =>
     bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
     // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
     [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
+    // f_ob() renvoie deja les niveaux de la derniere bougie H1 terminee ([1]).
+    float aB60Conf = aB60
+    float vH60Conf = vH60
     [aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
     [aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
     // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
@@ -1880,17 +1884,21 @@ f_moteur() =>
                     if array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x) : close < array.get(solB, x))
                         float cas = (vSens == 1 ? array.get(solB, x) : array.get(solH, x)) - vSens * margeSL * nz(atr15)
                         brut := na(brut) ? cas : vSens == 1 ? math.max(brut, cas) : math.min(brut, cas)
-            // Adel, 28 decembre 12 h 08 : « que le SL suiveur se deplace au-dessus d'un order block, toujours, pour couvrir la position ». Order block 1 h
-            // de notre cote : sous lui pour un achat, au-dessus pour une vente. Mesure BTC, 122 jours, deux places : +31 123 -> +30 247 et
-            // +14 905 -> +16 388 points, pire baisse 2 384 -> 2 136 et 4 660 -> 3 719. En 5 et 15 min, il coupe les gains (+5 627 a +23 734). Or : non mesure.
-            if slS and solide and barstate.isconfirmed
-                float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15
-                if (close - bloc) * vSens > 0
-                    brut := na(brut) ? bloc : vSens == 1 ? math.max(brut, bloc) : math.min(brut, bloc)
             // Order block 5 min : BE apres TP 1, puis stop au TP 1 apres TP 2.
             if vBloc
                 // OB 5 min : dès TP1, protection à BE ; dès TP2, le stop remonte à TP1.
                 brut := vT2 ? vObj : vT1 ? nz(vBE, vEnt) : na
+            // Nouveau verrou OB H1 : le stop suit chaque NOUVEL OB H1 confirme, avant ou apres TP1.
+            // LONG : sous le bord bas de l'OB acheteur ; SHORT : au-dessus du bord haut de l'OB vendeur.
+            // Marge fixe de 1-2 ticks du contrat, pas 0.20 ATR : evite un stop inutilement eloigne.
+            bool nouvelObA = not na(aB60Conf) and (na(aB60Conf[1]) or aB60Conf != aB60Conf[1])
+            bool nouvelObV = not na(vH60Conf) and (na(vH60Conf[1]) or vH60Conf != vH60Conf[1])
+            if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)
+                float bordOb = vSens == 1 ? aB60Conf : vH60Conf
+                float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)
+                float stopOb = bordOb - vSens * margeOb
+                if (close - stopOb) * vSens > 0
+                    brut := na(brut) ? stopOb : vSens == 1 ? math.max(brut, stopOb) : math.min(brut, stopOb)
             // Cliquet : le stop ne s'eloigne jamais.
             // Il ne compte comme deplace que s'il progresse vraiment : sinon un bip annoncait le meme prix.
             if not na(brut) and (brut - stopEff) * vSens >= syminfo.mintick

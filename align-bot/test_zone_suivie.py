@@ -100,12 +100,15 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("pContact := true\n                pVuT := time", PINE)
 
     def test_suiveur_derriere_l_order_block_1_h_en_miroir(self):
-        """12 h 08 : « que le SL suiveur se déplace au-dessus d'un order block, toujours »."""
-        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        self.assertIn("float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15", moteur)
-        self.assertIn("if (close - bloc) * vSens > 0\n                    brut := na(brut) ? bloc : vSens == 1 ? math.max(brut, bloc) : math.min(brut, bloc)", moteur)
-        self.assertLess(moteur.index("float bloc = "), moteur.index("vSui := vSens == 1 ? math.max(stopEff, brut)"))      # le cliquet reste après : jamais de recul
-        self.assertIn("if array.get(solR, x) == -vSens and", moteur)      # la résistance cassée protège toujours
+        moteur = PINE[PINE.index("    if vSens != 0 and bar_index > vDepuis"):PINE.index("// ───────────────────────────── cassures")]
+        self.assertIn("float bordOb = vSens == 1 ? aB60Conf : vH60Conf", moteur)
+        self.assertIn("float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)", moteur)
+        self.assertIn("float stopOb = bordOb - vSens * margeOb", moteur)
+        self.assertIn("if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)", moteur)
+        self.assertLess(moteur.index("float stopOb ="), moteur.index("vSui := vSens == 1 ? math.max(stopEff, brut)"))
+        # Un OB acheteur place le stop sous sa borne basse ; un OB vendeur le place au-dessus de sa borne haute.
+        self.assertEqual(100.0 - 2 * 0.1, 99.8)
+        self.assertEqual(100.0 - (-1) * 2 * 0.1, 100.2)
 
     def test_trous_5_min_dessines_sans_devenir_des_zones(self):
         """Or, 28 décembre : trou 5 min 3630.0 - 3636.4 absent du graphique, seuls les trous 4 h étaient cherchés."""

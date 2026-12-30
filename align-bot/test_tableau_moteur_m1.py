@@ -93,17 +93,36 @@ class MoteurM1(unittest.TestCase):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
         for niveau in ("sigB : sigH", "aB5  : vH5", "aB15 : vH15", "aB60 : vH60", "array.get(zb, y) : array.get(zh, y)"):
             self.assertIn(niveau, f)
-        self.assertIn("float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15", GESTION)
+        self.assertIn("float stopOb = bordOb - vSens * margeOb", GESTION)
+
+    def test_ob_suiveur_utilise_uniquement_le_dernier_ob_h1_confirme(self):
+        self.assertIn("[aB[1], aH[1], vB[1], vH[1]]", SRC)
+        self.assertIn("float aB60Conf = aB60", SRC)
+        self.assertIn("float vH60Conf = vH60", SRC)
+        self.assertIn("margeOBTicks = input.int(2", SRC)
+
+    def test_ob_suiveur_long_sous_ob_et_short_au_dessus(self):
+        # LONG: stopOb = bas OB - marge ; SHORT: stopOb = haut OB + marge.
+        self.assertIn("float bordOb = vSens == 1 ? aB60Conf : vH60Conf", GESTION)
+        self.assertIn("float stopOb = bordOb - vSens * margeOb", GESTION)
+        self.assertIn("if (close - stopOb) * vSens > 0", GESTION)
 
     def test_le_stop_n_avance_que_sur_un_nouvel_extreme(self):
         self.assertNotIn("not solide", GESTION)      # 28 décembre : suiveur de l'ancien moteur retiré, BTC et or n'y passaient plus
 
     def test_zones_solides_le_suiveur_attend_une_vraie_resistance_cassee(self):
         """Adel, 26 decembre : « c'est une fois qu'on a casse une resistance vers le haut, a partir de la, on deplace le suiveur »."""
-        g = GESTION.split("if slS and solide and barstate.isconfirmed")[1].split("if slS and not solide")[0]
+        g = GESTION.split("if slS and solide and barstate.isconfirmed and array.size(solB) > 0")[1].split("if vBloc")[0]
         self.assertIn("array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x) : close < array.get(solB, x))", g)
         self.assertIn("(vSens == 1 ? array.get(solB, x) : array.get(solH, x)) - vSens * margeSL * nz(atr15)", g)
         self.assertLess(GESTION.index("if slS and solide"), GESTION.index("// Cliquet : le stop ne s'eloigne jamais."))
+        self.assertIn("bool nouvelObA = not na(aB60Conf)", GESTION)
+        self.assertIn("bool nouvelObV = not na(vH60Conf)", GESTION)
+        self.assertIn("float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)", GESTION)
+        self.assertIn("float stopOb = bordOb - vSens * margeOb", GESTION)
+        self.assertIn("if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)", GESTION)
+        self.assertLess(GESTION.index("if vBloc"), GESTION.index("bool nouvelObA"))
+        self.assertLess(GESTION.index("bool nouvelObA"), GESTION.index("// Cliquet : le stop ne s'eloigne jamais."))
 
     def test_le_stop_n_utilise_que_des_bougies_terminees(self):
         self.assertRegex(SRC, r'atr15 += request\.security\(syminfo\.tickerid, "15", +ta\.atr\(14\)\[1\], lookahead=barmerge\.lookahead_on\)')
