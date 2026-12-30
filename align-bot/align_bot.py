@@ -5289,21 +5289,20 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 # même si cette version reste lisible pour le suivi des positions historiques.
                 # Le rejet est mémorisé une fois : ni notification ni log répété au polling suivant.
                 marche_memoire = memoire.setdefault(marche, {})
-                vus = marche_memoire.get("vus") or []
-                identifiant = evt.get("id")
-                nouveau_rejet = identifiant not in vus
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
-                # Acquittement individuel : un échec Telegram ne doit pas perdre l'avis.
+                # L'ancien worker pouvait déjà avoir inscrit l'événement dans « vus ».
+                # La notification possède donc son propre acquittement, indépendant de « vus ».
                 notifications = marche_memoire.setdefault("notifications_perimees", {})
+                identifiant = evt.get("id")
                 deja_livres = set(str(x) for x in (notifications.get(identifiant) or []))
-                if nouveau_rejet:
+                if not all(cid in deja_livres for cid in proprios):
                     attendue = align_tableau_source.version_attendue() or "indisponible"
                     note = (
-                        "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\n"
-                        f"Marché : {marche}\n"
-                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\n"
-                        f"Version attendue : {attendue}\n"
-                        "Aucun nouveau plan créé et aucun signal diffusé aux abonnés.\n"
+                        "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\\n"
+                        f"Marché : {marche}\\n"
+                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\\n"
+                        f"Version attendue : {attendue}\\n"
+                        "Aucun nouveau plan créé et aucun signal diffusé aux abonnés.\\n"
                         "Action : charger ALIGN TABLEAU à jour sur le graphique M1 et remplacer "
                         "l'alerte concernée pour actualiser son instantané TradingView."
                     )
@@ -5318,7 +5317,6 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                         del notifications[ancien]
                     if all(cid in deja_livres for cid in proprios):
                         align_tableau_source.ranger(memoire, evt)
-                        notifications.pop(identifiant, None)
                     print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee moteur={evt.get('moteur')} attendue={attendue} telegram_livres={len(deja_livres)}/{len(proprios)}", flush=True)
                 continue
             if moteur_perime and (
