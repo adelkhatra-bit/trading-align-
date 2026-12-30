@@ -629,7 +629,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", bloc)
         self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
         self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
@@ -743,7 +743,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
-        self.assertEqual(self.src.count("f_ob()"), 1)
+        self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()"), 1)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
