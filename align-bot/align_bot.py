@@ -5302,12 +5302,15 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if moteur_perime and evt.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
                 # Tout plan d'un moteur différent est bloqué et signalé au propriétaire,
                 # même si cette version reste lisible pour le suivi des positions historiques.
-                # Le rejet est mémorisé une fois : ni notification ni log répété au polling suivant.
-                vus = (memoire.get(marche) or {}).get("vus") or []
-                nouveau_rejet = evt.get("id") not in vus
+                # L'acquittement Telegram est indépendant du rejet et mémorisé par propriétaire.
+                marche_memoire = memoire.setdefault(marche, {})
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
-                align_tableau_source.ranger(memoire, evt)
-                if nouveau_rejet:
+                # L'ancien worker pouvait déjà avoir inscrit l'événement dans « vus ».
+                # La notification possède donc son propre acquittement, indépendant de « vus ».
+                notifications = marche_memoire.setdefault("notifications_perimees", {})
+                identifiant = evt.get("id")
+                deja_livres = set(str(x) for x in (notifications.get(identifiant) or []))
+                if not all(cid in deja_livres for cid in proprios):
                     attendue = align_tableau_source.version_attendue() or "indisponible"
                     note = (
                         "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\n"
@@ -5319,8 +5322,17 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                         "l'alerte concernée pour actualiser son instantané TradingView."
                     )
                     for cid in proprios:
-                        _telegram_envoyer_tableau(etat, cid, note, marche)
-                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee moteur={evt.get('moteur')} attendue={attendue}", flush=True)
+                        if cid in deja_livres:
+                            continue
+                        resultat = _telegram_envoyer_tableau(etat, cid, note, marche)
+                        if isinstance(resultat, dict) and resultat.get("ok") is True:
+                            deja_livres.add(cid)
+                    notifications[identifiant] = sorted(deja_livres)
+                    for ancien in list(notifications)[:-200]:
+                        del notifications[ancien]
+                    if all(cid in deja_livres for cid in proprios):
+                        align_tableau_source.ranger(memoire, evt)
+                    print(f"ALIGN_TABLEAU_IGNORE marche={marche} evenement={evt.get('evenement')} raison=version_moteur_perimee moteur={evt.get('moteur')} attendue={attendue} telegram_livres={len(deja_livres)}/{len(proprios)}", flush=True)
                 continue
             if moteur_perime and (
                 (evenement_suivi and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES)
