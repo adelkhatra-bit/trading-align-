@@ -3303,7 +3303,7 @@ if bonneUT and sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jp("top_sl", f_topNum(vSui)) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
