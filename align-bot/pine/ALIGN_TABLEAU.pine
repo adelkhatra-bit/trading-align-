@@ -2586,7 +2586,7 @@ f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"",
 // Rappel de la position en cours : le robot sait ainsi si elle est protegee avant une annonce ou une ouverture.
 // Identite de la position : l'heure de son ouverture. Une seule position a la fois, donc jamais deux fois la meme.
 f_jid() => na(vHeure) ? "" : ",\"position\":\"" + str.tostring(vHeure) + "\""
-f_jpos() => f_jid() + f_jp("entry", vEnt) + f_jp("sl", stopEff)
+f_jpos() => f_jid() + f_jp("entry", vEnt) + f_jp("sl", stopEff) + f_jp("top_entry", f_topNum(vEnt)) + f_jp("top_sl", f_topNum(stopEff))
 
 f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""
 
@@ -3263,19 +3263,19 @@ if bonneUT and sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj) + f_bipTop(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jtexte(t1)), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp1", vObj) + f_jp("top_tp1", f_topNum(vObj)) + f_jtexte(t1)), alert.freq_once_per_bar_close)
     if nbObj >= 2 and vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj2) + f_bipTop(vObj2)
-        alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jtexte(t2)), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp2", vObj2) + f_jp("top_tp2", f_topNum(vObj2)) + f_jtexte(t2)), alert.freq_once_per_bar_close)
     if nbObj >= 3 and vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_px(vObj3) + f_bipTop(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jtexte(t3)), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("tp3", vObj3) + f_jp("top_tp3", f_topNum(vObj3)) + f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if nbObj >= 2 and vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or (nbObj >= 3 and vPousse3 > vPousse3[1]))
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE")
              + (vT2 ? "" : "\nTP 2  " + f_px(vObj2) + f_bipTop(vObj2)) + (nbObj >= 3 ? "\nTP 3  " + f_px(vObj3) + f_bipTop(vObj3) : "")
-        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(vSens) + f_jp("tp2", vObj2) + (nbObj >= 3 ? f_jp("tp3", vObj3) : "") + f_jtexte(tObj)), alert.freq_once_per_bar_close)
+        alert(f_bip(tObj, f_jbase("OBJECTIF_DEPLACE") + f_jscen(scenSuivi) + f_jid() + f_jsens(vSens) + f_jp("tp2", vObj2) + f_jp("top_tp2", f_topNum(vObj2)) + (nbObj >= 3 ? f_jp("tp3", vObj3) + f_jp("top_tp3", f_topNum(vObj3)) : "") + f_jtexte(tObj)), alert.freq_once_per_bar_close)
     // 3 ter. progression : mesuree ICI, avec le prix du graphique. Le robot n'utilise aucune autre cotation.
     if vSens != 0
         if vHeure != nz(progT)
@@ -3303,7 +3303,7 @@ if bonneUT and sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jscen(scenSuivi) + f_jsens(sensBip) + f_jpos() + f_jp("stop_suiveur", vSui) + f_jp("top_sl", f_topNum(vSui)) + f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
