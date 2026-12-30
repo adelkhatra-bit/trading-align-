@@ -185,9 +185,9 @@ class SourceUnique(unittest.TestCase):
                     nouveau = ab.diffuser_tableau(etat, now=now + 1, lecteur=lambda m: [evt] if m == "BTC" else [])
                 self.assertEqual((nombre, nouveau), (0, 0))
                 self.assertEqual(len(envoyes), 1)
-                self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", envoyes[0][0][2])
-                self.assertIn(version, envoyes[0][0][2])
-                self.assertIn(src.version_attendue(), envoyes[0][0][2])
+                self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", envoyes[0][2])
+                self.assertIn(version, envoyes[0][2])
+                self.assertIn(src.version_attendue(), envoyes[0][2])
                 self.assertEqual(journal.call_count, 1)
                 self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
 
