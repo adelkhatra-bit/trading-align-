@@ -43,6 +43,36 @@ class AlignTelegramDiagTests(unittest.TestCase):
     def diag_file(self, directory):
         return os.path.join(directory, "align_diag.json")
 
+    def test_battement_uses_worker_webhook_time_not_bridge_poll_time(self):
+        now = 1_798_634_000
+        with tempfile.TemporaryDirectory() as dossier:
+            relay_path = os.path.join(dossier, "align_relais_etat.json")
+            with open(relay_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "t": now,
+                    "relais": {"BTCUSD": "ok", "XAUUSD": "ok"},
+                    "webhook": {"BTCUSD": (now - 17 * 3600) * 1000,
+                                "XAUUSD": (now - 60) * 1000},
+                }, f)
+            state = {
+                "lu": {"BTC": now, "GOLD": now},
+                # Le bridge relit des événements anciens à chaque polling : ce temps ne vaut pas réception.
+                "recu": {"BTC": now, "GOLD": now},
+                "evt": {}, "livre": {},
+            }
+            with patch.object(ab, "RELAIS_ETAT", relay_path), \\
+                 patch.object(ab, "CHAINE", state), \\
+                 patch.object(ab, "mode_tableau_canonique", return_value=True), \\
+                 patch.object(ab, "cme_ouvert", return_value=True):
+                texte, souci = ab.etat_battement(now)
+
+        self.assertTrue(souci)
+        self.assertIn("BTC : derniere alerte il y a 17 h", texte)
+        self.assertIn("Alerte TradingView recue : il y a 17 h", texte)
+        self.assertIn("Lue par le robot : jamais", texte)
+        self.assertIn("Message livre sur Telegram : jamais", texte)
+        self.assertIn("CHAINE : QUELQUE CHOSE CLOCHE", texte)
+
     def test_diag_reports_only_tableau_bridge_and_current_motor(self):
         now = 1_795_431_000
         expected = ab.align_tableau_source.version_attendue()
