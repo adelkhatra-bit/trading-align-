@@ -163,6 +163,11 @@ def normaliser(payload, recu_ms):
         evt["h1"] = int(payload["h1"])
     if _nombre(payload.get("atr15")) is not None:
         evt["atr15"] = _nombre(payload.get("atr15"))
+    # Equivalents Topstep calculés par Pine : les conserver tels quels, sans conversion locale.
+    for cle in ("top_entry", "top_sl", "top_tp1", "top_tp2", "top_tp3"):
+        valeur = _nombre(payload.get(cle))
+        if valeur is not None:
+            evt[cle] = valeur
     if evenement == PLAN_EFFACE:
         solde = _position_soldee(payload)
         if solde:
@@ -1139,7 +1144,13 @@ def _lignes_message(evt):
     if ev == PREPARATION:
         return [f"👀 {marche} — PRÉ-ALERTE {'ACHAT' if evt.get('sens') == 'LONG' else 'VENTE'}", "N'entre pas encore : attends le message d'entrée."]
     if ev == OBJECTIF_DEPLACE:
-        return [f"🚀 {marche} — OBJECTIF REPOUSSÉ", f"TP 3 : {_px(evt.get('tp3'))}"]
+        lignes = [f"🚀 {marche} — OBJECTIF REPOUSSÉ"]
+        for cle, nom in (("tp2", "TP 2"), ("tp3", "TP 3")):
+            if evt.get(cle) is not None:
+                lignes.append(f"{nom} TradingView : {_px(evt[cle])}")
+                if evt.get("top_" + cle) is not None:
+                    lignes.append(f"{nom} Topstep : {_px(evt['top_' + cle])}")
+        return lignes
     if ev in INFOS:
         return [f"🧭 {marche} — {'LA 4 H CHANGE DE SENS' if ev == 'TENDANCE' else 'ZONE CASSÉE' if ev == 'CASSURE_ZONE' else 'ZONE DE RETOURNEMENT TOUCHÉE'}", "Information seulement : attends ENTRY READY."]
     if ev == RETOURNEMENT:
@@ -1147,14 +1158,21 @@ def _lignes_message(evt):
     if ev == PLAN_EFFACE:
         return [f"🧹 {marche} — PLAN EFFACÉ", "Le plan n'est plus tracé sur le graphique."]
     if ev == STOP_DEPLACE:
-        return [f"🟠 {marche} — STOP DÉPLACÉ",
-                f"Nouveau stop : {_px(evt.get('stop_suiveur'))}"]
+        top = evt.get("top_sl")
+        lignes = [f"🟠 {marche} — STOP DÉPLACÉ", f"TradingView : {_px(evt.get('stop_suiveur'))}"]
+        if top is not None:
+            lignes.append(f"Topstep : {_px(top)}")
+        return lignes
     if ev in CASSURES:
         return [f"{'🔼' if ev == 'CASSURE_HAUT' else '🔽'} {marche} — RETOURNEMENT {'HAUSSIER' if ev == 'CASSURE_HAUT' else 'BAISSIER'}",
                 f"Ligne cassée : {_px(evt.get('niveau'))}"]
     if ev in TP_ATTEINTS:
         niveau = evt.get(ev.lower())
-        return [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"Niveau : {_px(niveau)}"]
+        top = evt.get("top_" + ev.lower())
+        lignes = [f"🎯 {marche} — {ev[:2]} {ev[2:]} ATTEINT", f"TradingView : {_px(niveau)}"]
+        if top is not None:
+            lignes.append(f"Topstep : {_px(top)}")
+        return lignes
     sens = "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"
     lignes = ["✅ ENTRY READY — entrée confirmée", f"{sens}  {marche}", f"Entrée : {_px(evt.get('entry'))}", f"Stop : {_px(evt.get('sl'))}"]
     for cle, nom in (("tp1", "TP 1"), ("tp2", "TP 2"), ("tp3", "TP 3")):
