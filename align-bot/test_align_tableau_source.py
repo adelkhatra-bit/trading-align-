@@ -164,33 +164,36 @@ class MessageTelegram(unittest.TestCase):
 
 class AntiDoublon(unittest.TestCase):
     def test_un_plan_n_est_annonce_qu_une_fois(self):
-        memoire, evt = {}, src.normaliser(plan(bar_time="10000"), 10_000)[0]
-        self.assertTrue(src.decider(memoire, evt, 10_000)[0])
-        src.valider_envoi(memoire, evt, 10_000)
-        self.assertEqual(src.decider(memoire, evt, 11_000), (False, "doublon"))
+        now = 1_000_000_000_000
+        memoire, evt = {}, src.normaliser(plan(bar_time=str(now)), now)[0]
+        self.assertTrue(src.decider(memoire, evt, now)[0])
+        src.valider_envoi(memoire, evt, now)
+        self.assertEqual(src.decider(memoire, evt, now + 1_000), (False, "doublon"))
 
     def test_rien_n_est_marque_vu_sans_livraison(self):
-        memoire, evt = {}, src.normaliser(plan(bar_time="10000"), 10_000)[0]
-        self.assertTrue(src.decider(memoire, evt, 10_000)[0])
-        self.assertTrue(src.decider(memoire, evt, 10_000)[0])   # pas de valider_envoi : toujours a envoyer
+        now = 1_000_000_000_000
+        memoire, evt = {}, src.normaliser(plan(bar_time=str(now)), now)[0]
+        self.assertTrue(src.decider(memoire, evt, now)[0])
+        self.assertTrue(src.decider(memoire, evt, now)[0])   # pas de valider_envoi : toujours a envoyer
 
     def test_plan_perime_non_annonce(self):
-        evt = src.normaliser(plan(bar_time="10000"), 10_000)[0]
-        self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
+        now = 1_000_000_000_000
+        evt = src.normaliser(plan(bar_time=str(now)), now)[0]
+        self.assertEqual(src.decider({}, evt, now + src.MAX_AGE_MS + 1)[1], "perime")
 
     def test_plan_source_perime_meme_si_webhook_vient_d_arriver(self):
-        now = 1_000_000
+        now = 1_798_590_000_000
         evt = src.normaliser(plan(bar_time=str(now - src.MAX_AGE_PLAN_MS - 1)), now)[0]
         self.assertEqual(evt["recu_ms"], now)
         self.assertEqual(src.decider({}, evt, now), (False, "plan_source_perime"))
 
     def test_plan_source_futur_invalide(self):
-        now = 1_000_000
+        now = 1_798_590_000_000
         evt = src.normaliser(plan(bar_time=str(now + src.MAX_FUTURE_BAR_SKEW_MS + 1)), now)[0]
         self.assertEqual(src.decider({}, evt, now), (False, "horodatage_source_futur"))
 
     def test_plan_source_recent_accepte(self):
-        now = 1_000_000
+        now = 1_798_590_000_000
         evt = src.normaliser(plan(bar_time=str(now - 60_000)), now)[0]
         self.assertEqual(src.decider({}, evt, now), (True, "ok"))
 
@@ -275,19 +278,21 @@ class EnvoiProprietaire(unittest.TestCase):
 
 class PreAlerteEtObjectif(unittest.TestCase):
     def _evt(self, event, **extra):
-        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue(), "bar_time": "1000"}, **extra), 1_000)
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue(), "bar_time": "1000000000000"}, **extra), 1_000_000_000_000)
 
     def test_pre_alerte_sans_niveau_et_vite_perimee(self):
         evt, err = self._evt("PREPARATION", entry=3580.0, sl=3570.0)
         self.assertIsNone(err)
         self.assertNotIn("entry", evt)
         self.assertIn("N'entre pas encore", "\n".join(src.lignes_message(evt)))
-        self.assertEqual(src.decider({}, evt, 1_000 + src.MAX_AGE_PLAN_MS + 1)[1], "perime")
+        self.assertEqual(src.decider({}, evt, 1_000_000_000_000 + src.MAX_AGE_PLAN_MS + 1)[1], "perime")
 
     def test_pre_alerte_ne_retarde_pas_l_entree(self):
+        now = 1_000_000_000_000
         memoire, pre = {}, self._evt("PREPARATION")[0]
-        src.valider_envoi(memoire, pre, 1_000)
-        self.assertTrue(src.decider(memoire, src.normaliser(plan(bar_time="2000"), 2_000)[0], 2_000)[0])
+        src.valider_envoi(memoire, pre, now)
+        plan_evt = src.normaliser(plan(bar_time=str(now + 2_000)), now + 2_000)[0]
+        self.assertTrue(src.decider(memoire, plan_evt, now + 2_000)[0])
 
     def test_objectif_repousse(self):
         evt, err = self._evt("OBJECTIF_DEPLACE", tp2=3600.0, tp3=3620.0)
