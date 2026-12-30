@@ -1023,7 +1023,7 @@ f_moteur() =>
     // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
     // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
     // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!", "1", [time, close], ignore_invalid_symbol=true)
     var float[] ecarts = array.new<float>()
     if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
         array.push(ecarts, cFut - close)
