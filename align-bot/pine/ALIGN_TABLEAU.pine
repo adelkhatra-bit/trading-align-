@@ -2370,7 +2370,7 @@ if barstate.islast and voirZones
         if not na(v)
             array.push(niveauxLiq, line.new(bar_index - 60, v, bar_index + 15, v, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
-// Order blocks M1 confirmes : lecture dans le contexte du graphique, sans request.security supplementaire.
+// Order blocks M1 confirmes : lecture dans le contexte du graphique, sans requete MTF supplementaire.
 [m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
 
 var array<box> trous = array.new<box>()
