@@ -2370,6 +2370,9 @@ if barstate.islast and voirZones
         if not na(v)
             array.push(niveauxLiq, line.new(bar_index - 60, v, bar_index + 15, v, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
+// Order blocks M1 confirmes : lecture dans le contexte du graphique, sans request.security supplementaire.
+[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
+
 var array<box> trous = array.new<box>()
 f_trou(float b, float h, color c, string nom) =>
     if not na(b)
@@ -2383,6 +2386,10 @@ if barstate.islast and voirZones
     f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
     f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
     f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
+    // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
+    if timeframe.period == "1"
+        f_trou(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous")
+        f_trou(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR\ncasse si cloture 1 min au-dessus")
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
