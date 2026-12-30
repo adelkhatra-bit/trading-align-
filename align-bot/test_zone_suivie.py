@@ -100,7 +100,7 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("pContact := true\n                pVuT := time", PINE)
 
     def test_suiveur_derriere_l_order_block_1_h_en_miroir(self):
-        moteur = SRC[SRC.index("    if vSens != 0 and bar_index > vDepuis"):SRC.index("// ───────────────────────────── cassures")]
+        moteur = PINE[PINE.index("    if vSens != 0 and bar_index > vDepuis"):PINE.index("// ───────────────────────────── cassures")]
         self.assertIn("float bordOb = vSens == 1 ? aB60Conf : vH60Conf", moteur)
         self.assertIn("float margeOb = margeOBTicks * syminfo.mintick", moteur)
         self.assertIn("float stopOb = bordOb - vSens * margeOb", moteur)
