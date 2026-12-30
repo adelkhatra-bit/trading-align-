@@ -373,8 +373,9 @@ class Contrat(unittest.TestCase):
     def test_seule_alerte_sans_json_impossible_dans_le_mode_utilise(self):
         """« RETOURNEMENT EN PREPARATION » : texte seul, réservé à l'ancien mode ; jamais émis avec « Nouveau (M1) »."""
         nues = [m.start() for m in re.finditer(r"(?m)^\s*alert\((?!f_bip)", PINE)]
-        self.assertEqual(len(nues), 1)
-        self.assertTrue(PINE[:nues[0]].rstrip().endswith("if bonneUT and not nouveau and prepareNeuf"))
+        self.assertEqual(nues, [])
+        self.assertIn('alert(f_bip(tPreparation, f_jbase("PREPARATION")', PINE)
+        self.assertNotIn('alert((prepare == 1 ?', PINE)
         self.assertRegex(PINE, r'moteur\s*=\s*input\.string\("Nouveau \(M1\)"|moteur = "Nouveau \(M1\)"')
 
     def test_duree_annoncee_egale_duree_appliquee(self):
