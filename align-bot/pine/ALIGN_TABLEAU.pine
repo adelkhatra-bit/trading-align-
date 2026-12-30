@@ -1887,7 +1887,7 @@ f_moteur() =>
                 float bloc = (vSens == 1 ? aB60 : vH60) - vSens * margeSL * atr15
                 if (close - bloc) * vSens > 0
                     brut := na(brut) ? bloc : vSens == 1 ? math.max(brut, bloc) : math.min(brut, bloc)
-            // Order block 5 min : le stop ne bouge pas avant TP 2, puis il passe a TP 1. Le remonter plus tot (entree a +1) coupait le gain.
+            // Order block 5 min : BE apres TP 1, puis stop au TP 1 apres TP 2.
             if vBloc
                 // OB 5 min : dès TP1, protection à BE ; dès TP2, le stop remonte à TP1.
                 brut := vT2 ? vObj : vT1 ? nz(vBE, vEnt) : na
