@@ -738,6 +738,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("bool m1OBPlan = not solide", moteur)
         self.assertIn("f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("f_stopOBValide(", moteur)
+        self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
         self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB", moteur)
