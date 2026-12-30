@@ -392,7 +392,6 @@ class ControleAvantAnnonce(unittest.TestCase):
             "source": "ALIGN_TABLEAU", "event": "PLAN_EFFACE", "tickerid": OR,
             "sens": "SHORT", "entry": 3575.0, "sl": 3585.0, "stop_suiveur": 3560.0,
             "stop_est_suiveur": True, "tp_atteints": 2, "tp_total": 3,
-            "fin_pts": 15.0,
             "texte": "🛑 STOP TOUCHE, SORS — XAUUSD  VENTE · Sortie 3560.00 · Ecart avec l'entree +15.00 pts"
         }, 1_000)
         self.assertIsNone(err)
