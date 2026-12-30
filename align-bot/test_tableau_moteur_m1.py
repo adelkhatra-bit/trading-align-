@@ -722,7 +722,9 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn('if timeframe.period == "1"', self.src)
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
         self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
-        self.assertIn("box.new(bar_index - 1, h, bar_index + 10, b", self.src)
+        self.assertIn("box.new(leftBar, h, bar_index + 10, b", self.src)
+        self.assertIn("m1ObBullStart := bar_index - 1", self.src)
+        self.assertIn("m1ObBearStart := bar_index - 1", self.src)
 
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 39)
