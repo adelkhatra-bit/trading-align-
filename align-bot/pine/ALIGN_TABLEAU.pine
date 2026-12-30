@@ -51,6 +51,9 @@ VERSION_MOTEUR = "M1-20261230-69"
 // 67 (29 decembre) : OB5 prioritaire ; entree interieure et risque plafonne a 0,75 ATR15.
  // 68 (29 decembre) : selection OB 5m/15m/1h/4h/jour selon le filtre directeur unique ; remplacement par un OB superieur touche ; TP sur les prochaines structures ALIGN.
 // 69 (30 decembre) : GOLD = H1 + M5 ; H4 informative seulement sur GOLD ; le frein H4 reste actif sur BTC et les autres marches.
+// SEUIL DE COUPURE PROVISOIRE POUR L'INTEGRATION. Avant de publier cette version dans TradingView,
+// avancer DEBUT_MOTEUR a l'heure exacte d'activation du script ; sinon les bougies historiques post-00:00
+// peuvent reconstruire un plan qui n'a jamais ete emis par l'ancienne alerte.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 30, 0, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
