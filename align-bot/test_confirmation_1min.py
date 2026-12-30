@@ -60,6 +60,7 @@ class Code(unittest.TestCase):
         self.assertIn("cH  := oH", BLOC)
         self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
         self.assertIn("bool stopM1Ok = (cBloc or m1OBPlan)", MOTEUR)
+        self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", MOTEUR)
         self.assertIn("float orB = solide ? solBas : m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB) : orB0", MOTEUR)
         self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", MOTEUR)
         self.assertIn("pStop := m1Stop", MOTEUR)
