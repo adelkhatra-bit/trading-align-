@@ -689,6 +689,29 @@ f_ob() =>
         vH := uH
         pl := na
     [aB[1], aH[1], vB[1], vH[1]]
+// Detection M1 dediee : le bloc est confirme a la DEUXIEME cloture.
+// La bougie precedente est la bougie source opposee ; la bougie courante doit cloturer
+// au-dela de son extremum. Aucun pivot 3+3, aucune attente de confirmation future.
+f_obM1() =>
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    if barstate.isconfirmed
+        if not na(aB) and close < aB
+            aB := na
+            aH := na
+        if not na(vH) and close > vH
+            vB := na
+            vH := na
+        if close > high[1] and close[1] < open[1]
+            aB := low[1]
+            aH := high[1]
+        if close < low[1] and close[1] > open[1]
+            vB := low[1]
+            vH := high[1]
+    [aB, aH, vB, vH]
+
 // Une meche qui depasse l'order block pour prendre la liquidite ne l'annule pas : seule une
 // cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
 f_dedansA(float x, float b, float h, float atr15) => not na(b) and not na(h) and x <= h and x >= b - nz(atr15)
@@ -1185,7 +1208,7 @@ f_moteur() =>
     // Note de confiance. Rien n'y bloque a soi seul ; un seul veto : 15 min, 1 h ET 4 h toutes contre,
     // loin de tout order block, et l'anticipation H4 qui ne voit rien venir.
     // Même détecteur M1 pour l'affichage et la décision : f_moteur calcule dans le contexte M1 du moteur unique.
-    [m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
+    [m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()
     bool m1OBPlan = not solide and (m1Sens == 1 ? f_dedansA(m1Ext, m1ObAB, m1ObAH, atr15)
          : m1Sens == -1 ? f_dedansV(m1Ext, m1ObVB, m1ObVH, atr15) : false)
     bool  m1DansOB = m1Sens == 1 ? f_dedansA(m1Ext, aBD, aHD, atr15) or f_dedansA(m1Ext, aB240, aH240, atr15) or f_dedansA(m1Ext, aB60, aH60, atr15) or m1OBPlan
