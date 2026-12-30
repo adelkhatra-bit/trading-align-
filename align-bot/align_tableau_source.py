@@ -305,7 +305,8 @@ def sans_entree_possible(memoire, evt):
     que si la pré-alerte de CETTE zone est partie. Entrées, stops, TP et sorties ne passent jamais par ici."""
     texte = str(evt.get("texte") or "")
     if est_arrivee(evt):
-        return False
+        avis = re.search(r"Avis\s+(.+)", texte)
+        return bool(avis) and "rien ne bloque" not in avis.group(1).lower()
     if evt.get("evenement") != PREPARATION:
         return False
     if "ZONE CASSEE" in texte:
