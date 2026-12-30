@@ -684,6 +684,31 @@ f_ob() =>
         vH := uH
         pl := na
     [aB[1], aH[1], vB[1], vH[1]]
+// Detection M1 dediee : le bloc est confirme a la DEUXIEME cloture.
+// La bougie precedente est la bougie source opposee ; la bougie courante doit cloturer
+// au-dela de son extremum. Aucun pivot 3+3, aucune attente de confirmation future.
+f_obM1() =>
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    if barstate.isconfirmed
+        // Une cloture au-dela de la borne externe invalide le bloc ; une meche ne suffit pas.
+        if not na(aB) and close < aB
+            aB := na
+            aH := na
+        if not na(vH) and close > vH
+            vB := na
+            vH := na
+        // Deuxieme bougie cloturee : cassure de la bougie source precedente.
+        if close > high[1] and close[1] < open[1]
+            aB := low[1]
+            aH := high[1]
+        if close < low[1] and close[1] > open[1]
+            vB := low[1]
+            vH := high[1]
+    [aB, aH, vB, vH]
+
 // Une meche qui depasse l'order block pour prendre la liquidite ne l'annule pas : seule une
 // cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
 f_dedansA(float x, float b, float h, float atr15) => not na(b) and not na(h) and x <= h and x >= b - nz(atr15)
@@ -2373,7 +2398,7 @@ if barstate.islast and voirZones
             array.push(niveauxLiq, line.new(bar_index - 60, v, bar_index + 15, v, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
 // Order blocks M1 confirmes : lecture dans le contexte du graphique, sans requete MTF supplementaire.
-[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
+[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = timeframe.period == "1" ? f_obM1() : [na, na, na, na]
 var int m1ObBullStart = na
 var int m1ObBearStart = na
 bool m1NouvelOBBull = timeframe.period == "1" and not na(m1ObAB) and (na(m1ObAB[1]) or m1ObAB != m1ObAB[1] or m1ObAH != m1ObAH[1])
