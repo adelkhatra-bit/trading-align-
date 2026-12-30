@@ -191,6 +191,34 @@ class SourceUnique(unittest.TestCase):
                 self.assertEqual(journal.call_count, 1)
                 self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
 
+    def test_notification_version_perimee_est_retentee_apres_echec_telegram(self):
+        now = time.time()
+        payload = {
+            "source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "BINANCE:BTCUSDT",
+            "interval": "1", "moteur": "M1-20261228-65", "bar_time": str(int(now * 1000)),
+            "sens": "LONG", "entry": 49000.0, "sl": 48900.0, "tp1": 49200.0,
+            "texte": "ENTRY READY",
+        }
+        evt, erreur = src.normaliser(payload, int(now * 1000))
+        self.assertIsNone(erreur)
+        etat, tentatives = {"proprio": ["1"]}, []
+
+        def envoyer(*args, **kwargs):
+            tentatives.append(args)
+            return {"ok": False} if len(tentatives) == 1 else {"ok": True}
+
+        with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=envoyer):
+            ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
+            mem = etat["tableau_source"]["BTC"]
+            self.assertNotIn(evt["id"], mem.get("vus") or [])
+            self.assertEqual(mem["notifications_perimees"].get(evt["id"]), [])
+            ab.diffuser_tableau(etat, now=now + 1, lecteur=lambda m: [evt] if m == "BTC" else [])
+
+        self.assertEqual(len(tentatives), 2)
+        self.assertIn(evt["id"], etat["tableau_source"]["BTC"]["vus"])
+        self.assertNotIn(evt["id"], etat["tableau_source"]["BTC"]["notifications_perimees"])
+        self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
+
     def test_relais_canonique_ne_transmet_que_tableau(self):
         self.assertFalse(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "1"}))
         self.assertTrue(feeder.legacy_relays_enabled({"ALIGN_TABLEAU_CANONICAL_ONLY": "0"}))
