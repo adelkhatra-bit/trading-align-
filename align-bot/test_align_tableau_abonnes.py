@@ -182,7 +182,7 @@ class Diffusion(unittest.TestCase):
     def test_prealerte_zone_approchee_d_une_version_connue_reste_diffusable(self):
         evt = evenement(
             src.ZONE_APPROCHEE,
-            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\\nAvis rien ne bloque\\nCe n'est PAS une entree : attends ENTRY READY.",
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\nAvis rien ne bloque\nCe n'est PAS une entree : attends ENTRY READY.",
             ticker=BTC,
             moteur="M1-20261228-64",
             zone_low=49329.65,
@@ -197,7 +197,7 @@ class Diffusion(unittest.TestCase):
     def test_prealerte_zone_approchee_d_un_moteur_inconnu_reste_bloquee(self):
         evt = evenement(
             src.ZONE_APPROCHEE,
-            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\\nAvis rien ne bloque",
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\nAvis rien ne bloque",
             ticker=BTC,
             moteur="M1-UNKNOWN-999",
             zone_low=49329.65,
