@@ -2372,14 +2372,30 @@ if barstate.islast and voirZones
 
 // Order blocks M1 confirmes : lecture dans le contexte du graphique, sans requete MTF supplementaire.
 [m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()
+var int m1ObBullStart = na
+var int m1ObBearStart = na
+bool m1NouvelOBBull = timeframe.period == "1" and not na(m1ObAB) and (na(m1ObAB[1]) or m1ObAB != m1ObAB[1] or m1ObAH != m1ObAH[1])
+bool m1NouvelOBBear = timeframe.period == "1" and not na(m1ObVB) and (na(m1ObVB[1]) or m1ObVB != m1ObVB[1] or m1ObVH != m1ObVH[1])
+if timeframe.period != "1"
+    m1ObBullStart := na
+    m1ObBearStart := na
+else
+    if m1NouvelOBBull
+        m1ObBullStart := bar_index - 1
+    else if na(m1ObAB)
+        m1ObBullStart := na
+    if m1NouvelOBBear
+        m1ObBearStart := bar_index - 1
+    else if na(m1ObVB)
+        m1ObBearStart := na
 
 var array<box> trous = array.new<box>()
 f_trou(float b, float h, color c, string nom) =>
     if not na(b)
         array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
-f_trouM1(float b, float h, color c, string nom) =>
-    if not na(b)
-        array.push(trous, box.new(bar_index - 1, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
+f_trouM1(float b, float h, color c, string nom, int leftBar) =>
+    if not na(b) and not na(leftBar)
+        array.push(trous, box.new(leftBar, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
 if barstate.islast and voirZones
     while array.size(trous) > 0
         box.delete(array.pop(trous))
@@ -2391,8 +2407,8 @@ if barstate.islast and voirZones
     f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
     // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
     if timeframe.period == "1"
-        f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous")
-        f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR\ncasse si cloture 1 min au-dessus")
+        f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous", m1ObBullStart)
+        f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR\ncasse si cloture 1 min au-dessus", m1ObBearStart)
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal
