@@ -179,6 +179,33 @@ class Diffusion(unittest.TestCase):
         self.assertIn("Version reçue : ancien", lu["111"])
         self.assertNotIn("-1001", lu)
 
+    def test_prealerte_zone_approchee_d_une_version_connue_reste_diffusable(self):
+        evt = evenement(
+            src.ZONE_APPROCHEE,
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\\nAvis rien ne bloque\\nCe n'est PAS une entree : attends ENTRY READY.",
+            ticker=BTC,
+            moteur="M1-20261228-64",
+            zone_low=49329.65,
+            zone_high=49473.57,
+        )
+        self._tour([evt])
+        publics = [texte for cid, texte, _ in self.envois if cid == "-1002"]
+        self.assertEqual(len(publics), 1)
+        self.assertIn("Zone :", publics[0])
+        self.assertNotIn("ENTRY READY, ENTREE CONFIRMEE", publics[0])
+
+    def test_prealerte_zone_approchee_d_un_moteur_inconnu_reste_bloquee(self):
+        evt = evenement(
+            src.ZONE_APPROCHEE,
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\\nAvis rien ne bloque",
+            ticker=BTC,
+            moteur="M1-UNKNOWN-999",
+            zone_low=49329.65,
+            zone_high=49473.57,
+        )
+        self._tour([evt])
+        self.assertEqual(self.envois, [])
+
     def test_plan_refuse_est_marque_et_ne_rejoue_pas(self):
         evt = plan()
         with mock.patch.object(src, "decider", return_value=(False, "trop_rapproche")):
