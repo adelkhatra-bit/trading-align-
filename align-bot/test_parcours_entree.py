@@ -55,6 +55,7 @@ def port_libre():
 @unittest.skipUnless(shutil.which("node"), "node absent")
 class ParcoursEntree(unittest.TestCase):
     def setUp(self):
+        self.T0 = int(time.time() * 1000) - 60_000
         self.p_relais, self.p_pont = port_libre(), port_libre()
         env = dict(os.environ, JI=JETON_IN, JB=JETON_BOITE, PORT=str(self.p_relais), ALIGN_TV_INGEST_TOKEN=JETON_IN,
                    ALIGN_TV_READ_TOKEN=JETON_LEC, ALIGN_TV_BRIDGE_PORT=str(self.p_pont), ALIGN_TV_MAILBOX_TOKEN=JETON_BOITE,
@@ -127,7 +128,8 @@ class ParcoursEntree(unittest.TestCase):
                                  _telegram_envoyer_tableau=lambda e, c, t, m, *a: self.telegram(t) if c == "1" else self.recus_abonnes.append(t) or {"ok": True}):
             ab.diffuser_tableau(self.etat, lecteur=ab.lire_tableau)
 
-    def cycle(self, ticker, sens, ref, zone, plan, debut=1_798_286_400_000):
+    def cycle(self, ticker, sens, ref, zone, plan, debut=None):
+        debut = self.T0 - 120_000 if debut is None else debut
         b, j = (lambda n: debut + n * 60_000), {"sens": sens, "scenario": ref, "position": str(debut + 3 * 60_000), "tickerid": ticker, "moteur": src.version_attendue()}
         rappel = {"entry": plan["entry"], "sl": plan["sl"]}
         self.alerte("ZONE_APPROCHEE", ticker, b(1), sens=sens, scenario=ref, **zone)
@@ -185,11 +187,11 @@ class ParcoursEntree(unittest.TestCase):
                    {"entry": 3635.92, "sl": 3629.9, "tp1": 3642.9, "tp2": 3648.6, "tp3": 3654.09})
 
     BTC, OR = "CRYPTO:BTCUSD", "OANDA:XAUUSD"
-    T0 = 1_798_286_400_000
+    T0 = 0
 
     def ouvrir(self, ticker, n, entry, lire=True, **x):
         """Position n : achat, stop 10 points dessous. Renvoie les champs de suivi."""
-        t = self.T0 + n * 3_600_000
+        t = self.T0 + n * 1_000
         pos = {} if x.get("moteur") else {"position": str(t)}
         self.publier("PLAN", ticker, t, sens="LONG", entry=entry, sl=entry - 10, tp1=entry + 10, tp2=entry + 20, tp3=entry + 30, **pos, **x)
         lire and self.lire()
@@ -444,7 +446,7 @@ class ParcoursEntree(unittest.TestCase):
         if self.__class__ is not ParcoursEntree:
             self.skipTest("test bout en bout exécuté une seule fois")
         ticker, marche, entry = self.OR, "GOLD", 3600.0
-        t = self.T0 + 3 * 3_600_000
+        t = self.T0 + 20_000
         j = {"sens": "LONG", "entry": entry, "position": str(t),
              "tickerid": ticker, "moteur": src.version_attendue()}
 
