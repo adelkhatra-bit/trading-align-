@@ -93,7 +93,7 @@ Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des
 
 ## 4. VERSION_MOTEUR — le garde-fou
 
-Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-68.
+Le Pine du dépôt porte VERSION_MOTEUR = M1-20261230-71.
 Chaque événement transporte cette version jusqu'au bot. Toute version différente
 est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
 Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
@@ -104,9 +104,9 @@ jamais créer un nouveau plan ni une nouvelle pré-alerte. Les versions 65 et 66
 admises uniquement pour terminer le suivi des positions qu'elles avaient déjà ouvertes.
 En particulier, la version 66 était la version de production avant cette mise à jour :
 ses TP, déplacements de stop et sorties restent recevables, mais ses nouveaux plans sont
-refusés. Seule la version exacte M1-20261229-68 est autorisée pour PLAN et PREPARATION.
+refusés. Seule la version exacte M1-20261230-71 est autorisée pour les nouveaux PLAN et PREPARATION. Les versions M1-20261230-70, M1-20261230-69 et M1-20261229-68 restent lisibles uniquement pour le suivi des positions déjà ouvertes.
 
-DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
+DEBUT_MOTEUR est fixé au 30 décembre 2026 à 16 h 18, heure de Paris, pour empêcher le rejeu des plans antérieurs à la règle OB M1. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
 
 ---
 
@@ -213,3 +213,8 @@ de TradingView jusqu'à Telegram.**
 L'IA runtime peut expliquer l'état du marché et produire des commentaires contextuels ; elle ne décide jamais d'une entrée et ne crée aucun Entry, SL ou TP. Les agents de code et l'IA runtime sont deux rôles séparés. La seule autorité pour un nouveau signal officiel reste ALIGN TABLEAU. Les informations locales ou macroéconomiques peuvent être présentées comme contexte secondaire clairement étiqueté, jamais comme un signal concurrent.
 
 La fusion de toute PR et le déploiement restent des actions manuelles soumises à l'approbation explicite du propriétaire ; aucun agent ne les exécute de sa propre initiative.
+
+
+## OB M1 — entrée et stop initiaux (v71)
+
+Le détecteur M1 dédié confirme à la deuxième clôture : la bougie source opposée est franchie par une clôture M1. Il est exécuté dans le moteur M1 unique. Ses quatre bornes sont retournées dans `Etat` et servent aussi aux rectangles affichés : aucun second détecteur et aucune requête MTF supplémentaire. Quand le retournement M1 est cohérent avec un OB acheteur ou vendeur, le bloc devient la zone du plan : entrée intérieure à 25 % pour un achat / 75 % pour une vente ; stop juste hors du bloc avec une marge `max(0,10 × ATR15, 3 ticks)`. Le risque OB est accepté uniquement entre 0,10 et 0,75 ATR15 ; sinon le plan est refusé (fail-closed). Le plan est marqué `vOB` pour que le bridge et Telegram appliquent la même validation. La correction MGC v70 est conservée.
