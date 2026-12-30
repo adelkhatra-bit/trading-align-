@@ -307,6 +307,9 @@ class DeclencheurEtProtection(unittest.TestCase):
         self.assertIn("bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d4) == -sensAvant or nz(dD) == -sensAvant)", SRC)
         self.assertIn("m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS", SRC)
         self.assertIn("frein4 ? (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0) : 0", SRC)
+        self.assertIn("(d4 == m1Sens ? 5 : d4 == -m1Sens ? -5 : 0)", SRC)
+        m1_conf = SRC.split("int m1Conf =", 1)[1].split("bool m1Veto =", 1)[0]
+        self.assertNotIn("(d240 == m1Sens", m1_conf)
         # 25/12 : l'or suivait la structure alors que sa propre mesure dit que ça sort trop tôt
         # (+12 707 € au lieu de +13 518 €). Les deux marchés sont désormais verrouillés à false.
         self.assertIn("bool suivreStruct = estOr ? false : estBtc ? false : structReglage", SRC)
