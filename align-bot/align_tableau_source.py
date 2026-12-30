@@ -709,7 +709,7 @@ def clarifier(texte, stop_est_suiveur=False):
         if stop_est_suiveur:
             icone = "🟢" if pts is not None and pts > 0 else "🔴" if pts is not None and pts < 0 else "⚪"
             resultat = "GAIN SÉCURISÉ" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À BE"
-            titre = f"{icone} SL SUIVEUR TOUCHÉ — {resultat}"
+            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS — {resultat}"
         else:
             titre = "🛑 SL INITIAL TOUCHÉ, SORS"
         texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
