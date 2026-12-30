@@ -398,7 +398,7 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual((evt["tp_atteints"], evt["tp_total"]), (2, 3))
         self.assertTrue(evt["stop_est_suiveur"])
-        message = "\\n".join(src.lignes_message(evt))
+        message = "\n".join(src.lignes_message(evt))
         self.assertIn("GAIN SÉCURISÉ", message)
         self.assertIn("TP atteints avant le SL : 2/3 (TP1 + TP2)", message)
         self.assertNotIn("SL INITIAL TOUCHÉ", message)
