@@ -566,8 +566,8 @@ VERSIONS_LISIBLES = {"M1-20261229-68": "suivi des positions deja ouvertes avant 
                      "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses",
                      "M1-20261229-66": "ancienne version de production ; suivi des positions deja ouvertes uniquement"}
 
-# Seule la version 64 portait encore le contrat de pré-alerte de zone exploitable.
-# Les versions 65/66/68 sont historiques et limitées au suivi des positions déjà ouvertes.
+# v64 et v68 émettent encore ZONE_APPROCHEE ; cet événement reste informatif et ne crée pas de position.
+# v65/v66 ne portaient plus ce contrat : ils restent réservés au suivi des positions déjà ouvertes.
 VERSIONS_PREALERTES = frozenset({"M1-20261228-64", "M1-20261229-68"})
 
 
