@@ -2398,7 +2398,7 @@ if barstate.islast and voirZones
             array.push(niveauxLiq, line.new(bar_index - 60, v, bar_index + 15, v, color=color.new(color.aqua, 25), style=line.style_dotted, width=1))
 
 // Order blocks M1 confirmes : lecture dans le contexte du graphique, sans requete MTF supplementaire.
-[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = timeframe.period == "1" ? f_obM1() : [na, na, na, na]
+[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()
 var int m1ObBullStart = na
 var int m1ObBearStart = na
 bool m1NouvelOBBull = timeframe.period == "1" and not na(m1ObAB) and (na(m1ObAB[1]) or m1ObAB != m1ObAB[1] or m1ObAH != m1ObAH[1])
