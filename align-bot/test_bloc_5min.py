@@ -121,7 +121,7 @@ class Regle(unittest.TestCase):
     def test_identite_ob_conservee_pendant_le_retest_strict(self):
         self.assertIn("var bool  gOB   = false", MOTEUR)
         self.assertIn("gOB   := parM1 and (cBloc or m1OBPlan)", MOTEUR)
-        self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and cBloc", MOTEUR)
+        self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", MOTEUR)
         self.assertIn("gOB   := false", MOTEUR)
         self.assertIn("bool vBloc = vOB", MOTEUR)
 
