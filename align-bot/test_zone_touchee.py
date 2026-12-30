@@ -67,7 +67,7 @@ class Graphique(unittest.TestCase):
         """HTF reste au bord ; tout OB affiche le meme quart interieur que le plan executable."""
         self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
         self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote) : (cote == 1 ? ph : pb)", PINE)
-        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", PINE)
+        self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", PINE)
         self.assertNotIn("float entPr = cote == 1 ? ph : pb", PINE)
         self.assertNotIn("(trait de validation)", PINE)
 
