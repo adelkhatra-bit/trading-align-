@@ -260,6 +260,24 @@ class SourceUnique(unittest.TestCase):
         refus_production, _ = src.controler(evt_production, attendue="M1-20261229-68")
         self.assertIn("version moteur périmée", refus_production)
 
+    def test_transition_v68_vers_v69_garde_le_suivi_sans_reautoriser_les_anciens_plans(self):
+        ancienne, nouvelle = "M1-20261229-68", "M1-20261230-69"
+        self.assertIn(ancienne, src.VERSIONS_LISIBLES)
+        self.assertIn(nouvelle, src.VERSIONS_LISIBLES)
+
+        # Une entrée/pre-alerte produite par v68 ne peut jamais être créée avec v69 actif.
+        ancien_plan = {"evenement": "PLAN", "marche": "GOLD", "sens": "LONG", "moteur": ancienne}
+        refus, _ = src.controler(ancien_plan, attendue=nouvelle)
+        self.assertIn("version moteur périmée", refus)
+
+        # En revanche les événements de suivi d'une position déjà ouverte ne sont pas rejetés
+        # par le verrou de version ; ils exigent toujours une position réellement identifiée.
+        tp = {"id": "GOLD|TP1|1798563600000", "marche": "GOLD", "evenement": "TP1",
+              "moteur": ancienne, "sens": "LONG", "tp1": 3600.0, "recu_ms": 100_000}
+        self.assertEqual(src.controler(tp, attendue=nouvelle), ([], []))
+        self.assertEqual(src.decider({}, tp, 100_000), (False, "suivi_sans_position"))
+        self.assertEqual(src.decider({}, tp, 100_000, position={"annoncee": True}), (True, "ok"))
+
     def test_aucun_deuxieme_commentateur_dans_les_canaux(self):
         """26/12, 13 h 57 : « PRESSION HAUSSIÈRE » publiée à côté d'ALIGN TABLEAU, bilans 15 min à prix externe."""
         self.assertIs(ab.COMMENTAIRE_CANAL_ACTIF, False)
