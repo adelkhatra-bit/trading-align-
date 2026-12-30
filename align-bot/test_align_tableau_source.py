@@ -256,6 +256,12 @@ class EnvoiProprietaire(unittest.TestCase):
         self.assertIn("SORS", self.envois[1][1])
 
 
+class VersionsMoteur(unittest.TestCase):
+    def test_v68_reste_acceptable_pour_suivre_les_positions_existantes(self):
+        self.assertIn("M1-20261229-68", src.VERSIONS_LISIBLES)
+        self.assertEqual(src.version_attendue(), "M1-20261230-69")
+
+
 class PreAlerteEtObjectif(unittest.TestCase):
     def _evt(self, event, **extra):
         return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue()}, **extra), 1_000)
