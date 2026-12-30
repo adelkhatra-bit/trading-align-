@@ -205,6 +205,12 @@ class SourceUnique(unittest.TestCase):
         agent = source.split("def agent(", 1)[1].split("\n\ndef ", 1)[0]
         self.assertIn("if mode_tableau_canonique():", agent)
         self.assertIn("return []", agent)
+        auto_scan = source.split("def _demarrer_scanner_scalp_auto(etat):", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", auto_scan)
+        self.assertIn("SCALP_AUTO_STOP.set()", auto_scan)
+        test_scan = source.split("def _demarrer_scanner_scalp_test(etat):", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertIn("if mode_tableau_canonique():", test_scan)
+        self.assertIn("SCALP_TEST_STOP.set()", test_scan)
 
     def test_toutes_les_alertes_et_les_deux_ponts_exigent_m1(self):
         for garde in (
