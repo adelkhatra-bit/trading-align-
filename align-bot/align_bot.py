@@ -4996,13 +4996,28 @@ def _depuis(t, maintenant):
     return "il y a " + str(m) + " min" if m < 120 else "il y a " + str(m // 60) + " h"
 
 
+def _dernier_webhook_recu(marche, maintenant):
+    """Heure de réception réelle dans le Worker, jamais l'heure du dernier polling du bridge."""
+    try:
+        with open(RELAIS_ETAT, encoding="utf-8") as f:
+            relais = json.load(f)
+        if maintenant - float(relais["t"]) > 180:
+            return None
+        symbole = align_tableau_source.SYMBOLE_MARCHE.get(marche)
+        valeur = (relais.get("webhook") or {}).get(symbole)
+        return float(valeur) / 1000 if valeur else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _ligne_battement(marche, maintenant):
     """Une ligne pour un marche. Rend (texte, souci)."""
     # Hors seance CME, le robot n'interroge volontairement pas l'or : ce n'est pas
     # une panne, et l'annoncer chaque heure la nuit et le week-end serait du bruit.
     if marche != "BTC" and not cme_ouvert(int(maintenant)):
         return "\u23f8\ufe0f " + marche + " : hors seance, rien a surveiller", False
-    lu, recu = CHAINE["lu"].get(marche), CHAINE["recu"].get(marche)
+    lu = CHAINE["lu"].get(marche)
+    recu = _dernier_webhook_recu(marche, maintenant) if mode_tableau_canonique() else CHAINE["recu"].get(marche)
     if lu is None:
         return "\u274c " + marche + " : le robot ne joint pas le relais", True
     if recu is None:
