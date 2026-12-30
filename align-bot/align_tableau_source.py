@@ -33,6 +33,7 @@ SOURCE = "ALIGN_TABLEAU"
 MAX_AGE_MS = 900_000
 # Une entrée ne se recopie que tout de suite ; un TP, un stop ou une sortie restent utiles plus longtemps.
 MAX_AGE_PLAN_MS = 180_000
+MAX_FUTURE_BAR_SKEW_MS = 30_000
 GARDER_PAR_MARCHE = 400
 CONSERVATION_MS = 86_400_000   # evenements de position : repris pendant 24 h apres une coupure (meme duree dans worker.js)
 
@@ -135,8 +136,12 @@ def normaliser(payload, recu_ms):
     if marche is None:
         return None, "marche_inconnu"
     bar = str(payload.get("bar_time") or "").strip()[:40]
+    bar_time_ms = int(bar) if re.fullmatch(r"[0-9]{12,14}", bar) else None
+    if evenement in (PLAN, PREPARATION) and bar_time_ms is None:
+        return None, "horodatage_source_absent"
     evt = {
         "id": "|".join((marche, evenement, bar or str(int(recu_ms // 60000)))),
+        "bar_time_ms": bar_time_ms,
         "marche": marche,
         "symbole": SYMBOLE_MARCHE[marche],
         "evenement": evenement,
@@ -310,9 +315,21 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
         return False, "doublon"
     # Une sortie ne se perime pas : si l'entree a ete annoncee, la sortie doit l'etre, meme apres une coupure.
     due = evt.get("evenement") == PLAN_EFFACE and bool(position) and position.get("annoncee") is True
-    if not due and now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION, PROGRESSION) else MAX_AGE_MS):
-        return False, "perime"
     ev = evt.get("evenement")
+    if not due and now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if ev in (PLAN, PREPARATION, PROGRESSION) else MAX_AGE_MS):
+        return False, "perime"
+    # L'heure de réception ne suffit pas : un webhook retardé peut arriver maintenant
+    # alors que la bougie TradingView qui l'a créé est déjà ancienne. PLAN et PREPARATION
+    # doivent être récents à la source, sans tolérer de timestamp très futur.
+    if ev in (PLAN, PREPARATION):
+        bar_time_ms = evt.get("bar_time_ms")
+        if not isinstance(bar_time_ms, int) or isinstance(bar_time_ms, bool) or bar_time_ms <= 0:
+            return False, "horodatage_source_absent"
+        age_source = now_ms - bar_time_ms
+        if age_source < -MAX_FUTURE_BAR_SKEW_MS:
+            return False, "horodatage_source_futur"
+        if age_source > MAX_AGE_PLAN_MS:
+            return False, "plan_source_perime"
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
