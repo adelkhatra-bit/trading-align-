@@ -514,7 +514,8 @@ PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_T
 _VERSION = {}
 # Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
 # Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
-VERSIONS_LISIBLES = {"M1-20261230-70": "suivi des positions ouvertes avant le rattachement des OB M1",
+VERSIONS_LISIBLES = {"M1-20261230-71": "moteur M1 rapide ; OB M1 source commune entree et stop",
+                     "M1-20261230-70": "suivi des positions ouvertes avant le rattachement des OB M1",
                      "M1-20261230-69": "suivi des positions ouvertes avant la correction de base MGC",
                      "M1-20261229-68": "suivi des positions deja ouvertes avant le stop suiveur OB confirme",
                      "M1-20261226-16": "sans reference de scenario, sans zone d'origine du plan, sans progression",
