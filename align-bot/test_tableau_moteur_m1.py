@@ -87,7 +87,7 @@ class MoteurM1(unittest.TestCase):
     def test_donnees_du_graphique_tradingview_uniquement(self):
         self.assertNotIn("yahoo", SRC.lower())
         for appel in re.findall(r"request\.\w+\(([^,]+),", SRC):
-            self.assertIn(appel, ("syminfo.tickerid", 'estBtc ? "CME:MBT1!" : "COMEX:GC1!"'))
+            self.assertIn(appel, ("syminfo.tickerid", 'estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!"'))
 
     def test_le_stop_suit_la_structure_avec_une_marge(self):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
@@ -332,7 +332,7 @@ class DeclencheurEtProtection(unittest.TestCase):
             self.assertIn('\\"%s\\"' % champ, base)
 
     def test_prix_topstep_du_btc_mesure_ou_absent(self):
-        self.assertIn('estBtc ? "CME:MBT1!" : "COMEX:GC1!"', SRC)
+        self.assertIn('estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!"', SRC)
         self.assertIn("math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure", SRC)      # jamais l'ecart de l'or
 
     def test_grosses_unites_et_zones_sur_les_deux_marches(self):

@@ -289,7 +289,8 @@ class EnvoiProprietaire(unittest.TestCase):
 class VersionsMoteur(unittest.TestCase):
     def test_v68_reste_acceptable_pour_suivre_les_positions_existantes(self):
         self.assertIn("M1-20261229-68", src.VERSIONS_LISIBLES)
-        self.assertEqual(src.version_attendue(), "M1-20261230-69")
+        self.assertIn("M1-20261230-69", src.VERSIONS_LISIBLES)
+        self.assertEqual(src.version_attendue(), "M1-20261230-70")
 
 
 class PreAlerteEtObjectif(unittest.TestCase):
