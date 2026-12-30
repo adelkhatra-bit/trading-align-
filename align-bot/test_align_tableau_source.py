@@ -44,6 +44,36 @@ class Normalisation(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual(evt["marche"], "BTC")
 
+    def test_equivalents_topstep_sont_conserves_sans_recalcul(self):
+        evt, err = src.normaliser(plan(
+            top_entry=3593.6, top_sl=3583.6, top_tp1=3603.6,
+            top_tp2=3613.6, top_tp3=3623.6), 1_000)
+        self.assertIsNone(err)
+        self.assertEqual(
+            (evt["top_entry"], evt["top_sl"], evt["top_tp1"], evt["top_tp2"], evt["top_tp3"]),
+            (3593.6, 3583.6, 3603.6, 3613.6, 3623.6),
+        )
+
+    def test_tp_atteint_affiche_niveau_tradingview_et_topstep(self):
+        evt, err = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "TP3", "tickerid": OR, "sens": "LONG",
+            "tp3": 3610.0, "top_tp3": 3623.6,
+        }, 1_000)
+        self.assertIsNone(err)
+        message = "\\n".join(src.lignes_message(evt))
+        self.assertIn("TradingView : 3610", message)
+        self.assertIn("Topstep : 3623.6", message)
+
+    def test_stop_deplace_affiche_equivalent_topstep(self):
+        evt, err = src.normaliser({
+            "source": "ALIGN_TABLEAU", "event": "STOP_DEPLACE", "tickerid": OR, "sens": "LONG",
+            "stop_suiveur": 3582.0, "top_sl": 3595.6,
+        }, 1_000)
+        self.assertIsNone(err)
+        message = "\\n".join(src.lignes_message(evt))
+        self.assertIn("TradingView : 3582", message)
+        self.assertIn("Topstep : 3595.6", message)
+
     def test_source_etrangere_refusee(self):
         self.assertEqual(src.normaliser(plan(source="AUTRE"), 1_000)[1], "source_inconnue")
 
