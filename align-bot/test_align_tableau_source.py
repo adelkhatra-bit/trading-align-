@@ -291,7 +291,15 @@ class VersionsMoteur(unittest.TestCase):
         self.assertIn("M1-20261230-70", src.VERSIONS_LISIBLES)
         self.assertIn("M1-20261230-69", src.VERSIONS_LISIBLES)
         self.assertIn("M1-20261229-68", src.VERSIONS_LISIBLES)
+        self.assertIn("M1-20261230-71", src.VERSIONS_LISIBLES)
         self.assertEqual(src.version_attendue(), "M1-20261230-71")
+
+    def test_version_canonique_71_peut_completer_un_scenario_de_preparation(self):
+        evt = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PREPARATION", "tickerid": OR,
+                              "bar_time": "1798646400000", "moteur": "M1-20261230-71",
+                              "sens": "SHORT", "texte": "Entree prevue  3566.71"}, 1_000)[0]
+        obtenu = src.completer_scenario({}, evt)
+        self.assertTrue(obtenu.get("scenario"))
 
 
 class PreAlerteEtObjectif(unittest.TestCase):
