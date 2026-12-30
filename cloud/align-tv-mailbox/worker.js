@@ -109,6 +109,14 @@ export function nettoyerTableau(payload) {
   }
   if (payload.sens === "LONG" || payload.sens === "SHORT") propre.sens = payload.sens;
   if (typeof payload.ob === "boolean") propre.ob = payload.ob;
+  // Clôture ALIGN : ces faits sont produits par le Pine et nécessaires au résultat Telegram.
+  // Ne jamais convertir une chaîne, un booléen ou une valeur hors plage en compteur.
+  if (event === "PLAN_EFFACE") {
+    for (const cle of ["tp_atteints", "tp_total"]) {
+      if (Number.isInteger(payload[cle]) && payload[cle] >= 0 && payload[cle] <= 3) propre[cle] = payload[cle];
+    }
+    if (typeof payload.stop_est_suiveur === "boolean") propre.stop_est_suiveur = payload.stop_est_suiveur;
+  }
   // Contexte du contrôle fait par le bot avant d'annoncer une entrée : sens du jour, sens de la 1 h et ATR 15 min.
   if (payload.jour === -1 || payload.jour === 0 || payload.jour === 1) propre.jour = payload.jour;
   if (payload.h1 === -1 || payload.h1 === 0 || payload.h1 === 1) propre.h1 = payload.h1;
