@@ -112,6 +112,10 @@ class MoteurM1(unittest.TestCase):
 
     def test_zones_solides_le_suiveur_attend_une_vraie_resistance_cassee(self):
         """Adel, 26 decembre : « c'est une fois qu'on a casse une resistance vers le haut, a partir de la, on deplace le suiveur »."""
+        g = GESTION.split("if slS and solide and barstate.isconfirmed and array.size(solB) > 0")[1].split("if vBloc")[0]
+        self.assertIn("array.get(solR, x) == -vSens and (vSens == 1 ? close > array.get(solH, x) : close < array.get(solB, x))", g)
+        self.assertIn("(vSens == 1 ? array.get(solB, x) : array.get(solH, x)) - vSens * margeSL * nz(atr15)", g)
+        self.assertLess(GESTION.index("if slS and solide"), GESTION.index("// Cliquet : le stop ne s'eloigne jamais."))
         self.assertIn("bool nouvelObA = not na(aB60Conf)", GESTION)
         self.assertIn("bool nouvelObV = not na(vH60Conf)", GESTION)
         self.assertIn("float margeOb = margeOBTicks * syminfo.mintick", GESTION)
