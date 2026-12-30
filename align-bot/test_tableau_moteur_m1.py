@@ -718,7 +718,13 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
 
     def test_order_blocks_m1_acheteur_et_vendeur_sont_visibles_sur_le_chart_m1(self):
-        self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src)
+        self.assertIn("float m1ObAB = etat.m1ObAB", self.src)
+        self.assertIn("float m1ObAH = etat.m1ObAH", self.src)
+        self.assertIn("float m1ObVB = etat.m1ObVB", self.src)
+        self.assertIn("float m1ObVH = etat.m1ObVH", self.src)
+        moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
+        self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", moteur)
+        self.assertNotIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src[self.src.index("var array<box> trous"):])
         self.assertIn('if timeframe.period == "1"', self.src)
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
         self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
@@ -726,9 +732,26 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1ObBullStart := bar_index - 1", self.src)
         self.assertIn("m1ObBearStart := bar_index - 1", self.src)
 
+
+    def test_m1_order_block_is_the_entry_zone_and_initial_stop(self):
+        moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
+        self.assertIn("bool m1OBPlan = not solide", moteur)
+        self.assertIn("f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
+        self.assertIn("f_stopOBValide(", moteur)
+        self.assertIn("or m1OBPlan", moteur)
+        self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
+        self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB", moteur)
+        self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
+        self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
+
+    def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
+        self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
+        self.assertIn("math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))", self.src)
+        self.assertIn("risque <= 0.75 * atr15", self.src)
+
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 39)
-        self.assertIn('VERSION_MOTEUR = "M1-20261230-69"', self.src)
+        self.assertIn('VERSION_MOTEUR = "M1-20261230-70"', self.src)
         debut = self.src.index("var array<box> trous = array.new<box>()")
         fin = self.src.index("pos = place", debut)
         bloc = self.src[debut:fin]
