@@ -1079,7 +1079,7 @@ f_moteur() =>
         sensFiltre := 0
 
     int sensAvant = sensFiltre
-    bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d4) == -sensAvant or nz(dD) == -sensAvant)
+    bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or d4 == -sensAvant or nz(dD) == -sensAvant)
     if refuserContre and grosseContre
         sensFiltre := 0
 
@@ -1367,7 +1367,7 @@ f_moteur() =>
                 cVu := na
             // Priorite au meilleur OB eligible parmi Daily / H4 / H1 / M15 / M5.
             bool blocDedans = obTf != 0 and dBloc != 0 and not na(oB) and not na(oH)
-            if blocDedans and nz(d4) != -dBloc and (na(cVu) or math.abs(oB - cVu) > 0.25 * atr15)
+            if blocDedans and d4 != -dBloc and (na(cVu) or math.abs(oB - cVu) > 0.25 * atr15)
                 cE  := 1
                 cBloc := true
                 cTf := obTf
@@ -1385,7 +1385,7 @@ f_moteur() =>
                     float b = array.get(solB, x)
                     float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and zs != 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d4) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and zs != 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and d4 != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
                         cBloc := false
                         cTf := 0
@@ -1418,7 +1418,7 @@ f_moteur() =>
                 cC := cS == 1 ? dH1 : dL1
                 cT := time
                 cVu := oB
-            if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d4) == -cS or time - cT > 4 * 3600000
+            if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or d4 == -cS or time - cT > 4 * 3600000
                 cE := 0
                 cTf := 0
                 cBloc := false
@@ -1450,7 +1450,7 @@ f_moteur() =>
             float b = array.get(solB, x)
             float h = array.get(solH, x)
             float tape = zs == 1 ? pl1 : ph1
-            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and nz(d4) != -zs
+            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and d4 != -zs
                 bool pres = zs == 1 ? tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h
                 bool meche = (zs == 1 ? corpsBas3 - bas3 : haut3 - corpsHaut3) >= 0.3 * ampleur3
                 if pres and meche
@@ -1689,7 +1689,7 @@ f_moteur() =>
         raison := parM1 ? "Retournement confirme en M1, confiance " + str.tostring(m1Conf) + "/100" : parCassure ? "Retest de la ligne cassee " + str.tostring(retNiv, format.mintick) + " (regle non mesuree)" : (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
     else if refuserContre and grosseContre
         // On nomme celle qui s'oppose : un blocage sans raison lisible ne sert a rien.
-        raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (nz(d4) == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + "— contre le plan"
+        raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (d4 == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + "— contre le plan"
     else if sensFiltre == 0
         raison := "Sens flou — on ne prend pas"
     else if dansZone
@@ -2175,7 +2175,7 @@ f_zoneEntree(int ut, int cote) => not solide or f_utEntree(math.abs(ut), cote, e
 // Adel, 28 decembre 17 h 35 : « je ne vois pas pourquoi on voit les zones d'achat si on n'achete pas, il faut les mettre en gris », puis 17 h 37 :
 // « quand la surcharge va s'allumer, la zone s'allumera pour dire que ca y est ». Eteinte = aucune entree possible ici en ce moment ; meme regle que
 // le moteur, achat et short, BTC et or. AFFICHAGE SEULEMENT.
-f_eteinte(int ut, int cote) => vSens != 0 or nz(d4) == -cote or not f_zoneEntree(ut, cote)
+f_eteinte(int ut, int cote) => vSens != 0 or d4 == -cote or not f_zoneEntree(ut, cote)
 // Les zones, dessinees sur le graphique affiche.
 var box[] boites = array.new<box>()
 if barstate.islast
@@ -2309,7 +2309,7 @@ f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
 // Ne jamais ecrire " pas d'accord " quand les deux unites vont dans le meme sens : nommer celle qui s'oppose.
 string sensNom = sensSource == "H1 + M5" ? "1h et 5m" : sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m"
 int sensDuo = sensSource == "H1 + M5" ? (nz(d60) == nz(d5) ? nz(d60) : 0) : sensSource == "H1 + H4" ? (nz(d60) == nz(d240) ? nz(d60) : 0) : sensSource == "H4 seul" ? nz(d240) : (nz(d15) == nz(d5) ? nz(d15) : 0)
-string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d5) == -sensDuo and sensSource == "H1 + M5" ? " 5m" : "") + (nz(d4) == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
+string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d5) == -sensDuo and sensSource == "H1 + M5" ? " 5m" : "") + (d4 == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
 
 string entete = str.replace(raison, "   (", "\n(")      // 13 h : « que le texte revienne a la ligne pour pas qu'il bouffe tout l'espace »
      + "\n" + sensNom + " : " + (sensDuo == 0 ? "PAS D'ACCORD" : (sensDuo == 1 ? "HAUSSE" : "BAISSE") + (sensFiltre != 0 ? "" : sensContre != "" ? ", mais contre :" + sensContre : ", 5m pas encore prete"))
@@ -2832,7 +2832,7 @@ f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, 
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = ut < 0 ? f_entreeOB(bz, hz, sz) : (sz == 1 ? hz : bz)
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d4) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    string avis = d4 == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
@@ -3158,7 +3158,7 @@ if barstate.islast
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
-        bool contre = nz(d4) == -tS
+        bool contre = d4 == -tS
         bool loin = contre or not gOn and (tS == 1 ? close - tH : tB - close) > arrPortee
         if tS != 0 and not na(tN) and not loin
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
