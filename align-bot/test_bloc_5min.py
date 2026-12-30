@@ -205,7 +205,7 @@ class Telegram(parcours.ParcoursEntree):
                                               ("CRYPTO:BTCUSD", "BTC", 1, 47620.0, 140.0), ("FOREXCOM:XAUUSD", "GOLD", 1, 3590.3, 6.7))):
             with self.subTest(marche=m, sens=s):
                 self.envois, self.recus_abonnes = [], []
-                t, ref = self.T0 + n * 7_200_000, f"{'BTC' if m == 'BTC' else 'OR'}-261228-19{n}0"
+                t, ref = self.T0 + n * 1_000, f"{'BTC' if m == 'BTC' else 'OR'}-261228-19{n}0"
                 sl, tp = round(e - s * r, 2), [round(e + s * k * r, 2) for k in (1.01, 2, 3)]
                 j = dict(sens="LONG" if s == 1 else "SHORT", scenario=ref, position=str(t), entry=e, sl=sl)
                 self.alerte("PLAN", tk, t, **j, tp1=tp[0], tp2=tp[1], tp3=tp[2])
