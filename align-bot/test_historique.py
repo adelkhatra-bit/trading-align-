@@ -129,26 +129,34 @@ class CopieDurable(unittest.TestCase):
         self.assertLess(WORKFLOW.index("align_historique.py copier"), WORKFLOW.index("- name: Sauver l'historique complet"))
 
     def test_main_signale_une_panne_de_copie_du_coffre(self):
-        with mock.patch.object(h, "CHEMIN", self.chemin), \\
-             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value="jeton-test"), \\
-             mock.patch.object(h, "copier", side_effect=OSError("coffre indisponible")):
+        with (
+            mock.patch.object(h, "CHEMIN", self.chemin),
+            mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value="jeton-test"),
+            mock.patch.object(h, "copier", side_effect=OSError("coffre indisponible")),
+        ):
             self.assertEqual(h.main(["align_historique.py", "copier"]), 1)
 
     def test_main_signale_une_panne_de_restauration_quand_le_cache_est_absent(self):
         chemin = os.path.join(self.d.name, "cache-absent", "tableau.jsonl")
-        with mock.patch.object(h, "CHEMIN", chemin), \\
-             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value="jeton-test"), \\
-             mock.patch.object(h, "restaurer", side_effect=OSError("coffre indisponible")):
+        with (
+            mock.patch.object(h, "CHEMIN", chemin),
+            mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value="jeton-test"),
+            mock.patch.object(h, "restaurer", side_effect=OSError("coffre indisponible")),
+        ):
             self.assertEqual(h.main(["align_historique.py", "restaurer"]), 1)
 
     def test_main_signale_un_jeton_absent_pour_la_copie_durable(self):
-        with mock.patch.object(h, "CHEMIN", self.chemin), \\
-             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""):
+        with (
+            mock.patch.object(h, "CHEMIN", self.chemin),
+            mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""),
+        ):
             self.assertEqual(h.main(["align_historique.py", "copier"]), 2)
 
     def test_restauration_ne_requiert_pas_le_reseau_quand_le_cache_local_existe(self):
-        with mock.patch.object(h, "CHEMIN", self.chemin), \\
-             mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""):
+        with (
+            mock.patch.object(h, "CHEMIN", self.chemin),
+            mock.patch("align_tv_mailbox_feeder.jeton_lecture", return_value=""),
+        ):
             self.assertEqual(h.main(["align_historique.py", "restaurer"]), 0)
 
 
