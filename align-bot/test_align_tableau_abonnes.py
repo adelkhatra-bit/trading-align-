@@ -206,6 +206,22 @@ class Diffusion(unittest.TestCase):
         self._tour([evt])
         self.assertEqual(self.envois, [])
 
+    def test_arrivee_zone_est_diffusee_meme_si_avis_bloque_entree(self):
+        evt = evenement(
+            src.ZONE_APPROCHEE,
+            "🎯 ZONE PROCHE — BTCUSD  VENTE (short)\nSL prévu 50206.02\nAvis la 4 h est CONTRE",
+            ticker=BTC,
+            sens="SHORT",
+            moteur=src.version_attendue(),
+            zone_low=49329.65,
+            zone_high=49473.57,
+        )
+        self._tour([evt])
+        publics = [texte for cid, texte, _ in self.envois if cid == "-1002"]
+        self.assertEqual(len(publics), 1)
+        self.assertIn("Pas d'entrée pour l'instant : la 4 h est contre.", publics[0])
+        self.assertIn("N'entre pas encore", publics[0])
+
     def test_plan_refuse_est_marque_et_ne_rejoue_pas(self):
         evt = plan()
         with mock.patch.object(src, "decider", return_value=(False, "trop_rapproche")):
