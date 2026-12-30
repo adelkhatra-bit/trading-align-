@@ -60,10 +60,12 @@ class AlignTelegramDiagTests(unittest.TestCase):
                 "recu": {"BTC": now, "GOLD": now},
                 "evt": {}, "livre": {},
             }
-            with patch.object(ab, "RELAIS_ETAT", relay_path), \\
-                 patch.object(ab, "CHAINE", state), \\
-                 patch.object(ab, "mode_tableau_canonique", return_value=True), \\
-                 patch.object(ab, "cme_ouvert", return_value=True):
+            with (
+                patch.object(ab, "RELAIS_ETAT", relay_path),
+                patch.object(ab, "CHAINE", state),
+                patch.object(ab, "mode_tableau_canonique", return_value=True),
+                patch.object(ab, "cme_ouvert", return_value=True),
+            ):
                 texte, souci = ab.etat_battement(now)
 
         self.assertTrue(souci)
