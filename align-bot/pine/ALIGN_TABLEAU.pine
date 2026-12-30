@@ -1320,7 +1320,7 @@ f_moteur() =>
                 int tfOB = array.get(obUnites, k)
                 float basOB = array.get(obBas, k)
                 float hautOB = array.get(obHaut, k)
-                bool eligibleOB = f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc
+                bool eligibleOB = tfOB == 5 ? s5m == dBloc : (f_utEntree(tfOB, dBloc, tVendu, tAchete) or dTend == dBloc)
                 bool toucheOB = not na(basOB) and not na(hautOB) and (dBloc == 1 ? low <= hautOB and high >= basOB and close >= basOB : high >= basOB and low <= hautOB and close <= hautOB)
                 float entreeOB = eligibleOB and toucheOB ? f_entreeOB(basOB, hautOB, dBloc) : na
                 float stopOB = eligibleOB and toucheOB ? f_stopOB(basOB, hautOB, dBloc, atr15) : na
