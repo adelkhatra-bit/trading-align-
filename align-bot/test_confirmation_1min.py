@@ -82,7 +82,7 @@ class Code(unittest.TestCase):
         self.assertIn("    if solide\n        m1Sens := cNeuf ? cS : 0", MOTEUR)
         self.assertIn("bool solide = estBtc or estOr", PINE)
         self.assertIn('estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")', PINE)
-        self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
+        self.assertIn("else if nz(x4) == -s\n            m := \"la 4 h est contre\"", PINE)
 
     def test_les_deux_traits_lisent_le_moteur_en_1_minute_sans_position(self):
         dessin = PINE.split("Etat lu =")[1]
