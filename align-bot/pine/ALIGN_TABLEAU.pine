@@ -2410,8 +2410,8 @@ if barstate.islast and voirZones
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
     f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
-    f_trouM5(blocAB, blocAH, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR\\ninvalidé si clôture M5 dessous")
-    f_trouM5(blocVB, blocVH, color.red, "M5 SHORT — ORDER BLOCK VENDEUR\\ninvalidé si clôture M5 au-dessus")
+    f_trouM5(blocAB, blocAH, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR\ninvalidé si clôture M5 dessous")
+    f_trouM5(blocVB, blocVH, color.red, "M5 SHORT — ORDER BLOCK VENDEUR\ninvalidé si clôture M5 au-dessus")
     // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
     if timeframe.period == "1"
         f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous", m1ObBullStart)
