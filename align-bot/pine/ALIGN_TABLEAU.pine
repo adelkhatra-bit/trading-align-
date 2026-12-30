@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261229-68"
+VERSION_MOTEUR = "M1-20261230-69"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -50,7 +50,8 @@ VERSION_MOTEUR = "M1-20261229-68"
 // 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
 // 67 (29 decembre) : OB5 prioritaire ; entree interieure et risque plafonne a 0,75 ATR15.
  // 68 (29 decembre) : selection OB 5m/15m/1h/4h/jour selon le filtre directeur unique ; remplacement par un OB superieur touche ; TP sur les prochaines structures ALIGN.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 17, 0)
+// 69 (30 decembre) : GOLD = H1 + M5 ; H4 informative seulement sur GOLD ; le frein H4 reste actif sur BTC et les autres marches.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 30, 0, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -76,7 +77,7 @@ entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournem
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
 exigerOB    = input.bool(true, "Retournement : n'entrer que si ca part d'un ORDER BLOCK 1h / 4h / jour", group=gS, tooltip="Adel, 23 decembre : \" les grandes unites de temps donnent les order blocks, les petites font rentrer \". Achat : le creux doit etre dans un order block d'achat. Vente : le sommet doit etre dans un order block de vente. Regle pas encore mesuree.")
 forceCassure = input.int(1, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
-refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
+refuserContre= input.bool(true, "Refuser le trade si les grandes unites actives sont CONTRE", group=gS, tooltip="H4 est informative sur GOLD, mais reste un frein sur BTC et les autres marches. Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
 sensReglage = input.string("M15 + M5 (actuel)", "🔒 Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, display = display.none, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
 bordReglage = input.bool(false, "🔒 Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
@@ -110,6 +111,8 @@ voirInfos  = input.bool(false, "Alertes d'information, meme sans entree possible
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
+// Un seul signal de frein H4 : neutre sur GOLD, identique a la H4 sur BTC et les autres marches.
+bool frein4 = not estOr
 // BTC ET OR : zones solides 4 h, 1 h, 15 min, confirmation en 1 min, pre-alerte avec le plan prevu. Adel, 27 decembre :
 // « fais ce que tu as fait sur le BTC » sur l'or.
 bool solide = estBtc or estOr
@@ -125,7 +128,7 @@ int SURCHARGE_15_MS = 2 * 3600000
 f_utEntree(int ut, int s, int tVendu, int tAchete) => math.abs(ut) >= UT_ENTREE_MINI or time - (s == 1 ? tVendu : tAchete) <= SURCHARGE_15_MS
 // Verrou : or et BTC gardent TOUJOURS les reglages mesures pour eux, quoi que dise la fenetre de reglages.
 // Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
-string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
+string sensSource = estOr ? "H1 + M5" : estBtc ? "M15 + M5 (actuel)" : sensReglage
 // Adel, 26 decembre : « pourquoi le marche il est parti a 48 710 et on n'a pas pu l'attraper ? »
 // Reponse mesuree : le BTC ATTENDAIT la bougie de confirmation. Le 26 decembre a 04h25, au creux
 // a 48 738, le moteur etait VENDEUR et l'est reste pendant les +537 points qui ont suivi, parce que
@@ -741,7 +744,7 @@ f_toucheEntree(int sens, float entree, float clotureAvant, float bas, float haut
 // or, 19 octobre - 24 decembre 2026 : avant 408 entrees +605 points (47 % gagnantes, creux 102) ; apres 148 entrees
 // +511 points (55 % gagnantes, creux 74). BTC, 26 octobre - 24 decembre : avant 226 entrees +11 839 points (creux 2 106) ;
 // apres 179 entrees +15 037 (creux 2 571). Les entrees retirees sur l'or ne rapportaient rien au total.
-f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, float x60, float x240, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
+f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, float x60, float x4, float corps15, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     string m = ""
     if s != 0
         // Un plan de zone pouvait sortir avec un stop du mauvais cote (or, 23 decembre : vente 3585.56, stop 3584.28).
@@ -749,7 +752,7 @@ f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, f
             m := "le stop est du mauvais cote"
         else if not (blocOB ? f_stopOBValide(ent, st, atr15) : f_stopLarge(ent, st, atr15))
             m := "stop trop serre"
-        else if nz(x240) == -s
+        else if nz(x4) == -s
             m := "la 4 h est contre"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
@@ -1040,6 +1043,7 @@ f_moteur() =>
     [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, "15",  f_dir())
     [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, "60",  f_dir())
     [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, "240", f_dir())
+    int d4 = frein4 ? nz(d240) : 0
     [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, "D",   f_dir())
     [d1,   rsi1, rt1, bg1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
@@ -1047,10 +1051,12 @@ f_moteur() =>
 
     // Le filtre mesure : M15 et M5 d'accord, et le journalier qui ne s'y oppose pas.
     // Adel, 23 decembre : " les grosses unites de temps parlent, les petites font rentrer. "
-    // H1 + H4 : le sens vient des deux heures, le 5 min doit etre d'accord pour entrer.
+    // H1 + M5 : GOLD prend son sens sur H1 et le M5 confirme ; la 4 h reste informative.
     // H4 seul : le sens vient des 4 h, le 5 min ET le 15 min doivent etre d'accord.
     // M15 + M5 : la regle d'origine, le journalier ne doit pas s'y opposer.
-    sensFiltre = sensSource == "H1 + H4"
+    sensFiltre = sensSource == "H1 + M5"
+         ? (nz(d60) != 0 and nz(d60) == nz(d5) ? nz(d60) : 0)
+         : sensSource == "H1 + H4"
          ? (nz(d60) != 0 and nz(d60) == nz(d240) and nz(d5) == nz(d60) ? nz(d60) : 0)
          : sensSource == "H4 seul"
          ? (nz(d240) != 0 and nz(d5) == nz(d240) and nz(d15) == nz(d240) ? nz(d240) : 0)
@@ -1070,7 +1076,7 @@ f_moteur() =>
         sensFiltre := 0
 
     int sensAvant = sensFiltre
-    bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d240) == -sensAvant or nz(dD) == -sensAvant)
+    bool grosseContre = sensAvant != 0 and (nz(d60) == -sensAvant or nz(d4) == -sensAvant or nz(dD) == -sensAvant)
     if refuserContre and grosseContre
         sensFiltre := 0
 
@@ -1177,9 +1183,9 @@ f_moteur() =>
          : m1Sens == -1 ? f_dedansV(m1Ext, vBD, vHD, atr15) or f_dedansV(m1Ext, vB240, vH240, atr15) or f_dedansV(m1Ext, vB60, vH60, atr15) : false
     float h4Pour = m1Sens == 1 ? probaH4 : 100 - probaH4
     int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansOB ? 15 : 0)
-         + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
-         + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
-    bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
+         + (frein4 ? (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0) : 0)
+         + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d4 == m1Sens ? 5 : d4 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
+    bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d4 == -m1Sens and not m1DansOB and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : f_stopM1(m1Ext, m1Sens, close, atr1, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h)
     var int m1Pris = na
     // Une bougie de 5 min ne compte que terminee, en direct comme dans la mesure.
@@ -1286,7 +1292,7 @@ f_moteur() =>
     // GOLD : les OB suivent le filtre directeur H1/H4/M5 deja valide par le moteur ; le Daily oppose est deja veto.
     // Un Daily neutre ne doit pas effacer un OB H1/H4 valide. Les unites inferieures gardent la regle surcharge / H1+Daily.
     // Le choix favorise le plus haut OB vendeur (ou le plus bas OB acheteur) touche ; a prix comparable, le TF superieur gagne.
-    int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)
+    int dBloc = estOr ? nz(sensFiltre) : (nz(d4) == dTend ? dTend : 0)
     // Tableaux persistants : evite de recreer trois arrays a chaque bougie M1.
     var array<float> obBas = array.new_float(5, na)
     var array<float> obHaut = array.new_float(5, na)
@@ -1358,7 +1364,7 @@ f_moteur() =>
                 cVu := na
             // Priorite au meilleur OB eligible parmi Daily / H4 / H1 / M15 / M5.
             bool blocDedans = obTf != 0 and dBloc != 0 and not na(oB) and not na(oH)
-            if blocDedans and nz(d240) != -dBloc and (na(cVu) or math.abs(oB - cVu) > 0.25 * atr15)
+            if blocDedans and nz(d4) != -dBloc and (na(cVu) or math.abs(oB - cVu) > 0.25 * atr15)
                 cE  := 1
                 cBloc := true
                 cTf := obTf
@@ -1376,7 +1382,7 @@ f_moteur() =>
                     float b = array.get(solB, x)
                     float h = array.get(solH, x)
                     bool dedans = zs == 1 ? low <= h and close >= b : high >= b and close <= h
-                    if cE == 0 and zs != 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d240) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
+                    if cE == 0 and zs != 0 and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and dedans and nz(d4) != -zs and (na(cVu) or math.abs(b - cVu) > 0.25 * atr15)
                         cE  := 1
                         cBloc := false
                         cTf := 0
@@ -1409,7 +1415,7 @@ f_moteur() =>
                 cC := cS == 1 ? dH1 : dL1
                 cT := time
                 cVu := oB
-            if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000
+            if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d4) == -cS or time - cT > 4 * 3600000
                 cE := 0
                 cTf := 0
                 cBloc := false
@@ -1441,7 +1447,7 @@ f_moteur() =>
             float b = array.get(solB, x)
             float h = array.get(solH, x)
             float tape = zs == 1 ? pl1 : ph1
-            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and nz(d240) != -zs
+            if not mFait and not cNeuf and array.get(solX, x) == 0 and (f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs) and not na(tape) and nz(d4) != -zs
                 bool pres = zs == 1 ? tape <= h + 0.6 * atr15 and tape >= b : tape >= b - 0.6 * atr15 and tape <= h
                 bool meche = (zs == 1 ? corpsBas3 - bas3 : haut3 - corpsHaut3) >= 0.3 * ampleur3
                 if pres and meche
@@ -1623,7 +1629,7 @@ f_moteur() =>
                     pEnt := prixZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1 and cBloc, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1 and cBloc, d15, d60, d4, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -1680,7 +1686,7 @@ f_moteur() =>
         raison := parM1 ? "Retournement confirme en M1, confiance " + str.tostring(m1Conf) + "/100" : parCassure ? "Retest de la ligne cassee " + str.tostring(retNiv, format.mintick) + " (regle non mesuree)" : (entreeAuBord ? "Zone touchee " : "Confirme ") + (nz(pAge) > 0 ? "il y a " + str.tostring(nz(pAge) * 5) + " min" : "a l'instant")
     else if refuserContre and grosseContre
         // On nomme celle qui s'oppose : un blocage sans raison lisible ne sert a rien.
-        raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (nz(d240) == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + "— contre le plan"
+        raison := "Bloque par " + (nz(d60) == -sensAvant ? "1h " : "") + (nz(d4) == -sensAvant ? "4h " : "") + (nz(dD) == -sensAvant ? "jour " : "") + "— contre le plan"
     else if sensFiltre == 0
         raison := "Sens flou — on ne prend pas"
     else if dansZone
@@ -1986,7 +1992,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not stopM1Ok ? (cBloc ? "stop OB hors gabarit (0,10 a 0,75 ATR15)" : "stop trop serre") : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, cBloc, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not stopM1Ok ? (cBloc ? "stop OB hors gabarit (0,10 a 0,75 ATR15)" : "stop trop serre") : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, cBloc, d15, d60, d4, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -2056,6 +2062,7 @@ int d5 = etat.d5
 int d15 = etat.d15
 int d60 = etat.d60
 int d240 = etat.d240
+int d4 = frein4 ? nz(d240) : 0
 int dD = etat.dD
 int sensFiltre = etat.sensFiltre
 float atr15 = etat.atr15
@@ -2165,7 +2172,7 @@ f_zoneEntree(int ut, int cote) => not solide or f_utEntree(math.abs(ut), cote, e
 // Adel, 28 decembre 17 h 35 : « je ne vois pas pourquoi on voit les zones d'achat si on n'achete pas, il faut les mettre en gris », puis 17 h 37 :
 // « quand la surcharge va s'allumer, la zone s'allumera pour dire que ca y est ». Eteinte = aucune entree possible ici en ce moment ; meme regle que
 // le moteur, achat et short, BTC et or. AFFICHAGE SEULEMENT.
-f_eteinte(int ut, int cote) => vSens != 0 or nz(d240) == -cote or not f_zoneEntree(ut, cote)
+f_eteinte(int ut, int cote) => vSens != 0 or nz(d4) == -cote or not f_zoneEntree(ut, cote)
 // Les zones, dessinees sur le graphique affiche.
 var box[] boites = array.new<box>()
 if barstate.islast
@@ -2297,9 +2304,9 @@ f_douteRsi(float v, float rt) => v >= 45 and v <= 55 or nz(rt) >= 80
 f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
 
 // Ne jamais ecrire " pas d'accord " quand les deux unites vont dans le meme sens : nommer celle qui s'oppose.
-string sensNom = sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m"
-int sensDuo = sensSource == "H1 + H4" ? (nz(d60) == nz(d240) ? nz(d60) : 0) : sensSource == "H4 seul" ? nz(d240) : (nz(d15) == nz(d5) ? nz(d15) : 0)
-string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d240) == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
+string sensNom = sensSource == "H1 + M5" ? "1h et 5m" : sensSource == "H1 + H4" ? "1h et 4h" : sensSource == "H4 seul" ? "4h" : "15m et 5m"
+int sensDuo = sensSource == "H1 + M5" ? (nz(d60) == nz(d5) ? nz(d60) : 0) : sensSource == "H1 + H4" ? (nz(d60) == nz(d240) ? nz(d60) : 0) : sensSource == "H4 seul" ? nz(d240) : (nz(d15) == nz(d5) ? nz(d15) : 0)
+string sensContre = sensDuo == 0 ? "" : (nz(d60) == -sensDuo ? " 1h" : "") + (nz(d5) == -sensDuo and sensSource == "H1 + M5" ? " 5m" : "") + (nz(d4) == -sensDuo ? " 4h" : "") + (nz(dD) == -sensDuo ? " jour" : "") + (nz(dW) == -sensDuo ? " semaine" : "")
 
 string entete = str.replace(raison, "   (", "\n(")      // 13 h : « que le texte revienne a la ligne pour pas qu'il bouffe tout l'espace »
      + "\n" + sensNom + " : " + (sensDuo == 0 ? "PAS D'ACCORD" : (sensDuo == 1 ? "HAUSSE" : "BAISSE") + (sensFiltre != 0 ? "" : sensContre != "" ? ", mais contre :" + sensContre : ", 5m pas encore prete"))
@@ -2441,7 +2448,7 @@ if barstate.islast
     // Adel, 23 decembre : " arrete de faire des phrases, fais un mot clair ", et
     // " le message, tu l'envoies sur Telegram, ca bouffe toute la place ".
     // Le panneau reste donc court ; le detail part dans le texte des alertes.
-    table.cell(t, 0, 0, nz(d240) != 0 and str.contains(verdict, "ATTENDS") ? "⏳ CHERCHE UN " + (d240 == 1 ? "LONG  (4 h en HAUSSE)" : "SHORT  (4 h en BAISSE)") : verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
+    table.cell(t, 0, 0, nz(d4) != 0 and str.contains(verdict, "ATTENDS") ? "⏳ CHERCHE UN " + (d4 == 1 ? "LONG  (4 h en HAUSSE)" : "SHORT  (4 h en BAISSE)") : verdict, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=fond)
     table.merge_cells(t, 0, 0, 5, 0)
     table.cell(t, 0, 1, entete, text_color=color.new(color.white, 10), text_size=tx, text_halign=text.align_left, bgcolor=color.new(fond, 55))
     table.merge_cells(t, 0, 1, 5, 1)
@@ -2600,8 +2607,8 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 
 // Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
 f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
-f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
-     + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
+f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + (frein4 ? " (frein actif)" : " (information, non bloquante)") + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
+     + (frein4 and nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : frein4 and nz(d240) == s ? " (dans le sens de la 4h)" : "")
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
 if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
@@ -2715,7 +2722,7 @@ var int   preBar = na
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
 // 28 decembre 16 h 24, or : « il arrive proche d'une zone, qu'est-ce qu'on attend ? ». La 4 h etait contre, l'etiquette disait seulement « apres surcharge ».
-f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
+f_nomForce(int n, int cote) => f_force(n) + (d4 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
@@ -2822,7 +2829,7 @@ f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, 
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = ut < 0 ? f_entreeOB(bz, hz, sz) : (sz == 1 ? hz : bz)
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    string avis = nz(d4) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"
@@ -3112,7 +3119,7 @@ if barstate.islast
                     pb := array.get(zb, garde)
                     ph := array.get(zh, garde)
             float pd = cote == 1 ? close - ph : pb - close
-            if pS == -cote and not (cE > 0 and cS == cote) and nz(d240) != cote
+            if pS == -cote and not (cE > 0 and cS == cote) and nz(d4) != cote
                 pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
             // 14 h 57 : « on met le visuel uniquement lorsqu'on s'y approche ». Jamais un plan loin du prix, jamais un plan contre la 4 h.
@@ -3148,7 +3155,7 @@ if barstate.islast
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
-        bool contre = nz(d240) == -tS
+        bool contre = nz(d4) == -tS
         bool loin = contre or not gOn and (tS == 1 ? close - tH : tB - close) > arrPortee
         if tS != 0 and not na(tN) and not loin
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))

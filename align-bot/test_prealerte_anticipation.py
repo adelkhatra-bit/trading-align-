@@ -44,12 +44,12 @@ class AucuneRegleDEntreeTouchee(unittest.TestCase):
     def test_les_verrous_par_marche_sont_intacts(self):
         for verrou in ("float capStop  = estBtc ? 3.0 : 2.0",
                        "f_contreJour(int s, int dD, float d60)",
-                       'sensSource = estOr ? "H1 + H4"'):
+                       'sensSource = estOr ? "H1 + M5"'):
             self.assertIn(verrou, PINE)
 
     def test_la_version_du_moteur_a_bien_avance(self):
         """L'oubli de dc12741 a laisse l'alerte d'Adel deux jours en arriere sans aucun signal."""
-        self.assertIn('VERSION_MOTEUR = "M1-20261229-68"', PINE)
+        self.assertIn('VERSION_MOTEUR = "M1-20261230-69"', PINE)
 
 
 if __name__ == "__main__":

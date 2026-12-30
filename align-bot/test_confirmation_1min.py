@@ -43,8 +43,8 @@ class Regle(unittest.TestCase):
 class Code(unittest.TestCase):
     def test_bougies_fermees_et_4_h_jamais_contre(self):
         self.assertIn("if solide and barstate.isconfirmed and not na(atr15)", BLOC)
-        self.assertIn("nz(d240) != -zs", BLOC)
-        self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", BLOC)
+        self.assertIn("d4 != -zs", BLOC)
+        self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or d4 == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                    cE := 2", BLOC)
@@ -75,7 +75,7 @@ class Code(unittest.TestCase):
         """11 h 13 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'une confirmation ? »."""
         self.assertIn('if motif != ""\n                    array.push(etiqRangs, label.new(bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D\'ENTREE " + motT', PINE)
         self.assertIn('contre ? "zone contre la 4 h,', PINE)
-        self.assertIn("bool contre = nz(d240) == -tS", PINE)
+        self.assertIn("bool contre = d4 == -tS", PINE)
         self.assertIn("not f_zoneEntree(array.get(zt, rT), tS)", PINE)      # l'unite de CETTE zone, pas de la plus proche
 
     def test_btc_et_or_utilisent_la_meme_regle(self):

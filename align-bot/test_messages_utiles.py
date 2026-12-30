@@ -80,7 +80,7 @@ class Tendance(unittest.TestCase):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", moteur)
         self.assertEqual(moteur.count("(f_utEntree(array.get(solT, x), zs, tVendu, tAchete) or dTend == zs)"), 2)
-        self.assertEqual(moteur.count("nz(d240) != -zs"), 2)      # la 4 h contre interdit toujours
+        self.assertEqual(moteur.count("d4 != -zs"), 2)      # la 4 h contre interdit toujours
         self.assertIn("or nz(d60) == cote and nz(dD) == cote", PINE)      # l'écran et les messages suivent la même règle
 
 
@@ -88,7 +88,7 @@ class ZonesAllumees(unittest.TestCase):
     """Adel, 28 décembre 17 h 37 : « quand la surcharge va s'allumer, la zone s'allumera pour dire que ça y est »."""
 
     def test_eteinte_tant_qu_aucune_entree_n_est_possible_achat_et_short(self):
-        self.assertIn("f_eteinte(int ut, int cote) => vSens != 0 or nz(d240) == -cote or not f_zoneEntree(ut, cote)", PINE)
+        self.assertIn("f_eteinte(int ut, int cote) => vSens != 0 or nz(d4) == -cote or not f_zoneEntree(ut, cote)", PINE)
         self.assertLess(PINE.index("f_zoneEntree(int ut"), PINE.index("f_eteinte(int ut"))      # Pine lit de haut en bas
         self.assertLess(PINE.index("f_eteinte(int ut"), PINE.index("f_eteinte(array.get(zt, x), role)"))
         for x in ("f_eteinte(array.get(zt, x), role) ? color.new(color.gray, 88)", "bool eteinte = f_eteinte(t, cote)", "f_eteinte(achTouches, 1) ? color.gray : color.lime", "f_eteinte(shoTouches, -1) ? color.gray : color.red"):
