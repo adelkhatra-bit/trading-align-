@@ -726,5 +726,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 39)
         self.assertIn('VERSION_MOTEUR = "M1-20261230-69"', self.src)
-        bloc = self.src[self.src.index("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()"):]
+        debut = self.src.index("var array<box> trous = array.new<box>()")
+        fin = self.src.index("pos = place", debut)
+        bloc = self.src[debut:fin]
         self.assertNotIn("alert(", bloc)
