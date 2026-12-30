@@ -568,7 +568,7 @@ VERSIONS_LISIBLES = {"M1-20261229-68": "suivi des positions deja ouvertes avant 
 
 # Seule la version 64 portait encore le contrat de pré-alerte de zone exploitable.
 # Les versions 65/66/68 sont historiques et limitées au suivi des positions déjà ouvertes.
-VERSIONS_PREALERTES = frozenset({"M1-20261228-64"})
+VERSIONS_PREALERTES = frozenset({"M1-20261228-64", "M1-20261229-68"})
 
 
 def version_attendue(chemin=PINE):
