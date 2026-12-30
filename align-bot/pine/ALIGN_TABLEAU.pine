@@ -50,7 +50,8 @@ VERSION_MOTEUR = "M1-20261230-70"
 // 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
 // 67 (29 decembre) : OB5 prioritaire ; entree interieure et risque plafonne a 0,75 ATR15.
  // 68 (29 decembre) : selection OB 5m/15m/1h/4h/jour selon le filtre directeur unique ; remplacement par un OB superieur touche ; TP sur les prochaines structures ALIGN.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 17, 0)
+ // 69 (30 decembre) : OB M1 partage entre le moteur, l entree et le stop initial ; entree interieure, stop 0,10 ATR15 hors bloc.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 30, 15, 45)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
