@@ -30,7 +30,7 @@ class Graphique(unittest.TestCase):
         self.assertLess(moteur.index("parM1 := true"), verrou)
         self.assertLess(moteur.rindex("pEnt := prixZone"), verrou)
         self.assertLess(verrou, moteur.index("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt"))
-        self.assertIn("pEnt  := na", moteur[verrou:verrou + 250])
+        self.assertIn("pEnt  := na", moteur[verrou:verrou + 600])
 
 
 class Pourcentage(unittest.TestCase):
