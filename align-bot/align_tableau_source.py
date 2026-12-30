@@ -174,7 +174,7 @@ def normaliser(payload, recu_ms):
                 evt[cle] = max(0, min(3, int(valeur)))
         if isinstance(payload.get("stop_est_suiveur"), bool):
             evt["stop_est_suiveur"] = payload["stop_est_suiveur"]
-        for cle in ("stop_suiveur", "sl", "fin_pts"):
+        for cle in ("stop_suiveur", "sl"):
             valeur = _nombre(payload.get(cle))
             if valeur is not None:
                 evt[cle] = valeur
