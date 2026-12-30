@@ -1188,7 +1188,7 @@ f_moteur() =>
     int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansOB ? 15 : 0)
          + (frein4 ? (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0) : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d4 == m1Sens ? 5 : d4 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
-    bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d4 == -m1Sens and not m1DansOB and h4Pour < 50
+    bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d4 == -m1Sens and not m1DansOB and frein4 and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : f_stopM1(m1Ext, m1Sens, close, atr1, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h)
     var int m1Pris = na
     // Une bougie de 5 min ne compte que terminee, en direct comme dans la mesure.
