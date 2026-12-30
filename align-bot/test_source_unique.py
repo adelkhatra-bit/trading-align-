@@ -201,7 +201,9 @@ class SourceUnique(unittest.TestCase):
         }
         evt, erreur = src.normaliser(payload, int(now * 1000))
         self.assertIsNone(erreur)
-        etat, tentatives = {"proprio": ["1"]}, []
+        # Simulation d'un événement que le worker précédent avait déjà marqué « vu ».
+        etat = {"proprio": ["1"], "tableau_source": {"BTC": {"vus": [evt["id"]]}}}
+        tentatives = []
 
         def envoyer(*args, **kwargs):
             tentatives.append(args)
@@ -210,13 +212,14 @@ class SourceUnique(unittest.TestCase):
         with mock.patch.object(ab, "_telegram_envoyer_tableau", side_effect=envoyer):
             ab.diffuser_tableau(etat, now=now, lecteur=lambda m: [evt] if m == "BTC" else [])
             mem = etat["tableau_source"]["BTC"]
-            self.assertNotIn(evt["id"], mem.get("vus") or [])
             self.assertEqual(mem["notifications_perimees"].get(evt["id"]), [])
+            self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
             ab.diffuser_tableau(etat, now=now + 1, lecteur=lambda m: [evt] if m == "BTC" else [])
+            ab.diffuser_tableau(etat, now=now + 2, lecteur=lambda m: [evt] if m == "BTC" else [])
 
         self.assertEqual(len(tentatives), 2)
         self.assertIn(evt["id"], etat["tableau_source"]["BTC"]["vus"])
-        self.assertNotIn(evt["id"], etat["tableau_source"]["BTC"]["notifications_perimees"])
+        self.assertEqual(etat["tableau_source"]["BTC"]["notifications_perimees"][evt["id"]], ["1"])
         self.assertNotIn("pos", (etat.get("agenda_positions") or {}).get("BTC", {}))
 
     def test_relais_canonique_ne_transmet_que_tableau(self):
