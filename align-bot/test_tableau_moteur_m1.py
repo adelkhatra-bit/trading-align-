@@ -118,7 +118,7 @@ class MoteurM1(unittest.TestCase):
         self.assertLess(GESTION.index("if slS and solide"), GESTION.index("// Cliquet : le stop ne s'eloigne jamais."))
         self.assertIn("bool nouvelObA = not na(aB60Conf)", GESTION)
         self.assertIn("bool nouvelObV = not na(vH60Conf)", GESTION)
-        self.assertIn("float margeOb = margeOBTicks * syminfo.mintick", GESTION)
+        self.assertIn("float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)", GESTION)
         self.assertIn("float stopOb = bordOb - vSens * margeOb", GESTION)
         self.assertIn("if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)", GESTION)
         self.assertLess(GESTION.index("if vBloc"), GESTION.index("bool nouvelObA"))
