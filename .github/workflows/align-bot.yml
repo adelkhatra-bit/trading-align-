@@ -413,7 +413,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ALIGN_HISTORIQUE: historique/tableau.jsonl
-        run: timeout 90 python3 align_historique.py restaurer || echo "ALIGN_COFFRE_ECHEC restaurer"
+        run: timeout 90 python3 align_historique.py restaurer
 
       - name: Analyse BTC + Gold et envoi Telegram
         env:
@@ -469,7 +469,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ALIGN_HISTORIQUE: historique/tableau.jsonl
-        run: timeout 150 python3 align_historique.py copier || echo "ALIGN_COFFRE_ECHEC copier"
+        run: timeout 150 python3 align_historique.py copier
 
       - name: Sauver l'historique complet
         if: ${{ always() && hashFiles('align-bot/historique/*.jsonl') != '' }}

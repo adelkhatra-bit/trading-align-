@@ -36,7 +36,9 @@ def brut(event="ZONE_APPROCHEE", bar=1, **x):
 
 
 def recu(minute=0, **x):
-    evt, erreur = src.normaliser(brut(**x), T + minute * 60_000)
+    bar = x.pop("bar", 1)
+    x.setdefault("bar_time", str(T + minute * 60_000 + (int(bar) % 1000)))
+    evt, erreur = src.normaliser(brut(bar=bar, **x), T + minute * 60_000)
     assert erreur is None, erreur
     return evt
 

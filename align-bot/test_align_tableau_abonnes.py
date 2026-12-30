@@ -8,6 +8,7 @@ import align_bot as ab
 import align_tableau_source as src
 
 OR, BTC = "FOREXCOM:XAUUSD", "CRYPTO:BTCUSD"
+TEST_NOW_MS = 1_798_128_000_000
 G = "\nGrosses unites : 4h {q}, 1h HAUSSE, jour BAISSE, semaine BAISSE{f}"
 MESSAGES = [      # (évènement, texte) : les textes exacts de ALIGN_TABLEAU.pine, sans accents
     ("PREPARATION", "👀 PRE-ALERTE — XAUUSD  ACHAT, tout est d'accord\nEntree prevue  3634.63  (TopStep 3649.00)\nStop prevu  3626.74\nTP 1 prevu  3642.00\nTP 2 prevu  3650.00"
@@ -38,8 +39,8 @@ FRANCAIS = re.compile(r"[éèêàçùîôÉÈÊÀÇ]|\b(le|la|les|un|une|de|du|d
 
 
 def evenement(ev, texte, ticker=OR, **extra):
-    evt, err = src.normaliser(dict({"source": "ALIGN_TABLEAU", "moteur": src.version_attendue(), "event": ev, "tickerid": ticker, "bar_time": "1", "sens": "LONG",
-                                    "tp1": 3640.47, "tp3": 3621.71, "stop_suiveur": 3641.4, "position": "1798286400000", "texte": texte.replace("\n", " · ")}, **extra), 1_000_000)
+    evt, err = src.normaliser(dict({"source": "ALIGN_TABLEAU", "moteur": src.version_attendue(), "event": ev, "tickerid": ticker, "bar_time": str(TEST_NOW_MS), "sens": "LONG",
+                                    "tp1": 3640.47, "tp3": 3621.71, "stop_suiveur": 3641.4, "position": "1798286400000", "texte": texte.replace("\n", " · ")}, **extra), TEST_NOW_MS)
     assert err is None, err
     return evt
 
@@ -97,7 +98,7 @@ class Anglais(unittest.TestCase):
 
 class Diffusion(unittest.TestCase):
     def setUp(self):
-        self.t = 1_798_128_000
+        self.t = TEST_NOW_MS // 1000
         self.etat = {"proprio": ["111"], "canaux_marche": {"GOLD": "-1001", "BTC": "-1002"}, "en": ["333"],
                      "auto": {"GOLD": ["222", "444"], "BTC": ["555"]}, "coach_live": {"GOLD": {"333": {}, "222": {}, "111": {}}},
                      "marches_par_chat": {"222": ["GOLD"]}, "bot_off": ["444"]}

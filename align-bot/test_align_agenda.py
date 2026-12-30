@@ -331,7 +331,7 @@ class Envoi(unittest.TestCase):
 
     def test_du_plan_recu_jusqu_a_la_protection(self):
         import align_tableau_source as ts_
-        brut = {"source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD", "interval": "1", "moteur": ts_.version_attendue(), "sens": "LONG", "bar_time": "1000",
+        brut = {"source": "ALIGN_TABLEAU", "event": "PLAN", "tickerid": "FOREXCOM:XAUUSD", "interval": "1", "moteur": ts_.version_attendue(), "sens": "LONG", "bar_time": str(self.now * 1000),
                 "entry": 3600, "sl": 3590, "tp1": 3620, "tp2": 3630, "tp3": 3640}
         e, erreur = ts_.normaliser(brut, self.now * 1000)
         self.assertIsNone(erreur)

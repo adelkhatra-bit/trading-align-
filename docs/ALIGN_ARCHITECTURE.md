@@ -1,7 +1,7 @@
 # ALIGN — l'architecture réelle
 
 **Ce document est la seule référence d'architecture du projet.**
-Mis à jour le 29 décembre 2026, à partir du code vérifié ligne par ligne, pas de mémoire.
+Mis à jour le 30 décembre 2026, version M1-20261230-69, à partir du code vérifié ligne par ligne.
 
 Tout autre document qui décrit une architecture différente est périmé. Chacun porte
 désormais un bandeau qui renvoie ici.
@@ -16,10 +16,16 @@ Il remplace à lui seul le bandeau v25, l'ARBITRE et le tableau des ZONES. Il ne
 autre indicateur : tout est recalculé sur place, ce qui lui permet de tourner sur l'or et
 sur le BTC en même temps sans dépendre d'une liaison entre indicateurs.
 
-Règle d'entrée de la version M1-20261229-68 : le moteur travaille sur la bougie M1 clôturée.
-Les structures clôturées M1, M3 et M5 doivent confirmer le même sens. Le filtre directeur
-reste propre au marché : BTC (M15 + M5, sans veto journalier opposé) ; GOLD (H1 + H4,
-avec le contrôle journalier prévu par le Pine). GOLD peut sélectionner un OB Daily, H4, H1, M15 ou M5 à partir du filtre directeur H1/H4/M5 déjà validé ; le Daily opposé reste veto, mais un Daily neutre ne supprime plus un OB H1/H4 valide. Les blocs touchés sont comparés par le prix d'entrée intérieur réellement calculé (75 % de la hauteur en SHORT, 25 % en LONG) : entrée la plus haute pour une vente, la plus basse pour un achat ; à 0,25 ATR15 près, priorité au timeframe supérieur. Avant confirmation M1, un bloc supérieur ou plus favorable peut remplacer le candidat inférieur. BTC conserve son chemin OB5 historique. Pour tout OB, l'entrée vise le quart intérieur : 75 % de la hauteur pour une vente, 25 % pour un achat. Le classement élimine d'abord les blocs dont le stop hors zone, avec un coussin de 0,10 ATR15 ou 3 ticks, dépasserait 0,75 ATR15 ou serait inférieur au plancher ; un OB invalide ne se substitue pas silencieusement à une autre zone. Un OB touché mais trop large ne déclenche pas de repli vers une zone pivot sur la même bougie. Les confirmations M1/M3/M5 et les filtres directeurs restent obligatoires. Les TP utilisent les prochains niveaux structurels opposés calculés par ALIGN TABLEAU (zones pivot et OB du côté opposé), à au moins 1R. Si l'une de ces structures se trouve entre l'entrée et 1R, le plan OB est refusé au lieu de viser au-delà de l'obstacle ; les multiples de R ne servent que de repli lorsqu'aucune cible structurelle n'existe. Pour les autres zones, le prix de référence reste au bord prévu. bonCotePlan interdit un plan lorsque le prix a déjà traversé le niveau ; le mode strict exige ensuite un retest depuis le bon côté.
+Règle d'entrée de la version M1-20261230-69 : le moteur travaille sur la bougie M1 clôturée.
+Les structures clôturées M1, M3 et M5 doivent confirmer le même sens avant l'autorisation finale M1.
+Le filtre directeur est spécifique au marché : BTC (M15 + M5 ; le frein H4 reste actif) ; GOLD
+(H1 + M5 ; H4 informative et jamais bloquante). Le verrou « Refuser le trade si les grandes
+unités actives sont CONTRE » conserve sur GOLD les protections H1 et journalière ; seule la H4
+est exclue de ces veto. BTC et les autres marchés non-GOLD conservent le frein H4.
+GOLD peut sélectionner un OB Daily, H4, H1, M15 ou M5 à partir du filtre directeur H1/M5 ;
+le Daily opposé reste veto, mais un Daily neutre ne supprime plus un OB H1/H4 valide.
+La H4 reste affichée et notifiée comme information de marché, sans modifier la confiance,
+la sélection du plan, sa confirmation, son entrée, son SL ou ses TP. Les blocs touchés sont comparés par le prix d'entrée intérieur réellement calculé (75 % de la hauteur en SHORT, 25 % en LONG) : entrée la plus haute pour une vente, la plus basse pour un achat ; à 0,25 ATR15 près, priorité au timeframe supérieur. Avant confirmation M1, un bloc supérieur ou plus favorable peut remplacer le candidat inférieur. BTC conserve son chemin OB5 historique. Pour tout OB, l'entrée vise le quart intérieur : 75 % de la hauteur pour une vente, 25 % pour un achat. Le classement élimine d'abord les blocs dont le stop hors zone, avec un coussin de 0,10 ATR15 ou 3 ticks, dépasserait 0,75 ATR15 ou serait inférieur au plancher ; un OB invalide ne se substitue pas silencieusement à une autre zone. Un OB touché mais trop large ne déclenche pas de repli vers une zone pivot sur la même bougie. Les confirmations M1/M3/M5 et les filtres directeurs restent obligatoires. Les TP utilisent les prochains niveaux structurels opposés calculés par ALIGN TABLEAU (zones pivot et OB du côté opposé), à au moins 1R. Si l'une de ces structures se trouve entre l'entrée et 1R, le plan OB est refusé au lieu de viser au-delà de l'obstacle ; les multiples de R ne servent que de repli lorsqu'aucune cible structurelle n'existe. Pour les autres zones, le prix de référence reste au bord prévu. bonCotePlan interdit un plan lorsque le prix a déjà traversé le niveau ; le mode strict exige ensuite un retest depuis le bon côté.
 
 Vérifié le 26 décembre sur les deux graphiques d'Adel : **un seul indicateur chargé par
 graphique, aucun autre**.
@@ -76,7 +82,7 @@ alignées dans le même sens. Les filtres directeurs restent spécifiques au mar
 
 | Contrôle | BTC | GOLD |
 |---|---|---|
-| Filtre directeur | M15 + M5 ; le jour ne doit pas être opposé | H1 + H4 + M5 ; aucune de ces grandes unités ne doit être opposée, y compris le jour |
+| Filtre directeur | M15 + M5 ; frein H4 conservé | H1 + M5 ; H1 et jour restent protégés, H4 informative uniquement |
 | Déclencheur | confirmation M1 clôturée | confirmation M1 clôturée |
 | Confirmation structurelle | M1 = M3 = M5 | M1 = M3 = M5 |
 | Prix du plan | OB structurel : quart intérieur ; autres zones : bord | OB structurel : quart intérieur ; autres zones : bord |
@@ -93,20 +99,23 @@ Les confirmations M1/M3/M5 sont lues sur des structures clôturées, pas sur des
 
 ## 4. VERSION_MOTEUR — le garde-fou
 
-Le Pine du dépôt porte VERSION_MOTEUR = M1-20261229-68.
+Le Pine du dépôt porte VERSION_MOTEUR = M1-20261230-69.
 Chaque événement transporte cette version jusqu'au bot. Toute version différente
 est refusée pour un nouveau PLAN ou une PREPARATION, même si son format historique est lisible.
 Le bot envoie un refus explicite au lieu d'annoncer une entrée périmée.
 
-Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'à reprendre le
-suivi d'une position déjà ouverte (TP, déplacement de stop, sortie). Elles ne peuvent
-jamais créer un nouveau plan ni une nouvelle pré-alerte. Les versions 65 et 66 sont
-admises uniquement pour terminer le suivi des positions qu'elles avaient déjà ouvertes.
-En particulier, la version 66 était la version de production avant cette mise à jour :
-ses TP, déplacements de stop et sorties restent recevables, mais ses nouveaux plans sont
-refusés. Seule la version exacte M1-20261229-68 est autorisée pour PLAN et PREPARATION.
+Les versions historiques listées dans VERSIONS_LISIBLES ne servent qu'au rattachement d'un
+contexte de scénario et au suivi des positions déjà ouvertes ; elles ne peuvent jamais créer
+un nouveau plan ni une nouvelle pré-alerte. v68 est conservée pour les positions déjà ouvertes
+sous les anciennes règles GOLD H1+H4. v69 devient la seule version autorisée pour les nouveaux
+PLAN et PREPARATION ; v68 est bloquée sur ces événements mais reste recevable pour les TP,
+déplacements de stop et sorties déjà liés à une position ouverte.
 
-DEBUT_MOTEUR est fixé au 29 décembre 2026 à 17 h, heure de Paris. La sélection OB multi-unités et les TP structurels ne rejouent donc pas les bougies antérieures comme si ces règles avaient été actives.
+DEBUT_MOTEUR est actuellement à 30 décembre 2026, 00 h, heure de Paris, comme seuil provisoire
+d'intégration. **Avant toute publication du Pine dans TradingView, ce seuil doit être avancé à
+l'heure exacte d'activation** afin de ne pas reconstruire rétroactivement un plan avec des bougies
+historiques qui n'ont jamais été annoncées par l'ancienne alerte. Cette étape n'est pas faite
+dans GitHub et constitue un blocage explicite avant activation live.
 
 ---
 

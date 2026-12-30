@@ -4918,12 +4918,33 @@ def _telegram_envoyer_tableau(etat, cid, texte, marche, sonner=None):
 
 
 def mettre_en_file_abonnes(etat, evt, now):
-    """Le même message pour les abonnés, dans la langue de chacun. Gardé dans l'état : un redémarrage ne perd rien."""
+    """Le même message pour les abonnés, avec une échéance ancrée à la bougie source pour les entrées."""
     marche, ev = evt["marche"], evt.get("evenement")
-    fr = "\n".join(align_tableau_source.lignes_message(evt, public=True))
-    # Le délai court à partir de la réception du signal : une entrée ne part jamais plus de trois minutes après.
-    duree = align_tableau_source.MAX_AGE_PLAN_MS if ev in (align_tableau_source.PLAN, align_tableau_source.PREPARATION) else align_tableau_source.MAX_AGE_MS
-    depart = now * 1000 if ev == align_tableau_source.PLAN_EFFACE else int(evt.get("recu_ms") or 0)      # une sortie en retard reste due
+    maintenant_ms = int(now * 1000)
+    if ev in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
+        # Ne jamais remettre à zéro les 3 minutes lorsqu'un webhook retardé vient d'être reçu.
+        depart = evt.get("bar_time_ms")
+        if not isinstance(depart, int) or isinstance(depart, bool) or depart <= 0:
+            print("ALIGN_TABLEAU_ABONNE_IGNORE raison=horodatage_source_absent", flush=True)
+            return
+        age_source = maintenant_ms - depart
+        if age_source > align_tableau_source.MAX_AGE_PLAN_MS:
+            print("ALIGN_TABLEAU_ABONNE_IGNORE raison=plan_source_perime", flush=True)
+            return
+        if age_source < -align_tableau_source.MAX_FUTURE_BAR_SKEW_MS:
+            print("ALIGN_TABLEAU_ABONNE_IGNORE raison=horodatage_source_futur", flush=True)
+            return
+        duree = align_tableau_source.MAX_AGE_PLAN_MS
+    elif ev == align_tableau_source.PLAN_EFFACE:
+        # Une sortie liée à une position annoncée reste due, même après une coupure.
+        depart = maintenant_ms
+        duree = align_tableau_source.MAX_AGE_MS
+    else:
+        depart = int(evt.get("recu_ms") or 0)
+        duree = (align_tableau_source.MAX_AGE_PLAN_MS
+                 if ev == align_tableau_source.PROGRESSION
+                 else align_tableau_source.MAX_AGE_MS)
+    fr = "\\n".join(align_tableau_source.lignes_message(evt, public=True))
     file = etat.setdefault("tableau_abonnes", [])
     for cid in abonnes_tableau(etat, marche):
         if cid == chaine_vip(etat) and not pour_la_chaine_vip(evt):
@@ -4932,7 +4953,6 @@ def mettre_en_file_abonnes(etat, evt, now):
                      "texte": align_tableau_source.en_anglais(fr) if cid in LANG_EN else fr,
                      "sonner": ev not in align_tableau_source.INFOS})
     del file[:-400]
-
 
 def mettre_en_file_ouverture(etat, public, now):
     """Une ouverture pour les chaînes BTC / Gold et les abonnés : une seule fois par personne, même inscrite aux deux marchés."""

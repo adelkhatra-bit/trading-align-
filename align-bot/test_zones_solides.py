@@ -80,14 +80,14 @@ class UneSeuleSource(unittest.TestCase):
         self.assertIn("float b = array.get(solB, x)", MOTEUR)
 
     def test_la_4_h_contre_refuse_toujours(self):
-        self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
+        self.assertIn("else if nz(x4) == -s\n            m := \"la 4 h est contre\"", PINE)
 
 
 class Alertes(unittest.TestCase):
     def test_btc_sans_approche_entre_deux_et_4_h_contre_annoncee_comme_telle(self):
         self.assertNotIn("zoneApprochee", PINE)
         self.assertNotIn("not (solide and nz(d240) == -arrSens)", PINE)      # 27 decembre 15 h 33 : prevenu meme quand la 4 h est contre
-        self.assertIn('nz(d240) == -sz ? "la 4 h est CONTRE, pas d\'entree tant qu\'elle ne change pas"', PINE)
+        self.assertIn('nz(d4) == -sz ? "la 4 h est CONTRE, pas d\'entree tant qu\'elle ne change pas"', PINE)
         self.assertIn('contre ? "zone contre la 4 h,', PINE)
 
     def test_le_message_dit_comment_on_entre(self):

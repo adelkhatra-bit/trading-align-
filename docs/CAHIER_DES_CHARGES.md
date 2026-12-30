@@ -67,9 +67,9 @@ bougie rouge · au moins 2 rouges · repli réel depuis le pic.
 ### 2.5 L'accord — ce qui annule un plan
 - stop du mauvais côté de l'entrée
 - stop trop serré
-- **la 4 h est contre le sens**
+- (BTC et autres marchés non-GOLD) **la 4 h est contre le sens** ; sur GOLD, la 4 h est informative et ne bloque pas
 - (BTC) pas de retournement confirmé sur le déclencheur
-- (Or) la 1 h est contre, ou la 15 min ne confirme pas
+- (Or) la 1 h ou le journalier est contre, ou le M5 ne confirme pas ; la 4 h ne bloque pas
 - stop qui tombe au milieu d'une zone
 - (BTC) le pic doit être dans une zone **de la couleur du sens** : pas de vente dans un support
 
@@ -86,7 +86,7 @@ jamais avoir à les régler à la main.
 
 | Réglage | BTC | Or |
 |---|---|---|
-| Source du sens | M15 + M5 | H1 + H4 |
+| Source du sens | M15 + M5 (frein H4 conservé) | H1 + M5 (H4 informative) |
 | Entrée au bord de la zone | oui | oui |
 | Stop collé à la structure | non | non |
 | Pivots gardés | 600 | 150 |

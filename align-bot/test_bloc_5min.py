@@ -15,9 +15,11 @@ def tp_bloc(e, st, n):
 
 
 class Regle(unittest.TestCase):
-    def test_seulement_quand_1h_4h_et_jour_sont_d_accord_achat_et_short(self):
+    def test_gold_h1_m5_et_frein4_btc(self):
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", MOTEUR)
-        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d4) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn('string sensSource = estOr ? "H1 + M5"', PINE)
+        self.assertIn("bool frein4 = not estOr", PINE)
         self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
         self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
         self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
@@ -204,7 +206,7 @@ class Telegram(parcours.ParcoursEntree):
                                               ("CRYPTO:BTCUSD", "BTC", 1, 47620.0, 140.0), ("FOREXCOM:XAUUSD", "GOLD", 1, 3590.3, 6.7))):
             with self.subTest(marche=m, sens=s):
                 self.envois, self.recus_abonnes = [], []
-                t, ref = self.T0 + n * 7_200_000, f"{'BTC' if m == 'BTC' else 'OR'}-261228-19{n}0"
+                t, ref = self.T0 + n * 1_000, f"{'BTC' if m == 'BTC' else 'OR'}-261228-19{n}0"
                 sl, tp = round(e - s * r, 2), [round(e + s * k * r, 2) for k in (1.01, 2, 3)]
                 j = dict(sens="LONG" if s == 1 else "SHORT", scenario=ref, position=str(t), entry=e, sl=sl)
                 self.alerte("PLAN", tk, t, **j, tp1=tp[0], tp2=tp[1], tp3=tp[2])
