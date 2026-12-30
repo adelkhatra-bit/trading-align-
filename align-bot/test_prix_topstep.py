@@ -16,6 +16,21 @@ class TestNiveaux(unittest.TestCase):
     def test_sans_prix_rien(self):
         self.assertIsNone(ts.niveaux_futures("GOLD", 4000, {"e": 4000}, None))
 
+    def test_arrondi_gold_et_btc_sur_le_pas_du_contrat(self):
+        gold = ts.niveaux_futures("GOLD", 3601.16, {"e": 3601.16, "sl": 3598.04, "tp1": 3605.06}, 3614.76)
+        self.assertEqual(gold, {"e": 3614.8, "sl": 3611.6, "tp1": 3618.7})
+        btc = ts.niveaux_futures("BTC", 64000.0, {"e": 64000.0, "sl": 63980.0, "tp1": 64025.0}, 64212.0)
+        self.assertEqual(btc, {"e": 64210.0, "sl": 64190.0, "tp1": 64235.0})
+
+    def test_pine_uses_one_tick_conversion_for_all_topstep_levels(self):
+        pine_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
+        with open(pine_path, encoding="utf-8") as f:
+            pine = f.read()
+        self.assertIn('f_arrondiTop(float v) => estBtc ? math.round(v / 5.0) * 5.0 : math.round(v / 0.1) * 0.1', pine)
+        self.assertIn('str.tostring(f_arrondiTop(v + ecartTop)', pine)
+        self.assertIn('f_topNum(float v) => na(v) or not aTop ? na : f_arrondiTop(v + ecartTop)', pine)
+        self.assertIn('str.tostring(f_arrondiTop(v + monEntree - aEnt)', pine)
+
     def test_texte_gold(self):
         gold = {"d": 1, "e": 4000.0, "sl": 3995.0, "tp1": 4100.0, "tp2": 4200.0}
         t = ab.texte_prix_topstep("GOLD", gold, 4000.0, 4120.0)
