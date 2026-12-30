@@ -187,24 +187,35 @@ def restaurer(base, jeton, chemin, appel=_appel):
 
 
 def main(argv):
-    """copier | restaurer. N'affiche que des nombres : les journaux du dépôt sont publics."""
+    """copier | restaurer. Une panne du coffre doit avoir un code de sortie non nul."""
     import time
     import align_tv_mailbox_feeder as relais
     base = (os.environ.get("ALIGN_TV_MAILBOX_URL") or relais.DEFAULT_MAILBOX_URL).rstrip("/")
-    jeton = relais.jeton_lecture()
     action = argv[1] if len(argv) > 1 else ""
-    if action not in ("copier", "restaurer") or not jeton or not CHEMIN:
-        print("ALIGN_COFFRE non configuré")
+    if action not in ("copier", "restaurer"):
+        print("ALIGN_COFFRE_ECHEC action_inconnue", flush=True)
+        return 2
+    if not CHEMIN:
+        print("ALIGN_COFFRE_ECHEC chemin_absent", action, flush=True)
+        return 2
+    # Le cache local est déjà le premier niveau de secours : ne pas exiger un appel réseau
+    # si le fichier historique existe et que la restauration est donc inutile.
+    if action == "restaurer" and os.path.exists(CHEMIN):
+        print("ALIGN_COFFRE_RESTAURE lignes=0 source=cache_local", flush=True)
         return 0
+    jeton = relais.jeton_lecture()
+    if not jeton:
+        print("ALIGN_COFFRE_ECHEC jeton_absent", action, flush=True)
+        return 2
     try:
         if action == "copier":
             print("ALIGN_COFFRE_COPIE fiches=%s total=%s" % copier(base, jeton, CHEMIN, os.environ.get("ALIGN_BOUGIES_DIR", "bougies"), time.time()))
         else:
-            print("ALIGN_COFFRE_RESTAURE lignes=%s" % restaurer(base, jeton, CHEMIN))
-    except Exception as ex:      # réseau, refus : rien n'est perdu, la prochaine copie renvoie tout
-        print("ALIGN_COFFRE_ECHEC", action, type(ex).__name__)
+            print("ALIGN_COFFRE_RESTAURE lignes=%s source=coffre" % restaurer(base, jeton, CHEMIN))
+    except Exception as ex:      # le caller doit recevoir un code non nul : rien n'est marqué comme copié
+        print("ALIGN_COFFRE_ECHEC", action, type(ex).__name__, flush=True)
+        return 1
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
