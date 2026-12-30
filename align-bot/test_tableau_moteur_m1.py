@@ -273,7 +273,7 @@ class DeclencheurEtProtection(unittest.TestCase):
 
     def test_or_refuse_un_stop_trop_serre_sans_le_deplacer(self):
         self.assertIn("float stopMini = estOr ? 1.0 : 0.0", SRC)
-        self.assertIn("bool stopM1Ok = cBloc ? f_stopOBValide", SRC)
+        self.assertIn("bool stopM1Ok = (cBloc or m1OBPlan)", SRC)
         self.assertIn("and stopM1Ok and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))\n            parM1 := true", SRC)
         self.assertIn("        pStop := m1Stop\n", SRC)          # le stop annonce reste celui de la structure
 
@@ -629,7 +629,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", bloc)
         self.assertIn("float prixZone = cBloc ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
         self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
