@@ -4944,7 +4944,7 @@ def mettre_en_file_abonnes(etat, evt, now):
         duree = (align_tableau_source.MAX_AGE_PLAN_MS
                  if ev == align_tableau_source.PROGRESSION
                  else align_tableau_source.MAX_AGE_MS)
-    fr = "\\n".join(align_tableau_source.lignes_message(evt, public=True))
+    fr = "\n".join(align_tableau_source.lignes_message(evt, public=True))
     file = etat.setdefault("tableau_abonnes", [])
     for cid in abonnes_tableau(etat, marche):
         if cid == chaine_vip(etat) and not pour_la_chaine_vip(evt):
