@@ -697,19 +697,37 @@ f_obM1() =>
     var float aH = na
     var float vB = na
     var float vH = na
+    // Derniere bougie opposee memorisee : elle peut preceder la cassure de plusieurs bougies.
+    var float sourceBearB = na
+    var float sourceBearH = na
+    var float sourceBullB = na
+    var float sourceBullH = na
     if barstate.isconfirmed
+        // Une cloture au-dela de la borne externe invalide le bloc ; une meche ne suffit pas.
         if not na(aB) and close < aB
             aB := na
             aH := na
         if not na(vH) and close > vH
             vB := na
             vH := na
-        if close > high[1] and close[1] < open[1]
-            aB := low[1]
-            aH := high[1]
-        if close < low[1] and close[1] > open[1]
-            vB := low[1]
-            vH := high[1]
+        // La cloture de cassure confirme le dernier OB oppose memorise.
+        if not na(sourceBearH) and close > sourceBearH
+            aB := sourceBearB
+            aH := sourceBearH
+            sourceBearB := na
+            sourceBearH := na
+        if not na(sourceBullB) and close < sourceBullB
+            vB := sourceBullB
+            vH := sourceBullH
+            sourceBullB := na
+            sourceBullH := na
+        // Memorisation apres le test de cassure pour ne jamais utiliser la bougie courante comme source.
+        if close < open
+            sourceBearB := low
+            sourceBearH := high
+        else if close > open
+            sourceBullB := low
+            sourceBullH := high
     [aB, aH, vB, vH]
 
 // Une meche qui depasse l'order block pour prendre la liquidite ne l'annule pas : seule une
