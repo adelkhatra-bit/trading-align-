@@ -709,3 +709,27 @@ class ZoneApprocheeVisuelEtSens(unittest.TestCase):
         self.assertGreaterEqual(boites, 41)
         etiq = int(re.search(r"max_labels_count=(\d+)", self.src).group(1))
         self.assertGreaterEqual(etiq, 21)
+
+class OrderBlockM1Visuel(unittest.TestCase):
+    """Le même TABLEAU affiche les OB M1 confirmés, sans modifier le moteur ni le budget MTF."""
+
+    def setUp(self):
+        from pathlib import Path
+        self.src = (Path(__file__).parent / "pine" / "ALIGN_TABLEAU.pine").read_text(encoding="utf-8")
+
+    def test_order_blocks_m1_acheteur_et_vendeur_sont_visibles_sur_le_chart_m1(self):
+        self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src)
+        self.assertIn('if timeframe.period == "1"', self.src)
+        self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
+        self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
+        self.assertIn("box.new(leftBar, h, bar_index + 10, b", self.src)
+        self.assertIn("m1ObBullStart := bar_index - 1", self.src)
+        self.assertIn("m1ObBearStart := bar_index - 1", self.src)
+
+    def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
+        self.assertEqual(self.src.count("request.security("), 39)
+        self.assertIn('VERSION_MOTEUR = "M1-20261230-69"', self.src)
+        debut = self.src.index("var array<box> trous = array.new<box>()")
+        fin = self.src.index("pos = place", debut)
+        bloc = self.src[debut:fin]
+        self.assertNotIn("alert(", bloc)
