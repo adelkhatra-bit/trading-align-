@@ -5298,11 +5298,11 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 if not all(cid in deja_livres for cid in proprios):
                     attendue = align_tableau_source.version_attendue() or "indisponible"
                     note = (
-                        "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\\n"
-                        f"Marché : {marche}\\n"
-                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\\n"
-                        f"Version attendue : {attendue}\\n"
-                        "Aucun nouveau plan créé et aucun signal diffusé aux abonnés.\\n"
+                        "⚠️ ALIGN TABLEAU — VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE\n"
+                        f"Marché : {marche}\n"
+                        f"Version reçue : {str(evt.get('moteur') or 'absente')[:40]}\n"
+                        f"Version attendue : {attendue}\n"
+                        "Aucun nouveau plan créé et aucun signal diffusé aux abonnés.\n"
                         "Action : charger ALIGN TABLEAU à jour sur le graphique M1 et remplacer "
                         "l'alerte concernée pour actualiser son instantané TradingView."
                     )
