@@ -566,6 +566,10 @@ VERSIONS_LISIBLES = {"M1-20261229-68": "suivi des positions deja ouvertes avant 
                      "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses",
                      "M1-20261229-66": "ancienne version de production ; suivi des positions deja ouvertes uniquement"}
 
+# v64 et v68 émettent encore ZONE_APPROCHEE ; cet événement reste informatif et ne crée pas de position.
+# v65/v66 ne portaient plus ce contrat : ils restent réservés au suivi des positions déjà ouvertes.
+VERSIONS_PREALERTES = frozenset({"M1-20261228-64", "M1-20261229-68"})
+
 
 def version_attendue(chemin=PINE):
     """Version du tableau dans le dépôt, ou None si illisible (dans le doute, on n'accuse pas l'alerte)."""
