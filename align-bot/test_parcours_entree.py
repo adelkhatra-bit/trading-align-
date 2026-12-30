@@ -306,7 +306,11 @@ class ParcoursEntree(unittest.TestCase):
         self.alerte("PREPARATION", self.BTC, t + 300_000, sens="LONG", texte="👀 PRE-ALERTE\nEntree prevue  49000.00", **x)
         self.publier("PLAN", self.BTC, t + 360_000, sens="LONG", entry=49000.0, sl=48990.0, tp1=49010.0, **x)
         self.lire()
-        self.assertEqual(self.envois, [])
+        # Le plan obsolète reste bloqué ; seule une notification privée de maintenance est autorisée.
+        self.assertEqual(len(self.envois), 1)
+        self.assertIn("VERSION D'INDICATEUR OBSOLÈTE BLOQUÉE", self.envois[0])
+        self.assertIn("M1-20261226-16", self.envois[0])
+        self.assertEqual(self.recus_abonnes, [])
         self.assertFalse((self.etat.get("agenda_positions") or {}).get("BTC", {}).get("pos"))
 
     def test_ancienne_version_peut_suivre_une_position_deja_ouverte(self):
