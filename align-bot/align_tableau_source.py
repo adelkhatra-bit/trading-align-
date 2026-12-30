@@ -547,7 +547,9 @@ VERSIONS_LISIBLES = {"M1-20261226-16": "sans reference de scenario, sans zone d'
                      "M1-20261228-63": "meme format ; sans l'entree sur l'order block 5 min",
                      "M1-20261228-64": "meme format ; avec les messages d'information et la pre-alerte a 150 points",
                      "M1-20261228-65": "suivi des positions deja ouvertes uniquement ; nouveaux plans et pre-alertes refuses",
-                     "M1-20261229-66": "ancienne version de production ; suivi des positions deja ouvertes uniquement"}
+                     "M1-20261229-66": "ancienne version de production ; suivi des positions deja ouvertes uniquement",
+                     "M1-20261229-68": "ancienne version de production ; les nouvelles entrees passent au filtre GOLD H1+M5, suivi des positions v68 seulement",
+                     "M1-20261230-69": "version canonique H1+M5 sur GOLD ; suivi position conservable lors de la prochaine mise a jour"}
 
 
 def version_attendue(chemin=PINE):
