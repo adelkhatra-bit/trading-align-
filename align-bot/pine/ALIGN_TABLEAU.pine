@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261230-69"
+VERSION_MOTEUR = "M1-20261230-70"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -50,6 +50,8 @@ VERSION_MOTEUR = "M1-20261230-69"
 // 66 (29 decembre) : M1 declenche ; structures cloturees M1/M3/M5 alignees ; entree au bord BTC et or. DEBUT_MOTEUR avance.
 // 67 (29 decembre) : OB5 prioritaire ; entree interieure et risque plafonne a 0,75 ATR15.
  // 68 (29 decembre) : selection OB 5m/15m/1h/4h/jour selon le filtre directeur unique ; remplacement par un OB superieur touche ; TP sur les prochaines structures ALIGN.
+// 69 (30 decembre) : stop suiveur sur chaque nouvel OB H1 confirme, a 2 ticks MGC/MBT ; entrees et objectifs TradingView inchanges.
+// 70 (30 decembre) : ecart GOLD mesure sur le micro-contrat MGC1! comme Topstep MGCG27 ; sans cotation valide, aucun equivalent TopStep n'est invente.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 29, 17, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -95,7 +97,7 @@ gP = "3 · Taille de position (TopStep)"
 margeCompte = input.float(0.0, "Marge avant ta limite de perte (en $)", minval=0.0, step=10.0, group=gP, tooltip="Ton solde moins ta limite de perte, lu sur TopStep. Mets 0 pour ne rien afficher. Ce chiffre bouge a chaque trade.")
 valeurPoint = input.float(10.0, "Valeur d'un point, par contrat (en $)", minval=0.01, step=0.01, group=gP, tooltip="Micro or MGC : 10 $. Or complet GC : 100 $.")
 pireSerie   = input.float(11.0, "Pire serie de pertes a encaisser (x le risque)", minval=1.0, maxval=40.0, step=0.5, group=gP, tooltip="Mesure sur 70 jours d'or : objectif 1.5 x donne 7.5, objectif 3 x donne 11, trois objectifs donnent 19.2, objectif 10 x donne 31.")
-ecartRegle  = input.float(13.6, "Ecart TopStep de secours (en points)", minval=0.0, maxval=60.0, step=0.1, group=gP, tooltip="Mesure du 23 decembre a 14h25, trois releves simultanes : TopStep MGCG27 3614.9 / 3614.7 / 3614.7 contre TradingView XAUUSD 3601.16 / 3601.11 / 3601.33, soit 13.74, 13.59 et 13.37 points. L'ancienne valeur 18.6 venait de deux prix lus a des moments differents : elle se trompait de 5 points, plus que la moitie d'un stop. Cet ecart est la base du contrat a terme : il derive lentement avec l'echeance, alors remesure-le en comparant les deux prix AU MEME INSTANT quand l'echeance change.")
+ecartRegle  = input.float(13.6, "Ecart TopStep de controle (en points)", minval=0.0, maxval=60.0, step=0.1, group=gP, tooltip="Mesure du 23 decembre a 14h25, trois releves simultanes : TopStep MGCG27 3614.9 / 3614.7 / 3614.7 contre TradingView XAUUSD 3601.16 / 3601.11 / 3601.33, soit 13.74, 13.59 et 13.37 points. L'ancienne valeur 18.6 venait de deux prix lus a des moments differents : elle se trompait de 5 points, plus que la moitie d'un stop. Cet ecart sert uniquement de controle de plausibilite. Si la cotation MGC1! manque ou s'ecarte de plus de 8 points, ALIGN masque les equivalents TopStep au lieu de reutiliser un ancien ecart fixe.")
 
 gM = "4 · Ma position reelle (TopStep)"
 monSens   = input.string("—", "Je suis en position", options=["—", "Achat", "Vente"], group=gM, tooltip="TradingView ne peut pas lire ton compte TopStep. Tant que c'est sur —, le tableau suit le plan du moteur, pas ton trade. Remets — quand tu es sorti.")
@@ -1023,7 +1025,7 @@ f_moteur() =>
     // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
     // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
     // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!", "1", [time, close], ignore_invalid_symbol=true)
     var float[] ecarts = array.new<float>()
     if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
         array.push(ecarts, cFut - close)
@@ -1032,7 +1034,7 @@ f_moteur() =>
     float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na
     // BTC : contrat micro MBT du CME. Aucun ecart de secours : non mesure ou aberrant (plus de 3 %), rien n'est affiche.
     float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
-         : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
+         : (na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? na : ecartMesure)
     bool aTop = estOr or (estBtc and not na(ecartTop))
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
