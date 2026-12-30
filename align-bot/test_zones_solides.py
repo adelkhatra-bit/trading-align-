@@ -80,7 +80,7 @@ class UneSeuleSource(unittest.TestCase):
         self.assertIn("float b = array.get(solB, x)", MOTEUR)
 
     def test_la_4_h_contre_refuse_toujours(self):
-        self.assertIn("else if nz(x240) == -s\n            m := \"la 4 h est contre\"", PINE)
+        self.assertIn("else if nz(x4) == -s\n            m := \"la 4 h est contre\"", PINE)
 
 
 class Alertes(unittest.TestCase):
