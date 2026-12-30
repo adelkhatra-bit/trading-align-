@@ -1501,7 +1501,7 @@ f_moteur() =>
     bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees and s1m == cS
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
     bool stopM1Ok = (cBloc or m1OBPlan)
-         ? f_stopOBValide(cBloc ? f_entreeOB(cB, cH, cS) : f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB, m1Sens == 1 ? m1ObAH : m1ObVH, m1Sens), m1Stop, atr15)
+         ? f_stopOBValide(m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB, m1Sens == 1 ? m1ObAH : m1ObVH, m1Sens) : f_entreeOB(cB, cH, cS), m1Stop, atr15)
          : f_stopLarge(close, m1Stop, atr15)
 
 
