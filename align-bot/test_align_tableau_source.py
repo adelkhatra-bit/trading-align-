@@ -32,6 +32,7 @@ class Normalisation(unittest.TestCase):
         self.assertEqual((evt["entry"], evt["sl"], evt["tp1"], evt["tp2"], evt["tp3"]),
                          (3580.0, 3570.0, 3590.0, 3600.0, 3610.0))
         self.assertEqual(evt["texte"], "📐 PLAN TRACE\nEntree  3580.00")
+        self.assertEqual(evt["bar_time_ms"], 1766500000000)
 
     def test_plan_short_complet(self):
         evt, err = src.normaliser(
@@ -52,6 +53,9 @@ class Normalisation(unittest.TestCase):
 
     def test_marche_hors_perimetre_refuse(self):
         self.assertEqual(src.normaliser(plan(tickerid="NASDAQ:NDX"), 1_000)[1], "marche_inconnu")
+
+    def test_plan_sans_horodatage_source_refuse(self):
+        self.assertEqual(src.normaliser(plan(bar_time=""), 1_000)[1], "horodatage_source_absent")
 
     def test_niveau_manquant_refuse(self):
         sans_tp = plan()
@@ -160,19 +164,35 @@ class MessageTelegram(unittest.TestCase):
 
 class AntiDoublon(unittest.TestCase):
     def test_un_plan_n_est_annonce_qu_une_fois(self):
-        memoire, evt = {}, src.normaliser(plan(), 10_000)[0]
+        memoire, evt = {}, src.normaliser(plan(bar_time="10000"), 10_000)[0]
         self.assertTrue(src.decider(memoire, evt, 10_000)[0])
         src.valider_envoi(memoire, evt, 10_000)
         self.assertEqual(src.decider(memoire, evt, 11_000), (False, "doublon"))
 
     def test_rien_n_est_marque_vu_sans_livraison(self):
-        memoire, evt = {}, src.normaliser(plan(), 10_000)[0]
+        memoire, evt = {}, src.normaliser(plan(bar_time="10000"), 10_000)[0]
         self.assertTrue(src.decider(memoire, evt, 10_000)[0])
         self.assertTrue(src.decider(memoire, evt, 10_000)[0])   # pas de valider_envoi : toujours a envoyer
 
     def test_plan_perime_non_annonce(self):
-        evt = src.normaliser(plan(), 10_000)[0]
+        evt = src.normaliser(plan(bar_time="10000"), 10_000)[0]
         self.assertEqual(src.decider({}, evt, 10_000 + src.MAX_AGE_MS + 1)[1], "perime")
+
+    def test_plan_source_perime_meme_si_webhook_vient_d_arriver(self):
+        now = 1_000_000
+        evt = src.normaliser(plan(bar_time=str(now - src.MAX_AGE_PLAN_MS - 1)), now)[0]
+        self.assertEqual(evt["recu_ms"], now)
+        self.assertEqual(src.decider({}, evt, now), (False, "plan_source_perime"))
+
+    def test_plan_source_futur_invalide(self):
+        now = 1_000_000
+        evt = src.normaliser(plan(bar_time=str(now + src.MAX_FUTURE_BAR_SKEW_MS + 1)), now)[0]
+        self.assertEqual(src.decider({}, evt, now), (False, "horodatage_source_futur"))
+
+    def test_plan_source_recent_accepte(self):
+        now = 1_000_000
+        evt = src.normaliser(plan(bar_time=str(now - 60_000)), now)[0]
+        self.assertEqual(src.decider({}, evt, now), (True, "ok"))
 
 
 PLAN_TEXTE = ("📐 PLAN TRACE — XAUUSD  ACHAT · Entree  3580.00  (TopStep 3595.00) · Stop  3570.00  (TopStep 3585.00)"
@@ -255,7 +275,7 @@ class EnvoiProprietaire(unittest.TestCase):
 
 class PreAlerteEtObjectif(unittest.TestCase):
     def _evt(self, event, **extra):
-        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue()}, **extra), 1_000)
+        return src.normaliser(dict({"source": "ALIGN_TABLEAU", "event": event, "tickerid": OR, "sens": "LONG", "moteur": src.version_attendue(), "bar_time": "1000"}, **extra), 1_000)
 
     def test_pre_alerte_sans_niveau_et_vite_perimee(self):
         evt, err = self._evt("PREPARATION", entry=3580.0, sl=3570.0)
@@ -267,7 +287,7 @@ class PreAlerteEtObjectif(unittest.TestCase):
     def test_pre_alerte_ne_retarde_pas_l_entree(self):
         memoire, pre = {}, self._evt("PREPARATION")[0]
         src.valider_envoi(memoire, pre, 1_000)
-        self.assertTrue(src.decider(memoire, src.normaliser(plan(), 2_000)[0], 2_000)[0])
+        self.assertTrue(src.decider(memoire, src.normaliser(plan(bar_time="2000"), 2_000)[0], 2_000)[0])
 
     def test_objectif_repousse(self):
         evt, err = self._evt("OBJECTIF_DEPLACE", tp2=3600.0, tp3=3620.0)
