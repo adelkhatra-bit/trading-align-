@@ -15,9 +15,11 @@ def tp_bloc(e, st, n):
 
 
 class Regle(unittest.TestCase):
-    def test_seulement_quand_1h_4h_et_jour_sont_d_accord_achat_et_short(self):
+    def test_gold_h1_m5_et_frein4_btc(self):
         self.assertIn("int dTend = nz(d60) == nz(dD) ? nz(d60) : 0", MOTEUR)
-        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d240) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn("int dBloc = estOr ? nz(sensFiltre) : (nz(d4) == dTend ? dTend : 0)", MOTEUR)
+        self.assertIn('string sensSource = estOr ? "H1 + M5"', PINE)
+        self.assertIn("bool frein4 = not estOr", PINE)
         self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
         self.assertIn("array.from(1440, 240, 60, 15, 5)", MOTEUR)
         self.assertIn("if estBtc", MOTEUR)      # BTC garde son candidat OB5 et son consensus strict
