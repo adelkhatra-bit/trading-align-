@@ -1921,6 +1921,7 @@ f_moteur() =>
                 qN += 1
                 qG += qPts > 0 ? 1 : 0
                 qP += qPts
+                int tpAtteintFin = nbObj >= 3 and vT3 ? 3 : nbObj >= 2 and vT2 ? 2 : vT1 ? 1 : 0
                 qL := str.format_time(vHeure, "dd/MM HH:mm", "Europe/Paris") + (vSens == 1 ? "  ACHAT  " : "  VENTE  ") + str.tostring(vEnt, "#.#") + "   " + (qPts > 0 ? "+" : "") + str.tostring(qPts, "#.#") + "   sortie " + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (tpAtteintFin > 0 ? "  TP " + str.tostring(tpAtteintFin) : "") + "\n" + (str.length(qL) > 1500 ? str.substring(qL, 0, 1500) : qL)
             vSens := 0
             vOB   := false
