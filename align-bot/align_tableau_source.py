@@ -300,13 +300,12 @@ VUS_MAX = 400      # plus que ce que le pont peut resservir : un evenement trait
 
 
 def sans_entree_possible(memoire, evt):
-    """Adel, 28 décembre 14 h 46 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'avoir un message ? ». Une pré-alerte ne part que si rien ne
-    bloque l'entrée (son « Avis » vient du graphique) ; les simples informations restent dans le journal TradingView. Une annulation ne part
+    """Adel, 28 décembre 14 h 46 : « s'il n'y a pas d'entrée, pourquoi il y a besoin d'avoir un message ? ». Une arrivée sur zone est informative même si l'Avis signale un blocage :
+    le message affiche cet avis et rappelle explicitement de ne pas entrer. Une annulation ne part
     que si la pré-alerte de CETTE zone est partie. Entrées, stops, TP et sorties ne passent jamais par ici."""
     texte = str(evt.get("texte") or "")
     if est_arrivee(evt):
-        avis = re.search(r"Avis\s+(.+)", texte)
-        return bool(avis) and "rien ne bloque" not in avis.group(1).lower()
+        return False
     if evt.get("evenement") != PREPARATION:
         return False
     if "ZONE CASSEE" in texte:
