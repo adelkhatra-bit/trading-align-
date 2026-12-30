@@ -1895,7 +1895,7 @@ f_moteur() =>
             bool nouvelObV = not na(vH60Conf) and (na(vH60Conf[1]) or vH60Conf != vH60Conf[1])
             if solide and barstate.isconfirmed and (vSens == 1 ? nouvelObA : nouvelObV)
                 float bordOb = vSens == 1 ? aB60Conf : vH60Conf
-                float margeOb = margeOBTicks * syminfo.mintick
+                float margeOb = margeOBTicks * (estBtc ? 5.0 : 0.1)
                 float stopOb = bordOb - vSens * margeOb
                 if (close - stopOb) * vSens > 0
                     brut := na(brut) ? stopOb : vSens == 1 ? math.max(brut, stopOb) : math.min(brut, stopOb)
