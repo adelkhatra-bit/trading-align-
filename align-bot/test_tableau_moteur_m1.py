@@ -752,7 +752,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
-        self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()"), 1)
+        self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
