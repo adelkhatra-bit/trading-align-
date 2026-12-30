@@ -5346,7 +5346,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
                 )
                 or (
                     evt.get("evenement") == align_tableau_source.ZONE_APPROCHEE
-                    and evt.get("moteur") not in align_tableau_source.VERSIONS_LISIBLES
+                    and evt.get("moteur") not in align_tableau_source.VERSIONS_PREALERTES
                 )
             ):
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
