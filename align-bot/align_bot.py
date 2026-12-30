@@ -5287,7 +5287,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             if moteur_perime and evt.get("evenement") in (align_tableau_source.PLAN, align_tableau_source.PREPARATION):
                 # Tout plan d'un moteur différent est bloqué et signalé au propriétaire,
                 # même si cette version reste lisible pour le suivi des positions historiques.
-                # Le rejet est mémorisé une fois : ni notification ni log répété au polling suivant.
+                # L'acquittement Telegram est indépendant du rejet et mémorisé par propriétaire.
                 marche_memoire = memoire.setdefault(marche, {})
                 noter_statut(etat, evt, "version_moteur_perimee", maintenant)
                 # L'ancien worker pouvait déjà avoir inscrit l'événement dans « vus ».
