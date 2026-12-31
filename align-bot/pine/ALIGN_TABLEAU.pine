@@ -2415,8 +2415,9 @@ f_reperes(float mini) =>
 // 16 h 34 : « un order block vendeur, c'est rouge, un acheteur, c'est vert ».
 [cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _, blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=4000)      // TradingView applique cette limite a TOUTES les lectures 5 min, moteur compris : 600 = 2 jours
 
-// Ou l'attente est annulee, comme le moteur : le milieu d'une zone, le bord loin d'un order block 5 min (il est mince).
-f_limite(float b, float h, int s) => b == blocAB or b == blocVB ? (s == 1 ? b : h) : (b + h) / 2
+// Invalidation au bord oppose de la zone : LONG sous le support, SHORT au-dessus de la resistance / OB vendeur.
+// Ne jamais utiliser le milieu : une cloture dans la zone n'invalide pas encore le bloc.
+f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
@@ -3263,7 +3264,7 @@ if barstate.islast
             bool   libre = cE == 0 and not gOn
             bool   casseP = libre and nS == 0 and pS != 0 and not na(pCas)
             int    rT = f_rangProche(tB, tH, tS)
-            string motif = not libre ? "" : contre ? "zone contre la 4 h,\non cherche un " + (tS == 1 ? "SHORT" : "LONG") : pAnnule and tS == pS ? "annule : cloture au-dela du milieu\nattend que le prix reparte puis retouche" : not na(rT) and not f_zoneEntree(array.get(zt, rT), tS) ? "attend RSI 5 et 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\n(maintenant " + str.tostring(rsi5, "#") + " et " + str.tostring(rsi15, "#") + ")" : casseP and not pContact ? "attend que le prix touche la zone" : ""
+            string motif = not libre ? "" : contre ? "zone contre la 4 h,\non cherche un " + (tS == 1 ? "SHORT" : "LONG") : pAnnule and tS == pS ? "annule : cloture au-dela du bord invalide\nattend une nouvelle zone" : not na(rT) and not f_zoneEntree(array.get(zt, rT), tS) ? "attend RSI 5 et 15 min a " + (tS == 1 ? "30 ou moins" : "70 ou plus") + "\n(maintenant " + str.tostring(rsi5, "#") + " et " + str.tostring(rsi15, "#") + ")" : casseP and not pContact ? "attend que le prix touche la zone" : ""
             // Adel, 27 decembre 23 h 41 : « il touche la zone, il s'allume ». La zone touchee s'eclaire et dit ce qui manque, tant que le prix est a
             // portee, que son trait n'est pas casse et qu'aucune position n'est ouverte. Affichage seul : meme zone et memes conditions que le message.
             if not gOn and pS == tS and pContact and na(pCas)

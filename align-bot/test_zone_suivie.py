@@ -124,7 +124,7 @@ class ZoneSuivie(unittest.TestCase):
         exige 1 h, 4 h et jour d'accord et la confirmation 1 min : test_bloc_5min.py."""
         self.assertIn('f_trouM5(blocAB, blocAH, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR', PINE)
         self.assertIn('f_trouM5(blocVB, blocVH, color.red, "M5 SHORT — ORDER BLOCK VENDEUR', PINE)
-        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 3)      # lecture, dessin, limite d'annulation : une seule lecture
+        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 2)      # lecture et dessin ; la limite utilise toujours le bord externe
 
     def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):
         """12 h 42 : « c'est pas possible que ce soit au même endroit, sinon il ne sert à rien ». Moteur, plan et trait : le même milieu."""
@@ -134,6 +134,13 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
         self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)", PINE)  # OB5 special, autres zones inchangées
 
+    def test_invalidation_long_short_au_bord_externe_et_non_au_milieu(self):
+        self.assertIn("f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na", PINE)
+        self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
+        self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
+        # SHORT : clôture au-dessus du haut ; LONG : clôture sous le bas.
+        self.assertIn("clot. 1 min ", PINE)
+        self.assertIn("annule : cloture au-dela du bord invalide", PINE)
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE\\n" : "ENTREE ")', PINE)
         self.assertIn("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2", PINE)

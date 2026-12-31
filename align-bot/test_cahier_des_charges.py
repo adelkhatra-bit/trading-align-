@@ -17,6 +17,19 @@ BOT = (ROOT / "align-bot" / "align_bot.py").read_text(encoding="utf-8")
 
 class CahierDesChargesDitLaVerite(unittest.TestCase):
 
+    def test_contrat_entry_ready_retest_et_anti_retard_est_documente(self):
+        for clause in (
+            "SHORT PRÉVU / LONG PRÉVU",
+            "ENTRY READY",
+            "quart supérieur",
+            "quart inférieur",
+            "Aucune entrée au marché pour",
+            "clôture précédente est sous le prix limite",
+            "au-dessus du bord supérieur de sa résistance/OB",
+            "chemin d'entrée OB M1 est conditionné par `not solide`",
+            "compilation réelle dans TradingView",
+        ):
+            self.assertIn(clause, CAHIER)
     def test_les_verrous_par_marche_annonces_sont_ceux_du_code(self):
         """Le tableau des verrous du document doit correspondre au Pine, ligne par ligne."""
         for annonce, reel in (
