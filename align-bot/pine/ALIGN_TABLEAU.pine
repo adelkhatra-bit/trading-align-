@@ -783,8 +783,13 @@ f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, f
             m := "le stop est du mauvais cote"
         else if not (blocOB ? f_stopOBValide(ent, st, atr15) : f_stopLarge(ent, st, atr15))
             m := "stop trop serre"
-        else if nz(x240) == -s
-            m := "la 4 h est contre"
+        // GOLD : le filtre directeur est explicitement H1 + H4. Le chemin M1 hors zone solide
+        // peut arriver ici sans passer par sensFiltre ; un H1 neutre ou oppose doit donc bloquer
+        // le plan, comme le fait deja le chemin des zones solides.
+        else if estOr and nz(x60) != s
+            m := "la 1 h ne confirme pas le sens"
+        else if nz(x240) != s
+            m := "la 4 h ne confirme pas le sens"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
     m
