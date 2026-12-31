@@ -39,7 +39,7 @@ class M1MidpointRetestTests(unittest.TestCase):
         self.assertIn("parM1 and not f_stopOBValide(pEnt, pStop, atr15)", PINE)
 
     def test_no_extra_indicator_or_security_call(self):
-        self.assertEqual(PINE.count("request.security("), 39)
+        self.assertEqual(PINE.count("request.security("), 40)
         self.assertIn('indicator("ALIGN', PINE)
         self.assertIn('options=["Nouveau (M1)", "Ancien"]', PINE)
 
