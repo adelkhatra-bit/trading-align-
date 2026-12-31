@@ -134,6 +134,13 @@ class ZoneSuivie(unittest.TestCase):
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
         self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)", PINE)  # OB5 special, autres zones inchangées
 
+    def test_invalidation_long_short_au_bord_externe_et_non_au_milieu(self):
+        self.assertIn("f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na", PINE)
+        self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
+        self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
+        # SHORT : clôture au-dessus du haut ; LONG : clôture sous le bas.
+        self.assertIn("clot. 1 min ", PINE)
+        self.assertIn("annule : cloture au-dela du bord invalide", PINE)
     def test_l_entree_s_allume_seulement_en_position(self):
         self.assertIn('(enPos ? "✅ ENTREE VALIDEE\\n" : "ENTREE ")', PINE)
         self.assertIn("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2", PINE)
