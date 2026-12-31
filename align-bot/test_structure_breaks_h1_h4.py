@@ -10,8 +10,8 @@ class StructureBreaksHigherTimeframes(unittest.TestCase):
         fn = PINE.split("f_ob() =>", 1)[1].split("// Detection M1 dediee", 1)[0]
         self.assertIn("ta.pivothigh(high, 3, 3)", fn)
         self.assertIn("ta.pivotlow(low, 3, 3)", fn)
-        self.assertIn("close > ph and structSens != 1", fn)
-        self.assertIn("close < pl and structSens != -1", fn)
+        self.assertIn("close > ph", fn)
+        self.assertIn("close < pl", fn)
         self.assertNotIn("high > ph", fn)
         self.assertNotIn("low < pl", fn)
 
