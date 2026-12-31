@@ -16,7 +16,7 @@ class EntreeOB50Pourcent(unittest.TestCase):
     def test_meme_fonction_utilisee_pour_l_ob_m1(self):
         moteur = PINE.split("f_moteur() =>", 1)[1].split("Etat lu =", 1)[0]
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
-        self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", moteur)
+        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", moteur)
 
 
 if __name__ == "__main__":
