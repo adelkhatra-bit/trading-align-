@@ -1081,6 +1081,9 @@ f_moteur() =>
     [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, "15",  f_dir())
     [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, "60",  f_dir())
     [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, "240", f_dir())
+    // DXY H4 : confirmation inter-marches uniquement, jamais un sens ni un signal autonome.
+    // Dollar en hausse = confirmation SHORT ; dollar en baisse = confirmation LONG.
+    [dxyH4, dxyRsiH4, dxyRtH4, dxyBgH4] = request.security("TVC:DXY", "240", f_dir(), ignore_invalid_symbol=true)
     [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, "D",   f_dir())
     [d1,   rsi1, rt1, bg1]   = f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
@@ -1227,6 +1230,7 @@ f_moteur() =>
     int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansOB ? 15 : 0)
          + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
+         + ((estOr or estBtc) and not na(dxyH4) ? (dxyH4 == -m1Sens ? 5 : dxyH4 == m1Sens ? -5 : 0) : 0)
     bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : m1OBPlan
          ? f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB, m1Sens == 1 ? m1ObAH : m1ObVH, m1Sens, atr15)
@@ -2710,6 +2714,7 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
 f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
+     + ((estOr or estBtc) ? " · DXY 4h " + f_mot(-nz(dxyH4)) + (nz(dxyH4) == -s ? " CONFIRME" : nz(dxyH4) == s ? " CONTRE" : " NEUTRE") : "")
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
 if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
