@@ -1,4 +1,4 @@
-"""BTC et or : zone touchée, cassure en 1 min, sortie de la zone, retour au bord = entrée. Zone cassée = annulé (Adel, 27/12/2026)."""
+"""BTC et or : zone touchée, cassure en 1 min, sortie de la zone, retour au milieu de l’OB = entrée. Zone cassée = annulé."""
 import pathlib
 import unittest
 
@@ -21,17 +21,17 @@ def rejouer(bougies, bas, haut, sens, niveau):
             if etat == 1 and ((c > niveau) if sens == 1 else (c < niveau)):
                 etat = 2
             if etat == 2 and ((c > haut) if sens == 1 else (c < bas)):
-                sorties.append(("plan", haut if sens == 1 else bas))
+                sorties.append(("plan", (bas + haut) / 2))
                 etat = 0
     return sorties
 
 
 class Regle(unittest.TestCase):
-    def test_achat_confirme_entree_au_bord(self):
-        self.assertEqual(rejouer([(110, 98, 99), (104, 97, 103), (107, 102, 106)], 95, 100, 1, 102), [("plan", 100)])
+    def test_achat_confirme_entree_au_milieu_ob(self):
+        self.assertEqual(rejouer([(110, 98, 99), (104, 97, 103), (107, 102, 106)], 95, 100, 1, 102), [("plan", 97.5)])
 
-    def test_short_confirme_entree_au_bord(self):
-        self.assertEqual(rejouer([(101, 90, 101), (102, 96, 97), (98, 93, 94)], 100, 105, -1, 98), [("plan", 100)])
+    def test_short_confirme_entree_au_milieu_ob(self):
+        self.assertEqual(rejouer([(101, 90, 101), (102, 96, 97), (98, 93, 94)], 100, 105, -1, 98), [("plan", 102.5)])
 
     def test_zone_cassee_annule(self):
         self.assertEqual(rejouer([(110, 98, 99), (99, 90, 94)], 95, 100, 1, 102), ["annule"])
@@ -62,8 +62,8 @@ class Code(unittest.TestCase):
         self.assertIn("bool stopM1Ok = (cBloc or m1OBPlan)", MOTEUR)
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", MOTEUR)
         self.assertIn("float orB = solide ? solBas : m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB) : orB0", MOTEUR)
-        self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", MOTEUR)
-        self.assertIn("pStop := m1Stop", MOTEUR)
+        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", MOTEUR)
+        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", MOTEUR)\n        self.assertIn("pStop := stopZone", MOTEUR)
         self.assertIn("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
 
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):
