@@ -644,7 +644,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
         self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", bloc)
         self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
@@ -756,10 +756,18 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", moteur)
+        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
+
+    def test_zone_structure_uses_favorable_edge_and_same_zone_stop(self):
+        moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
+        # LONG : borne basse du support vert. SHORT : borne haute de la resistance rouge.
+        self.assertIn("f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
+        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", moteur)
+        self.assertIn("pEnt := prixZone", moteur)
+        self.assertIn("pStop := stopZone", moteur)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
@@ -768,7 +776,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
 
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 40)
-        self.assertIn('VERSION_MOTEUR = "M1-20261230-71"', self.src)
+        self.assertIn('VERSION_MOTEUR = "M1-20261231-72"', self.src)
         debut = self.src.index("var array<box> trous = array.new<box>()")
         fin = self.src.index("pos = place", debut)
         bloc = self.src[debut:fin]

@@ -61,7 +61,7 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn("⚠️ Entrée possible seulement si le prix touche 48806.51, ou s'il laisse 2 mèches juste avant.", lignes)
         self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
         self.assertIn('"\\nTopStep  entree " + f_top(ent)', PINE)
-        self.assertIn("float ent = ut < 0 ? f_entreeOB(bz, hz, sz) : (sz == 1 ? hz : bz)", PINE)
+        self.assertIn("float ent = f_entreeZone(bz, hz, sz, ut < 0)", PINE)
 
     def test_4_h_contre_prevenu_mais_sans_promettre_d_entree(self):
         contre = self.TEXTE.replace("Avis  rien ne bloque, j'attends le rebond confirme", "Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas")

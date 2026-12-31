@@ -42,11 +42,11 @@ class Regle(unittest.TestCase):
         self.assertIn("if cE == 1 and meilleurOB", MOTEUR)
         self.assertIn("cTf := obTf", MOTEUR)
         self.assertIn("int dBloc = ", MOTEUR)
-        self.assertIn("f_entreeOB(orB, orH, m1Sens)", PINE)
+        self.assertIn("f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", PINE)
 
-    def test_entree_dans_le_quart_du_bloc_et_stop_court_hors_zone(self):
-        def entree(bas, haut, sens):
-            return bas + (haut - bas) * (0.75 if sens == -1 else 0.25)
+    def test_entree_au_milieu_exact_de_l_ob_et_stop_court_hors_zone(self):
+        def entree(bas, haut):
+            return bas + (haut - bas) * 0.50
         def stop(bas, haut, sens, atr, tick):
             marge = max(3 * tick, 0.10 * atr)
             return haut + marge if sens == -1 else bas - marge
@@ -54,17 +54,15 @@ class Regle(unittest.TestCase):
             risque = abs(e - st)
             return max(3 * tick, 0.10 * atr) <= risque <= 0.75 * atr
 
-        # Miroir parfait : vente dans le quart haut, achat dans le quart bas.
-        e_short, sl_short = entree(100.0, 110.0, -1), stop(100.0, 110.0, -1, 10.0, 0.1)
-        e_long, sl_long = entree(100.0, 110.0, 1), stop(100.0, 110.0, 1, 10.0, 0.1)
-        self.assertEqual((e_short, sl_short), (107.5, 111.0))
-        self.assertEqual((e_long, sl_long), (102.5, 99.0))
+        # Le milieu est identique en LONG et SHORT ; le stop reste hors du bord invalide.
+        e_short, sl_short = entree(100.0, 110.0), stop(100.0, 110.0, -1, 10.0, 0.1)
+        e_long, sl_long = entree(100.0, 110.0), stop(100.0, 110.0, 1, 10.0, 0.1)
+        self.assertEqual((e_short, sl_short), (105.0, 111.0))
+        self.assertEqual((e_long, sl_long), (105.0, 99.0))
         self.assertTrue(valide(e_short, sl_short, 10.0, 0.1))
         self.assertTrue(valide(e_long, sl_long, 10.0, 0.1))
-        self.assertLess(abs(e_short - sl_short), 0.75 * 10.0)
-        self.assertLess(abs(e_long - sl_long), 0.75 * 10.0)
         # Un bloc trop large est refuse, jamais retreci artificiellement dans le bloc.
-        e_wide, sl_wide = entree(100.0, 130.0, -1), stop(100.0, 130.0, -1, 10.0, 0.1)
+        e_wide, sl_wide = entree(100.0, 130.0), stop(100.0, 130.0, -1, 10.0, 0.1)
         self.assertFalse(valide(e_wide, sl_wide, 10.0, 0.1))
         self.assertIn("risque <= 0.75 * atr15", PINE)
         self.assertIn("risque >= risqueMin", PINE)
@@ -74,7 +72,7 @@ class Regle(unittest.TestCase):
         self.assertIn("f_stopOB(float bas, float haut, int sens, float atr15) =>", PINE)
         self.assertIn("f_stopOBValide(float entree, float stop, float atr15) =>", PINE)
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", PINE)
-        self.assertIn("float ex = bl ? f_entreeOB(bas, haut, sx)", MOTEUR)
+        self.assertIn("float ex = f_entreeZone(bas, haut, sx, bl)", MOTEUR)
         self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15)", MOTEUR)
         self.assertIn("if bl and not f_stopOBValide(ex, sl, atr15)", MOTEUR)
         self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
@@ -90,7 +88,7 @@ class Regle(unittest.TestCase):
         self.assertIn("array.from(vBD, vB240, vB60, vB15, vB5)", MOTEUR)
         self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
         self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
-        self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote)", PINE)
+        self.assertIn("float entPr = f_entreeZone(pb, ph, cote, ob)", PINE)
         self.assertNotIn("f_stopOB5(", PINE)
 
     def test_tp_ob_veto_si_une_structure_est_avant_1r(self):

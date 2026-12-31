@@ -64,10 +64,10 @@ class Graphique(unittest.TestCase):
             self.assertNotIn(nom, moteur)
 
     def test_l_entree_affichee_est_unique_et_alignee_sur_le_type_de_zone(self):
-        """HTF reste au bord ; tout OB affiche le meme quart interieur que le plan executable."""
+        """HTF utilise le bord favorable ; tout OB conserve le milieu du plan executable."""
         self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
-        self.assertIn("float entPr = ob ? f_entreeOB(pb, ph, cote) : (cote == 1 ? ph : pb)", PINE)
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", PINE)
+        self.assertIn("float entPr = f_entreeZone(pb, ph, cote, ob)", PINE)
+        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", PINE)
         self.assertNotIn("float entPr = cote == 1 ? ph : pb", PINE)
         self.assertNotIn("(trait de validation)", PINE)
 
