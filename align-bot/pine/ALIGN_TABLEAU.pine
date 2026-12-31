@@ -54,7 +54,7 @@ VERSION_MOTEUR = "M1-20261231-73"
 // 70 (30 decembre) : ecart GOLD mesure sur le micro-contrat MGC1! comme Topstep MGCG27 ; sans cotation valide, aucun equivalent TopStep n'est invente.
 // 71 (30 decembre) : OB M1 partage entre le moteur, l entree et le stop initial ; entree interieure, stop 0,10 ATR15 hors bloc.
 // 72 (31 decembre) : zones non-OB LONG bas / SHORT haut ; OB 50 % ; M1/M3/M5 autorisent ; SL invalide avant retest ; dessin M5 et moteur partagent les memes bornes.
-// 73 (31 decembre) : annulation du moteur au meme niveau que le trait affiche (f_limite) ; DEBUT_MOTEUR avance.
+// 73 (31 decembre) : annulation au niveau du trait affiche ; entree a 50 % du rectangle pour TOUTES les zones, LONG et SHORT. DEBUT_MOTEUR avance.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 31, 23, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -132,10 +132,10 @@ f_marche(float gold, float btc, float dxy) => estOr ? gold : estBtc ? btc : dxy
 float regRsiHaut   = f_marche(70.0, 70.0, 70.0)      // surcharge : trop achete
 float regRsiBas    = f_marche(30.0, 30.0, 30.0)      // surcharge : trop vendu
 bool  essais       = joursMesure > 0
-float regStopZone  = essais and essaiStop >= 0 ? essaiStop : f_marche(1.00, 0.10, 0.10)      // stop hors order block, x ATR 15 min. GOLD : minimum exige par le robot.
+float regStopZone  = essais and essaiStop >= 0 ? essaiStop : f_marche(0.10, 0.10, 0.10)      // stop derriere la zone, x ATR 15 min ; jamais a moins de stopMini de l'entree.
 int   regGrosses   = essais and essaiGrosses >= 0 ? essaiGrosses : int(f_marche(0, 0, 0))      // 0 : toutes les grosses unites deja dans le sens. 1 : la 4 h ne doit pas etre contre.
 int   regPetites   = essais and essaiPetites >= 1 ? essaiPetites : int(f_marche(3, 3, 3))      // structures cloturees qui doivent confirmer.
-int   regEntree    = essais and essaiEntree >= 0 ? essaiEntree : int(f_marche(0, 0, 0))      // hors order block : 0 bord loin, 1 milieu, 2 bord proche, 3 cloture de confirmation.
+int   regEntree    = essais and essaiEntree >= 0 ? essaiEntree : int(f_marche(1, 1, 1))      // hors order block : 0 bord loin, 1 milieu, 2 bord proche, 3 cloture de confirmation.
 float regVieHeures = f_marche(4.0, 4.0, 4.0)         // duree de vie d'une zone candidate, en heures
 // Adel, 27 decembre : les entrees partent des zones 1 h et 4 h, BTC et or ; la 15 min, plus bas, apres une surcharge. Elle reste dessinee et
 // sert au stop suiveur. Mesure BTC, 122 jours de bougies 1 min, frais compris, 20 rejeux decales : depuis la 15 min, -6 815 points
@@ -788,10 +788,13 @@ f_stopOB(float bas, float haut, int sens, float atr15) =>
 // Invalidation au bord oppose de la zone : LONG sous le support, SHORT au-dessus de la resistance / OB vendeur.
 // Ne jamais utiliser le milieu : une cloture dans la zone n'invalide pas encore le bloc.
 f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na
-// Stop unique de toutes les zones : moteur, apercu, pre-alerte et Telegram. OB : juste hors du bloc. Zone structurelle : stopZone x ATR15 hors du bord.
+// Stop unique de toutes les zones : moteur, apercu, pre-alerte et Telegram. OB : juste hors du bloc. Zone structurelle : juste derriere la zone,
+// au plus serre, mais jamais a moins de stopMini x ATR15 de l'entree (minimum exige par le robot sur l'or). 2 ticks de garde pour l'arrondi.
 f_stopZone(float bas, float haut, int sens, float atr15, bool ob) =>
-    float marge = math.max(3.0 * syminfo.mintick, stopZone * nz(atr15)) + 2.0 * syminfo.mintick      // 2 ticks : l'arrondi ne doit pas faire passer le stop sous le minimum
-    ob ? f_stopOB(bas, haut, sens, atr15) : sens == -1 ? haut + marge : sens == 1 ? bas - marge : na
+    float marge = math.max(3.0 * syminfo.mintick, stopZone * nz(atr15))
+    float ent = f_entreeZone(bas, haut, sens, false)
+    float dist = math.max(sens == 1 ? ent - bas + marge : haut - ent + marge, stopMini * nz(atr15)) + 2.0 * syminfo.mintick
+    ob ? f_stopOB(bas, haut, sens, atr15) : sens == 0 ? na : ent - sens * dist
 // Source unique : le moteur, le tableau et le trait orange lisent tous ce niveau.
 // Aucun OB n'est tradable si le risque est trop petit ou depasse 0,75 ATR15 : fail-closed.
 f_stopOBValide(float entree, float stop, float atr15) =>
