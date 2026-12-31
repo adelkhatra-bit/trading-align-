@@ -47,7 +47,7 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
 
     def test_le_budget_security_annonce_est_le_vrai(self):
         self.assertIn("budget `request.security` 40, dont 40 utilisés", CAHIER)
-        self.assertEqual(PINE.count("request.security"), 39)
+        self.assertEqual(PINE.count("request.security"), 40)
 
     def test_la_limite_de_zones_annoncee_est_la_vraie(self):
         self.assertIn("20 zones dessinées au maximum", CAHIER)
