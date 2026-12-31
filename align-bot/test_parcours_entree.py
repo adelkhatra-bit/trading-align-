@@ -396,8 +396,8 @@ class ParcoursEntree(unittest.TestCase):
         self.assertIn("TP 1 ATTEINT", self.envois[1])
         self.assertIn("STOP DÉPLACÉ", self.envois[2])
         sortie = self.envois[3]
-        self.assertIn("SL SUIVEUR TOUCHÉ", sortie)
-        self.assertIn("TP atteints avant le SL : 1/3 (TP1)", sortie)
+        self.assertIn("STOP SUIVEUR TOUCHÉ", sortie)
+        self.assertIn("TP touchés : 1/3 (TP1)", sortie)
         self.assertIn("✅ Gain : +5.00 pts", sortie)
 
         fermees = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == "GOLD"]
@@ -504,7 +504,7 @@ class ParcoursEntree(unittest.TestCase):
                     texte=f"🛑 STOP TOUCHE, SORS — XAUUSD  ACHAT · Sortie  {entry + 5:.2f} · Ecart avec l'entree  +5.00 pts")
 
         sortie = next(m for m in reversed(self.envois) if "SORS" in m)
-        self.assertIn("TP atteints avant le SL : 1/2 (TP1)", sortie)
+        self.assertIn("TP touchés : 1/2 (TP1)", sortie)
         self.assertNotIn("1/3", sortie)
         fermee = [p for p in self.etat["stats_tableau"]["fermees"] if p["m"] == marche]
         self.assertEqual(len(fermee), 1)

@@ -644,11 +644,11 @@ def lignes_message(evt, public=False):
         total = max(0, min(3, int(evt.get("tp_total") or 0)))
         noms_tp = " + ".join(f"TP{k}" for k in range(1, atteints + 1))
         if total:
-            detail = (f"🧭 TP atteints avant le SL : {atteints}/{total}"
-                      + (f" ({noms_tp})" if noms_tp else " (aucun TP confirmé)"))
+            detail = (f"🎯 TP touchés : {atteints}/{total}"
+                      + (f" ({noms_tp})" if noms_tp else " (aucun)"))
         else:
             confirmes = noms_tp if noms_tp else "aucun"
-            detail = f"🧭 TP confirmés avant le SL : {confirmes} ; total d'objectifs non documenté"
+            detail = f"🎯 TP touchés : {confirmes} ; total d'objectifs non documenté"
         lignes.insert(2 if len(lignes) >= 2 else len(lignes), detail)
         if total and atteints >= total:
             lignes.insert(3 if len(lignes) >= 3 else len(lignes),
@@ -723,8 +723,8 @@ def clarifier(texte, stop_est_suiveur=False):
     if "STOP TOUCHE" in texte:
         if stop_est_suiveur:
             icone = "🟢" if pts is not None and pts > 0 else "🔴" if pts is not None and pts < 0 else "⚪"
-            resultat = "GAIN SÉCURISÉ" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À BE"
-            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS — {resultat}"
+            resultat = "SORTIE EN GAIN" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À L'ENTRÉE"
+            titre = f"{icone} STOP SUIVEUR TOUCHÉ, SORS — {resultat}"      # jamais « SL » : le stop suiveur a pu sortir en gain
         else:
             titre = "🛑 SL INITIAL TOUCHÉ, SORS"
         texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
@@ -881,11 +881,11 @@ La 5 min se retourne|The 5 min is turning
  à la HAUSSE.| UP.
  à la BAISSE.| DOWN.
 Stop à respecter|Stop to respect
-🟢 SL SUIVEUR TOUCHÉ, SORS|🟢 TRAILING STOP HIT, EXIT IN PROFIT
-🔴 SL SUIVEUR TOUCHÉ, SORS|🔴 TRAILING STOP HIT, EXIT
-⚪ SL SUIVEUR TOUCHÉ, SORS|⚪ TRAILING STOP HIT, EXIT AT BREAKEVEN
+🟢 STOP SUIVEUR TOUCHÉ, SORS|🟢 TRAILING STOP HIT, EXIT IN PROFIT
+🔴 STOP SUIVEUR TOUCHÉ, SORS|🔴 TRAILING STOP HIT, EXIT
+⚪ STOP SUIVEUR TOUCHÉ, SORS|⚪ TRAILING STOP HIT, EXIT AT BREAKEVEN
 🛑 SL INITIAL TOUCHÉ, SORS|🛑 INITIAL SL HIT, EXIT
-🧭 TP atteints avant le SL : |🧭 TPs reached before SL: 
+🎯 TP touchés : |🎯 TPs hit: 
 ⚠️ INCOHÉRENCE : le dernier TP est déjà confirmé, mais l'événement de clôture indique un SL. Vérification nécessaire.|⚠️ INCONSISTENCY: the final TP is already confirmed, but the exit event says SL. Review required.
 STOP TOUCHÉ, SORS|STOP HIT, EXIT
 DERNIER TP ATTEINT, SORS|LAST TP HIT, EXIT
