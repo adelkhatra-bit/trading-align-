@@ -83,7 +83,7 @@ class PlanPrevu(unittest.TestCase):
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("[p1, p2, p3, obstacleAvantR] = f_objectifs(ex, sl, float(sx), zb, zh, bl, obCibleBas, obCibleHaut)", moteur)
-        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH) : na", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4)) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
         self.assertIn("if voirZones and solide and vSens == 0 and not gOn\n", PINE)
