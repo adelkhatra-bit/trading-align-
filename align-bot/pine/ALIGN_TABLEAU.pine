@@ -1232,6 +1232,7 @@ f_moteur() =>
          + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
          + ((estOr or estBtc) and not na(dxyH4) ? (dxyH4 == -m1Sens ? 5 : dxyH4 == m1Sens ? -5 : 0) : 0)
+    m1Conf := math.max(0, math.min(100, m1Conf))
     bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : m1OBPlan
          ? f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB, m1Sens == 1 ? m1ObAH : m1ObVH, m1Sens, atr15)
