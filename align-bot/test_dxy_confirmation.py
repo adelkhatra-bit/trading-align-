@@ -19,6 +19,8 @@ class DxyConfirmationTests(unittest.TestCase):
 
     def test_dxy_est_visible_dans_les_confirmations_mais_pas_source_de_signal(self):
         self.assertIn('" · DXY 4h "', PINE)
+        self.assertIn("int dxyH4 = etat.dxyH4", PINE)
+        self.assertIn("m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4)) : na", PINE)
         self.assertIn('bool moteurActif = not estDollar', PINE)
         self.assertIn('verdict := "💵 DOLLAR : INFORMATION"', PINE)
 
