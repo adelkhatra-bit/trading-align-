@@ -2736,11 +2736,11 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 
 // Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
 f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
-f_structEvt(int typ, int sens, float niveau) =>
-    na(niveau) ? "en attente" : (typ == 3 or typ == 4 ? "CHoCH " : "BOS ") + (sens == 1 ? "haussier" : "baissier") + " @ " + str.tostring(niveau, format.mintick)
+f_structEvt(int typ, int sens, float niveau, int moment) =>
+    na(niveau) or na(moment) ? "en attente" : (typ == 3 or typ == 4 ? "CHoCH " : "BOS ") + (sens == 1 ? "haussier" : "baissier") + " @ " + str.tostring(niveau, format.mintick) + " (" + str.tostring(math.max(0, int((time - moment) / 60000))) + " min)"
 f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
-     + "\nStructure confirmee : H4 " + f_structEvt(bosTypeH4, bosSensH4, bosLevelH4) + " · H1 " + f_structEvt(bosTypeH1, bosSensH1, bosLevelH1)
+     + "\nStructure confirmee : H4 " + f_structEvt(bosTypeH4, bosSensH4, bosLevelH4, bosTimeH4) + " · H1 " + f_structEvt(bosTypeH1, bosSensH1, bosLevelH1, bosTimeH1)
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
 if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
