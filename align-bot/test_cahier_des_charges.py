@@ -46,7 +46,7 @@ class CahierDesChargesDitLaVerite(unittest.TestCase):
             self.assertIn(reel, PINE, "le code ne correspond plus au document : " + reel)
 
     def test_le_budget_security_annonce_est_le_vrai(self):
-        self.assertIn("budget `request.security` 40, dont 39 utilisés", CAHIER)
+        self.assertIn("budget `request.security` 40, dont 40 utilisés (DXY H4 en confirmation)", CAHIER)
         self.assertEqual(PINE.count("request.security"), 40)
 
     def test_la_limite_de_zones_annoncee_est_la_vraie(self):
