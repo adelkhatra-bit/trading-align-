@@ -146,7 +146,7 @@ class MoteurM1(unittest.TestCase):
         # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
         # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
         # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 21)      # 28 decembre 18 h 37 : - RETOUR SUR LE DERNIER, - TRAIT CASSE SANS ENTREE ; avant : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 23)      # 1er janvier 2027 : + RETOUR SUR LE DERNIER, + TRAIT CASSE SANS ENTREE, conservees avec leur case ; 28 decembre 18 h 37 : - RETOUR SUR LE DERNIER, - TRAIT CASSE SANS ENTREE ; avant : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)

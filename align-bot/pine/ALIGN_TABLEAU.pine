@@ -76,7 +76,6 @@ gS = "2 · Strategie"
 moteur = input.string("Nouveau (M1)", "Moteur d'entree", options=["Nouveau (M1)", "Ancien"], group=gS, tooltip="Nouveau : M1 autorise le retournement ; M3/M5 confirment ; H1/H4 filtrent le sens ; le jour peut bloquer. DXY H4 ajuste la confiance. Ancien : zones et retest seulement.")
 modeSL = input.string("Structure", "Placement du stop", options=["Structure", "Precedent"], group=gS, tooltip="Structure : derriere le dernier order block, sommet / creux M5 ou zone, avec une marge contre les meches. Precedent : derriere la meche du retournement M1.")
 margeSL = input.float(0.20, "Marge du stop contre les meches (x ATR 15 min)", minval=0.0, maxval=1.0, step=0.05, group=gS)
-int margeOBTicks = input.int(2, "Stop derriere le nouvel Order Block (ticks)", minval=1, maxval=10, group=gS, tooltip="A chaque nouvel Order Block 1 h confirme pendant une position : stop sous le bloc pour un LONG, au-dessus pour un SHORT. Marge en ticks du contrat, sans ecart ATR.")
 confMini = input.int(50, "Confiance minimum pour entrer (sur 100)", minval=0, maxval=100, step=5, group=gS)
 entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournement, NON MESURE)", group=gS, tooltip="Adel, 23 decembre : \" quand ca casse, automatiquement il met un point d'entree \". Achat ou vente, meme CONTRE les grosses unites de temps : c'est le principe d'un retournement. On n'entre pas sur la bougie qui casse : on attend que le prix revienne toucher la ligne. Regle pas encore mesuree sur l'historique : aucun chiffre de gain ne la soutient.")
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
@@ -119,6 +118,11 @@ essaiGrosses = input.int(-1, "Essai : grosses unites (-1 auto, 0 strict, 1 la 4 
 essaiPetites = input.int(-1, "Essai : petites unites alignees (-1 auto, 1 = M1, 2 = M1 M3, 3 = M1 M3 M5)", minval=-1, maxval=3, group=gE)
 essaiEntree  = input.int(-1, "Essai : entree hors order block (-1 auto, 0 bord loin, 1 milieu, 2 bord proche, 3 cloture de confirmation)", minval=-1, maxval=3, group=gE)
 essaiStop    = input.float(-1.0, "Essai : stop hors order block (-1 auto, x ATR 15 min)", minval=-1.0, maxval=3.0, step=0.05, group=gE)
+// TradingView garde les reglages enregistres par POSITION : tout nouveau reglage se met ICI, a la fin, jamais au milieu.
+margeOBTicks = input.int(2, "Stop derriere le nouvel Order Block (ticks)", minval=1, maxval=10, group=gS, tooltip="A chaque nouvel Order Block 1 h confirme pendant une position : stop sous le bloc pour un LONG, au-dessus pour un SHORT. Marge en ticks du contrat, sans ecart ATR.")
+// Adel, 1er janvier 2027 : ces deux alertes de la version 64 sont conservees, chacune avec sa propre case.
+voirRetour = input.bool(true, "Alerte : retour sur le dernier sommet / creux", group=gQ)
+voirTrait  = input.bool(true, "Alerte : trait casse, sans entree", group=gQ)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
@@ -3044,6 +3048,10 @@ var float nX  = na
 var int   nT  = na
 var int   nVuT = na
 var float nVuB = na
+bool nCasse = false
+int  nSens  = 0
+float nTrait = na
+string nRef = ""
 if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) and not na(zb) and not na(atr15)
     if vSens != 0 or gOn or cE > 0
         nS := 0
@@ -3072,6 +3080,11 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(zr) an
         float nC = nS == 1 ? cP : cQ
         float trait = f_valide(nS, nC, nB, nH)
         if not na(nC) and (nS == 1 ? close > trait : close < trait)
+            nCasse := true
+            // Meme reference que la pre-alerte de cette zone, si elle est partie.
+            nRef   := scenZone != "" and scenSens == nS and math.min(nH, scenHaut) > math.max(nB, scenBas) ? scenZone : scenNeuf
+            nSens  := nS
+            nTrait := trait
             nS     := 0
 // ═══ LE PLAN RESTE AFFICHE ═══
 // Adel, 27 decembre 18 h 36 : « le trait bleu, des qu'il arrive sur le point d'entree, a partir de la il ne faut pas l'enlever s'il redescend.
@@ -3095,6 +3108,7 @@ var float pH = na
 var float pX = na
 var float pC = na
 var int   pT = na
+var int   pN = 0
 var int   pCas = na
 var bool  pContact = false
 var int   pVuT = na
@@ -3103,6 +3117,9 @@ var int   pTouT = na
 var float pTouB = na
 var float pTouH = na
 var bool  pGris = false
+var int   pDitT = na
+var float pDitB = na
+bool pCasse = false
 bool pTouchee = false
 int  pCassee = 0
 float pCasseeB = na
@@ -3153,6 +3170,7 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
             pH := presH
             pX := pCote == 1 ? low : high
             pT := time
+            pN := 0
             pCas := na
             pContact := false
             pAnnule := false
@@ -3177,11 +3195,23 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                 pGris := not allumee
                 pContact := true
                 pVuT := time
+            // Un creux (sommet) 1 min confirme a moins de 0,6 ATR 15 min du bord : une approche.
+            float sommet = pS == 1 ? cQ : cP
+            if sommet != nz(pS == 1 ? cQ[1] : cP[1], sommet) and (pS == 1 ? sommet <= pH + 0.6 * atr15 : sommet >= pB - 0.6 * atr15)
+                pN += 1
             if na(pCas)
                 pC := pS == 1 ? cP : cQ
             float pTrait = f_valide(pS, pC, pB, pH)
             if na(pCas) and not na(pC) and (pS == 1 ? close > pTrait : close < pTrait)
                 pCas := time
+                bool pDeja = not na(pDitT) and time - pDitT < 4 * 3600000 and math.abs(pB - pDitB) <= 0.25 * atr15
+                if not pContact and pN >= 2 and not pDeja and not nCasse
+                    pCasse := true
+                    pDitT  := time
+                    pDitB  := pB
+                    nRef   := scenZone != "" and scenSens == pS and math.min(pH, scenHaut) > math.max(pB, scenBas) ? scenZone : scenNeuf
+                    nSens  := pS
+                    nTrait := pTrait
 if bonneUT and pTouchee
     int prT = f_rangZone(pB, pH)
     if not na(prT)
@@ -3210,6 +3240,35 @@ if bonneUT and pCassee != 0
          + (autre ? "\nProchaine zone " + (pCassee == 1 ? "d'achat  " : "de vente  ") + f_px(suivB) + " - " + f_px(suivH) : "")
          + "\nInformation seulement, attends ENTRY READY."
     alert(f_bip(tMort, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(pCassee) + f_jtexte(tMort)), alert.freq_once_per_bar_close)
+// Adel, 27 decembre 22 h 13 : « il a ete tape 2 fois, il n'a pas signale la prealerte ». Le BTC revenait sur son sommet (50 285, puis 50 270)
+// avant une chute de 630 points, sans aucune zone connue a cet endroit. Information seulement, une fois toutes les 4 h par cote : prendre ces
+// retours contre la 4 h perd (-10 042 et -16 868 points, 122 jours).
+// pS : une zone de ce cote est deja annoncee ou suivie, sa pre-alerte suffit (or, 28 decembre 1 h 35 : deux messages contraires).
+// Un seul calcul pour les deux cotes : pour un creux, les prix sont pris au signe pres. bord : la zone la plus proche de ce cote.
+f_retourExt(int s, float bord) =>
+    var int dit = na
+    float h = s == 1 ? -low : high
+    float ext = ta.highest(h, 240)[1]
+    int k = math.max(1, -nz(ta.highestbars(h, 240)[1]))
+    float repli = ext - ta.lowest(s == 1 ? -high : low, k)
+    bool ok = bonneUT and solide and barstate.isconfirmed and vSens == 0 and not gOn and not na(zb) and pS != s and k >= 15 and repli >= atr15 and math.abs(ext - h) <= 0.25 * atr15 and (na(bord) or -s * bord - ext > atr15) and (na(dit) or time - dit >= 4 * 3600000)
+    if ok
+        dit := time
+    ok ? -s * ext : na
+float retS = f_retourExt(-1, v1Bas)
+float retA = f_retourExt(1, a1Haut)
+float reN = nz(retS, retA)
+if voirRetour and not na(reN)
+    int reS = na(retS) ? 1 : -1
+    string tRet = "👀 RETOUR SUR LE DERNIER " + (reS == 1 ? "CREUX" : "SOMMET") + " — " + syminfo.ticker + "\nNiveau  " + f_px(reN) + f_bipTop(reN) + "\nRetournement possible, aucune zone ici" + (nz(d240) == -reS ? " et la 4 h est CONTRE" : "") + "\nInformation seulement, attends ENTRY READY."
+    alert(f_bip(tRet, f_jbase("PREPARATION") + f_jscen(scenZone) + f_jsens(reS) + f_jtexte(tRet)), alert.freq_once_per_bar_close)
+if voirTrait and (nCasse or pCasse)
+    string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + (nSens == 1 ? "ACHAT (long)" : "VENTE (short)")
+         + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + (nSens == 1 ? "au-dessus de " : "sous ") + f_px(nTrait)
+         + "\nPrix  " + f_px(close)
+         + "\nN'entre pas : " + (pCasse ? "la zone n'a pas ete touchee" + (nz(d240) == -nSens ? " et la 4 h est CONTRE" : "") : nz(d240) == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
+         + "\nInformation seulement, attends ENTRY READY."
+    alert(f_bip(tCas0, f_jbase("PREPARATION") + f_jscen(nRef) + f_jsens(nSens) + f_jtexte(tCas0)), alert.freq_once_per_bar_close)
 // ═══ ZONES D'ATTENTE ET ZONE VISEE ═══
 // La boite grise « ZONE APPROCHEE » et ses traits blancs PREVU sont retires : « quand il n'y a pas de position, on reste en
 // normal, carre rouge ou carre vert » (Adel, 26 decembre). L'approche reste annoncee dans Telegram et dans le tableau.

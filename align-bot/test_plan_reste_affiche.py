@@ -40,9 +40,10 @@ class Plan(unittest.TestCase):
         for ecrit in ("vSens :=", "gSens :=", "cE :=", "vEnt :="):
             self.assertNotIn(ecrit, BLOC)
 
-    def test_trait_casse_sans_contact_ne_bipe_plus(self):
-        """28 décembre 18 h 37 : aucun bip sans entrée possible."""
-        self.assertNotIn("pCasse ", BLOC)
+    def test_trait_casse_sans_contact_bipe_selon_sa_case(self):
+        """1er janvier 2027 : alerte de la version 64 conservée, avec sa propre case (remplace le retrait du 28 décembre)."""
+        self.assertIn("if not pContact and pN >= 2 and not pDeja and not nCasse\n", BLOC)
+        self.assertIn("if voirTrait and (nCasse or pCasse)\n", BLOC)
         self.assertIn("pCas := time", BLOC)      # l'heure reste écrite sur le trait
 
 
