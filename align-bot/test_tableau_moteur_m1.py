@@ -644,7 +644,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", bloc)
         self.assertIn("float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)", bloc)
         self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
@@ -756,7 +756,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
-        self.assertIn("(cBloc or m1OBPlan) ? f_entreeOB", moteur)
+        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
