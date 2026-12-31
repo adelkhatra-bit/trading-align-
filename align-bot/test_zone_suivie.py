@@ -129,10 +129,10 @@ class ZoneSuivie(unittest.TestCase):
         reperes = PINE.split("f_reperes(float mini) =>")[1].split("// Adel, 28 decembre 10 h 21")[0]
         self.assertNotIn("f_ob()", reperes)  # le dessin M5 consomme les bornes du moteur unique
 
-    def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):
-        """12 h 42 : « c'est pas possible que ce soit au même endroit, sinon il ne sert à rien ». Moteur, plan et trait : le même milieu."""
+    def test_annulation_moteur_plan_et_trait_au_meme_niveau(self):
+        """v73 : le moteur annulait au milieu, le trait affichait le bord opposé. Une seule fonction, f_limite, pour les trois."""
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        self.assertIn("if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000", moteur)
+        self.assertIn("if (close - f_limite(cB, cH, cS)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000", moteur)
         self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
         self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)", PINE)  # OB5 special, autres zones inchangées

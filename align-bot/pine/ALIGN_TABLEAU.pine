@@ -31,7 +31,7 @@ indicator("ALIGN TABLEAU", shorttitle="TABLEAU", overlay=true, max_lines_count=6
 // celui du script affiche, l'alerte tourne encore sur une ancienne copie et doit etre mise a jour.
 // DEBUT_MOTEUR : aucune position n'est ouverte avant cette date. Un changement de moteur ne
 // recree donc jamais une position que l'ancien n'avait pas annoncee. A avancer des que les regles d'entree changent.
-VERSION_MOTEUR = "M1-20261231-72"
+VERSION_MOTEUR = "M1-20261231-73"
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -54,7 +54,8 @@ VERSION_MOTEUR = "M1-20261231-72"
 // 70 (30 decembre) : ecart GOLD mesure sur le micro-contrat MGC1! comme Topstep MGCG27 ; sans cotation valide, aucun equivalent TopStep n'est invente.
 // 71 (30 decembre) : OB M1 partage entre le moteur, l entree et le stop initial ; entree interieure, stop 0,10 ATR15 hors bloc.
 // 72 (31 decembre) : zones non-OB LONG bas / SHORT haut ; OB 50 % ; M1/M3/M5 autorisent ; SL invalide avant retest ; dessin M5 et moteur partagent les memes bornes.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 31, 15, 31)
+// 73 (31 decembre) : annulation du moteur au meme niveau que le trait affiche (f_limite) ; DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 31, 23, 0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
@@ -765,6 +766,10 @@ f_entreeZone(float bas, float haut, int sens, bool ob) =>
 f_stopOB(float bas, float haut, int sens, float atr15) =>
     float marge = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
     sens == -1 ? haut + marge : sens == 1 ? bas - marge : na
+// Invalidation au bord oppose de la zone : LONG sous le support, SHORT au-dessus de la resistance / OB vendeur.
+// Ne jamais utiliser le milieu : une cloture dans la zone n'invalide pas encore le bloc.
+f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na
+// Source unique : le moteur, le tableau et le trait orange lisent tous ce niveau.
 // Aucun OB n'est tradable si le risque est trop petit ou depasse 0,75 ATR15 : fail-closed.
 f_stopOBValide(float entree, float stop, float atr15) =>
     float risque = math.abs(entree - stop)
@@ -1458,6 +1463,8 @@ f_moteur() =>
         // Adel, 28 decembre 12 h 42 : « c'est pas possible que ce soit au meme endroit, sinon il ne sert a rien, vu qu'il y aura le SL ». Annule des
         // une cloture au-dela du MILIEU de la zone, plus de son bord. Mesure BTC, 122 jours, deux places : +30 247 -> +31 211 et +16 388 ->
         // +18 086 points, trades gagnants 45 -> 49 % et 41 -> 43 %. Or : non mesure.
+        // v73, 31 decembre : cette mesure datait de l'entree au bord PROCHE. Depuis la v72 l'entree est au bord LOIN : annuler au milieu
+        // supprimait le candidat avant que le prix atteigne son entree, et contredisait le trait affiche. A mesurer avant production.
         else
             // Avant confirmation M1, un meilleur OB touche peut remplacer le candidat courant.
             // Vente : zone plus haute ; achat : zone plus basse. A prix comparable, le timeframe superieur gagne.
@@ -1477,7 +1484,7 @@ f_moteur() =>
                 cC := cS == 1 ? dH1 : dL1
                 cT := time
                 cVu := oB
-            if (close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000
+            if (close - f_limite(cB, cH, cS)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000
                 cE := 0
                 cTf := 0
                 cBloc := false
@@ -2451,9 +2458,6 @@ f_reperes(float mini) =>
 // 16 h 34 : « un order block vendeur, c'est rouge, un acheteur, c'est vert ».
 [cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=4000)      // FVG et liquidite M5 seulement ; les OB M5 viennent de l'Etat du moteur unique.
 
-// Invalidation au bord oppose de la zone : LONG sous le support, SHORT au-dessus de la resistance / OB vendeur.
-// Ne jamais utiliser le milieu : une cloture dans la zone n'invalide pas encore le bloc.
-f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na
 
 // Le tableau valide par Adel ne bouge pas (un test le verrouille) : ces deux
 // informations se tracent SUR LE GRAPHIQUE, la ou il regarde ses niveaux.
