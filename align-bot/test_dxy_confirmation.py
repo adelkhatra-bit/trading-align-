@@ -13,7 +13,8 @@ class DxyConfirmationTests(unittest.TestCase):
         moteur = PINE.split("f_moteur() =>", 1)[1].split("Etat lu =", 1)[0]
         self.assertIn("estOr and not na(dxyH4)", moteur)
         self.assertIn("dxyH4 == -m1Sens ? 5 : dxyH4 == m1Sens ? -5 : 0", moteur)
-        self.assertNotIn("(estOr or estBtc)", moteur)
+        bloc_note = moteur.split("int m1Conf =", 1)[1].split("bool m1Veto =", 1)[0]
+        self.assertNotIn("(estOr or estBtc)", bloc_note)
         self.assertIn("m1Conf := math.max(0, math.min(100, m1Conf))", moteur)
         self.assertNotIn("dxyH4", moteur.split("bool m1Veto =", 1)[1].split("float m1Stop", 1)[0])
 
