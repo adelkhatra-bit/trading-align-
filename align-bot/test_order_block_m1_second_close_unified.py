@@ -25,7 +25,7 @@ class OrderBlockM1DeuxiemeCloture(unittest.TestCase):
         self.assertIn("bool m1OBPlan = not solide", moteur)
         self.assertIn("f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
         self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", moteur)
 
 

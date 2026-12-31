@@ -113,6 +113,12 @@ joursMesure = input.int(0, "Rejouer les derniers jours", minval=0, maxval=20, gr
 // Adel, 28 decembre 18 h 37 : « on devrait recevoir les notifications et les bips uniquement quand elles s'allument ». Tendance 4 h, zone de
 // retournement, zone ou vide de prix casse, refus : lus sur l'ecran, plus de bip.
 voirInfos  = input.bool(false, "Alertes d'information, meme sans entree possible", group=gQ)
+// Essais : lus UNIQUEMENT quand " Rejouer les derniers jours " est allume. En direct, seuls les reglages de chaque marche comptent.
+gE = "6 · Essais de reglage (mesure seulement, sans effet en direct)"
+essaiGrosses = input.int(-1, "Essai : grosses unites (-1 auto, 0 strict, 1 la 4 h pas contre)", minval=-1, maxval=1, group=gE)
+essaiPetites = input.int(-1, "Essai : petites unites alignees (-1 auto, 1 = M1, 2 = M1 M3, 3 = M1 M3 M5)", minval=-1, maxval=3, group=gE)
+essaiEntree  = input.int(-1, "Essai : entree hors order block (-1 auto, 0 bord loin, 1 milieu, 2 bord proche, 3 cloture de confirmation)", minval=-1, maxval=3, group=gE)
+essaiStop    = input.float(-1.0, "Essai : stop hors order block (-1 auto, x ATR 15 min)", minval=-1.0, maxval=3.0, step=0.05, group=gE)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
@@ -125,7 +131,11 @@ bool solide = estBtc or estOr
 f_marche(float gold, float btc, float dxy) => estOr ? gold : estBtc ? btc : dxy
 float regRsiHaut   = f_marche(70.0, 70.0, 70.0)      // surcharge : trop achete
 float regRsiBas    = f_marche(30.0, 30.0, 30.0)      // surcharge : trop vendu
-float regStopZone  = f_marche(1.00, 0.10, 0.10)      // stop hors order block, x ATR 15 min. GOLD : minimum exige par le robot. BTC : inchange.
+bool  essais       = joursMesure > 0
+float regStopZone  = essais and essaiStop >= 0 ? essaiStop : f_marche(1.00, 0.10, 0.10)      // stop hors order block, x ATR 15 min. GOLD : minimum exige par le robot.
+int   regGrosses   = essais and essaiGrosses >= 0 ? essaiGrosses : int(f_marche(0, 0, 0))      // 0 : toutes les grosses unites deja dans le sens. 1 : la 4 h ne doit pas etre contre.
+int   regPetites   = essais and essaiPetites >= 1 ? essaiPetites : int(f_marche(3, 3, 3))      // structures cloturees qui doivent confirmer.
+int   regEntree    = essais and essaiEntree >= 0 ? essaiEntree : int(f_marche(0, 0, 0))      // hors order block : 0 bord loin, 1 milieu, 2 bord proche, 3 cloture de confirmation.
 float regVieHeures = f_marche(4.0, 4.0, 4.0)         // duree de vie d'une zone candidate, en heures
 // Adel, 27 decembre : les entrees partent des zones 1 h et 4 h, BTC et or ; la 15 min, plus bas, apres une surcharge. Elle reste dessinee et
 // sert au stop suiveur. Mesure BTC, 122 jours de bougies 1 min, frais compris, 20 rejeux decales : depuis la 15 min, -6 815 points
@@ -770,7 +780,7 @@ f_entreeOB(float bas, float haut, int sens) =>
     bas + (haut - bas) * part
 // Source unique : OB au milieu exact ; zone structurelle au bord favorable.
 f_entreeZone(float bas, float haut, int sens, bool ob) =>
-    ob ? f_entreeOB(bas, haut, sens) : (sens == 1 ? bas : sens == -1 ? haut : na)
+    ob ? f_entreeOB(bas, haut, sens) : regEntree == 1 ? (bas + haut) / 2 : regEntree >= 2 ? (sens == 1 ? haut : sens == -1 ? bas : na) : (sens == 1 ? bas : sens == -1 ? haut : na)
 // Stop juste hors du bord invalide de l'OB, avec un coussin de 0,10 ATR15 ou 3 ticks.
 f_stopOB(float bas, float haut, int sens, float atr15) =>
     float marge = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
@@ -815,9 +825,9 @@ f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, f
         // GOLD : le filtre directeur est explicitement H1 + H4. Le chemin M1 hors zone solide
         // peut arriver ici sans passer par sensFiltre ; un H1 neutre ou oppose doit donc bloquer
         // le plan, comme le fait deja le chemin des zones solides.
-        else if estOr and nz(x60) != s
+        else if estOr and regGrosses == 0 and nz(x60) != s
             m := "la 1 h ne confirme pas le sens"
-        else if estOr and nz(x240) != s
+        else if estOr and regGrosses == 0 and nz(x240) != s
             m := "la 4 h ne confirme pas le sens"
         else if nz(x240) == -s
             m := "la 4 h est contre"
@@ -1568,8 +1578,8 @@ f_moteur() =>
         m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15) : (cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15)) : na
     // M1 autorise le declenchement ; les structures cloturees M1, M3 et M5 doivent confirmer le meme sens.
     // BTC et or gardent en plus leur filtre directeur propre (M15/M5 pour BTC, H1/H4 pour l'or).
-    bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m
-    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS and petitesAlignees and s1m == cS
+    bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)
+    bool m1Entre = solide ? nouveau and barstate.isconfirmed and cNeuf and (regGrosses == 1 ? nz(d240) != -cS : sensFiltre != 0 and sensFiltre == cS) and petitesAlignees and s1m == cS
          : nouveau and barstate.isconfirmed and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T and not m1Veto and m1Conf >= confMini and math.abs(close - m1Stop) <= 2 * atr15
     bool stopM1Ok = (cBloc or m1OBPlan)
          ? f_stopOBValide(m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB, m1Sens == 1 ? m1ObAH : m1ObVH, m1Sens) : f_entreeOB(cB, cH, cS), m1Stop, atr15)
@@ -1710,7 +1720,7 @@ f_moteur() =>
                 // Un vrai OB M1 conserve son entree au milieu exact (contrat OB).
                 // Une zone de structure se reteste sur son bord favorable : bas du vert en LONG,
                 // haut du rouge en SHORT. Le stop reste juste au-dela du bord invalide de cette zone.
-                float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)
+                float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)
                 float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)
                 pEnt := prixZone
                 pStop := stopPlan
@@ -1852,6 +1862,8 @@ f_moteur() =>
     var bool  gOB   = false
     string annule = ""
     bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false
+    if regEntree == 3 and parM1 and close == pEnt
+        bonCotePlan := true
     bool pret = moteurActif and vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000)) and barstate.isconfirmed and plan and bonCotePlan and sensOk and microOk and gain1 >= 1.0 and not f_stopTouche(int(pSens), pStop, low, high)
     bool ouvrir = pret and not strict
     if strict and barstate.isconfirmed
@@ -2249,7 +2261,7 @@ array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
 f_force(int n) =>
     int ut = math.abs(n)
-    n < 0 ? "OB " + (ut == 1440 ? "jour" : ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 15 ? "15 min" : "5 min") : solide ? (ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 5 ? "bloc 5 min" : "15 min") : str.tostring(n) + " rebonds
+    n < 0 ? "OB " + (ut == 1440 ? "jour" : ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 15 ? "15 min" : "5 min") : solide ? (ut == 240 ? "4 h" : ut == 60 ? "1 h" : ut == 5 ? "bloc 5 min" : "15 min") : str.tostring(n) + " rebonds"
 float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
@@ -2980,9 +2992,9 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
     float ent = f_entreeZone(bz, hz, sz, ut < 0)
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu"
-         : estOr and nz(d60) != sz ? "1 h " + f_mot(d60) + " : filtre directeur non aligne, pas d'entree"
-         : estOr and nz(d240) != sz ? "4 h " + f_mot(d240) + " : filtre directeur non aligne, pas d'entree"
-         : estOr and nz(d5) != sz ? "5 min " + f_mot(d5) + " : confirmation M5 manquante"
+         : estOr and regGrosses == 0 and nz(d60) != sz ? "1 h " + f_mot(d60) + " : filtre directeur non aligne, pas d'entree"
+         : estOr and regGrosses == 0 and nz(d240) != sz ? "4 h " + f_mot(d240) + " : filtre directeur non aligne, pas d'entree"
+         : estOr and regGrosses == 0 and nz(d5) != sz ? "5 min " + f_mot(d5) + " : confirmation M5 manquante"
          : estOr and refuserContre and nz(dD) == -sz ? "le jour est CONTRE, pas d'entree"
          : nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas"
          : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min"

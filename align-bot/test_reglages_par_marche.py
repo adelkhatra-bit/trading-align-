@@ -9,7 +9,7 @@ PINE = (pathlib.Path(__file__).resolve().parent / "pine" / "ALIGN_TABLEAU.pine")
 
 
 def reglage(nom):
-    m = re.search(rf"^float {nom}\s*= f_marche\(([\d.]+), ([\d.]+), ([\d.]+)\)", PINE, re.M)
+    m = re.search(rf"^(?:float|int)\s+{nom}\s*=[^\n]*?f_marche\(([\d.]+), ([\d.]+), ([\d.]+)\)", PINE, re.M)
     return dict(zip(("GOLD", "BTC", "DXY"), map(float, m.groups())))
 
 
@@ -29,6 +29,11 @@ class ReglagesParMarche(unittest.TestCase):
     def test_stop_btc_et_dxy_inchanges(self):
         r = reglage("regStopZone")
         self.assertEqual((r["BTC"], r["DXY"]), (0.10, 0.10))
+
+    def test_les_essais_ne_comptent_jamais_en_direct(self):
+        self.assertRegex(PINE, r"bool\s+essais\s+= joursMesure > 0")
+        for nom in ("regStopZone", "regGrosses", "regPetites", "regEntree"):
+            self.assertRegex(PINE, rf"(?m)^(?:float|int)\s+{nom}\s*= essais and essai")
 
     def _refus(self, bas, haut, sens, atr):
         marge = max(0.03, reglage("regStopZone")["GOLD"] * atr) + 0.02

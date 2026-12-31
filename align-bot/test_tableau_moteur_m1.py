@@ -49,7 +49,7 @@ class MoteurM1(unittest.TestCase):
         regle = SRC[SRC.index("    bool m1Entre = solide ?"):].split("\n", 2)[:2]
         for marche in regle:
             self.assertIn("nouveau and barstate.isconfirmed and ", marche)
-        self.assertIn("barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS", regle[0])
+        self.assertIn("barstate.isconfirmed and cNeuf and (regGrosses == 1 ? nz(d240) != -cS : sensFiltre != 0 and sensFiltre == cS)", regle[0])
         self.assertIn("and petitesAlignees and s1m == cS", regle[0])
         self.assertIn("and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T", regle[1])
         self.assertIn("m1Conf >= confMini", regle[1], "le chemin non solide conserve son seuil de confiance")
@@ -66,7 +66,7 @@ class MoteurM1(unittest.TestCase):
         self.assertFalse(touche(0, 100.0, 101.0, 99.0, 102.0))
 
     def test_m1_m3_m5_confirment_reellement_les_structures(self):
-        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", SRC)
+        self.assertIn("bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)", SRC)
         self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3), lookahead=barmerge.lookahead_on)', SRC)
         self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2), lookahead=barmerge.lookahead_on)', SRC)
         self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)', SRC)
@@ -644,7 +644,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
         self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", bloc)
         self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
@@ -756,7 +756,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
@@ -795,7 +795,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3)', self.src)
         self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2)', self.src)
         self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1)', self.src)
-        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", self.src)
+        self.assertIn("bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)", self.src)
         self.assertIn("M1 autorise le retournement ; M3/M5 confirment ; H1/H4 filtrent le sens ; le jour peut bloquer.", self.src)
         self.assertIn("bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine", self.src)
         self.assertIn("semaine reste un contexte affiche, pas un veto automatique", self.src)
