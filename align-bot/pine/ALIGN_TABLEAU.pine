@@ -662,6 +662,10 @@ f_ob() =>
     var float aH = na
     var float vB = na
     var float vH = na
+    var int structSens = 0
+    var int structType = 0
+    var float structLevel = na
+    var int structTime = na
     float a = ta.pivothigh(high, 3, 3)
     float b = ta.pivotlow(low, 3, 3)
     if not na(a)
@@ -680,15 +684,23 @@ f_ob() =>
     if not na(vH) and close > vH
         vB := na
         vH := na
-    if not na(ph) and close > ph
+    if not na(ph) and close > ph and structSens != 1
+        structType := structSens == -1 ? 3 : 1  // 1 = BOS haussier ; 3 = CHoCH haussier
+        structSens := 1
+        structLevel := ph
+        structTime := time_close
         aB := dB
         aH := dH
         ph := na
-    if not na(pl) and close < pl
+    if not na(pl) and close < pl and structSens != -1
+        structType := structSens == 1 ? 4 : 2  // 2 = BOS baissier ; 4 = CHoCH baissier
+        structSens := -1
+        structLevel := pl
+        structTime := time_close
         vB := uB
         vH := uH
         pl := na
-    [aB[1], aH[1], vB[1], vH[1]]
+    [aB[1], aH[1], vB[1], vH[1], structSens[1], structType[1], structLevel[1], structTime[1]]
 // Detection M1 dediee : confirmation a la deuxieme cloture, sans pivot retarde.
 // La bougie precedente est la bougie source opposee ; la bougie courante doit casser
 // son extremum a la cloture. Une bougie intermediaire ne peut pas retarder le signal.
@@ -1144,12 +1156,12 @@ f_moteur() =>
     [h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)
     bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
     // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
-    [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  f_ob(), lookahead=barmerge.lookahead_on)
+    [aB60, aH60, vB60, vH60, bosSensH1, bosTypeH1, bosLevelH1, bosTimeH1] = request.security(syminfo.tickerid, "60", f_ob(), lookahead=barmerge.lookahead_on)
     // f_ob() renvoie deja les niveaux de la derniere bougie H1 terminee ([1]).
     float aB60Conf = aB60
     float vH60Conf = vH60
-    [aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
-    [aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   f_ob(), lookahead=barmerge.lookahead_on)
+    [aB240, aH240, vB240, vH240, bosSensH4, bosTypeH4, bosLevelH4, bosTimeH4] = request.security(syminfo.tickerid, "240", f_ob(), lookahead=barmerge.lookahead_on)
+    [aBD, aHD, vBD, vHD, bosSensD, bosTypeD, bosLevelD, bosTimeD] = request.security(syminfo.tickerid, "D", f_ob(), lookahead=barmerge.lookahead_on)
     // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
     string obDepart = retSens == 1 ? (f_dedansA(retStop, aBD, aHD, atr15) ? "jour" : f_dedansA(retStop, aB240, aH240, atr15) ? "4h" : f_dedansA(retStop, aB60, aH60, atr15) ? "1h" : "")
          : retSens == -1 ? (f_dedansV(retStop, vBD, vHD, atr15) ? "jour" : f_dedansV(retStop, vB240, vH240, atr15) ? "4h" : f_dedansV(retStop, vB60, vH60, atr15) ? "1h" : "") : ""
@@ -1177,8 +1189,8 @@ f_moteur() =>
     var array<float> zh = array.new<float>()
     var array<int> zt = array.new<int>()
     [sigH, sigB] = request.security(syminfo.tickerid, "5", f_sig(), lookahead=barmerge.lookahead_on)
-    [aB5, aH5, vB5, vH5]     = request.security(syminfo.tickerid, "5",  f_ob(), lookahead=barmerge.lookahead_on)
-    [aB15, aH15, vB15, vH15] = request.security(syminfo.tickerid, "15", f_ob(), lookahead=barmerge.lookahead_on)
+    [aB5, aH5, vB5, vH5, bosSens5, bosType5, bosLevel5, bosTime5] = request.security(syminfo.tickerid, "5", f_ob(), lookahead=barmerge.lookahead_on)
+    [aB15, aH15, vB15, vH15, bosSens15, bosType15, bosLevel15, bosTime15] = request.security(syminfo.tickerid, "15", f_ob(), lookahead=barmerge.lookahead_on)
 
     // BTC : le stop suiveur ne se cache plus que derriere une zone de SA couleur, et on n'achete que sur une
     // reaction en zone verte, on ne vend que sur une reaction en zone rouge. Adel, 24 decembre : " il se cache derriere
@@ -2410,7 +2422,7 @@ utFvg = "240"
 f_reperes(float mini) =>
     [a, b, c, d] = f_desequilibres(mini)
     [e, f] = f_liquidite()
-    [g, h, i, j] = f_ob()
+    [g, h, i, j, bosSensLocal, bosTypeLocal, bosLevelLocal, bosTimeLocal] = f_ob()
     [a, b, c, d, e, f, g, h, i, j]
 [fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))
 // Adel, 28 decembre 10 h 21, or : « il a laisse une FVG en 5 minutes a 36, comment ca se fait qu'elle n'est pas marquee ». Vrai : 3630.0 - 3636.4,
