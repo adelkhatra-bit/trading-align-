@@ -87,7 +87,7 @@ class MoteurM1(unittest.TestCase):
     def test_donnees_du_graphique_tradingview_uniquement(self):
         self.assertNotIn("yahoo", SRC.lower())
         for appel in re.findall(r"request\.\w+\(([^,]+),", SRC):
-            self.assertIn(appel, ("syminfo.tickerid", 'estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!"'))
+            self.assertIn(appel, ("syminfo.tickerid", 'estBtc ? "CME:MBT1!" : "COMEX_MINI:MGC1!"', '"TVC:DXY"'))
 
     def test_le_stop_suit_la_structure_avec_une_marge(self):
         f = bloc("f_structure(float px", "// ───────────────────────────── moteur M1")
@@ -767,7 +767,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("risque <= 0.75 * atr15", self.src)
 
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
-        self.assertEqual(self.src.count("request.security("), 39)
+        self.assertEqual(self.src.count("request.security("), 40)
         self.assertIn('VERSION_MOTEUR = "M1-20261230-71"', self.src)
         debut = self.src.index("var array<box> trous = array.new<box>()")
         fin = self.src.index("pos = place", debut)
