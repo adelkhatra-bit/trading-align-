@@ -3115,7 +3115,9 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                     pCote := rz
         // Une AUTRE zone : moins de la moitie en commun, comme partout ailleurs. Avant : aucun point commun. Or, 28 decembre 8 h 53 : la zone 15 min
         // (3581.01 - 3589.60) est touchee sans s'allumer, car la zone 4 h suivie depuis la nuit la chevauchait de 1,5 point.
-        if pCote != 0 and (pS != pCote or math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB))
+        // Une zone active reste verrouillee jusqu'a invalidation/expiration : une autre zone plus proche ne peut pas remplacer
+        // celle dont Telegram a annonce le contact. Sinon l'alerte peut changer de 35.89 a 34.64 en plein suivi.
+        if pS == 0 and pCote != 0
             pS := pCote
             pB := presB
             pH := presH
