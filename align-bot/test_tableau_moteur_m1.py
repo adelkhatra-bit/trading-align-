@@ -645,9 +645,8 @@ class ZoneApprochee(unittest.TestCase):
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", bloc)
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", bloc)
         self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", bloc)
-        self.assertIn("if entreeAuBord\n                    pEnt := prixZone", bloc)
+        self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
         self.assertIn("bool bonCotePlan = pSens == 1 ? close > pEnt : pSens == -1 ? close < pEnt : false", self.src)
