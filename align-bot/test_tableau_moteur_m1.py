@@ -796,6 +796,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2)', self.src)
         self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1)', self.src)
         self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", self.src)
+        self.assertIn("M1 autorise le retournement ; M3/M5 confirment ; H1/H4 filtrent le sens ; le jour peut bloquer.", self.src)
         self.assertIn("bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine", self.src)
         self.assertIn("semaine reste un contexte affiche, pas un veto automatique", self.src)
 
