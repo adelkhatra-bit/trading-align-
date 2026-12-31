@@ -35,7 +35,7 @@ class M1MidpointRetestTests(unittest.TestCase):
     def test_unacceptable_risk_rejects_the_plan_instead_of_widening_or_shrinking_stop(self):
         self.assertIn("risque <= 0.75 * atr15", PINE)
         self.assertIn("risque >= risqueMin", PINE)
-        self.assertIn("parM1 and not f_stopOBValide(pEnt, pStop, atr15)", PINE)
+        self.assertIn("parM1 and (cBloc or m1OBPlan) and not f_stopOBValide(pEnt, pStop, atr15)", PINE)
 
     def test_legacy_zone_retest_uses_favorable_edge_and_matching_stop(self):
         block = PINE.split("f_conf(float bas", 1)[1].split("f_objectifs(", 1)[0]
