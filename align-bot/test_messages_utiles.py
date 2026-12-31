@@ -14,6 +14,9 @@ BLOQUE = ("la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas", "zone 15
 LIBRE = "filtre valide, j'attends le rebond confirme"
 
 
+import align_tableau_source as src
+
+
 class Utiles(parcours.ParcoursEntree):
     def zone(self, tk, m, sens, mot, bas, haut, minute, ref, avis, touchee=False):
         self.alerte("ZONE_APPROCHEE", tk, self.T0 + minute * 60_000, sens=sens, scenario=ref, zone_low=bas, zone_high=haut, texte=(
@@ -42,6 +45,12 @@ class Utiles(parcours.ParcoursEntree):
             self.assertEqual(len(self.envois), avant + 1)
             self.info(tk, sens, 6 + n * 20, ref, f"❌ ZONE CASSEE, ACHAT ANNULE — {m}")
             self.assertEqual(len(self.envois), avant + 2)
+
+    def test_filtre_valide_autorise_la_prealerte_et_un_filtre_bloquant_la_refuse(self):
+        base = {"evenement": src.ZONE_APPROCHEE, "texte": "🎯 ZONE PROCHE — BTCUSD · Avis  filtre valide, j'attends le rebond confirme"}
+        self.assertFalse(src.sans_entree_possible({}, base))
+        bloque = dict(base, texte="🎯 ZONE PROCHE — BTCUSD · Avis  la 4 h est CONTRE, pas d'entree")
+        self.assertTrue(src.sans_entree_possible({}, bloque))
 
     def test_les_textes_reconnus_sont_ceux_du_graphique(self):
         for x in BLOQUE + (LIBRE, "❌ ZONE CASSEE, "):
