@@ -1231,7 +1231,7 @@ f_moteur() =>
     int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansOB ? 15 : 0)
          + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
-         + ((estOr or estBtc) and not na(dxyH4) ? (dxyH4 == -m1Sens ? 5 : dxyH4 == m1Sens ? -5 : 0) : 0)
+         + (estOr and not na(dxyH4) ? (dxyH4 == -m1Sens ? 5 : dxyH4 == m1Sens ? -5 : 0) : 0)
     m1Conf := math.max(0, math.min(100, m1Conf))
     bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : m1OBPlan
@@ -2720,7 +2720,7 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
 f_grosses(float s) => "Grosses unites : 4h " + f_mot(d240) + ", 1h " + f_mot(d60) + ", jour " + f_mot(dD) + ", semaine " + f_mot(dW)
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "")
-     + ((estOr or estBtc) ? " · DXY 4h " + f_mot(-nz(dxyH4)) + (nz(dxyH4) == -s ? " CONFIRME" : nz(dxyH4) == s ? " CONTRE" : " NEUTRE") : "")
+     + (estOr ? " · DXY 4h " + f_mot(-nz(dxyH4)) + (nz(dxyH4) == -s ? " CONFIRME" : nz(dxyH4) == s ? " CONTRE" : " NEUTRE") : "")
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
 if (estOr or estBtc or estDollar) and bonneUT and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
