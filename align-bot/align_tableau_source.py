@@ -306,7 +306,7 @@ def sans_entree_possible(memoire, evt):
     texte = str(evt.get("texte") or "")
     if est_arrivee(evt):
         avis = re.search(r"Avis\s+(.+)", texte)
-        return bool(avis) and "rien ne bloque" not in avis.group(1).lower()
+        return bool(avis) and any(phrase in avis.group(1).lower() for phrase in ("rien ne bloque", "filtre valide"))
     if evt.get("evenement") != PREPARATION:
         return False
     if "ZONE CASSEE" in texte:
