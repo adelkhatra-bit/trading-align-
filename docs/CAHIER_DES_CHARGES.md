@@ -77,6 +77,37 @@ bougie rouge · au moins 2 rouges · repli réel depuis le pic.
 Pré-alerte quand le plan est formé et valide. Entrée sur la zone, stop derrière la structure,
 objectifs sur les zones suivantes.
 
+### 2.7 Feu vert, retest et anti-retard — contrat obligatoire
+
+- **SHORT PRÉVU / LONG PRÉVU** signifie uniquement qu'un niveau candidat est calculé. Ce n'est
+  jamais une autorisation d'entrer.
+- **ENTRY READY** ne peut être envoyé que lorsque le plan est encore frais, que le sens et les
+  confirmations M1/M3/M5 sont alignés, que les filtres propres au marché sont validés, que le
+  stop est du bon côté et dans le gabarit, et que le premier objectif offre au moins 1R.
+- Pour un OB vendeur, le prix limite prévu est à 75 % de la hauteur du bloc (quart supérieur).
+  Pour un OB acheteur, il est à 25 % (quart inférieur). Le SL est hors du bord invalide :
+  au-dessus du bord haut pour un SHORT, sous le bord bas pour un LONG, avec la marge validée
+  par le moteur.
+- Un retest SHORT est recevable uniquement si la clôture précédente est sous le prix limite
+  et si la bougie courante revient toucher ce prix. Pour un LONG, la clôture précédente doit
+  être au-dessus et la bougie courante revenir toucher le prix par le bas.
+- Si le prix a déjà traversé le niveau dans le mauvais sens, si TP1 est atteint sans retest,
+  ou si la durée de vie du plan expire, le plan est annulé. **Aucune entrée au marché pour
+  rattraper un mouvement déjà parti.** Le message doit rester lié au prix limite calculé,
+  jamais au dernier cours par défaut.
+- Invalidation structurelle : LONG seulement après clôture M1 sous le bord inférieur de sa
+  zone ; SHORT seulement après clôture M1 au-dessus du bord supérieur de sa résistance/OB.
+  Une clôture à l'intérieur de la zone ne suffit pas.
+- L'affichage, le moteur et le JSON Telegram doivent porter le même sens, la même entrée,
+  le même SL et le même seuil d'invalidation. « Prévu », « en attente du retest » et
+  « ENTRY READY » doivent rester trois états distincts.
+
+**Blocage de validation au 31 décembre 2026 :** le détecteur visuel OB M1 existe dans le Pine
+v71, mais le chemin d'entrée OB M1 est conditionné par `not solide`, alors que BTC et GOLD
+sont définis comme `solide`. Il n'est donc pas prouvé actif pour ces deux marchés. Ne pas
+déclarer le routage OB M1 → entrée/SL opérationnel avant correction de ce verrou, tests
+M1/M3/M5 dédiés, compilation réelle dans TradingView et contrôle du retest sur les deux marchés.
+
 ---
 
 ## 3. Verrous par marché
