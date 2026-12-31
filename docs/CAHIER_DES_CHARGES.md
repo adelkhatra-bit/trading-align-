@@ -128,7 +128,7 @@ jamais avoir à les régler à la main.
 | Couleur de zone exigée | oui | non |
 
 Communs : fraîcheur 3 bougies de 5 min · radar à 2,0 ATR · 20 zones dessinées au maximum,
-les plus proches du prix · budget `request.security` 40, dont 39 utilisés.
+les plus proches du prix · budget `request.security` 40, dont 40 utilisés (DXY H4 en confirmation).
 · BTC : seulement les zones solides 4 h, 1 h et 15 min (6 au maximum), règle et mesure écrites dans l'indicateur.
 · L'or suit la même stratégie que le BTC : mêmes zones solides, même pré-alerte (à 6 points), même confirmation 1 min.
 · BTC et or, entrée : cassure en 1 min dans la zone, sortie de la zone, retour au bord. L'ancien déclencheur 5 min n'ouvre plus de position.
