@@ -2050,10 +2050,25 @@ f_moteur() =>
         refusNeuf := true
         refus  := "pre-alerte annulee, " + annule
         refusT := time
-    else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not stopM1Ok ? ((cBloc or m1OBPlan) ? "stop OB hors gabarit (0,10 a 0,75 ATR15)" : "stop trop serre") : not (solide or m1OBPlan or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, cBloc or m1OBPlan, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+    else if moteurActif and m1Sens != 0 and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
+        // Diagnostic uniquement : il explique le premier verrou rencontre sans modifier m1Entre ni les regles d'entree.
+        string motif = not petitesAlignees ? "M1/M3/M5 desalignes (" + str.tostring(s1m) + "/" + str.tostring(s3m) + "/" + str.tostring(s5m) + ")" :
+             sensFiltre == 0 ? "filtre directeur neutre" :
+             sensFiltre != m1Sens ? "filtre directeur oppose" :
+             solide and (not cNeuf or cS != m1Sens) ? "pas de nouvelle structure M1 confirmee dans le bon sens" :
+             not solide and not finDecl ? "declencheur M1 non confirme" :
+             not solide and nz(m1Pris) == m1T ? "signal M1 deja consomme" :
+             not solide and m1Veto ? "veto M15/H1/H4 sans appui dans un OB" :
+             not solide and m1Conf < confMini ? "confiance M1 insuffisante : " + str.tostring(m1Conf) + "/" + str.tostring(confMini) :
+             not na(m1Stop) and not na(atr15) and math.abs(close - m1Stop) > 2 * atr15 ? "stop trop eloigne (plus de 2 ATR15)" :
+             f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") :
+             f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" :
+             not stopM1Ok ? ((cBloc or m1OBPlan) ? "stop OB hors gabarit (0,10 a 0,75 ATR15)" : "stop trop serre") :
+             not (solide or m1OBPlan or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" :
+             strict and m1Entre ? f_accord(m1Sens, close, m1Stop, true, cBloc or m1OBPlan, d15, d60, d240, corps15, zb, zh, atr15, closes1h) :
+             not m1Entre ? "confirmation M1 en attente" : ""
         if motif != ""
-            refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
+            refus  := (m1Sens == 1 ? "ACHAT bloque : " : "VENTE bloquee : ") + motif
             refusT := time
             refusM := m1T
             refusNeuf := true

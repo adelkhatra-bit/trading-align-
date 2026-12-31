@@ -369,6 +369,27 @@ class InformationsGrossesUnites(unittest.TestCase):
 
 class ControleAvantAnnonce(unittest.TestCase):
     """24/12 : une erreur de réglage ne doit plus jamais arriver à Adel comme une vraie entrée."""
+    def test_pine_expose_le_premier_verrou_qui_bloque_un_candidat_m1(self):
+        pine = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine"), encoding="utf-8").read()
+        for cause in (
+            "M1/M3/M5 desalignes",
+            "filtre directeur neutre",
+            "filtre directeur oppose",
+            "pas de nouvelle structure M1 confirmee",
+            "declencheur M1 non confirme",
+            "signal M1 deja consomme",
+            "veto M15/H1/H4",
+            "confiance M1 insuffisante",
+            "stop trop eloigne",
+            "RSI en surcharge",
+            "contre la tendance du jour",
+            "stop OB hors gabarit",
+            "confirmation M1 en attente",
+        ):
+            self.assertIn(cause, pine)
+        self.assertIn("m1Sens != 0 and vSens == 0 and gSens == 0", pine)
+        self.assertIn("Diagnostic uniquement : il explique le premier verrou", pine)
+
 
     def evt(self, **extra):
         base = {"moteur": src.version_attendue(), "jour": 1, "atr15": 5.0}
