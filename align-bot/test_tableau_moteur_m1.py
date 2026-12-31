@@ -96,7 +96,7 @@ class MoteurM1(unittest.TestCase):
         self.assertIn("float stopOb = bordOb - vSens * margeOb", GESTION)
 
     def test_ob_suiveur_utilise_uniquement_le_dernier_ob_h1_confirme(self):
-        self.assertIn("[aB[1], aH[1], vB[1], vH[1]]", SRC)
+        self.assertIn("[aB[1], aH[1], vB[1], vH[1], structSens[1], structType[1], structLevel[1], structTime[1]]", SRC)
         self.assertIn("float aB60Conf = aB60", SRC)
         self.assertIn("float vH60Conf = vH60", SRC)
         self.assertIn("margeOBTicks = input.int(2", SRC)
