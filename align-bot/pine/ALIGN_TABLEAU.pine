@@ -749,8 +749,9 @@ f_role(float bas, float haut, float seuil, array<float> cl) =>
     role
 f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
 // Entree commune aux order blocks de toutes les unites : 75 % pour une vente, 25 % pour un achat.
+// Entrée au milieu exact de l'Order Block, symétrique long/short.
 f_entreeOB(float bas, float haut, int sens) =>
-    float part = sens == -1 ? 0.75 : sens == 1 ? 0.25 : na
+    float part = sens == -1 or sens == 1 ? 0.50 : na
     bas + (haut - bas) * part
 // Stop juste hors du bord invalide de l'OB, avec un coussin de 0,10 ATR15 ou 3 ticks.
 f_stopOB(float bas, float haut, int sens, float atr15) =>
