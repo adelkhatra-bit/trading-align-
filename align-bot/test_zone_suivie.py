@@ -124,7 +124,7 @@ class ZoneSuivie(unittest.TestCase):
         exige 1 h, 4 h et jour d'accord et la confirmation 1 min : test_bloc_5min.py."""
         self.assertIn('f_trouM5(blocAB, blocAH, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR', PINE)
         self.assertIn('f_trouM5(blocVB, blocVH, color.red, "M5 SHORT — ORDER BLOCK VENDEUR', PINE)
-        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 3)      # lecture, dessin, limite d'annulation : une seule lecture
+        self.assertEqual(len([l for l in PINE.split("\n") if "blocVB" in l]), 2)      # lecture et dessin ; la limite utilise toujours le bord externe
 
     def test_annulation_au_milieu_de_la_zone_loin_du_sl(self):
         """12 h 42 : « c'est pas possible que ce soit au même endroit, sinon il ne sert à rien ». Moteur, plan et trait : le même milieu."""
