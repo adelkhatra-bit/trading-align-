@@ -27,8 +27,8 @@ class Entrees(unittest.TestCase):
         self.assertTrue(eligible(-5, recent=True))
 
     def test_achat_et_vente_en_miroir(self):
-        self.assertIn("math.max(nz(rsi5, 50), nz(rsi15, 50)) <= 30\n        tVendu := time", MOTEUR)
-        self.assertIn("math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 70\n        tAchete := time", MOTEUR)
+        self.assertIn("math.max(nz(rsi5, 50), nz(rsi15, 50)) <= regRsiBas\n        tVendu := time", MOTEUR)
+        self.assertIn("math.min(nz(rsi5, 50), nz(rsi15, 50)) >= regRsiHaut\n        tAchete := time", MOTEUR)
 
     def test_pre_alerte_tableau_et_traits_couvrent_les_trois_zones(self):
         """Adel, 27 decembre : « on approche la zone, ca renvoie la prealerte [...] assure-toi qu'il y a bien le trait »."""

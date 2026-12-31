@@ -78,8 +78,8 @@ class Code(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", MOTEUR)
         self.assertIn("float orB = solide ? solBas : m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB) : orB0", MOTEUR)
         self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", MOTEUR)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", MOTEUR)
-        self.assertIn("pStop := stopZone", MOTEUR)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", MOTEUR)
+        self.assertIn("pStop := stopPlan", MOTEUR)
         self.assertIn("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
 
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):

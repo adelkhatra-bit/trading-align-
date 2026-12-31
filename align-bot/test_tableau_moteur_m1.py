@@ -645,7 +645,7 @@ class ZoneApprochee(unittest.TestCase):
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
         self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", bloc)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", bloc)
         self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
@@ -765,9 +765,9 @@ class OrderBlockM1Visuel(unittest.TestCase):
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
         # LONG : borne basse du support vert. SHORT : borne haute de la resistance rouge.
         self.assertIn("f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", moteur)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", moteur)
         self.assertIn("pEnt := prixZone", moteur)
-        self.assertIn("pStop := stopZone", moteur)
+        self.assertIn("pStop := stopPlan", moteur)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)

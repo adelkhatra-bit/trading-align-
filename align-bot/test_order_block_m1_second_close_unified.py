@@ -26,7 +26,7 @@ class OrderBlockM1DeuxiemeCloture(unittest.TestCase):
         self.assertIn("f_stopOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", moteur)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", moteur)
 
 
 if __name__ == "__main__":

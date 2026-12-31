@@ -132,10 +132,10 @@ class ZoneSuivie(unittest.TestCase):
     def test_annulation_moteur_plan_et_trait_au_meme_niveau(self):
         """v73 : le moteur annulait au milieu, le trait affichait le bord opposé. Une seule fonction, f_limite, pour les trois."""
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        self.assertIn("if (close - f_limite(cB, cH, cS)) * cS < 0 or nz(d240) == -cS or time - cT > 4 * 3600000", moteur)
+        self.assertIn("if (close - f_limite(cB, cH, cS)) * cS < 0 or nz(d240) == -cS or time - cT > regVieHeures * 3600000", moteur)
         self.assertIn("pAnnule := pContact and (close - f_limite(pB, pH, pS)) * pS < 0", PINE)
         self.assertIn("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", PINE)
-        self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15) : (sx == 1 ? bas - margeConf * atr15 : haut + margeConf * atr15)", PINE)  # OB5 special, autres zones inchangées
+        self.assertIn("float sl = f_stopZone(bas, haut, sx, atr15, bl)", PINE)  # OB5 special, autres zones inchangées
 
     def test_invalidation_long_short_au_bord_externe_et_non_au_milieu(self):
         self.assertIn("f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na", PINE)

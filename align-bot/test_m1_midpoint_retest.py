@@ -14,8 +14,8 @@ class M1MidpointRetestTests(unittest.TestCase):
 
     def test_stop_comes_from_the_same_zone_as_the_entry(self):
         block = PINE.split("// Un vrai OB M1 conserve son entree au milieu exact", 1)[1].split("// Tout doit confirmer", 1)[0]
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", block)
-        self.assertIn("pStop := stopZone", block)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", block)
+        self.assertIn("pStop := stopPlan", block)
         self.assertIn("f_stopOBValide(pEnt, pStop, atr15)", PINE)
 
     def test_midpoint_and_stop_are_symmetric(self):
