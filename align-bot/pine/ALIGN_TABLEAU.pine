@@ -790,7 +790,7 @@ f_accord(int s, float ent, float st, bool declencheur, bool blocOB, float x15, f
             m := "la 1 h ne confirme pas le sens"
         else if estOr and nz(x240) != s
             m := "la 4 h ne confirme pas le sens"
-        else if not estOr and nz(x240) == -s
+        else if nz(x240) == -s
             m := "la 4 h est contre"
         else if estBtc and not declencheur
             m := "pas de retournement confirme en 5 min"
