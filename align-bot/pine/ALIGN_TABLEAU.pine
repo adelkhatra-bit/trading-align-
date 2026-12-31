@@ -692,7 +692,7 @@ f_ob() =>
     if not na(vH) and close > vH
         vB := na
         vH := na
-    if not na(ph) and close > ph and structSens != 1
+    if not na(ph) and close > ph
         structType := structSens == -1 ? 3 : 1  // 1 = BOS haussier ; 3 = CHoCH haussier
         structSens := 1
         structLevel := ph
@@ -700,7 +700,7 @@ f_ob() =>
         aB := dB
         aH := dH
         ph := na
-    if not na(pl) and close < pl and structSens != -1
+    if not na(pl) and close < pl
         structType := structSens == 1 ? 4 : 2  // 2 = BOS baissier ; 4 = CHoCH baissier
         structSens := -1
         structLevel := pl
