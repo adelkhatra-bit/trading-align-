@@ -306,7 +306,7 @@ def sans_entree_possible(memoire, evt):
     texte = str(evt.get("texte") or "")
     if est_arrivee(evt):
         avis = re.search(r"Avis\s+(.+)", texte)
-        return bool(avis) and "rien ne bloque" not in avis.group(1).lower()
+        return bool(avis) and not any(phrase in avis.group(1).lower() for phrase in ("rien ne bloque", "filtre valide"))
     if evt.get("evenement") != PREPARATION:
         return False
     if "ZONE CASSEE" in texte:
@@ -514,7 +514,8 @@ PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_T
 _VERSION = {}
 # Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
 # Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
-VERSIONS_LISIBLES = {"M1-20261230-71": "moteur M1 rapide ; OB M1 source commune entree et stop",
+VERSIONS_LISIBLES = {"M1-20261231-72": "zone au bord favorable ; OB au milieu exact ; M1/M3/M5 autorisent ; annulation au SL avant retest ; visuel et Telegram unifies",
+                     "M1-20261230-71": "moteur M1 rapide ; OB M1 source commune entree et stop",
                      "M1-20261230-70": "suivi des positions ouvertes avant le rattachement des OB M1",
                      "M1-20261230-69": "suivi des positions ouvertes avant la correction de base MGC",
                      "M1-20261229-68": "suivi des positions deja ouvertes avant le stop suiveur OB confirme",
@@ -571,7 +572,7 @@ VERSIONS_LISIBLES = {"M1-20261230-71": "moteur M1 rapide ; OB M1 source commune 
 
 # v64 et v68 émettent encore ZONE_APPROCHEE ; cet événement reste informatif et ne crée pas de position.
 # v65/v66 ne portaient plus ce contrat : ils restent réservés au suivi des positions déjà ouvertes.
-VERSIONS_PREALERTES = frozenset({"M1-20261228-64", "M1-20261229-68"})
+VERSIONS_PREALERTES = frozenset({"M1-20261231-72", "M1-20261228-64", "M1-20261229-68"})
 
 
 def version_attendue(chemin=PINE):

@@ -26,7 +26,7 @@ class Graphique(unittest.TestCase):
     def test_toute_entree_passe_par_le_refus(self):
         """Le verrou vient apres tous les chemins qui posent une entree (cassure, 1 min, meches) et avant les objectifs."""
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
-        verrou = moteur.index("if (parM1 and not f_stopOBValide(pEnt, pStop, atr15)) or (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(")
+        verrou = moteur.index("if stopToucheBarre or (parM1 and (cBloc or m1OBPlan) and not f_stopOBValide(pEnt, pStop, atr15)) or (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(")
         self.assertLess(moteur.index("parM1 := true"), verrou)
         self.assertLess(moteur.rindex("pEnt := prixZone"), verrou)
         self.assertLess(verrou, moteur.index("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt"))

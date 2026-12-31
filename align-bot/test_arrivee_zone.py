@@ -61,7 +61,7 @@ class PlanPrevu(unittest.TestCase):
         self.assertIn("⚠️ Entrée possible seulement si le prix touche 48806.51, ou s'il laisse 2 mèches juste avant.", lignes)
         self.assertIn("Entry possible only if price touches 48806.51, or leaves 2 wicks just before it.", src.en_anglais("\n".join(lignes)))
         self.assertIn('"\\nTopStep  entree " + f_top(ent)', PINE)
-        self.assertIn("float ent = ut < 0 ? f_entreeOB(bz, hz, sz) : (sz == 1 ? hz : bz)", PINE)
+        self.assertIn("float ent = f_entreeZone(bz, hz, sz, ut < 0)", PINE)
 
     def test_4_h_contre_prevenu_mais_sans_promettre_d_entree(self):
         contre = self.TEXTE.replace("Avis  rien ne bloque, j'attends le rebond confirme", "Avis  la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas")
@@ -72,9 +72,12 @@ class PlanPrevu(unittest.TestCase):
             self.assertFalse(any("Entrée possible seulement" in x for x in lignes))
 
     def test_l_ecran_montre_le_plan_du_sens_de_la_4_h(self):
-        self.assertIn("if f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - (cote == 1 ? ph : pb))) and f_roleZone(pb, ph) == cote", PINE)
+        self.assertIn("float entPr = not na(pr) ? f_entreeZone(pb, ph, cote, ob) : na", PINE)
+        self.assertIn("if not na(pr) and f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - entPr)) and f_roleZone(pb, ph) == cote", PINE)
         self.assertIn("else if pS == cote and not pAnnule", PINE)      # 14 h 23 : un plan annulé ne reste plus affiché
         self.assertIn('"SHORT  (4 h en BAISSE)"', PINE)
+        self.assertIn("float achEnt  = f_entreeZone(achBas, achHaut, 1, achTouches < 0)", PINE)
+        self.assertIn("float shoEnt  = f_entreeZone(shoBas, shoHaut, -1, shoTouches < 0)", PINE)
         self.assertIn("if tS != 0 and not na(tN) and not loin", PINE)
 
     def test_50_points_sur_btc_et_3_sur_l_or(self):
@@ -83,7 +86,7 @@ class PlanPrevu(unittest.TestCase):
     def test_niveaux_calcules_par_le_moteur_avec_la_fonction_du_plan(self):
         moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
         self.assertIn("[p1, p2, p3, obstacleAvantR] = f_objectifs(ex, sl, float(sx), zb, zh, bl, obCibleBas, obCibleHaut)", moteur)
-        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4)) : na", moteur)
+        self.assertIn("rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4), aB5, aH5, vB5, vH5) : na", moteur)
 
     def test_le_plan_prevu_disparait_des_qu_un_plan_ou_une_position_existe(self):
         self.assertIn("if voirZones and solide and vSens == 0 and not gOn\n", PINE)
@@ -140,6 +143,31 @@ class Graphique(unittest.TestCase):
     def test_jamais_d_entree_sans_zone(self):
         self.assertIn("if na(orB)", PINE)
         self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", PINE)
+
+    def test_avis_gold_reflete_le_filtre_h1_h4_m5_et_le_daily(self):
+        self.assertIn('estOr and nz(d60) != sz ? "1 h " + f_mot(d60)', PINE)
+        self.assertIn('estOr and nz(d240) != sz ? "4 h " + f_mot(d240)', PINE)
+        self.assertIn('estOr and nz(d5) != sz ? "5 min " + f_mot(d5)', PINE)
+        self.assertIn('estOr and refuserContre and nz(dD) == -sz', PINE)
+        self.assertIn('"filtre valide, j\'attends le rebond confirme"', PINE)
+
+        def avis(side, h1, h4, m5, daily, surcharge=False):
+            if surcharge:
+                return "RSI"
+            if h1 != side:
+                return "H1"
+            if h4 != side:
+                return "H4"
+            if m5 != side:
+                return "M5"
+            if daily == -side:
+                return "DAILY"
+            return "VALID"
+        # Cas réel du message GOLD 15:31 : H1/H4 neutres, M5 haussier, short interdit.
+        self.assertEqual(avis(-1, 0, 0, 1, -1), "H1")
+        self.assertEqual(avis(-1, -1, 0, -1, -1), "H4")
+        self.assertEqual(avis(-1, -1, -1, -1, 1), "DAILY")
+        self.assertEqual(avis(-1, -1, -1, -1, -1), "VALID")
 
 
 if __name__ == "__main__":

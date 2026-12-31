@@ -403,7 +403,7 @@ class DesequilibresEtLiquidite(unittest.TestCase):
     def test_lues_en_4h(self):
         """« Va te mettre sur la 4 heures, regarde les grosses unites de temps »."""
         self.assertIn('utFvg = "240"', self.src)
-        self.assertIn("liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))", self.src)
+        self.assertIn("liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_reperes(0))", self.src)
         self.assertIn("[e, f] = f_liquidite()", self.src)
 
     def test_orange_reste_reserve_au_stop_suiveur(self):
@@ -644,7 +644,7 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", bloc)
+        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
         self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", bloc)
         self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
@@ -756,19 +756,64 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
-        self.assertIn("float prixZone = f_entreeOB(orB, orH, m1Sens)", moteur)
+        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
+
+    def test_zone_structure_uses_favorable_edge_and_same_zone_stop(self):
+        moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
+        # LONG : borne basse du support vert. SHORT : borne haute de la resistance rouge.
+        self.assertIn("f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
+        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", moteur)
+        self.assertIn("pEnt := prixZone", moteur)
+        self.assertIn("pStop := stopZone", moteur)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
         self.assertIn("math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))", self.src)
         self.assertIn("risque <= 0.75 * atr15", self.src)
 
+    def test_zone_rank_lines_use_long_low_short_high_and_ob_midpoint(self):
+        rang = self.src[self.src.index("f_montrerRang(int cote, int rang) =>"):self.src.index("// ═══ ZONE VISEE")]
+        self.assertIn("float niv = f_entreeZone(b, h, cote, t < 0)", rang)
+        self.assertIn("float achEnt  = f_entreeZone(achBas, achHaut, 1, achTouches < 0)", self.src)
+        self.assertIn("float shoEnt  = f_entreeZone(shoBas, shoHaut, -1, shoTouches < 0)", self.src)
+        self.assertIn("float entPr = not na(pr) ? f_entreeZone(pb, ph, cote, ob) : na", self.src)
+        self.assertIn("math.abs(array.get(z1, pr) - entPr)", self.src)
+        def entry(low, high, side, is_ob=False):
+            return low + (high - low) * 0.5 if is_ob else low if side == 1 else high
+        self.assertEqual(entry(100.0, 110.0, 1), 100.0)   # LONG au plus bas
+        self.assertEqual(entry(100.0, 110.0, -1), 110.0)  # SHORT au plus haut
+        self.assertEqual(entry(100.0, 110.0, 1, True), 105.0)
+        self.assertEqual(entry(100.0, 110.0, -1, True), 105.0)
+
+    def test_gold_zone_timeframes_and_m1_m3_m5_confirmation_are_explicit(self):
+        normalise = "".join(self.src.split())
+        for tf in ('"5"', '"15"', '"30"', '"60"', '"240"', '"D"', '"W"'):
+            self.assertIn(f'request.security(syminfo.tickerid,{tf},f_piv())', normalise)
+        self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3)', self.src)
+        self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2)', self.src)
+        self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1)', self.src)
+        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", self.src)
+        self.assertIn("M1 autorise le retournement ; M3/M5 confirment ; H1/H4 filtrent le sens ; le jour peut bloquer.", self.src)
+        self.assertIn("bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine", self.src)
+        self.assertIn("semaine reste un contexte affiche, pas un veto automatique", self.src)
+
+    def test_m5_order_blocks_visual_and_engine_share_same_data(self):
+        self.assertIn("float aB5 = na", self.src)
+        self.assertIn("float aB5 = etat.aB5", self.src)
+        self.assertIn("aB5, aH5, vB5, vH5) : na", self.src)
+        self.assertIn("f_trouM5(aB5, aH5, color.lime", self.src)
+        self.assertIn("f_trouM5(vB5, vH5, color.red", self.src)
+        self.assertNotIn("blocAB", self.src)
+        self.assertNotIn("blocVB", self.src)
+        reperes = self.src[self.src.index("f_reperes(float mini) =>"):self.src.index("// Adel, 28 decembre 10 h 21")]
+        self.assertNotIn("f_ob()", reperes)
+
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 40)
-        self.assertIn('VERSION_MOTEUR = "M1-20261230-71"', self.src)
+        self.assertIn('VERSION_MOTEUR = "M1-20261231-72"', self.src)
         debut = self.src.index("var array<box> trous = array.new<box>()")
         fin = self.src.index("pos = place", debut)
         bloc = self.src[debut:fin]
