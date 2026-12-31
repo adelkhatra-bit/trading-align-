@@ -53,7 +53,7 @@ VERSION_MOTEUR = "M1-20261231-72"
 // 69 (30 decembre) : stop suiveur sur chaque nouvel OB H1 confirme, a 2 ticks MGC/MBT ; entrees et objectifs TradingView inchanges.
 // 70 (30 decembre) : ecart GOLD mesure sur le micro-contrat MGC1! comme Topstep MGCG27 ; sans cotation valide, aucun equivalent TopStep n'est invente.
 // 71 (30 decembre) : OB M1 partage entre le moteur, l entree et le stop initial ; entree interieure, stop 0,10 ATR15 hors bloc.
-// 72 (31 decembre) : zone non-OB au bord favorable ; OB au milieu exact ; M1/M3/M5 autorisent ; plan annule si le SL est touche avant retest ; visuel et Telegram alignes.
+// 72 (31 decembre) : zones non-OB LONG bas / SHORT haut ; OB 50 % ; M1/M3/M5 autorisent ; SL invalide avant retest ; dessin M5 et moteur partagent les memes bornes.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 31, 15, 31)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
@@ -81,7 +81,7 @@ entrerCassure = input.bool(true, "Entrer au RETEST de la ligne cassee (retournem
 utCassure   = input.string("5", "Unite de temps des lignes de retournement (minutes)", options=["5", "15", "60"], group=gS)
 exigerOB    = input.bool(true, "Retournement : n'entrer que si ca part d'un ORDER BLOCK 1h / 4h / jour", group=gS, tooltip="Adel, 23 decembre : \" les grandes unites de temps donnent les order blocks, les petites font rentrer \". Achat : le creux doit etre dans un order block d'achat. Vente : le sommet doit etre dans un order block de vente. Regle pas encore mesuree.")
 forceCassure = input.int(1, "Bougies de chaque cote d'un creux / sommet (petit = ligne plus proche du prix)", minval=1, maxval=10, group=gS)
-refuserContre= input.bool(true, "Refuser le trade si 1h, 4h, jour ou semaine est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Les trades ou une seule s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10. Avec l'entree au bord : 235 trades, +20 194 EUR, pire serie 9, contre 291 trades, +24 593 EUR et pire serie 11 sans la regle.")
+refuserContre= input.bool(true, "Refuser le trade si 1h, 4h ou jour est CONTRE", group=gS, tooltip="Adel, 23 decembre : \" les grosses unites de temps, elles parlent. \" Mesure sur 61 jours d'or : ce n'est pas le nombre de grosses unites d'accord qui compte, c'est qu'aucune ne soit contre. Le filtre actif porte sur 1h, 4h et jour ; la semaine reste un contexte affiche, pas un veto automatique. Les trades ou une grosse unite active s'opposait ont perdu 913 EUR a eux seuls. Avec la regle : +12 635 EUR au lieu de +11 721, avec 31 trades en moins et une pire serie de 9 au lieu de 10.")
 sensReglage = input.string("M15 + M5 (actuel)", "🔒 Le sens vient de", options=["M15 + M5 (actuel)", "H1 + H4", "H4 seul"], group=gS, display = display.none, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Adel, 23 decembre : \" les grosses unites de temps, elles parlent. Et c'est les petites qui font rentrer. \" Mesure sur 70 jours d'or, entree au bord de la zone, mois par mois : M15+M5 donne +3 619 / +13 676 / +7 297 EUR, mais novembre fait a lui seul 56 pour cent du total et le creux atteint 1 875 EUR. H1+H4 donne +4 357 / +5 471 / +4 822 EUR, trois mois presque identiques, avec un creux de 1 137 EUR et une pire serie de 8 au lieu de 11. H4 seul se comporte pareil. Moins de gain brut, beaucoup plus de regularite.")
 bordReglage = input.bool(false, "🔒 Entrer des que le prix touche la zone, sans attendre la bougie", group=gS, tooltip="VERROUILLE sur BTC et sur l'or : ce reglage ne change RIEN sur ces deux marches, le code impose sa propre valeur (voir les verrous en haut du fichier). Mesure sur 70 jours d'or, memes sorties : attendre la bougie de confirmation donne +11 721 EUR avec un stop de 7.5 points ; entrer au bord de la zone donne +24 593 EUR avec un stop de 4.9 points, pour 291 trades au lieu de 172. En echange le creux passe de 1 417 a 1 875 EUR. Attention : le stop est alors calcule sur les bougies deja terminees, puisque la bougie en cours n'est pas finie.")
 margeConf   = input.float(0.10, "Stop derriere la meche du rebond (x ATR 15 min)", minval=0.05, maxval=1.0, step=0.05, group=gS, tooltip="0.10 est la valeur mesuree la meilleure sur 70 jours d'or : +13 565 EUR, stop de 7.4 points. 0.25 donne +10 716, 0.50 donne +11 031.")
@@ -331,6 +331,10 @@ type Etat
     float m1ObVB = na
     float m1ObVH = na
     int dxyH4 = na
+    float aB5 = na
+    float aH5 = na
+    float vB5 = na
+    float vH5 = na
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -2137,7 +2141,7 @@ f_moteur() =>
             array.push(pr3, p3)
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vOB, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4)) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vOB, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, m1ObAB, m1ObAH, m1ObVB, m1ObVH, int(dxyH4), aB5, aH5, vB5, vH5) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2146,6 +2150,10 @@ float m1ObAH = etat.m1ObAH
 float m1ObVB = etat.m1ObVB
 float m1ObVH = etat.m1ObVH
 int dxyH4 = etat.dxyH4
+float aB5 = etat.aB5
+float aH5 = etat.aH5
+float vB5 = etat.vB5
+float vH5 = etat.vH5
 bool ferme = etat.ferme
 bool reel = etat.reel
 bool aTop = etat.aTop
@@ -2432,9 +2440,8 @@ utFvg = "240"
 f_reperes(float mini) =>
     [a, b, c, d] = f_desequilibres(mini)
     [e, f] = f_liquidite()
-    [g, h, i, j] = f_ob()
-    [a, b, c, d, e, f, g, h, i, j]
-[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))
+    [a, b, c, d, e, f]
+[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu, liqEn] = request.security(syminfo.tickerid, utFvg, f_reperes(0))
 // Adel, 28 decembre 10 h 21, or : « il a laisse une FVG en 5 minutes a 36, comment ca se fait qu'elle n'est pas marquee ». Vrai : 3630.0 - 3636.4,
 // seuls les trous 4 h etaient cherches. Un repere, PAS une zone d'entree. Mesure BTC, 122 jours, deux places : combles 2 fois sur 3 en 4 h ;
 // mais entrer dessus sans surcharge perd (-13 008 et -15 069 points), avec surcharge n'apporte rien (-446 et +739).
@@ -2442,7 +2449,7 @@ f_reperes(float mini) =>
 // valide a 11 h 30. Montre comme un blocage, PAS comme une entree. Mesure BTC, 122 jours, deux places, entree sur order block 1, 5 ou 15 min :
 // -5 973 a -17 671 points avec la confirmation du moteur, perdant aussi en ordre pose au bord.
 // 16 h 34 : « un order block vendeur, c'est rouge, un acheteur, c'est vert ».
-[cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _, blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=4000)      // TradingView applique cette limite a TOUTES les lectures 5 min, moteur compris : 600 = 2 jours
+[cinqSousBas, cinqSousHaut, cinqSurBas, cinqSurHaut, _, _] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=4000)      // FVG et liquidite M5 seulement ; les OB M5 viennent de l'Etat du moteur unique.
 
 // Invalidation au bord oppose de la zone : LONG sous le support, SHORT au-dessus de la resistance / OB vendeur.
 // Ne jamais utiliser le milieu : une cloture dans la zone n'invalide pas encore le bloc.
@@ -2497,8 +2504,8 @@ if barstate.islast and voirZones
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
     f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
-    f_trouM5(blocAB, blocAH, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR\ninvalidé si clôture M5 dessous")
-    f_trouM5(blocVB, blocVH, color.red, "M5 SHORT — ORDER BLOCK VENDEUR\ninvalidé si clôture M5 au-dessus")
+    f_trouM5(aB5, aH5, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR\ninvalidé si clôture M5 dessous")
+    f_trouM5(vB5, vH5, color.red, "M5 SHORT — ORDER BLOCK VENDEUR\ninvalidé si clôture M5 au-dessus")
     // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
     if timeframe.period == "1"
         f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous", m1ObBullStart)
@@ -2874,10 +2881,11 @@ float pxA = f_depuis(1, vertB, vertH)
 float pxV = f_depuis(-1, rougeB, rougeH)
 [achBas, achHaut, achTouches, achDist] = f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
 [shoBas, shoHaut, shoTouches, shoDist] = f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
-// On entre au BORD de la zone, celui que le prix touche en premier.
-float achEnt  = achHaut
+// L'approche est mesurée au bord proche ; l'entrée est posée au bord favorable : LONG bas, SHORT haut.
+// Les vrais OB gardent le milieu exact à 50 %. Plan, lignes de zone et Telegram partagent la même fonction.
+float achEnt  = f_entreeZone(achBas, achHaut, 1, achTouches < 0)
 float achStop = achBas  - margeConf * atr15
-float shoEnt  = shoBas
+float shoEnt  = f_entreeZone(shoBas, shoHaut, -1, shoTouches < 0)
 float shoStop = shoHaut + margeConf * atr15
 // ═══ ARRIVEE SUR ZONE ═══
 // Adel, 26 decembre : « dans une zone a 49 133, des qu'on est a 49 154, il faut que la pre-alerte s'active : il regarde
@@ -3183,7 +3191,8 @@ f_montrerRang(int cote, int rang) =>
     // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
     [b2, h2, t2, d2] = f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
     if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
-        float niv = cote == 1 ? h : b
+        // Meme prix que le moteur : LONG au bas, SHORT au haut, OB reel au milieu exact.
+        float niv = f_entreeZone(b, h, cote, t < 0)
         bool eteinte = f_eteinte(t, cote)
         color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
@@ -3247,12 +3256,13 @@ if barstate.islast
             if pS == -cote and not (cE > 0 and cS == cote) and nz(d240) != cote
                 pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
-            // 14 h 57 : « on met le visuel uniquement lorsqu'on s'y approche ». Jamais un plan loin du prix, jamais un plan contre la 4 h.
-            if f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - (cote == 1 ? ph : pb))) and f_roleZone(pb, ph) == cote
+            bool ob = not na(pr) ? array.get(zt, pr) < 0 : false
+            float entPr = not na(pr) ? f_entreeZone(pb, ph, cote, ob) : na
+            // La distance d'approche reste mesuree jusqu'au bord proche ; le filtre de gain part du vrai prix d'entree.
+            // LONG : bord bas. SHORT : bord haut. OB reel : milieu exact.
+            if not na(pr) and f_allumee(cote, pr) and pd <= math.min(arrPortee, math.abs(array.get(z1, pr) - entPr)) and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
-                bool ob = array.get(zt, pr) < 0
-                float entPr = f_entreeZone(pb, ph, cote, ob)  // meme prix pour le dessin, le plan et Telegram
                 array<float>  nivPr = array.from(entPr, array.get(zs, pr), array.get(z1, pr), array.get(z2, pr), array.get(z3, pr))
                 array<string> nomPr = array.from("ENTREE", "SL", "TP 1", "TP 2", "TP 3")
                 for i = 0 to 4

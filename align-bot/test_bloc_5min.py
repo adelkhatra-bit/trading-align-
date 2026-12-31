@@ -87,8 +87,10 @@ class Regle(unittest.TestCase):
         self.assertIn("Obstacle structurel ALIGN avant 1R : pas de TP propre", PINE)
         self.assertIn("array.from(vBD, vB240, vB60, vB15, vB5)", MOTEUR)
         self.assertIn("array.from(aBD, aB240, aB60, aB15, aB5)", MOTEUR)
-        self.assertIn("bool ob = array.get(zt, pr) < 0", PINE)
-        self.assertIn("float entPr = f_entreeZone(pb, ph, cote, ob)", PINE)
+        self.assertIn("bool ob = not na(pr) ? array.get(zt, pr) < 0 : false", PINE)
+        self.assertIn("float entPr = not na(pr) ? f_entreeZone(pb, ph, cote, ob) : na", PINE)
+        self.assertIn("float achEnt  = f_entreeZone(achBas, achHaut, 1, achTouches < 0)", PINE)
+        self.assertIn("float shoEnt  = f_entreeZone(shoBas, shoHaut, -1, shoTouches < 0)", PINE)
         self.assertNotIn("f_stopOB5(", PINE)
 
     def test_tp_ob_veto_si_une_structure_est_avant_1r(self):

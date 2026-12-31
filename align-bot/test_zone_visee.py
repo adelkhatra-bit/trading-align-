@@ -55,7 +55,7 @@ class ZoneViseePrioritaire(unittest.TestCase):
 
     def test_les_deux_sens_sont_couverts(self):
         """La zone du plan est retenue via role == sensFiltre : vaut pour long (+1) et short (-1)."""
-        self.assertIn("if sensFiltre != 0 and role == sensFiltre", PINE)
+        self.assertIn("if not nouveau and sensFiltre != 0 and role == sensFiltre", PINE)
 
     def test_zBas_zHaut_partent_bien_vers_le_bot(self):
         """Source unique de vérité : la zone affichée est celle transmise dans l'état."""
