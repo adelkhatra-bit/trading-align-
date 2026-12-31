@@ -11,7 +11,7 @@ CAS = (("CRYPTO:BTCUSD", "BTCUSD", "SHORT", "VENTE (short)", 48361.4, 48553.7), 
        ("FOREXCOM:XAUUSD", "XAUUSD", "SHORT", "VENTE (short)", 3615.04, 3622.45), ("FOREXCOM:XAUUSD", "XAUUSD", "LONG", "ACHAT (long)", 3581.01, 3589.6))
 BLOQUE = ("la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas", "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min",
           "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu")
-LIBRE = "rien ne bloque, j'attends le rebond confirme"
+LIBRE = "filtre valide, j'attends le rebond confirme"
 
 
 class Utiles(parcours.ParcoursEntree):
