@@ -572,7 +572,7 @@ VERSIONS_LISIBLES = {"M1-20261231-72": "zone au bord favorable ; OB au milieu ex
 
 # v64 et v68 émettent encore ZONE_APPROCHEE ; cet événement reste informatif et ne crée pas de position.
 # v65/v66 ne portaient plus ce contrat : ils restent réservés au suivi des positions déjà ouvertes.
-VERSIONS_PREALERTES = frozenset({"M1-20261228-64", "M1-20261229-68"})
+VERSIONS_PREALERTES = frozenset({"M1-20261231-72", "M1-20261228-64", "M1-20261229-68"})
 
 
 def version_attendue(chemin=PINE):
