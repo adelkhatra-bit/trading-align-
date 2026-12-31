@@ -1669,13 +1669,16 @@ f_moteur() =>
             if not na(orB)
                 zBas  := orB
                 zHaut := orH
-                float prixZone = (cBloc or m1OBPlan) ? f_entreeOB(orB, orH, m1Sens) : (m1Sens == 1 ? orH : orB)
-                // Le verrou bonCotePlan refuse un prix deja traverse ; le retest strict doit venir du bon cote.
-                if entreeAuBord
-                    pEnt := prixZone
+                // Regle unique M1 : entree au 50 % de la zone d'origine, jamais au bord.
+                // Le SL est place au-dela du bord invalide de cette meme zone ; aucun melange
+                // entre un prix d'entree median et un stop provenant d'une autre structure.
+                float prixZone = f_entreeOB(orB, orH, m1Sens)
+                float stopZone = f_stopOB(orB, orH, m1Sens, atr15)
+                pEnt := prixZone
+                pStop := stopZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1 and (cBloc or m1OBPlan), d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (parM1 and not f_stopOBValide(pEnt, pStop, atr15)) or (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
