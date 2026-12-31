@@ -30,6 +30,11 @@ class ReglagesParMarche(unittest.TestCase):
         r = reglage("regStopZone")
         self.assertEqual((r["BTC"], r["DXY"]), (0.10, 0.10))
 
+    def test_filtre_grosses_unites_propre_a_chaque_marche(self):
+        r = reglage("regGrosses")
+        self.assertEqual((r["GOLD"], r["BTC"]), (1.0, 0.0))
+        self.assertIn('m := "la 4 h est contre"', PINE)      # la 4 h contre refuse toujours, sur les deux marches
+
     def test_les_essais_ne_comptent_jamais_en_direct(self):
         self.assertRegex(PINE, r"bool\s+essais\s+= joursMesure > 0")
         for nom in ("regStopZone", "regGrosses", "regPetites", "regEntree"):

@@ -15,7 +15,8 @@ def mots(source):
 
 class Taille(unittest.TestCase):
     def test_le_script_tient_dans_la_limite_de_tradingview(self):
-        self.assertLessEqual(mots(PINE), 29900, "trop long : TradingView refuserait ALIGN TABLEAU et l'ecran se viderait")
+        from pine_construire import construire      # ce qui s'installe : le script allege de sa bibliotheque de calculs
+        self.assertLessEqual(mots(construire(PINE)[0]), 29900, "trop long : TradingView refuserait ALIGN TABLEAU et l'ecran se viderait")
 
     def test_l_ancien_message_inatteignable_est_retire_l_arrivee_reste(self):
         self.assertNotIn("zoneApprochee", PINE)
