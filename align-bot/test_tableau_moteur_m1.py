@@ -475,12 +475,15 @@ class DesequilibresEtLiquidite(unittest.TestCase):
     def test_detecteur_m1_confirme_a_la_deuxieme_cloture(self):
         fn = self.src.split("f_obM1() =>", 1)[1].split("// Une meche qui depasse", 1)[0]
         self.assertIn("if barstate.isconfirmed", fn)
-        self.assertIn("var float sourceBearB = na", fn)
-        self.assertIn("var float sourceBullB = na", fn)
-        self.assertIn("if not na(sourceBearH) and close > sourceBearH", fn)
-        self.assertIn("if not na(sourceBullB) and close < sourceBullB", fn)
-        self.assertIn("sourceBearB := low", fn)
-        self.assertIn("sourceBullB := low", fn)
+        # La deuxième clôture doit casser l'extrême de la bougie opposée immédiatement précédente.
+        self.assertIn("if close > high[1] and close[1] < open[1]", fn)
+        self.assertIn("if close < low[1] and close[1] > open[1]", fn)
+        self.assertIn("aB := low[1]", fn)
+        self.assertIn("aH := high[1]", fn)
+        self.assertIn("vB := low[1]", fn)
+        self.assertIn("vH := high[1]", fn)
+        self.assertNotIn("sourceBear", fn)
+        self.assertNotIn("sourceBull", fn)
         self.assertNotIn("ta.pivothigh", fn)
         self.assertNotIn("ta.pivotlow", fn)
 
