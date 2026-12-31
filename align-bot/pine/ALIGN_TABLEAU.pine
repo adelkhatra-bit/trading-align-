@@ -2962,7 +2962,14 @@ f_allumee(int s, int rg) => s != 0 and not na(rg) and not f_surchauffe(s, rsi5, 
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = f_entreeZone(bz, hz, sz, ut < 0)
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
+    string avis = surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu"
+         : estOr and nz(d60) != sz ? "1 h " + f_mot(d60) + " : filtre directeur non aligne, pas d'entree"
+         : estOr and nz(d240) != sz ? "4 h " + f_mot(d240) + " : filtre directeur non aligne, pas d'entree"
+         : estOr and nz(d5) != sz ? "5 min " + f_mot(d5) + " : confirmation M5 manquante"
+         : estOr and refuserContre and nz(dD) == -sz ? "le jour est CONTRE, pas d'entree"
+         : nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas"
+         : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min"
+         : "filtre valide, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + (sz == 1 ? "ACHAT (long)" : "VENTE (short)") + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
          + "\nZone  " + f_px(bz) + " - " + f_px(hz) + "   (" + f_force(ut) + ")"

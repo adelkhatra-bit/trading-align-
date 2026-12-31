@@ -144,6 +144,31 @@ class Graphique(unittest.TestCase):
         self.assertIn("if na(orB)", PINE)
         self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", PINE)
 
+    def test_avis_gold_reflete_le_filtre_h1_h4_m5_et_le_daily(self):
+        self.assertIn('estOr and nz(d60) != sz ? "1 h " + f_mot(d60)', PINE)
+        self.assertIn('estOr and nz(d240) != sz ? "4 h " + f_mot(d240)', PINE)
+        self.assertIn('estOr and nz(d5) != sz ? "5 min " + f_mot(d5)', PINE)
+        self.assertIn('estOr and refuserContre and nz(dD) == -sz', PINE)
+        self.assertIn('"filtre valide, j\'attends le rebond confirme"', PINE)
+
+        def avis(side, h1, h4, m5, daily, surcharge=False):
+            if surcharge:
+                return "RSI"
+            if h1 != side:
+                return "H1"
+            if h4 != side:
+                return "H4"
+            if m5 != side:
+                return "M5"
+            if daily == -side:
+                return "DAILY"
+            return "VALID"
+        # Cas réel du message GOLD 15:31 : H1/H4 neutres, M5 haussier, short interdit.
+        self.assertEqual(avis(-1, 0, 0, 1, -1), "H1")
+        self.assertEqual(avis(-1, -1, 0, -1, -1), "H4")
+        self.assertEqual(avis(-1, -1, -1, -1, 1), "DAILY")
+        self.assertEqual(avis(-1, -1, -1, -1, -1), "VALID")
+
 
 if __name__ == "__main__":
     unittest.main()
