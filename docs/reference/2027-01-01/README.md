@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6412375033, GOLD 6412377886, DOLLAR 6412382726. Anciennes alertes v172 absentes.
+- Alertes « Any alert() function call », 1 min : BTC 6412727799 (script v11), GOLD 6412730615 (v8), DOLLAR 6412730651 (v8), créées à 12 h 48 avec l'accord d'Adel (12 h 29). Les trois alertes v2 du matin sont supprimées.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -51,3 +51,12 @@ Fragilité de « cassure, retest » sur BTC : sans les 2 meilleurs trades, +2108
 
 ## Branches GitHub
 - Voir INVENTAIRE_BRANCHES.csv : 17 déjà dans `main`, 44 dont la demande a été fermée sans fusion, 23 au travail unique, 7 demandes ouvertes. Aucune supprimée.
+
+## 12 h 29 à 12 h 50 : un seul tableau, retracement anticipé
+- Demande d'Adel : le repli du BTC de 49588 (12 h 05) n'était pas dit ; le scénario doit être dans le tableau existant, sur les trois marchés.
+- Scripts : TABLEAU BTC v11.0, GOLD v8.0, DOLLAR v8.0 = commit 95bb81ee, comparés à TradingView au caractère près. BTC v9 et v10, GOLD et DOLLAR v7 : étapes intermédiaires.
+- Le second tableau est retiré. Le scénario s'écrit dans l'en-tête du tableau ; M1 à H4 restent dans ses lignes, et toujours en entier dans Telegram.
+- « POSSIBLE » : surcharge 1, 3 et 5 min, dernier creux (sommet) 1 min pas encore cassé ; annoncé si le prix touche la zone opposée, une fois par demi-heure. « EN COURS » : cassure en clôture 1 min, annoncée si le mouvement fait déjà 0,75 ATR 15 min. Information, jamais une entrée.
+- Écriture courte `f_deux` / `f_de` : mêmes textes, pour rester sous la limite de taille. Le moteur v64 n'est pas changé.
+- Tests : 3 306 lancés, 0 échec, 33 ignorés.
+- Branches : les 17 de `BRANCHES_A_SUPPRIMER.csv` sont acceptées à la suppression par Adel, mais GitHub la refuse depuis la session (403). Aucune n'est supprimée.
