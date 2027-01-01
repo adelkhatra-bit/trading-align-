@@ -122,7 +122,7 @@ class TroisTableaux(unittest.TestCase):
     def test_la_zone_suivante_touchee_pendant_la_pause_est_donnee(self):
         """1er janvier, 13 h 47 - 13 h 48 : 49312.90 casse, 49199.06 touche a 49205.65 ; le long etait cache par la pause de 3 minutes."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or not scOk)", ajoute)
+        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)", ajoute)
         self.assertNotIn("if scE != 5 and (tch", ajoute)
         self.assertIn("scBip := na", ajoute)
         self.assertIn("scP != scP[1]", ajoute)

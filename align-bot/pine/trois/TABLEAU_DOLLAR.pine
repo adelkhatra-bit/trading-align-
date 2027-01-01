@@ -2554,8 +2554,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
-        // 15 h 04 : meme niveau retouche apres confirmation : rien de neuf, pas de deuxieme « confirme ».
-        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or not scOk)
+        // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -2623,7 +2623,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         table.cell_set_text(t, 1, 2 + DECAL, calc.f_px(close) + " → " + calc.f_px(scP))
         table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scP))
         for [i, v] in scPx
-            if scLibre
+            if scLibre or scE > 1
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, calc.f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
@@ -2631,7 +2631,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_deux(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
-    if scVif and scLibre and (scE > 1 or math.abs(close - scP) <= atr15)
+    if scVif and (scE > 1 or scLibre and math.abs(close - scP) <= atr15)
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
