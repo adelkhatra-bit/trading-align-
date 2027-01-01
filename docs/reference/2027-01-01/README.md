@@ -132,3 +132,13 @@ Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de ni
 - Ordre posé au niveau : BTC -3 300 à -7 600 points selon le SL et la sortie.
 - Moteur ALIGN sur les mêmes jours : BTC 3 trades, 0 gagnant, -722 points ; or 8 trades, 5 gagnants, +16.
 - Règle choisie parmi une vingtaine, sur une seule période : rien n'est prouvé, d'où le compte à part.
+
+## 16 h 30 à 16 h 45 : première entrée TEST réelle, niveaux avancés, journal du robot
+- Scripts installés : TABLEAU BTC v42.0, GOLD v40.0 = commit c906eb31. Alertes : BTC 6413660031, GOLD 6413659754, DOLLAR 6413334792 (v25.0, page non touchée ; v28.0 enregistrée, non posée).
+- Entrée TEST réelle : LONG BTC 48 921,63 à 16 h 32 min 01 s, tracée sur le graphique, webhook livré. Robot en « préparation », BTC haussier. Message Telegram à contrôler dans le journal du passage 53157968863 quand il sera fini.
+- Alerte BTC remplacée à 16 h 40 : la nouvelle suit ce TEST depuis 48 904,82 (17 points d'écart avec le message de 16 h 32).
+- Journal du passage 53153379475 : pré-alertes de 15 h 49, 16 h 00, 16 h 19 et 16 h 20 envoyées à 4 abonnés sur 4. Aucun événement PLAN reçu : le moteur n'a pas donné d'entrée, rien n'a été perdu entre TradingView et Telegram.
+- Cause : le support 48 555,64 - 48 693,32 n'existe qu'à partir de 15 h 45, après le creux de 48 624 (15 h 34). Le moteur attend un nouveau contact.
+- Niveaux de retest et TP du scénario placés un quart d'ATR 15 min avant le bord de la zone (sommet de 16 h 20 : 49 121,64 pour un bord à 49 151,34 ; nouveau niveau 49 116,59). Retournements près d'un niveau revisité : arrêt entre 0,1 et 0,3 ATR avant le bord dans 24 cas sur 108 (BTC), 10 sur 58 (or).
+- Règle TEST rejouée avec ces niveaux : BTC 68 trades, 28 gagnants, +1 993 ; or 41 trades, 15 gagnants, +10.
+- Les TP du moteur ALIGN (positions réelles et plan prévu d'ALIGN) n'ont pas changé : autorisation à demander.
