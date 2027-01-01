@@ -579,8 +579,8 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
-    # 18 h 51 : « depasser un certain niveau, il faut l'enlever » : la zone touchee dont le prix est reparti d'un ATR 15 min au-dela du trait n'est plus montree.
-    ('        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0', '        int   pP = (close - pC) * pS > atr15 ? 0 : pS\n        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0'),
+    # 18 h 51 : « depasser un certain niveau, il faut l'enlever » : la zone touchee dont le prix est reparti d'un ATR 15 min au-dela du trait, ou dont le trait est casse depuis une heure, n'est plus montree.
+    ('        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0', '        int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS\n        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0'),
     ('        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut', '        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pP != 0 ? pH : tS == 1 ? a1Haut : v1Haut'),
     ('        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pS != 0 ? pB : tS == 1 ? a1Bas : v1Bas', '        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pP != 0 ? pB : tS == 1 ? a1Bas : v1Bas'),
     ('        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)', '        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pP != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)'),

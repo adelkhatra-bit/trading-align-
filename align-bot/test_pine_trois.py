@@ -184,7 +184,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("scE := loinS > (scOk ? 0.5 : 1) * atr15 or time - (scOk ? rjT : scT) > (scOk ? 1200000 : 14400000) ? 0 : loinS > 0 ? 3 : 2", t)
             self.assertIn("bool  scPres = scE > 1 or math.abs(close - scP) <= atr15", t)
             self.assertIn("f_deux(v), color.gray, color.gray,", t)
-            self.assertIn("int   pP = (close - pC) * pS > atr15 ? 0 : pS", t)
+            self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
             self.assertIn("if f_rejet(tch, tch == 1 ? rtL[1] : rtS[1])\n            tch := 0", t)      # 17 h 41 : le rejet garde la main une heure
             self.assertIn('"Le marche se retourne a la " + (scS == 1 ? "HAUSSE" : "BAISSE")', t)
 
