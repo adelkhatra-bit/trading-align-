@@ -383,6 +383,9 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
+    ('f_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement\n     + "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\n',
+     'string jFixe = "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\nf_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement + jFixe\n'),
     ('nz(d240) == s ? " (dans le sens de la 4h)" : "")\n', 'nz(d240) == s ? " (dans le sens de la 4h)" : "") + dol\n'),
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),

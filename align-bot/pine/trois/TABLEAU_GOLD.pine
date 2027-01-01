@@ -2179,10 +2179,10 @@ if gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
     h1Annonce  := d60
 float atrBip = accordStrict and (enPos or gOn) ? nz(atrAnnonce, atr15) : atr15
 float h1Bip  = accordStrict and (enPos or gOn) ? nz(h1Annonce, d60) : d60
-f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VERSION_MOTEUR + "\",\"event\":\"" + evenement
-     + "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
+string jFixe = "\",\"tickerid\":\"" + syminfo.tickerid + "\",\"interval\":\"" + timeframe.period
      + "\",\"bar_time\":\"" + str.tostring(time) + "\""
      + ",\"jour\":" + str.tostring(nz(dD), "#") + ",\"h1\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\"atr15\":" + str.tostring(atrBip, "#.#####"))
+f_jbase(string evenement) => "{\"source\":\"ALIGN_TABLEAU\",\"moteur\":\"" + VERSION_MOTEUR + "\",\"event\":\"" + evenement + jFixe
 // Adel, 26 decembre : « empecher qu'une zone indecise devienne un short ».
 // BUG CONFIRME : « sens == 1 ? LONG : SHORT » etiquetait VENTE tout ce qui n'etait pas
 // exactement 1 — donc le NEUTRE (0) et l'absence de valeur (na). Trois evenements
