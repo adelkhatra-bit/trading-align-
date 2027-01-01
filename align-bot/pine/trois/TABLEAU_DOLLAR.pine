@@ -2917,6 +2917,8 @@ float scOpp = scS == 1 ? opB : opH      // le retest d'en face : la ou le mouvem
 if barstate.isconfirmed
     scO := scOpp
 scMot2 := scMot2 and scS == pS      // jamais la zone d'un cote sous le nom de l'autre
+// Le declencheur reste dans la zone : dernier creux 1 min pour un short, dernier sommet pour un long, jamais au-dela du bord.
+f_tr() => scS == 1 ? math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))
 if bonneUT and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         scE := 4
@@ -2927,7 +2929,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             float loinS = f_loin()
             // Adel, 1er janvier 2027, 13 h 31 : « le declencheur short, il est en bas, c'est pas normal ». Il est sur la zone : le prix l'a touchee,
             // la 1 min n'est plus contre, et une bougie 1 min cloture hors de la zone.
-            scOk := scOk or loinS > 0 and nz(etat.d1) != -scS
+            scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
             if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
@@ -2944,7 +2946,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scT := time
 float scNiv = scS == 1 ? scH : scB      // le bord que le prix doit venir tester
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scNiv)
+float scTr = f_tr()
+string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTr)
 string scFace = "RETEST " + (scS == 1 ? "SHORT" : "LONG")
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
@@ -2971,10 +2974,10 @@ f_niveaux() =>
         a += array.get(scNom, i) + "  " + calc.f_px(v) + "\n"
         b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
     a + b + "\n"
-string scEtat = scE == 3 and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
+string scEtat = scVif and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
 string scAction = mvC and mvV != 0 ? "Pas de " + scMot + " pendant ce mouvement." : scE == 1 ? "Attendre le retour vers " + calc.f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
-     : scE == 2 or scE == 3 and not scOk ? "Attendre la " + scCl + "."
-     : scE == 3 ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
+     : scVif and not scOk ? "Attendre la " + scCl + "."
+     : scVif ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
 f_lit(int d, float v) => calc.f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? " SURVENDU" : v >= 70 ? " SURACHETE" : "")
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
@@ -2993,7 +2996,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, calc.f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-        f_attente(scNiv, "👆 RETEST " + scMot + "\ndeclencheur ici, " + (scOk ? "fait" : "en attente"), scC, -scS)
+        f_attente(scTr, "👆 RETEST " + scMot + "\ndeclencheur ici, " + (scOk ? "fait" : "en attente"), scC, -scS)
         f_attente(scOpp, "👆 " + scFace + "\ndeclencheur ici, si le prix y vient", scS == 1 ? #c0392b : #1b8f5a, scS)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
@@ -3002,7 +3005,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
     bool scNeuve = (scE == 1 and math.abs(close - scNiv) <= 3 * atr15 or scE == 2 and scAvant % 5 < 2) and (time - nz(scBip) >= 1200000 or scB * scS * scBipB < 0) and (math.abs(scB * scS - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
-    string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
+    string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
     bool mvPret = mvV == 0 and time - nz(mvBip) >= 1800000

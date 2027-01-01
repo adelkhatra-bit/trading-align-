@@ -73,7 +73,8 @@ class TroisTableaux(unittest.TestCase):
     def test_le_declencheur_est_sur_la_zone(self):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scNiv)', ajoute)
+        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTr)', ajoute)
+        self.assertIn("math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
     def test_taille_et_fichiers_a_jour(self):
