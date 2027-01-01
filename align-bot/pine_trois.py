@@ -220,10 +220,19 @@ var float  scBipB = na
 var int    mvBip = na
 // De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min CASSE (2).
 int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
-if barstate.isconfirmed and scE <= 1
-    scS := math.abs(note) >= 3 or scS == 0 ? int(math.sign(note)) : scS
+// Adel, 1er janvier 2027, 12 h 59 : « pourquoi tu n'as pas fait un reset short comme sur le long ? ». Le LONG de 11 h 30 etait fini, le prix
+// touchait la zone SHORT (12 h 05), et le scenario restait LONG. Le niveau d'en face touche ouvre maintenant le scenario d'en face.
+var float scO = na
+if barstate.isconfirmed
+    if (scS == 1 ? high >= scO : low <= scO) and (scE <= 1 or scE == 3 and (close - (scS == 1 ? scH : scB)) * scS > 0.5 * atr15)
+        scS := -scS
+        scE := 0
+    else if scE <= 1 and (math.abs(note) >= 3 or scS == 0)
+        scS := int(math.sign(note))
 [cB1, cH1, cN1, cU1] = f_cible(scS)
 [oB, oH, oN, _] = f_cible(-scS)
+if barstate.isconfirmed
+    scO := scS == 1 ? oB : oH
 float scV = f_valide(scS, scS == 1 ? cP : cQ, scB, scH)
 if bonneUT and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
@@ -234,7 +243,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if scE == 2 or scE == 3
             float loinS = (close - (scS == 1 ? scH : scB)) * scS
             scOk := scOk or (close - scV) * scS > 0
-            if (close - (scS == 1 ? scB : scH)) * scS < 0 or not scOk and note * scS <= -5      // zone cassee, ou marche nettement reparti contre
+            if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
             else
@@ -254,8 +263,8 @@ string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scV)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
-// POSSIBLE : surcharge 1, 3 et 5 min, ou prix arrive au niveau d'en face, et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
-int    mvS  = vSens != 0 ? 0 : mvV != 0 ? mvV : trS != 0 ? trS : scE == 3 and (scS == 1 ? high >= oB : low <= oH) ? -scS : 0
+// POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
+int    mvS  = vSens != 0 ? 0 : mvV != 0 ? mvV : trS
 bool   mvC  = mvS == -scS and mvS != 0 and scE < 4      // contre le scenario
 string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + f_px(math.abs(close - mvX)) + " depuis " + f_px(mvX) + "\\nFini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB))
@@ -290,19 +299,20 @@ int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
-    bool scNeuve = scE == 1 and math.abs(close - scNiv) <= 3 * atr15 and time - nz(scBip) >= 1200000 and (math.abs(scB - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
+    // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
+    bool scNeuve = (scE == 1 and math.abs(close - scNiv) <= 3 * atr15 or scE == 2 and scAvant != 2 and scAvant != 3) and (time - nz(scBip) >= 1200000 or scB * scS * scBipB < 0) and (math.abs(scB * scS - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
     string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
     bool mvPret = mvV == 0 and time - nz(mvBip) >= 1800000
     bool scMvt = not scNeuve and mvC and (mvCasse or mvPret) and scSuite == ""
-    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : scMvt ? (mvS == 1 ? "📈 " : "📉 ") + mvN : scSuite + (scSuite == "" ? "" : scMot)
+    string scTitre = scNeuve ? (scE == 1 ? "📍 SCENARIO " + scMot + " EN PREPARATION" : "👆 ZONE TOUCHEE, RETEST " + scMot) : scMvt ? (mvS == 1 ? "📈 " : "📉 ") + mvN : scSuite + (scSuite == "" ? "" : scMot)
     if scMvt and mvPret
         mvBip := time
     if scNeuve
         scDit  := true
         scBip  := time
-        scBipB := scB
+        scBipB := scB * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
              + "\\n" + mvT + scNivx + scMq + (scVif ? "\\n" : "") + scLu + "\\nACTION : " + scAction + "\\nInformation : attends le message d'entree."
