@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '8184a0b342d43628', 'BTC': '32bd2f3c41952e5f', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '9fab438d2c289bba', 'BTC': '2ace43ef9feb3d6f', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -304,15 +304,17 @@ class TroisTableaux(unittest.TestCase):
     def test_l_entree_dit_pourquoi(self):
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            for x in ('"\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ")', '"\\n🧭 3 min " + calc.f_mot(d3brut)', '". RSI 5 min " + str.tostring(rsi5, "0")'):
-                self.assertIn(x, t)
+            for x in ('"\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ")', '"\\n🧭 3m " + calc.f_fleche(d3brut) + "  " + ligneSens + "\\n" + rsiX'):
+                self.assertEqual(t.count(x), 1, x)
+            self.assertEqual(t.count("rsiX"), 3)
+            self.assertLess(t.index("string rsiX"), t.index('+ "\\n" + rsiX'))
 
     def test_vt_markets_dans_le_tableau_et_dans_les_deux_messages(self):
         """Colonne du tableau ; dans l'entree et la pre-alerte, l'ecart seul, rangee que le robot transforme en bloc sous TopStep."""
         for m in p.MARCHES:
             t = p.final(m)
             self.assertEqual(t.count('"VT Markets"'), 0 if m == "DOLLAR" else 1)
-            self.assertEqual(t.count("vtX"), 0 if m == "DOLLAR" else 3)
+            self.assertEqual(t.count("vtX"), 0 if m == "DOLLAR" else 4)
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
         self.assertIn('string vtX = "\\n🔎 Ecart VT Markets  0.0"', p.final("GOLD"))

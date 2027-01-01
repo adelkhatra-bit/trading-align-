@@ -2603,8 +2603,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scCote := scE <= 3 and math.abs(close - scP) <= scLoin ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scT0 = f_tr()
-float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
+float scTv = f_tr()
+if scTr == scS
+    scTv := nz(scTm, scTv)      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».

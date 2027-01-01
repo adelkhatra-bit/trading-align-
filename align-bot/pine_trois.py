@@ -460,8 +460,9 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
 string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + f_px(teP) + " pts"
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scT0 = f_tr()
-float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
+float scTv = f_tr()
+if scTr == scS
+    scTv := nz(scTm, scTv)      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
@@ -919,7 +920,7 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
                     bool pris = w > 0 and (close - open) * s > 0
                     if pris and bon == s and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
-                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
+                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + f_px(z.p) + " / " + f_px(z.l)
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
@@ -989,8 +990,10 @@ def avec_strategie(s):
         ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN) : na"),
         ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", au prix du marche" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
         # Adel, 23 h 13 : « qu'il justifie pourquoi il donne un point d'entree. Est-ce qu'il y a un order block ou un support ? » Zone, 3 et 5 min, RSI : ceux du moteur.
-        ('         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict', '         + "\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_px(planBas) + " / " + f_px(planHaut)) + " touche, confirme en 1 min"'
-         ' + "\\n🧭 3 min " + f_mot(d3brut) + ", 5 min " + f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")\n         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict'),
+        ('         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict', '         + "\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_de(planBas, planHaut)) + " touche, confirme en 1 min"'
+         ' + "\\n🧭 3m " + f_fleche(d3brut) + "  " + ligneSens + "\\n" + rsiX\n         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict'),
+        ('"\\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#")', '"\\n" + rsiX'),
+        ("// Sens de chaque duree, repris dans le texte des pre-alertes Telegram.\n", 'string rsiX = "RSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#")\n// Sens de chaque duree, repris dans le texte des pre-alertes Telegram.\n'),
         # Le robot n'accepte sur l'or un SL de moins d'un ATR 15 min que pour un order block declare (0,10 a 0,75 ATR) : 4 entrees sur 8 auraient ete refusees.
         ('f_jsens(aSens)\n         + f_jp("entry", aEnt)', 'f_jsens(aSens) + (etat.bk ? ",\\"ob\\":true" : "")\n         + f_jp("entry", aEnt)'),
         # En attente de son retest, le breaker block est un niveau de retest comme les autres : pre-alerte, trace, tableau.
@@ -1023,6 +1026,7 @@ Le message porte l'ecart ; le robot en fait le bloc VT Markets sous TopStep (Ade
          "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
         ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + vtX + "\\n"\n'),
+        (' / " + f_top(array.get(z3, rg)) : ""))\n', ' / " + f_top(array.get(z3, rg)) : "") + vtX)\n'),      # la pre-alerte de zone aussi
         ('         + "\\n🔎 Pourquoi : "', '         + vtX\n         + "\\n🔎 Pourquoi : "'),
         ("DECAL, f_top(np))\n", "DECAL, f_top(np))\n                            table.cell_set_text(t, 5, i + 3 + DECAL, f_px(np + vtE))\n"),      # le plan prevu aussi
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),

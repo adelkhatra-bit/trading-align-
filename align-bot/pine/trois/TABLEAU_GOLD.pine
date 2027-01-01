@@ -1370,7 +1370,7 @@ f_moteur() =>
                     bool pris = w > 0 and (close - open) * s > 0
                     if pris and bon == s and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
-                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
+                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + calc.f_px(z.p) + " / " + calc.f_px(z.l)
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
@@ -1877,6 +1877,7 @@ f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + mo
 bool  voirTop   = aTop or monPrixOk
 string titreTop = monEntree <= 0 or reel ? ("TopStep") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
 
+string rsiX = "RSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#")
 // Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
 string ligneSens = "5m " + calc.f_fleche(nz(d5)) + "  15m " + calc.f_fleche(nz(d15)) + "  1h " + calc.f_fleche(nz(d60)) + "  4h " + calc.f_fleche(nz(d240)) + "  J " + calc.f_fleche(nz(dD)) + "  S " + calc.f_fleche(nz(dW))
 // Adel, 27 decembre : « une ligne, une deuxieme en dessous... vert pour le haut, rouge pour le bas, orange si c'est
@@ -2360,7 +2361,7 @@ if planAffiche and not bipPlan
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_deux(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_deux(aObj3) : "")
          + vtX
-         + "\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + calc.f_px(planBas) + " / " + calc.f_px(planHaut)) + " touche, confirme en 1 min" + "\n🧭 3 min " + calc.f_mot(d3brut) + ", 5 min " + calc.f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")
+         + "\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_de(planBas, planHaut)) + " touche, confirme en 1 min" + "\n🧭 3m " + calc.f_fleche(d3brut) + "  " + ligneSens + "\n" + rsiX
          + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
     string jPlan = f_jbase("PLAN") + calc.f_jscen(scenPlan) + (vSens != 0 ? f_jid() : "") + calc.f_jsens(aSens) + (etat.bk ? ",\"ob\":true" : "")
@@ -2500,11 +2501,11 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + "\nZone  " + f_de(bz, hz) + "   (" + f_force(ut) + ")"
          + "\nEntree visee  " + calc.f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + calc.f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + calc.f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + calc.f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + calc.f_px(array.get(z3, rg))
-             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
+             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : "") + vtX)
          + "\nDeclencheur  valide si cloture 1 min " + f_cote(sz) + calc.f_px(f_valide(sz, struct1m, bz, hz)) + ", entree a la cloture de cette bougie"
          + "\nPrix  " + calc.f_px(close) + ", a " + calc.f_px(dist) + " de la zone"
          + "\nUnites  " + ligneSens
-         + "\nRSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#") + calc.f_rsiTexte("1 h", etat.rsi60) + calc.f_rsiTexte("4 h", etat.rsi240)
+         + "\n" + rsiX + calc.f_rsiTexte("1 h", etat.rsi60) + calc.f_rsiTexte("4 h", etat.rsi240)
          + "\nRetournement RSI  5 min " + calc.f_pct(etat.rt5) + ", 15 min " + calc.f_pct(etat.rt15) + ", 1 h " + calc.f_pct(etat.rt60) + ", 4 h " + calc.f_pct(etat.rt240)
          + "\nAvis  " + avis
          + "\nCe n'est PAS une entree : attends ENTRY READY."
@@ -3050,8 +3051,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scCote := scE <= 3 and math.abs(close - scP) <= scLoin ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scT0 = f_tr()
-float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
+float scTv = f_tr()
+if scTr == scS
+    scTv := nz(scTm, scTv)      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
