@@ -301,9 +301,9 @@ class TroisTableaux(unittest.TestCase):
             i = t.index("    var array<Bloc>  bks")
             bloc = t[i:t.index("    if ouvrir\n        vSens := int(pSens)", i)]
             for x in ("z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
-                      "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
-                      "if w > 0 and (close - open) * s > 0",      # bougie de confirmation
-                      "pStop := close - bkS * math.min(" + ("50" if m == "BTC" else "5") + ", 0.5 * atr15)", "fini := true", "pObj3 := pEnt + kD", "gSens := 0"):
+                      "(s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
+                      "bool pris = w > 0 and (close - open) * s > 0",      # bougie de confirmation
+                      "pStop := close - bkS * math.min(" + ("50" if m == "BTC" else "5") + ", 0.5 * atr15)", "ob ? d3 != -s and d5 != -s :", "if ob and (close - z.p) * s < 0\n                z.t := -2", "pObj3 := pEnt + kD", "gSens := 0"):
                 self.assertIn(x, bloc)
             self.assertNotIn("alert(", bloc)
             self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
