@@ -138,7 +138,10 @@ f_obVif() =>
         label.delete(array.pop(milieux))
 ''', "apres"),
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0', '''var array<label> milieux = array.new<label>()
-bool scLibre = true      // le moteur n'affiche pas deja son plan prevu
+// 15 h 18 : « pourquoi il y a des doubles SL, des deux cotes ? ». Un seul plan a la fois : celui d'ALIGN s'il en prevoit un (sens et entree),
+// sinon celui du retest. Graphique, tableau, case Prix et Telegram suivent la meme regle.
+int   scAs = 0
+float scAe = na
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB)
@@ -330,14 +333,14 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui)
     table.cell_set_bgcolor(t, 0, 1, scC)
-    if scVif
+    if scVif or scAs != 0
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
-        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + scMot + " attendu")
+        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
-        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scP))
-        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scP))
+        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scAs == 0 ? scP : scAe))
+        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scAs == 0 ? scP : scAe))
         for [i, v] in scPx
-            if scLibre or scE > 1
+            if scAs == 0
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
@@ -345,11 +348,11 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
-    if scVif and (scE > 1 or scLibre and math.abs(close - scP) <= atr15)
+    if scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
-                f_marque(v, (i == 0 ? "✅ " : "") + "RETEST " + scMot + (i == 0 ? " CONFIRME" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, i == 0 and scS == -1 ? label.style_label_upper_left : label.style_label_lower_left)
+                f_marque(v, (i == 0 ? "✅ " : "") + "RETEST " + scMot + (i == 0 ? " CONFIRME" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -371,7 +374,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
         scBipB := scP * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
-             + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (scVif ? f_niveaux() : "") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
+             + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (not scVif ? "" : scAs == 0 ? f_niveaux() : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(scAe) + "\\n") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 
@@ -398,7 +401,7 @@ LIBELLES = [
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
-    ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scLibre := false\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
+    ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAe := entPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),
     ('blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)', 'blocAB, blocAH, blocVB, blocVH, vif5AB, vif5AH, vif5VB, vif5VH] = request.security(syminfo.tickerid, "5", f_cinq(), calc_bars_count=600)'),

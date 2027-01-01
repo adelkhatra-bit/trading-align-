@@ -112,7 +112,7 @@ class TroisTableaux(unittest.TestCase):
     def test_prix_attendu_avec_le_sens_et_dollar_en_information(self):
         """14 h 30 : « mettre le prix attendu, un long ou un short, a cote du prix » ; le dollar « sert uniquement a avoir des confirmations pour le Gold »."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ('"Prix, " + scMot + " attendu"', 'f_px(close) + " → " + f_px(scP)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])'):
+        for x in ('"Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu"', 'f_px(close) + " → " + f_px(scAs == 0 ? scP : scAe)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])'):
             self.assertIn(x, ajoute)
         for m in p.MARCHES:
             s = p.alleger(p.figer(p.complet(m), m))
@@ -126,6 +126,16 @@ class TroisTableaux(unittest.TestCase):
         self.assertNotIn("if scE != 5 and (tch", ajoute)
         self.assertIn("scBip := na", ajoute)
         self.assertIn("scP != scP[1]", ajoute)
+
+    def test_un_seul_plan_a_la_fois(self):
+        """15 h 18 : « pourquoi il y a des doubles SL, des deux cotes ? »."""
+        for m in ("BTC", "GOLD"):
+            t = p.complet(m)
+            self.assertNotIn("scLibre", t)
+            self.assertEqual(t.count("scAs := cote"), 1)
+            self.assertIn("if scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
+            self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
+            self.assertIn('scAs == 0 ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram
 
     def test_figer_ne_retire_que_le_code_des_autres_marches(self):
         for l, m, attendu in (
