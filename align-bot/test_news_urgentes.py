@@ -38,7 +38,7 @@ class News(unittest.TestCase):
         self.assertEqual([c for c, _ in envoyes], [-2])
         self.assertEqual(
             bande[0],
-            "NEWS:Actualité: Missile attack hits port|Breaking news: Missile attack hits port|HIGH|GOLD|GOLD=BEARISH",
+            "NEWS:Actualité: Dépêche importante : conflit ou attaque|Breaking news: Missile attack hits port|HIGH|GOLD|GOLD=BEARISH",
         )
 
     def test_rien_si_l_ia_dit_aucUN(self):
@@ -108,7 +108,7 @@ class News(unittest.TestCase):
              unittest.mock.patch.object(ab, "_envoi_sur", lambda *a, **k: None):
             self.assertIsNone(ab.news_urgentes(etat, T, lire=lambda u: rss("Missile attack hits port", 300)))
             self.assertIsNotNone(ab.news_urgentes(etat, T + 400, lire=lambda u: rss("Missile attack hits port", 300)))
-        self.assertEqual(len(appels), 2)
+        self.assertEqual(len(appels), 3)      # deux classements, puis la traduction du titre retenu
         self.assertEqual(len(bande), 1)
 
 if __name__ == "__main__":
