@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'a62862f318e39b0b', 'BTC': '5f21b0a9c3e55d88', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': 'c1c1a86e3e1cca85', 'BTC': '44d382493be77938', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -264,6 +264,14 @@ class TroisTableaux(unittest.TestCase):
         self.assertNotIn("math.min(math.abs(pEnt - pStop)", g)
         self.assertIn("array.push(prS, sl)", g)
 
+    def test_pas_d_entree_tant_que_3_et_5_min_sont_contre(self):
+        """22 h 42 : « regarde le point d'entree si tu es d'accord ». LONG valide a 47997 pendant que 3 et 5 min baissaient."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertIn("            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or", t)
+            self.assertIn("if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and", t)
+            self.assertLess(t.index("[d3, rsi3, rt3, bg3] = request"), t.index("if cE == 2 and d3"))      # lu avant d'etre utilise
+
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""
         for m in p.MARCHES:
@@ -343,7 +351,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30940)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30970)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

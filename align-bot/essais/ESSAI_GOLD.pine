@@ -48,7 +48,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 45)
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 30)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -962,7 +962,7 @@ f_moteur() =>
             // garde la largeur minimale (or). Mesure BTC, 122 jours, deux places : +27 583 -> +27 930 et +12 680 -> +13 924 points.
             // Un ordre pose au bord loin, sans confirmation, perd : -101 a -3 494 points.
             float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15
-            if cE == 2 and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))
+            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))
                 cNeuf := true
                 cE := 0
     // DEUX MECHES. Adel, 27 decembre : « lorsque une meche vers le haut ou vers le bas tape 2 fois ou 3 fois, l'entree est validee
@@ -996,7 +996,7 @@ f_moteur() =>
                         mT := time
                     mB := fond3
                     bool rsiOk = zs == 1 ? math.max(nz(rsi5, 50), nz(rsi15, 50)) <= 50 : math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 50
-                    if mN >= 2 and rsiOk and time - mPris > 4 * 3600000
+                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and time - mPris > 4 * 3600000
                         cNeuf  := true
                         cMeche := true
                         cBloc := false

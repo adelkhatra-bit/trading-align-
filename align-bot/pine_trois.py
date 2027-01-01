@@ -947,6 +947,10 @@ def avec_strategie(s):
     for a, b in (
         ("f_moteur() =>\n", BREAKER_TYPE + "f_moteur() =>\n"),
         ("    if ouvrir\n        vSens := int(pSens)\n", BREAKER + SL_BTC + "    if ouvrir\n        vSens := int(pSens)\n"),
+        # 22 h 42 : LONG valide a 22 h 36 (47997) alors que 3, 5, 15 min et 1 h baissaient ; le tableau disait « il manque 3 et 5 min LONG ». Meme condition dans le
+        # moteur : il attend, sans perdre la zone, que 3 et 5 min ne soient plus contre. Le breaker block a deja sa propre confirmation.
+        ("            if cE == 2 and (cBloc or", "            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or"),
+        ("                    if mN >= 2 and rsiOk and", "                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and"),
         ("            array.push(prS, sl)\n", "            array.push(prS, estBtc ? ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15) : sl)\n"),
         (f"    bool pret = moteurActif and {LIBRE} and", f"    bool libre = {LIBRE}\n    bool pret = moteurActif and libre and"),
         ("    float rtVH\n", "    float rtVH\n" + CHAMPS),
@@ -964,7 +968,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 45)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 30)'),
     ):
         s = remplacer(s, a, b)
     return s
