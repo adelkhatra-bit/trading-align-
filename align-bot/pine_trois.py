@@ -534,8 +534,12 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     if teO or scVif and scAs == 0 and scPres
         for [i, v] in scPx
             if not na(v)      // 20 h 14 : « du moment qu'il donne l'entree a surveiller, il faut qu'il la pretrace », long comme short
-                color cP2 = not (scOk or teO) ? color.gray : i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b
-                f_marque(v, (teO ? teNom + (i == 0 ? " OUVERT" : "\\n" + f_nom(i)) : i > 0 ? f_nom(i) : scOk ? "RETEST " + scMot + " CONFIRME" : "👀 A SURVEILLER " + scMot) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+                // 20 h 36 : « remets-moi mon indicateur ». La presentation d'origine du plan prevu : trait pointille et texte au bord GAUCHE du bloc,
+                // entree et TP en gris, SL en orange. La colonne de droite reste aux RETEST et au 50 % : rien ne les recouvre.
+                color cP2 = i == 1 ? #b8560b : not (scOk or teO) ? color.gray : scVu == 1 ? #1b8f5a : #c0392b
+                array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 28, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted))
+                array.push(milieux, label.new(bar_index - 50, v, (teO ? teNom + (i == 0 ? " OUVERT" : "\\n" + f_nom(i)) : i > 0 ? (i == 1 ? "SL" : "TP " + str.tostring(i - 1)) + " prevu" : scOk ? "RETEST " + scMot + " CONFIRME" : "A SURVEILLER " + scMot + " prevu") + "\\n" + f_deux(v),
+                     style=i == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cP2, 20), textcolor=color.white, size=size.small))
 // REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
 // juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
 // Mesure TradingView, 95 poussees (BTC et or) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26 fois et
@@ -562,7 +566,7 @@ if barstate.islast and rpS != 0
     // derniere bougie, etiquette dans la colonne des RETEST, de l'autre cote du trait. Derriere le RETEST, elle s'ecarte de sa hauteur : jamais dessus.
     float rpR = rpS == 1 ? rtL : rtS
     bool  rpD = (rpR - rpM) * rpS > 0
-    float rpY = not rpD ? (scVif and scAs == 0 and math.abs(rpM - scP) < 0.35 * atr15 ? scP + rpS * 0.35 * atr15 : rpM) : rpS == 1 ? math.min(rpM, rpR - 0.45 * atr15) : math.max(rpM, rpR + 0.45 * atr15)
+    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.45 * atr15) : math.max(rpM, rpR + 0.45 * atr15)
     array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 28, rpM, color=color.aqua, width=1, style=line.style_dotted))
     array.push(milieux, label.new(bar_index + 28, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\\n" + f_deux(rpM), style=(rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.blue, 30), textcolor=color.white, size=size.small))
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
@@ -774,7 +778,7 @@ def sans_test(s):
     r(r"(?m)^array<float> scPx = teO .*\n")
     r(r'in teM == "" \? scPs : scPx', "in scPx")
     r(r"(?m)^f_nom\(int i\) => .*\n")
-    r(r"f_nom\(i\)", "array.get(scNom, i)", 3)
+    r(r"f_nom\(i\)", "array.get(scNom, i)", 2)
     r(r"(?m)^bool scInv = .*\n")
     r(r"teO and not scInv \? \"[^\"]*\" : ")
     r(r' \+ "\\n" \+ teBil')
@@ -784,7 +788,6 @@ def sans_test(s):
     r(r' and \(not teO or scInv\) and teM == ""')
     r(r'teO \? teNom \+ \(i == 0 \? " OUVERT" : "\\n" \+ array\.get\(scNom, i\)\) : ')
     r(r"scVu = teO \? teS : ", "scVu = ")
-    r(r"\(teO \? teS : scS\)", "scS")
     r(r"not \(scOk or teO\)", "not scOk")
     s = re.sub(r"(?<![\w])teO or ", "", s)
     s = re.sub(r"(?<![\w])not teO and ", "", s)

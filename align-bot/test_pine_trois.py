@@ -220,7 +220,9 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
             self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
-            self.assertIn('i > 0 ? array.get(scNom, i) : scOk ? "RETEST " + scMot + " CONFIRME" : "👀 A SURVEILLER " + scMot', trace)
+            self.assertIn('scOk ? "RETEST " + scMot + " CONFIRME" : "A SURVEILLER " + scMot + " prevu"', trace)
+            self.assertIn("label.new(bar_index - 50, v,", trace)      # 20 h 36 : au bord gauche, comme le plan d'origine ; la droite reste aux RETEST
+            self.assertNotIn("f_marque(", trace)
             self.assertNotIn("(TEST)", t)      # 20 h 15 : « ton truc test, je veux pas de doublon »
             self.assertIn("voirTour   = input.bool(false,", t)
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL", t)
