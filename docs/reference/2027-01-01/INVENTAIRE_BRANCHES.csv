@@ -1,0 +1,92 @@
+branche;sha;classe
+archive/pre-align-scope-cleanup-20261125;d6c342ef3e779aa17aa2cab0b6fd4ea22d05e853;deja dans main
+docs/worker-comment-main-20261123;006280ef214f5c82ea010f5647e9d444b93b5417;deja dans main
+feat/align-central-ai-router-20261125;9547d16fc4158c8e591db0c74856b2f0fe399c7e;deja dans main
+feat/live-json-diagnostics-lot6-20261123;0a04275c06afcc0fcad9685194f4b9283d240bb3;deja dans main
+feat/zone-visee-20261226;0eddf59ead5a1a246d592940e32a52beb63f303e;deja dans main
+fix/align-canonical-mtf-plan-anticipation-20261127;d53ec3a8d3c0553c6529eda8664e3a3a7239c446;deja dans main
+fix/align-live-livemain-callback-20261123;cce7ddcb0dc23f8f83c15978c0e9134c39cc6d14;deja dans main
+fix/align-live-two-host-coach-rebase-20261126;221653b7298124e6cef6cfcda018e4446b64f056;deja dans main
+fix/align-priority-signal-delivery-20261130;16b97a9ab655272a0b187439c4fe471f0209f18e;deja dans main
+fix/align-tableau-restart-recovery-20261229;4785c48057dc7e7ddc6c8714598e1ce00877555b;deja dans main
+fix/align-tableau-single-m1-engine-20261229;69c38c978660c203160568a70f3cc40e1eafabd2;deja dans main
+fix/align-telegram-manual-worker-default-long-20261206;6c897e5033d791befee6c22c42bd3606d8112628;deja dans main
+fix/align-telegram-pine-wait-context-20261127;e3a355b6ef777e2164579f6a5ee2a337b41ee780;deja dans main
+fix/bridge-missing-entry-candle-wait-20261123;7f0f4c4e349b8197e93712fa81916ce6f582d8a0;deja dans main
+fix/ci-triggers;dc37d53f64a844e4275d47e18e5e56bf1afa74c9;deja dans main
+sauvegarde/tableau-stable-v24-20261223;a735bd8730dd194a13658609da34aa167bab3dbc;deja dans main
+zone-attente;e4f983621434be5811ee50a533589363033f29d2;deja dans main
+adelkhatra-bit-patch-1;b81b76349c8f2cf8a1e7fe581b0e454f36ab50b2;PR fermee sans fusion
+archive/align-priority-signal-delivery-20261130-pr1290-original;0f5990d8d50b387702cf9a77d16b365abc19769e;PR fermee sans fusion
+archive/pr936-pre-rebase-20261125;ef8b16c2a014de4d86dd2ecd7b100685068fc982;PR fermee sans fusion
+chore/align-tableau-canonical-migration-20261226;2dbf7aaf47db5eca22084091113bb5c20366ac75;PR fermee sans fusion
+chore/align-workflow-remove-unused-relay-sanitizer-20261124;8b6a89a5a67fe395de806f0f64dedf88ee48f72e;PR fermee sans fusion
+docs/align-bridge-routing-canonical-20261124;ba06cfcd85f42b1186bbebe69b13c955db67406b;PR fermee sans fusion
+feat/align-dxy-confirmation-score-20261231;28ad2685289cf803626cdc7bc203bda127da6bed;PR fermee sans fusion
+feat/align-telegram-diag-lot7-20261123;b673659cfd63b04acb20ac88f76f4cced06d520c;PR fermee sans fusion
+fix/align-ai-review-wording-test-20261125;8f5c3459120d418b25477a7c0423e94710cdbab3;PR fermee sans fusion
+fix/align-calendar-failure-state-20261126;276e147746313fd7e454dca74ed2c6ea01549027;PR fermee sans fusion
+fix/align-cme-thanksgiving-hours-20261126;2b9fb75cee42c012da5278c0e4b88619535a3db1;PR fermee sans fusion
+fix/align-confirm-coach-voice-worker-20261127;33164ee962206b3e2f2e20eec0e80f48106ac3aa;PR fermee sans fusion
+fix/align-confirm-coach-voice-worker-main-20261127;9a33ac6796066345c44f3b69b9e9406701791b4e;PR fermee sans fusion
+fix/align-decision-line-touch-20261202;161b9814a8865a01432e45991d9bf79ac31cb236;PR fermee sans fusion
+fix/align-entry-zone-border-btc-gold-20261229;81555955808bb3726f7294a1a0bcf1774177f9c7;PR fermee sans fusion
+fix/align-intraday-htf-gates-20261208;216c7fc64c383f253eb9ed3dac527985cca9d6fa;PR fermee sans fusion
+fix/align-live-outbox-http-backoff-20261125;8ac917484a271f7dc73df2b0a61c51d6e43367bf;PR fermee sans fusion
+fix/align-live-show-timeframe-denominator-20261127;cda0e3b96e5dbe4f67553b23806fcbe642553e02;PR fermee sans fusion
+fix/align-m1-ob-entry-stop-20261230;fa7ca4aaea3a6003e530dba1e6bdedcbb00322bf;PR fermee sans fusion
+fix/align-m1-ob-entry-stop-v2-20261230;735cdf59528e657fd1e5f7998f7dc619b42578b1;PR fermee sans fusion
+fix/align-m1-ob-entry-stop-v4-20261230;1e4d8aecd061cab900177145552ff49502d64b90;PR fermee sans fusion
+fix/align-m1-ob-second-close-20261230;0f3b0bada95da6f453656e5df03a6852d081cccb;PR fermee sans fusion
+fix/align-mtf-closed-trigger-consistency-20261125;e3230145a5c3df2b0a7024ddc1cc13ce960983b3;PR fermee sans fusion
+fix/align-mtf-gauge-entry-label-20261206;49b2aa1e4dc10ba82dd8c235c51ce8da78a2db99;PR fermee sans fusion
+fix/align-mtf-missing-timeframe-deterministic-20261124;0e1716c0f2091ec4920787fc50cb585def7b086d;PR fermee sans fusion
+fix/align-preparation-telegram-json-20261230;42c36c1f8cd1c57fa5d6cf179a67e1e9cc635e49;PR fermee sans fusion
+fix/align-preserve-stop-at-tp1-20261127;fc9745202b713a38dd7aa71fefcab334a7ea17e2;PR fermee sans fusion
+fix/align-sequential-rollover-memory-20261124;18d79c889d1d5fd54c4de1db438ceb2f14f475ec;PR fermee sans fusion
+fix/align-sequential-rollover-memory-main-20261124;0081405e8103ebd4cdd6223b8ebf1c5a4fc043a6;PR fermee sans fusion
+fix/align-telegram-candle-wick-context-20261128;634854cd63dc69f42bc400594e196f25f431475b;PR fermee sans fusion
+fix/align-telegram-explain-volume-20261210;f6c8f8f565ea16af1d133aa3c4e693978c56ea87;PR fermee sans fusion
+fix/align-telegram-pine-price-provenance-20261127;1e2c4a6801701371e8037ca20e6b98a4bc850906;PR fermee sans fusion
+fix/align-telegram-plan-wait-direction-20261127;db5e8ac4c9ee7285dbdc116d288f4e9bd0e6c07e;PR fermee sans fusion
+fix/align-telegram-plan-wait-direction-v2-20261127;db5e8ac4c9ee7285dbdc116d288f4e9bd0e6c07e;PR fermee sans fusion
+fix/align-topstep-mgc-contract-basis-20261230;bf22927b00470012a972c1ee28dde25f7e13d35a;PR fermee sans fusion
+fix/align-tp-plan-state-sync-20261124;dd854defddde0ef9f2d18910845061b657a8db46;PR fermee sans fusion
+fix/align-v25-entry-ready-live-price-20261130;3ebbf411e9c341d468ca73ec34de787eb60677ff;PR fermee sans fusion
+fix/align-watchdog-event-driven-20261124;8b74d6e47644f494a69c8c14c7c6173bcc9afd2e;PR fermee sans fusion
+fix/align-worker-rollover-identity-20261123;c65991d800c90a7fedfbd8ff2935d3b3f87ebd3a;PR fermee sans fusion
+fix/btc-v24-context-only-20261129;a196cc94ce4be981791ae2ca2daa1a44545ff49c;PR fermee sans fusion
+fix/heartbeat-single-flight-retry-20261123;e655276dafc8ddac0902cad85e1e21ee84cc1245;PR fermee sans fusion
+fix/pine-libelle-contre-plan-20261221;13bf0d80c091aea8048d3e5d87a5abfa26d8c019;PR fermee sans fusion
+fix/telegram-pin-align-bot-identity-20261123;661665793bfc94e5d3bd44cdc615b242eeecb128;PR fermee sans fusion
+instrument/trigger-stale-symbol-20261123;45007520592c69cd321ae94a509e2c30ce525dd1;PR fermee sans fusion
+adelkhatra-bit-patch-1-1;be08dded6f7f418924aefec3e3c6a275332b11ab;aucune PR, travail unique
+archive/live-data-full-tree-20261125;db3b3ad2317df0529d887fb94a0d034409517aff;aucune PR, travail unique
+archive/pr950-pre-rebase-20261125;89189769c3f86dbdb065ab42a96556dbb3a724fa;aucune PR, travail unique
+audit/chatgpt-pilotage;f482d7a79a0c2f8f68a59fed5664a480371586b0;aucune PR, travail unique
+banc/sl-structure-20261223;55bfdb0b890716c9eb7afccfa7c941b0a4586519;aucune PR, travail unique
+feat/align-live-bilingual-duo-20261126;148263beb5574fc05153aca07b22ca6c20fa7b4f;aucune PR, travail unique
+feat/align-mtf-bos-h1-h4-20261231;b74a97a6d1587b641706085805c702fca6a3eba3;aucune PR, travail unique
+feat/micropulse-suivi-scalp-20261213;3433561c1b6ee9cfa739fb915ef2f0fb91e102de;aucune PR, travail unique
+feat/pine-legende-unites;8a8cc682c733e1c3659ebb92f3ac72c815d6e46e;aucune PR, travail unique
+feat/zone-approche-20261224;60dd33717ea6aa59650a8202c5d8ef8de9398c53;aucune PR, travail unique
+fix/align-bridge-canonical-m15-20261124;6689282dcc51e6be76613f19704a5c6d3b246382;aucune PR, travail unique
+fix/align-canonical-plan-preview-20261130;097efdb53b68504511029b274a966aac5f8b1f78;aucune PR, travail unique
+fix/align-fast-telegram-adapter-20261211;28aaa1b445a896d3c963ba3f38992ac40aee4c55;aucune PR, travail unique
+fix/align-m1-ob-entry-stop-v3-20261230;339b7aebbc29a1d4c87fb0cf3fdf0b0a782da2bc;aucune PR, travail unique
+fix/align-pine-closed-rsi-tuple-contract-20261127;7da50c9ea0aae4891ea7379c5d15a3fcf9746a8d;aucune PR, travail unique
+fix/align-telegram-personal-coach-ohlc-20261127;7985a4d84b9f572daf01c463eef7dad7f22784ba;aucune PR, travail unique
+fix/align-telegram-prealert-channels-20261201;78624f38b57e35648327730a760cd9cca58d3967;aucune PR, travail unique
+fix/align-tp1-wick-state-lifecycle-20261129;0f0d463b449c0a510eec515bf46bc0ec016b8c60;aucune PR, travail unique
+fix/tableau-prealert-dedupe-025atr-20261226;e44fe2d21400a9694e4829de04634a2ffe8af011;aucune PR, travail unique
+fix/telegram-live-gauge-pull-gate-20261123;fc6bd7eb29380b8f55d3bbc10d57c1ba03794a9d;aucune PR, travail unique
+fix/telegram-observabilite-main-20261123;2e6c797cf4917d831bc2c3779a966e0bdd2da3c2;aucune PR, travail unique
+test/zones-recul-20261226;8ab58fba09e4fec3cb8eb6b58b2118b6a5fd0144;aucune PR, travail unique
+tmp/journal-verif-20261223;007627ab5be0bb6096962469adc4f8ab568be254;aucune PR, travail unique
+claude/sans-frein-4h;67ebedf864cc0d0bc598c2b9c5e7cd0db8aec6a2;PR ouverte
+docs/align-correct-actions-inventory-date-20261130;f326091cb065e985e85cd214b31b2d789211e456;PR ouverte
+fix/align-tableau-informational-events-compat-20261230;518d66f732f30b2b05407fb1a820c2ed7633753a;PR ouverte
+fix/align-telegram-plain-language-mtf-close-20261210;52f272bca9fd8d4cfc7abc6b7da6db8a5bb0f84c;PR ouverte
+fix/align-zone-contact-lock-20261231;c2810fffd2f9c88b425ca7e97c9f7526bf7ce6b3;PR ouverte
+fix/tableau-rsi-volume-fast-bridge-20261226;41307930ecfdbaad1e8c9353238bcbc21c2aae1d;PR ouverte
+fix/tableau-stale-engine-alert-owner-20261229;247690853e2eba7f3b05cd9d1cb28c8711788d66;PR ouverte

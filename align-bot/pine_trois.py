@@ -21,7 +21,7 @@ voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks 
 voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
 voirMilieu = input.bool(true, "Tracer le milieu exact (50 %) des zones", group=gA)
 voirTour   = input.bool(true, "Dessiner le retournement 1 min en construction", group=gA)
-placeScen  = input.string("Haut droite", "SCENARIO ATTENDU : place a l'ecran", options=["Haut droite", "Haut centre", "Masque"], group=gA)
+placeScen  = input.string("Haut centre", "SCENARIO ATTENDU : place a l'ecran", options=["Haut centre", "Haut droite", "Masque"], group=gA)
 envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, invalidation", group=gA)
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
 ''', "avant"),
@@ -124,7 +124,7 @@ f_obVif() =>
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
             if math.abs(close - mZ) <= porteeZones * atr15
-                f_marque(mZ, "50 %  " + f_px(mZ), color.new(color.white, 35), #00000000, 10)
+                f_marque(mZ, "50 %  " + f_px(mZ), color.new(color.white, 35), #00000000, label.style_label_left)
 ''', "avant"),
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0\n        box.delete(array.pop(trous))\n', '''    while array.size(milieux) > 0
         label.delete(array.pop(milieux))
@@ -132,9 +132,9 @@ f_obVif() =>
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0', '''var array<label> milieux = array.new<label>()
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB)
-f_marque(float v, string nom, color c, color fond, int d) =>
-    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + d, v, color=c, width=2, style=line.style_dashed))
-    array.push(milieux, label.new(bar_index + d, v, nom, style=label.style_label_left, color=fond, textcolor=color.white, size=size.small))
+f_marque(float v, string nom, color c, color fond, string st) =>
+    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 28, v, color=c, width=2, style=line.style_dashed))
+    array.push(milieux, label.new(bar_index + 28, v, nom, style=st, color=fond, textcolor=color.white, size=size.small))
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
 f_bloc(float b, float h, color c, string nom, bool vif = false) =>
     if not na(b)
@@ -201,8 +201,8 @@ var bool   scOk = false      // la cloture 1 min de confirmation est faite
 var bool   scDit = false     // ce scenario a ete annonce : sa suite l'est aussi
 var int    scBip = na
 var float  scBipB = na
-// De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min (2).
-int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * (virS != 0 ? virS : int(math.sign(virA) - math.sign(virV)))
+// De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min CASSE (2).
+int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 if barstate.isconfirmed and scE <= 1
     scS := math.abs(note) >= 3 or scS == 0 ? int(math.sign(note)) : scS
 [cB1, cH1, cN1, cU1] = f_cible(scS)
@@ -231,7 +231,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scE := scS == 0 or na(scB) ? 0 : (scS == 1 ? low <= scH : high >= scB) ? 2 : 1
             scT := time
 float scNiv = scS == 1 ? scH : scB      // le bord que le prix doit venir tester
-float scOpp = scS == 1 ? oB : oH      // le niveau d'en face
+float scOpp = scS == 1 == (close < oB or close > oH) ? oB : oH      // le niveau d'en face ; si le prix est deja dedans, son autre bord
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scV)
 string scManque = ""
@@ -252,19 +252,19 @@ string scLu = "M1 : " + (virS * scS == 1 ? "retournement casse, " : (scS == 1 ? 
      + "\\nM3 : " + f_lit(d3brut, rsi3) + "\\nM5 : " + f_lit(d5, rsi5) + "\\nM15 : " + f_lit(d15, rsi15) + "\\nH1 : " + f_lit(d60, etat.rsi60) + "\\nH4 : " + f_lit(d240, etat.rsi240)
 string scNivx = scE < 1 or scE > 3 ? "" : "Niveau a tester : " + f_deux(scNiv) + "\\nRetest : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + " (" + scN + ")\\n"
      + (scS == 1 ? "Resistance" : "Support") + " a surveiller : " + f_deux(scOpp) + " (" + oN + ")\\nDeclencheur : " + scCl + f_bipTop(scV) + "\\nIl manque :" + (scManque == "" ? " rien, attendre le message d'entree" : scManque)
-var table ts = table.new(placeScen == "Haut centre" ? position.top_center : position.top_right, 1, 3)
+var table ts = table.new(placeScen == "Haut droite" ? position.top_right : position.top_center, 1, 3)
 f_sc(int l, string b, color c) => table.cell(ts, 0, l, b, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=c)
-f_attente(float v, string nom, color c, int d) => f_marque(v, nom + "\\n" + f_deux(v), c, c, d)
+f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\\n" + f_deux(v), c, c, cote == 1 ? label.style_label_lower_left : label.style_label_upper_left)
 if barstate.islast and bonneUT and placeScen != "Masque"
     color scC = scE % 5 == 0 ? color.gray : scS == 1 ? #1b8f5a : #c0392b
     f_sc(0, "SCENARIO " + scMot + " : " + scEtat + "\\nACTION : " + scAction, scC)
     f_sc(1, scLu, FOND_DUREE)
     f_sc(2, scNivx, FOND_DUREE)
     if scNivx != ""
-        f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, 45)
-        f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, 45)
+        f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, -scS)
+        f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, scS)
         if scU == 0
-            f_attente(scV, "DECLENCHEUR " + scMot + " : cloture 1 min", #0e7c86, 80)
+            f_attente(scV, "DECLENCHEUR " + scMot + " : cloture 1 min", #0e7c86, scS)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
