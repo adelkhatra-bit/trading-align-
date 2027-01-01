@@ -210,9 +210,9 @@ class TroisTableaux(unittest.TestCase):
             i = t.index("float rpH = ta.highest(90)"); j = t.index("// Alerte et Telegram : un scenario est annonce une fois", i)
             self.assertNotIn("alert(", t[i:j])
             self.assertNotIn("f_info(", t[i:j])
-            self.assertIsNone(re.search(r"\brp[HLNESXMK]\b", t[:i] + t[j:]))
+            self.assertIsNone(re.search(r"\brp[HLNESXMKRDY]\b", t[:i] + t[j:]))
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
-            self.assertIn("line.new(bar_index + 1, rpM, bar_index + 54, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
+            self.assertIn("line.new(bar_index + 1, rpM, bar_index + 28, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
 
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
