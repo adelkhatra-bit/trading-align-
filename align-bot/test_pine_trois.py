@@ -1,4 +1,5 @@
 """Adel, 1er janvier 2027 : trois indicateurs identiques (GOLD, BTC, DOLLAR), reglages separes, rien de perdu, moteur inchange."""
+import hashlib
 import random
 import re
 import unittest
@@ -9,6 +10,8 @@ from pine_construire import nu
 from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
+
+MOTEURS = {'BTC': '211cdf44e2238c45', 'GOLD': 'c75bae565703109c', 'DOLLAR': 'a387c27ff46eec3d'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -42,8 +45,8 @@ class TroisTableaux(unittest.TestCase):
     def test_les_ajouts_n_annoncent_jamais_une_entree_ni_une_sortie(self):
         """Le scenario attendu est une pre-alerte, le direct un commentaire : PLAN, TP, stop et sortie restent au moteur."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PROGRESSION"])
-        self.assertEqual(ajoute.count("alert("), 2)
+        self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PREPARATION", "PROGRESSION"])
+        self.assertEqual(ajoute.count("alert("), 3)
         self.assertNotIn("attends", "".join(re.findall(r'"[^"]*"', ajoute)))      # le robot ajoute alors lui-meme sa phrase de securite
 
     def test_le_moteur_ne_lit_aucune_variable_du_scenario(self):
@@ -86,7 +89,7 @@ class TroisTableaux(unittest.TestCase):
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         for x in ("float lim = ref - s * avance", "float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na", "(v - nz(r, v - s)) * s > 0",
                   "if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15\n        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)",
-                  "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= avance and (v - nz(q, v - s)) * s > 0"):
+                  "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard, atr, avance, changements, bougies = random.Random(1), 10.0, 2.5, 0, 0
         for _ in range(60):
@@ -125,7 +128,7 @@ class TroisTableaux(unittest.TestCase):
     def test_la_zone_suivante_touchee_pendant_la_pause_est_donnee(self):
         """1er janvier, 13 h 47 - 13 h 48 : 49312.90 casse, 49199.06 touche a 49205.65 ; le long etait cache par la pause de 3 minutes."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > avance)", ajoute)
+        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)", ajoute)
         self.assertNotIn("if scE != 5 and (tch", ajoute)
         self.assertIn("scBip := na", ajoute)
         self.assertIn("scP != scP[1]", ajoute)
@@ -139,72 +142,66 @@ class TroisTableaux(unittest.TestCase):
             t = p.complet(m)
             self.assertNotIn("scLibre", t)
             self.assertEqual(t.count("scAs := cote"), 1)
-            self.assertIn("if scVif and scAs == 0 and scPres\n", t)      # trace
+            self.assertIn("if teO or scVif and scAs == 0 and scPres", t)      # trace
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? nivTx : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
-            self.assertIn("scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
+            self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
-    def test_breaker_block_dans_le_moteur_unique(self):
-        """17 h 49 et 18 h 36 : order block casse, structure cassee, retest, RSI ; une seule entree, un seul suivi. Or jamais contre la 4 h, dollar jamais."""
+    def test_entree_test_breaker_block_a_part(self):
+        """17 h 49 : order block casse, structure cassee, retest, RSI. Or jamais contre la 4 h ; comptee a part, jamais un PLAN ; un seul trace."""
         for m in ("BTC", "GOLD"):
-            t = p.final(m)
-            i = t.index("    var array<Bloc>  bks")
-            bloc = t[i:t.index("    if ouvrir\n        vSens := int(pSens)", i)]
-            for x in ("z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
+            t = p.complet(m)
+            i = t.index("// ═══ ENTREES TEST ═══")
+            bloc = t[i:t.index("string teNom", i)]
+            for x in ("time >= debutTest and teD != 0 and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)",
+                      "z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
                       "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
-                      "if w > 0 and (close - open) * s > 0",      # bougie de confirmation
-                      "pStop := bkX - bkS * 0.5 * atr15", "gSens := 0"):
+                      "if (close - pres) * s > 0 and (close - open) * s > 0"):      # bougie de confirmation
                 self.assertIn(x, bloc)
+            self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # stop juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
-            self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
-            self.assertEqual(t.count('f_jbase("PLAN")'), 1)
-            self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
-        self.assertIn("bool parBk = moteurActif and", p.final("DOLLAR"))
+            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote", t)
+            self.assertIn('barstate.isconfirmed and (not teO or scInv) and teM == ""', t)
+            self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
 
-    def test_aucun_essai_dans_les_trois_tableaux(self):
-        """18 h 36 : « une source de verite, un seul indicateur »."""
+    def test_les_trois_tableaux_ne_portent_aucune_entree_test(self):
+        """17 h 37 : « que tu me laisses mon visuel a moi, comme c'etait avant ». Les TEST vivent dans ALIGN ESSAIS, le reglage de mesure reste."""
         for m in p.MARCHES:
             s = p.final(m)
             self.assertIsNone(re.search(r"\bte[A-Z]\w*|🧪|Entrees TEST", s))
             self.assertIn("Rejouer les derniers jours", s)
 
-    def test_le_short_d_abord_puis_le_long(self):
-        """18 h 36 : « le prix attendu, il est super bas ; pourquoi on ne chercherait pas plutot un short pour aller chercher le long par la suite ? »."""
+    def test_le_sens_attendu_suit_le_niveau_qui_arrive(self):
+        """17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Regle symetrique, une pre-alerte par sens et par 20 minutes."""
         for m in p.MARCHES:
             t = p.complet(m)
-            self.assertIn("if a == 0 and math.abs(close - f_niv(scS)) > math.max(atr15, math.abs(close - f_niv(-scS)))\n                scS := -scS", t)
-            self.assertIn("scCote := scE <= 3 ? scS : 0", t)
-            self.assertIn('(scAs == 0 ? "\\npuis " + scAut : "")', t)
+            self.assertIn("float autre = scS == 1 ? rtS : rtL", t)
+            self.assertIn("scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0", t)
             self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
+            self.assertIn('in teM == "" ? scPs : scPx', t)      # le message du sens contraire porte SES niveaux, pas ceux du TEST ouvert
 
-    def test_un_plan_parti_s_efface_et_seule_une_entree_s_allume(self):
-        """18 h 51 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP »."""
+    def test_rejet_confirme_et_repli_rassurant(self):
+        """17 h 41 a 17 h 44 : le rejet short garde la main sur un long tout proche, le retournement est annonce, le repli est explique sans promesse."""
         for m in p.MARCHES:
             t = p.complet(m)
-            self.assertIn("scE := loinS > (scOk ? 0.5 : 1) * atr15 or time - (scOk ? rjT : scT) > (scOk ? 1200000 : 14400000) ? 0 : loinS > 0 ? 3 : 2", t)
-            self.assertIn("bool  scPres = scE > 1 or math.abs(close - scP) <= atr15", t)
-            self.assertIn("f_deux(v), color.gray, color.gray,", t)
-            self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
-            self.assertIn("if f_rejet(tch, tch == 1 ? rtL[1] : rtS[1])\n            tch := 0", t)      # 17 h 41 : le rejet garde la main une heure
+            self.assertIn("if scOk and scE < 4 and tch == -scS and time - scT < 3600000 and math.abs(scP - (tch == 1 ? rtL[1] : rtS[1])) < atr15\n            tch := 0", t)
             self.assertIn('"Le marche se retourne a la " + (scS == 1 ? "HAUSSE" : "BAISSE")', t)
-
-    def test_le_direct_conseille_de_conserver_sans_rien_promettre(self):
-        """17 h 44 et 18 h 36 : rassurer, conserver, stop deplace. Le stop decide toujours."""
-        for m in ("BTC", "GOLD"):
-            t = p.final(m)
-            self.assertIn('((stopEff - vEnt) * vSens < 0 ? "" : "\\n💡 Ton stop protege deja l\'entree : conserve"', t)
-            self.assertIn("garde ta position tant que le stop n'est pas touche", t)
+            self.assertIn('"CONSERVE, SIMPLE REPLI"', t)
+            self.assertIn("tant que le SL n'est pas touche", t)
+            self.assertNotIn("teJ", t)      # la mesure vit dans la page d'essais
             for interdit in ("il va aller", "ira au TP", "garanti"):
                 self.assertNotIn(interdit, "".join(x for _, x, _ in p.AJOUTS).lower())
 
-    def test_le_sens_contraire_est_annonce_a_la_fin_d_une_position(self):
-        """19 h 12 : pres du retournement, surcharge = l'autre sens se prepare, sans surcharge = on conserve. Un commentaire, jamais une entree."""
-        for m in ("BTC", "GOLD"):
+    def test_couleurs_et_cote_de_la_bougie(self):
+        """18 h 29 : LONG en vert, SHORT en rouge, jamais melanges ; retest short au-dessus de la bougie, retest long en dessous."""
+        for m in p.MARCHES:
             t = p.final(m)
-            self.assertIn("bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15", t)
-            self.assertIn("sans surcharge : conserve, le prix peut aller plus loin.", t)
-            self.assertIn("en preparation ensuite, protege ton gain.", t)
-            self.assertIn("int   niK = f_charge(-vSens)", t)
+            self.assertIn("= f_cible(1, math.min(low, low[1]))", t)
+            self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
+            self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
+            self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
+            self.assertIn("i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b", t)
+            self.assertNotIn("mvC ? #b8560b", t)
 
     def test_repli_probable_dessine_sans_rien_toucher(self):
         """19 h 34 : « juste le voir visuellement, sans toucher ce qu'il y a deja ». Ni entree, ni alerte, ni message ne le lisent, long comme short."""
@@ -213,31 +210,32 @@ class TroisTableaux(unittest.TestCase):
             i = t.index("float rpH = ta.highest(90)"); j = t.index("// Alerte et Telegram : un scenario est annonce une fois", i)
             self.assertNotIn("alert(", t[i:j])
             self.assertNotIn("f_info(", t[i:j])
-            self.assertIsNone(re.search(r"\brp[HLNESXM]\b", t[:i] + t[j:]))
+            self.assertIsNone(re.search(r"\brp[HLNESXMK]\b", t[:i] + t[j:]))
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
             self.assertIn("pas une entree", t[i:j])
 
-    def test_le_plan_gris_part_quand_le_prix_est_loin(self):
-        """19 h 34 : « on voit encore l'entree avec les TP, en sachant qu'on est loin de l'entree »."""
+    def test_un_plan_loin_du_prix_n_est_plus_montre(self):
+        """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
         for m in ("BTC", "GOLD"):
-            self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", p.final(m))
-
-    def test_couleurs_et_cote_de_la_bougie(self):
-        """18 h 29 : LONG en vert, SHORT en rouge, jamais melanges ; retest short au-dessus de la bougie, retest long en dessous."""
-        for m in p.MARCHES:
             t = p.final(m)
-            self.assertIn("= f_cible(1, math.min(low, low[1]))", t)
-            self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
-            self.assertIn("f_coul(int s) => s == 1 ? #1b8f5a : s == 0 ? #5d606b : #c0392b", t)
-            self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
-            self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, f_coul(scVu))", t)
+            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1) * atr15", t)
+            self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
+            self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
+            self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
+
+    def test_l_affichage_seul_a_change_le_moteur_est_celui_deja_installe(self):
+        """19 h 48 : « sans changer ce qu'il y a deja ». Empreinte du moteur des versions v53 (BTC), v51 (or) et v39 (dollar)."""
+        for m, attendu in MOTEURS.items():
+            s = p.final(m)
+            bloc = s[:s.index("\nEtat lu = ")]
+            self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
         for m in p.MARCHES:
             t = p.complet(m)
             self.assertIn("float e = sens * math.min(m, (a - ent) * sens - 1.01 * r)\n    [a - e, b - e, (na(o3) ? b + sens * r * 1.5 : o3) - e]", t)
-            self.assertEqual(len(re.findall(r"f_objectifs\([^\n]*, (?:0\.25 \* atr15|atr15 / 4|avance)\)", t)), 4)      # position, breaker block, plan prevu, scenario
+            self.assertEqual(len(re.findall(r"f_objectifs\([^\n]*, (?:0\.25 \* atr15|avance)\)", t)), 3)      # position, plan prevu, scenario
             self.assertEqual(t.count("vSens, pas, zb, zh) - vSens * 0.25 * atr15"), 3)
         for ent, r, a, b, c, sens, marge in ((100, 10, 130, 131, 150, 1, 5), (100, 10, 110, 110.5, 111, 1, 5), (100, 10, 88, 80, 60, -1, 5)):
             e = sens * min(marge, (a - ent) * sens - 1.01 * r)
@@ -271,7 +269,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30800)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

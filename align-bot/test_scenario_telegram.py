@@ -54,26 +54,21 @@ class ScenarioTelegram(unittest.TestCase):
         for x in ("Si ca pousse : 49582.54 en haut, 49312.90 en bas", "Dollar ▼ 38, confirme"):
             self.assertIn(x, m)
 
-    def test_entree_breaker_block_puis_direct_puis_tp_arrivent_dans_l_ordre(self):
-        """18 h 36 : pre-alerte, entree validee, commentateur jusqu'a la fin, conseil de conserver. Passe par le vrai code du robot."""
-        m, niveaux = {}, dict(entry=49272.67, sl=49404.0, tp1=49110.0, tp2=48930.0, tp3=48720.0)
-        pos = {"annoncee": True, "sens": "SHORT"}
-        entree = ("✅ ENTRY READY, ENTREE CONFIRMEE — BTCUSD  VENTE\n👉 ENTRE TOUT DE SUITE, zone cassee puis retestee (breaker block 15 min), RSI en surcharge. Regle recente"
-                  "\nEntree  49272.67  (TopStep 49465)\nStop  49404.00  (TopStep 49596)\nTP 1  49110.00  (TopStep 49302)\nTP 2  48930.00  (TopStep 49122)\nTP 3  48720.00  (TopStep 48912)")
-        direct = (f"🎙 EN DIRECT — BTCUSD  VENTE  49090.00  (TopStep 49282)\nEn gain de +182.67 pts depuis l'entree\n{LU}\nLe mouvement continue dans ton sens.\n"
-                  "💡 Ton stop protege deja l'entree : conserve, le prix peut aller plus loin que ce TP.\n🎯 Prochain TP 2 : 48930.00  (TopStep 49122)\nStop en place  49260.00  (TopStep 49452)")
-        for i, (ev, texte_ev, p) in enumerate((("PREPARATION", texte("👀 PRE-ALERTE, RETEST SHORT", "SHORT"), None), ("PLAN", entree, None), ("PROGRESSION", direct, pos))):
-            e = evt(ev, texte_ev, self.t + i * 60_000, sens="SHORT", **({} if ev == "PREPARATION" else niveaux))
-            self.assertEqual(src.decider(m, e, self.t + i * 60_000, position=p), (True, "ok"), ev)
-            src.valider_envoi(m, e, self.t + i * 60_000)
+    def test_entree_test_annoncee_et_finie_sans_jamais_ouvrir_de_position(self):
+        bilan = "👉 Aucun ordre reel, ALIGN n'est pas entre.\n🧪 Bilan TEST : 3 trades, 2 gagnants, 412.50 pts"
+        m = {}
+        for i, (quoi, niv) in enumerate((("ENTREE", NIVEAUX), ("STOP DEPLACE", NIVEAUX), ("TP 1 ATTEINT", NIVEAUX), ("CONSERVE, SIMPLE REPLI", NIVEAUX), ("TP 4 ATTEINT", NIVEAUX), ("TERMINE, GAIN 210.40 pts", ""))):
+            t = f"🧪 TEST LONG, {quoi} — BTCUSD  49397.00  (TopStep 49580)\n🟩 ACHAT (long)\n{niv}🎯 TP 2 vise : 49726.28, tant que le SL n'est pas touche.\n{bilan}"
+            self.assertLessEqual(len(t.replace("\n", " · ")), 900)
+            e = evt("PREPARATION", t, self.t + i * 60_000)
+            self.assertEqual(src.decider(m, e, self.t), (True, "ok"), quoi)
+            src.valider_envoi(m, e, self.t)
             r = rendu(e)
-            self.assertLessEqual(len(texte_ev.replace("\n", " · ")), 900)
-            print(r, "\n-----") if ev != "PREPARATION" else None
-            if ev == "PLAN":
-                self.assertIn("49272.67", r)
-                self.assertIn("breaker block", r)
-            if ev == "PROGRESSION":
-                self.assertIn("conserve", r)
+            for x in ("TEST LONG", quoi.replace("ENTREE", "ENTRÉE").replace("DEPLACE", "DÉPLACÉ"), "Aucun ordre reel", "Bilan TEST"):
+                self.assertIn(x, r)
+            self.assertNotIn("ENTRE TOUT DE SUITE", r)
+            print(r) if i in (0, 3) else None
+        self.assertFalse([k for k in m if "position" in str(k).lower()])
 
     def test_le_relais_ne_coupe_rien(self):
         """Limite de 900 caracteres du relais et du robot, avec les textes les plus longs."""
