@@ -70,7 +70,7 @@ class TroisTableaux(unittest.TestCase):
     def test_un_seul_niveau_affiche_attendu_touche_et_annonce(self):
         """13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher »."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("high >= rtS[1] - 0.1 * atr15 ? -1 : low <= rtL[1] + 0.1 * atr15 ? 1 : 0", "scP := scS == 1 ? rtL[a] : rtS[a]", "array.from(scP, scSL", "f_marque(rtS,", "f_marque(rtL,"):
+        for x in ("high >= rtS[1] - 0.1 * atr15 ? -1 : low <= rtL[1] + 0.1 * atr15 ? 1 : 0", "scP := scS == 1 ? rtL[a] : rtS[a]", "array.from(scP, scSL", "f_rt(rtS,", "f_rt(rtL,"):
             self.assertIn(x, ajoute)
 
     def test_le_declencheur_est_sur_la_zone(self):

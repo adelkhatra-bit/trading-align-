@@ -304,23 +304,25 @@ string scDol = estOr ? "💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", n
 string scSui = "↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas\\n" + scDol
 string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETEST LONG : " + f_px(rtL) + " (" + rlN + ")\\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
+f_tx(int c, int r, string s) => table.cell_set_text(t, c, r + DECAL, s)
+f_rt(float v, float w, string s, color c, string st) => f_marque(v, "👆 RETEST " + s + " doit s'arreter ici\\n" + f_deux(v) + "\\nsi ca pousse : " + f_px(w), c, c, st)
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scSui + scMq)
     table.cell_set_bgcolor(t, 0, 1, scC)
     if scVif
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
-        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + scMot + " attendu")
+        f_tx(0, 2, "Prix, " + scMot + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
-        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scP))
-        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scP))
+        f_tx(1, 2, f_px(close) + " → " + f_px(scP))
+        f_tx(3, 2, f_top(close) + " → " + f_top(scP))
         for [i, v] in scPx
             if scLibre
-                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
-                table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
-                table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
-    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+                f_tx(0, i + 3, array.get(scNom, i))
+                f_tx(1, i + 3, f_px(v))
+                f_tx(3, i + 3, f_top(v))
+    f_rt(rtS, rtS2, "SHORT\\nla hausse", #c0392b, label.style_label_lower_left)
+    f_rt(rtL, rtL2, "LONG\\nla baisse", #1b8f5a, label.style_label_upper_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
