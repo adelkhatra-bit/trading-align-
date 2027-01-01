@@ -5295,7 +5295,9 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             priorite = 0 if evenement == align_tableau_source.PLAN else 1 if evenement == align_tableau_source.PLAN_EFFACE else 2
             return barre, priorite, int(evt.get("recu_ms") or 0)
 
-        for evt in sorted(lecteur(marche) or [], key=ordre_evenement):
+        lus = list(lecteur(marche) or [])
+        manquee = align_agenda.sortie_manquee(etat.setdefault("agenda_positions", {}), marche, lus, maintenant)
+        for evt in sorted(lus + ([manquee] if manquee else []), key=ordre_evenement):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
@@ -11647,7 +11649,7 @@ def boutons_menu_rapide(etat):
         for m in MARCHES
     )
     return json.dumps({"inline_keyboard": [
-        [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}]]
+        [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": bouton_compte_finance(), "url": BOT_LIEN + "?start=topstep"}]]
         # v8.9 (demande d'Adel) : boutons rapides → l'écran du live le dit tout de suite (anti-spam : 1 fois / 10 min / personne)
         # v9.0 (fix Adel) : "Je suis rentré" uniquement si le coach a un trade actif ouvert (coach_a_position) ET que le live est actif
         + ([[{"text": "✅ Je suis rentré", "url": BOT_LIEN + "?start=rentre"}, {"text": "🙅 Pas rentré", "url": BOT_LIEN + "?start=pasrentre"}],
@@ -16605,7 +16607,7 @@ def accueil_gratuit(etat, cid, clavier):
     _envoi_sur(cid, text=ENTETE_SIGNAUX, reply_markup=clavier)
     boutons = liens_commentateurs(etat) + [
         [{"text": align_textes.BOUTON_STATS, "url": BOT_LIEN + "?start=stats"}, {"text": "📊 Demander une analyse", "callback_data": "analysechoice:BOTH"}],
-        [{"text": "🏦 Compte financé -15 %", "url": BOT_LIEN + "?start=topstep"}, {"text": "🔴 Le live", "callback_data": "menulive:x"}]]
+        [{"text": bouton_compte_finance(), "url": BOT_LIEN + "?start=topstep"}, {"text": "🔴 Le live", "callback_data": "menulive:x"}]]
     return _envoi_sur(cid, text=PITCH_GRATUIT + "\n" + AVERTISSEMENT,
                       reply_markup=json.dumps({"inline_keyboard": boutons}))
 
@@ -21483,12 +21485,25 @@ def live_news(etat, maintenant):
             live_bande(etat, texte, toujours=True)
 
 
-TOPSTEP_CODE = os.environ.get("TOPSTEP_CODE", "TS-K3VLYHY9EORJ2")   # code de parrainage Topstep d'Adel (valable 90 j, à régénérer)
+TOPSTEP_CODE = os.environ.get("TOPSTEP_CODE", "ALIGNTRADINGLIVE")   # code de parrainage Topstep d'Adel, sans expiration (activé le 2 janvier 2027)
+TOPSTEP_PROMO_FIN = 1801461540      # 31 janvier 2027, 23 h 59 à Chicago : fin des 50 % (conditions « Friendsgiving » de Topstep)
+
+
+def topstep_remise(maintenant=None):
+    """50 % pendant l'offre, puis 15 %, le parrainage normal. Jamais une remise périmée affichée."""
+    return 50 if (time.time() if maintenant is None else maintenant) <= TOPSTEP_PROMO_FIN else 15
+
+
+def bouton_compte_finance():
+    return f"🏦 Compte financé -{topstep_remise()} %"
+
 
 
 FUNDEDNEXT_CODE = os.environ.get("FUNDEDNEXT_CODE", "REFZLZJA3")   # code de parrainage FundedNext d'Adel (7 % de commission)
-TOPSTEP_FIN = "13/02/2027"          # le code expire : à régénérer sur le tableau de bord Topstep (Referrals)
-COMPTE_PROMO_VERSION = "topstep-3"  # changer la valeur = republier + réépingler le message dans les chaînes
+def compte_promo_version():
+    """Changer la valeur republie et réépingle le message, une fois par chaîne : à l'activation du code, puis à la fin des 50 %."""
+    return f"topstep-live-{topstep_remise()}"
+
 
 
 def texte_compte_finance():
@@ -21497,8 +21512,8 @@ def texte_compte_finance():
             "💡 Comment ça marche ? Tu paies une évaluation. Si tu respectes les règles et atteins l'objectif, "
             "la société te confie un compte et partage les gains avec toi.\n"
             "❗ Beaucoup de candidats échouent : le prix de l'évaluation peut être perdu.\n━━━━━━━━━━━━\n"
-            f"🎟 -15 % sur ta 1re évaluation Topstep (Trading Combine) avec le code :\n👉 {TOPSTEP_CODE}\n"
-            f"⏳ Réservé aux nouveaux traders • valable jusqu'au {TOPSTEP_FIN}\n🔗 topstep.com\n\n"
+            f"🎟 -{topstep_remise()} % sur ta 1re évaluation Topstep (Trading Combine) avec le code :\n👉 {TOPSTEP_CODE}\n"
+            + ("⏳ Réservé aux nouveaux traders • offre valable jusqu'au 31/01/2027\n🔗 topstep.com\n\n" if topstep_remise() == 50 else "⏳ Réservé aux nouveaux traders\n🔗 topstep.com\n\n") +
             f"🎟 -5 % chez FundedNext avec le code :\n👉 {FUNDEDNEXT_CODE}\n🔗 fundednext.com\n\n"
             "🆓 Pas prêt ? Commence par l'essai gratuit ou le compte démo : argent fictif, aucun risque.\n━━━━━━━━━━━━\n"
             "🧠 LEQUEL CHOISIR ?\n"
@@ -21521,7 +21536,8 @@ FTMO_LIEN = os.environ.get("FTMO_LIEN", "")   # lien d'affiliation FTMO d'Adel (
 def texte_compte_finance_court():
     """Version courte (demande d'Adel : pas trop de texte d'un coup) : l'essentiel + boutons, la suite sur « En savoir plus »."""
     return ("🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ\n"
-            "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)\n"
+            + ("💸 Ce que tu gagnes : -50 % sur ta 1re évaluation Topstep (100 $ → 50 $), jusqu'au 31/01/2027\n" if topstep_remise() == 50
+             else "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)\n") +
             f"🎟 Topstep : ton code 👉 {TOPSTEP_CODE} (à coller au moment de payer)\n"
             f"🎟 FundedNext : -5 % avec le code 👉 {FUNDEDNEXT_CODE}\n"
             "🆓 Commence par le COMPTE DÉMO gratuit pour t'entraîner\n"
@@ -21530,7 +21546,7 @@ def texte_compte_finance_court():
             + align_textes.PARTENAIRE)
 
 def markup_compte_finance():
-    l = [[{"text": "🏦 Topstep -15 %", "url": "https://www.topstep.com/"}],
+    l = [[{"text": f"🏦 Topstep -{topstep_remise()} %", "url": "https://www.topstep.com/"}],
          [{"text": "🟢 FundedNext -5 %", "url": "https://fundednext.com/"}]]
     if FTMO_LIEN:
         l.append([{"text": "🔵 FTMO", "url": FTMO_LIEN}])
@@ -21543,7 +21559,7 @@ def epingler_compte_finance(etat):
         return
     for m, canal in (etat.get("canaux_marche") or {}).items():
         info = etat.setdefault("canal_live", {}).setdefault(m, {})
-        if info.get("promo_v") == COMPTE_PROMO_VERSION or time.time() - float(info.get("promo_essai", 0)) < 3600:
+        if info.get("promo_v") == compte_promo_version() or time.time() - float(info.get("promo_essai", 0)) < 3600:
             continue
         info["promo_essai"] = time.time()
         res = _envoi_sur(canal, text=texte_compte_finance_court(), reply_markup=markup_compte_finance(), disable_notification="true")
@@ -21552,7 +21568,7 @@ def epingler_compte_finance(etat):
         except Exception as ex:
             print("promo chaîne", m, ex)
             continue
-        info["promo_v"] = COMPTE_PROMO_VERSION
+        info["promo_v"] = compte_promo_version()
         try:
             telegram("pinChatMessage", chat_id=canal, message_id=mid, disable_notification="true")
         except Exception as ex:

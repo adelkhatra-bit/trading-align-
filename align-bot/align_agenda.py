@@ -10,6 +10,7 @@ les bips). Ce module ne calcule aucun niveau, ne déplace aucun stop et n'envoie
 from __future__ import annotations
 
 import datetime as dt
+import re
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -204,6 +205,40 @@ def suivre(positions, evt):
     # Retourne la position réellement rattachée à l'événement. Pour une sortie/TP tardif,
     # il peut s'agir de fiche["derniere"] alors que fiche["pos"] est déjà vide.
     return position if position is not None else (fiche.get("pos") if nom not in SUITES else None)
+
+
+SILENCE_SUIVI_S = 12 * 60      # en position, le graphique commente toutes les 5 minutes : au-delà, l'alerte qui la suivait n'existe plus
+_PRIX_EVT = re.compile(r"(?:BTCUSD|XAUUSD)\s+(?:ACHAT \(long\)\s+|VENTE \(short\)\s+|ACHAT\s+|VENTE\s+)?(\d+(?:\.\d+)?)")
+# Clôtures constatées sur les bougies 1 min TradingView, quand l'alerte avait été remplacée avant la sortie : (marché, entrée, SL) → bougie.
+SORTIES_CONSTATEES = {("BTC", 47997.76, 47267.70): 1798843320000}      # 1er janvier 2027, 23 h 42 : plus bas 47257, clôture 47258.28
+
+
+def sortie_manquee(positions, marche, evts, now):
+    """La sortie au SL que le graphique n'a jamais envoyée, ou None. Jamais un TP, jamais un prix estimé : le SL connu, franchi en clôture.
+
+    Nuit du 1er au 2 janvier 2027 : alerte BTC remplacée à 23 h 17 pendant un LONG ; son SL, touché à 23 h 42, n'a été annoncé à personne."""
+    pos = (positions.get(marche) or {}).get("pos")
+    if not pos or pos.get("refusee") or not pos.get("annoncee") or now - int(pos.get("maj") or 0) < SILENCE_SUIVI_S:
+        return None
+    if any(e.get("evenement") == "PLAN_EFFACE" and int(e.get("recu_ms") or 0) // 1000 > int(pos.get("maj") or 0) for e in evts):
+        return None      # la vraie sortie est là : elle seule compte
+    d, stop = (1 if pos["sens"] == "LONG" else -1), float(pos["stop"])
+    barre = SORTIES_CONSTATEES.get((marche, round(float(pos["entry"]), 2), round(stop, 2)), 0)
+    for e in sorted(evts, key=_barre):
+        m = _PRIX_EVT.search(str(e.get("texte") or "")) if not barre else None
+        if m and _barre(e) // 1000 > int(pos.get("maj") or 0) and (float(m.group(1)) - stop) * d < 0:
+            barre = _barre(e)
+    if not barre or barre <= int(pos.get("barre") or 0):
+        return None
+    ecart = (stop - float(pos["entry"])) * d
+    symbole = "BTCUSD" if marche == "BTC" else "XAUUSD"
+    print("ALIGN_SORTIE_MANQUEE marche=%s bougie=%s" % (marche, barre), flush=True)
+    return {"id": "%s|PLAN_EFFACE|%d" % (marche, barre), "marche": marche, "symbole": symbole, "evenement": "PLAN_EFFACE", "recu_ms": int(now * 1000),
+            "texte": "🛑 STOP TOUCHE, SORS — %s  %s\nSortie  %.2f\nEcart avec l'entree  %+.2f pts\nℹ️ Annonce en retard : SL touché à %s, heure de Paris." % (
+                symbole, "ACHAT (long)" if d == 1 else "VENTE (short)", stop, ecart,
+                dt.datetime.fromtimestamp(barre / 1000, PARIS).strftime("%H:%M")),
+            "moteur": pos.get("moteur"), "tickerid": pos.get("tickerid"), "position": pos.get("position"), "scenario": pos.get("scenario"),
+            "solde": [pos["sens"], float(pos["entry"])], "sl": float(pos["sl"])}
 
 
 def terminee(positions, evt):
