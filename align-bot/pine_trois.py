@@ -484,7 +484,7 @@ f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15
 // 23 h 47, « le TP, il n'est pas au bon endroit » : entree 47160, SL 50 points, TP 1 a 50 points et TP 3 a 1504. TP 1 a moins de 1,5 fois le SL : on vise le
 // retest d'en face, trois fois le SL au moins, comme l'entree du moteur.
 bool scPr = math.abs(scT1 - scP) < 1.5 * slMax
-if f_loin(scT1) or f_loin(scT2) or f_loin(scT3) or scPr
+if f_loin(scT3) or scPr      // TP 1 <= TP 2 <= TP 3 et jamais vides : le troisieme suffit
     float but = scPr or f_loin(scT1) ? (scS == 1 ? rtS : rtL) : f_loin(scT2) ? scT1 : scT2
     but := scP + scS * math.max(nz(math.abs(but - scP)), 3 * slMax)
     scT1 := (scP + but) / 2
@@ -1002,7 +1002,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 25)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 35)'),
     ):
         s = remplacer(s, a, b)
     return s
