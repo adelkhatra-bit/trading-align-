@@ -79,7 +79,7 @@ class TroisTableaux(unittest.TestCase):
     def test_le_declencheur_est_sur_la_zone(self):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(f_tr())', ajoute)
+        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTv)', ajoute)
         self.assertIn("math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
@@ -89,7 +89,7 @@ class TroisTableaux(unittest.TestCase):
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         for x in ("float lim = ref - s * avance", "float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na", "(v - nz(r, v - s)) * s > 0",
                   "if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15 or not array.includes(bb, k.b)\n        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)",
-                  "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
+                  "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= avance and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard, atr, avance, changements, bougies = random.Random(1), 10.0, 2.5, 0, 0
         for _ in range(60):
@@ -219,7 +219,7 @@ class TroisTableaux(unittest.TestCase):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1.75) * atr15", t)
+            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 2 * avance : scLoin)", t)
             self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
             self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
