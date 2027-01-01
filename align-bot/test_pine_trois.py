@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'BTC': '211cdf44e2238c45', 'GOLD': 'c75bae565703109c', 'DOLLAR': 'a387c27ff46eec3d'}
+MOTEURS = {'GOLD': '74004f4eb2aac0e1', 'BTC': '0c11780b4a0d5ce5', 'DOLLAR': 'a387c27ff46eec3d'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -234,12 +234,30 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
 
-    def test_l_affichage_seul_a_change_le_moteur_est_celui_deja_installe(self):
-        """19 h 48 : « sans changer ce qu'il y a deja ». Empreinte du moteur des versions v53 (BTC), v51 (or) et v39 (dollar)."""
+    def test_le_moteur_ne_change_pas_sans_le_dire(self):
+        """Empreinte du moteur. Dollar : celle d'avant. BTC et or : celle du 1er janvier 2027, 20 h 25, avec le breaker block voulu par Adel."""
         for m, attendu in MOTEURS.items():
             s = p.final(m)
             bloc = s[:s.index("\nEtat lu = ")].replace("voirTour   = input.bool(false,", "voirTour   = input.bool(true,")      # un dessin eteint, pas le moteur
             self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
+
+    def test_breaker_block_dans_le_moteur_unique(self):
+        """17 h 49 et 18 h 36 : order block casse, structure cassee, retest, RSI ; une seule entree, un seul suivi. Or jamais contre la 4 h, dollar jamais."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            i = t.index("    var array<Bloc>  bks")
+            bloc = t[i:t.index("    if ouvrir\n        vSens := int(pSens)", i)]
+            for x in ("z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
+                      "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
+                      "if w > 0 and (close - open) * s > 0",      # bougie de confirmation
+                      "pStop := bkX - bkS * 0.5 * atr15", "gSens := 0"):
+                self.assertIn(x, bloc)
+            self.assertNotIn("alert(", bloc)
+            self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
+            self.assertEqual(t.count('f_jbase("PLAN")'), 1)
+            self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
+            self.assertIn("breaker block 15 min", t[t.index("f_cible("):])      # annonce et trace avant son retest
+        self.assertNotIn("parBk", p.final("DOLLAR"))
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
@@ -280,7 +298,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30720)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
