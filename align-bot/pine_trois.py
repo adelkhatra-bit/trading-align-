@@ -234,8 +234,8 @@ if barstate.isconfirmed
     else if scE <= 1 and (math.abs(note) >= 3 or scS == 0)
         scS := int(math.sign(note))
 [cB1, cH1, cN1, cU1] = f_cible(scS, close + scS * 0.5 * atr15)
-[oB, oH, oN, _] = f_cible(-scS, close)
-float scOpp = scS == 1 ? oB : oH      // le retest d'en face : la ou le mouvement devrait s'arreter
+[opB, opH, oN, _] = f_cible(-scS, close)
+float scOpp = scS == 1 ? opB : opH      // le retest d'en face : la ou le mouvement devrait s'arreter
 if barstate.isconfirmed
     scO := scOpp
 float scV = f_valide(scS, scS == 1 ? cP : cQ, scB, scH)
