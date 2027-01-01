@@ -227,3 +227,9 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Posé : BTC v57.0, GOLD v55.0, DOLLAR v43.0 = commit 81022a83. Seules les lignes de dessin du repli à 50 % changent ; les alertes (v56 / v54 / v42) envoient les mêmes messages et n'ont pas été refaites.
 - L'étiquette se place dans la colonne des RETEST, de l'autre côté du trait, et s'écarte si elle tombe derrière lui.
 - Suite complète : 3 326 tests, 0 échec, 33 ignorés. Pages contrôlées : un seul TABLEAU par page, aucun ALIGN ESSAIS.
+
+## 20 h 14 à 20 h 27 : entrée à surveiller tracée, dessin « (TEST) » éteint, page d'essai fermée
+- Défaut : le tableau annonçait « Entrée visée » mais le graphique ne traçait que le SL et les TP avant la confirmation. L'entrée est tracée en gris (« A SURVEILLER LONG / SHORT ») dès que le tableau la donne.
+- « Ton truc test, je veux pas de doublon » : le dessin RETOURNEMENT (TEST), ajouté le 1er janvier à 2 h 16, est éteint sur les trois pages (réglage conservé) et n'écrit plus TEST.
+- Posé : BTC v58.0, GOLD v56.0, DOLLAR v44.0 = commit a344f70b. Moteur et messages identiques à la version d'avant ; alertes inchangées (v56 / v54 / v42), car elles envoient exactement les mêmes messages.
+- Suite complète : 3 327 tests, 0 échec, 33 ignorés.
