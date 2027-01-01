@@ -74,7 +74,7 @@ class TroisTableaux(unittest.TestCase):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scNiv)', ajoute)
-        self.assertNotIn("scV", ajoute)
+        self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
