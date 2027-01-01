@@ -315,3 +315,26 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
   - Contre 121 decalages au hasard : mieux que 81 % et 98 % (BTC), 90 % et 94 % (or). Regle choisie parmi 8 : a confirmer en direct.
   - Exiger en plus un RSI en surcharge degrade le resultat : BTC 1 gagnant sur 12, or 2 sur 7. Non retenu.
 - Installe : GOLD v73, alerte renouvelee. BTC v77 enregistree, A POSER a la fin de la position de 22 h 36 (remplace v76). Verifier DEBUT_MOTEUR avant.
+
+## 1er janvier 23 h 01 → 2 janvier 0 h 10
+
+**Production**
+- PR #1818 (news dans la langue de l'abonné) fusionnée à 23 h 13 sur accord écrit, `main` 75f6907f, robot redémarré à 23 h 17.
+- TradingView : TABLEAU BTC v84 (alerte 6414733010), TABLEAU DOLLAR v61 (alerte 6414736179). TABLEAU GOLD reste en v73 (alerte 6414615303).
+- Livraison vérifiée au journal 53201438008 : entrée BTC de 22 h 36 envoyée à 21:36:14 UTC, 4 abonnés sur 4 à 21:36:16.
+
+**Règles ajoutées (BTC installé ; or prêt dans le dépôt, pas installé)**
+- Entrée : MACD 1 min qui repart dans le sens ET prix dans la moitié basse (LONG) ou haute (SHORT) des 30 dernières minutes.
+- Un niveau traversé au-delà de son SL en clôture est cassé, pas touché ; le plan prévu disparaît en direct dès que son SL est franchi.
+- TP prévus : si TP 1 est à moins de 1,5 fois le SL, on vise le retest d'en face (50, 75, 100 %), trois fois le SL au moins.
+- Panneau et trait : même déclencheur quand le moteur suit la zone. Raison de l'entrée dans « En savoir plus ».
+- VT Markets : colonne du tableau et écart dans les messages. BTC via BINANCE:BTCUSDT (mesuré 47 à 59 points sur vtmarkets.com) ; or : même prix (3576,84 / 3576,95, marché fermé, à revérifier).
+
+**Simulations (bougies 1 min TradingView, BTC 11 jours, frais compris, approchées)**
+- Retest sans filtre : 42 trades, +428. MACD : 35, +658. MACD + moitié de 30 min : 32, +603. Or : 30, +19 ; avec : 21, +11.
+- Surcharge RSI exigée : BTC -160. Retest simple d'un support : BTC -112 à -3 751, or -42 à -152. Retournement rapide (surcharge 1-3-5 + MACD) : BTC -446 à -1 481, or -6 à -67. Order block 5 min dans la tendance : BTC +55 à -250, or 0 à -26. Aucune de ces quatre règles n'est ajoutée.
+
+**En attente d'un accord**
+- PR #1819 (`feat/vt-markets-partenaires`) : bloc VT Markets sous TopStep, mise en page verrouillée par `test_design_telegram_verrouille.py`, page Topstep. Non fusionnée.
+- Or : 101 186 unités compilées pour 100 256. Compile si l'outil interne « Mesure sur l'historique » (éteint) quitte le script.
+- VT Markets : plusieurs sites sur la liste noire de l'AMF ; aucun lien d'affiliation publié. Topstep : pas de réponse à la demande du 24/12.
