@@ -300,6 +300,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scOk := false
             scK := 0
             scX := scP
+            if joursMesure > 0 and tch != 0      // chaque contact, pour mesurer les regles d'entree sur les vrais niveaux
+                teJ += "\\nC" + str.format_time(time, "ddMMHHmm", "Europe/Paris") + "," + str.tostring(scS) + "," + f_px(scP) + "," + f_px(scB) + "," + f_px(scH) + "," + f_px(atr15) + "," + str.tostring(d240) + str.tostring(scU)
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0
