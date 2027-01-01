@@ -15,6 +15,7 @@ import align_scalp_test
 import align_micropulse
 import align_historique
 import align_stats
+import align_news_langue
 import align_textes
 import align_tableau_source
 import align_arbitre
@@ -6084,11 +6085,15 @@ def telegram(methode, **params):
                 == (str(params.get("chat_id") or ""), str(params.get("text") or "")))
     if methode in ("sendMessage", "editMessageText", "sendPhoto") and str(params.get("chat_id")) in LANG_EN:
         if "text" in params and not tel_quel:
-            params["text"] = traduire(params["text"])
+            params["text"] = traduire(align_news_langue.avant_anglais(params["text"]))
         if "caption" in params:
             params["caption"] = traduire(params["caption"])
         if params.get("reply_markup"):
             params["reply_markup"] = traduire_clavier(params["reply_markup"])
+    elif methode in ("sendMessage", "editMessageText", "sendPhoto") and not tel_quel:      # abonné français : tout en français, titres des news compris
+        for k in ("text", "caption"):
+            if k in params:
+                params[k] = align_news_langue.en_francais(params[k])
     if methode in ("sendMessage", "sendPhoto") and "disable_notification" not in params:
         # Règle d'Adel : dans les chaînes, plus de sonnerie pour chaque info (Fibonacci, jauges, %…).
         # Seule une ENTRÉE validée fait sonner ; tout le reste arrive en silencieux (le contenu ne change pas).
@@ -20502,7 +20507,8 @@ def news_urgentes(etat, maintenant=None, lire=None):
         return None
     vus.extend(digests_en_attente)
     del vus[:-300]
-    titre = payload["titres"][idx]["titre"]
+    titre_source = payload["titres"][idx]["titre"]
+    titre = align_news_langue.titre_francais(titre_source, lambda consigne_, donnees_: ia(etat, consigne_, donnees_, cle_cache=None))
     libelles = {"BTC": "BTC", "GOLD": "Gold"}
     marches = " + ".join(libelles[m] for m in markets)
     impacts = {"HIGH": "élevé", "MEDIUM": "modéré", "LOW": "faible"}
@@ -20540,7 +20546,7 @@ def news_urgentes(etat, maintenant=None, lire=None):
     directions_live = ",".join(f"{m}={directions[m]}" for m in markets)
     live_publier(
         "NEWS:" + propre("Actualité: " + titre)
-        + "|" + propre("Breaking news: " + titre)
+        + "|" + propre("Breaking news: " + titre_source)
         + "|" + impact + "|" + ",".join(markets) + "|" + directions_live
     )
     return texte
