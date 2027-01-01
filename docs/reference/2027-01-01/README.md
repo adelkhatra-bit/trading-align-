@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6413031310 (script v25), GOLD 6413031318 (v16), DOLLAR 6413031327 (v16), créées à 14 h 15. Les précédentes sont supprimées : trois alertes actives en tout.
+- Alertes « Any alert() function call », 1 min : BTC 6413149862 (script v28), GOLD 6413151169 (v22), DOLLAR 6413151092 (v19), créées à 14 h 49. Les précédentes sont supprimées : trois alertes actives en tout.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -85,3 +85,20 @@ Frais comptés : 5 points par trade BTC, 0,3 point or. 4 h approchée par la moy
 - Entrée au contact : perd sur les deux marchés.
 - Confirmation 1 min, sens de la 4 h, objectif 2 fois le risque : BTC 287 trades, 40 % gagnants, +2 584 points (+1 268 / +1 316 par moitié) ; OR 221 trades, 35 % gagnants, -47,8 points.
 - Non installé : 11 jours seulement, une règle choisie parmi huit, et l'or perd.
+
+## 14 h 30 à 15 h : prix attendu, niveau suivant, dollar, mesures BTC et or
+- Scripts installés : TABLEAU BTC v28.0, GOLD v22.0, DOLLAR v19.0 = commit 2f8351d0. Versions non compilées (trop de tokens) à ne pas reprendre : GOLD v17, v18, v19.
+- Case Prix : « Prix, SHORT attendu », prix actuel → prix attendu, TradingView et TopStep. « Si ca pousse » : autre bord de la zone ou niveau suivant.
+- Le dollar (TVC:DXY, 15 min) est lu dans la page de l'or. Information seule : aucun filtre ne le lit. Le robot en production calcule encore son dollar avec 6 paires Swissquote.
+- TradingView recopie chaque fonction à chaque appel : regrouper du code dans une fonction alourdit le script. 40 demandes `request.security` au plus : corps et ATR 15 min regroupés pour faire la place du dollar.
+
+### ANALYSE (bougies TradingView 1 min, 21/12 au 01/01, niveaux approchés)
+- Poussée au-delà d'un niveau touché, avant un repli de 1 ATR 15 min : médiane 0,75 à 0,9 ATR, 3 fois sur 4 moins de 1,5 ATR, BTC et or.
+- Les sommets et creux 1, 3, 5 et 15 min n'arrêtent pas le prix mieux que des niveaux décalés au hasard (arrêt à 0,25 ATR près : 18 à 22 % contre 17 à 21 % sur BTC ; 13 à 21 % contre 19 à 24 % sur l'or).
+- RSI aux retournements de 2 ATR (médiane 1/3/5/15 min) : BTC 73/69/66/61, or 72/70/68/63. Seuil 70 en 15 min atteint dans 19 % (BTC) et 23 % (or) des cas.
+- Dollar : corrélation 15 min avec l'or -0,25 ; les trades or confirmés par le dollar ne font pas mieux que les autres.
+
+### SIMULATION (3 min, frais comptés, non installé)
+- Or, 29/11 au 01/01 : sommet ou creux 3 min, surcharge 3 min, clôture 3 min, objectif 2 fois le risque : 174 trades, 34 % gagnants, +95 points, dernier quart négatif.
+- BTC, 07/12 au 01/01 : niveau 15 min, surcharge 3 min, clôture 3 min, objectif 2 fois le risque : 118 trades, 41 % gagnants, +1 724 points, 3 quarts sur 4 négatifs.
+- Aucune règle assez régulière pour être activée.
