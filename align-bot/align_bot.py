@@ -6519,6 +6519,34 @@ def partage_du(etat, maintenant=None):
     etat["partage_t"] = time.time()
     return True
 
+RAPPEL_COMMENTATEUR = os.environ.get("ALIGN_RAPPEL_COMMENTATEUR", "1") == "1"
+RAPPEL_JOURS, RAPPEL_MAX = 7, 3
+
+
+def rappel_commentateur(etat, maintenant=None):
+    """Adel, 2 janvier 2027 : « beaucoup d'utilisateurs ne comprennent pas qu'il y a un commentateur, mets un rappel automatique ».
+
+    À 18 h, heure de Paris, au plus une fois par semaine et trois fois en tout. Jamais à qui a coupé ses alertes, ni à qui suit déjà un marché."""
+    now = maintenant or datetime.datetime.now(PARIS)
+    if not RAPPEL_COMMENTATEUR or now.hour != PARTAGE_HEURE or not liens_commentateurs(etat):
+        return 0
+    suivent = {str(x) for g in ("auto", "coach_live") for l in (etat.get(g) or {}).values() for x in l or ()}
+    muets, memo, envoyes = {str(x) for x in etat.get("quiet") or []}, etat.setdefault("rappel_commentateur", {}), 0
+    for cid in destinataires_gratuits(etat):
+        vu = memo.get(cid) or {}
+        if not cid.isdecimal() or cid in suivent or cid in muets or not bot_on(etat, cid) or vu.get("n", 0) >= RAPPEL_MAX:
+            continue
+        if now.timestamp() - float(vu.get("t", 0)) < (RAPPEL_JOURS * 24 - 2) * 3600:
+            continue
+        memo[cid] = {"n": vu.get("n", 0) + 1, "t": now.timestamp()}      # noté avant l'envoi : un échec ne se transforme jamais en rafale
+        try:
+            _envoi_sur(cid, text=align_textes.RAPPEL, reply_markup=json.dumps({"inline_keyboard": liens_commentateurs(etat)}), disable_notification="true")
+            envoyes += 1
+        except Exception as ex:
+            print("rappel commentateur", type(ex).__name__)
+    return envoyes
+
+
 def message_partage(etat):
     """Invitation à partager le bot (texte court + bouton de partage Telegram)."""
     lien = f"https://t.me/{etat.get('bot') or 'align_mtf_adel_bot'}"
@@ -22202,6 +22230,7 @@ def un_tour(etat, chats):
         creneau_ = creneau_notif()
         if QUESTION_QUOTIDIENNE and creneau_:
             question_quotidienne(etat, chats, creneau=creneau_)
+        rappel_commentateur(etat)
         if etat.get("clavier") != 9:
             # Le nouveau clavier sera joint au prochain vrai message du bot.
             # Aucun message vide, promotionnel ou de démarrage n'est envoyé.

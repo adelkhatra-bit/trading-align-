@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MODÈLE VERROUILLÉ. Adel, 1er janvier 2027, 23 h 49 : « je veux la même mise en page, tu rajoutes juste VT Markets, arrête de changer le design,
+"""MODÈLE VERROUILLÉ. Adel, 1er janvier 2027, 23 h 49 : « je veux la même mise en page, arrête de changer le design,
 intègre-le dans le code, qu'il n'y ait plus jamais cette confusion ».
 
-Ordre figé : titre, sens, action, 📈 TradingView, 🏦 TopStep, 🏦 VT Markets (📍 Entrée, 🛑 SL, 🎯 TP 1, 🎯 TP 2, 🎯 TP 3 dans chaque bloc), puis le reste
-dans « En savoir plus ». Ne jamais modifier les textes attendus ci-dessous sans une demande écrite d'Adel qui porte sur la mise en page.
+Ordre figé : titre, sens, action, 📈 TradingView, 🏦 TopStep (📍 Entrée, 🛑 SL, 🎯 TP 1, 🎯 TP 2, 🎯 TP 3 dans chaque bloc), puis le reste
+dans « En savoir plus ». VT Markets n'apparaît jamais (réponse d'Adel du 2 janvier 2027, 0 h 15 : « oui, sans VT Markets »). Ne jamais modifier les textes attendus ci-dessous sans une demande écrite d'Adel qui porte sur la mise en page.
 """
 import os
 import sys
@@ -26,7 +26,7 @@ PRE = ("🟠 BTC · 👀 PRÉ-ALERTE, RETEST LONG\n🟩 ACHAT (long) possible\n�
 
 def blocs(noms, note=""):
     return "\n\n".join("%s <b>%s</b>\n" % (i, t) + "\n".join("%s : <b>%s</b>" % (n, v[c]) for n, v in zip(noms, NIVEAUX))
-                       for c, (i, t) in enumerate((("📈", "TradingView"), ("🏦", "TopStep"), ("🏦", "VT Markets"))))
+                       for c, (i, t) in enumerate((("📈", "TradingView"), ("🏦", "TopStep"))))
 
 
 def message():
@@ -60,16 +60,15 @@ class DesignVerrouille(unittest.TestCase):
         t = "\n".join(src._lignes_message(dict(evenement="ZONE_APPROCHEE", marche="BTC", sens="LONG", texte=z, moteur="M1-20261228-64", zone_low=47900.0, zone_high=47997.76)))
         self.assertIn(blocs(("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")), self.visible(t))
 
-    def test_la_raison_et_l_ecart_ne_touchent_pas_la_partie_visible(self):
-        sans = message().replace("🔎 Ecart VT Markets  56.1\n", "")
-        r, bloc_vt = src.rendu_telegram(message()), "\n\n" + blocs(("📍 Entrée", "🛑 SL", "🎯 TP 1", "🎯 TP 2", "🎯 TP 3")).split("\n\n")[2]
-        self.assertEqual(self.visible(message()).replace(bloc_vt, ""), self.visible(sans))      # sans écart : l'ancien message, au caractère près
-        self.assertNotIn("Ecart VT", r)
+    def test_la_raison_ne_touche_pas_la_partie_visible(self):
+        r = src.rendu_telegram(message())
+        self.assertNotIn("Pourquoi", self.visible(message()))
         self.assertIn("🔎 Pourquoi : order block 15 min", r.split("<blockquote")[1])
 
-    def test_ecart_illisible_aucun_bloc_invente(self):
-        for x in ("NaN", "", "abc"):
-            self.assertNotIn("<b>VT Markets</b>", src.rendu_telegram(message().replace("Markets  56.1", "Markets  " + x)))
+    def test_vt_markets_jamais_montre(self):
+        for x in ("56.1", "0.0", "-12"):
+            for t in (message(), PRE):
+                self.assertNotIn("VT Markets", src.rendu_telegram(t.replace("Markets  56.1", "Markets  " + x)))
 
 
 if __name__ == "__main__":
