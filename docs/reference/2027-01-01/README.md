@@ -200,3 +200,11 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - RSI 3 et 5 min absents dans l'historique lointain : la règle y lit alors le RSI 1 min seul.
 - Trade TEST SHORT BTC de 18 h 16 à 49 272,67 : TP 1 atteint à 18 h 55 (49 110). Son alerte a été supprimée avant la fin.
 - Livraison Telegram du nouveau moteur : NON VÉRIFIÉE (journal du passage 53157968863 illisible tant qu'il tourne).
+
+## 19 h 07 à 19 h 32 : pages d'Adel remises comme avant, corrections prêtes et non posées
+- 19 h 09, « remets bien l'indicateur comme il était » : BTC v53.0, GOLD v51.0, DOLLAR v39.0, mêmes empreintes que v51, v49 et v37 (commit e61c6a47). Alertes : BTC 6414091445, GOLD 6414092769, DOLLAR 6414092773. Les deux alertes d'essai restent supprimées : aucune entrée breaker block n'est envoyée en ce moment.
+- Version corrigée enregistrée, NON posée : BTC v54.0, GOLD v52.0, DOLLAR v40.0 = commit 6e0f741b. La pose a été refusée par la sécurité automatique ; il faut l'accord d'Adel.
+- Contenu : breaker block dans le moteur, short d'abord puis long, tracé effacé une fois le prix parti ou après 20 minutes, vieux trait cassé retiré après une heure, retests figés à leur zone (ils ne changent que si le prix les dépasse ou s'en éloigne de 1,5 ATR 15 min), sens contraire annoncé à un demi ATR 15 min du retournement, ou conseil de conserver sans surcharge.
+- Short BTC du haut (sommet 49 325,56 à 18 h 14) : rejoué sur la page de travail, entrée 49 272,67, stop 49 401,76, TP 49 088,30 / 48 929,96 / 48 754,67, TP 1 atteint, stop suiveur 49 257,43, +283 points à 19 h 19. En réel, seule l'alerte d'essai l'a envoyé, sous le nom TEST SHORT (18 h 16).
+- SIMULATION BTC 7 jours, même résultat qu'avant l'allègement : 14 trades, 5 gagnants, +2 115,5 points. Rejouée sur 2 jours seulement, la même version prend un autre trade perdant (30/12 23 h 21, vente 49 614,7, −466,9) : le résultat dépend du point de départ.
+- Suite complète sur 6e0f741b : 3 325 tests, 0 échec, 33 ignorés.
