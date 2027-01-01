@@ -21,6 +21,7 @@ class TroisTableaux(unittest.TestCase):
         s = re.sub(r"(?m)^( *)f_info\((\w+), (.*)\)$", r"\1alert(f_bip(\2, \3 + f_jtexte(\2)), alert.freq_once_per_bar_close)", s)
         s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
         s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
+        s = re.sub(r"f_jsuivi\(scenSuivi, (\w+)\)", r"f_jscen(scenSuivi) + f_jsens(\1) + f_jpos()", s)
         for nom, a, v in p.COTES:
             s = re.sub(rf"{nom}\((\w+)\)", rf'(\1 == 1 ? "{a}" : "{v}")', s)
         self.assertEqual(s, V64.replace("f_px(aEnt)  + f_bipTop(aEnt)", "f_px(aEnt) + f_bipTop(aEnt)"))

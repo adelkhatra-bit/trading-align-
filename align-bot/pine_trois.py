@@ -271,7 +271,7 @@ bool   scVif = scE >= 1 and scE <= 3
 // POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
 int    mvS  = vSens != 0 ? 0 : mvV != 0 ? mvV : trS
 bool   mvC  = mvS == -scS and mvS != 0      // contre le scenario
-string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
+string mvN  = (mvS == 1 ? "REBOND A LA HAUSSE " : "REPLI A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
 [mvB, mvH, mvZ, _] = f_cible(-mvS, close)
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + f_px(math.abs(close - mvX)) + " depuis " + f_px(mvX) + "\\nFini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB))
      + "\\nArret probable " + f_deux(mvS == 1 ? mvB : mvH) + " (" + mvZ + ")" + (trS == -mvS ? " ; surcharge : il peut s'arreter ici" : "") + "\\n"
@@ -284,7 +284,7 @@ float scSL = (scS == 1 ? scB : scH) - scS * 0.25 * atr15
 string scPlan = not scVif ? "" : "Plan manuel : entree " + f_deux(scV) + ", SL " + f_deux(scSL) + ", TP vise " + f_deux(scS == 1 ? plB : plH) + " (" + plN + ")\\n"
 string scEtat = scE == 3 and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
 string scAction = mvC and mvV != 0 ? "pas de " + scMot + " pendant ce mouvement : laisse le prix finir." : scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
-     : scE == 2 or scE == 3 and not scOk ? (scE == 2 ? "Le prix teste la zone" : "La zone tient") + ". Attendre la " + scCl + "."
+     : scE == 2 or scE == 3 and not scOk ? "Attendre la " + scCl + "."
      : scE == 3 ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
 f_lit(int d, float v) => (d == scS ? "dans le sens" : d == -scS ? "encore contre" : "neutre") + ", RSI " + str.tostring(v, "#") + (v <= 30 ? " TROP VENDU" : v >= 70 ? " TROP ACHETE" : "")
@@ -362,12 +362,13 @@ f_de(float a, float b) => f_px(a) + " - " + f_px(b)
 f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
 f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
 f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
+f_jsuivi(string r, int s) => f_jscen(r) + f_jsens(s) + f_jpos()
 """
 # Meme envoi, ecrit une fois. Informations et pre-alertes simples SEULEMENT : entree, TP, stop et sortie gardent leur ecriture d'origine.
 ENVOI = """f_info(string t, string j) => alert(f_bip(t, j + f_jtexte(t)), alert.freq_once_per_bar_close)
 """
 APRES_BIP = 'f_bip(string lisible, string json) => lisible + f_signe() + (envoyerJson ? "\\n" + json : "")\n'
-INFOS = ("t4", "tz", "tC", "tMort", "tRet", "tCas0", "tRef", "tRel", "tCas", "tSc", "tCom")
+INFOS = ("t4", "tz", "tC", "tMort", "tRet", "tCas0", "tRef", "tRel", "tCas", "tSc", "tCom", "tPro")
 COTES = ("f_cote", "au-dessus de ", "sous "), ("f_av", "ACHAT", "VENTE"), ("f_avl", "ACHAT (long)", "VENTE (short)")
 BIP = 'f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""\n'
 
@@ -378,6 +379,7 @@ def court(s):
 
 
 def _court(b):
+    b = re.sub(r"f_jscen\(scenSuivi\) \+ f_jsens\((\w+)\) \+ f_jpos\(\)", r"f_jsuivi(scenSuivi, \1)", b)
     b = re.sub(rf"alert\(f_bip\(({'|'.join(INFOS)}), (.*) \+ f_jtexte\(\1\)\), alert\.freq_once_per_bar_close\)", r"f_info(\1, \2)", b)
     b = re.sub(r"f_px\((\w+)\) *\+ f_bipTop\(\1\)", r"f_deux(\1)", b)
     for nom, a, v in COTES:

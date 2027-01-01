@@ -2205,6 +2205,7 @@ f_de(float a, float b) => calc.f_px(a) + " - " + calc.f_px(b)
 f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
 f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
 f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
+f_jsuivi(string r, int s) => calc.f_jscen(r) + calc.f_jsens(s) + f_jpos()
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
@@ -2939,7 +2940,7 @@ bool   scVif = scE >= 1 and scE <= 3
 // POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
 int    mvS  = vSens != 0 ? 0 : mvV != 0 ? mvV : trS
 bool   mvC  = mvS == -scS and mvS != 0      // contre le scenario
-string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
+string mvN  = (mvS == 1 ? "REBOND A LA HAUSSE " : "REPLI A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
 [mvB, mvH, mvZ, _] = f_cible(-mvS, close)
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + calc.f_px(math.abs(close - mvX)) + " depuis " + calc.f_px(mvX) + "\nFini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB))
      + "\nArret probable " + f_deux(mvS == 1 ? mvB : mvH) + " (" + mvZ + ")" + (trS == -mvS ? " ; surcharge : il peut s'arreter ici" : "") + "\n"
@@ -2952,7 +2953,7 @@ float scSL = (scS == 1 ? scB : scH) - scS * 0.25 * atr15
 string scPlan = not scVif ? "" : "Plan manuel : entree " + f_deux(scV) + ", SL " + f_deux(scSL) + ", TP vise " + f_deux(scS == 1 ? plB : plH) + " (" + plN + ")\n"
 string scEtat = scE == 3 and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
 string scAction = mvC and mvV != 0 ? "pas de " + scMot + " pendant ce mouvement : laisse le prix finir." : scE == 1 ? "Attendre le retour vers " + calc.f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
-     : scE == 2 or scE == 3 and not scOk ? (scE == 2 ? "Le prix teste la zone" : "La zone tient") + ". Attendre la " + scCl + "."
+     : scE == 2 or scE == 3 and not scOk ? "Attendre la " + scCl + "."
      : scE == 3 ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
 f_lit(int d, float v) => (d == scS ? "dans le sens" : d == -scS ? "encore contre" : "neutre") + ", RSI " + str.tostring(v, "#") + (v <= 30 ? " TROP VENDU" : v >= 70 ? " TROP ACHETE" : "")
@@ -3043,7 +3044,7 @@ if vSens != 0 and m1Entre and m1Sens == -vSens and nz(bipInverse) != m1T
     string tInv = "🔄 RETOURNEMENT CONTRE TA POSITION — " + syminfo.ticker + "  " + f_av(vSens)
          + "\nLa " + nomDecl + " se retourne a la " + (m1Sens == 1 ? "HAUSSE" : "BAISSE") + ". Le systeme reste en position."
          + "\nStop a respecter  " + f_deux(stopEff)
-    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + calc.f_jscen(scenSuivi) + calc.f_jsens(vSens) + f_jpos() + calc.f_jtexte(tInv)), alert.freq_once_per_bar_close)
+    alert(f_bip(tInv, f_jbase("RETOURNEMENT") + f_jsuivi(scenSuivi, vSens) + calc.f_jtexte(tInv)), alert.freq_once_per_bar_close)
 bipPlan := planAffiche
 
 // Le dernier objectif ferme la position : on garde le sens de la bougie d'avant pour l'annoncer.
@@ -3056,14 +3057,14 @@ if sensBip != 0
     if vT1 and not vT1[1]
         string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj)
              + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        alert(f_bip(t1, f_jbase("TP1") + calc.f_jscen(scenSuivi) + calc.f_jsens(sensBip) + f_jpos() + calc.f_jp("tp1", vObj) + calc.f_jtexte(t1)), alert.freq_once_per_bar_close)
+        alert(f_bip(t1, f_jbase("TP1") + f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp1", vObj) + calc.f_jtexte(t1)), alert.freq_once_per_bar_close)
     if vT2 and not vT2[1]
         string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj2)
-        alert(f_bip(t2, f_jbase("TP2") + calc.f_jscen(scenSuivi) + calc.f_jsens(sensBip) + f_jpos() + calc.f_jp("tp2", vObj2) + calc.f_jtexte(t2)), alert.freq_once_per_bar_close)
+        alert(f_bip(t2, f_jbase("TP2") + f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp2", vObj2) + calc.f_jtexte(t2)), alert.freq_once_per_bar_close)
     if vT3 and not vT3[1]
         string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj3)
              + "\nTous les objectifs sont pris."
-        alert(f_bip(t3, f_jbase("TP3") + calc.f_jscen(scenSuivi) + calc.f_jsens(sensBip) + f_jpos() + calc.f_jp("tp3", vObj3) + calc.f_jtexte(t3)), alert.freq_once_per_bar_close)
+        alert(f_bip(t3, f_jbase("TP3") + f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp3", vObj3) + calc.f_jtexte(t3)), alert.freq_once_per_bar_close)
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + f_av(vSens)
@@ -3085,7 +3086,7 @@ if sensBip != 0
             string tPro = "🎙 SUIVI DE POSITION — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + (danger ? "\nLe prix revient vers ton stop  " + f_deux(stopEff) + "\nNe deplace pas ton stop."
                  : "\n" + str.tostring(math.floor(part * 100)) + " % du chemin vers TP " + str.tostring(tpN) + "  " + f_deux(cible) + "\nStop en place  " + f_deux(stopEff))
-            alert(f_bip(tPro, f_jbase("PROGRESSION") + calc.f_jscen(scenSuivi) + calc.f_jsens(vSens) + f_jpos() + calc.f_jp("niveau", danger ? stopEff : cible) + calc.f_jtexte(tPro)), alert.freq_once_per_bar_close)
+            f_info(tPro, f_jbase("PROGRESSION") + f_jsuivi(scenSuivi, vSens) + calc.f_jp("niveau", danger ? stopEff : cible))
             progE := math.max(progE, etape)
             progD := progD or danger
         // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
@@ -3097,7 +3098,7 @@ if sensBip != 0
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
                  + (na(cible) ? "" : "\nProchain objectif : TP " + str.tostring(tpN) + "  " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
-            f_info(tCom, f_jbase("PROGRESSION") + calc.f_jscen(scenSuivi) + calc.f_jsens(vSens) + f_jpos())
+            f_info(tCom, f_jbase("PROGRESSION") + f_jsuivi(scenSuivi, vSens))
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
@@ -3106,7 +3107,7 @@ if sensBip != 0
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
-        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + calc.f_jscen(scenSuivi) + calc.f_jsens(sensBip) + f_jpos() + calc.f_jp("stop_suiveur", vSui) + calc.f_jtexte(tSui)), alert.freq_once_per_bar_close)
+        alert(f_bip(tSui, f_jbase("STOP_DEPLACE") + f_jsuivi(scenSuivi, sensBip) + calc.f_jp("stop_suiveur", vSui) + calc.f_jtexte(tSui)), alert.freq_once_per_bar_close)
         bipSui := vSui
 else
     bipSui := na
