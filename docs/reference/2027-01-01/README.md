@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6413149862 (script v28), GOLD 6413151169 (v22), DOLLAR 6413151092 (v19), créées à 14 h 49. Les précédentes sont supprimées : trois alertes actives en tout.
+- Alertes « Any alert() function call », 1 min : BTC 6413334309 (script v34), GOLD 6413334803 (v31), DOLLAR 6413334792 (v25), créées à 15 h 35. Les précédentes sont supprimées : trois alertes actives en tout.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -102,3 +102,19 @@ Frais comptés : 5 points par trade BTC, 0,3 point or. 4 h approchée par la moy
 - Or, 29/11 au 01/01 : sommet ou creux 3 min, surcharge 3 min, clôture 3 min, objectif 2 fois le risque : 174 trades, 34 % gagnants, +95 points, dernier quart négatif.
 - BTC, 07/12 au 01/01 : niveau 15 min, surcharge 3 min, clôture 3 min, objectif 2 fois le risque : 118 trades, 41 % gagnants, +1 724 points, 3 quarts sur 4 négatifs.
 - Aucune règle assez régulière pour être activée.
+
+## 15 h à 15 h 45 : long manqué, un seul plan, suiveur, dollar du robot
+- Scripts installés : TABLEAU BTC v34.0, GOLD v31.0, DOLLAR v25.0 = commit 89fe376f. Versions non compilées : GOLD v23, v24, v25.
+- Long de 13 h 48 : la zone 49 312,90 cassée mettait le scénario en pause 3 minutes, pendant que 49 199,06 était touché. La zone suivante est maintenant suivie tout de suite (vérifié en Replay, confirmé à 13 h 58).
+- Un seul plan à la fois : celui d'ALIGN s'il en prévoit un, sinon celui du retest. Tracé, tableau, case Prix et Telegram ont les mêmes niveaux.
+- Chaque script ne garde que le code de son marché (`figer`). Les fonctions et la boucle du moteur ne changent pas.
+- Robot : PR #1817 fusionnée (15d80375). Le dollar vient des messages de TABLEAU GOLD ; EUR/USD garde Swissquote.
+
+### ANALYSE et SIMULATION (1 min TradingView, 21/12 au 01/01, niveaux approchés, frais comptés, rien d'installé dans le moteur)
+Sortie : SL 0,5 ATR derrière l'extrême, entrée à +1 fois le risque, puis derrière le dernier creux ou sommet 1 min.
+- Retest avec 1 ou 2 RSI (1, 3, 5 min) en surcharge, clôture au-delà du niveau, tendance 1 min pas contre : BTC 123 trades, 57 %, +10 671 (3 864 / 6 807) ; or 101 trades, 56 %, +134 (104 / 30).
+- Sans la tendance, retournement du RSI 1 et 3 min et bougie : BTC +6 199, or +137. Ordre posé au niveau : BTC +1 746, or +88.
+- Aucune surcharge : BTC +4 295 (3 778 / 517), or -132. Les trois en surcharge : BTC +1 849, or -26.
+- Contre la 4 h, avec 1 ou 2 surcharges : BTC 45 trades, +3 180 (279 / 2 902) ; or 36 trades, 0.
+- Suiveur derrière un order block 15 min : BTC +6 531, or +43. Derrière le creux 1 min : BTC +10 652, or +133.
+- Short du 1er janvier (49 530 vers 48 624) : retest confirmé à 15 h 00 sans surcharge, 4 h en hausse. Aucune règle mesurée ne le prend de façon fiable sur les deux marchés.
