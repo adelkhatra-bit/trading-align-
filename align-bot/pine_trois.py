@@ -338,10 +338,12 @@ float teQh = ta.highest(16)
 string teM = ""
 bool   teC = teD != 0 and time > teT and (close - teV) * teD > 0 and (close - open) * teD > 0
 if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
+    // 17 h 08 : « qu'il envoie bien des positions dans les deux sens ». Signal contraire pendant un TEST deja protege (TP 1 touche) : il se ferme, l'autre s'ouvre.
+    bool teEnt = time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
     if teO
         bool st = teS == 1 ? low <= teL : high >= teL
         float ga = ((teS == 1 ? high : low) - teE) * teS
-        if st or ferme
+        if st or ferme or teEnt and teD == -teS and teK > 0
             float g = ((st ? teL : close) - teE) * teS - (estBtc ? 5 : 0.3)
             teO := false
             teN += 1
@@ -355,14 +357,14 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
                 teL := teS == 1 ? math.max(teL, teE, teQb) : math.min(teL, teE, teQh)
             teM := k > teK ? "TP " + str.tostring(k) + " ATTEINT" : (teL - teA) * teS > 0.5 * atr15 ? "STOP DEPLACE" : ""
             teK := k
-    else if time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
+    if teEnt and not teO
         teO := true
         teS := teD
         teE := close
         teL := teX - teD * 0.5 * atr15
         teR := (teE - teL) * teS
         teK := 0
-        teM := "ENTREE"
+        teM := "ENTREE" + (teM == "" ? "" : ", precedent " + teM)
         teJ += joursMesure > 0 ? "\\n" + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (teS == 1 ? " L " : " S ") + f_px(teE) + " SL " + f_px(teL) + " RSI " + str.tostring(teU) + " 4h " + str.tostring(d240 * teS) : ""
     if teM != ""
         teA := teL
