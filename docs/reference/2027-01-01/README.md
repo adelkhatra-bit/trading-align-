@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6412975985 (script v24), GOLD 6412977037 (v15), DOLLAR 6412977039 (v15), créées à 13 h 56. Les précédentes (v2, v11/v8, v23/v14) sont supprimées : trois alertes actives en tout.
+- Alertes « Any alert() function call », 1 min : BTC 6413031310 (script v25), GOLD 6413031318 (v16), DOLLAR 6413031327 (v16), créées à 14 h 15. Les précédentes sont supprimées : trois alertes actives en tout.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -74,3 +74,14 @@ Réussite = 1 ATR 15 min dans le sens avant 0,5 ATR contre ; le hasard donne 33 
 - BTC, 896 touches : 35 % ; surcharge moyenne 1-3-5 min de 5 à 15 points : 41 à 44 % ; au-delà de 20 : 30 %.
 - OR, 655 touches : 37 % ; aucune progression selon la surcharge (31 à 40 %).
 - Conclusion : effet non confirmé sur l'or. La surcharge reste une information et ne déplace aucun niveau.
+
+## 14 h 10 à 14 h 30 : tolérance, déclencheur au niveau, branches
+- Scripts : TABLEAU BTC v25.0, GOLD v16.0, DOLLAR v16.0 = commit 6c1ba056. Retest compté à 0,1 ATR 15 min près ; déclencheur au niveau du retest.
+- Cause du long raté : creux à 49205.65 pour un niveau à 49199.06, puis +190 points ; déclencheur placé à 49386.
+- 17 branches de `BRANCHES_A_SUPPRIMER.csv` supprimées depuis GitHub (94 -> 77), `main` inchangé. Pour en recréer une : reprendre sa référence dans ce fichier.
+
+### SIMULATION : entrer sur les RETEST (bougies TradingView 1 min, 21/12 au 01/01, niveaux approchés par les sommets et creux 15 min)
+Frais comptés : 5 points par trade BTC, 0,3 point or. 4 h approchée par la moyenne 20.
+- Entrée au contact : perd sur les deux marchés.
+- Confirmation 1 min, sens de la 4 h, objectif 2 fois le risque : BTC 287 trades, 40 % gagnants, +2 584 points (+1 268 / +1 316 par moitié) ; OR 221 trades, 35 % gagnants, -47,8 points.
+- Non installé : 11 jours seulement, une règle choisie parmi huit, et l'or perd.
