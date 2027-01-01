@@ -1742,6 +1742,7 @@ var int   teK = 0      // objectifs atteints
 var int   teN = 0
 var int   teG = 0
 var float teP = 0.0
+var string teJ = ""      // leur liste, seulement quand on rejoue les derniers jours
 int          scAs = 0
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
@@ -2596,7 +2597,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
 // ferme le trade. Mesure sur 11 jours seulement : comptees a part, jamais un PLAN, aucun ordre. Le moteur ne lit rien d'ici.
 string teM = ""
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
-string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts"
+string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts" + teJ
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3

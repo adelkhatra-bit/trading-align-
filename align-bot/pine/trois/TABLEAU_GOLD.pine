@@ -1900,6 +1900,7 @@ var int   teK = 0      // objectifs atteints
 var int   teN = 0
 var int   teG = 0
 var float teP = 0.0
+var string teJ = ""      // leur liste, seulement quand on rejoue les derniers jours
 int          scAs = 0
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
@@ -2966,6 +2967,7 @@ if bonneUT and barstate.isconfirmed and envoiTest
             teN += 1
             teG += g > 0 ? 1 : 0
             teP += g
+            teJ += joursMesure > 0 ? " = " + calc.f_px(g) : ""
             teM := "TERMINE, " + (g > 0 ? "GAIN " : "PERTE ") + calc.f_px(math.abs(g)) + " pts"
         else
             int k = math.max(teK, math.min(3, int(ga / teR)))
@@ -2983,10 +2985,11 @@ if bonneUT and barstate.isconfirmed and envoiTest
         teR := (teE - teL) * teS
         teK := 0
         teM := "ENTREE"
+        teJ += joursMesure > 0 ? "\n" + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (teS == 1 ? " L " : " S ") + calc.f_px(teE) + " SL " + calc.f_px(teL) + " RSI " + str.tostring(scK) + " 4h " + str.tostring(d240 * teS) : ""
     if teM != ""
         teA := teL
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
-string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts"
+string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts" + teJ
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
