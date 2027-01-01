@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '86cbc052d7fb657d', 'BTC': 'c76ce4e635b2e415', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '8184a0b342d43628', 'BTC': '32bd2f3c41952e5f', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -304,17 +304,18 @@ class TroisTableaux(unittest.TestCase):
     def test_l_entree_dit_pourquoi(self):
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            for x in ('"\\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ")', '"\\n3 min " + calc.f_mot(d3brut)', '". RSI 5 min " + str.tostring(rsi5, "0")'):
+            for x in ('"\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ")', '"\\n🧭 3 min " + calc.f_mot(d3brut)', '". RSI 5 min " + str.tostring(rsi5, "0")'):
                 self.assertIn(x, t)
 
-    def test_vt_markets_dans_le_tableau_jamais_dans_un_message(self):
-        """Colonne du tableau prive seulement : l'AMF a des sites VT Markets sur sa liste noire."""
+    def test_vt_markets_dans_le_tableau_et_dans_les_deux_messages(self):
+        """Colonne du tableau ; dans l'entree et la pre-alerte, l'ecart seul, rangee que le robot transforme en bloc sous TopStep."""
         for m in p.MARCHES:
             t = p.final(m)
-            self.assertEqual(t.count("VT Markets\""), 0 if m == "DOLLAR" else 1)
-            self.assertEqual(t.count("vtE"), 4 if m == "BTC" else 0)
+            self.assertEqual(t.count('"VT Markets"'), 0 if m == "DOLLAR" else 1)
+            self.assertEqual(t.count("vtX"), 0 if m == "DOLLAR" else 3)
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
+        self.assertIn('string vtX = "\\n🔎 Ecart VT Markets  0.0"', p.final("GOLD"))
 
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""

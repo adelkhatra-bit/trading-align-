@@ -989,8 +989,8 @@ def avec_strategie(s):
         ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN) : na"),
         ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", au prix du marche" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
         # Adel, 23 h 13 : « qu'il justifie pourquoi il donne un point d'entree. Est-ce qu'il y a un order block ou un support ? » Zone, 3 et 5 min, RSI : ceux du moteur.
-        ('         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict', '         + "\\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_px(planBas) + " / " + f_px(planHaut)) + " touche, confirme en 1 min"'
-         ' + "\\n3 min " + f_mot(d3brut) + ", 5 min " + f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")\n         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict'),
+        ('         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict', '         + "\\n🔎 Pourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_px(planBas) + " / " + f_px(planHaut)) + " touche, confirme en 1 min"'
+         ' + "\\n🧭 3 min " + f_mot(d3brut) + ", 5 min " + f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")\n         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict'),
         # Le robot n'accepte sur l'or un SL de moins d'un ATR 15 min que pour un order block declare (0,10 a 0,75 ATR) : 4 entrees sur 8 auraient ete refusees.
         ('f_jsens(aSens)\n         + f_jp("entry", aEnt)', 'f_jsens(aSens) + (etat.bk ? ",\\"ob\\":true" : "")\n         + f_jp("entry", aEnt)'),
         # En attente de son retest, le breaker block est un niveau de retest comme les autres : pre-alerte, trace, tableau.
@@ -999,7 +999,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 10)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 25)'),
     ):
         s = remplacer(s, a, b)
     return s
@@ -1015,19 +1015,21 @@ def avec_vt(s, marche):
 
     VT Markets n'est pas cote sur TradingView. Mesure le 1er janvier sur vtmarkets.com : BTC 47 a 59 points au-dessus de CRYPTO:BTCUSD, comme
     BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend.
-    Rien dans les messages : l'AMF a des sites VT Markets sur sa liste noire et la publicite des CFD est interdite en France. Decision d'Adel attendue."""
+Le message porte l'ecart ; le robot en fait le bloc VT Markets sous TopStep (Adel, 23 h 44, 23 h 49 et 23 h 50)."""
     ecart = "0.0" if marche == "GOLD" else 'request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close'
     for a, b in (
-        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_face(int r, string a, string b, string top) =>\n"
+        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nstring vtX = \"\\n🔎 Ecart VT Markets  \" + str.tostring(vtE, \"0.0\")\nf_face(int r, string a, string b, string top) =>\n"
          "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
          "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
+        ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + vtX + "\\n"\n'),
+        ('         + "\\n🔎 Pourquoi : "', '         + vtX\n         + "\\n🔎 Pourquoi : "'),
         ("DECAL, f_top(np))\n", "DECAL, f_top(np))\n                            table.cell_set_text(t, 5, i + 3 + DECAL, f_px(np + vtE))\n"),      # le plan prevu aussi
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
     if marche == "GOLD":      # VT Markets cote l'or au comptant comme ce graphique (3576,84 pour 3576,95) : meme nombre, sans calcul
-        s = remplacer(s, "float vtE = 0.0\n", "")
+        s = remplacer(s, 'float vtE = 0.0\nstring vtX = "\\n🔎 Ecart VT Markets  " + str.tostring(vtE, "0.0")\n', 'string vtX = "\\n🔎 Ecart VT Markets  0.0"\n')
         s = remplacer(s, 'float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE\n', 'string v = str.match(b, "[0-9]+[.][0-9]+")\n')
         s = remplacer(s, '"VT Markets" : f_px(v)', '"VT Markets" : v == "" ? "—" : v')
         s = s.replace("f_px(np + vtE)", "f_px(np)").replace("f_px(v + vtE)", "f_px(v)")
