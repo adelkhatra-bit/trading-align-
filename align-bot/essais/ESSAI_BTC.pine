@@ -2155,15 +2155,11 @@ if barstate.islast
     f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
     f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
     f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
-    f_face(1, "", "TradingView", titreTop)
-    f_face(2, "Prix", calc.f_px(close), f_top(close))
-    f_face(3, "Entree", calc.f_px(aEnt), f_topMoi(aEnt))
-    f_face(4, "Stop", calc.f_px(aStop) + f_mnt(aStop, aEnt, aSens), f_topMoi(aStop))
-    f_face(5, "TP 1", (enPos and vT1 ? "atteint " + calc.f_px(aObj1) : calc.f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens), f_topMoi(aObj1))
-    if nbObj >= 2
-        f_face(6, "TP 2", (enPos and vT2 ? "atteint " + calc.f_px(aObj2) : calc.f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens), f_topMoi(aObj2))
-    if nbObj >= 3
-        f_face(7, "TP 3", (enPos and vT3 ? "atteint " + calc.f_px(aObj3) : calc.f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens), f_topMoi(aObj3))
+    array<string> fN = array.from("", "Prix", "Entree", "Stop", "TP 1", "TP 2", "TP 3")
+    array<string> fV = array.from("TradingView", calc.f_px(close), calc.f_px(aEnt), calc.f_px(aStop) + f_mnt(aStop, aEnt, aSens), (enPos and vT1 ? "atteint " + calc.f_px(aObj1) : calc.f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens), (enPos and vT2 ? "atteint " + calc.f_px(aObj2) : calc.f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens), (enPos and vT3 ? "atteint " + calc.f_px(aObj3) : calc.f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
+    array<string> fT = array.from(titreTop, f_top(close), f_topMoi(aEnt), f_topMoi(aStop), f_topMoi(aObj1), f_topMoi(aObj2), f_topMoi(aObj3))
+    for i = 0 to 3 + nbObj
+        f_face(i + 1, array.get(fN, i), array.get(fV, i), array.get(fT, i))
     f_ligne(8, "Risque", enPos ? str.tostring(math.max((vEnt - stopEff) * vSens, 0), format.mintick) + " pts restants" : plan ? str.tostring(risque, format.mintick) + " pts  ·  gain " + str.tostring(gain1, "#.#") + " x" : "—")
     f_face(9, "Stop suiveur", ligneSui, vSens == 0 or na(vSui) ? "—" : f_topMoi(vSui))
     bool auPlan = vSens != 0 or gSens != 0

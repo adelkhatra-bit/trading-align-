@@ -1031,11 +1031,33 @@ def avec_vt(s, marche):
     return s
 
 
+def en_boucle(s):
+    # Les sept lignes TradingView / TopStep / VT Markets passent dans une boucle : memes textes, memes cellules, sept fois moins de code compile (l'or depassait).
+    i = s.index('    f_face(1, "", "TradingView", titreTop)\n')
+    j = s.index("\n    f_ligne(8, ", i) + 1
+    l = [x.strip() for x in s[i:j].split("\n") if "f_face(" in x]
+    args = []
+    for x in l:      # f_face(rang, nom, tv, top) : decoupe aux virgules de premier niveau
+        x, prof, bouts, txt = x[x.index("(") + 1:-1], 0, [""], False
+        for c in x:
+            txt ^= c == '"'
+            prof += 0 if txt else (c in "([") - (c in ")]")
+            if c == "," and not prof and not txt:
+                bouts.append("")
+            else:
+                bouts[-1] += c
+        args.append([b.strip() for b in bouts])
+    assert [a[0] for a in args] == list("1234567"), args
+    s = s[:i] + "".join(f"    array<string> {nom} = array.from({', '.join(a[k] for a in args)})\n" for nom, k in (("fN", 1), ("fV", 2), ("fT", 3))) + (
+        "    for i = 0 to 3 + nbObj\n        f_face(i + 1, array.get(fN, i), array.get(fV, i), array.get(fT, i))\n") + s[j:]
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
         return alleger(figer(s, marche))
-    s = alleger(figer(avec_vt(avec_strategie(s), marche), marche))
+    s = alleger(en_boucle(figer(avec_vt(avec_strategie(s), marche), marche)))
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
