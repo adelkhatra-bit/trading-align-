@@ -1,0 +1,38 @@
+# Référence ALIGN du 1er janvier 2027
+
+À lire avant toute nouvelle analyse : ne pas refaire ce qui est ici. Heures de Paris.
+
+## PRODUCTION (vérifié)
+- Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
+- Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
+- Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
+- Alertes « Any alert() function call », 1 min : BTC 6412375033, GOLD 6412377886, DOLLAR 6412382726. Anciennes alertes v172 absentes.
+- Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
+- Robot : `main` 42d62f19, relais toutes les 3 h.
+- Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
+
+## TELEGRAM, messages réels lus dans le canal VIP
+- GOLD OR-261229-0232 : pré-alerte 02:36, entrée 3611.67 à 02:37, TP 1 à 03:08, stop déplacé, sortie en gain +0.57 pt à 03:47.
+- GOLD OR-261229-1310 : entrée 3588.47 à 13:17, stop à 14:32, -7.87 pts.
+- BTC BTC-261229-0907 : zone 09:01 et 09:08, entrée 48544.37 à 09:22, suivi 09:44 et 11:46. Aucun message de stop ensuite : refus de version, corrigé le 1er janvier à 02:10.
+- Doublons réels le 29/12 : pré-alerte 02:36:20 et 02:36:22 ; TP 1 03:08:23 et 03:08:28 ; objectif repoussé 03:11:24 et 03:11:26.
+- Non prouvés en réel : TP 2, TP 3, approche d'un TP, annulation (le dernier message d'annulation date du 28/12 à 14:22).
+
+## ANALYSE
+- Voir DIAGNOSTIC_RETOURNEMENTS.html (RSI, surcharge, zones, 50 %).
+- Short BTC du 31/12 à 23:20 : le prix est revenu tester l'ancien support cassé 49400.01 - 49685.09, annoncé par ALIGN à 18:01 pour information. Le moteur ne sait pas entrer sur ce type de zone.
+- Une zone 15 min n'existe qu'après 3 ATR de rebond : 1 h 30 à 2 h 25 de retard sur ces retournements.
+
+## SIMULATION (jamais une preuve de production)
+Points nets, frais 0,5 (or) et 30 (BTC). Or : 13/09-23/10 puis 25/10-31/12. BTC : 26/10-29/11 puis 30/11-01/01. Format : trades / gagnés / nuls / perdus / points.
+
+| Règle | Or 1 | Or 2 | BTC 1 | BTC 2 |
+|---|---|---|---|---|
+| Principe actuel (clôture 1 min, 4 h jamais contre, annulation au milieu) | 42/7/11/24/+62,7 | 53/11/9/33/+212,2 | 43/10/10/23/+6338,7 | 42/8/12/22/+8111,9 |
+| Premier contact (ordre au bord) | 32/3/9/20/+13,4 | 71/13/17/41/+188,8 | 71/12/19/40/+8729,2 | 59/12/16/31/+6649,9 |
+| Ordre au 50 % | 59/4/21/34/-48,1 | 77/10/16/51/-24,1 | 59/4/8/47/-6888,3 | 46/7/6/33/-2495,7 |
+| Cassure, retest, clôture 1 min | 73/7/17/49/-191,4 | 71/9/25/37/-111,7 | 62/14/14/34/+13431,2 | 48/8/7/33/+9573 |
+| Cassure, retest, 4 h jamais contre | 48/5/8/35/-181,7 | 25/2/10/13/+68,6 | 44/9/9/26/+9761,8 | 38/6/5/27/+6868,1 |
+| Surcharge 1, 3 et 5 min à la place de la 4 h | 40/6/14/20/+19,9 | 47/9/12/26/+343,7 | 62/6/21/35/-7795,8 | 47/8/13/26/+3960,9 |
+
+Fragilité de « cassure, retest » sur BTC : sans les 2 meilleurs trades, +2108 puis -2571 ; gain surtout fait par les shorts.
