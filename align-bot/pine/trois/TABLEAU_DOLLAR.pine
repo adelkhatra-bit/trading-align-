@@ -2838,7 +2838,7 @@ if barstate.isconfirmed
     if (close - rpM) * rpS <= 0      // milieu atteint : fini
         rpS := 0
 if barstate.islast and rpS != 0
-    f_marque(rpM, "↩ REPLI PROBABLE vers\n" + f_deux(rpM) + "\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_left)
+    f_marque(rpM, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " PROBABLE vers\n" + f_deux(rpM) + "\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_right)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
