@@ -870,6 +870,7 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
                 for z in bks
                     if z.c == 0 and (c - z.p) * z.s < 0
                         z.c := bN
+                        z.t := 0
                     z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20
                 if ms != 0
                     for y = 1 to 20
@@ -882,27 +883,35 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
         while y > 0
             y -= 1
             Bloc z = array.get(bks, y)
-            int   s = -z.s
+            // Adel, 1er janvier 2027, 22 h 51 : « order block, support : pre-alerte, puis il valide l'entree ». Order block 15 min intact : meme retest, dans SON sens,
+            // si 3 et 5 min ne sont pas contre ; une seule fois. Rejeu approche, SL 50 / 5 points, frais compris : BTC 11 jours 26 trades, 8 gagnants, +964 a +1 380 ;
+            // or 22 trades, 8 gagnants, +29 a +51. Positif par moitie, long et short ; mieux que 81 a 98 % des memes trades decales. Regle choisie parmi 8.
+            bool  ob = z.c == 0
+            int   s = ob ? z.s : -z.s
+            float n = ob ? z.l : z.p
             float e = s == 1 ? low : high
-            float w = (close - z.p) * s
-            bool fini = bN - math.max(z.j, z.c) > (z.c == 0 ? 192 : 96) or z.m and (close - z.l) * s < -0.1 * atr15
-            if z.m and not fini
-                if s == 1 and na(bAh)
+            float w = (close - n) * s
+            bool fini = bN - math.max(z.j, z.c) > (ob ? 192 : 96) or not ob and z.m and (close - z.l) * s < -0.1 * atr15
+            if ob and (close - z.p) * s < 0
+                z.t := -2
+            if (ob ? z.t > -2 : z.m) and not fini
+                if not ob and s == 1 and na(bAh)
                     bAb := z.l
                     bAh := z.p
-                if s == -1 and na(bVh)
+                if not ob and s == -1 and na(bVh)
                     bVb := z.p
                     bVh := z.l
                 if z.t == 0
                     z.t := w > 0.5 * atr15 ? -1 : 0
                 else if z.t == -1
-                    z.t := (e - z.p) * s <= 0 ? bar_index : -1
+                    z.t := (e - n) * s <= 0 ? bar_index : -1
                 else
-                    fini := bar_index - z.t > 30
-                    if w > 0 and (close - open) * s > 0
-                        fini := true
-                        if (s == 1 ? suB : suH) >= z.t - 5
-                            bkS := s
+                    bool pris = w > 0 and (close - open) * s > 0
+                    if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
+                        bkS := s
+                    pris := pris or bar_index - z.t > 30
+                    fini := pris and not ob
+                    z.t := pris ? -2 : z.t
             if fini
                 array.remove(bks, y)
     bool parBk = moteurActif and bkS != 0 and libre and (estBtc or d240 != -bkS)
@@ -959,7 +968,7 @@ def avec_strategie(s):
         ("nz(d3brut), rsi3, rt3, nz(bg3))", "nz(d3brut), rsi3, etat.rt3, etat.bg3)"),
         ("    [d5,   rsi5, rt5, bg5]   = request", '    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())\n    [d5,   rsi5, rt5, bg5]   = request'),
         ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh) : na"),
-        ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", zone cassee puis retestee (breaker block 15 min), RSI en surcharge. Regle recente" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
+        ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", order block 15 min reteste et confirme en 1 min. Regle recente" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
         # Le robot n'accepte sur l'or un SL de moins d'un ATR 15 min que pour un order block declare (0,10 a 0,75 ATR) : 4 entrees sur 8 auraient ete refusees.
         ('f_jsens(aSens)\n         + f_jp("entry", aEnt)', 'f_jsens(aSens) + (etat.bk ? ",\\"ob\\":true" : "")\n         + f_jp("entry", aEnt)'),
         # En attente de son retest, le breaker block est un niveau de retest comme les autres : pre-alerte, trace, tableau.

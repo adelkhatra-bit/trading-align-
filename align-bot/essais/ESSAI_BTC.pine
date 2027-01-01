@@ -1342,6 +1342,7 @@ f_moteur() =>
                 for z in bks
                     if z.c == 0 and (c - z.p) * z.s < 0
                         z.c := bN
+                        z.t := 0
                     z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20
                 if ms != 0
                     for y = 1 to 20
@@ -1354,27 +1355,35 @@ f_moteur() =>
         while y > 0
             y -= 1
             Bloc z = array.get(bks, y)
-            int   s = -z.s
+            // Adel, 1er janvier 2027, 22 h 51 : « order block, support : pre-alerte, puis il valide l'entree ». Order block 15 min intact : meme retest, dans SON sens,
+            // si 3 et 5 min ne sont pas contre ; une seule fois. Rejeu approche, SL 50 / 5 points, frais compris : BTC 11 jours 26 trades, 8 gagnants, +964 a +1 380 ;
+            // or 22 trades, 8 gagnants, +29 a +51. Positif par moitie, long et short ; mieux que 81 a 98 % des memes trades decales. Regle choisie parmi 8.
+            bool  ob = z.c == 0
+            int   s = ob ? z.s : -z.s
+            float n = ob ? z.l : z.p
             float e = s == 1 ? low : high
-            float w = (close - z.p) * s
-            bool fini = bN - math.max(z.j, z.c) > (z.c == 0 ? 192 : 96) or z.m and (close - z.l) * s < -0.1 * atr15
-            if z.m and not fini
-                if s == 1 and na(bAh)
+            float w = (close - n) * s
+            bool fini = bN - math.max(z.j, z.c) > (ob ? 192 : 96) or not ob and z.m and (close - z.l) * s < -0.1 * atr15
+            if ob and (close - z.p) * s < 0
+                z.t := -2
+            if (ob ? z.t > -2 : z.m) and not fini
+                if not ob and s == 1 and na(bAh)
                     bAb := z.l
                     bAh := z.p
-                if s == -1 and na(bVh)
+                if not ob and s == -1 and na(bVh)
                     bVb := z.p
                     bVh := z.l
                 if z.t == 0
                     z.t := w > 0.5 * atr15 ? -1 : 0
                 else if z.t == -1
-                    z.t := (e - z.p) * s <= 0 ? bar_index : -1
+                    z.t := (e - n) * s <= 0 ? bar_index : -1
                 else
-                    fini := bar_index - z.t > 30
-                    if w > 0 and (close - open) * s > 0
-                        fini := true
-                        if (s == 1 ? suB : suH) >= z.t - 5
-                            bkS := s
+                    bool pris = w > 0 and (close - open) * s > 0
+                    if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
+                        bkS := s
+                    pris := pris or bar_index - z.t > 30
+                    fini := pris and not ob
+                    z.t := pris ? -2 : z.t
             if fini
                 array.remove(bks, y)
     bool parBk = bkS != 0 and libre
@@ -2348,7 +2357,7 @@ if scenSuivi == ""
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
-         + "\n👉 ENTRE TOUT DE SUITE" + (etat.bk ? ", zone cassee puis retestee (breaker block 15 min), RSI en surcharge. Regle recente" : ", le prix a touche l'entree annoncee")
+         + "\n👉 ENTRE TOUT DE SUITE" + (etat.bk ? ", order block 15 min reteste et confirme en 1 min. Regle recente" : ", le prix a touche l'entree annoncee")
          + "\nEntree  " + f_deux(aEnt)
          + "\nStop  "   + f_deux(aStop)
          + "\nTP 1  "   + f_deux(aObj1)
