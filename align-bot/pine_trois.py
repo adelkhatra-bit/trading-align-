@@ -954,9 +954,9 @@ CHAMPS = """    int d3 = 0
 BON = """    // Adel, 23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies pour un long, jamais en dessous pour un short », MACD qui confirme.
     // LONG : MACD 1 min qui remonte ET prix dans la moitie basse des 30 dernieres minutes ; SHORT : l'inverse. Rejeu approche des retests, frais compris :
     // BTC 42 trades +428 sans, 32 trades +603 avec ; or 30 trades +19 sans, 21 trades +11 avec. Exiger la surcharge RSI partout fait perdre (BTC -160).
-    [mL, mS, mH] = ta.macd(close, 12, 26, 9)
+    [_, _, mcd] = ta.macd(close, 12, 26, 9)
     float mil = math.avg(ta.highest(30), ta.lowest(30))
-    int bon = mH > mH[1] and close <= mil ? 1 : mH < mH[1] and close >= mil ? -1 : 0
+    int bon = mcd > mcd[1] and close <= mil ? 1 : mcd < mcd[1] and close >= mil ? -1 : 0
 """
 LIBRE = "vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000))"
 
