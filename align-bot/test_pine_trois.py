@@ -65,6 +65,11 @@ class TroisTableaux(unittest.TestCase):
         for x in ("POSSIBLE", "EN COURS", "mvPret", "mvCasse", "table.cell_set_text(t, 0, 1, entV"):
             self.assertIn(x, ajoute)
 
+    def test_la_zone_du_moteur_ne_change_jamais_de_cote(self):
+        """13 h 22 : « RETEST LONG » ecrit sur la zone SHORT 49582 - 49745."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        self.assertLess(ajoute.index("scMot2 := scMot2 and scS == pS"), ajoute.index("scB := scMot2 ? pB : cB1"))
+
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.complet(m))

@@ -228,7 +228,7 @@ f_loin() => (close - (scS == 1 ? scH : scB)) * scS
 f_touche(int s, float v) => s == 1 ? low <= v + 0.25 * atr15 : high >= v - 0.25 * atr15
 var float scO = na
 // La zone que le moteur suit et que le prix a touchee passe avant tout repere : le scenario et le moteur disent la meme chose.
-bool scMot2 = pS != 0 and pContact and not pAnnule
+bool scMot2 = pS != 0 and not pAnnule and f_touche(pS, pS == 1 ? pH : pB)
 if barstate.isconfirmed
     if scMot2 and (scE <= 1 or scB != pB)
         scS := pS
@@ -243,6 +243,7 @@ if barstate.isconfirmed
 float scOpp = scS == 1 ? opB : opH      // le retest d'en face : la ou le mouvement devrait s'arreter
 if barstate.isconfirmed
     scO := scOpp
+scMot2 := scMot2 and scS == pS      // jamais la zone d'un cote sous le nom de l'autre
 float scV = f_valide(scS, scS == 1 ? cP : cQ, scB, scH)
 if bonneUT and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
@@ -280,7 +281,7 @@ string mvN  = (mvS == 1 ? "REBOND A LA HAUSSE " : "REPLI A LA BAISSE ") + (mvV =
 [mvB, mvH, mvZ, _] = f_cible(-mvS, close)
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + f_px(math.abs(close - mvX)) + " depuis " + f_px(mvX) + "\\nFini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB))
      + "\\nArret probable " + f_deux(mvS == 1 ? mvB : mvH) + " (" + mvZ + ")" + (trS == -mvS ? " ; surcharge : il peut s'arreter ici" : "") + "\\n"
-string scMq = not scVif ? "" : "Il manque : " + (scE == 1 ? "retour dans la zone, " : "") + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
+string scMq = not scVif ? "" : "Il manque : " + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
      + (not moteurActif ? "rien d'autre : dollar, information pour l'or" : (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "message d'entree"
      + (d240 == -scS ? "\\nALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\\nALIGN n'entre pas seul sur cette zone repere" : ""))
 // Plan du scenario, a la main d'Adel : entree au declencheur, SL derriere la zone, TP au premier niveau d'en face qui paie au moins le risque.
