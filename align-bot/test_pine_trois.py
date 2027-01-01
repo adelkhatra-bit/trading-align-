@@ -127,6 +127,9 @@ class TroisTableaux(unittest.TestCase):
         self.assertIn("scBip := na", ajoute)
         self.assertIn("scP != scP[1]", ajoute)
 
+    def test_pas_de_retest_annonce_quand_les_trois_rsi_poussent(self):
+        self.assertIn("bool scNeuve = scK < 3 and (scE == 1 and", p.complet("BTC"))
+
     def test_un_seul_plan_a_la_fois(self):
         """15 h 18 : « pourquoi il y a des doubles SL, des deux cotes ? »."""
         for m in ("BTC", "GOLD"):
