@@ -521,6 +521,18 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 f_marque(v, "RETEST " + scMot + (i == 0 ? " CONFIRME, attendre l'entree" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), color.gray, color.gray, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+// 19 h 12 : « on approche le TP 3 et une zone de retournement, le RSI et la surcharge le confirment : le systeme commence a nous prevenir qu'un short va
+// venir. Si le RSI ou la surcharge donnent plus, on conserve ». Pendant une position, a un demi ATR 15 min du niveau de retest du sens contraire.
+float reN = f_niv(-vSens)
+bool  reP = vSens != 0 and (reN - close) * vSens <= 0.5 * atr15
+int   reK = 0
+for v in array.from(etat.rsi1, rsi3, rsi5)
+    reK += (v - 50) * vSens >= 20 ? 1 : 0
+var int reT = 0
+bool  reA = reP and barstate.isconfirmed and time - reT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+if reA
+    reT := time
+string reX = not reP ? "" : "\\n🔄 Zone de retournement " + f_deux(reN) + (reK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(reK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -551,13 +563,14 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 
 ''', "avant"),
     ("            progD := progD or danger\n", '''        // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
-        else if barstate.isconfirmed and envoiSuivi > 0 and (time_close - vHeure) % (envoiSuivi * 60000) < 60000
+        else if barstate.isconfirmed and envoiSuivi > 0 and (reA or (time_close - vHeure) % (envoiSuivi * 60000) < 60000)
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
             string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + (vSens == 1 ? "ACHAT" : "VENTE") + "  " + f_deux(close)
                  + "\\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + f_px(gPts) + " pts depuis l'entree"
                  + "\\n" + scLu
                  + "\\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
+                 + reX
                  + ((stopEff - vEnt) * vSens < 0 ? "" : "\\n💡 Ton stop protege deja l'entree : conserve" + (pour >= 3 ? ", le prix peut aller plus loin que ce TP." : " tant qu'il n'est pas touche."))
                  + (na(cible) ? "" : "\\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\\nStop en place  " + f_deux(stopEff)
             alert(f_bip(tCom, f_jbase("PROGRESSION") + f_jscen(scenSuivi) + f_jsens(vSens) + f_jpos() + f_jtexte(tCom)), alert.freq_once_per_bar_close)
@@ -787,6 +800,22 @@ def figer(s, marche):
             assert k == 1, (k, motif)
         texte, k = re.subn(r"(bool m1Entre = )(?:solide \? )?(nouveau and barstate\.isconfirmed and cNeuf)\n         : .*\n", r"\1\2\n", texte)
         assert k == 1
+        # Reponses connues d'avance : le jour ne filtre plus, l'or a toujours TopStep, le BTC n'a ni fermeture, ni stop minimum, ni position saisie.
+        exact = [(' + (jourFiltre and nz(dD) != 0 and nz(d60) != -nz(dD) ? (dD == 1 ? ", achats seulement (jour en hausse)" : ", ventes seulement (jour en baisse)") : math.abs(probaH4 - 50) < 10 ? "" :',
+                  ' + (math.abs(probaH4 - 50) < 10 ? "" :'), ("bool jourFiltre = estOr and refuserContre and not solide\n", ""),
+                 ("    if estOr or estBtc\n        f_face(1", "    f_face(1"), ("=> not solide or f_utEntree", "=> f_utEntree")]
+        if fixes["estOr"]:
+            exact += [("float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)\n         : ", "float ecartTop = "),
+                      ("bool aTop = estOr or (estBtc and not na(ecartTop))", "bool aTop = true"), ("(not zoneCouleur or f_couleur(y, zb, zh, atr15, closes1h) == s) and ", ""),
+                      ("bool zoneCouleur = estBtc\n", ""), ('        else if estBtc and not declencheur\n            m := "pas de retournement confirme en 5 min"\n', ""),
+                      ("=> stopMini == 0 or math.abs(ent - st)", "=> math.abs(ent - st)"), ("    stopMini == 0 ? v : s == 1", "    s == 1")]
+        else:
+            exact += [("\n         : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure", ""), ("float ecartTop = estBtc ? (", "float ecartTop = ("),
+                      ("bool aTop = estOr or (not na(ecartTop))", "bool aTop = not na(ecartTop)"), ("(not zoneCouleur or f_couleur(", "(f_couleur("), ("bool zoneCouleur = estBtc\n", ""),
+                      ('estOr and time - dxT < 3600000 ? "\\n💵 Dollar " + str.tostring(dxP, "#.###") + " " + f_fleche(dxS) + " " + str.tostring(dxV, "#.###") + " % en 1 h" : ""', '""'),
+                      ("libre and (estBtc or d240 != -bkS)", "libre")]
+        for vieux, neuf in exact:
+            texte = remplacer(texte, vieux, neuf)
     if "suivreStruct" in fixes:      # le suiveur derriere la structure 5 bougies est eteint : ses valeurs sont ecrites et jamais relues
         texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
         texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)

@@ -2809,6 +2809,18 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 f_marque(v, "RETEST " + scMot + (i == 0 ? " CONFIRME, attendre l'entree" : "\n" + array.get(scNom, i)) + "\n" + f_deux(v), color.gray, color.gray, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+// 19 h 12 : « on approche le TP 3 et une zone de retournement, le RSI et la surcharge le confirment : le systeme commence a nous prevenir qu'un short va
+// venir. Si le RSI ou la surcharge donnent plus, on conserve ». Pendant une position, a un demi ATR 15 min du niveau de retest du sens contraire.
+float reN = f_niv(-vSens)
+bool  reP = vSens != 0 and (reN - close) * vSens <= 0.5 * atr15
+int   reK = 0
+for v in array.from(etat.rsi1, rsi3, rsi5)
+    reK += (v - 50) * vSens >= 20 ? 1 : 0
+var int reT = 0
+bool  reA = reP and barstate.isconfirmed and time - reT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+if reA
+    reT := time
+string reX = not reP ? "" : "\n🔄 Zone de retournement " + f_deux(reN) + (reK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(reK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
@@ -2905,13 +2917,14 @@ if sensBip != 0
             progE := math.max(progE, etape)
             progD := progD or danger
         // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
-        else if barstate.isconfirmed and envoiSuivi > 0 and (time_close - vHeure) % (envoiSuivi * 60000) < 60000
+        else if barstate.isconfirmed and envoiSuivi > 0 and (reA or (time_close - vHeure) % (envoiSuivi * 60000) < 60000)
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
             string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
+                 + reX
                  + ((stopEff - vEnt) * vSens < 0 ? "" : "\n💡 Ton stop protege deja l'entree : conserve" + (pour >= 3 ? ", le prix peut aller plus loin que ce TP." : " tant qu'il n'est pas touche."))
                  + (na(cible) ? "" : "\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
             f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))

@@ -343,9 +343,7 @@ type Etat
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
-bool jourFiltre = estOr and refuserContre and not solide
 float stopMini = 0.0
-bool zoneCouleur = estBtc
 bool slStructure = modeSL == "Structure"
 bool nouveau = moteur == "Nouveau (M1)"
 // Meme regle que le v25 : hausse si le prix est au-dessus de l'EMA 20 et l'EMA 20 au-dessus
@@ -482,7 +480,7 @@ f_zoneOrigine(int s, float ext, array<float> zb, array<float> zh, float atr15, a
     int n = array.size(zb)
     if s != 0 and n > 0
         for y = 0 to n - 1
-            if na(ob) and (not zoneCouleur or f_couleur(y, zb, zh, atr15, closes1h) == s) and ext >= array.get(zb, y) - 0.25 * atr15 and ext <= array.get(zh, y) + 0.25 * atr15
+            if na(ob) and (f_couleur(y, zb, zh, atr15, closes1h) == s) and ext >= array.get(zb, y) - 0.25 * atr15 and ext <= array.get(zh, y) + 0.25 * atr15
                 ob := array.get(zb, y)
                 oh := array.get(zh, y)
     [ob, oh]
@@ -659,9 +657,8 @@ f_moteur() =>
             array.shift(ecarts)
     float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na
     // BTC : contrat micro MBT du CME. Aucun ecart de secours : non mesure ou aberrant (plus de 3 %), rien n'est affiche.
-    float ecartTop = estBtc ? (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
-         : na(ecartMesure) or math.abs(ecartMesure - ecartRegle) > 8 ? ecartRegle : ecartMesure
-    bool aTop = estOr or (not na(ecartTop))
+    float ecartTop = (na(ecartMesure) or math.abs(ecartMesure) > 0.03 * close ? na : ecartMesure)
+    bool aTop = not na(ecartTop)
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
@@ -1235,7 +1232,7 @@ f_moteur() =>
 
     // Nouveau moteur, sans plan : le bandeau dit ce que voit l'anticipation H4, rien de plus.
     if not plan and nouveau
-        raison := "Pas d'entree : signal " + nomDecl + " attendu" + (jourFiltre and nz(dD) != 0 and nz(d60) != -nz(dD) ? (dD == 1 ? ", achats seulement (jour en hausse)" : ", ventes seulement (jour en baisse)") : math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
+        raison := "Pas d'entree : signal " + nomDecl + " attendu" + (math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
 
     if pauseTop
         raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
@@ -1396,7 +1393,7 @@ f_moteur() =>
                             bkX := z.x
             if fini
                 array.remove(bks, y)
-    bool parBk = bkS != 0 and libre and (estBtc or d240 != -bkS)
+    bool parBk = bkS != 0 and libre
     if parBk
         ouvrir := true
         gSens := 0
@@ -1781,7 +1778,7 @@ f_prixTop(float v) => str.tostring(math.round((v + ecartTop) / 5) * 5, "#")
 f_topNum(float v) => na(v) or not aTop ? na : (math.round((v + ecartTop) / 5) * 5)
 
 // Les trois zones sont annoncees et tracees ; une entree part de la 1 h, de la 4 h, et de la 15 min apres une surcharge.
-f_zoneEntree(int ut, int cote) => not solide or f_utEntree(ut, cote, etat.tVendu, etat.tAchete) or nz(d60) == cote and nz(dD) == cote
+f_zoneEntree(int ut, int cote) => f_utEntree(ut, cote, etat.tVendu, etat.tAchete) or nz(d60) == cote and nz(dD) == cote
 // Adel, 28 decembre 17 h 35 : « je ne vois pas pourquoi on voit les zones d'achat si on n'achete pas, il faut les mettre en gris », puis 17 h 37 :
 // « quand la surcharge va s'allumer, la zone s'allumera pour dire que ca y est ». Eteinte = aucune entree possible ici en ce moment ; meme regle que
 // le moteur, achat et short, BTC et or. AFFICHAGE SEULEMENT.
@@ -2154,8 +2151,7 @@ if barstate.islast
     f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
     f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
     f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
-    if estOr or estBtc
-        f_face(1, "", "TradingView", titreTop)
+    f_face(1, "", "TradingView", titreTop)
     f_face(2, "Prix", calc.f_px(close), f_top(close))
     f_face(3, "Entree", calc.f_px(aEnt), f_topMoi(aEnt))
     f_face(4, "Stop", calc.f_px(aStop) + f_mnt(aStop, aEnt, aSens), f_topMoi(aStop))
@@ -2299,7 +2295,7 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 // n'ameliore pas les trades). Meme seuil que le robot : 0,03 % en 1 h. Muet si sa derniere bougie a plus d'une heure.
 [dxP, dxV, dxT] = request.security(syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])
 int dxS = dxV > 0.03 ? 1 : dxV < -0.03 ? -1 : 0
-string dol = estOr and time - dxT < 3600000 ? "\n💵 Dollar " + str.tostring(dxP, "#.###") + " " + calc.f_fleche(dxS) + " " + str.tostring(dxV, "#.###") + " % en 1 h" : ""
+string dol = ""
 // Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
 f_grosses(float s) => "Grosses unites : 4h " + calc.f_mot(d240) + ", 1h " + calc.f_mot(d60) + ", jour " + calc.f_mot(dD) + ", semaine " + calc.f_mot(dW)
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "") + dol
@@ -3144,6 +3140,18 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 f_marque(v, "RETEST " + scMot + (i == 0 ? " CONFIRME, attendre l'entree" : "\n" + array.get(scNom, i)) + "\n" + f_deux(v), color.gray, color.gray, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+// 19 h 12 : « on approche le TP 3 et une zone de retournement, le RSI et la surcharge le confirment : le systeme commence a nous prevenir qu'un short va
+// venir. Si le RSI ou la surcharge donnent plus, on conserve ». Pendant une position, a un demi ATR 15 min du niveau de retest du sens contraire.
+float reN = f_niv(-vSens)
+bool  reP = vSens != 0 and (reN - close) * vSens <= 0.5 * atr15
+int   reK = 0
+for v in array.from(etat.rsi1, rsi3, rsi5)
+    reK += (v - 50) * vSens >= 20 ? 1 : 0
+var int reT = 0
+bool  reA = reP and barstate.isconfirmed and time - reT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+if reA
+    reT := time
+string reX = not reP ? "" : "\n🔄 Zone de retournement " + f_deux(reN) + (reK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(reK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and bonneUT and barstate.isconfirmed
@@ -3267,13 +3275,14 @@ if sensBip != 0
             progE := math.max(progE, etape)
             progD := progD or danger
         // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
-        else if barstate.isconfirmed and envoiSuivi > 0 and (time_close - vHeure) % (envoiSuivi * 60000) < 60000
+        else if barstate.isconfirmed and envoiSuivi > 0 and (reA or (time_close - vHeure) % (envoiSuivi * 60000) < 60000)
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
             string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
+                 + reX
                  + ((stopEff - vEnt) * vSens < 0 ? "" : "\n💡 Ton stop protege deja l'entree : conserve" + (pour >= 3 ? ", le prix peut aller plus loin que ce TP." : " tant qu'il n'est pas touche."))
                  + (na(cible) ? "" : "\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
             f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))
