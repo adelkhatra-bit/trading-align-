@@ -132,6 +132,12 @@ EN = {
     # Compte financé
     "🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ": "🏦 FUNDED ACCOUNT: TRADE WITH A FIRM'S CAPITAL",
     "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)": "💸 What you get: 15% off your 1st Topstep evaluation ($100 → $85)",
+    "💸 Ce que tu gagnes : -50 % sur ta 1re évaluation Topstep (100 $ → 50 $), jusqu'au 31/01/2027": "💸 What you get: 50% off your 1st Topstep evaluation ($100 → $50), until 31/01/2027",
+    "🏦 Topstep -50 %": "🏦 Topstep: 50% off",
+    "🏦 Compte financé -50 %": "🏦 Funded account: 50% off",
+    "🎟 -50 % sur ta 1re évaluation Topstep (Trading Combine) avec le code :": "🎟 50% off your 1st Topstep evaluation (Trading Combine) with code:",
+    "⏳ Réservé aux nouveaux traders • offre valable jusqu'au": "⏳ New traders only • offer valid until",
+    "⏳ Réservé aux nouveaux traders": "⏳ New traders only",
     "🎟 Topstep : ton code 👉": "🎟 Topstep: your code 👉",
     "(à coller au moment de payer)": "(paste it at checkout)",
     "🎟 FundedNext : -5 % avec le code 👉": "🎟 FundedNext: 5% off with code 👉",

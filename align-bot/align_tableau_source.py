@@ -764,6 +764,8 @@ def lignes_rsi(rsi, retour):
 
 # Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
 _EN = tuple(sorted((x.split("|") for x in """\
+ℹ️ Annonce en retard : SL touché à |ℹ️ Late notice: SL hit at 
+, heure de Paris.|, Paris time.
 🟢 ACHETE MAINTENANT|🟢 BUY NOW
 🔴 VENDS MAINTENANT|🔴 SELL NOW
 ⚠️ Exécution manuelle. En test : pas encore validé.|⚠️ Manual execution. In test: not validated yet.
