@@ -121,8 +121,8 @@ f_obVif() =>
         f_ob1(ob4AB, ob4AH, 1, "4 h")
         f_ob1(ob4VB, ob4VH, -1, "4 h")
     if voirRetest
-        f_trou(etat.rtVB, etat.rtVH, color.fuchsia, "ANCIEN SUPPORT CASSE = RESISTANCE A RETESTER\\n" + f_bords2(etat.rtVB, etat.rtVH))
-        f_trou(etat.rtAB, etat.rtAH, color.blue, "ANCIENNE RESISTANCE CASSEE = SUPPORT A RETESTER\\n" + f_bords2(etat.rtAB, etat.rtAH))
+        f_bloc(etat.rtVB, etat.rtVH, color.fuchsia, "SUPPORT CASSE = RESISTANCE A RETESTER\\n" + f_bords2(etat.rtVB, etat.rtVH))
+        f_bloc(etat.rtAB, etat.rtAH, color.blue, "RESISTANCE CASSEE = SUPPORT A RETESTER\\n" + f_bords2(etat.rtAB, etat.rtAH))
     if voirVif
         // L'extreme 15 min en cours devient une zone confirmee apres 3 ATR ; des 1 ATR de rebond, on montre ou elle se construit.
         int sV = -vifS
@@ -134,24 +134,28 @@ f_obVif() =>
         string nomR = (estOr ? "" : "TEST ") + "RETOURNEMENT " + ((virS == 0 ? virA : virS) == 1 ? "ACHAT" : "VENTE")
         float  casR = virA == 1 ? virH : virB
         if virS != 0
-            f_trou(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
+            f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
         else if virA + virV > 0
-            f_trou(casR, casR, color.orange, nomR + " ? casser " + f_px(casR))
+            f_bloc(casR, casR, color.orange, nomR + " ? casser " + f_px(casR))
     if voirMilieu and solide and not na(zb) and array.size(zb) > 0
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
             if math.abs(close - mZ) <= porteeZones * atr15
                 array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 10, mZ, color=color.new(color.white, 35), style=line.style_dotted, width=1))
-                array.push(milieux, label.new(bar_index + 10, mZ, "50 %  " + f_px(mZ), style=label.style_none, textcolor=color.new(color.white, 15), size=size.small))
+                array.push(milieux, label.new(bar_index + 22, mZ, "50 %  " + f_px(mZ), style=label.style_none, textcolor=color.new(color.white, 15), size=size.small))
 ''', "avant"),
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0\n        box.delete(array.pop(trous))\n', '''    while array.size(milieux) > 0
         label.delete(array.pop(milieux))
 ''', "apres"),
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0', '''var array<label> milieux = array.new<label>()
 f_bords2(float b, float h) => f_px(b) + " - " + f_px(h) + "  50 % " + f_px((b + h) / 2)
+// Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
+f_bloc(float b, float h, color c, string nom) =>
+    if not na(b)
+        array.push(trous, box.new(bar_index - 60, h, bar_index + 10, b, border_color=color.new(c, 10), border_width=1, bgcolor=color.new(c, 82), text=nom, text_color=color.new(color.white, 5), text_size=size.small, text_halign=text.align_left, text_valign=text.align_center))
 f_ob1(float b, float h, int s, string ut) =>
     if not na(b) and math.abs(close - (b + h) / 2) <= porteeZones * atr15
-        f_trou(b, h, s == 1 ? color.green : color.red, "ORDER BLOCK " + ut + (s == 1 ? " ACHETEUR " : " VENDEUR ") + f_bords2(b, h) + (close <= h and close >= b ? "\\nTOUCHE" : ""))
+        f_bloc(b, h, s == 1 ? color.green : color.red, "ORDER BLOCK " + ut + (s == 1 ? " ACHETEUR " : " VENDEUR ") + f_bords2(b, h) + (close <= h and close >= b ? "\\nTOUCHE" : ""))
 f_construit(float b, float h, int s, string nom) =>
     if not na(b)
         array.push(trous, box.new(bar_index - 25, h, bar_index + 10, b, border_color=s == 1 ? color.lime : color.orange, border_style=line.style_dashed, border_width=2, bgcolor=color.new(s == 1 ? color.lime : color.orange, 90), text=nom, text_color=s == 1 ? color.lime : color.orange, text_size=size.small, text_halign=text.align_left, text_valign=s == 1 ? text.align_bottom : text.align_top))
