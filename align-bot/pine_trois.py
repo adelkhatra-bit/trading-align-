@@ -240,7 +240,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
     else
         // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
         // d'avant, a 5 % de l'ATR 15 min pres. Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
-        int to = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0
+        int tch = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
@@ -250,9 +250,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scT := time
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
-        if scE != 5 and (to != 0 or scE <= 1)
-            int a = math.abs(to)
-            scS := to != 0 ? to : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
+        if scE != 5 and (tch != 0 or scE <= 1)
+            int a = math.abs(tch)
+            scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
             scB := scS == 1 ? rlB[a] : rsB[a]
             scH := scS == 1 ? rlH[a] : rsH[a]
