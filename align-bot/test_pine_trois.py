@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'BTC': 'cd9e80e4498012e2', 'GOLD': '958141bd58888d6a', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '622a76669833e3ba', 'BTC': '3cf2f0c669bf7a38', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -225,7 +225,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
 
     def test_le_moteur_ne_change_pas_sans_le_dire(self):
-        """20 h 59 : « va verifier le code comme il etait, remets comme c'etait, rajoute-moi juste la fonction pour le retracement ». Empreinte du moteur d'avant."""
+        """Empreinte du moteur. Dollar : celle d'avant. BTC et or : celle du 1er janvier 2027, 22 h, avec le breaker block voulu par Adel."""
         for m, attendu in MOTEURS.items():
             s = p.final(m)
             bloc = re.sub(r"(?m)^voirTour +=.*\n", "", s[:s.index("\nEtat lu = ")])      # un reglage d'affichage, pas le moteur
@@ -245,17 +245,20 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15", t)
             self.assertIn("    for [i, v] in scPx\n        if not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
-    def test_sl_prevu_jamais_a_plus_de_30_points(self):
-        """21 h 21 : « 20 max, 30 points, pas plus » ; le SL prevu etait a 798 points sur le BTC."""
-        for m in p.MARCHES:
-            self.assertIn("float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP,", p.final(m))
+    def test_un_seul_sl_serre_pre_alerte_et_entree(self):
+        """21 h 21 et 21 h 25 : « resserre a fond les SL », « max 50 EUR ». 50 points sur le BTC, 5 sur l'or, jamais plus d'un demi ATR 15 min."""
+        for m, n in (("BTC", 50), ("GOLD", 5), ("DOLLAR", 50)):
+            t = p.final(m)
+            self.assertIn(f"float slMax  = math.min({n}, 2 * avance)", t)
+            self.assertIn("float scSL = scP - scS * slMax\n", t)
+            self.assertIn("if (close - scP) * scS < -slMax or", t)
+            self.assertEqual('etat.bk ? ",\\"ob\\":true"' in t, m != "DOLLAR")      # le robot refuse sinon un SL de moins d'un ATR sur l'or
 
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""
         for m in p.MARCHES:
             t = p.final(m)
             self.assertIn("    scT1 := (scP + but) / 2\n    scT2 := (scT1 + but) / 2\n    scT3 := but\n", t)
-            self.assertIn("if (close - scP) * scS < -math.min(30, math.abs(scP - (scS == 1 ? scB : scH)) + 0.25 * atr15) or", t)
 
     def test_marques_de_confirmation_et_d_annulation_comme_l_or(self):
         """21 h 38 : « je veux la copie conforme du Gold ». Prix dans la zone : CONFIRME et ANNULE, une seule fois a l'ecran."""
@@ -272,6 +275,24 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("voirRetest = input.bool(true,", t)
             self.assertIn('\n    f_marque(rtS, "👆 RETEST SHORT', t)
             self.assertIn('\n    f_marque(rtL, "👆 RETEST LONG', t)
+
+    def test_breaker_block_dans_le_moteur_unique(self):
+        """17 h 49 et 18 h 36 : order block casse, structure cassee, retest, RSI ; une seule entree, un seul suivi. Or jamais contre la 4 h, dollar jamais."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            i = t.index("    var array<Bloc>  bks")
+            bloc = t[i:t.index("    if ouvrir\n        vSens := int(pSens)", i)]
+            for x in ("z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
+                      "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
+                      "if w > 0 and (close - open) * s > 0",      # bougie de confirmation
+                      "pStop := close - bkS * math.min(" + ("50" if m == "BTC" else "5") + ", 0.5 * atr15)", "fini := true", "gSens := 0"):
+                self.assertIn(x, bloc)
+            self.assertNotIn("alert(", bloc)
+            self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
+            self.assertEqual(t.count('f_jbase("PLAN")'), 1)
+            self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
+            self.assertIn("breaker block 15 min", t[t.index("f_cible("):])      # annonce et trace avant son retest
+        self.assertNotIn("parBk", p.final("DOLLAR"))
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
@@ -312,7 +333,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30720)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30840)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

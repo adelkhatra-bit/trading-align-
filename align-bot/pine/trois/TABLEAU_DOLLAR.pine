@@ -63,7 +63,6 @@ voirOB     = input.bool(true, "Dessiner les order blocks 5 min, 15 min, 1 h et 4
 voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks EN CONSTRUCTION", group=gA)
 voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
 voirMilieu = input.bool(true, "Tracer le milieu exact (50 %) des zones", group=gA)
-voirTour   = input.bool(false, "Dessiner le retournement 1 min en construction", group=gA)
 voirScen   = input.bool(true, "Afficher le scenario attendu dans le tableau", group=gA)
 envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, invalidation", group=gA)
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
@@ -1804,13 +1803,6 @@ if barstate.islast and voirZones
             f_bloc(vifX - 0.5 * vifA, vifX + 0.5 * vifA, sV == 1 ? color.lime : color.orange, (sV == 1 ? "SUPPORT" : "RESISTANCE") + " 15 min EN CONSTRUCTION\nconfirme a " + calc.f_px(vifX + sV * 3 * vifA), true)
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
-    if voirTour and bonneUT and trS != 0 and not ((close - virE) * virS > atr15)      // parti d'un ATR : il n'est plus montre
-        string nomR = "RETOURNEMENT " + (trS == 1 ? "ACHAT" : "VENTE")
-        float virP = trS == 1 ? virH : virB
-        if virS != 0
-            f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + calc.f_px(virE) + "\nannule a " + calc.f_px(virX))
-        else
-            f_bloc(virP, virP, color.orange, nomR + " ? casser " + calc.f_px(virP))
     f_trou(fvgSousBas, fvgSousHaut, color.teal, "TROU 4 h A COMBLER")
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
@@ -2493,6 +2485,9 @@ array<float> zhS = na(zb) ? array.new<float>() : zh
 // compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix. Le 6e est le suivant, au moins 0,25 ATR plus loin :
 // 14 h 30, « il peut pousser encore un peu ». Une seule passe : TradingView recopie la fonction a chaque appel.
 float avance = 0.25 * atr15
+// Adel, 1er janvier 2027, 21 h 21 et 21 h 25 : « resserre a fond les SL », « max 50 EUR ». Un seul SL, pre-alerte et entree au retest : 50 points sur le BTC, 5 sur
+// l'or (50 $ par contrat MGC), jamais plus d'un demi ATR 15 min. Rejeu approche, 11 jours, BTC : 30 points 5 gagnants sur 17 (+476), 50 points 9 sur 17 (+770).
+float slMax  = math.min(50, 2 * avance)
 float scLoin = 1.75 * atr15      // plan et pre-alerte : 192 points le 1er janvier (27 decembre : « 150 a 200 points avant la zone »)
 type Niv
     float  b = na
@@ -2576,7 +2571,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
             scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
-            if (close - scP) * scS < -math.min(30, math.abs(scP - (scS == 1 ? scB : scH)) + 0.25 * atr15) or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
+            if (close - scP) * scS < -slMax or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
                 scBip := na      // la zone suivante peut etre annoncee tout de suite
@@ -2619,8 +2614,7 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
      + (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
      + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
-// Adel, 1er janvier 2027, 21 h 21 : SL « 20 max, 30 points, pas plus ». Le bas d'un bloc 4 h donnait 798 points sur le BTC : SL prevu a 30 points au plus.
-float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)))
+float scSL = scP - scS * slMax
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS, avance)
 // 21 h 25 : « quand il y a une pre-alerte, que ca mette bien l'entree, le TP 1, TP 2, TP 3 ». Zone suivante a plus de 6 ATR 15 min (51216 pour une entree a
 // 48945) : hors de portee. Les trois TP sont alors a 50, 75 et 100 % du chemin vers la derniere zone atteignable (27 decembre : « TP 1 vers 50 % du chemin »).
