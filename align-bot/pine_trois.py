@@ -231,8 +231,8 @@ int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
 [rlB, rlH, rlN, rlU, rtL] = f_cible(1, close, true)
 [rsB, rsH, rsN, rsU, rtS] = f_cible(-1, close, true)
-// Le declencheur reste dans la zone : dernier creux 1 min pour un short, dernier sommet pour un long, jamais au-dela du bord.
-f_tr() => scS == 1 ? math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))
+// Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
+f_tr() => scS == 1 ? math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))
 if bonneUT and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         scE := 4

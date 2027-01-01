@@ -77,7 +77,7 @@ class TroisTableaux(unittest.TestCase):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(f_tr())', ajoute)
-        self.assertIn("math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))", ajoute)
+        self.assertIn("math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
     def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
