@@ -83,20 +83,21 @@ class TroisTableaux(unittest.TestCase):
     def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
         """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, close)", "rtS, rtS2] = f_cible(-1, close)", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
+        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, close)", "rtS, rtS2] = f_cible(-1, close)", "array.push(vv, s == 1 ? b : h)", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard = random.Random(1)
         for _ in range(2000):
             prix, zones = 100.0, [(b, b + hasard.uniform(0.1, 20)) for b in (hasard.uniform(60, 140) for _ in range(6))]
             for s in (1, -1):
-                niveau, vus = None, []
+                niveau, vus, bord = None, [], None
                 for b, h in zones:
                     pres, loin = (h, b) if s == 1 else (b, h)
                     v = pres if (prix - pres) * s > 0 else loin if (prix - loin) * s > 0 else None
                     if v is not None:
                         vus.append(v)
                     if v is not None and (niveau is None or (v - niveau) * s > 0):
-                        niveau = v
+                        niveau, bord = v, loin
+                vus += [bord] if bord is not None else []
                 if niveau is not None:
                     self.assertTrue(niveau < prix if s == 1 else niveau > prix)
                 suivant = None
@@ -104,6 +105,8 @@ class TroisTableaux(unittest.TestCase):
                     if (niveau - v) * s >= 2.5 and (suivant is None or (v - suivant) * s > 0):
                         suivant = v
                 plus_loin = [v for v in vus if (niveau - v) * s >= 2.5]
+                if niveau is not None and (niveau - bord) * s >= 2.5:      # jamais plus loin que l'autre bord de la zone visee
+                    self.assertGreaterEqual((suivant - bord) * s, 0)
                 self.assertEqual(suivant, (max if s == 1 else min)(plus_loin) if plus_loin else None)
 
     def test_prix_attendu_avec_le_sens_et_dollar_en_information(self):

@@ -217,6 +217,7 @@ f_cible(int s, float ref) =>
             r := v
             u := e ? array.get(zt, x - 4) : 0
             n := e ? (s == 1 ? "support " : "resistance ") + f_force(u) : array.get(nn, x)
+    array.push(vv, s == 1 ? b : h)      // l'autre bord de la zone visee est le premier arret possible si le prix pousse
     for v in vv
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
