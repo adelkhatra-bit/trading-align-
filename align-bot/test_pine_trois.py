@@ -139,7 +139,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
             self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
-            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
+            self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
     def test_entree_test_a_part_et_un_seul_plan(self):
         """15 h 51 : « oui, fais-le ». Zone touchee puis reprise en 30 minutes ; or jamais contre la 4 h ; comptee a part, jamais un PLAN."""
@@ -150,10 +150,20 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and " + contre, bloc)
             self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # le stop est juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
-            self.assertIn("if not teO and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace
-            self.assertIn("barstate.isconfirmed and not teO and teM == \"\"", t)      # un seul message par bougie
-            self.assertLess(t.index("var bool  teO"), t.index("if not teO and not na(pr)"))
+            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < pd) and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace
+            self.assertIn("barstate.isconfirmed and (not teO or scInv) and teM == \"\"", t)      # un seul message par bougie
+            self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
         self.assertIsNone(re.search(r"\bte[OSELARKNGPMDVXTUCQ]\b", nu(V64)))
+
+    def test_le_sens_attendu_suit_le_niveau_qui_arrive(self):
+        """17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Regle symetrique, une pre-alerte par sens et par 20 minutes."""
+        for m in p.MARCHES:
+            t = p.complet(m)
+            self.assertIn("float autre = scS == 1 ? rtS : rtL", t)
+            self.assertIn("scOk and mvV == scS and math.abs(close - autre) < math.min(atr15, math.abs(loinS)) ? 0", t)
+            self.assertIn("r + s * math.min(avance, math.abs(ref - r) / 2)", t)      # un retest long jamais au-dessus du prix, un short jamais en dessous
+            self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
+            self.assertIn('in teM == "" ? scPs : scPx', t)      # le message du sens contraire porte SES niveaux, pas ceux du TEST ouvert
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
@@ -187,7 +197,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.figer(p.complet(m), m))
-            self.assertLessEqual(mots(s), 30600)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30800)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
