@@ -231,6 +231,11 @@ int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
 [rlB, rlH, rlN, rlU, rtL] = f_cible(1, close, true)
 [rsB, rsH, rsN, rsU, rtS] = f_cible(-1, close, true)
+// 14 h 30 : « il peut pousser encore un peu » : le niveau suivant, derriere celui qu'on attend.
+[_, _, _, _, rtL2] = f_cible(1, rtL - 0.25 * atr15, false)
+[_, _, _, _, rtS2] = f_cible(-1, rtS + 0.25 * atr15, false)
+// Le dollar, lu sur TradingView dans la page de l'or : information, jamais un filtre (mesure du 1er janvier : il n'ameliore pas les trades).
+[dxS, dxR, _, _] = request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", f_dir())
 // Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
 f_tr() => scS == 1 ? math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))
 if bonneUT and barstate.isconfirmed and not na(atr15)
@@ -295,20 +300,27 @@ f_lit(int d, float v) => f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? "
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
 string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, rsi3) + ", M5 " + f_lit(d5, rsi5)
      + "\\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
+string scDol = estOr ? "💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", neutre\\n" : dxS == scS ? ", contre\\n" : ", confirme\\n") : ""
+string scSui = "↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas\\n" + scDol
 string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETEST LONG : " + f_px(rtL) + " (" + rlN + ")\\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
-    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq)
+    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scSui + scMq)
     table.cell_set_bgcolor(t, 0, 1, scC)
     if scVif
+        // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
+        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + scMot + " attendu")
+        table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
+        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scP))
+        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scP))
         for [i, v] in scPx
             if scLibre
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS), #c0392b, #c0392b, label.style_label_lower_left)
-    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -331,6 +343,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
              + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (scVif ? f_niveaux() : "") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
+        tSc += str.length(tSc + scSui) < 840 ? "\\n" + scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 
 ''', "avant"),
@@ -347,7 +360,11 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 ''', "apres"),
 ]
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
+# Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
+     '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
+    ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
     ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scLibre := false\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),
