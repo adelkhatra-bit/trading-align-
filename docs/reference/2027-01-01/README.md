@@ -215,3 +215,10 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Plan gris trop loin : depuis le 27 décembre, une zone déjà touchée garde son plan affiché quelle que soit la distance (demande d'alors). En essai : il part au-delà d'un ATR 15 min de l'entrée.
 - REPLI ou REBOND PROBABLE, dessin seul : milieu d'une poussée d'au moins un ATR 15 min avec 2 RSI sur 3 en surcharge. Mesure TradingView, 95 poussées (BTC environ 12 jours, or l'historique disponible) : 38 % touché 87 fois, 50 % touché 75 fois, 62 % touché 58 fois en 4 heures. Après 50 %, le mouvement repart 26 fois et casse 26 fois.
 - Version d'essai : commit be3839c7, compilée (GOLD v37, BTC v38 dans ALIGN ESSAIS). Rejeu BTC 7 jours inchangé : 14 trades, +2 115,5 points. Suite complète sur 5153be4d : 3 327 tests, 0 échec, 33 ignorés ; 37 contrôles ciblés sur be3839c7.
+
+## 19 h 48 à 20 h 06 : affichage seul posé avec l'accord d'Adel, moteur inchangé
+- Posé : BTC v56.0, GOLD v54.0, DOLLAR v42.0 = commit 06c7f1b1. Alertes : BTC 6414214174, GOLD 6414214182, DOLLAR 6414214188 ; anciennes (6414091445, 6414092769, 6414092773) supprimées.
+- Moteur, réglages et envois identiques au caractère près à la version e61c6a47 (v53 / v51 / v39) : contrôle par empreinte dans test_pine_trois.py. La version avec breaker block reste NON posée (commit be3839c7).
+- Affichage : retests figés à leur zone (les niveaux des pré-alertes suivent), plan visible de l'approche jusqu'au retest puis retiré, plan gris et vieux traits retirés loin du prix, repli ou rebond à 50 % en surcharge, étiquette au bord droit et trait fin après la dernière bougie.
+- Vu en direct à 20 h 04 : BTC 48 917 dans la zone long, RSI 1, 3 et 5 min à 25, 31 et 34, « REBOND 50 % » à 49 071,97.
+- Suite complète : 3 326 tests, 0 échec, 33 ignorés.
