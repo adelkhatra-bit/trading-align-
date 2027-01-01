@@ -2886,6 +2886,7 @@ f_cible(int s, float ref, bool dedans) =>
     [b, h, n, u, r]
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
+var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
 var float  scB  = na
 var float  scH  = na
 var int    scU  = 0
@@ -2897,32 +2898,10 @@ var float  scBipB = na
 var int    mvBip = na
 // De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min CASSE (2).
 int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
-// Adel, 1er janvier 2027, 12 h 59 : « pourquoi tu n'as pas fait un reset short comme sur le long ? ». Le LONG de 11 h 30 etait fini, le prix
-// touchait la zone SHORT (12 h 05), et le scenario restait LONG. Le niveau d'en face touche ouvre maintenant le scenario d'en face.
-// Chemin du prix depuis le bord de la zone, dans le sens attendu.
-f_loin() => (close - (scS == 1 ? scH : scB)) * scS
-f_touche(int s, float v) => s == 1 ? low <= v + 0.25 * atr15 : high >= v - 0.25 * atr15
-var float scO = na
-// La zone que le moteur suit et que le prix a touchee passe avant tout repere : le scenario et le moteur disent la meme chose.
-bool scMot2 = pS != 0 and not pAnnule and f_touche(pS, pS == 1 ? pH : pB)
-if barstate.isconfirmed
-    if scMot2 and (scE <= 1 or scB != pB)
-        scS := pS
-        scE := 0
-    else if f_touche(-scS, scO) and (scE <= 1 or scE == 3 and f_loin() > 0.5 * atr15)
-        scS := -scS
-        scE := 0
-    else if scE <= 1 and (math.abs(note) >= 3 or scS == 0)
-        scS := int(math.sign(note))
-[cB1, cH1, _, cU1, _] = f_cible(scS, close + scS * 0.25 * atr15, false)
 // Adel, 1er janvier 2027, 13 h 36 : « le retest short, c'est ou le marche doit s'arreter » en montant : au-dessus des bougies. « Il doit revenir
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
-[_, _, rlN, _, rtL] = f_cible(1, close, true)
-[_, _, rsN, _, rtS] = f_cible(-1, close, true)
-float scOpp = scS == 1 ? rtS : rtL
-if barstate.isconfirmed
-    scO := scOpp
-scMot2 := scMot2 and scS == pS      // jamais la zone d'un cote sous le nom de l'autre
+[rlB, rlH, rlN, rlU, rtL] = f_cible(1, close, true)
+[rsB, rsH, rsN, rsU, rtS] = f_cible(-1, close, true)
 // Le declencheur reste dans la zone : dernier creux 1 min pour un short, dernier sommet pour un long, jamais au-dela du bord.
 f_tr() => scS == 1 ? math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))
 if bonneUT and barstate.isconfirmed and not na(atr15)
@@ -2930,26 +2909,28 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scE := 4
         scS := vSens != 0 ? vSens : gSens
     else
+        // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
+        // d'avant, a 5 % de l'ATR 15 min pres. Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
+        int to = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
-            float loinS = f_loin()
-            // Adel, 1er janvier 2027, 13 h 31 : « le declencheur short, il est en bas, c'est pas normal ». Il est sur la zone : le prix l'a touchee,
-            // la 1 min n'est plus contre, et une bougie 1 min cloture hors de la zone.
+            float loinS = (close - scP) * scS
             scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
             if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
-                scOk := scOk and not (scE == 2 and scE[1] == 3)      // le prix revient dans la zone : nouvelle confirmation exigee
-        if scE <= 1
-            scB := scMot2 ? pB : cB1
-            scH := scMot2 ? pH : cH1
-            scU := scMot2 ? 60 : cU1
+        if scE != 5 and (to != 0 or scE <= 1)
+            int a = math.abs(to)
+            scS := to != 0 ? to : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
+            scP := scS == 1 ? rtL[a] : rtS[a]
+            scB := scS == 1 ? rlB[a] : rsB[a]
+            scH := scS == 1 ? rlH[a] : rsH[a]
+            scU := scS == 1 ? rlU[a] : rsU[a]
             scOk := false
-            scE := scS == 0 or na(scB) ? 0 : f_touche(scS, scS == 1 ? scH : scB) ? 2 : 1
+            scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
-float scNiv = scS == 1 ? scH : scB      // le bord que le prix doit venir tester
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
@@ -2964,9 +2945,9 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
      + (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
      + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
-float scSL = f_stopBloc(scNiv, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
-[scT1, scT2, scT3] = f_objectifs(scNiv, scSL, scS, zbS, zhS)
-array<float> scPx = array.from(scNiv, scSL, scT1, scT2, scT3)
+float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
+[scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS)
+array<float> scPx = array.from(scP, scSL, scT1, scT2, scT3)
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
 f_niveaux() =>
@@ -2977,7 +2958,7 @@ f_niveaux() =>
         b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
     a + b + "\n"
 string scEtat = scVif and scOk ? "RETEST VALIDE ET CONFIRME" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
-string scAction = mvC and mvV != 0 ? "Pas de " + scMot + " pendant ce mouvement." : scE == 1 ? "Attendre le retour vers " + calc.f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
+string scAction = scE == 1 ? "Attendre que le prix touche " + calc.f_px(scP) + ", puis le declencheur."
      : scVif and not scOk ? "Attendre la " + scCl + "."
      : scVif ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
@@ -3005,7 +2986,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
-    bool scNeuve = (scE == 1 and math.abs(close - scNiv) <= 3 * atr15 or scE == 2 and scAvant % 5 < 2) and (time - nz(scBip) >= 1200000 or scB * scS * scBipB < 0) and (math.abs(scB * scS - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
+    bool scNeuve = (scE == 1 and math.abs(close - scP) <= atr15 or scE == 2 and scAvant % 5 < 2) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
     string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
@@ -3017,7 +2998,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scNeuve
         scDit  := true
         scBip  := time
-        scBipB := scB * scS
+        scBipB := scP * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
              + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (scVif ? f_niveaux() : "") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scNivx + scLu

@@ -67,10 +67,11 @@ class TroisTableaux(unittest.TestCase):
         for x in ("POSSIBLE", "EN COURS", "mvPret", "mvCasse", "table.cell_set_text(t, 0, 1, entV"):
             self.assertIn(x, ajoute)
 
-    def test_la_zone_du_moteur_ne_change_jamais_de_cote(self):
-        """13 h 22 : « RETEST LONG » ecrit sur la zone SHORT 49582 - 49745."""
+    def test_un_seul_niveau_affiche_attendu_touche_et_annonce(self):
+        """13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher »."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertLess(ajoute.index("scMot2 := scMot2 and scS == pS"), ajoute.index("scB := scMot2 ? pB : cB1"))
+        for x in ("high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0", "scP := scS == 1 ? rtL[a] : rtS[a]", "array.from(scP, scSL", "f_marque(rtS,", "f_marque(rtL,"):
+            self.assertIn(x, ajoute)
 
     def test_le_declencheur_est_sur_la_zone(self):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
