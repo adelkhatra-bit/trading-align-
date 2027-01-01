@@ -1827,8 +1827,12 @@ if barstate.islast and voirZones
             f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + calc.f_px(virE) + "\nannule a " + calc.f_px(virX))
         else
             f_bloc(virP, virP, color.orange, nomR + " ? casser " + calc.f_px(virP))
-    for [i, b] in array.from(fvgSousBas, fvgSurBas, cinqSousBas, cinqSurBas, blocAB, blocVB)
-        f_trou(b, array.get(array.from(fvgSousHaut, fvgSurHaut, cinqSousHaut, cinqSurHaut, blocAH, blocVH), i), array.get(array.from(color.teal, color.maroon, color.teal, color.maroon, color.green, color.red), i), array.get(array.from("TROU 4 h A COMBLER", "TROU 4 h A COMBLER", "TROU 5 min A COMBLER", "TROU 5 min A COMBLER", "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous", "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus"), i))
+    f_trou(fvgSousBas, fvgSousHaut, color.teal, "TROU 4 h A COMBLER")
+    f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
+    f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
+    f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
+    f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
+    f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal

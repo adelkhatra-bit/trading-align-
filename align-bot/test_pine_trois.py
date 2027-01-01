@@ -206,13 +206,6 @@ class TroisTableaux(unittest.TestCase):
         ):
             self.assertEqual(p.figer(l, m), attendu)
 
-    def test_boucle_des_trous_identique(self):
-        appels = [[x.strip() for x in l.split("(", 1)[1].rstrip(")").split(", ", 3)] for l in p.SIX_TROUS.strip().split("\n")]
-        listes = [re.findall(r'"[^"]*"|[\w.]+', x) for x in re.findall(r"array\.from\(([^()]*)\)", p.SIX_TROUS_BOUCLE)]
-        self.assertEqual([list(x) for x in zip(*listes)], appels)
-        for m in p.MARCHES:
-            self.assertIn(p.SIX_TROUS_BOUCLE, p.figer(p.complet(m), m))
-
     def test_aucune_valeur_retiree_n_est_encore_lue(self):
         for m in p.MARCHES:
             avant, apres = p.complet(m), nu(p.figer(p.complet(m), m))

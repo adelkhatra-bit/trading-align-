@@ -639,19 +639,6 @@ def _fin(l, i):
     return deux, i
 
 
-# TradingView recopie une fonction a chaque appel : six appels identiques deviennent une boucle, memes boites, meme ordre.
-SIX_TROUS = """    f_trou(fvgSousBas, fvgSousHaut, color.teal, "TROU 4 h A COMBLER")
-    f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
-    f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
-    f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
-    f_trou(blocAB, blocAH, color.green, "ORDER BLOCK 5 min ACHETEUR\\ncasse si cloture 5 min dessous")
-    f_trou(blocVB, blocVH, color.red, "ORDER BLOCK 5 min VENDEUR\\ncasse si cloture 5 min au-dessus")
-"""
-SIX_TROUS_BOUCLE = """    for [i, b] in array.from(fvgSousBas, fvgSurBas, cinqSousBas, cinqSurBas, blocAB, blocVB)
-        f_trou(b, array.get(array.from(fvgSousHaut, fvgSurHaut, cinqSousHaut, cinqSurHaut, blocAH, blocVH), i), array.get(array.from(color.teal, color.maroon, color.teal, color.maroon, color.green, color.red), i), array.get(array.from("TROU 4 h A COMBLER", "TROU 4 h A COMBLER", "TROU 5 min A COMBLER", "TROU 5 min A COMBLER", "ORDER BLOCK 5 min ACHETEUR\\ncasse si cloture 5 min dessous", "ORDER BLOCK 5 min VENDEUR\\ncasse si cloture 5 min au-dessus"), i))
-"""
-
-
 def _toujours(l, fixes):
     """« vrai and x » et « x and vrai » valent x : le and lie plus fort que le or, la simplification est toujours exacte."""
     if re.match(r" *(?:bool +)?(?:%s) *=" % "|".join(fixes), l):
@@ -709,7 +696,6 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
-    texte = texte.replace(SIX_TROUS, SIX_TROUS_BOUCLE)
     if "suivreStruct" in fixes:      # le suiveur derriere la structure 5 bougies est eteint : ses valeurs sont ecrites et jamais relues
         texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
         texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
