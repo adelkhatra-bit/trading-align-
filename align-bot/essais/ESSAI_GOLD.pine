@@ -2869,8 +2869,8 @@ var int   suB = 0
 int teD = 0
 float teX = na
 if bonneUT and barstate.isconfirmed
-    suH := math.max(etat.rsi1, rsi3, rsi5) >= 70 ? bar_index : suH
-    suB := math.min(etat.rsi1, rsi3, rsi5) <= 30 ? bar_index : suB
+    suH := math.max(nz(etat.rsi1), nz(rsi3), nz(rsi5)) >= 70 ? bar_index : suH
+    suB := math.min(nz(etat.rsi1, 50), nz(rsi3, 50), nz(rsi5, 50)) <= 30 ? bar_index : suB
     if timeframe.change("15")
         bN += 1
         array.unshift(bO, open)
