@@ -538,7 +538,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 // entree et TP en gris, SL en orange. La colonne de droite reste aux RETEST et au 50 % : rien ne les recouvre.
                 color cP2 = i == 1 ? #b8560b : not (scOk or teO) ? color.gray : scVu == 1 ? #1b8f5a : #c0392b
                 array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 28, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted))
-                array.push(milieux, label.new(bar_index - 50, v, (teO ? teNom + (i == 0 ? " OUVERT" : "\\n" + f_nom(i)) : i > 0 ? (i == 1 ? "SL" : "TP " + str.tostring(i - 1)) + " prevu" : scOk ? "RETEST " + scMot + " CONFIRME" : "A SURVEILLER " + scMot + " prevu") + "\\n" + f_deux(v),
+                array.push(milieux, label.new(bar_index - 50, v, (teO ? teNom + (i == 0 ? " OUVERT" : "\\n" + f_nom(i)) : i > 0 ? f_nom(i) : scOk ? "RETEST " + scMot + " CONFIRME" : "A SURVEILLER " + scMot + " prevu") + "\\n" + f_deux(v),
                      style=i == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cP2, 20), textcolor=color.white, size=size.small))
 // REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
 // juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
@@ -778,7 +778,7 @@ def sans_test(s):
     r(r"(?m)^array<float> scPx = teO .*\n")
     r(r'in teM == "" \? scPs : scPx', "in scPx")
     r(r"(?m)^f_nom\(int i\) => .*\n")
-    r(r"f_nom\(i\)", "array.get(scNom, i)", 2)
+    r(r"f_nom\(i\)", "array.get(scNom, i)", 3)
     r(r"(?m)^bool scInv = .*\n")
     r(r"teO and not scInv \? \"[^\"]*\" : ")
     r(r' \+ "\\n" \+ teBil')

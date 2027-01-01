@@ -200,7 +200,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
             self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
             self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
-            self.assertIn("i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b", t)
+            self.assertIn("i == 1 ? #b8560b : not scOk ? color.gray : scVu == 1 ? #1b8f5a : #c0392b", t)
             self.assertNotIn("mvC ? #b8560b", t)
 
     def test_repli_probable_dessine_sans_rien_toucher(self):
