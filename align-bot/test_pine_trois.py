@@ -83,20 +83,38 @@ class TroisTableaux(unittest.TestCase):
     def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
         """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("float v = s == 1 ? (hx < ref ? hx : dedans and bx < ref ? bx : na) : bx > ref ? bx : dedans and hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "= f_cible(1, close, true)", "= f_cible(-1, close, true)"):
+        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, close)", "rtS, rtS2] = f_cible(-1, close)", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard = random.Random(1)
         for _ in range(2000):
             prix, zones = 100.0, [(b, b + hasard.uniform(0.1, 20)) for b in (hasard.uniform(60, 140) for _ in range(6))]
             for s in (1, -1):
-                niveau = None
+                niveau, vus = None, []
                 for b, h in zones:
                     pres, loin = (h, b) if s == 1 else (b, h)
                     v = pres if (prix - pres) * s > 0 else loin if (prix - loin) * s > 0 else None
+                    if v is not None:
+                        vus.append(v)
                     if v is not None and (niveau is None or (v - niveau) * s > 0):
                         niveau = v
                 if niveau is not None:
                     self.assertTrue(niveau < prix if s == 1 else niveau > prix)
+                suivant = None
+                for v in vus:
+                    if (niveau - v) * s >= 2.5 and (suivant is None or (v - suivant) * s > 0):
+                        suivant = v
+                plus_loin = [v for v in vus if (niveau - v) * s >= 2.5]
+                self.assertEqual(suivant, (max if s == 1 else min)(plus_loin) if plus_loin else None)
+
+    def test_prix_attendu_avec_le_sens_et_dollar_en_information(self):
+        """14 h 30 : « mettre le prix attendu, un long ou un short, a cote du prix » ; le dollar « sert uniquement a avoir des confirmations pour le Gold »."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        for x in ('"Prix, " + scMot + " attendu"', 'f_px(close) + " → " + f_px(scP)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", f_dir())'):
+            self.assertIn(x, ajoute)
+        for m in p.MARCHES:
+            s = p.alleger(p.complet(m))
+            self.assertLessEqual(s.count("request.security("), 40)
+            self.assertEqual(len([l for l in s.split("\n") if "dxS" in l and not l.startswith(("[dxS", "string scDol"))]), 0)      # aucun filtre ne le lit
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:

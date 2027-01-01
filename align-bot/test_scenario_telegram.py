@@ -47,6 +47,13 @@ class ScenarioTelegram(unittest.TestCase):
             self.assertIn(x, replie)
         self.assertNotIn("ENTRE TOUT DE SUITE", m)
 
+    def test_niveau_suivant_et_dollar_arrivent_entiers(self):
+        t = texte("👆 ZONE TOUCHEE, RETEST LONG").replace(MVT, "") + "\n↕ Si ca pousse : 49582.54 en haut, 49312.90 en bas\n💵 Dollar ▼ 38, confirme"
+        self.assertLessEqual(len(t.replace("\n", " · ")), 900)
+        m = rendu(evt("PREPARATION", t, self.t))
+        for x in ("Si ca pousse : 49582.54 en haut, 49312.90 en bas", "Dollar ▼ 38, confirme"):
+            self.assertIn(x, m)
+
     def test_le_relais_ne_coupe_rien(self):
         """Limite de 900 caracteres du relais et du robot, avec les textes les plus longs."""
         self.assertLessEqual(len(texte("👀 PRE-ALERTE, RETEST SHORT", "SHORT").replace("\n", " · ")), 900)

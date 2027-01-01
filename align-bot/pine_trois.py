@@ -305,13 +305,13 @@ f_lit(int d, float v) => f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? "
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
 string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, rsi3) + ", M5 " + f_lit(d5, rsi5)
      + "\\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
-string scDol = estOr ? "💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", neutre\\n" : dxS == scS ? ", contre\\n" : ", confirme\\n") : ""
-string scSui = "↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas\\n" + scDol
+string scDol = estOr ? "\\n💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme") : ""
+string scSui = "\\n↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas" + scDol
 string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETEST LONG : " + f_px(rtL) + " (" + rlN + ")\\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
-    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scSui + scMq)
+    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui)
     table.cell_set_bgcolor(t, 0, 1, scC)
     if scVif
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
@@ -348,7 +348,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
              + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (scVif ? f_niveaux() : "") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
-        tSc += str.length(tSc + scSui) < 840 ? "\\n" + scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
+        tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 
 ''', "avant"),
