@@ -222,6 +222,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 2 * avance : scLoin)", t)
             self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
             self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
+            self.assertEqual("cote <= atr15 and (close - array.get(zs, pr)) * cote > 0" in t, True)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
 
     def test_le_moteur_ne_change_pas_sans_le_dire(self):
@@ -342,7 +343,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30930)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30940)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
