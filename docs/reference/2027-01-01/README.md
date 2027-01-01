@@ -180,3 +180,9 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - SIMULATION par l'indicateur lui-même : BTC, 7 jours, 12 trades, 9 gagnants, +1 625 ; or, 10 jours, 7 trades, 5 gagnants, +20. Le RSI 3 min n'existe pas dans l'historique lointain : ces trades sont jugés sur les RSI 1 et 5 min.
 - RÉEL : premier TEST SHORT breaker block BTC à 18 h 16, 49 272,67, webhook livré. L'ancien TEST LONG (49 047,66 à 17 h 37) a touché TP 1, 2 et 3 ; son suivi s'arrête avec l'ancienne alerte, sans message de fin.
 - « Prix, LONG attendu » restait affiché pendant un retest short : le plan gardé d'ALIGN comptait pour une distance nulle. La vraie distance est maintenant comparée.
+
+## 18 h 29 à 18 h 40 : un seul jeu d'indicateurs, couleurs, retest du bon côté de la bougie
+- Scripts installés : TABLEAU BTC v51.0, GOLD v49.0, DOLLAR v37.0 = commit e61c6a47. Alertes : BTC 6413988350, GOLD 6413989519, DOLLAR 6413990076 ; anciennes supprimées. Essais inchangés (6413931571, 6413933585).
+- « Tout le reste, enlève-le du système » : ancien ALIGN TABLEAU retiré des deux graphiques de « ALIGN bridge » (marge de compte réglée à 1551 sur l'or ; source v64 dans `align-bot/pine/officiel`). MICROPULSE et ALIGN MTF PRO ne sont pas remis. Pages et dessins gardés. Scripts du compte : TABLEAU BTC, GOLD, DOLLAR et ALIGN ESSAIS.
+- Retest short sous la bougie : le niveau était cherché au-dessus de la clôture, donc parfois sous la mèche. Il est cherché au-dessus du plus haut des deux dernières bougies, et le retest long sous leur plus bas.
+- Couleurs : LONG vert, SHORT rouge, SL orange. La case Prix prenait la couleur du scénario, même quand elle affichait le plan contraire d'ALIGN ; l'orange du repli est retiré.
