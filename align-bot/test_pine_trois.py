@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'f4a7281b1eeb16ec', 'BTC': 'e623fa64e226c873', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '4473941c445ff8ce', 'BTC': '2e980f59f499c334', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -165,11 +165,10 @@ class TroisTableaux(unittest.TestCase):
             self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
 
     def test_les_trois_tableaux_ne_portent_aucune_entree_test(self):
-        """17 h 37 : « que tu me laisses mon visuel a moi, comme c'etait avant ». Les TEST vivent dans ALIGN ESSAIS, le reglage de mesure reste."""
+        """17 h 37 : « que tu me laisses mon visuel a moi, comme c'etait avant ». Les TEST vivent dans ALIGN ESSAIS, le reglage de mesure restait ; retire le 2 janvier avec son accord."""
         for m in p.MARCHES:
             s = p.final(m)
             self.assertIsNone(re.search(r"\bte[A-Z]\w*|🧪|Entrees TEST", s))
-            self.assertIn("Rejouer les derniers jours", s)
 
     def test_le_sens_attendu_suit_le_niveau_qui_arrive(self):
         """17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Regle symetrique, une pre-alerte par sens et par 20 minutes."""
@@ -240,7 +239,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn('array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
             self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", trace)
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted)", trace)
-            self.assertIn('" prevu\\n" + calc.f_px(v)', trace)
+            self.assertIn('" prevu\\n" + (i == 0 ? f_trio(v) : calc.f_px(v))' if m != "DOLLAR" else '" prevu\\n" + calc.f_px(v)', trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
             self.assertIn("f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15", t)
@@ -309,15 +308,19 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("rsiX"), 3)
             self.assertLess(t.index("string rsiX"), t.index('+ "\\n" + rsiX'))
 
-    def test_vt_markets_dans_le_tableau_et_dans_les_deux_messages(self):
-        """Colonne du tableau ; dans l'entree et la pre-alerte, l'ecart seul, rangee que le robot transforme en bloc sous TopStep."""
+    def test_vt_markets_sur_le_graphique_jamais_dans_un_message(self):
+        """2 janvier, 0 h 15 : « oui, sans VT Markets » pour Telegram. 0 h 08 : etiquettes, prix puis TopStep a la ligne puis VT Markets a la ligne."""
         for m in p.MARCHES:
             t = p.final(m)
-            self.assertEqual(t.count('"VT Markets"'), 0 if m == "DOLLAR" else 1)
-            self.assertEqual(t.count("vtX"), 0 if m == "DOLLAR" else 4)
+            self.assertNotIn("Ecart VT", t)
+            self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 6)      # definition, 2 retests, 50 %, 2 entrees prevues
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
+            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "label.new" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
-        self.assertIn('string vtX = "\\n🔎 Ecart VT Markets  0.0"', p.final("GOLD"))
+
+    def test_outil_de_mesure_retire(self):
+        for m in p.MARCHES:
+            self.assertNotIn("joursMesure", p.final(m))
 
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""

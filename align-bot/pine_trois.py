@@ -1002,7 +1002,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 35)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 40)'),
     ):
         s = remplacer(s, a, b)
     return s
@@ -1018,22 +1018,25 @@ def avec_vt(s, marche):
 
     VT Markets n'est pas cote sur TradingView. Mesure le 1er janvier sur vtmarkets.com : BTC 47 a 59 points au-dessus de CRYPTO:BTCUSD, comme
     BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend.
-Le message porte l'ecart ; le robot en fait le bloc VT Markets sous TopStep (Adel, 23 h 44, 23 h 49 et 23 h 50)."""
+Rien dans les messages : reponse d'Adel du 2 janvier, 0 h 15, « oui, sans VT Markets » (liste noire de l'AMF)."""
     ecart = "0.0" if marche == "GOLD" else 'request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close'
     for a, b in (
-        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nstring vtX = \"\\n🔎 Ecart VT Markets  \" + str.tostring(vtE, \"0.0\")\nf_face(int r, string a, string b, string top) =>\n"
+        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_face(int r, string a, string b, string top) =>\n"
          "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
          "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
-        ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + vtX + "\\n"\n'),
-        (' / " + f_top(array.get(z3, rg)) : ""))\n', ' / " + f_top(array.get(z3, rg)) : "") + vtX)\n'),      # la pre-alerte de zone aussi
-        ('         + "\\n🔎 Pourquoi : "', '         + vtX\n         + "\\n🔎 Pourquoi : "'),
         ("DECAL, f_top(np))\n", "DECAL, f_top(np))\n                            table.cell_set_text(t, 5, i + 3 + DECAL, f_px(np + vtE))\n"),      # le plan prevu aussi
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
+    # 2 janvier, 0 h 08 : « reviens a la ligne. J'ai le point d'entree, TopStep, reviens a la ligne, VT Markets ; TradingView c'est pas la peine, j'ai le graphique ».
+    s = remplacer(s, "f_deux(float v) =>", 'f_trio(float v) => f_px(v) + (aTop ? "\\nTopStep " + f_prixTop(v) : "") + "\\nVT Markets " + f_px(v + vtE)\nf_deux(float v) =>')
+    for a, b in (("ici\\n\" + f_deux(rtS)", "ici\\n\" + f_trio(rtS)"), ("ici\\n\" + f_deux(rtL)", "ici\\n\" + f_trio(rtL)"), ("50 %\\n\" + f_deux(rpM)", "50 %\\n\" + f_trio(rpM)"),
+                 ('(i == 0 ? " " + sensPr : "") + " prevu\\n" + f_px(np)', '(i == 0 ? " " + sensPr : "") + " prevu\\n" + (i == 0 ? f_trio(np) : f_px(np))'),
+                 ('(i == 0 ? " " + scMot : "") + " prevu\\n" + f_px(v)', '(i == 0 ? " " + scMot : "") + " prevu\\n" + (i == 0 ? f_trio(v) : f_px(v))')):
+        s = remplacer(s, a, b)
     if marche == "GOLD":      # VT Markets cote l'or au comptant comme ce graphique (3576,84 pour 3576,95) : meme nombre, sans calcul
-        s = remplacer(s, 'float vtE = 0.0\nstring vtX = "\\n🔎 Ecart VT Markets  " + str.tostring(vtE, "0.0")\n', 'string vtX = "\\n🔎 Ecart VT Markets  0.0"\n')
+        s = remplacer(s, "float vtE = 0.0\n", "")
         s = remplacer(s, 'float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE\n', 'string v = str.match(b, "[0-9]+[.][0-9]+")\n')
         s = remplacer(s, '"VT Markets" : f_px(v)', '"VT Markets" : v == "" ? "—" : v')
         s = s.replace("f_px(np + vtE)", "f_px(np)").replace("f_px(v + vtE)", "f_px(v)")
@@ -1082,15 +1085,32 @@ def sans_mort(s):
     return s
 
 
+def sans_mesure(s):
+    """Outil « 5 · Mesure sur l'historique » (eteint, pour mes essais) : retire des trois tableaux avec l'accord d'Adel du 2 janvier, 0 h 15. Rien d'autre ne change :
+    a zero, sa condition « joursMesure > 0 » etait toujours fausse."""
+    if "joursMesure" not in s:
+        return s
+    s = re.sub(r"(?m)^gQ = .*\n|^joursMesure = input.*\n", "", s)
+    s = re.sub(r"(?m)^ +(?:var )?(?:int|float|string) +q[NGPL] = .*\n", "", s)
+    s = re.sub(r"(?m)^( +)if joursMesure > 0\n(?:\1    .*\n)+", "", s)
+    s = re.sub(r"(?m)^if barstate\.islast and joursMesure > 0\n(?:    .*\n)+", "", s)
+    s = re.sub(r" or \(joursMesure > 0 and [^()]*(?:\([^()]*\)[^()]*)*\)", "", s)
+    s = re.sub(r" or joursMesure > 0\b", "", s)
+    s = s.replace("(joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - joursMesure * 86400000) ?", "barstate.islast or time > timenow - 3 * 86400000 ?")
+    s = s.replace(", qN, qG, qP, qL", "")
+    assert not re.search(r"joursMesure|\bq[NGPL]\b", nu(s)), re.findall(r".*(?:joursMesure|\bq[NGPL]\b).*", nu(s))[:4]
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return alleger(figer(s, marche))
+        return sans_mesure(alleger(figer(s, marche)))
     s = alleger(en_boucle(figer(avec_vt(avec_strategie(s), marche), marche)))
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
-    return sans_mort(s)
+    return sans_mesure(sans_mort(s))
 
 
 def _toujours(l, fixes):

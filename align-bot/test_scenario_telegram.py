@@ -75,7 +75,7 @@ class ScenarioTelegram(unittest.TestCase):
         m, niveaux = {}, dict(entry=49272.67, sl=49404.0, tp1=49110.0, tp2=48930.0, tp3=48720.0)
         pos = {"annoncee": True, "sens": "SHORT"}
         entree = ("✅ ENTRY READY, ENTREE CONFIRMEE — BTCUSD  VENTE\n👉 ENTRE TOUT DE SUITE, au prix du marche"
-                  "\nEntree  49272.67  (TopStep 49465)\nStop  49404.00  (TopStep 49596)\nTP 1  49110.00  (TopStep 49302)\nTP 2  48930.00  (TopStep 49122)\nTP 3  48720.00  (TopStep 48912)\n🔎 Ecart VT Markets  56.1\n🔎 Pourquoi : order block 15 min 49260.10 / 49402.00 touche, confirme en 1 min\n🧭 3m ▼  5m ▼  15m ▼\nRSI  5 min 61, 15 min 66")
+                  "\nEntree  49272.67  (TopStep 49465)\nStop  49404.00  (TopStep 49596)\nTP 1  49110.00  (TopStep 49302)\nTP 2  48930.00  (TopStep 49122)\nTP 3  48720.00  (TopStep 48912)\n🔎 Pourquoi : order block 15 min 49260.10 / 49402.00 touche, confirme en 1 min\n🧭 3m ▼  5m ▼  15m ▼\nRSI  5 min 61, 15 min 66")
         direct = (f"🎙 EN DIRECT — BTCUSD  VENTE  49090.00  (TopStep 49282)\nEn gain de +182.67 pts depuis l'entree\n{LU}\nLe mouvement continue dans ton sens.\n"
                   "🎯 Prochain TP 2 : 48930.00  (TopStep 49122)\nStop en place  49260.00  (TopStep 49452)")
         for i, (ev, texte_ev, p) in enumerate((("PREPARATION", texte("👀 PRE-ALERTE, RETEST SHORT", "SHORT"), None), ("PLAN", entree, None), ("PROGRESSION", direct, pos))):
