@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6412727799 (script v11), GOLD 6412730615 (v8), DOLLAR 6412730651 (v8), créées à 12 h 48 avec l'accord d'Adel (12 h 29). Les trois alertes v2 du matin sont supprimées.
+- Alertes « Any alert() function call », 1 min : BTC 6412975985 (script v24), GOLD 6412977037 (v15), DOLLAR 6412977039 (v15), créées à 13 h 56. Les précédentes (v2, v11/v8, v23/v14) sont supprimées : trois alertes actives en tout.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -60,3 +60,17 @@ Fragilité de « cassure, retest » sur BTC : sans les 2 meilleurs trades, +2108
 - Écriture courte `f_deux` / `f_de` : mêmes textes, pour rester sous la limite de taille. Le moteur v64 n'est pas changé.
 - Tests : 3 306 lancés, 0 échec, 33 ignorés.
 - Branches : les 17 de `BRANCHES_A_SUPPRIMER.csv` sont acceptées à la suppression par Adel, mais GitHub la refuse depuis la session (403). Aucune n'est supprimée.
+
+## 12 h 59 à 14 h : un seul niveau, mise en page Telegram d'origine
+- Scripts : TABLEAU BTC v24.0, GOLD v15.0, DOLLAR v15.0 = commit 03c26aff. BTC v13, v15, v20, v22 et GOLD/DOLLAR v12 n'ont pas compilé : ne pas y revenir.
+- RETEST SHORT est toujours au-dessus du prix, RETEST LONG toujours en dessous ; les deux sont visibles en permanence. Le niveau affiché est celui qui est attendu, touché (à 0,05 ATR 15 min près) et annoncé.
+- Entrée visée, SL, TP 1 à 3 du scénario : fonctions du moteur (`f_stopBloc`, `f_objectifs`), écrits dans les lignes du tableau quand le moteur n'y montre pas déjà son plan. Repères : seul le moteur v64 entre.
+- Telegram : mêmes mots que les pré-alertes (bloc TradingView, bloc TopStep, « En savoir plus »), mis en forme par le robot de production, non modifié. Message limité à 900 caractères.
+- Réel : 13:47, 13:49 et 13:50 reçus dans le VIP avec cette mise en page (script v23). Journal du robot : 5 messages BTC envoyés de 12:58 à 13:28, ancien achat BTC du 29/12 oublié à 11:46:13.
+- Pourquoi pas d'entrée LONG à 11:30 et 12:57 : le prix a rebondi à 49 383 sur un repère ; la zone d'achat du moteur la plus proche était à 49 092.
+
+### ANALYSE : la surcharge améliore-t-elle un retest ? (bougies TradingView 1 min, 21/12 au 01/01)
+Réussite = 1 ATR 15 min dans le sens avant 0,5 ATR contre ; le hasard donne 33 %. Niveaux approchés par les sommets et creux 15 min, pas par les zones exactes du script.
+- BTC, 896 touches : 35 % ; surcharge moyenne 1-3-5 min de 5 à 15 points : 41 à 44 % ; au-delà de 20 : 30 %.
+- OR, 655 touches : 37 % ; aucune progression selon la surcharge (31 à 40 %).
+- Conclusion : effet non confirmé sur l'or. La surcharge reste une information et ne déplace aucun niveau.
