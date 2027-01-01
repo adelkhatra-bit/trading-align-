@@ -2910,8 +2910,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scS := vSens != 0 ? vSens : gSens
     else
         // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
-        // d'avant, a 5 % de l'ATR 15 min pres. Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
-        int tch = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0
+        // d'avant, a 10 % de l'ATR 15 min pres (13 h 48 : creux a 49205.65 pour un niveau a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
+        int tch = high >= rtS[1] - 0.1 * atr15 ? -1 : low <= rtL[1] + 0.1 * atr15 ? 1 : 0
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
