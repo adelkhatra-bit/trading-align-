@@ -165,7 +165,7 @@ class SourceUnique(unittest.TestCase):
 
     def test_plan_de_version_perimee_refuse_et_alerte_proprietaire_une_seule_fois(self):
         # Versions historiques lisibles : suivi historique possible, nouveau PLAN toujours bloqué.
-        for version in ("M1-20261228-64", "M1-20261228-65"):
+        for version in ("M1-20261231-73", "M1-20261228-65"):
             with self.subTest(version=version):
                 now = time.time()
                 payload = {

@@ -329,6 +329,9 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
     if not due and now_ms - int(evt.get("recu_ms") or 0) > (MAX_AGE_PLAN_MS if evt.get("evenement") in (PLAN, PREPARATION, PROGRESSION) else MAX_AGE_MS):
         return False, "perime"
     ev = evt.get("evenement")
+    cle = cle_unique(evt)
+    if cle is not None and cle in (marche.get("uniques") or []):
+        return False, "deja_annonce_pour_ce_plan"
     # Information de marche : le moteur l'a deja recue plus haut, l'abonne n'en veut pas.
     if ev in INTERNE_NON_DIFFUSE:
         return False, "information_interne"
@@ -413,6 +416,24 @@ def completer_scenario(memoire, evt):
     return dict(evt, scenario=ref)
 
 
+def cle_unique(evt):
+    """Un fait qui n'arrive qu'une fois par plan, ou None. Le 29/12 à 2 h 08, deux alertes sur le même or ont annoncé deux fois le
+    même TP 1, la même préparation et le même objectif repoussé : même plan, autre bougie ou autre flux, donc autre identifiant.
+
+    Un TP se reconnaît à son plan seul ; préparation et objectif repoussé, aussi à leurs prix. Rien n'est deviné sans référence."""
+    ev, ref = evt.get("evenement"), evt.get("position") or evt.get("scenario")
+    if not ref:
+        return None
+    if ev in TP_ATTEINTS:
+        return f"{ev}|{ref}"
+    if ev == OBJECTIF_DEPLACE:
+        return f"{ev}|{ref}|{evt.get('tp2')}|{evt.get('tp3')}"
+    if ev == PREPARATION:
+        prevue = _PREVUE.search(str(evt.get("texte") or ""))
+        return f"{ev}|{ref}|{evt.get('sens')}|{str(evt['texte'])[:30]}|{prevue.group(1)}" if prevue else None
+    return None
+
+
 def est_arrivee(evt):
     """Le prix arrive au bord de la zone, au lieu de seulement s'en approcher."""
     return evt.get("evenement") == ZONE_APPROCHEE and any(x in str(evt.get("texte") or "")[:60] for x in ARRIVEE)
@@ -477,6 +498,9 @@ def valider_envoi(memoire, evt, now_ms):
     vus = marche.setdefault("vus", [])
     vus.append(evt["id"])
     del vus[:-VUS_MAX]
+    unique = cle_unique(evt)
+    if unique is not None:
+        marche["uniques"] = [x for x in marche.get("uniques") or [] if x != unique][-99:] + [unique]
     ev = evt.get("evenement")
     if est_arrivee(evt) and evt.get("scenario"):      # la seule qui donnera droit à un message « zone cassée »
         marche["pre_envoyees"] = ([x for x in marche.get("pre_envoyees") or [] if x != evt["scenario"]] + [evt["scenario"]])[-20:]
@@ -511,6 +535,7 @@ ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 
 PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
+INSTALLEE = os.path.join(os.path.dirname(PINE), "VERSION_INSTALLEE")
 _VERSION = {}
 # Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
 # Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
@@ -576,12 +601,25 @@ VERSIONS_LISIBLES = {"M1-20261231-73": "meme format ; annulation du moteur au me
 VERSIONS_PREALERTES = frozenset({"M1-20261231-73", "M1-20261231-72", "M1-20261228-64", "M1-20261229-68"})
 
 
-def version_attendue(chemin=PINE):
-    """Version du tableau dans le dépôt, ou None si illisible (dans le doute, on n'accuse pas l'alerte)."""
+def version_depot(chemin=PINE):
+    """Version de l'indicateur écrite dans le dépôt (elle peut être en test, pas encore installée sur TradingView)."""
+    return _lire_version(chemin, r'^VERSION_MOTEUR = "([^"]+)"')
+
+
+def version_attendue(chemin=INSTALLEE):
+    """Version réellement installée sur TradingView, celle qu'envoient les alertes, ou None si illisible.
+
+    Elle est déclarée dans pine/VERSION_INSTALLEE, jamais déduite du Pine du dépôt : du 29/12 14 h au 01/01, chaque
+    nouvelle version écrite dans le dépôt sans être installée a fait refuser toutes les vraies entrées du graphique.
+    Ce fichier ne change qu'au moment où l'indicateur ET ses alertes sont mis à jour sur TradingView."""
+    return _lire_version(chemin, r"^(M1-\d{8}-\d+)\s*$")
+
+
+def _lire_version(chemin, motif):
     if chemin not in _VERSION:
         try:
             with open(chemin, encoding="utf-8") as f:
-                trouve = re.search(r'^VERSION_MOTEUR = "([^"]+)"', f.read(), re.M)
+                trouve = re.search(motif, f.read(), re.M)
             _VERSION[chemin] = trouve.group(1) if trouve else None
         except OSError:
             _VERSION[chemin] = None
@@ -596,7 +634,7 @@ def _or_comme_btc(moteur):
 def controler(evt, attendue=None):
     """(refus, avertissements) avant d'annoncer une entrée. Deuxième verrou, indépendant du graphique.
 
-    Seule la version exacte du Pine déployé peut créer un PLAN ou une PREPARATION.
+    Seule la version exacte installée sur TradingView (pine/VERSION_INSTALLEE) peut créer un PLAN ou une PREPARATION.
     Les anciennes versions lisibles servent au suivi historique d'une position déjà ouverte,
     jamais à créer une nouvelle entrée. Les filtres GOLD relisent les valeurs du graphique."""
     if evt.get("evenement") not in (PLAN, PREPARATION):
