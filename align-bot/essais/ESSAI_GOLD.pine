@@ -2966,7 +2966,8 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
      + (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
      + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
-float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
+// Adel, 1er janvier 2027, 21 h 21 : SL « 20 max, 30 points, pas plus ». Le bas d'un bloc 4 h donnait 798 points sur le BTC : SL prevu a 30 points au plus.
+float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)))
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS, avance)
 // 21 h 04 : « si tu vises un seul TP, tu marques un seul TP ». Un TP a plus de 6 ATR 15 min de l'entree est hors de portee (TP 1 a 51216 pour une entree a
 // 48945) : il n'est pas annonce. Si meme le premier l'est, le seul TP est l'endroit ou le marche doit se retourner.

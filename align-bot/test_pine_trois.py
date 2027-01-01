@@ -245,6 +245,11 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("f_loin(float v) => math.abs(v - scP) > 6 * atr15", t)
             self.assertIn("    for [i, v] in scPx\n        if not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
+    def test_sl_prevu_jamais_a_plus_de_30_points(self):
+        """21 h 21 : « 20 max, 30 points, pas plus » ; le SL prevu etait a 798 points sur le BTC."""
+        for m in p.MARCHES:
+            self.assertIn("float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP,", p.final(m))
+
     def test_les_retests_short_et_long_sont_affiches(self):
         """21 h 08 : « pourquoi t'as enleve les retests, pour le long et le short ? remets-moi comme c'etait »."""
         for m in p.MARCHES:
