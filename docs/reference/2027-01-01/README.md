@@ -36,3 +36,18 @@ Points nets, frais 0,5 (or) et 30 (BTC). Or : 13/09-23/10 puis 25/10-31/12. BTC 
 | Surcharge 1, 3 et 5 min à la place de la 4 h | 40/6/14/20/+19,9 | 47/9/12/26/+343,7 | 62/6/21/35/-7795,8 | 47/8/13/26/+3960,9 |
 
 Fragilité de « cassure, retest » sur BTC : sans les 2 meilleurs trades, +2108 puis -2571 ; gain surtout fait par les shorts.
+
+## SCÉNARIO ATTENDU (12 h 12)
+- Scripts enregistrés : TABLEAU BTC v8.0, TABLEAU GOLD v6.0, TABLEAU DOLLAR v6.0 ; code du commit 64e27840, fichiers `align-bot/pine/trois/`. BTC v3 et v4 n'ont pas compilé (trop longs) : ne pas y revenir.
+- Alertes : toujours sur la v2.0 (sans scénario ni commentaire en direct). Première alerte réelle de TABLEAU BTC : 12:05:01, zone touchée 49582.54 - 49745.24.
+- États : niveau à surveiller, retest en cours, retest validé (confirmation en attente ou faite), entrée autorisée / position active, scénario invalidé.
+- Le scénario ne crée aucune entrée : seul le moteur v64 entre. Zone « repère » = order block 15 min / 1 h / 4 h ou niveau cassé.
+- Messages prévus : PREPARATION (scénario, retest, confirmation, invalidation) et PROGRESSION (direct toutes les 5 min en position). Passés dans le vrai code du robot : `test_scenario_telegram.py`. Jamais encore envoyés en réel.
+- Limite TradingView : 100 256 jetons ; chaque script est tout près. Tout ajout doit d'abord faire de la place.
+
+## Anciennes pages, intactes
+- ALIGN bridge (1iJv5Yoy) : XAUUSD 1 min et DXY 1 min, ancien ALIGN TABLEAU sur les deux, marge de compte réglée à 1551 sur l'or, 3 lignes sur le DXY (105.69, 105.63, 105.50).
+- Anonyme 3 (jI9UoWYW) : XAUUSD 10 min avec MICROPULSE SCALP SIMPLE V1, ALIGN MTF PRO et ALIGN MTF PRO v25 ; 7 rectangles de 2024 et 8 lignes sur l'or, 4 rectangles et 5 lignes sur le DXY. Aucune alerte n'y est attachée.
+
+## Branches GitHub
+- Voir INVENTAIRE_BRANCHES.csv : 17 déjà dans `main`, 44 dont la demande a été fermée sans fusion, 23 au travail unique, 7 demandes ouvertes. Aucune supprimée.
