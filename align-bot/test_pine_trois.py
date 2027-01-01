@@ -115,7 +115,7 @@ class TroisTableaux(unittest.TestCase):
         for x in ('"Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu"', 'f_px(close) + " → " + f_px(array.get(scPx, 0))', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])'):
             self.assertIn(x, ajoute)
         for m in p.MARCHES:
-            s = p.alleger(p.figer(p.complet(m), m))
+            s = p.final(m)
             self.assertLessEqual(s.count("request.security("), 40)
             self.assertEqual(len([l for l in s.split("\n") if "dxS" in l and not l.startswith(("int dxS", "string dol", "string scDol"))]), 0)      # aucun filtre ne le lit
 
@@ -141,19 +141,29 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn('scAs != -scS ? nivTx : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
             self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
-    def test_entree_test_a_part_et_un_seul_plan(self):
-        """15 h 51 : « oui, fais-le ». Zone touchee puis reprise en 30 minutes ; or jamais contre la 4 h ; comptee a part, jamais un PLAN."""
-        for m, contre in (("BTC", "(estBtc or d240 != -teD)"), ("GOLD", "(estBtc or d240 != -teD)")):
+    def test_entree_test_breaker_block_a_part(self):
+        """17 h 49 : order block casse, structure cassee, retest, RSI. Or jamais contre la 4 h ; comptee a part, jamais un PLAN ; un seul trace."""
+        for m in ("BTC", "GOLD"):
             t = p.complet(m)
             i = t.index("// ═══ ENTREES TEST ═══")
             bloc = t[i:t.index("string teNom", i)]
-            self.assertIn("time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and " + contre, bloc)
-            self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # le stop est juge avant d'etre deplace
+            for x in ("time >= debutTest and teD != 0 and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)",
+                      "z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
+                      "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
+                      "if (close - pres) * s > 0 and (close - open) * s > 0"):      # bougie de confirmation
+                self.assertIn(x, bloc)
+            self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # stop juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
-            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < pd) and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace
-            self.assertIn("barstate.isconfirmed and (not teO or scInv) and teM == \"\"", t)      # un seul message par bougie
+            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < pd) and not na(pr) and nz(d240) != -cote", t)
+            self.assertIn('barstate.isconfirmed and (not teO or scInv) and teM == ""', t)
             self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
-        self.assertIsNone(re.search(r"\bte[OSELARKNGPMDVXTUCQ]\b", nu(V64)))
+
+    def test_le_mode_mesure_part_sans_toucher_au_moteur(self):
+        for m in p.MARCHES:
+            s = p.final(m)
+            self.assertNotIn("Rejouer les derniers jours", s)
+            self.assertIn("time >= DEBUT_MOTEUR and barstate.isconfirmed and plan", s)
+            self.assertIn("(barstate.islast or time > timenow - 3 * 86400000) ? Etat.new(", s)
 
     def test_le_sens_attendu_suit_le_niveau_qui_arrive(self):
         """17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Regle symetrique, une pre-alerte par sens et par 20 minutes."""
@@ -216,7 +226,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.figer(p.complet(m), m))
-            self.assertLessEqual(mots(s), 30800)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 31000)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

@@ -33,8 +33,6 @@ envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, in
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
 envoiTest  = input.bool(true, "Entrees TEST sur les retests (comptees a part, aucun ordre reel)", group=gA)
 debutTest  = input.time(timestamp("01 Jan 2027 16:30 +0100"), "Entrees TEST : depuis", group=gA)
-surMini    = input.int(0, "Entrees TEST : RSI 1, 3, 5 min en surcharge, au moins", minval=0, maxval=3, group=gA)
-surMaxi    = input.int(3, "Entrees TEST : RSI en surcharge, au plus", minval=0, maxval=3, group=gA)
 ''', "avant"),
     ('    array<int> zc = na\n', '''    float o15AB
     float o15AH
@@ -263,12 +261,6 @@ var int    scT  = na
 var bool   scOk = false      // la cloture 1 min de confirmation est faite
 var bool   scDit = false     // ce scenario a ete annonce : sa suite l'est aussi
 var int    scBip = na
-// Zone touchee, en attente de la bougie qui la reprend (entree TEST) : gardee 30 minutes, meme si le scenario affiche change entre-temps.
-var int    teD  = 0       // sens, 0 = rien en attente
-var float  teV  = na      // niveau touche
-var float  teX  = na      // l'extreme depuis le contact
-var int    teT  = na
-var int    teU  = 0       // RSI en surcharge
 var int    scK  = 0      // combien des RSI 1, 3 et 5 min ont ete en surcharge depuis le contact
 var float  scBipB = na
 var int    mvBip = na
@@ -318,30 +310,103 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scU := scS == 1 ? rlU[a] : rsU[a]
             scOk := false
             scK := 0
-            if tch != 0
-                teD := scS
-                teV := scP
-                teX := scP
-                teT := time
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0
         for v in array.from(etat.rsi1, rsi3, rsi5)
             nK += (v - 50) * scS <= -20 ? 1 : 0
         scK := math.max(scK, nK)
-        teU := teT == scT ? scK : teU
-        teX := teD == 1 ? math.min(teX, low) : math.max(teX, high)
         scCote := scE <= 3 and math.abs(close - scP) <= atr15 ? scS : 0
         scNiv := scP
 // ═══ ENTREES TEST ═══
-// Adel, 1er janvier 2027, 15 h 51 : « oui, fais-le » ; 16 h 02 : « quand il revient tester l'entree, pourquoi il n'entre pas ». Zone touchee, puis
-// dans les 30 minutes la premiere bougie 1 min qui ferme de l'autre cote du niveau et dans le bon sens. Or : jamais contre la 4 h.
+// Adel, 1er janvier 2027, 17 h 49 : « la cassure dans un premier temps, le MSS, et par la suite un retest de notre zone [...] avec le RSI, la surcharge ».
+// BREAKER BLOCK 15 min : l'order block casse en cloture change de role, la structure casse dans le meme sens (MSS), le prix s'eloigne puis revient
+// le tester ; entree a la premiere bougie 1 min qui repart dans le bon sens, avec le RSI 1, 3 ou 5 min en surcharge au contact. Or : jamais contre la 4 h.
 // Stop a 0,5 ATR 15 min derriere l'extreme ; des +1 fois le risque, a l'entree, puis derriere l'extreme des 15 dernieres minutes.
-// Rejoue sur les vrais niveaux, frais compris : gain faible et fragile, rien de prouve. Comptees a part, jamais un PLAN, aucun ordre.
+// Rejoue sur 7 a 11 jours : BTC 13 trades, 10 gagnants ; or 8 trades, 5 gagnants. Trop peu pour conclure : comptees a part, aucun ordre.
+type Bloc
+    int   s           // sens de l'order block d'origine : 1 acheteur
+    float b
+    float h
+    int   j           // bougie 15 min de naissance
+    int   c = 0       // bougie 15 min de la cassure
+    bool  m = false   // structure cassee dans le meme sens
+    int   t = 0       // 0 pas encore eloigne, -1 eloigne, sinon bougie 1 min du contact
+    float x = na      // l'extreme depuis le contact
+var array<Bloc>  bks = array.new<Bloc>()
+var array<float> bO = array.new<float>()
+var array<float> bH = array.new<float>()
+var array<float> bL = array.new<float>()
+var array<float> bC = array.new<float>()
+var int   bN = 0
+var float bkH = na      // dernier sommet et dernier creux 15 min pas encore casses
+var float bkL = na
+var float bkQh = na
+var float bkQb = na
+var int   suH = 0      // derniere bougie 1 min avec un RSI 1, 3 ou 5 min en surcharge, haute puis basse
+var int   suB = 0
+int teD = 0
+float teX = na
+if bonneUT and barstate.isconfirmed
+    suH := math.max(etat.rsi1, rsi3, rsi5) >= 70 ? bar_index : suH
+    suB := math.min(etat.rsi1, rsi3, rsi5) <= 30 ? bar_index : suB
+    if timeframe.change("15")
+        bN += 1
+        array.unshift(bO, open)
+        if bN > 1
+            array.unshift(bH, bkQh)
+            array.unshift(bL, bkQb)
+            array.unshift(bC, close[1])
+        bkQh := high
+        bkQb := low
+        if bN > 24
+            array.pop(bO)
+            array.pop(bH)
+            array.pop(bL)
+            array.pop(bC)
+            bkH := array.get(bH, 3) == array.max(array.slice(bH, 0, 7)) ? array.get(bH, 3) : bkH
+            bkL := array.get(bL, 3) == array.min(array.slice(bL, 0, 7)) ? array.get(bL, 3) : bkL
+            float c = array.get(bC, 0)
+            int   ms = c > bkH ? 1 : c < bkL ? -1 : 0
+            bkH := ms == 1 ? na : bkH
+            bkL := ms == -1 ? na : bkL
+            for z in bks
+                if z.c == 0 and (c - (z.s == 1 ? z.b : z.h)) * z.s < 0
+                    z.c := bN
+                z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20
+            if ms != 0
+                for y = 1 to 20
+                    if (array.get(bC, y) - array.get(bO, y + 1)) * ms < 0
+                        array.push(bks, Bloc.new(ms, array.get(bL, y), array.get(bH, y), bN))
+                        break
+    bkQh  := math.max(bkQh, high)
+    bkQb := math.min(bkQb, low)
+    if array.size(bks) > 0
+        for y = array.size(bks) - 1 to 0
+            Bloc z = array.get(bks, y)
+            int   s = -z.s
+            float pres = s == 1 ? z.h : z.b
+            bool fini = bN - math.max(z.j, z.c) > (z.c == 0 ? 192 : 96) or z.m and (close - (s == 1 ? z.b : z.h)) * s < -0.1 * atr15
+            if z.m and not fini
+                if z.t == 0
+                    z.t := (close - pres) * s > 0.5 * atr15 ? -1 : 0
+                else
+                    z.x := s == 1 ? math.min(nz(z.x, low), low) : math.max(nz(z.x, high), high)
+                    if z.t == -1
+                        z.t := (z.x - pres) * s <= 0 ? bar_index : -1
+                        z.x := z.t == -1 ? na : z.x
+                    else
+                        fini := bar_index - z.t > 30
+                        if (close - pres) * s > 0 and (close - open) * s > 0
+                            fini := true
+                            if (s == 1 ? suB : suH) >= z.t - 5
+                                teD := s
+                                teX := z.x
+            if fini
+                array.remove(bks, y)
 float teQb = ta.lowest(16)
 float teQh = ta.highest(16)
 string teM = ""
-bool   teC = teD != 0 and time > teT and (close - teV) * teD > 0 and (close - open) * teD > 0
 if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
     if teO
         bool st = teS == 1 ? low <= teL : high >= teL
@@ -366,7 +431,7 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
                 teY := true
                 teM := (d3brut + d5) * teS < -1 ? "PRUDENCE, 3 ET 5 MIN CONTRE" : "CONSERVE, SIMPLE REPLI"
             teK := k
-    else if time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
+    else if time >= debutTest and teD != 0 and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
         teO := true
         teS := teD
         teE := close
@@ -375,11 +440,9 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
         teK := 0
         teH := 0
         teY := false
-        teM := "ENTREE"
+        teM := "ENTREE, BREAKER BLOCK 15 MIN"
     if teM != ""
         teA := teL
-if barstate.isconfirmed and (teC or time - teT >= 1800000)
-    teD := 0
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
 string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + f_px(teP) + " pts"
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
@@ -459,7 +522,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
 int scAvant = nz(scE[1])
 if teM != ""
     string tSc = teNom + ", " + teM + " — " + syminfo.ticker + "  " + f_deux(close) + "\\n" + (teS == 1 ? "🟩 " : "🟥 ") + f_avl(teS) + "\\n" + (teO ? nivTx : "")
-         + (teO and teM != "ENTREE" ? "🎯 TP " + str.tostring(teK + 1) + " vise : " + f_px(teE + (teK + 1) * teS * teR) + ", tant que le SL n'est pas touche.\\n" : "") + "👉 Aucun ordre reel, ALIGN n'est pas entre.\\n" + teBil
+         + (teO and not str.startswith(teM, "ENTREE") ? "🎯 TP " + str.tostring(teK + 1) + " vise : " + f_px(teE + (teK + 1) * teS * teR) + ", tant que le SL n'est pas touche.\\n" : "") + "👉 Aucun ordre reel, ALIGN n'est pas entre.\\n" + teBil
     alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(teS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and (not teO or scInv) and teM == ""
     if scE <= 1 and scAvant > 1 or scE == 4
@@ -639,6 +702,29 @@ def _fin(l, i):
     return deux, i
 
 
+def sans_mesure(s):
+    """« Rejouer les derniers jours » vit dans la page d'essais : ici il vaut toujours 0, son code part. Aucune entree, aucun calcul change."""
+    def r(a, b, n=1):
+        nonlocal s
+        assert len(re.findall(a, s)) == n, (len(re.findall(a, s)), a)
+        s = re.sub(a, b, s)
+    r(r"(?m)^joursMesure = input\.int.*\n", "")
+    r(r" or \(joursMesure > 0 and time > last_bar_time - \(joursMesure \+ 1\) \* 86400000\)", "")
+    r(r" or joursMesure > 0\)", ")")
+    r(r"\(time >= DEBUT_MOTEUR or \(joursMesure > 0 and time > last_bar_time - joursMesure \* 86400000\)\)", "time >= DEBUT_MOTEUR")
+    r(r"            if joursMesure > 0\n(?:                .*\n)+", "")
+    r(r"\(joursMesure == 0 \? (barstate\.islast or time > timenow - 3 \* 86400000) : [^)]*\)", r"(\1)")
+    r(r"(?m)^if barstate\.islast and joursMesure > 0\n(?:    .*\n)+", "")
+    r(r"(?m)^ +(?:var )?(?:int|float|string) +q[NGPL] *= .*\n", "", 8)
+    r(r", qN, qG, qP, qL,", ",")
+    assert "joursMesure" not in nu(s)
+    return s
+
+
+def final(marche):
+    return alleger(sans_mesure(figer(complet(marche), marche)))
+
+
 def _toujours(l, fixes):
     """« vrai and x » et « x and vrai » valent x : le and lie plus fort que le or, la simplification est toujours exacte."""
     if re.match(r" *(?:bool +)?(?:%s) *=" % "|".join(fixes), l):
@@ -744,4 +830,4 @@ if __name__ == "__main__":
     d = pathlib.Path(sys.argv[1])
     d.mkdir(parents=True, exist_ok=True)
     for m in MARCHES:
-        (d / f"TABLEAU_{m}.pine").write_text(alleger(figer(complet(m), m)), encoding="utf-8")
+        (d / f"TABLEAU_{m}.pine").write_text(final(m), encoding="utf-8")
