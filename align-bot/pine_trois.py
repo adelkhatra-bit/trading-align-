@@ -843,6 +843,7 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
     var int   suH = 0      // derniere bougie 1 min avec un RSI 1, 3 ou 5 min en surcharge, haute puis basse
     var int   suB = 0
     int bkS = 0
+    string bkN = ""
     float bAb = na      // le breaker block le plus recent de chaque cote, en attente de son retest
     float bAh = na
     float bVb = na
@@ -995,11 +996,41 @@ def avec_strategie(s):
     return s
 
 
+VT_FACE = """    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 3, r + DECAL, %s, r + DECAL)
+"""
+SEC60 = ("    [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, \"60\",  f_ob(), lookahead=barmerge.lookahead_on)\n",
+         "    [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, \"60\",  f_vrais(false), lookahead=barmerge.lookahead_on)\n")
+
+
+def avec_vt(s, marche):
+    """Adel, 23 h 20 : VT Markets a la suite de TopStep, meme presentation, BTC et or.
+
+    VT Markets n'est pas cote sur TradingView. Mesure le 1er janvier sur vtmarkets.com : BTC 47 a 59 points au-dessus de CRYPTO:BTCUSD, comme
+    BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend."""
+    ecart = "0.0" if marche == "GOLD" else 'request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close'
+    for a, b in (
+        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_face(int r, string a, string b, string top) =>\n"
+         "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
+         "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : na(v) ? \"—\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
+        (VT_FACE % 5, VT_FACE % 4),
+        ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + f_vt() + "\\n"\n'),
+        ('string nivTx = ""\n', 'f_vt() => na(vtE) ? "" : "\\nEcart VT Markets  " + str.tostring(vtE, "0.0")\nstring nivTx = ""\n'),
+        ('         + "\\nPourquoi : "', '         + (na(vtE) ? "" : "\\nEcart VT Markets  " + str.tostring(vtE, "0.0"))\n         + "\\nPourquoi : "'),
+    ):
+        s = remplacer(s, a, b)
+    if marche == "BTC":      # 40 cotations au plus : deux lectures de la 1 h, memes options, deviennent une seule
+        s = remplacer(s, "f_moteur() =>\n", "f_heure() =>\n    [a, b, c, d] = f_ob()\n    [e, f, g, h, i] = f_vrais(false)\n    [a, b, c, d, e, f, g, h, i]\nf_moteur() =>\n")
+        s = remplacer(s, SEC60[0], SEC60[0].replace("vH60]    ", "vH60, vh60, vl60, va60, okH60, okL60]").replace("f_ob()", "f_heure()"))
+        s = remplacer(s, SEC60[1], "")
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
         return alleger(figer(s, marche))
-    s = alleger(figer(avec_strategie(s), marche))
+    s = alleger(figer(avec_vt(avec_strategie(s), marche), marche))
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
