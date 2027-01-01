@@ -18,7 +18,7 @@ class TroisTableaux(unittest.TestCase):
     def test_l_ecriture_courte_ne_change_aucun_texte(self):
         """f_deux et f_de, redeplies par leur definition, redonnent la v64 (un double espace entre deux operations mis a part)."""
         s = p.court(V64).replace(p.COURT, "").replace(p.ENVOI, "")
-        s = re.sub(r"(?m)^( *)f_info\((\w+), (.*)\)$", r"\1alert(f_bip(\2, \3 + f_jtexte(\2)), alert.freq_once_per_bar_close)", s)
+        s = re.sub(r'(?m)^( *)f_info\((\w+), ((?:[^",()]|"[^"]*"|\([^()]*\))+), (.*)\)$', r"\1alert(f_bip(\2, f_jbase(\3) + \4 + f_jtexte(\2)), alert.freq_once_per_bar_close)", s)
         s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
         s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
         s = re.sub(r"f_jsuivi\(scenSuivi, (\w+)\)", r"f_jscen(scenSuivi) + f_jsens(\1) + f_jpos()", s)
@@ -42,7 +42,7 @@ class TroisTableaux(unittest.TestCase):
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PROGRESSION"])
         self.assertEqual(ajoute.count("alert("), 2)
-        self.assertIn("Information : attends le message d'entree.", ajoute)
+        self.assertNotIn("attends", "".join(re.findall(r'"[^"]*"', ajoute)))      # le robot ajoute alors lui-meme sa phrase de securite
 
     def test_le_moteur_ne_lit_aucune_variable_du_scenario(self):
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
@@ -55,7 +55,7 @@ class TroisTableaux(unittest.TestCase):
 
     def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
         s = p.complet("BTC")
-        for x in ('f_de(scB, scH) + f_bipTop(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
+        for x in ('b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
             self.assertIn(x, s)
 
     def test_un_seul_tableau_et_le_repli_est_anticipe(self):
@@ -69,6 +69,12 @@ class TroisTableaux(unittest.TestCase):
         """13 h 22 : « RETEST LONG » ecrit sur la zone SHORT 49582 - 49745."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         self.assertLess(ajoute.index("scMot2 := scMot2 and scS == pS"), ajoute.index("scB := scMot2 ? pB : cB1"))
+
+    def test_le_declencheur_est_sur_la_zone(self):
+        """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scNiv)', ajoute)
+        self.assertNotIn("scV", ajoute)
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
