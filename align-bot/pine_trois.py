@@ -271,7 +271,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     bool scNeuve = scE == 1 and math.abs(close - scNiv) <= 3 * atr15 and time - nz(scBip) >= 1200000 and (math.abs(scB - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
-    string scTitre = scNeuve ? "🧭 SCENARIO " + scMot + " EN PREPARATION" : not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " + scMot : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " + scMot : scE == 5 and scAvant != 5 ? "❌ SCENARIO " + scMot + " INVALIDE" : ""
+    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " + scMot : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " + scMot : scE == 5 and scAvant != 5 ? "❌ SCENARIO " + scMot + " INVALIDE" : ""
     if scNeuve
         scDit  := true
         scBip  := time
