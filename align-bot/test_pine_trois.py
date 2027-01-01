@@ -80,34 +80,37 @@ class TroisTableaux(unittest.TestCase):
         self.assertIn("math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
-    def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
-        """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
+    def test_retest_du_bon_cote_de_la_bougie_et_fige_a_sa_zone(self):
+        """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies » ; 19 h 07 : « j'ai l'impression qu'il suit la bougie, il faut
+        le garder au bon endroit ». Meme regle que f_cible, rejouee sur des zones et un prix au hasard, long et short."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "array.push(vv, s == 1 ? b : h)", "(r - v) * s >= avance and (v - nz(q, v - s)) * s > 0"):
+        for x in ("float lim = ref - s * avance", "float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na", "(v - nz(r, v - s)) * s > 0",
+                  "if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15\n        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)",
+                  "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= avance and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
-        hasard = random.Random(1)
-        for _ in range(2000):
-            prix, zones = 100.0, [(b, b + hasard.uniform(0.1, 20)) for b in (hasard.uniform(60, 140) for _ in range(6))]
-            for s in (1, -1):
-                niveau, vus, bord = None, [], None
-                for b, h in zones:
-                    pres, loin = (h, b) if s == 1 else (b, h)
-                    v = pres if (prix - pres) * s > 0 else loin if (prix - loin) * s > 0 else None
-                    if v is not None:
-                        vus.append(v)
-                    if v is not None and (niveau is None or (v - niveau) * s > 0):
-                        niveau, bord = v, loin
-                vus += [bord] if bord is not None else []
-                if niveau is not None:
-                    self.assertTrue(niveau < prix if s == 1 else niveau > prix)
-                suivant = None
-                for v in vus:
-                    if (niveau - v) * s >= 2.5 and (suivant is None or (v - suivant) * s > 0):
-                        suivant = v
-                plus_loin = [v for v in vus if (niveau - v) * s >= 2.5]
-                if niveau is not None and (niveau - bord) * s >= 2.5:      # jamais plus loin que l'autre bord de la zone visee
-                    self.assertGreaterEqual((suivant - bord) * s, 0)
-                self.assertEqual(suivant, (max if s == 1 else min)(plus_loin) if plus_loin else None)
+        hasard, atr, avance, changements, bougies = random.Random(1), 10.0, 2.5, 0, 0
+        for _ in range(60):
+            zones = [(b, b + hasard.uniform(0.5, 12)) for b in (hasard.uniform(20, 180) for _ in range(14))]
+            prix, fige, avant = 100.0, {1: None, -1: None}, None
+            for _ in range(200):
+                prix += hasard.gauss(0, 1.5)
+                bas, haut = prix - hasard.uniform(0, 1), prix + hasard.uniform(0, 1)
+                for s in (1, -1):
+                    extreme = (bas, haut)[s == -1]
+                    ref = extreme if avant is None else (min if s == 1 else max)(extreme, avant[s == -1])
+                    lim = ref - s * avance
+                    bords = [pres if (lim - pres) * s > 0 else loin for b, h in zones for pres, loin in [(h, b) if s == 1 else (b, h)] if (lim - loin) * s > 0 or (lim - pres) * s > 0]
+                    k = fige[s]
+                    if k is None or (k - ref) * s > 0 or abs(prix - k) > 1.5 * atr:
+                        fige[s] = (max if s == 1 else min)(bords) + s * avance if bords else None
+                        changements += k is not None and fige[s] != k
+                    else:
+                        self.assertEqual(fige[s], k)
+                    if fige[s] is not None:
+                        self.assertLessEqual((fige[s] - ref) * s, 1e-9)      # long sous la bougie, short au-dessus, toujours
+                    bougies += 1
+                avant = (bas, haut)
+        self.assertLess(changements / bougies, 0.1)
 
     def test_prix_attendu_avec_le_sens_et_dollar_en_information(self):
         """14 h 30 : « mettre le prix attendu, un long ou un short, a cote du prix » ; le dollar « sert uniquement a avoir des confirmations pour le Gold »."""
@@ -173,7 +176,6 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("scCote := scE <= 3 ? scS : 0", t)
             self.assertIn('(scAs == 0 ? "\\npuis " + scAut : "")', t)
             self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
-            self.assertIn("math.abs(ref - r) > avance ? r + s * avance : r", t)      # un retest long jamais au-dessus du prix, un short jamais en dessous
 
     def test_un_plan_parti_s_efface_et_seule_une_entree_s_allume(self):
         """18 h 51 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP »."""
@@ -244,7 +246,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30700)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30800)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
