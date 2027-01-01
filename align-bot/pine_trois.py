@@ -107,7 +107,7 @@ type Bloc
         pSens := float(bkS)
         pEnt  := close
         pStop := bkX - bkS * 0.5 * atr15
-        [k1, k2, k3] = f_objectifs(pEnt, pStop, pSens, zb, zh, 0.25 * atr15)
+        [k1, k2, k3] = f_objectifs(pEnt, pStop, pSens, zb, zh, atr15 / 4)      // la meme avance que les autres entrees
         pObj1 := k1
         pObj2 := k2
         pObj3 := k3
