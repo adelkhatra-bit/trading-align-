@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '439d0134770019f9', 'BTC': '40c4cf25c36b5355', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '85fe3d4d02d6958d', 'BTC': '07bffc0d8e6f0202', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -293,7 +293,7 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertEqual(t.count("VT Markets\""), 0 if m == "DOLLAR" else 1)
-            self.assertEqual(t.count("vtE"), 0 if m == "DOLLAR" else 2)
+            self.assertEqual(t.count("vtE"), 0 if m == "DOLLAR" else 4)
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):

@@ -993,7 +993,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 45)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 58)'),
     ):
         s = remplacer(s, a, b)
     return s
@@ -1018,6 +1018,8 @@ def avec_vt(s, marche):
          "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
          "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
+        ("DECAL, f_top(np))\n", "DECAL, f_top(np))\n                            table.cell_set_text(t, 5, i + 3 + DECAL, f_px(np + vtE))\n"),      # le plan prevu aussi
+        ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
     if marche == "BTC":      # 40 cotations au plus : deux lectures de la 1 h, memes options, deviennent une seule
