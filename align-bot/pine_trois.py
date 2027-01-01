@@ -311,7 +311,7 @@ f_lit(int d, float v) => f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? "
 string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, rsi3) + ", M5 " + f_lit(d5, rsi5)
      + "\\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
 string scNivx = not scVif ? "" : "🔎 RETEST " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + " (" + scN + ")\\n"
-     + "🔎 " + scFace + " : " + f_px(scOpp) + " (" + opN + ")\\n🕯 Declencheur : " + scCl + "\\n"
+     + "🔎 " + scFace + " : " + f_px(scOpp) + " (" + oN + ")\\n🕯 Declencheur : " + scCl + "\\n"
 f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\\n" + f_deux(v), c, c, cote == 1 ? label.style_label_lower_left : label.style_label_upper_left)
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
