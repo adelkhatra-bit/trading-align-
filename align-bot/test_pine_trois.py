@@ -154,7 +154,7 @@ class TroisTableaux(unittest.TestCase):
                 self.assertIn(x, bloc)
             self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # stop juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
-            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < pd) and not na(pr) and nz(d240) != -cote", t)
+            self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote", t)
             self.assertIn('barstate.isconfirmed and (not teO or scInv) and teM == ""', t)
             self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
 
