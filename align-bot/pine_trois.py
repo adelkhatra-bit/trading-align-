@@ -251,7 +251,7 @@ f_cible(int s, float ref) =>
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
-    [b, h, n, u, r + s * math.min(avance, math.abs(ref - r) / 2), q + s * avance]      // jamais au-dela du prix
+    [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
@@ -680,9 +680,9 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
-    # ecrites et jamais relues : la derniere structure 5 bougies et l'extreme du stop, remplaces depuis par la 5 min
-    texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
-    texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
+    if "suivreStruct" in fixes:      # le suiveur derriere la structure 5 bougies est eteint : ses valeurs sont ecrites et jamais relues
+        texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
+        texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
     vus = Counter(re.findall(r"\w+", nu(texte)))
     # une valeur simple que plus rien ne lit : sa declaration part aussi (jamais un reglage)
     return re.sub(r"(?m)^(?:bool|float|int) (\w+) *= (?!.*(?:input|request|ta)\.).*\n", lambda m: "" if vus[m[1]] == 1 else m[0], texte)

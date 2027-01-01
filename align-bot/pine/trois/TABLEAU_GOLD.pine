@@ -2886,7 +2886,7 @@ f_cible(int s, float ref) =>
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
-    [b, h, n, u, r + s * math.min(avance, math.abs(ref - r) / 2), q + s * avance]      // jamais au-dela du prix
+    [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce

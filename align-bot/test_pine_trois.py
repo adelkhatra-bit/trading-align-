@@ -161,7 +161,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.complet(m)
             self.assertIn("float autre = scS == 1 ? rtS : rtL", t)
             self.assertIn("scOk and mvV == scS and math.abs(close - autre) < math.min(atr15, math.abs(loinS)) ? 0", t)
-            self.assertIn("r + s * math.min(avance, math.abs(ref - r) / 2)", t)      # un retest long jamais au-dessus du prix, un short jamais en dessous
+            self.assertIn("math.abs(ref - r) > avance ? r + s * avance : r", t)      # un retest long jamais au-dessus du prix, un short jamais en dessous
             self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
             self.assertIn('in teM == "" ? scPs : scPx', t)      # le message du sens contraire porte SES niveaux, pas ceux du TEST ouvert
 
@@ -193,6 +193,13 @@ class TroisTableaux(unittest.TestCase):
             ("if moteurActif\n    b := 1\nelse\n    b := 2", "DOLLAR", "if moteurActif\n    b := 1\nelse\n    b := 2"),
         ):
             self.assertEqual(p.figer(l, m), attendu)
+
+    def test_aucune_valeur_retiree_n_est_encore_lue(self):
+        for m in p.MARCHES:
+            avant, apres = p.complet(m), nu(p.figer(p.complet(m), m))
+            noms = lambda s: set(re.findall(r"(?m)^ *(?:var )?(?:bool|float|int|string) +(\w+) *=", s))
+            for nom in noms(avant) - noms(apres):
+                self.assertIsNone(re.search(rf"\b{nom}\b", apres), (m, nom))
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:

@@ -1159,6 +1159,7 @@ f_moteur() =>
     var int   vHeure = na
     var int   vPousse2 = 0
     var int   vPousse3 = 0
+    var float vExtSL = na
     float stopEff = na
 
     // Adel, 23 decembre : " le stop, le machin, il ne suit pas. Normalement le stop, il
@@ -1167,6 +1168,14 @@ f_moteur() =>
     // retenait jamais et le stop restait colle au palier d'entree. On prend maintenant la
     // DERNIERE STRUCTURE CONFIRMEE (pivot 5 barres a gauche, 5 a droite) : elle descend avec
     // le marche sur une vente et monte avec lui sur un achat.
+    var float pivotHaut = na
+    var float pivotBas  = na
+    float phStruct = ta.pivothigh(high, 5, 5)
+    float plStruct = ta.pivotlow(low, 5, 5)
+    if not na(phStruct)
+        pivotHaut := phStruct
+    if not na(plStruct)
+        pivotBas := plStruct
 
     // ───────────────────────────── annoncer, puis entrer ─────────────────────────────
     // Adel, 24 decembre : " quand on recoit une prealerte, je veux qu'on voie sur le graphique le point d'entree ; une fois
@@ -1230,6 +1239,7 @@ f_moteur() =>
         vExt  := pEnt
         vPousse2 := 0
         vPousse3 := 0
+        vExtSL := pEnt
         vDepuis := bar_index
         vHeure := time
         if parM1 and not strict
@@ -1254,6 +1264,7 @@ f_moteur() =>
         vExt  := vEnt
         vPousse2 := 0
         vPousse3 := 0
+        vExtSL := vEnt
         vDepuis := bar_index
         vHeure := time
     // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
@@ -2525,7 +2536,7 @@ f_cible(int s, float ref) =>
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
-    [b, h, n, u, r + s * math.min(avance, math.abs(ref - r) / 2), q + s * avance]      // jamais au-dela du prix
+    [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
