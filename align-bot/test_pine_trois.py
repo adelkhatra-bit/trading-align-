@@ -51,6 +51,13 @@ class TroisTableaux(unittest.TestCase):
         for x in ('"Niveau a tester : " + f_deux(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
             self.assertIn(x, s)
 
+    def test_un_seul_tableau_et_le_repli_est_anticipe(self):
+        """Adel, 1er janvier 2027, 12 h 34 : « pourquoi tu as cree un tableau supplementaire ? »."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        self.assertNotIn("table.new", ajoute)
+        for x in ("POSSIBLE", "EN COURS", "mvPret", "mvCasse", "table.cell_set_text(t, 0, 1, entV"):
+            self.assertIn(x, ajoute)
+
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.complet(m))
