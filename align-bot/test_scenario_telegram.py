@@ -91,6 +91,15 @@ class ScenarioTelegram(unittest.TestCase):
             if ev == "PROGRESSION":
                 self.assertIn("Prochain TP 2", r)
 
+    def test_un_seul_tp_vise_un_seul_tp_annonce(self):
+        """21 h 04 : « si tu vises un seul TP, tu marques un seul TP »."""
+        n = "📍 Entrée visée  48988.20\n🛑 SL prévu  48863.94\n🎯 TP 1 prévu  49230.04\n🏦 TopStep : entrée 49175, SL 49050, TP 49415\n"
+        r = rendu(evt("PREPARATION", texte("👀 PRE-ALERTE, RETEST LONG", niveaux=n), self.t))
+        print(r)
+        for x in ("48988.20", "48863.94", "49230.04", "49175", "49050", "49415"):
+            self.assertIn(x, r)
+        self.assertNotIn("TP 2", r)
+
     def test_le_relais_ne_coupe_rien(self):
         """Limite de 900 caracteres du relais et du robot, avec les textes les plus longs."""
         self.assertLessEqual(len(texte("👀 PRE-ALERTE, RETEST SHORT", "SHORT").replace("\n", " · ")), 900)

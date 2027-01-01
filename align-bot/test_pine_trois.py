@@ -229,19 +229,19 @@ class TroisTableaux(unittest.TestCase):
             bloc = re.sub(r"(?m)^voir(?:Tour|Retest) +=.*\n", "", s[:s.index("\nEtat lu = ")])      # deux reglages d'affichage, pas le moteur
             self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
 
-    def test_l_entree_annoncee_par_le_tableau_est_toujours_tracee(self):
-        """20 h 14 : « pourquoi il donne l'entree a surveiller et pourquoi il ne me la trace pas ? ». Meme condition et memes prix, tableau et graphique."""
+    def test_le_plan_du_retest_a_le_dessin_du_plan_de_l_or(self):
+        """20 h 14 et 21 h 04 : l'entree donnee par le tableau est tracee, avec le meme dessin que le plan prevu de l'or ; un seul TP si les autres sont hors de portee."""
         for m in p.MARCHES:
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
-            self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
-            self.assertIn('"A SURVEILLER " + scMot + (scOk ? "\\nen attente de validation" : " prevu")', trace)
-            self.assertNotIn("#c0392b", trace)      # 20 h 50 : gris jusqu'a l'entree validee par le moteur
-            self.assertIn("label.new(bar_index - 50, v,", trace)      # 20 h 36 : au bord gauche, comme le plan d'origine ; la droite reste aux RETEST
-            self.assertNotIn("f_marque(", trace)
-            self.assertNotIn("(TEST)", t)      # 20 h 15 : « ton truc test, je veux pas de doublon »
-            self.assertIn("voirTour   = input.bool(false,", t)
-            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL", t)
+            self.assertIn('array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
+            self.assertIn("color cP2 = i == 1 ? #b8560b : color.gray\n", trace)
+            self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted)", trace)
+            self.assertIn('" prevu\\n" + calc.f_px(v)', trace)
+            self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
+            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
+            self.assertIn("f_loin(float v) => math.abs(v - scP) > 6 * atr15", t)
+            self.assertIn("    for [i, v] in scPx\n        if not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
