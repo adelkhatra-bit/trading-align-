@@ -363,7 +363,28 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 ]
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
+# Les deux lignes du tableau, ecrites une fois : meme affichage (top vide = une seule case large).
 LIBELLES = [
+    ('''f_ligne(int r, string a, string b) =>
+    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
+// Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
+f_face(int r, string a, string b, string top) =>
+    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
+    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
+''', '''f_face(int r, string a, string b, string top) =>
+    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
+    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
+    table.merge_cells(t, 1, r + DECAL, top == "" ? 5 : 2, r + DECAL)
+    if top != ""
+        table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
+        table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
+f_ligne(int r, string a, string b) => f_face(r, a, b, "")
+'''),
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),

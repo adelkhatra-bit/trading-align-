@@ -2025,17 +2025,14 @@ var table t = table.new(position.bottom_left, 6, 26, border_width=1)
 int DECAL = 10
 color FOND_DUREE = color.new(#0b0e14, 15)      // les bougies ne passent plus derriere les durees
 
-f_ligne(int r, string a, string b) =>
-    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
-    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
-// Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
 f_face(int r, string a, string b, string top) =>
     table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
-    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
+    table.merge_cells(t, 1, r + DECAL, top == "" ? 5 : 2, r + DECAL)
+    if top != ""
+        table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
+        table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
+f_ligne(int r, string a, string b) => f_face(r, a, b, "")
 // Adel, 28 decembre 15 h 19 : « quand le retournement est pret, allume-le, pareil pour la surcharge ». 15 h 54 : « vert a 100 %, le marche va
 // repartir a la hausse ; de l'autre cote, rouge, zone de retournement en short ». pret : 1 vert (trop bas), -1 rouge (trop haut) ; la fleche montre alors
 // le retournement attendu. Un reperage : apres 100 % le prix ne se retourne vraiment qu'environ une fois sur deux. AFFICHAGE SEULEMENT.
