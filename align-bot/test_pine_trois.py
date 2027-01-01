@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '81e09297756d36b9', 'BTC': '2164c03553bd1496', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': '86cbc052d7fb657d', 'BTC': 'c76ce4e635b2e415', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -281,6 +281,16 @@ class TroisTableaux(unittest.TestCase):
                 self.assertEqual(t.count(porte), 1, porte)
             self.assertLess(t.index("int bon = "), t.index("bon == cS"))
         self.assertNotIn("bon ==", p.final("DOLLAR"))
+
+    def test_un_niveau_traverse_au_dela_du_sl_n_est_pas_touche(self):
+        """23 h 43 : « a surveiller LONG 47648 » au-dessus des bougies, prix 47258. Meme calcul que le script, sur la vraie bougie de 23 h 42."""
+        ligne = "int tch = high >= rtS[1] - 0.05 * atr15 and close <= rtS[1] + slMax ? -1 : low <= rtL[1] + 0.05 * atr15 and close >= rtL[1] - slMax ? 1 : 0"
+        for m in p.MARCHES:
+            self.assertEqual(p.final(m).count(ligne), 1, m)
+        tch = lambda h, l, c, rs, rl, sl=50, a=180: -1 if h >= rs - 0.05 * a and c <= rs + sl else 1 if l <= rl + 0.05 * a and c >= rl - sl else 0
+        self.assertEqual(tch(47683, 47257, 47258, 48006.8, 47648.22), 0)      # traverse : casse
+        self.assertEqual(tch(47738, 47605, 47732, 48006.8, 47648.22), 1)      # 23 h 38 : vrai retest
+        self.assertEqual(tch(48300, 47990, 48290, 48006.8, 47648.22), 0)      # meme chose vers le haut
 
     def test_l_entree_dit_pourquoi(self):
         for m in ("BTC", "GOLD"):
