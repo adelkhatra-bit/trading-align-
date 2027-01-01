@@ -568,7 +568,7 @@ LIBELLES = [
     # 18 h 29 : « il me met le long en rouge » : le SL prevu d'un LONG etait rouge. Un SL est orange partout, le rouge ne dit plus que SHORT.
     ("color cPr = i == 1 ? color.red : color.gray", "color cPr = i == 1 ? #b8560b : color.gray"),
     # Adel, 1er janvier 2027, 16 h 46 : « oui, vas-y », TP du moteur un quart d'ATR 15 min avant le bord de la zone, jamais sous 1 fois le risque :
-    # le choix des zones et les entrees ne changent pas. Aucune position ouverte a l'installation ; DEBUT_MOTEUR avance, rien n'est rejoue.
+    # le choix des zones et les entrees ne changent pas. Aucune position ouverte a l'installation ; DEBUT_MOTEUR avance, rien n'est rejoue. 19 h 30 : le breaker block entre dans le moteur, meme regle.
     ("f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh) =>", "f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, float m) =>"),
     ("    [a, b, na(o3) ? b + sens * r * 1.5 : o3]\n", "    float e = sens * math.min(m, (a - ent) * sens - 1.01 * r)\n    [a - e, b - e, (na(o3) ? b + sens * r * 1.5 : o3) - e]\n"),
     ("f_objectifs(pEnt, pStop, pSens, zb, zh)", "f_objectifs(pEnt, pStop, pSens, zb, zh, 0.25 * atr15)"),
@@ -576,7 +576,7 @@ LIBELLES = [
     ("vObj2 := f_apres(vObj2, vSens, pas, zb, zh)", "vObj2 := f_apres(vObj2, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
     ("vObj3 := f_apres(vObj2, vSens, pas, zb, zh)", "vObj3 := f_apres(vObj2, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
     ("vObj3 := f_apres(vObj3, vSens, pas, zb, zh)", "vObj3 := f_apres(vObj3, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
-    ('int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)', 'int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)'),
+    ('int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)', 'int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 19, 30)'),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
     ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
     ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
