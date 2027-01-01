@@ -186,3 +186,17 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - « Tout le reste, enlève-le du système » : ancien ALIGN TABLEAU retiré des deux graphiques de « ALIGN bridge » (marge de compte réglée à 1551 sur l'or ; source v64 dans `align-bot/pine/officiel`). MICROPULSE et ALIGN MTF PRO ne sont pas remis. Pages et dessins gardés. Scripts du compte : TABLEAU BTC, GOLD, DOLLAR et ALIGN ESSAIS.
 - Retest short sous la bougie : le niveau était cherché au-dessus de la clôture, donc parfois sous la mèche. Il est cherché au-dessus du plus haut des deux dernières bougies, et le retest long sous leur plus bas.
 - Couleurs : LONG vert, SHORT rouge, SL orange. La case Prix prenait la couleur du scénario, même quand elle affichait le plan contraire d'ALIGN ; l'orange du repli est retiré.
+
+## 18 h 36 à 19 h 10 : un seul moteur, short d'abord puis long, tracé effacé une fois le prix parti
+- Scripts installés : TABLEAU BTC v52.0, GOLD v50.0, DOLLAR v38.0 = commit 9b4436bb. Alertes : BTC 6414073307, GOLD 6414074806, DOLLAR 6414073664. Supprimées : 6413988350, 6413989519, 6413990076 et les deux essais 6413931571, 6413933585.
+- Les entrées TEST n'existent plus à part : le breaker block 15 min (order block cassé, structure cassée, retest, RSI 1, 3 ou 5 min en surcharge, bougie 1 min de confirmation) entre dans le moteur. TP, stop suiveur, direct et bilan sont ceux du moteur. Or : jamais contre la 4 h. Dollar : aucune entrée.
+- Breaker block en attente : il devient un niveau de retest comme les autres (pré-alerte, tracé, tableau).
+- Niveau attendu à plus d'un ATR 15 min alors que l'autre est plus proche : l'autre passe d'abord (« SHORT attendu, puis LONG »).
+- Tracé gris dès la pré-alerte (1 ATR 15 min) ; seule une entrée du moteur s'allume. Retest confirmé puis parti de 0,5 ATR, ou vieux de 20 minutes : effacé. Zone touchée dont le prix est reparti d'un ATR : effacée.
+- Direct Telegram : conseil de conserver quand le stop protège déjà l'entrée.
+- DEBUT_MOTEUR : 1er janvier 19 h 30, aucune position ancienne n'est rejouée. VERSION_MOTEUR inchangée (64).
+- Code retiré de BTC et GOLD car jamais exécuté : f_bonneZone, f_contreJour, ancien choix de m1Entre.
+- SIMULATION par l'indicateur, frais compris. BTC 7 jours : 14 trades, 5 gagnants, +2 115 points (avant : 2 trades, −255). Or, historique disponible : 15 trades, 10 gagnants, +31 points (avant : 8 trades, +14,5). Trop peu pour conclure.
+- RSI 3 et 5 min absents dans l'historique lointain : la règle y lit alors le RSI 1 min seul.
+- Trade TEST SHORT BTC de 18 h 16 à 49 272,67 : TP 1 atteint à 18 h 55 (49 110). Son alerte a été supprimée avant la fin.
+- Livraison Telegram du nouveau moteur : NON VÉRIFIÉE (journal du passage 53157968863 illisible tant qu'il tourne).
