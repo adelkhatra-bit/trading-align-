@@ -3070,8 +3070,12 @@ float scSL = scP - scS * slMax
 // 21 h 25 : « quand il y a une pre-alerte, que ca mette bien l'entree, le TP 1, TP 2, TP 3 ». Zone suivante a plus de 6 ATR 15 min (51216 pour une entree a
 // 48945) : hors de portee. Les trois TP sont alors a 50, 75 et 100 % du chemin vers la derniere zone atteignable (27 decembre : « TP 1 vers 50 % du chemin »).
 f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15
-if f_loin(scT1) or f_loin(scT2) or f_loin(scT3)
-    float but = f_loin(scT1) ? (scS == 1 ? rtS : rtL) : f_loin(scT2) ? scT1 : scT2
+// 23 h 47, « le TP, il n'est pas au bon endroit » : entree 47160, SL 50 points, TP 1 a 50 points et TP 3 a 1504. TP 1 a moins de 1,5 fois le SL : on vise le
+// retest d'en face, trois fois le SL au moins, comme l'entree du moteur.
+bool scPr = math.abs(scT1 - scP) < 1.5 * slMax
+if f_loin(scT1) or f_loin(scT2) or f_loin(scT3) or scPr
+    float but = scPr or f_loin(scT1) ? (scS == 1 ? rtS : rtL) : f_loin(scT2) ? scT1 : scT2
+    but := scP + scS * math.max(nz(math.abs(but - scP)), 3 * slMax)
     scT1 := (scP + but) / 2
     scT2 := (scT1 + but) / 2
     scT3 := but

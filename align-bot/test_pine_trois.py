@@ -292,6 +292,15 @@ class TroisTableaux(unittest.TestCase):
         self.assertEqual(tch(47738, 47605, 47732, 48006.8, 47648.22), 1)      # 23 h 38 : vrai retest
         self.assertEqual(tch(48300, 47990, 48290, 48006.8, 47648.22), 0)      # meme chose vers le haut
 
+    def test_tp_jamais_colles_a_l_entree(self):
+        """23 h 47 : TP 1 a 50 points pour un SL de 50, TP 3 a 1504. Retest d'en face 48053 : TP 47607, 47830, 48053."""
+        for m in p.MARCHES:
+            self.assertIn("    but := scP + scS * math.max(nz(math.abs(but - scP)), 3 * slMax)\n", p.final(m))
+        def tp(e, sens, face, sl):
+            but = e + sens * max(abs(face - e), 3 * sl); t1 = (e + but) / 2; return t1, (t1 + but) / 2, but
+        self.assertEqual([round(x) for x in tp(47160.67, 1, 48053.07, 50)], [47607, 47830, 48053])
+        self.assertEqual(tp(100, -1, 99, 5), (92.5, 88.75, 85))      # retest d'en face trop proche : trois fois le SL
+
     def test_l_entree_dit_pourquoi(self):
         for m in ("BTC", "GOLD"):
             t = p.final(m)
