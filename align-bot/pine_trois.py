@@ -16,6 +16,12 @@ MARCHES = {"GOLD": "XAU", "BTC": "BTC", "DOLLAR": "DXY"}
 
 # (repere exact dans la v64, texte ajoute, "avant" ou "apres")
 AJOUTS = [
+    ('// Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.\n', '''// Le dollar, lu sur TradingView dans la page de l'or et ecrit dans ses messages : information, jamais un filtre (mesure du 1er janvier : il
+// n'ameliore pas les trades). Meme seuil que le robot : 0,03 % en 1 h. Muet si sa derniere bougie a plus d'une heure.
+[dxP, dxV, dxT] = request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])
+int dxS = dxV > 0.03 ? 1 : dxV < -0.03 ? -1 : 0
+string dol = estOr and time - dxT < 3600000 ? "\\n💵 Dollar " + str.tostring(dxP, "#.###") + " " + f_fleche(dxS) + " " + str.tostring(dxV, "#.###") + " % en 1 h" : ""
+''', "avant"),
     ('porteeZones = input.int(', '''voirOB     = input.bool(true, "Dessiner les order blocks 5 min, 15 min, 1 h et 4 h", group=gA)
 voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks EN CONSTRUCTION", group=gA)
 voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
@@ -232,6 +238,7 @@ var int    scT  = na
 var bool   scOk = false      // la cloture 1 min de confirmation est faite
 var bool   scDit = false     // ce scenario a ete annonce : sa suite l'est aussi
 var int    scBip = na
+var int    scK  = 0      // combien des RSI 1, 3 et 5 min ont ete en surcharge depuis le contact
 var float  scBipB = na
 var int    mvBip = na
 // De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min CASSE (2).
@@ -240,8 +247,6 @@ int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
 [rlB, rlH, rlN, rlU, rtL, rtL2] = f_cible(1, close)
 [rsB, rsH, rsN, rsU, rtS, rtS2] = f_cible(-1, close)
-// Le dollar, lu sur TradingView dans la page de l'or : information, jamais un filtre (mesure du 1er janvier : il n'ameliore pas les trades).
-[dxS, dxR, _, _] = request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", f_dir())
 // Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
 f_tr() => scS == 1 ? math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))
 if bonneUT and barstate.isconfirmed and not na(atr15)
@@ -259,9 +264,11 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
+                scBip := na      // la zone suivante peut etre annoncee tout de suite
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
-        if scE != 5 and (tch != 0 or scE <= 1)
+        // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
+        if tch != 0 or scE <= 1
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -269,8 +276,13 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scH := scS == 1 ? rlH[a] : rsH[a]
             scU := scS == 1 ? rlU[a] : rsU[a]
             scOk := false
+            scK := 0
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
+        int nK = 0
+        for v in array.from(etat.rsi1, rsi3, rsi5)
+            nK += (v - 50) * scS <= -20 ? 1 : 0
+        scK := math.max(scK, nK)
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
@@ -306,8 +318,11 @@ f_lit(int d, float v) => f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? "
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
 string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, rsi3) + ", M5 " + f_lit(d5, rsi5)
      + "\\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
-string scDol = estOr ? "\\n💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme") : ""
-string scSui = "\\n↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas" + scDol
+string scDol = dol == "" ? "" : dol + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme")
+// Mesure du 1er janvier, BTC et or, avant et apres le 21 decembre : un retest marche mieux quand 1 ou 2 des RSI 1, 3 et 5 min sont en surcharge ;
+// aucune : il perd ; les trois : le mouvement pousse encore. Information, jamais une entree.
+string scForce = scE < 2 or scE > 3 ? "" : "\\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3, retest " + array.get(array.from("FAIBLE", "BON", "BON", "RISQUE, ca pousse encore"), scK)
+string scSui = "\\n↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas" + scForce + scDol
 string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETEST LONG : " + f_px(rtL) + " (" + rlN + ")\\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
@@ -333,7 +348,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
-    bool scNeuve = (scE == 1 and math.abs(close - scP) <= atr15 or scE == 2 and scAvant % 5 < 2) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
+    bool scNeuve = (scE == 1 and math.abs(close - scP) <= atr15 or scE == 2 and (scAvant % 5 < 2 or scP != scP[1])) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
     string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
@@ -368,6 +383,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    ('nz(d240) == s ? " (dans le sens de la 4h)" : "")\n', 'nz(d240) == s ? " (dans le sens de la 4h)" : "") + dol\n'),
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),

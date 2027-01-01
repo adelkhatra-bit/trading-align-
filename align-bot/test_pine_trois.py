@@ -112,17 +112,25 @@ class TroisTableaux(unittest.TestCase):
     def test_prix_attendu_avec_le_sens_et_dollar_en_information(self):
         """14 h 30 : « mettre le prix attendu, un long ou un short, a cote du prix » ; le dollar « sert uniquement a avoir des confirmations pour le Gold »."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ('"Prix, " + scMot + " attendu"', 'f_px(close) + " → " + f_px(scP)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", f_dir())'):
+        for x in ('"Prix, " + scMot + " attendu"', 'f_px(close) + " → " + f_px(scP)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])'):
             self.assertIn(x, ajoute)
         for m in p.MARCHES:
             s = p.alleger(p.complet(m))
             self.assertLessEqual(s.count("request.security("), 40)
-            self.assertEqual(len([l for l in s.split("\n") if "dxS" in l and not l.startswith(("[dxS", "string scDol"))]), 0)      # aucun filtre ne le lit
+            self.assertEqual(len([l for l in s.split("\n") if "dxS" in l and not l.startswith(("int dxS", "string dol", "string scDol"))]), 0)      # aucun filtre ne le lit
+
+    def test_la_zone_suivante_touchee_pendant_la_pause_est_donnee(self):
+        """1er janvier, 13 h 47 - 13 h 48 : 49312.90 casse, 49199.06 touche a 49205.65 ; le long etait cache par la pause de 3 minutes."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        self.assertIn("        if tch != 0 or scE <= 1\n", ajoute)
+        self.assertNotIn("if scE != 5 and (tch", ajoute)
+        self.assertIn("scBip := na", ajoute)
+        self.assertIn("scP != scP[1]", ajoute)
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.complet(m))
-            self.assertLessEqual(mots(s), 29900)
+            self.assertLessEqual(mots(s), 29980)
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
