@@ -21460,7 +21460,7 @@ TOPSTEP_CODE = os.environ.get("TOPSTEP_CODE", "TS-K3VLYHY9EORJ2")   # code de pa
 
 FUNDEDNEXT_CODE = os.environ.get("FUNDEDNEXT_CODE", "REFZLZJA3")   # code de parrainage FundedNext d'Adel (7 % de commission)
 TOPSTEP_FIN = "13/02/2027"          # le code expire : à régénérer sur le tableau de bord Topstep (Referrals)
-COMPTE_PROMO_VERSION = "topstep-2"  # changer la valeur = republier + réépingler le message dans les chaînes
+COMPTE_PROMO_VERSION = "topstep-3"  # changer la valeur = republier + réépingler le message dans les chaînes
 
 
 def texte_compte_finance():
@@ -21493,7 +21493,8 @@ FTMO_LIEN = os.environ.get("FTMO_LIEN", "")   # lien d'affiliation FTMO d'Adel (
 def texte_compte_finance_court():
     """Version courte (demande d'Adel : pas trop de texte d'un coup) : l'essentiel + boutons, la suite sur « En savoir plus »."""
     return ("🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ\n"
-            f"🎟 Topstep : -15 % avec le code 👉 {TOPSTEP_CODE}\n"
+            "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)\n"
+            f"🎟 Topstep : ton code 👉 {TOPSTEP_CODE} (à coller au moment de payer)\n"
             f"🎟 FundedNext : -5 % avec le code 👉 {FUNDEDNEXT_CODE}\n"
             "🆓 Commence par le COMPTE DÉMO gratuit pour t'entraîner\n"
             "🎁 ALIGN est 100 % gratuit\n"

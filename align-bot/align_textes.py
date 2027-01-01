@@ -116,7 +116,9 @@ EN = {
     "🎁 Tout est gratuit : statistiques, analyses et chaînes": "🎁 Everything is free: statistics, analyses and channels",
     # Compte financé
     "🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ": "🏦 FUNDED ACCOUNT: TRADE WITH A FIRM'S CAPITAL",
-    "🎟 Topstep : -15 % avec le code 👉": "🎟 Topstep: 15% off with code 👉",
+    "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)": "💸 What you get: 15% off your 1st Topstep evaluation ($100 → $85)",
+    "🎟 Topstep : ton code 👉": "🎟 Topstep: your code 👉",
+    "(à coller au moment de payer)": "(paste it at checkout)",
     "🎟 FundedNext : -5 % avec le code 👉": "🎟 FundedNext: 5% off with code 👉",
     "🏦 Topstep -15 %": "🏦 Topstep: 15% off",
     "🟢 FundedNext -5 %": "🟢 FundedNext: 5% off",

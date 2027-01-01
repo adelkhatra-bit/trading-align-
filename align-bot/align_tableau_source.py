@@ -676,7 +676,7 @@ def lignes_message(evt, public=False):
 
 
 # Le graphique écrit sans accents : ils sont remis ici, à l'affichage seulement (aucun prix ni aucun mot de décision ne change).
-_PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
+_PHRASES = ((" touche, confirme en 1 min", " touché, confirmé en 1 min"), ("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
             ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("ZONE CASSEE, ACHAT ANNULE", "ZONE CASSÉE, ACHAT ANNULÉ"), ("ZONE CASSEE, VENTE ANNULEE", "ZONE CASSÉE, VENTE ANNULÉE"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "),
@@ -764,6 +764,11 @@ def lignes_rsi(rsi, retour):
 
 # Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
 _EN = tuple(sorted((x.split("|") for x in """\
+🟢 ACHETE MAINTENANT|🟢 BUY NOW
+🔴 VENDS MAINTENANT|🔴 SELL NOW
+⚠️ Exécution manuelle. En test : pas encore validé.|⚠️ Manual execution. In test: not validated yet.
+🔎 Pourquoi : |🔎 Why: 
+ touché, confirmé en 1 min| touched, confirmed on 1 min
 ENTRY READY — entrée confirmée|ENTRY READY — entry confirmed
 👉 ENTRE TOUT DE SUITE, le prix a touché l'entrée annoncée|👉 ENTER NOW, price has reached the announced entry
 👉 ENTRE TOUT DE SUITE, au prix du marche|👉 ENTER NOW, at market price
@@ -991,6 +996,7 @@ _NB = r"-?\d+(?:[.,]\d+)?"
 _NIVEAU = re.compile(r"^(?:📍 |🛑 |🎯 )?(Entrée visée|Entrée alignée|Entrée prévue|Entrée|Target entry|Aligned entry|Planned entry|Entry|SL prévu|SL planned|Stop prévu|Planned stop"
                      rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|(\([^()]*\)))?$")
 _TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({_NB}), TP ({_NB}) / ({_NB}) / ({_NB})$", re.I)
+_VT = re.compile(r"^🔎 (?:Ecart|Écart|Gap) VT Markets\s+(-?\d+(?:\.\d+)?)$", re.I)      # écart lu par TradingView à cette bougie
 _RECIT = re.compile(r"^(?:Zone ?:|Grosses unités|Higher timeframes|Prix ?:|Price ?:|🧭|🕯|🔎|🎙 Position|(?:🟠|🟢|🔴) RSI |RSI|Réf\. |Ref\. |Valide par|Validated by|Prochain objectif|Next target|Dernier objectif|Last target"
                     r"|⚠️ Entrée possible seulement|⚠️ Entry possible only|⚠️ Exécution manuelle|⚠️ Manual|Il est |It is |Déjà à l'abri|Already secured|Perte possible|Possible loss|Sa barre|Its bar|Tous les objectifs|All targets)")
 
@@ -1019,6 +1025,8 @@ def rendu_telegram(texte):
     esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     lignes = [x for x in str(texte).split("\n") if x.strip()]
     top = next((m.groups() for m in map(_TOPSTEP.match, lignes) if m), None)
+    vt = next((float(m.group(1)) for m in map(_VT.match, lignes) if m), None)
+    lignes = [x for x in lignes if not _VT.match(x)]
     niveaux, haut, bas, place = [], [], [], None
     for x in lignes:
         m = _NIVEAU.match(x)
@@ -1044,11 +1052,16 @@ def rendu_telegram(texte):
         bloc = ["", "📈 <b>TradingView</b>"] + [_ligne_niveau(n[0], n[1], n[3]) for n in niveaux]
         if any(n[2] for n in niveaux):
             bloc += ["", "🏦 <b>TopStep</b>"] + [_ligne_niveau(n[0], n[2], n[3]) for n in niveaux if n[2]]
+        if vt is not None:      # Adel, 1er janvier 2027, 23 h 20 et 23 h 49 : « le même design, tu rajoutes juste VT Markets », à la suite de TopStep
+            bloc += ["", "🏦 <b>VT Markets</b>"] + [_ligne_niveau(n[0], f"{float(n[1].replace(',', '.')) + vt:.2f}", n[3]) for n in niveaux]
         place = len(sortie) if place is None else place
         sortie[place:place] = bloc + ([""] if place < len(sortie) else [])
     if len(bas) == 1 and bas[0].startswith(("Réf. ", "Ref. ")):      # une référence seule ne vaut pas un volet
         sortie.append(f"<i>{esc(bas[0])}</i>")
     elif bas:
+        if vt is not None and niveaux:
+            bas.append("ℹ️ VT Markets : price indicative, spread not included. Check it before entering, a tight SL can be hit sooner." if re.search(r"\b(?:BUY|SELL|Ref\.|Entry)\b", texte) else
+                       "ℹ️ VT Markets : prix indicatif, hors spread. Vérifie-le avant d'entrer, un SL serré peut être touché plus tôt.")
         titre = "🧠 Learn more" if re.search(r"\b(?:BUY|SELL|Ref\.|HIT|Next target)", texte) else "🧠 En savoir plus"
         sortie += ["", "<blockquote expandable><b>" + titre + "</b>\n" + "\n".join(esc(x) for x in bas) + "</blockquote>"]
     return "\n".join(sortie)
@@ -1084,6 +1097,7 @@ def _lignes_message(evt):
                   "🟩 ACHAT (long) possible" if achat else "🟥 VENTE (short) possible"]
         noms = {"Zone": "Zone", "Entrée alignee": "📍 Entrée alignée", "Entrée visee": "📍 Entrée visée", "SL prévu": "🛑 SL prévu", "TP 1 prévu": "🎯 TP 1 prévu", "TP 2 prévu": "🎯 TP 2 prévu", "TP 3 prévu": "🎯 TP 3 prévu",
                 "TopStep": "🏦 TopStep", "Declencheur": "🕯️ Déclencheur", "Prix": "Prix", "Unites": "🧭 Unités", "RSI": "RSI", "Avis": "🔎 Avis"}
+        lignes += [x for x in texte if _VT.match(x)]
         retour = next((x for x in texte if x.startswith("Retournement RSI ")), None)
         for x in texte[1:]:
             if x.startswith("Retournement RSI "):
