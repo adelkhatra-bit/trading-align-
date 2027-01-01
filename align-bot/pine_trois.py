@@ -115,13 +115,12 @@ f_obVif() =>
             f_bloc(vifX - 0.5 * vifA, vifX + 0.5 * vifA, sV == 1 ? color.lime : color.orange, (sV == 1 ? "SUPPORT" : "RESISTANCE") + " 15 min EN CONSTRUCTION\\nconfirme a " + f_px(vifX + sV * 3 * vifA), true)
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
-    if voirTour and bonneUT and vSens == 0
-        string nomR = "RETOURNEMENT (TEST) " + ((virS == 0 ? virA : virS) == 1 ? "ACHAT" : "VENTE")
-        float  casR = virA == 1 ? virH : virB
+    if voirTour and bonneUT and mvS != 0
+        string nomR = "RETOURNEMENT (TEST) " + (mvS == 1 ? "ACHAT" : "VENTE")
         if virS != 0
             f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
-        else if virA + virV > 0
-            f_bloc(casR, casR, color.orange, nomR + " ? casser " + f_px(casR))
+        else
+            f_bloc(mvP, mvP, color.orange, nomR + " ? casser " + f_px(mvP))
     if voirMilieu and solide and not na(zb) and array.size(zb) > 0
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
@@ -169,6 +168,8 @@ if barstate.isconfirmed
         virE  := (virX + close) / 2
         virX  -= virS * 0.1 * atr15
         virOk := false
+int   mvS = vSens != 0 ? 0 : virS != 0 ? virS : virV == 1 ? -1 : virA == 1 ? 1 : 0
+float mvP = mvS == 1 ? virH : virB      // le sommet (creux) 1 min a casser
 ''', "avant"),
     ("bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn", '''// ═══ SCENARIO ATTENDU ═══
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».
@@ -240,11 +241,10 @@ string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(s
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
 // POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. EN COURS : il vient de casser. Jamais une entree.
-int    mvS  = vSens != 0 ? 0 : virS != 0 ? virS : virV == 1 ? -1 : virA == 1 ? 1 : 0
 bool   mvC  = mvS == -scS and mvS != 0 and scE < 4      // contre le scenario
 string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (virS == 0 ? "POSSIBLE" : "EN COURS")
 float  mvD  = mvS == scS ? (mvS == 1 ? cH1 : cB1) : mvS == 1 ? oH : oB      // le bord d'ou il partirait
-string mvT  = mvS == 0 ? "" : mvN + (virS == 0 ? " si une bougie 1 min ferme " + (mvS == 1 ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB)) : " depuis " + f_px(virX + virS * 0.1 * atr15) + ", annule a " + f_deux(virX))
+string mvT  = mvS == 0 ? "" : mvN + (virS == 0 ? " si une bougie 1 min ferme " + (mvS == 1 ? "au-dessus de " : "sous ") + f_deux(mvP) : " depuis " + f_px(virX + virS * 0.1 * atr15) + ", annule a " + f_deux(virX))
      + "\\nVers " + (mvS == scS ? f_px(oB) + " - " + f_px(oH) + " (" + oN : f_px(cB1) + " - " + f_px(cH1) + " (" + cN1) + ")" + (virS == 0 ? "" : ", 50 % " + f_px(virE)) + "\\n"
 string scMq = not scVif ? "" : "Il manque : " + (scE == 1 ? "retour dans la zone, " : "") + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
      + (not moteurActif ? "rien d'autre : dollar, information pour l'or" : (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "message d'entree"
@@ -257,16 +257,15 @@ string scAction = (mvC and virS != 0 ? "pas de " + scMot + " pendant ce mouvemen
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens.")
 f_lit(int d, float v) => (d == scS ? "dans le sens" : d == -scS ? "encore contre" : "neutre") + ", RSI " + str.tostring(v, "#") + (v <= 30 ? " TROP VENDU" : v >= 70 ? " TROP ACHETE" : "")
 // Une seule ecriture, servie au tableau et a Telegram : ils ne peuvent pas dire autre chose l'un que l'autre.
-string scLu = "M1 : " + (virS * scS == 1 ? "retournement casse, " : (scS == 1 ? virA : virV) == 1 ? "retournement si " + f_px(scS == 1 ? virH : virB) + " casse, " : "") + f_lit(etat.d1, etat.rsi1)
+string scLu = "M1 : " + f_lit(etat.d1, etat.rsi1)
      + "\\nM3 : " + f_lit(d3brut, rsi3) + "\\nM5 : " + f_lit(d5, rsi5) + "\\nM15 : " + f_lit(d15, rsi15) + "\\nH1 : " + f_lit(d60, etat.rsi60) + "\\nH4 : " + f_lit(d240, etat.rsi240)
 string scNivx = not scVif ? "" : "Niveau a tester : " + f_deux(scNiv) + "\\nRetest : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + " (" + scN + ")\\n"
      + (scS == 1 ? "Resistance" : "Support") + " a surveiller : " + f_deux(scOpp) + " (" + oN + ")\\nDeclencheur : " + scCl + f_bipTop(scV) + "\\n"
 f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\\n" + f_deux(v), c, c, cote == 1 ? label.style_label_lower_left : label.style_label_upper_left)
-if barstate.islast and bonneUT and voirScen
+if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scE % 5 == 0 ? color.gray : scS == 1 ? #1b8f5a : #c0392b
-    if vSens == 0 and not gOn
-        table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq)
-        table.cell_set_bgcolor(t, 0, 1, color.new(scC, 25))
+    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq)
+    table.cell_set_bgcolor(t, 0, 1, color.new(scC, 25))
     if scVif
         f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, -scS)
         f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, scS)
@@ -278,12 +277,12 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     bool scNeuve = scE == 1 and math.abs(close - scNiv) <= 3 * atr15 and time - nz(scBip) >= 1200000 and (math.abs(scB - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
-    string scSuite = scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
+    string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = virS != 0 and virS != virS[1] and math.abs(close - virX) >= 0.75 * atr15
     // Anticipe : le prix touche la zone d'ou le mouvement peut partir. Une fois par demi-heure.
     bool mvPret = mvS != 0 and virS == 0 and ((mvS == 1 ? low : high) - mvD) * mvS <= 0.25 * atr15 and time - nz(mvBip) >= 1800000
-    bool scMvt = not scNeuve and (mvCasse or mvPret) and not (scDit and scSuite != "")
-    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : scMvt ? (mvS == 1 ? "📈 " : "📉 ") + mvN : scDit and scSuite != "" ? scSuite + scMot : ""
+    bool scMvt = not scNeuve and (mvCasse or mvPret) and scSuite == ""
+    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : scMvt ? (mvS == 1 ? "📈 " : "📉 ") + mvN : scSuite + (scSuite == "" ? "" : scMot)
     if mvPret
         mvBip := time
     if scNeuve
