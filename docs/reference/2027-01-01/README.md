@@ -142,3 +142,10 @@ Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de ni
 - Niveaux de retest et TP du scénario placés un quart d'ATR 15 min avant le bord de la zone (sommet de 16 h 20 : 49 121,64 pour un bord à 49 151,34 ; nouveau niveau 49 116,59). Retournements près d'un niveau revisité : arrêt entre 0,1 et 0,3 ATR avant le bord dans 24 cas sur 108 (BTC), 10 sur 58 (or).
 - Règle TEST rejouée avec ces niveaux : BTC 68 trades, 28 gagnants, +1 993 ; or 41 trades, 15 gagnants, +10.
 - Les TP du moteur ALIGN (positions réelles et plan prévu d'ALIGN) n'ont pas changé : autorisation à demander.
+
+## 16 h 46 à 17 h : TP du moteur avancés (« oui, vas-y »), trois scripts et trois alertes renouvelés
+- Scripts installés : TABLEAU BTC v43.0, GOLD v41.0, DOLLAR v29.0 = commit 4659ee9d. Alertes : BTC 6413696598, GOLD 6413696596, DOLLAR 6413697542 ; anciennes supprimées.
+- TP du moteur, du plan prévu et du scénario : un quart d'ATR 15 min avant le bord de la zone, même décalage pour les trois, TP 1 jamais sous 1,01 fois le risque. Zones et entrées inchangées. `DEBUT_MOTEUR` = 01/01/2027 17 h. Identifiant du moteur inchangé (64), lu par le robot.
+- Mesure du moteur, or, 10 jours : mêmes 8 trades, 5 gagnants, +16,1 avant, +14,5 après ; un TP 1 de plus atteint. BTC, 7 jours : 2 trades, 0 gagnant (le rejeu de 16 h 19 en listait 3 : le nombre varie avec l'historique chargé).
+- Replay BTC du 1er janvier, entrée TEST SHORT 49 499,49 : SL 49 576,99 à 14 h 58, puis 49 482,85 (15 h 20), 49 372,22 (15 h 28), 49 328,02 (15 h 34), 49 317,66 (15 h 40). Étiquette orange « SL SUIVEUR ».
+- Retour à l'ancien état : BTC v42.0, GOLD v40.0, DOLLAR v25.0.
