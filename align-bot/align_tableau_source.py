@@ -511,6 +511,7 @@ ICONES = {"GOLD": "🥇", "BTC": "🟠"}
 
 
 PINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pine", "ALIGN_TABLEAU.pine")
+INSTALLEE = os.path.join(os.path.dirname(PINE), "VERSION_INSTALLEE")
 _VERSION = {}
 # Versions historiques lisibles pour reprendre le suivi des positions deja ouvertes.
 # Elles ne sont jamais autorisees a creer un nouveau PLAN ou une PREPARATION.
@@ -575,12 +576,16 @@ VERSIONS_LISIBLES = {"M1-20261231-72": "zone au bord favorable ; OB au milieu ex
 VERSIONS_PREALERTES = frozenset({"M1-20261231-72", "M1-20261228-64", "M1-20261229-68"})
 
 
-def version_attendue(chemin=PINE):
-    """Version du tableau dans le dépôt, ou None si illisible (dans le doute, on n'accuse pas l'alerte)."""
+def version_attendue(chemin=INSTALLEE):
+    """Version réellement installée sur TradingView, celle qu'envoient les alertes, ou None si illisible.
+
+    Déclarée dans pine/VERSION_INSTALLEE, jamais déduite du Pine du dépôt : depuis le 29/12/2026 14 h, chaque version
+    écrite dans le dépôt sans être installée faisait refuser toutes les vraies entrées du graphique.
+    Ce fichier ne change qu'au moment où l'indicateur ET ses alertes sont mis à jour sur TradingView."""
     if chemin not in _VERSION:
         try:
             with open(chemin, encoding="utf-8") as f:
-                trouve = re.search(r'^VERSION_MOTEUR = "([^"]+)"', f.read(), re.M)
+                trouve = re.search(r"^(M1-\d{8}-\d+)\s*$", f.read(), re.M)
             _VERSION[chemin] = trouve.group(1) if trouve else None
         except OSError:
             _VERSION[chemin] = None
