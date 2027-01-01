@@ -111,8 +111,6 @@ monHeure  = input.time(timestamp("23 Dec 2026 20:00 +0100"), "Heure de mon entre
 gQ = "5 · Mesure sur l'historique (0 = eteinte)"
 joursMesure = input.int(0, "Rejouer les derniers jours", minval=0, maxval=20, group=gQ, tooltip="0 = eteinte, le tableau est normal. Sinon le vrai moteur rejoue ces jours avec les bougies TradingView et affiche les trades en haut du graphique, frais compris (30 points BTC, 0,5 point or). A n'allumer que pour mesurer, jamais sur un graphique qui porte une alerte.")
 
-estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
-bool estBtc = str.contains(syminfo.ticker, "BTC")
 // BTC ET OR : zones solides 4 h, 1 h, 15 min, confirmation en 1 min, pre-alerte avec le plan prevu. Adel, 27 decembre :
 // « fais ce que tu as fait sur le BTC » sur l'or.
 // Adel, 27 decembre : les entrees partent des zones 1 h et 4 h, BTC et or ; la 15 min, plus bas, apres une surcharge. Elle reste dessinee et
@@ -523,7 +521,6 @@ f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, 
             bc = array.get(c5, k)
             bo = array.get(o5, k)
             bool touche = role == 1 ? (bl <= haut and av > haut) : (bh >= bas and av < bas)
-            bool repart = role == 1 ? (bc > haut and bc > bo) : (bc < bas and bc < bo)
             // Au bord : on entre des que le prix touche, sans attendre que la bougie
             // reparte. Le stop ne peut alors s'appuyer que sur les bougies DEJA
             // TERMINEES, puisque celle en cours n'a pas fini de faire son extreme.
@@ -802,11 +799,9 @@ f_moteur() =>
     int m1Conf = 40 + (s3m == m1Sens ? 12 : 0) + (s5m == m1Sens ? 12 : 0) + (m1DansOB ? 15 : 0)
          + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
-    bool m1Veto = d15 == -m1Sens and d60 == -m1Sens and d240 == -m1Sens and not m1DansOB and h4Pour < 50
     float m1Stop = m1Sens == 0 ? na : f_stopM1(m1Ext, m1Sens, close, atr1, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h)
     var int m1Pris = na
     // Une bougie de 5 min ne compte que terminee, en direct comme dans la mesure.
-    bool finDecl = utDecl == timeframe.period or time_close(utDecl) == time_close
     // Or : jamais contre la derniere bougie du JOUR terminee. Le nouveau moteur ignorait la case
     // " Refuser le trade si ... est CONTRE " : il la respecte maintenant pour le jour.
     // Mesure moteur complet, 19 octobre - 23 decembre 2026, frais compris, cinq periodes :
@@ -1160,7 +1155,6 @@ f_moteur() =>
             if not na(orB)
                 zBas  := orB
                 zHaut := orH
-                float bordZone = m1Sens == 1 ? orH : orB
                 // BTC et or (zones solides) : l'entree reste a la cloture de confirmation. Adel, 27 decembre : « faire attention pour
                 // le point d'entree, parce que ca nous fait louper des entrees [...] pareil pour le long, pareil pour le short ».
                 // Mesure BTC, 122 jours, zones 1 h et 4 h, 30 points de frais, 20 rejeux decales (Coinbase / Bitstamp) :

@@ -728,7 +728,12 @@ def _fin(l, i):
 
 
 def final(marche):
-    return alleger(figer(complet(marche), marche))
+    s = alleger(figer(complet(marche), marche))
+    if FIXES[marche]["solide"]:      # le nom du graphique est verifie en tete de script ; ces valeurs pures ne sont plus lues par personne
+        for nom in ("solide", "estBtc", "estOr", "repart", "m1Veto", "finDecl", "bordZone"):
+            if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
+                s = re.sub(rf"(?m)^ *(?:bool |float )?{nom} = .*\n", "", s)
+    return s
 
 
 def _toujours(l, fixes):
@@ -818,11 +823,7 @@ def figer(s, marche):
         exact.append(("int   rangZone = (%s) ? 3 : 1" % ("estOr" if fixes["estOr"] else "estBtc"), "int   rangZone = 3"))
         for vieux, neuf in exact:
             texte = remplacer(texte, vieux, neuf)
-        # Le nom du graphique est verifie en tete de script : ces trois reponses ne servent plus.
         texte = re.sub(r"(?m)^( +)if solide$", r"\1if true", texte)
-        for nom in ("solide", "estBtc", "estOr"):
-            if len(re.findall(rf"\b{nom}\b", nu(texte))) == 1:
-                texte = re.sub(rf"(?m)^(?:bool )?{nom} = .*\n", "", texte)
     if "suivreStruct" in fixes:      # le suiveur derriere la structure 5 bougies est eteint : ses valeurs sont ecrites et jamais relues
         texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
         texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
