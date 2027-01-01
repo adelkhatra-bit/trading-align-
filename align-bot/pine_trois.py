@@ -702,27 +702,47 @@ def _fin(l, i):
     return deux, i
 
 
-def sans_mesure(s):
-    """« Rejouer les derniers jours » vit dans la page d'essais : ici il vaut toujours 0, son code part. Aucune entree, aucun calcul change."""
-    def r(a, b, n=1):
+def sans_test(s):
+    """Adel, 1er janvier 2027, 17 h 37 : « que tu me laisses mon visuel a moi, comme c'etait avant ». Les entrees TEST vivent dans ALIGN ESSAIS :
+    ses trois tableaux n'en portent plus rien, ni reglage, ni calcul, ni dessin, ni message."""
+    def r(a, b="", n=1):
         nonlocal s
-        assert len(re.findall(a, s)) == n, (len(re.findall(a, s)), a)
-        s = re.sub(a, b, s)
-    r(r"(?m)^joursMesure = input\.int.*\n", "")
-    r(r" or \(joursMesure > 0 and time > last_bar_time - \(joursMesure \+ 1\) \* 86400000\)", "")
-    r(r" or joursMesure > 0\)", ")")
-    r(r"\(time >= DEBUT_MOTEUR or \(joursMesure > 0 and time > last_bar_time - joursMesure \* 86400000\)\)", "time >= DEBUT_MOTEUR")
-    r(r"            if joursMesure > 0\n(?:                .*\n)+", "")
-    r(r"\(joursMesure == 0 \? (barstate\.islast or time > timenow - 3 \* 86400000) : [^)]*\)", r"(\1)")
-    r(r"(?m)^if barstate\.islast and joursMesure > 0\n(?:    .*\n)+", "")
-    r(r"(?m)^ +(?:var )?(?:int|float|string) +q[NGPL] *= .*\n", "", 8)
-    r(r", qN, qG, qP, qL,", ",")
-    assert "joursMesure" not in nu(s)
+        k = len(re.findall(a, s))
+        assert k == n, (k, a)
+        s = re.sub(a, lambda m: b, s)
+    r(r"(?m)^(?:envoiTest|debutTest) +=.*\n", n=2)
+    r(r"(?m)^// Entree TEST en cours.*\n")
+    r(r"(?m)^var (?:bool|int|float|string) +te[A-Z] .*\n", n=12)
+    i = s.index("// ═══ ENTREES TEST ═══")
+    s = s[:i] + s[s.index("string scMot = ", i):]
+    r(r"array<float> scPs = ", "array<float> scPx = ")
+    r(r"(?m)^array<float> scPx = teO .*\n")
+    r(r'in teM == "" \? scPs : scPx', "in scPx")
+    r(r"(?m)^f_nom\(int i\) => .*\n")
+    r(r"f_nom\(i\)", "array.get(scNom, i)", 2)
+    r(r"(?m)^bool scInv = .*\n")
+    r(r"teO and not scInv \? \"[^\"]*\" : ")
+    r(r' \+ "\\n" \+ teBil')
+    r(r'teO \? teNom \+ " ouvert" \+ \(scInv \? [^:]*: ""\) : ')
+    r(r' \+ \(scInv \? "\\n→ " \+ f_px\(scP\) : ""\)')
+    r(r'(?m)^if teM != ""\n(?:    .*\n| {5,}.*\n)+')
+    r(r' and \(not teO or scInv\) and teM == ""')
+    r(r"\(teO \? teNom : (\"RETEST \" \+ scMot)\)", '"RETEST " + scMot')
+    r(r'\(teO \? " OUVERT" : " CONFIRME"\)', '" CONFIRME"')
+    r(r"\(teO and teK > 0 \? color\.orange : color\.red\)", "color.red")
+    r(r"\(teO \? teS : scS\)", "scS")
+    r(r"not \(scOk or teO\)", "not scOk")
+    r(r" or teO\)", ")")
+    s = re.sub(r"(?<![\w])teO or ", "", s)
+    s = re.sub(r"(?<![\w])not teO and ", "", s)
+    r(r" and not teO\n", "\n")
+    reste = re.findall(r"\bte[A-Z]\w*|\bscInv\b|🧪", s)
+    assert not reste, reste
     return s
 
 
 def final(marche):
-    return alleger(sans_mesure(figer(complet(marche), marche)))
+    return alleger(figer(sans_test(complet(marche)), marche))
 
 
 def _toujours(l, fixes):

@@ -158,12 +158,12 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn('barstate.isconfirmed and (not teO or scInv) and teM == ""', t)
             self.assertLess(t.index("var bool  teO"), t.index("if not teO and not (scCote"))
 
-    def test_le_mode_mesure_part_sans_toucher_au_moteur(self):
+    def test_les_trois_tableaux_ne_portent_aucune_entree_test(self):
+        """17 h 37 : « que tu me laisses mon visuel a moi, comme c'etait avant ». Les TEST vivent dans ALIGN ESSAIS, le reglage de mesure reste."""
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertNotIn("Rejouer les derniers jours", s)
-            self.assertIn("time >= DEBUT_MOTEUR and barstate.isconfirmed and plan", s)
-            self.assertIn("(barstate.islast or time > timenow - 3 * 86400000) ? Etat.new(", s)
+            self.assertIsNone(re.search(r"\bte[A-Z]\w*|🧪|Entrees TEST", s))
+            self.assertIn("Rejouer les derniers jours", s)
 
     def test_le_sens_attendu_suit_le_niveau_qui_arrive(self):
         """17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Regle symetrique, une pre-alerte par sens et par 20 minutes."""
@@ -225,8 +225,8 @@ class TroisTableaux(unittest.TestCase):
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
-            s = p.alleger(p.figer(p.complet(m), m))
-            self.assertLessEqual(mots(s), 31000)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            s = p.final(m)
+            self.assertLessEqual(mots(s), 30400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
