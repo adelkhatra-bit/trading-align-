@@ -338,3 +338,17 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - PR #1819 (`feat/vt-markets-partenaires`) : bloc VT Markets sous TopStep, mise en page verrouillée par `test_design_telegram_verrouille.py`, page Topstep. Non fusionnée.
 - Or : 101 186 unités compilées pour 100 256. Compile si l'outil interne « Mesure sur l'historique » (éteint) quitte le script.
 - VT Markets : plusieurs sites sur la liste noire de l'AMF ; aucun lien d'affiliation publié. Topstep : pas de réponse à la demande du 24/12.
+
+## 2 janvier 0 h 10 → 0 h 35
+
+**Production**
+- PR #1819 fusionnée à 0 h 24 (`main` c3358b91) après accord « Oui, sans VT Markets » ; robot relancé (run 53216280205). Design verrouillé, page Topstep, rappel du commentateur (18 h, 1 fois par semaine, 3 fois au plus).
+- TradingView : TABLEAU BTC v87 (alerte 6414765203), GOLD v80 (6414766368), DOLLAR v63 (6414769728). Anciennes alertes supprimées. Moteur muet avant le 2 janvier 1 h 00 (`DEBUT_MOTEUR`).
+- Outil « Mesure sur l'historique » retiré avec son accord (0 h 15). VT Markets : tableau et étiquettes seulement.
+- Plan affiché et message « zone touchée » : jamais une entrée du mauvais côté du prix.
+
+**Mesures** : surcharge 1 et 3 min exigée (30/30) BTC 6 trades, 3 gagnés, +185 (règle actuelle 32 trades, +603) ; or 2 trades, -7. Non ajoutée.
+
+**À savoir**
+- LONG du 1er janvier 22 h 36 (47 997,76, SL 47 267,70) : SL franchi à 23 h 42, sortie jamais annoncée sur Telegram, car l'alerte qui le suivait avait été remplacée à 23 h 17. Le robot le croit encore ouvert.
+- SHORT de 0 h 22 : pré-alerte seulement (entrée visée 47 527,72). Le prix a plafonné à 47 441, jamais d'entrée validée ; la v87 posée à 0 h 25 a recalculé et affiché le scénario suivant.
