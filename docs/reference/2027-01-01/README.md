@@ -233,3 +233,12 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - « Ton truc test, je veux pas de doublon » : le dessin RETOURNEMENT (TEST), ajouté le 1er janvier à 2 h 16, est éteint sur les trois pages (réglage conservé) et n'écrit plus TEST.
 - Posé : BTC v58.0, GOLD v56.0, DOLLAR v44.0 = commit a344f70b. Moteur et messages identiques à la version d'avant ; alertes inchangées (v56 / v54 / v42), car elles envoient exactement les mêmes messages.
 - Suite complète : 3 327 tests, 0 échec, 33 ignorés.
+
+## 20 h 25 à 20 h 36 : breaker block dans le moteur unique de BTC et GOLD, accord d'Adel de 20 h 25
+- Posé : BTC v59.0, GOLD v57.0 = commit 73e0858f. DOLLAR v44.0 inchangé (code identique). Alertes : BTC 6414292088 (v59), GOLD 6414292085 (v57), DOLLAR 6414214188 (v42) ; anciennes 6414214174 et 6414214182 supprimées.
+- Le moteur est celui déjà rejoué (be3839c7) : comparaison au caractère près. Rejeux refaits sur la version posée : BTC 7 jours, 14 trades, 5 gagnants, +2 115,5 points ; or, historique disponible, 15 trades, 10 gagnants, +31 points, frais compris.
+- Breaker block en attente : niveau de retest comme les autres, donc pré-alerte et tracé avant l'entrée. Entrée, TP, stop suiveur, direct et bilan : ceux du moteur. Or jamais contre la 4 h ; dollar sans entrée.
+- DEBUT_MOTEUR : 20 h 50, aucune entrée avant cette heure, aucune position ancienne rejouée. VERSION_MOTEUR 64, acceptée par le robot.
+- Robot : AUTO_TRADE 0 et TOPSTEP_REEL 0, aucun ordre chez un courtier.
+- NON VÉRIFIÉ en réel : première entrée, direct et stop suiveur sur Telegram.
+- Suite complète : 3 329 tests, 0 échec, 33 ignorés.
