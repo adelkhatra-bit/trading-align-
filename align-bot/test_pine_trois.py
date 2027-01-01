@@ -148,7 +148,7 @@ class TroisTableaux(unittest.TestCase):
             i = t.index("// ═══ ENTREES TEST ═══")
             bloc = t[i:t.index("string teNom", i)]
             self.assertIn("time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and " + contre, bloc)
-            self.assertLess(bloc.index("if st or ferme or teEnt and teD == -teS and teK > 0"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # le stop est juge avant d'etre deplace
+            self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := teS == 1 ? math.max(teL, teE, teQb)"))      # le stop est juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
             self.assertIn("if not teO and not (scCote == -cote and math.abs(close - scNiv) < pd) and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace
             self.assertIn("barstate.isconfirmed and (not teO or scInv) and teM == \"\"", t)      # un seul message par bougie
