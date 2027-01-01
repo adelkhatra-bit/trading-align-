@@ -787,7 +787,6 @@ def sans_test(s):
     r(r"scVu = teO \? teS : ", "scVu = ")
     r(r"\(teO \? teS : scS\)", "scS")
     r(r"not \(scOk or teO\)", "not scOk")
-    r(r" or teO\)", ")")
     s = re.sub(r"(?<![\w])teO or ", "", s)
     s = re.sub(r"(?<![\w])not teO and ", "", s)
     r(r" and not teO\n", "\n")
