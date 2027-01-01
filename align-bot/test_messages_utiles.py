@@ -78,8 +78,8 @@ class GrisSilencieux(unittest.TestCase):
         self.assertIn("pGris := not allumee", PINE)      # touchée en gris, puis allumée : le message part à ce moment-là
         self.assertIn("if f_allumee(tS, rAl) and", PINE)      # le bloc ne s'éclaire pas s'il est gris
 
-    def test_informations_sans_entree_muettes_par_defaut(self):
-        self.assertIn('voirInfos  = input.bool(false, ', PINE)
+    def test_informations_sans_entree_allumees_comme_en_v64_avec_leur_case(self):
+        self.assertIn('voirInfos  = input.bool(true, ', PINE)
         self.assertIn("if sens4 != 0 and voirInfos\n", PINE)
         self.assertEqual(PINE.count("if voirInfos and "), 2)      # zone de retournement, zone ou vide de prix cassé
         self.assertIn("if bonneUT and refusNeuf and (voirInfos or nz(gSens[1]) != 0)", PINE)

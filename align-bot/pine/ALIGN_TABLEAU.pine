@@ -111,7 +111,8 @@ gQ = "5 · Mesure sur l'historique (0 = eteinte)"
 joursMesure = input.int(0, "Rejouer les derniers jours", minval=0, maxval=20, group=gQ, tooltip="0 = eteinte, le tableau est normal. Sinon le vrai moteur rejoue ces jours avec les bougies TradingView et affiche les trades en haut du graphique, frais compris (30 points BTC, 0,5 point or). A n'allumer que pour mesurer, jamais sur un graphique qui porte une alerte.")
 // Adel, 28 decembre 18 h 37 : « on devrait recevoir les notifications et les bips uniquement quand elles s'allument ». Tendance 4 h, zone de
 // retournement, zone ou vide de prix casse, refus : lus sur l'ecran, plus de bip.
-voirInfos  = input.bool(false, "Alertes d'information, meme sans entree possible", group=gQ)
+// Adel, 1er janvier 2027 : allumees comme en version 64 tant qu'il n'a pas valide le contraire ; une case suffit pour les eteindre.
+voirInfos  = input.bool(true, "Alertes d'information, meme sans entree possible", group=gQ)
 // Essais : lus UNIQUEMENT quand " Rejouer les derniers jours " est allume. En direct, seuls les reglages de chaque marche comptent.
 gE = "6 · Essais de reglage (mesure seulement, sans effet en direct)"
 essaiGrosses = input.int(-1, "Essai : grosses unites (-1 auto, 0 strict, 1 la 4 h pas contre)", minval=-1, maxval=1, group=gE)
@@ -123,6 +124,7 @@ margeOBTicks = input.int(2, "Stop derriere le nouvel Order Block (ticks)", minva
 // Adel, 1er janvier 2027 : ces deux alertes de la version 64 sont conservees, chacune avec sa propre case.
 voirRetour = input.bool(true, "Alerte : retour sur le dernier sommet / creux", group=gQ)
 voirTrait  = input.bool(true, "Alerte : trait casse, sans entree", group=gQ)
+voirOBM1   = input.bool(false, "Dessiner les order blocks 1 min (absents de la version 64)", group=gA)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
@@ -2525,11 +2527,6 @@ var array<box> trous = array.new<box>()
 f_trou(float b, float h, color c, string nom) =>
     if not na(b)
         array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
-// M5 est un repere de lecture prioritaire : contraste renforce pour rendre les zones LONG/SHORT lisibles.
-// Aucun niveau, filtre, calcul d'entree, SL ou TP n'est modifie.
-f_trouM5(float b, float h, color c, string nom) =>
-    if not na(b) and not na(h)
-        array.push(trous, box.new(bar_index - 80, h, bar_index + 20, b, border_color=color.new(c, 5), border_width=2, bgcolor=color.new(c, 78), text=nom, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
 f_trouM1(float b, float h, color c, string nom, int leftBar) =>
     if not na(b) and not na(leftBar)
         array.push(trous, box.new(leftBar, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=b < close ? text.align_bottom : text.align_top))
@@ -2540,10 +2537,10 @@ if barstate.islast and voirZones
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
     f_trou(cinqSurBas, cinqSurHaut, color.maroon, "TROU 5 min A COMBLER")
-    f_trouM5(aB5, aH5, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR\ninvalidé si clôture M5 dessous")
-    f_trouM5(vB5, vH5, color.red, "M5 SHORT — ORDER BLOCK VENDEUR\ninvalidé si clôture M5 au-dessus")
+    f_trou(aB5, aH5, color.green, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
+    f_trou(vB5, vH5, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
     // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
-    if timeframe.period == "1"
+    if voirOBM1 and timeframe.period == "1"
         f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous", m1ObBullStart)
         f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR\ncasse si cloture 1 min au-dessus", m1ObBearStart)
 

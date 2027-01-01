@@ -122,8 +122,8 @@ class ZoneSuivie(unittest.TestCase):
     def test_order_blocks_5_min_montres_des_deux_cotes(self):
         """12 h 28, or : order block vendeur 3600.05 - 3602.79 absent. Entrer dessus sans filtre perd ; l'entree demandee a 17 h 38
         exige 1 h, 4 h et jour d'accord et la confirmation 1 min : test_bloc_5min.py."""
-        self.assertIn('f_trouM5(aB5, aH5, color.lime, "M5 LONG — ORDER BLOCK ACHETEUR', PINE)
-        self.assertIn('f_trouM5(vB5, vH5, color.red, "M5 SHORT — ORDER BLOCK VENDEUR', PINE)
+        self.assertIn('f_trou(aB5, aH5, color.green, "ORDER BLOCK 5 min ACHETEUR', PINE)
+        self.assertIn('f_trou(vB5, vH5, color.red, "ORDER BLOCK 5 min VENDEUR', PINE)
         self.assertNotIn("blocAB", PINE)
         self.assertNotIn("blocVB", PINE)
         reperes = PINE.split("f_reperes(float mini) =>")[1].split("// Adel, 28 decembre 10 h 21")[0]

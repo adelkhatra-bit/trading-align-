@@ -740,7 +740,8 @@ class OrderBlockM1Visuel(unittest.TestCase):
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
         self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()", moteur)
         self.assertNotIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src[self.src.index("var array<box> trous"):])
-        self.assertIn('if timeframe.period == "1"', self.src)
+        self.assertIn('if voirOBM1 and timeframe.period == "1"', self.src)
+        self.assertIn('voirOBM1   = input.bool(false, ', self.src)      # eteints par defaut : la version 64 ne les dessine pas
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
         self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
         self.assertIn("box.new(leftBar, h, bar_index + 10, b", self.src)
@@ -804,8 +805,8 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("float aB5 = na", self.src)
         self.assertIn("float aB5 = etat.aB5", self.src)
         self.assertIn("aB5, aH5, vB5, vH5) : na", self.src)
-        self.assertIn("f_trouM5(aB5, aH5, color.lime", self.src)
-        self.assertIn("f_trouM5(vB5, vH5, color.red", self.src)
+        self.assertIn("f_trou(aB5, aH5, color.green", self.src)
+        self.assertIn("f_trou(vB5, vH5, color.red", self.src)
         self.assertNotIn("blocAB", self.src)
         self.assertNotIn("blocVB", self.src)
         reperes = self.src[self.src.index("f_reperes(float mini) =>"):self.src.index("// Adel, 28 decembre 10 h 21")]
