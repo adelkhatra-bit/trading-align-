@@ -112,11 +112,30 @@ def en_francais(texte):
     return t
 
 
+def avertissement(etat, marche, maintenant, proche, heure):
+    """Ce qu'une entree ou une pre-alerte doit dire d'une news : annonce dans l'heure qui vient (ou sortie depuis moins de 15 min), sinon depeche a fort
+    impact de moins de 30 min. Adel, 1er janvier 2027, 23 h 01 : « quand il y a une news, il faut qu'on arrive un peu avant ». "" s'il n'y a rien."""
+    actu = proche((etat.get("cal") or {}).get("ev"), maintenant, avant=60 * 60)
+    if actu:
+        fr = en_francais(actu["titre"])
+        URGENTES[fr] = actu["titre"]
+        return f"{fr} à {heure(actu['t'])}"
+    u = etat.get("news_urg_derniere") or {}
+    if marche in (u.get("marches") or ()) and 0 <= maintenant - float(u.get("t") or 0) <= 30 * 60:
+        return f"{u.get('titre')} à {heure(u['t'])}"
+    return ""
+
+
+def titre_origine(texte):
+    """Le titre francais d'une news redevient celui d'origine, avant la mise en anglais d'un message ALIGN."""
+    for fr, en in URGENTES.items():
+        texte = texte.replace(fr, en)
+    return texte
+
+
 def avant_anglais(texte):
     """A appliquer avant la traduction habituelle : titre d'origine, libelles des news, sans paragraphe redige en francais."""
-    t = str(texte)
-    for fr, en in URGENTES.items():
-        t = t.replace(fr, en)
+    t = titre_origine(str(texte))
     if t.lstrip().startswith(_NEWS):
         t = _AVIS_IA.sub("", t)
         for fr in sorted(ANGLAIS, key=len, reverse=True):

@@ -71,6 +71,36 @@ class LangueDesNews(unittest.TestCase):
                 self.assertEqual(reste, [], an)
                 self.assertIn(e["titre"], an)
 
+    def test_une_entree_previent_avant_la_news_dans_la_langue_de_chacun(self):
+        """23 h 01 : « quand il y a une news, il faut qu'on arrive un peu avant »."""
+        h = lambda t: "14:30"
+        e = evenement("Core CPI m/m")
+        av = lambda etat, m="BTC", t=T: nl.avertissement(etat, m, t, en.proche, h)
+        self.assertEqual(av({"cal": {"ev": [e]}}, t=T - 3000), "Inflation sous-jacente (mois) à 14:30")      # 50 minutes avant
+        self.assertEqual(av({"cal": {"ev": [e]}}, t=T - 3700), "")
+        self.assertEqual(nl.titre_origine("News USA : Inflation sous-jacente (mois) à 14:30"), "News USA : Core CPI m/m à 14:30")
+        etat = {"news_urg_derniere": {"t": T, "titre": "Une attaque (Reuters)", "marches": ["GOLD"]}}
+        self.assertEqual(av(etat, "GOLD", T + 600), "Une attaque (Reuters) à 14:30")
+        self.assertEqual((av(etat, "BTC", T + 600), av(etat, "GOLD", T + 1900), av({})), ("", "", ""))
+
+    def test_lecture_chaque_minute_sans_appeler_l_ia_plus_souvent(self):
+        lus, appels, etat = [], [], {}
+        lire = lambda u: lus.append(1) or tu.rss("Missile attack hits port", 300)
+        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: appels.append(1) or ""), unittest.mock.patch.object(ab, "TOKEN", ""):
+            for s in range(0, 601, 20):
+                ab.news_urgentes(etat, T + s, lire=lire)
+        self.assertLessEqual(len(appels), 3)
+        rien = []
+        for s in range(0, 601, 20):
+            ab.news_urgentes(etat, T + 5000 + s, lire=lambda u: rien.append(1) or "<rss></rss>")
+        self.assertGreaterEqual(len(rien), 10)
+
+    def test_la_depeche_forte_est_gardee_pour_les_entrees(self):
+        etat, reps = {}, [tu.reponse(markets=["GOLD"], directions={"GOLD": "BEARISH"}), "Une attaque de missile touche un port"]
+        with unittest.mock.patch.object(ab, "ia", lambda *a, **k: reps.pop(0)), unittest.mock.patch.object(ab, "live_publier", lambda t: None), unittest.mock.patch.object(ab, "TOKEN", ""):
+            ab.news_urgentes(etat, T, lire=lambda u: tu.rss("Missile attack hits port - Reuters", 300))
+        self.assertEqual(etat["news_urg_derniere"], {"t": T, "titre": "Une attaque de missile touche un port (Reuters)", "marches": ["GOLD"]})
+
     def test_un_message_sans_news_ne_change_pas(self):
         for t in ("✅ ENTRY READY, ENTREE CONFIRMEE — BTCUSD  VENTE\nEntree  49272.67", "👀 PRE-ALERTE, RETEST LONG — BTCUSD  48890.23\n🟩 ACHAT (long) possible", "🟥 SIGNAL HIGH RISK"):
             self.assertEqual(nl.en_francais(t), t)
