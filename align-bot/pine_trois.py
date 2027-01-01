@@ -152,6 +152,7 @@ var int   teG = 0
 var float teP = 0.0
 int          scAs = 0
 int          scTr = 0      // le moteur trace deja ses traits CONFIRME et ANNULE
+float        scTm = na     // et son niveau de confirmation : le panneau dit le meme
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
@@ -457,7 +458,8 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
 string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + f_px(teP) + " pts"
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scTv = f_tr()
+float scT0 = f_tr()
+float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
@@ -669,6 +671,7 @@ LIBELLES = [
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
     ('        string motT = tS == 1 ? "LONG" : "SHORT"\n', '        string motT = tS == 1 ? "LONG" : "SHORT"\n        scTr := tS\n'),
+    ('        if not na(tV)\n            // Adel, 11 h 13', '        scTm := tV\n        if not na(tV)\n            // Adel, 11 h 13'),
     ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAn := nivPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),
@@ -1010,13 +1013,12 @@ def avec_vt(s, marche):
     BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend."""
     ecart = "0.0" if marche == "GOLD" else 'request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close'
     for a, b in (
-        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_face(int r, string a, string b, string top) =>\n"
+        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_vt() => na(vtE) ? \"\" : \"\\nEcart VT Markets  \" + str.tostring(vtE, \"0.0\")\nf_face(int r, string a, string b, string top) =>\n"
          "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
-         "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : na(v) ? \"—\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
+         "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
         ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + f_vt() + "\\n"\n'),
-        ('string nivTx = ""\n', 'f_vt() => na(vtE) ? "" : "\\nEcart VT Markets  " + str.tostring(vtE, "0.0")\nstring nivTx = ""\n'),
-        ('         + "\\nPourquoi : "', '         + (na(vtE) ? "" : "\\nEcart VT Markets  " + str.tostring(vtE, "0.0"))\n         + "\\nPourquoi : "'),
+        ('         + "\\nPourquoi : "', '         + f_vt()\n         + "\\nPourquoi : "'),
     ):
         s = remplacer(s, a, b)
     if marche == "BTC":      # 40 cotations au plus : deux lectures de la 1 h, memes options, deviennent une seule

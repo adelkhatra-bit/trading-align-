@@ -1987,6 +1987,7 @@ var int   scCote = 0      // retest tout proche du prix : son sens et son niveau
 var float scNiv = na
 int          scAs = 0
 int          scTr = 0      // le moteur trace deja ses traits CONFIRME et ANNULE
+float        scTm = na     // et son niveau de confirmation : le panneau dit le meme
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
@@ -2105,9 +2106,10 @@ f_ligne(int r, string a, string b) =>
     table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
 // Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
 float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close
+f_vt() => na(vtE) ? "" : "\nEcart VT Markets  " + str.tostring(vtE, "0.0")
 f_face(int r, string a, string b, string top) =>
     float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE
-    table.cell(t, 5, r + DECAL, r == 1 ? "VT Markets" : na(v) ? "—" : calc.f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)
+    table.cell(t, 5, r + DECAL, r == 1 ? "VT Markets" : calc.f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)
     table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
@@ -2378,7 +2380,7 @@ if planAffiche and not bipPlan
          + "\nTP 1  "   + f_deux(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_deux(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_deux(aObj3) : "")
-         + (na(vtE) ? "" : "\nEcart VT Markets  " + str.tostring(vtE, "0.0"))
+         + f_vt()
          + "\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + calc.f_px(planBas) + " / " + calc.f_px(planHaut)) + " touche, confirme en 1 min" + "\n3 min " + calc.f_mot(d3brut) + ", 5 min " + calc.f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")
          + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
@@ -2904,6 +2906,7 @@ if barstate.islast
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
         float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pP != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)
+        scTm := tV
         if not na(tV)
             // Adel, 11 h 13 : « s'il n'y a pas d'entree, pourquoi il y a besoin d'une confirmation ? ». Entree impossible : on le dit, avec la raison.
             bool   libre = cE == 0 and not gOn
@@ -3065,7 +3068,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scCote := scE <= 3 and math.abs(close - scP) <= scLoin ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scTv = f_tr()
+float scT0 = f_tr()
+float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
@@ -3092,7 +3096,6 @@ if f_loin(scT1) or f_loin(scT2) or f_loin(scT3)
 array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
-f_vt() => na(vtE) ? "" : "\nEcart VT Markets  " + str.tostring(vtE, "0.0")
 string nivTx = ""
 if barstate.isrealtime
     string a = ""

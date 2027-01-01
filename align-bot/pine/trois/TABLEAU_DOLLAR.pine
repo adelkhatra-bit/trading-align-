@@ -1731,6 +1731,7 @@ var int   scCote = 0      // retest tout proche du prix : son sens et son niveau
 var float scNiv = na
 int          scAs = 0
 int          scTr = 0      // le moteur trace deja ses traits CONFIRME et ANNULE
+float        scTm = na     // et son niveau de confirmation : le panneau dit le meme
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
@@ -2600,7 +2601,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scCote := scE <= 3 and math.abs(close - scP) <= scLoin ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scTv = f_tr()
+float scT0 = f_tr()
+float scTv = scTr == scS and not na(scTm) ? scTm : scT0      // 23 h 28 : panneau 47 678, trait 48 026 : un seul niveau, celui du moteur s'il suit ce sens
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTv)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
