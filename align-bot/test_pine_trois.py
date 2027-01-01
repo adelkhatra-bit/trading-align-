@@ -1,4 +1,5 @@
 """Adel, 1er janvier 2027 : trois indicateurs identiques (GOLD, BTC, DOLLAR), reglages separes, rien de perdu, moteur inchange."""
+import random
 import re
 import unittest
 from pathlib import Path
@@ -76,6 +77,24 @@ class TroisTableaux(unittest.TestCase):
         self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTr)', ajoute)
         self.assertIn("math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
+
+    def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
+        """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        for x in ("float v = (ref - pr) * s > 0 ? pr : dedans and (ref - lo) * s > 0 ? lo : na", "(na(r) or (v - r) * s > 0)", "= f_cible(1, close, true)", "= f_cible(-1, close, true)"):
+            self.assertIn(x, ajoute)
+        hasard = random.Random(1)
+        for _ in range(2000):
+            prix, zones = 100.0, [(b, b + hasard.uniform(0.1, 20)) for b in (hasard.uniform(60, 140) for _ in range(6))]
+            for s in (1, -1):
+                niveau = None
+                for b, h in zones:
+                    pres, loin = (h, b) if s == 1 else (b, h)
+                    v = pres if (prix - pres) * s > 0 else loin if (prix - loin) * s > 0 else None
+                    if v is not None and (niveau is None or (v - niveau) * s > 0):
+                        niveau = v
+                if niveau is not None:
+                    self.assertTrue(niveau < prix if s == 1 else niveau > prix)
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:

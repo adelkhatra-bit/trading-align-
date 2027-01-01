@@ -9,9 +9,9 @@ LU = "🧭 M1 ▼ 26 SURVENDU, M3 ▼ 28 SURVENDU, M5 ▼ 29 SURVENDU\n🧭 M15 
 NIVEAUX = ("📍 Entrée visée  49400.01\n🛑 SL prévu  49304.18\n🎯 TP 1 prévu  49582.54\n🎯 TP 2 prévu  49726.28\n🎯 TP 3 prévu  49870.02\n"
            "🏦 TopStep : entrée 49585, SL 49490, TP 49770 / 49910 / 50055\n")
 MVT = ("REPLI A LA BAISSE EN COURS : 190.49 depuis 49588.49\n🕯 Fini si une bougie 1 min ferme au-dessus de 49488.19\n"
-       "Arret probable 49400.01 (resistance cassee), surcharge\n")
-RETEST = ("🔎 RETEST LONG : 49312.90 - 49400.01, 50 % 49356.46 (order block 15 min)\n🔎 RETEST SHORT : 49582.54 (resistance 15 min)\n"
-          "🕯 Declencheur : cloture 1 min au-dessus de 49400.01\n")
+       "Arret probable 49400.01, surcharge\n")
+RETEST = ("🔎 RETEST SHORT : 49582.54 (order block 15 min)\n🔎 RETEST LONG : 49400.01 (order block 15 min)\n"
+          "🔎 Zone SHORT : 49312.90 - 49400.01, 50 % 49356.46\n🕯 Declencheur : cloture 1 min au-dessus de 49400.01\n")
 
 
 def texte(titre, sens="LONG", niveaux=NIVEAUX):
@@ -43,7 +43,7 @@ class ScenarioTelegram(unittest.TestCase):
                   "🏦 <b>TopStep</b>\n📍 Entrée visée : <b>49585</b>\n🛑 SL prévu : <b>49490</b>\n🎯 TP 1 prévu : <b>49770</b>",
                   "REPLI A LA BAISSE EN COURS", "Arret probable 49400.01", "⏳ Il manque", "N'entre pas encore"):
             self.assertIn(x, visible)
-        for x in ("🧠 En savoir plus", "RETEST LONG : 49312.90", "RETEST SHORT : 49582.54", "Declencheur", "Fini si une bougie", "M15 ▼ 30", "H4 ▲ 52"):
+        for x in ("🧠 En savoir plus", "RETEST LONG : 49400.01", "RETEST SHORT : 49582.54", "Declencheur", "Fini si une bougie", "M15 ▼ 30", "H4 ▲ 52"):
             self.assertIn(x, replie)
         self.assertNotIn("ENTRE TOUT DE SUITE", m)
 
