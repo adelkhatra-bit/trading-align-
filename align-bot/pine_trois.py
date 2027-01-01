@@ -1002,8 +1002,6 @@ def avec_strategie(s):
 VT_FACE = """    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 3, r + DECAL, %s, r + DECAL)
 """
-SEC60 = ("    [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, \"60\",  f_ob(), lookahead=barmerge.lookahead_on)\n",
-         "    [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, \"60\",  f_vrais(false), lookahead=barmerge.lookahead_on)\n")
 
 
 def avec_vt(s, marche):
@@ -1022,10 +1020,14 @@ def avec_vt(s, marche):
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
-    if marche == "BTC":      # 40 cotations au plus : deux lectures de la 1 h, memes options, deviennent une seule
-        s = remplacer(s, "f_moteur() =>\n", "f_heure() =>\n    [a, b, c, d] = f_ob()\n    [e, f, g, h, i] = f_vrais(false)\n    [a, b, c, d, e, f, g, h, i]\nf_moteur() =>\n")
-        s = remplacer(s, SEC60[0], SEC60[0].replace("vH60]    ", "vH60, vh60, vl60, va60, okH60, okL60]").replace("f_ob()", "f_heure()"))
-        s = remplacer(s, SEC60[1], "")
+    # 40 cotations au plus, et la place manque : deux lectures de la meme unite, memes options, deviennent une seule (1 h puis 15 min). Memes valeurs.
+    s = remplacer(s, "f_moteur() =>\n", "f_lus() =>\n    [a, b, c, d] = f_ob()\n    [e, f, g, h, i] = f_vrais(false)\n    [a, b, c, d, e, f, g, h, i]\nf_moteur() =>\n")
+    for ut, ob, vr in (("60", "vH60]    ", "60"), ("15", "vH15]", "15")):
+        for l in s.split("\n"):
+            if l.startswith(f"    [aB{ut}, ") and "f_ob()" in l:
+                s = remplacer(s, l + "\n", l.replace(ob, f"vH{ut}, vh{ut}, vl{ut}, va{ut}, okH{ut}, okL{ut}]").replace("f_ob()", "f_lus()") + "\n")
+            if l.startswith(f"    [vh{ut}, ") and "f_vrais(false)" in l:
+                s = remplacer(s, l + "\n", "")
     return s
 
 

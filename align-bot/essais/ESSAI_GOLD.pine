@@ -621,6 +621,10 @@ type Bloc
     int   c = 0       // bougie 15 min de la cassure
     bool  m = false   // structure cassee dans le meme sens
     int   t = 0       // 0 pas encore eloigne, -1 eloigne, sinon bougie 1 min du contact
+f_lus() =>
+    [a, b, c, d] = calc.f_ob()
+    [e, f, g, h, i] = calc.f_vrais(false)
+    [a, b, c, d, e, f, g, h, i]
 f_moteur() =>
     // Adel, 23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies pour un long, jamais en dessous pour un short », MACD qui confirme.
     // LONG : MACD 1 min qui remonte ET prix dans la moitie basse des 30 dernieres minutes ; SHORT : l'inverse. Rejeu approche des retests, frais compris :
@@ -726,7 +730,7 @@ f_moteur() =>
     [h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", calc.f_struct(1), lookahead=barmerge.lookahead_on)
     bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
     // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
-    [aB60, aH60, vB60, vH60]     = request.security(syminfo.tickerid, "60",  calc.f_ob(), lookahead=barmerge.lookahead_on)
+    [aB60, aH60, vB60, vH60, vh60, vl60, va60, okH60, okL60] = request.security(syminfo.tickerid, "60",  f_lus(), lookahead=barmerge.lookahead_on)
     [aB240, aH240, vB240, vH240] = request.security(syminfo.tickerid, "240", calc.f_ob(), lookahead=barmerge.lookahead_on)
     [aBD, aHD, vBD, vHD]         = request.security(syminfo.tickerid, "D",   calc.f_ob(), lookahead=barmerge.lookahead_on)
     // L'extreme d'ou part le retournement est-il dans un order block du bon cote ? La plus grosse unite d'abord.
@@ -757,7 +761,7 @@ f_moteur() =>
     var array<int> zt = array.new<int>()
     [sigH, sigB] = request.security(syminfo.tickerid, "5", calc.f_sig(), lookahead=barmerge.lookahead_on)
     [aB5, aH5, vB5, vH5]     = request.security(syminfo.tickerid, "5",  calc.f_ob(), lookahead=barmerge.lookahead_on)
-    [aB15, aH15, vB15, vH15] = request.security(syminfo.tickerid, "15", calc.f_ob(), lookahead=barmerge.lookahead_on)
+    [aB15, aH15, vB15, vH15, vh15, vl15, va15, okH15, okL15] = request.security(syminfo.tickerid, "15", f_lus(), lookahead=barmerge.lookahead_on)
 
     // BTC : le stop suiveur ne se cache plus que derriere une zone de SA couleur, et on n'achete que sur une
     // reaction en zone verte, on ne vend que sur une reaction en zone rouge. Adel, 24 decembre : " il se cache derriere
@@ -818,8 +822,6 @@ f_moteur() =>
     array<int>   solT = array.new<int>()
     array<int>   solR = array.new<int>()
     [vh240, vl240, va240, okH240, okL240] = request.security(syminfo.tickerid, "240", calc.f_vrais(true), lookahead=barmerge.lookahead_on)
-    [vh60, vl60, va60, okH60, okL60]      = request.security(syminfo.tickerid, "60",  calc.f_vrais(false), lookahead=barmerge.lookahead_on)
-    [vh15, vl15, va15, okH15, okL15]      = request.security(syminfo.tickerid, "15",  calc.f_vrais(false), lookahead=barmerge.lookahead_on)
     // Adel, 28 decembre 0 h 15 : « il a traverse la zone d'achat, pourquoi il repropose le long ? Il l'a casse, il a cloture en dessous.
     // Maintenant, on vise la zone 1 ». Une zone 15 min cassee par une cloture 1 min est finie jusqu'a ce qu'un autre niveau la remplace : plus
     // d'entree, plus de dessin, plus de message, et la suivante devient la zone 1. Le stop suiveur, lui, la lit encore (cassure d'une zone).
