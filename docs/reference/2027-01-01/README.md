@@ -222,3 +222,8 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Affichage : retests figés à leur zone (les niveaux des pré-alertes suivent), plan visible de l'approche jusqu'au retest puis retiré, plan gris et vieux traits retirés loin du prix, repli ou rebond à 50 % en surcharge, étiquette au bord droit et trait fin après la dernière bougie.
 - Vu en direct à 20 h 04 : BTC 48 917 dans la zone long, RSI 1, 3 et 5 min à 25, 31 et 34, « REBOND 50 % » à 49 071,97.
 - Suite complète : 3 326 tests, 0 échec, 33 ignorés.
+
+## 20 h 06 à 20 h 13 : étiquette bleue alignée sur les RETEST
+- Posé : BTC v57.0, GOLD v55.0, DOLLAR v43.0 = commit 81022a83. Seules les lignes de dessin du repli à 50 % changent ; les alertes (v56 / v54 / v42) envoient les mêmes messages et n'ont pas été refaites.
+- L'étiquette se place dans la colonne des RETEST, de l'autre côté du trait, et s'écarte si elle tombe derrière lui.
+- Suite complète : 3 326 tests, 0 échec, 33 ignorés. Pages contrôlées : un seul TABLEAU par page, aucun ALIGN ESSAIS.
