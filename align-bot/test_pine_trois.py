@@ -55,7 +55,7 @@ class TroisTableaux(unittest.TestCase):
 
     def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
         s = p.complet("BTC")
-        for x in ('f_px(scH) + f_bipTop(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
+        for x in ('f_de(scB, scH) + f_bipTop(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
             self.assertIn(x, s)
 
     def test_un_seul_tableau_et_le_repli_est_anticipe(self):
