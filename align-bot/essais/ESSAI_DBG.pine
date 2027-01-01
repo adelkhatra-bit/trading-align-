@@ -1328,10 +1328,10 @@ f_moteur() =>
     var int   suB = 0
     int bkS = 0
     var string dbg = ""
-    var int n1 = 0
-    var int n2 = 0
-    var int n3 = 0
-    var int n4 = 0
+    var int dn1 = 0
+    var int dn2 = 0
+    var int dn3 = 0
+    var int dn4 = 0
     bool rec = time > last_bar_time - joursMesure * 86400000
     float bkX = na
     if barstate.isconfirmed
@@ -1361,7 +1361,7 @@ f_moteur() =>
                 if ms != 0
                     for y = 1 to 20
                         if (array.get(bC, y) - array.get(bO, y + 1)) * ms < 0
-                            n3 += rec ? 1 : 0
+                            dn3 += rec ? 1 : 0
                             array.push(bks, Bloc.new(ms, array.get(ms == 1 ? bL : bH, y), array.get(ms == 1 ? bH : bL, y), bN))
                             break
         bkQh  := math.max(bkQh, high)
@@ -1384,15 +1384,15 @@ f_moteur() =>
                     fini := bar_index - z.t > 30
                     if w > 0 and (close - open) * s > 0
                         fini := true
-                        n2 += rec ? 1 : 0
+                        dn2 += rec ? 1 : 0
                         if (s == 1 ? suB : suH) >= z.t - 5
                             bkS := s
-                            n1 += rec ? 1 : 0
+                            dn1 += rec ? 1 : 0
                             dbg += rec ? str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (s == 1 ? " L " : " S ") + str.tostring(vSens) + " " : ""
                             bkX := z.x
             if fini
                 array.remove(bks, y)
-    n4 += rec and na(rsi5) ? 1 : 0
+    dn4 += rec and na(rsi5) ? 1 : 0
     bool parBk = bkS != 0 and libre and (estBtc or d240 != -bkS)
     if parBk
         ouvrir := true
@@ -1661,7 +1661,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - joursMesure * 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL + "DBG n1=" + str.tostring(n1) + " n2=" + str.tostring(n2) + " n3=" + str.tostring(n3) + " n4=" + str.tostring(n4) + " bN=" + str.tostring(bN) + " " + dbg, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - joursMesure * 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL + "DBG n1=" + str.tostring(dn1) + " n2=" + str.tostring(dn2) + " n3=" + str.tostring(dn3) + " n4=" + str.tostring(dn4) + " bN=" + str.tostring(bN) + " " + dbg, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
