@@ -1884,10 +1884,11 @@ var float teL = na      // stop en vigueur
 var float teA = na      // dernier stop annonce
 var float teR = na      // risque de depart
 var int   teK = 0      // objectifs atteints
+var float teH = na      // meilleur gain depuis l'entree
+var bool  teY = false      // repli deja commente depuis ce meilleur gain
 var int   teN = 0
 var int   teG = 0
 var float teP = 0.0
-var string teJ = ""      // leur liste, seulement quand on rejoue les derniers jours
 int          scAs = 0
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
@@ -2919,6 +2920,10 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
         // d'avant, deja place un quart d'ATR 15 min avant le bord (13 h 48 : creux a 49205.65 pour un bord a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
         int tch = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0      // 17 h 12 : sommet a un demi-point du niveau
+        // 17 h 41 : « quand on arrive d'un rejet short, il dit d'attendre un long, c'est dommage ». Rejet confirme depuis moins d'une heure : un niveau
+        // contraire a moins d'un ATR 15 min ne compte pas, on attend la vraie zone, plus loin. Pareil dans l'autre sens.
+        if scOk and scE < 4 and tch == -scS and time - scT < 3600000 and math.abs(scP - (tch == 1 ? rtL[1] : rtS[1])) < atr15
+            tch := 0
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
@@ -2931,7 +2936,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 // 17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Retest confirme, le prix file vers l'autre niveau,
                 // plus proche : c'est lui qu'on attend.
                 float autre = scS == 1 ? rtS : rtL
-                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and math.abs(close - autre) < math.min(atr15, math.abs(loinS)) ? 0 : loinS > 0 ? 3 : 2
+                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)
@@ -2977,13 +2982,19 @@ if bonneUT and barstate.isconfirmed and envoiTest
             teN += 1
             teG += g > 0 ? 1 : 0
             teP += g
-            teJ += joursMesure > 0 ? " = " + calc.f_px(g) : ""
             teM := "TERMINE, " + (g > 0 ? "GAIN " : "PERTE ") + calc.f_px(math.abs(g)) + " pts"
         else
-            int k = math.max(teK, math.min(3, int(ga / teR)))
+            int k = math.max(teK, math.min(9, int(ga / teR)))
             if ga >= teR
                 teL := teS == 1 ? math.max(teL, teE, teQb) : math.min(teL, teE, teQh)
             teM := k > teK ? "TP " + str.tostring(k) + " ATTEINT" : (teL - teA) * teS > 0.5 * atr15 ? "STOP DEPLACE" : ""
+            teY := teY and ga <= teH
+            teH := math.max(teH, ga)
+            // 17 h 44 : « rassurer l'utilisateur, conservez votre position ». Jamais une promesse : le SL decide.
+            float gc = (close - teE) * teS
+            if teM == "" and not teY and gc > 0 and teH - gc > 0.5 * atr15
+                teY := true
+                teM := (d3brut + d5) * teS < -1 ? "PRUDENCE, 3 ET 5 MIN CONTRE" : "CONSERVE, SIMPLE REPLI"
             teK := k
     else if time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
         teO := true
@@ -2992,14 +3003,15 @@ if bonneUT and barstate.isconfirmed and envoiTest
         teL := teX - teD * 0.5 * atr15
         teR := (teE - teL) * teS
         teK := 0
+        teH := 0
+        teY := false
         teM := "ENTREE"
-        teJ += joursMesure > 0 ? "\n" + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (teS == 1 ? " L " : " S ") + calc.f_px(teE) + " SL " + calc.f_px(teL) + " RSI " + str.tostring(teU) + " 4h " + str.tostring(d240 * teS) : ""
     if teM != ""
         teA := teL
 if barstate.isconfirmed and (teC or time - teT >= 1800000)
     teD := 0
 string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
-string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts" + teJ
+string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + calc.f_px(teP) + " pts"
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
@@ -3021,23 +3033,27 @@ array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * 
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 f_nom(int i) => teO and teK > 0 and i == 1 ? "🛑 SL SUIVEUR" : array.get(scNom, i)
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
-f_niveaux() =>
+string nivTx = ""
+if barstate.isrealtime
     string a = ""
     string b = "🏦 TopStep : "
     for [i, v] in teM == "" ? scPs : scPx
         a += array.get(scNom, i) + "  " + calc.f_px(v) + "\n"
         b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
-    a + b + "\n"
+    nivTx := a + b + "\n"
+// 17 h 42 : « au moins il dit que le marche est en train de se retourner et qu'on l'attend au retest, au point d'entree prevu ».
+float scSuiv = scS == 1 ? (rtS - scP > atr15 ? rtS : rtS2) : scP - rtL > atr15 ? rtL : rtL2
+string scTour = "Le marche se retourne a la " + (scS == 1 ? "HAUSSE" : "BAISSE") + ". " + (scS == 1 ? "SHORT" : "LONG") + " attendu plus loin, a " + f_deux(scSuiv) + "."
 string scEtat = scVif and scOk ? "RETEST VALIDE ET CONFIRME" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
 bool scInv = teO and scVif and scS == -teS      // TEST ouvert, et l'autre sens se prepare
-string scAction = teO and not scInv ? "TEST OUVERT. Seul son SL compte, il avance avec le prix." : scE == 1 ? "Attendre que le prix touche " + calc.f_px(scP) + ", puis le declencheur."
+string scAction = teO and not scInv ? "TEST OUVERT. Seul son SL compte." : scE == 1 ? "Attendre que le prix touche " + calc.f_px(scP) + ", puis le declencheur."
      : scVif and not scOk ? "Attendre la " + scCl + "."
-     : scVif ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
+     : scVif ? scTour + " ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
-f_lit(int d, float v) => calc.f_fleche(d) + " " + str.tostring(v, "#") + (v <= 30 ? " SURVENDU" : v >= 70 ? " SURACHETE" : "")
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
-string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, rsi3) + ", M5 " + f_lit(d5, rsi5)
-     + "\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
+string scLu = ""
+for [i, v] in array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240)
+    scLu += array.get(array.from("🧭 M1 ", ", M3 ", ", M5 ", "\n🧭 M15 ", ", H1 ", ", H4 "), i) + calc.f_fleche(array.get(array.from(etat.d1, d3brut, d5, d15, d60, d240), i)) + " " + str.tostring(v, "#") + (v <= 30 ? " SURVENDU" : v >= 70 ? " SURACHETE" : "")
 string scDol = dol == "" ? "" : dol + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme")
 // Mesure du 1er janvier, BTC et or, avant et apres le 21 decembre : un retest marche mieux quand 1 ou 2 des RSI 1, 3 et 5 min sont en surcharge ;
 // aucune : il perd ; les trois : le mouvement pousse encore. Information, jamais une entree.
@@ -3072,8 +3088,8 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if teM != ""
-    string tSc = teNom + ", " + teM + " — " + syminfo.ticker + "  " + f_deux(close) + "\n" + (teS == 1 ? "🟩 " : "🟥 ") + f_avl(teS) + "\n" + (teO ? f_niveaux() : "")
-         + "👉 Aucun ordre reel, ALIGN n'est pas entre.\n" + teBil
+    string tSc = teNom + ", " + teM + " — " + syminfo.ticker + "  " + f_deux(close) + "\n" + (teS == 1 ? "🟩 " : "🟥 ") + f_avl(teS) + "\n" + (teO ? nivTx : "")
+         + (teO and teM != "ENTREE" ? "🎯 TP " + str.tostring(teK + 1) + " vise : " + calc.f_px(teE + (teK + 1) * teS * teR) + ", tant que le SL n'est pas touche.\n" : "") + "👉 Aucun ordre reel, ALIGN n'est pas entre.\n" + teBil
     f_info(tSc, "PREPARATION", calc.f_jsens(teS))
 if envoiScen and bonneUT and barstate.isconfirmed and (not teO or scInv) and teM == ""
     if scE <= 1 and scAvant > 1 or scE == 4
@@ -3097,7 +3113,7 @@ if envoiScen and bonneUT and barstate.isconfirmed and (not teO or scInv) and teM
         scBipB := scP * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
-             + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (not scVif ? "" : scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(array.get(scPx, 0)) + "\n") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scNivx + scLu
+             + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (not scVif ? "" : scAs != -scS ? nivTx : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(array.get(scPx, 0)) + "\n") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scNivx + scLu
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         f_info(tSc, "PREPARATION", calc.f_jsens(scS))
 
@@ -3202,7 +3218,7 @@ if sensBip != 0
             string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
-                 + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
+                 + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
                  + (na(cible) ? "" : "\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
             f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))
     // 4. la ligne orange vient de bouger : ou la poser maintenant

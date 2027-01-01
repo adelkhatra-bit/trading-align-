@@ -57,8 +57,8 @@ class ScenarioTelegram(unittest.TestCase):
     def test_entree_test_annoncee_et_finie_sans_jamais_ouvrir_de_position(self):
         bilan = "👉 Aucun ordre reel, ALIGN n'est pas entre.\n🧪 Bilan TEST : 3 trades, 2 gagnants, 412.50 pts"
         m = {}
-        for i, (quoi, niv) in enumerate((("ENTREE", NIVEAUX), ("STOP DEPLACE", NIVEAUX), ("TP 1 ATTEINT", NIVEAUX), ("TERMINE, GAIN 210.40 pts", ""))):
-            t = f"🧪 TEST LONG, {quoi} — BTCUSD  49397.00  (TopStep 49580)\n🟩 ACHAT (long)\n{niv}{bilan}"
+        for i, (quoi, niv) in enumerate((("ENTREE", NIVEAUX), ("STOP DEPLACE", NIVEAUX), ("TP 1 ATTEINT", NIVEAUX), ("CONSERVE, SIMPLE REPLI", NIVEAUX), ("TP 4 ATTEINT", NIVEAUX), ("TERMINE, GAIN 210.40 pts", ""))):
+            t = f"🧪 TEST LONG, {quoi} — BTCUSD  49397.00  (TopStep 49580)\n🟩 ACHAT (long)\n{niv}🎯 TP 2 vise : 49726.28, tant que le SL n'est pas touche.\n{bilan}"
             self.assertLessEqual(len(t.replace("\n", " · ")), 900)
             e = evt("PREPARATION", t, self.t + i * 60_000)
             self.assertEqual(src.decider(m, e, self.t), (True, "ok"), quoi)

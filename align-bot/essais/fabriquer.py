@@ -22,7 +22,14 @@ def essai(marche):
                         li += vg + str.tostring(v, "#.##")
                     teJ += li
 ''')
-    # la place : le plan du scenario n'est pas dessine dans la page d'essai quand on mesure
+    # la liste des entrees TEST rejouees
+    px = "calc.f_px(" if "calc.f_px(teP)" in s else "f_px("
+    r("var float teP = 0.0\n", 'var float teP = 0.0\nvar string teJ = ""\n')
+    if "            teP += g\n" in s:
+        r("            teP += g\n", f'            teP += g\n            teJ += joursMesure > 0 ? " = " + {px}g) : ""\n')
+        r("        teK := 0\n", '        teK := 0\n        teJ += joursMesure > 0 ? "\\n" + str.format_time(time, "dd/MM HH:mm", "Europe/Paris") + (teS == 1 ? " L " : " S ") + '
+          f'{px}teE) + " SL " + {px}teL) + " RSI " + str.tostring(teU) + " 4h " + str.tostring(d240 * teS) : ""\n')
+    r(f'{px}teP) + " pts"', f'{px}teP) + " pts" + teJ')
     return s
 
 

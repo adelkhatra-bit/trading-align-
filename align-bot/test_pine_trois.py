@@ -138,7 +138,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("scAs := cote"), 1)
             self.assertIn("if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
             self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
-            self.assertIn('scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
+            self.assertIn('scAs != -scS ? nivTx : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
             self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
     def test_entree_test_a_part_et_un_seul_plan(self):
@@ -160,10 +160,22 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.complet(m)
             self.assertIn("float autre = scS == 1 ? rtS : rtL", t)
-            self.assertIn("scOk and mvV == scS and math.abs(close - autre) < math.min(atr15, math.abs(loinS)) ? 0", t)
+            self.assertIn("scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0", t)
             self.assertIn("math.abs(ref - r) > avance ? r + s * avance : r", t)      # un retest long jamais au-dessus du prix, un short jamais en dessous
             self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
             self.assertIn('in teM == "" ? scPs : scPx', t)      # le message du sens contraire porte SES niveaux, pas ceux du TEST ouvert
+
+    def test_rejet_confirme_et_repli_rassurant(self):
+        """17 h 41 a 17 h 44 : le rejet short garde la main sur un long tout proche, le retournement est annonce, le repli est explique sans promesse."""
+        for m in p.MARCHES:
+            t = p.complet(m)
+            self.assertIn("if scOk and scE < 4 and tch == -scS and time - scT < 3600000 and math.abs(scP - (tch == 1 ? rtL[1] : rtS[1])) < atr15\n            tch := 0", t)
+            self.assertIn('"Le marche se retourne a la " + (scS == 1 ? "HAUSSE" : "BAISSE")', t)
+            self.assertIn('"CONSERVE, SIMPLE REPLI"', t)
+            self.assertIn("tant que le SL n'est pas touche", t)
+            self.assertNotIn("teJ", t)      # la mesure vit dans la page d'essais
+            for interdit in ("il va aller", "ira au TP", "garanti"):
+                self.assertNotIn(interdit, "".join(x for _, x, _ in p.AJOUTS).lower())
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
