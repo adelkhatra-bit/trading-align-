@@ -318,8 +318,6 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 teV := scP
                 teX := scP
                 teT := time
-            if joursMesure > 0 and tch != 0      // chaque contact, pour mesurer les regles d'entree sur les vrais niveaux
-                teJ += "\\nC" + str.format_time(time, "ddMMHHmm", "Europe/Paris") + "," + str.tostring(scS) + "," + f_px(scP) + "," + f_px(scB) + "," + f_px(scH) + "," + f_px(atr15) + "," + str.tostring(d240) + str.tostring(scU)
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0
@@ -632,12 +630,15 @@ def _toujours(l, fixes):
     morceaux = re.split(r'("(?:[^"\\\\]|\\\\.)*")', l)
     for i in range(0, len(morceaux), 2):
         x = morceaux[i]
+        if fixes["moteurActif"]:
+            x = re.sub(r"\(estOr or estBtc(?: or estDollar)?\) and ", "", x)
         for c, vrai in fixes.items():
             v = c if vrai else "not " + c
             x = re.sub(r"(?<!not )\b%s and " % v, "", x)
             x = re.sub(r" and %s\b(?! or)" % v, "", x)
-        if fixes["moteurActif"]:
-            x = re.sub(r"\(estOr or estBtc(?: or estDollar)?\) and ", "", x)
+            f = "not " + c if vrai else r"(?<!not )" + c      # toujours faux : « (faux or x) » et « (x or faux) » valent (x)
+            x = re.sub(r"\((?:%s) or " % f, "(", x)
+            x = re.sub(r" or %s\)" % f, ")", x)
         morceaux[i] = x
     return "".join(morceaux)
 
@@ -679,6 +680,9 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
+    # ecrites et jamais relues : la derniere structure 5 bougies et l'extreme du stop, remplaces depuis par la 5 min
+    texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
+    texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
     vus = Counter(re.findall(r"\w+", nu(texte)))
     # une valeur simple que plus rien ne lit : sa declaration part aussi (jamais un reglage)
     return re.sub(r"(?m)^(?:bool|float|int) (\w+) *= (?!.*(?:input|request|ta)\.).*\n", lambda m: "" if vus[m[1]] == 1 else m[0], texte)

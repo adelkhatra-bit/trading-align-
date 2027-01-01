@@ -179,7 +179,7 @@ bool suivreStruct = structReglage
 // Mesure 34,7 jours BTC 5 min, 4 reperages de zones : la 3e zone est positive dans les quatre
 // (+3 713 a +12 880) quand la 1re passe au negatif, avec un pire creux 28 % plus petit.
 // Sert UNIQUEMENT a afficher ou attendre : aucun calcul d'entree ne le lit.
-int   rangZone = (estBtc or estOr) ? 3 : 1
+int   rangZone = (estBtc) ? 3 : 1
 float capStop  = 2.0
 float gainCible = gainMini
 // Zones : chaque marche garde les siennes, quoi que dise la fenetre de reglages. Adel, 25 decembre :
@@ -652,7 +652,7 @@ f_moteur() =>
     // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
     [tFut, cFut] = request.security("COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
     var float[] ecarts = array.new<float>()
-    if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
+    if (estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
         array.push(ecarts, cFut - close)
         if array.size(ecarts) > 10
             array.shift(ecarts)
@@ -1040,7 +1040,7 @@ f_moteur() =>
         //   BTC  cloture 32 trades, 15 gagnes, +5 757   bord de zone 20 trades, 12 gagnes, +5 824
         //   or   cloture 21 trades,  8 gagnes,     -4   bord de zone 13 trades,  6 gagnes,    +32
         // Periode courte : a surveiller. Un prix qui repart sans revenir annule le plan (dureePre), il n'est jamais poursuivi.
-        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
+        if m1Entre and not f_contreJour(m1Sens, dD, d60) and f_stopLarge(close, m1Stop, atr15) and (f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))
             parM1 := true
             parCassure := false
             pSens := float(m1Sens)
@@ -1159,7 +1159,6 @@ f_moteur() =>
     var int   vHeure = na
     var int   vPousse2 = 0
     var int   vPousse3 = 0
-    var float vExtSL = na
     float stopEff = na
 
     // Adel, 23 decembre : " le stop, le machin, il ne suit pas. Normalement le stop, il
@@ -1168,14 +1167,6 @@ f_moteur() =>
     // retenait jamais et le stop restait colle au palier d'entree. On prend maintenant la
     // DERNIERE STRUCTURE CONFIRMEE (pivot 5 barres a gauche, 5 a droite) : elle descend avec
     // le marche sur une vente et monte avec lui sur un achat.
-    var float pivotHaut = na
-    var float pivotBas  = na
-    float phStruct = ta.pivothigh(high, 5, 5)
-    float plStruct = ta.pivotlow(low, 5, 5)
-    if not na(phStruct)
-        pivotHaut := phStruct
-    if not na(plStruct)
-        pivotBas := plStruct
 
     // ───────────────────────────── annoncer, puis entrer ─────────────────────────────
     // Adel, 24 decembre : " quand on recoit une prealerte, je veux qu'on voie sur le graphique le point d'entree ; une fois
@@ -1239,7 +1230,6 @@ f_moteur() =>
         vExt  := pEnt
         vPousse2 := 0
         vPousse3 := 0
-        vExtSL := pEnt
         vDepuis := bar_index
         vHeure := time
         if parM1 and not strict
@@ -1264,7 +1254,6 @@ f_moteur() =>
         vExt  := vEnt
         vPousse2 := 0
         vPousse3 := 0
-        vExtSL := vEnt
         vDepuis := bar_index
         vHeure := time
     // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
@@ -1367,7 +1356,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if moteurActif and m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour" : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not (f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h)) ? "pas parti d'une zone de la bonne couleur" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -2067,7 +2056,7 @@ f_grosses(float s) => "Grosses unites : 4h " + calc.f_mot(d240) + ", 1h " + calc
      + (nz(d240) != 0 and nz(d240) == -s ? " (CONTRE la 4h)" : nz(d240) == s ? " (dans le sens de la 4h)" : "") + dol
 // La 4 h (derniere bougie terminee) prend un nouveau sens : information, jamais une entree.
 var int sens4 = 0
-if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
+if (estDollar) and barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
     if sens4 != 0
         string t4 = "🧭 LA 4 H PASSE EN " + calc.f_mot(d240) + " — " + syminfo.ticker
              + "\n" + f_grosses(0)
@@ -2077,7 +2066,7 @@ if (estOr or estBtc or estDollar) and barstate.isconfirmed and nz(d240) != 0 and
 // Une zone touchee au moins 5 fois est de nouveau atteinte. Au plus un message par demi-heure, et par 3 h pour la meme zone.
 var int   zVue  = 0
 var float zVueN = na
-if (estOr or estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and not na(zb) and array.size(zb) > 0
+if (estBtc) and barstate.isconfirmed and vSens == 0 and not ferme and not na(zb) and array.size(zb) > 0
     int zi = -1
     for y = 0 to array.size(zb) - 1
         if array.get(zt, y) >= 5 and high >= array.get(zb, y) and low <= array.get(zh, y) and (zi < 0 or array.get(zt, y) > array.get(zt, zi))
@@ -2603,8 +2592,6 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 teV := scP
                 teX := scP
                 teT := time
-            if joursMesure > 0 and tch != 0      // chaque contact, pour mesurer les regles d'entree sur les vrais niveaux
-                teJ += "\nC" + str.format_time(time, "ddMMHHmm", "Europe/Paris") + "," + str.tostring(scS) + "," + calc.f_px(scP) + "," + calc.f_px(scB) + "," + calc.f_px(scH) + "," + calc.f_px(atr15) + "," + str.tostring(d240) + str.tostring(scU)
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0

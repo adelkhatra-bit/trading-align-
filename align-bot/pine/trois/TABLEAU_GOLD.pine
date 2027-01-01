@@ -177,7 +177,7 @@ string sensSource = "H1 + H4"
 // Mesure 34,7 jours BTC 5 min, 4 reperages de zones : la 3e zone est positive dans les quatre
 // (+3 713 a +12 880) quand la 1re passe au negatif, avec un pire creux 28 % plus petit.
 // Sert UNIQUEMENT a afficher ou attendre : aucun calcul d'entree ne le lit.
-int   rangZone = (estBtc or estOr) ? 3 : 1
+int   rangZone = (estOr) ? 3 : 1
 float capStop  = 2.0
 float gainCible = gainMini
 // Zones : chaque marche garde les siennes, quoi que dise la fenetre de reglages. Adel, 25 decembre :
@@ -1251,7 +1251,6 @@ f_moteur() =>
     var int   vHeure = na
     var int   vPousse2 = 0
     var int   vPousse3 = 0
-    var float vExtSL = na
     float stopEff = na
 
     // Adel, 23 decembre : " le stop, le machin, il ne suit pas. Normalement le stop, il
@@ -1260,14 +1259,6 @@ f_moteur() =>
     // retenait jamais et le stop restait colle au palier d'entree. On prend maintenant la
     // DERNIERE STRUCTURE CONFIRMEE (pivot 5 barres a gauche, 5 a droite) : elle descend avec
     // le marche sur une vente et monte avec lui sur un achat.
-    var float pivotHaut = na
-    var float pivotBas  = na
-    float phStruct = ta.pivothigh(high, 5, 5)
-    float plStruct = ta.pivotlow(low, 5, 5)
-    if not na(phStruct)
-        pivotHaut := phStruct
-    if not na(plStruct)
-        pivotBas := plStruct
 
     // ───────────────────────────── annoncer, puis entrer ─────────────────────────────
     // Adel, 24 decembre : " quand on recoit une prealerte, je veux qu'on voie sur le graphique le point d'entree ; une fois
@@ -1331,7 +1322,6 @@ f_moteur() =>
         vExt  := pEnt
         vPousse2 := 0
         vPousse3 := 0
-        vExtSL := pEnt
         vDepuis := bar_index
         vHeure := time
         if parM1 and not strict
@@ -1356,7 +1346,6 @@ f_moteur() =>
         vExt  := vEnt
         vPousse2 := 0
         vPousse3 := 0
-        vExtSL := vEnt
         vDepuis := bar_index
         vHeure := time
     // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
@@ -2964,8 +2953,6 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 teV := scP
                 teX := scP
                 teT := time
-            if joursMesure > 0 and tch != 0      // chaque contact, pour mesurer les regles d'entree sur les vrais niveaux
-                teJ += "\nC" + str.format_time(time, "ddMMHHmm", "Europe/Paris") + "," + str.tostring(scS) + "," + calc.f_px(scP) + "," + calc.f_px(scB) + "," + calc.f_px(scH) + "," + calc.f_px(atr15) + "," + str.tostring(d240) + str.tostring(scU)
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0
@@ -3003,7 +2990,7 @@ if bonneUT and barstate.isconfirmed and envoiTest
                 teL := teS == 1 ? math.max(teL, teE, teQb) : math.min(teL, teE, teQh)
             teM := k > teK ? "TP " + str.tostring(k) + " ATTEINT" : (teL - teA) * teS > 0.5 * atr15 ? "STOP DEPLACE" : ""
             teK := k
-    else if time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -teD)
+    else if time >= debutTest and teC and teU >= surMini and teU <= surMaxi and vSens == 0 and not gOn and not ferme and (d240 != -teD)
         teO := true
         teS := teD
         teE := close
