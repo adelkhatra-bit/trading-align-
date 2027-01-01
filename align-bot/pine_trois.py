@@ -114,7 +114,7 @@ f_obVif() =>
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
     if voirTour and bonneUT and vSens == 0
-        string nomR = (estOr ? "" : "TEST ") + "RETOURNEMENT " + ((virS == 0 ? virA : virS) == 1 ? "ACHAT" : "VENTE")
+        string nomR = "RETOURNEMENT (TEST) " + ((virS == 0 ? virA : virS) == 1 ? "ACHAT" : "VENTE")
         float  casR = virA == 1 ? virH : virB
         if virS != 0
             f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
@@ -201,8 +201,9 @@ var bool   scOk = false      // la cloture 1 min de confirmation est faite
 var bool   scDit = false     // ce scenario a ete annonce : sa suite l'est aussi
 var int    scBip = na
 var float  scBipB = na
+// De -7 a 7 : tendances 1, 3, 5 min (1 point chacune), 15 min (2) et retournement 1 min (2).
+int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * (virS != 0 ? virS : int(math.sign(virA) - math.sign(virV)))
 if barstate.isconfirmed and scE <= 1
-    int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * (virS != 0 ? virS : int(math.sign(virA) - math.sign(virV)))
     scS := math.abs(note) >= 3 or scS == 0 ? int(math.sign(note)) : scS
 [cB1, cH1, cN1, cU1] = f_cible(scS)
 [oB, oH, oN, _] = f_cible(-scS)
@@ -212,11 +213,11 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scE := 4
         scS := vSens != 0 ? vSens : gSens
     else
-        scE := scE == 4 or scE == 5 and time - scT >= 600000 ? 0 : scE
+        scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - (scS == 1 ? scH : scB)) * scS
             scOk := scOk or (close - scV) * scS > 0
-            if (close - (scS == 1 ? scB : scH)) * scS < 0
+            if (close - (scS == 1 ? scB : scH)) * scS < 0 or not scOk and note * scS <= -5      // zone cassee, ou marche nettement reparti contre
                 scE := 5
                 scT := time
             else
@@ -244,7 +245,7 @@ string scAction = scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis 
      : scE == 2 or scE == 3 and not scOk ? (scE == 2 ? "Le prix teste la zone" : "La zone tient") + ". Attendre la " + scCl + "."
      : scE == 3 ? (d240 == -scS or scU == 0 ? "Confirme, mais ALIGN n'entre pas ici : voir ce qui manque." : "Confirme. Attendre le message d'entree.")
      : scE == 4 ? "Suivre Entree, SL et TP traces sur le graphique."
-     : scE == 5 ? "Zone cassee en cloture. Nouveau scenario dans quelques minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
+     : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
 f_lit(int d, float v) => (d == scS ? "dans le sens" : d == -scS ? "encore contre" : "neutre") + ", RSI " + str.tostring(v, "#") + (v <= 30 ? " TROP VENDU" : v >= 70 ? " TROP ACHETE" : "")
 // Une seule ecriture, servie au tableau et a Telegram : ils ne peuvent pas dire autre chose l'un que l'autre.
 string scLu = "M1 : " + (virS * scS == 1 ? "retournement casse, " : (scS == 1 ? virA : virV) == 1 ? "retournement si " + f_px(scS == 1 ? virH : virB) + " casse, " : "") + f_lit(etat.d1, etat.rsi1)
@@ -253,17 +254,17 @@ string scNivx = scE < 1 or scE > 3 ? "" : "Niveau a tester : " + f_deux(scNiv) +
      + (scS == 1 ? "Resistance" : "Support") + " a surveiller : " + f_deux(scOpp) + " (" + oN + ")\\nDeclencheur : " + scCl + f_bipTop(scV) + "\\nIl manque :" + (scManque == "" ? " rien, attendre le message d'entree" : scManque)
 var table ts = table.new(placeScen == "Haut centre" ? position.top_center : position.top_right, 1, 3)
 f_sc(int l, string b, color c) => table.cell(ts, 0, l, b, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=c)
-f_attente(float v, string nom, color c) => f_marque(v, nom + "\\n" + f_deux(v), c, c, 45)
+f_attente(float v, string nom, color c, int d) => f_marque(v, nom + "\\n" + f_deux(v), c, c, d)
 if barstate.islast and bonneUT and placeScen != "Masque"
     color scC = scE % 5 == 0 ? color.gray : scS == 1 ? #1b8f5a : #c0392b
     f_sc(0, "SCENARIO " + scMot + " : " + scEtat + "\\nACTION : " + scAction, scC)
     f_sc(1, scLu, FOND_DUREE)
     f_sc(2, scNivx, FOND_DUREE)
     if scNivx != ""
-        f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC)
-        f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b)
+        f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, 45)
+        f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, 45)
         if scU == 0
-            f_attente(scV, "DECLENCHEUR " + scMot + " : cloture 1 min", #0e7c86)
+            f_attente(scV, "DECLENCHEUR " + scMot + " : cloture 1 min", #0e7c86, 80)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
