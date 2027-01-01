@@ -76,28 +76,29 @@ type Bloc
                             break
         bkQh  := math.max(bkQh, high)
         bkQb := math.min(bkQb, low)
-        if array.size(bks) > 0
-            for y = array.size(bks) - 1 to 0
-                Bloc z = array.get(bks, y)
-                int   s = -z.s
-                float e = s == 1 ? low : high
-                float w = (close - z.p) * s
-                bool fini = bN - math.max(z.j, z.c) > (z.c == 0 ? 192 : 96) or z.m and (close - z.l) * s < -0.1 * atr15
-                if z.m and not fini
-                    z.x := z.t < 1 or (z.x - e) * s > 0 ? e : z.x
-                    if z.t == 0
-                        z.t := w > 0.5 * atr15 ? -1 : 0
-                    else if z.t == -1
-                        z.t := (e - z.p) * s <= 0 ? bar_index : -1
-                    else
-                        fini := bar_index - z.t > 30
-                        if w > 0 and (close - open) * s > 0
-                            fini := true
-                            if (s == 1 ? suB : suH) >= z.t - 5
-                                bkS := s
-                                bkX := z.x
-                if fini
-                    array.remove(bks, y)
+        int y = array.size(bks)
+        while y > 0
+            y -= 1
+            Bloc z = array.get(bks, y)
+            int   s = -z.s
+            float e = s == 1 ? low : high
+            float w = (close - z.p) * s
+            bool fini = bN - math.max(z.j, z.c) > (z.c == 0 ? 192 : 96) or z.m and (close - z.l) * s < -0.1 * atr15
+            if z.m and not fini
+                z.x := z.t < 1 or (z.x - e) * s > 0 ? e : z.x
+                if z.t == 0
+                    z.t := w > 0.5 * atr15 ? -1 : 0
+                else if z.t == -1
+                    z.t := (e - z.p) * s <= 0 ? bar_index : -1
+                else
+                    fini := bar_index - z.t > 30
+                    if w > 0 and (close - open) * s > 0
+                        fini := true
+                        if (s == 1 ? suB : suH) >= z.t - 5
+                            bkS := s
+                            bkX := z.x
+            if fini
+                array.remove(bks, y)
     bool parBk = moteurActif and bkS != 0 and libre and (estBtc or d240 != -bkS)
     if parBk
         ouvrir := true
@@ -211,9 +212,10 @@ f_obVif() =>
         for x = 0 to 3
             float bO = array.get(f_reperesDe(s, false), x)
             float hO = array.get(f_reperesDe(s, true), x)
-            if (x == 3 ? voirRetest : voirOB) and math.abs(close - (bO + hO) / 2) <= porteeZones * atr15
+            float mO = (bO + hO) / 2
+            if (x == 3 ? voirRetest : voirOB) and math.abs(close - mO) <= porteeZones * atr15
                 f_bloc(bO, hO, x == 3 ? (s == 1 ? color.blue : color.fuchsia) : s == 1 ? color.green : color.red, (x == 3 ? (s == 1 ? "RESISTANCE CASSEE = SUPPORT A RETESTER" : "SUPPORT CASSE = RESISTANCE A RETESTER")
-                     : "ORDER BLOCK " + (x == 0 ? "15 min" : x == 1 ? "1 h" : "4 h") + (s == 1 ? " ACHETEUR" : " VENDEUR")) + (close <= hO and close >= bO ? ", TOUCHE\\n" : "\\n") + f_px(bO) + " - " + f_px(hO) + "  50 % " + f_px((bO + hO) / 2))
+                     : "ORDER BLOCK " + (x == 0 ? "15 min" : x == 1 ? "1 h" : "4 h") + (s == 1 ? " ACHETEUR" : " VENDEUR")) + (close <= hO and close >= bO ? ", TOUCHE\\n" : "\\n") + f_px(bO) + " - " + f_px(hO) + "  50 % " + f_px(mO))
     if voirVif
         // L'extreme 15 min en cours devient une zone confirmee apres 3 ATR ; des 1 ATR de rebond, on montre ou elle se construit.
         int sV = -vifS
@@ -247,6 +249,7 @@ array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB)
+f_coul(int s) => s == 1 ? #1b8f5a : s == 0 ? #5d606b : #c0392b      // LONG vert, SHORT rouge, partout
 f_marque(float v, string nom, color c, color fond, string st) =>
     array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 28, v, color=c, width=2, style=line.style_dashed))
     array.push(milieux, label.new(bar_index + 28, v, nom, style=st, color=fond, textcolor=color.white, size=size.small))
@@ -270,8 +273,9 @@ var float virX = na
 var bool  virOk = false
 if barstate.isconfirmed
     if virS != 0
-        float gainT = ((virS == 1 ? high : low) - virE) / (virE - virX)
-        float creux = ((virS == 1 ? low : high) - virE) / (virE - virX)
+        float dT = virE - virX
+        float gainT = ((virS == 1 ? high : low) - virE) / dT
+        float creux = ((virS == 1 ? low : high) - virE) / dT
         virOk := virOk or creux <= 0
         if creux <= -1 or gainT >= 5 or not virOk and gainT >= 1.5
             virS := 0
@@ -331,7 +335,7 @@ f_cible(int s, float ref) =>
             n := e ? (s == 1 ? "support " : "resistance ") + f_force(u) : array.get(nn, x)
     array.push(vv, s == 1 ? b : h)      // l'autre bord de la zone visee est le premier arret possible si le prix pousse
     for v in vv
-        if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
+        if (r - v) * s >= avance and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
     [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
@@ -374,7 +378,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
             scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
-            if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
+            if (close - (scS == 1 ? scB : scH)) * scS < -avance or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
                 scBip := na      // la zone suivante peut etre annoncee tout de suite
@@ -385,7 +389,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
-        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > avance)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             // 18 h 36 : « le prix attendu, il est super bas ; pourquoi on ne chercherait pas plutot un short pour aller chercher le long par la suite ? ».
@@ -456,13 +460,12 @@ string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETE
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 29 : « il me met le long en rouge ». Une seule regle : LONG en vert, SHORT en rouge, SL en orange. Chaque case prend la couleur du sens ECRIT dedans.
     int   scVu = scAs != 0 ? scAs : scS
-    color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui)
-    table.cell_set_bgcolor(t, 0, 1, scC)
+    table.cell_set_bgcolor(t, 0, 1, f_coul(scS))
     if scVif or scAs != 0
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
         table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu" + (scAs == 0 ? "\\npuis " + scAut : ""))
-        table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)
+        table.cell_set_bgcolor(t, 0, 2 + DECAL, f_coul(scVu))
         table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(array.get(scPx, 0)) + (scAs == 0 ? "\\n→ " + f_px(scSuiv) : ""))
         table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(array.get(scPx, 0)))
         for [i, v] in scPx
@@ -470,14 +473,14 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
-    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), f_coul(-1), f_coul(-1), label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), f_coul(1), f_coul(1), label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
     if scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
-                color cP2 = not scOk ? color.gray : i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b
+                color cP2 = not scOk ? color.gray : i == 1 ? #b8560b : f_coul(scS)
                 f_marque(v, "RETEST " + scMot + (i == 0 ? " CONFIRME" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
@@ -486,7 +489,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
     // 15 h 33 a 15 h 35 : trois « ACHAT possible » en pleine chute. Les trois RSI en surcharge : ca pousse encore, on se tait.
-    bool scNeuve = scK < 3 and (scE == 1 and math.abs(close - scP) <= atr15 and time - (scS == 1 ? scPreL : scPreS) >= 1200000 or scE == 2 and (scAvant % 5 < 2 or scP != scP[1])) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
+    bool scNeuve = scK < 3 and (scE == 1 and math.abs(close - scP) <= atr15 and time - (scS == 1 ? scPreL : scPreS) >= 1200000 or scE == 2 and (scAvant % 5 < 2 or scP != scP[1])) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > avance or time - scBip >= 14400000)
     string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
@@ -516,6 +519,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
                  + "\\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + f_px(gPts) + " pts depuis l'entree"
                  + "\\n" + scLu
                  + "\\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
+                 + ((stopEff - vEnt) * vSens < 0 ? "" : "\\n💡 Ton stop protege deja l'entree : conserve" + (pour >= 3 ? ", le prix peut aller plus loin que ce TP." : " tant qu'il n'est pas touche."))
                  + (na(cible) ? "" : "\\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\\nStop en place  " + f_deux(stopEff)
             alert(f_bip(tCom, f_jbase("PROGRESSION") + f_jscen(scenSuivi) + f_jsens(vSens) + f_jpos() + f_jtexte(tCom)), alert.freq_once_per_bar_close)
 ''', "apres"),
@@ -628,9 +632,9 @@ var array<box> trous = array.new<box>()
 # Ce que le nom du graphique fixe une fois pour toutes (le script refuse tout autre marche).
 FIXES = {
     "GOLD": {"estOr": True, "estBtc": False, "estDollar": False, "solide": True, "moteurActif": True,
-             "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": False, "jourFiltre": False, "cassureActive": False},
+             "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": False, "jourFiltre": False, "cassureActive": False, "accordStrict": True, "zoneCouleur": False},
     "BTC": {"estOr": False, "estBtc": True, "estDollar": False, "solide": True, "moteurActif": True,
-            "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": True, "jourFiltre": False, "cassureActive": False},
+            "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": True, "jourFiltre": False, "cassureActive": False, "accordStrict": True},
     "DOLLAR": {"estOr": False, "estBtc": False, "estDollar": True, "solide": False, "moteurActif": False},
 }
 
@@ -726,6 +730,18 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
+    if fixes["solide"]:
+        # Sur l'or et le BTC les zones sont toujours « solides » : la condition de couleur et celle du jour repondent toujours « oui », l'ancien choix
+        # de sens ne sert jamais. Le code qui ne s'execute pas part ; la regle reste la meme.
+        zone = "(solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))"
+        for vieux, neuf in ((f" and {zone}", ""), (f" : not {zone} ? \"pas parti d'une zone de la bonne couleur\"", ""), (" and not f_contreJour(m1Sens, dD, d60)", ""),
+                            (' : f_contreJour(m1Sens, dD, d60) ? "contre la tendance du jour"', "")):
+            texte = remplacer(texte, vieux, neuf)
+        for motif in (r"f_bonneZone\(int s.*\n(?:    .*\n)+", r"f_contreJour\(int s.*\n"):
+            texte, k = re.subn(r"(?m)^" + motif, "", texte)
+            assert k == 1, (k, motif)
+        texte, k = re.subn(r"(bool m1Entre = )(?:solide \? )?(nouveau and barstate\.isconfirmed and cNeuf)\n         : .*\n", r"\1\2\n", texte)
+        assert k == 1
     if "suivreStruct" in fixes:      # le suiveur derriere la structure 5 bougies est eteint : ses valeurs sont ecrites et jamais relues
         texte = re.sub(r"    float phStruct = .*\n    float plStruct = .*\n    if not na\(phStruct\)\n.*\n    if not na\(plStruct\)\n.*\n", "", texte)
         texte = re.sub(r"(?m)^ +(?:var float )?(?:pivotHaut|pivotBas|vExtSL) *:?= .*\n", "", texte)
