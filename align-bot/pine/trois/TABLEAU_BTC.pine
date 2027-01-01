@@ -2886,7 +2886,7 @@ if barstate.islast
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
         float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pP != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)
-        scTm := tV
+        scTm := cE > 0 ? tV : na      // seulement si le moteur suit vraiment cette zone : 23 h 47, trait 47792 d'une zone annulee
         if not na(tV)
             // Adel, 11 h 13 : « s'il n'y a pas d'entree, pourquoi il y a besoin d'une confirmation ? ». Entree impossible : on le dit, avec la raison.
             bool   libre = cE == 0 and not gOn

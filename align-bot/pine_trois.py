@@ -673,7 +673,7 @@ LIBELLES = [
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
     ('        string motT = tS == 1 ? "LONG" : "SHORT"\n', '        string motT = tS == 1 ? "LONG" : "SHORT"\n        scTr := tS\n'),
-    ('        if not na(tV)\n            // Adel, 11 h 13', '        scTm := tV\n        if not na(tV)\n            // Adel, 11 h 13'),
+    ('        if not na(tV)\n            // Adel, 11 h 13', '        scTm := cE > 0 ? tV : na      // seulement si le moteur suit vraiment cette zone : 23 h 47, trait 47792 d\'une zone annulee\n        if not na(tV)\n            // Adel, 11 h 13'),
     ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAn := nivPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),
