@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '74004f4eb2aac0e1', 'BTC': '0c11780b4a0d5ce5', 'DOLLAR': 'a387c27ff46eec3d'}
+MOTEURS = {'BTC': '6e02efa3100b5c27', 'GOLD': '7462f8133a0299fb', 'DOLLAR': '9d7d583c805a8f39'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -220,13 +220,22 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
             self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
-            self.assertIn('"A SURVEILLER " + scMot + (scOk ? "\\nretest confirme, attendre l\'entree" : " prevu")', trace)
+            self.assertIn('"A SURVEILLER " + scMot + (scOk ? "\\nen attente de validation" : " prevu")', trace)
             self.assertNotIn("#c0392b", trace)      # 20 h 50 : gris jusqu'a l'entree validee par le moteur
             self.assertIn("label.new(bar_index - 50, v,", trace)      # 20 h 36 : au bord gauche, comme le plan d'origine ; la droite reste aux RETEST
             self.assertNotIn("f_marque(", trace)
             self.assertNotIn("(TEST)", t)      # 20 h 15 : « ton truc test, je veux pas de doublon »
             self.assertIn("voirTour   = input.bool(false,", t)
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL", t)
+
+    def test_les_retests_sont_calcules_mais_pas_affiches(self):
+        """20 h 51 : « enleve-moi ton indicateur retest, laisse-moi uniquement mes informations a moi, masque-le »."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertIn("voirRetest = input.bool(false,", t)
+            self.assertIn("    if voirRetest\n        f_marque(rtS,", t)
+            self.assertIn("    if voirRetest\n        table.cell_set_text(t, 0, 1, entV +", t)
+            self.assertIn("f_cible(-1, math.max(high, high[1]))", t)      # le calcul reste : pre-alertes et plan
 
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
@@ -241,7 +250,7 @@ class TroisTableaux(unittest.TestCase):
         """Empreinte du moteur. Dollar : celle d'avant. BTC et or : celle du 1er janvier 2027, 20 h 25, avec le breaker block voulu par Adel."""
         for m, attendu in MOTEURS.items():
             s = p.final(m)
-            bloc = s[:s.index("\nEtat lu = ")].replace("voirTour   = input.bool(false,", "voirTour   = input.bool(true,")      # un dessin eteint, pas le moteur
+            bloc = re.sub(r"(?m)^voir(?:Tour|Retest) +=.*\n", "", s[:s.index("\nEtat lu = ")])      # deux reglages d'affichage, pas le moteur
             self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
 
     def test_breaker_block_dans_le_moteur_unique(self):
