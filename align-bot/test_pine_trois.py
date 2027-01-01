@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '4473941c445ff8ce', 'BTC': '2e980f59f499c334', 'DOLLAR': 'a2067692a38d8e83'}
+MOTEURS = {'GOLD': '25880318c7905de4', 'BTC': '8ff356f0632f86d3', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -317,6 +317,10 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "label.new" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
+
+    def test_trait_annule_efface_une_fois_franchi(self):
+        for m in ("BTC", "GOLD"):
+            self.assertEqual(p.final(m).count("if tS != 0 and (close - tN) * tS >= 0"), 1)
 
     def test_outil_de_mesure_retire(self):
         for m in p.MARCHES:

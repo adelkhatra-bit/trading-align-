@@ -48,7 +48,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 40)
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 50)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -2860,7 +2860,7 @@ if barstate.islast
         scTr := tS
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
         bool contre = nz(d240) == -tS
-        if tS != 0 and not na(tN) and not contre
+        if tS != 0 and (close - tN) * tS >= 0 and not contre
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
             array.push(etiqRangs, label.new(bar_index - 50, tN, "✖ " + motT + " ANNULE avant entree\nsi clot. 1 min " + (tS == 1 ? "< " : "> ") + calc.f_px(tN), style=tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color=color.orange, textcolor=color.black, size=size.small))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
@@ -3163,7 +3163,7 @@ if barstate.islast and rpS != 0
     // derniere bougie, etiquette dans la colonne des RETEST, de l'autre cote du trait. Derriere le RETEST, elle s'ecarte de sa hauteur : jamais dessus.
     float rpR = rpS == 1 ? rtL : rtS
     bool  rpD = voirRetest and (rpR - rpM) * rpS > 0
-    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.45 * atr15) : math.max(rpM, rpR + 0.45 * atr15)
+    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
     array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 28, rpM, color=color.aqua, width=1, style=line.style_dotted))
     array.push(milieux, label.new(bar_index + 28, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), style=(rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.blue, 30), textcolor=color.white, size=size.small))
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.

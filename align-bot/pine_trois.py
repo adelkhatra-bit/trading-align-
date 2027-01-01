@@ -594,7 +594,7 @@ if barstate.islast and rpS != 0
     // derniere bougie, etiquette dans la colonne des RETEST, de l'autre cote du trait. Derriere le RETEST, elle s'ecarte de sa hauteur : jamais dessus.
     float rpR = rpS == 1 ? rtL : rtS
     bool  rpD = voirRetest and (rpR - rpM) * rpS > 0
-    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.45 * atr15) : math.max(rpM, rpR + 0.45 * atr15)
+    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
     array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 28, rpM, color=color.aqua, width=1, style=line.style_dotted))
     array.push(milieux, label.new(bar_index + 28, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\\n" + f_deux(rpM), style=(rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color=color.new(color.blue, 30), textcolor=color.white, size=size.small))
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
@@ -1002,7 +1002,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 40)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 50)'),
     ):
         s = remplacer(s, a, b)
     return s
@@ -1029,6 +1029,8 @@ Rien dans les messages : reponse d'Adel du 2 janvier, 0 h 15, « oui, sans VT Ma
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
+    # 2 janvier, 0 h 08 : « short annule, est-ce qu'il est au bon endroit ? ». Le trait dit ou le plan s'annule ; une fois ce trait franchi, il n'a plus rien a dire.
+    s = remplacer(s, "        if tS != 0 and not na(tN)", "        if tS != 0 and (close - tN) * tS >= 0")
     # 2 janvier, 0 h 08 : « reviens a la ligne. J'ai le point d'entree, TopStep, reviens a la ligne, VT Markets ; TradingView c'est pas la peine, j'ai le graphique ».
     s = remplacer(s, "f_deux(float v) =>", 'f_trio(float v) => f_px(v) + (aTop ? "\\nTopStep " + f_prixTop(v) : "") + "\\nVT Markets " + f_px(v + vtE)\nf_deux(float v) =>')
     for a, b in (("ici\\n\" + f_deux(rtS)", "ici\\n\" + f_trio(rtS)"), ("ici\\n\" + f_deux(rtL)", "ici\\n\" + f_trio(rtL)"), ("50 %\\n\" + f_deux(rpM)", "50 %\\n\" + f_trio(rpM)"),
