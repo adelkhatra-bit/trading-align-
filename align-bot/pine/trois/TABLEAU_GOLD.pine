@@ -2049,7 +2049,7 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     f_voyant(2, r, calc.f_rsi(v, rt), calc.f_teinte(v > 50 ? 1 : -1, calc.f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
     f_voyant(3, r, calc.f_surcharge(v), #ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)
     f_voyant(4, r, calc.f_fleche(b), calc.f_teinte(b, false), 0)
-    table.cell(t, 5, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
+    table.cell(t, 5, r, ut, text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
 if barstate.islast
@@ -2070,14 +2070,13 @@ if barstate.islast
     f_titre(3, "Surcharge")
     f_titre(4, "Bougie")
     f_titre(5, "Cloture")
-    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
-    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))
-    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
-    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
-    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
-    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
-    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
-    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
+    array<string> rR = array.from(calc.f_reste("1"), calc.f_reste("3"), calc.f_reste("5"), calc.f_reste("15"), calc.f_reste("60"), calc.f_reste("240"), calc.f_reste("D"), calc.f_reste("W"))
+    array<int> rD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))
+    array<float> rV = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)
+    array<float> rT = array.from(etat.rt1, rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)
+    array<int> rB = array.from(nz(etat.bg1), nz(bg3), nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))
+    for [i, n] in array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")
+        f_duree(3 + i, n, array.get(rR, i), array.get(rD, i), array.get(rV, i), array.get(rT, i), array.get(rB, i))
     if estOr or estBtc
         f_face(1, "", "TradingView", titreTop)
     f_face(2, "Prix", calc.f_px(close), f_top(close))
@@ -2937,7 +2936,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
-        if tch != 0 or scE <= 1
+        // 15 h 04 : meme niveau retouche apres confirmation : rien de neuf, pas de deuxieme « confirme ».
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or math.abs((tch == 1 ? rtL[1] : rtS[1]) - scP) > 0.25 * atr15)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -3011,6 +3011,13 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
     f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_deux(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
     f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_deux(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+    // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
+    // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
+    if scVif and scLibre and (scE > 1 or math.abs(close - scP) <= atr15)
+        for [i, v] in scPx
+            if not na(v) and (i > 0 or scOk)
+                color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
+                f_marque(v, (i == 0 ? "✅ RETEST " + scMot + " CONFIRME" : array.get(scNom, i)) + "\n" + f_deux(v), cP2, cP2, i == 0 and scS == -1 ? label.style_label_upper_left : label.style_label_lower_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed

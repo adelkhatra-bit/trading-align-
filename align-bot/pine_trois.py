@@ -268,7 +268,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
-        if tch != 0 or scE <= 1
+        // 15 h 04 : meme niveau retouche apres confirmation : rien de neuf, pas de deuxieme « confirme ».
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or math.abs((tch == 1 ? rtL[1] : rtS[1]) - scP) > 0.25 * atr15)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -342,6 +343,13 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
     f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
     f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+    // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
+    // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
+    if scVif and scLibre and (scE > 1 or math.abs(close - scP) <= atr15)
+        for [i, v] in scPx
+            if not na(v) and (i > 0 or scOk)
+                color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
+                f_marque(v, (i == 0 ? "✅ RETEST " + scMot + " CONFIRME" : array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, i == 0 and scS == -1 ? label.style_label_upper_left : label.style_label_lower_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -383,6 +391,10 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # Les huit lignes de duree en boucle : meme affichage, le code n'est recopie qu'une fois.
+    ('f_reste(ut), text_color=color.white', 'ut, text_color=color.white'),
+    ('    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))\n    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))\n    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))\n    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))\n    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))\n    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))\n    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))\n    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))\n',
+     '    array<string> rR = array.from(f_reste("1"), f_reste("3"), f_reste("5"), f_reste("15"), f_reste("60"), f_reste("240"), f_reste("D"), f_reste("W"))\n    array<int> rD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))\n    array<float> rV = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)\n    array<float> rT = array.from(etat.rt1, rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)\n    array<int> rB = array.from(nz(etat.bg1), nz(bg3), nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))\n    for [i, n] in array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")\n        f_duree(3 + i, n, array.get(rR, i), array.get(rD, i), array.get(rV, i), array.get(rT, i), array.get(rB, i))\n'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
     ('f_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement\n     + "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\n',
      'string jFixe = "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\nf_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement + jFixe\n'),
