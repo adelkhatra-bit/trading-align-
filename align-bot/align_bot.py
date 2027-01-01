@@ -18461,26 +18461,24 @@ def meche_suspecte(out, m, r, cle):
                f"🙅 N'entre pas maintenant\n⏳ Attendre la CLÔTURE M15 ({heure(debut + 900)}) avant de qualifier la manipulation")
 
 def macro(etat):
-    """Contexte macro GRATUIT : Dollar (DXY recalculé depuis 6 paires Swissquote, toutes les 4 min)
-    et taux US 10 ans (Trésor américain, 1 fois / 3 h). Le Gold bouge souvent à l'INVERSE des deux."""
+    """Contexte macro : le dollar vient du graphique TradingView (voir noter_dollar_graphique) ; ici, seulement EUR/USD pour
+    le contrôle croisé (toutes les 4 min) et le taux US 10 ans (1 fois / 3 h). Le Gold bouge souvent à l'INVERSE des deux."""
     mc = etat.setdefault("macro", {"dxy": [], "us10": None, "us10_t": 0})
     now = time.time()
-    if not mc["dxy"] or now - mc["dxy"][-1][0] >= 240:
+    if mc.get("dxy_source") != "TradingView":      # ancien calcul Swissquote encore en mémoire : effacé, jamais mélangé
+        mc["dxy"] = []
+    if now - mc.get("dxy_lu_t", 0) >= 60:      # lu à part, une fois par minute : le chemin des signaux ne connaît pas le dollar
+        mc["dxy_lu_t"] = now
+        for evt in lire_tableau("GOLD"):
+            noter_dollar_graphique(etat, evt)
+    eur = mc.setdefault("eurusd", [])
+    if not eur or now - eur[-1][0] >= 240:
         try:
-            v = {}
-            for a_, b_ in (("EUR", "USD"), ("USD", "JPY"), ("GBP", "USD"), ("USD", "CAD"), ("USD", "SEK"), ("USD", "CHF")):
-                q = http_json(f"https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/{a_}/{b_}", timeout=HTTP_MARCHE_TIMEOUT_SEC, attempts=HTTP_MARCHE_ATTEMPTS)[0]["spreadProfilePrices"][0]
-                v[a_ + b_] = (q["bid"] + q["ask"]) / 2
-            dx = (50.14348112 * v["EURUSD"] ** -0.576 * v["USDJPY"] ** 0.136 * v["GBPUSD"] ** -0.119
-                  * v["USDCAD"] ** 0.091 * v["USDSEK"] ** 0.042 * v["USDCHF"] ** 0.036)
-            mc["dxy"].append((now, round(dx, 3)))
-            mc["dxy"] = [x for x in mc["dxy"] if now - x[0] <= 3 * 3600 + 600]
-            # EUR/USD est la paire majeure de référence du panier DXY : on la conserve
-            # au même instant pour contrôler la relation inverse sans mélanger les horaires.
-            mc.setdefault("eurusd", []).append((now, round(v["EURUSD"], 6)))
-            mc["eurusd"] = [x for x in mc["eurusd"] if now - x[0] <= 3 * 3600 + 600]
+            q = http_json("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/EUR/USD", timeout=HTTP_MARCHE_TIMEOUT_SEC, attempts=HTTP_MARCHE_ATTEMPTS)[0]["spreadProfilePrices"][0]
+            eur.append((now, round((q["bid"] + q["ask"]) / 2, 6)))
+            mc["eurusd"] = [x for x in eur if now - x[0] <= 3 * 3600 + 600]
         except Exception as ex:
-            print("dxy", ex)
+            print("eurusd", ex)
     if now - mc.get("us10_t", 0) >= 3 * 3600:
         try:
             # Série officielle DGS10 (Trésor américain, republiée par FRED). Le CSV du Trésor répond 404.
@@ -18504,6 +18502,25 @@ def variation_une_heure(historique):
         return None
     ref = min(candidats, key=lambda x: abs((now_t - x[0]) - 3600))
     return (valeur - ref[1]) / ref[1] * 100, round((now_t - ref[0]) / 60)
+
+
+_DOLLAR_GRAPHIQUE = re.compile(r"💵 Dollar ([0-9]+(?:\.[0-9]+)?) \S+ ([+-]?[0-9]*\.?[0-9]+) % en 1 h")
+
+
+def noter_dollar_graphique(etat, evt):
+    """Le dollar lu par TABLEAU GOLD sur TradingView (TVC:DXY) et écrit dans ses messages : seule source du robot.
+
+    Deux prix réels du graphique : celui du message et celui d'il y a 1 h. Sans message récent de l'or, dxy_info rend None
+    et le contexte dit « indisponible » : aucune autre source ne le remplace. Retourne True si une lecture est rangée."""
+    lu = _DOLLAR_GRAPHIQUE.search(str(evt.get("texte") or "")) if evt.get("marche") == "GOLD" else None
+    if not lu:
+        return False
+    prix, variation, t = float(lu.group(1)), float(lu.group(2)), int(evt.get("recu_ms") or 0) / 1000
+    mc = etat.setdefault("macro", {"dxy": [], "us10": None, "us10_t": 0})
+    if prix <= 0 or abs(variation) > 10 or t <= 0 or (mc.get("dxy_source") == "TradingView" and mc.get("dxy") and t <= mc["dxy"][-1][0]):
+        return False
+    mc["dxy"], mc["dxy_source"] = [(t - 3600, prix / (1 + variation / 100)), (t, prix)], "TradingView"
+    return True
 
 
 def dxy_info(etat, maintenant=None):
