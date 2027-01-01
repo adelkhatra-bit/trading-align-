@@ -27,7 +27,7 @@ string dol = estOr and time - dxT < 3600000 ? "\\n💵 Dollar " + str.tostring(d
 voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks EN CONSTRUCTION", group=gA)
 voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
 voirMilieu = input.bool(true, "Tracer le milieu exact (50 %) des zones", group=gA)
-voirTour   = input.bool(true, "Dessiner le retournement 1 min en construction", group=gA)
+voirTour   = input.bool(false, "Dessiner le retournement 1 min en construction", group=gA)
 voirScen   = input.bool(true, "Afficher le scenario attendu dans le tableau", group=gA)
 envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, invalidation", group=gA)
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
@@ -125,7 +125,7 @@ f_obVif() =>
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
     if voirTour and bonneUT and trS != 0 and not ((close - virE) * virS > atr15)      // parti d'un ATR : il n'est plus montre
-        string nomR = "RETOURNEMENT (TEST) " + (trS == 1 ? "ACHAT" : "VENTE")
+        string nomR = "RETOURNEMENT " + (trS == 1 ? "ACHAT" : "VENTE")
         float virP = trS == 1 ? virH : virB
         if virS != 0
             f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
@@ -535,7 +535,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v)      // 20 h 14 : « du moment qu'il donne l'entree a surveiller, il faut qu'il la pretrace », long comme short
                 color cP2 = not (scOk or teO) ? color.gray : i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b
-                f_marque(v, (teO ? teNom : i == 0 and not scOk ? "👀 A SURVEILLER " + scMot : "RETEST " + scMot) + (i == 0 ? (teO ? " OUVERT" : scOk ? " CONFIRME" : "") : "\\n" + f_nom(i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+                f_marque(v, (teO ? teNom + (i == 0 ? " OUVERT" : "\\n" + f_nom(i)) : i > 0 ? f_nom(i) : scOk ? "RETEST " + scMot + " CONFIRME" : "👀 A SURVEILLER " + scMot) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
 // juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
 // Mesure TradingView, 95 poussees (BTC et or) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26 fois et
@@ -774,7 +774,7 @@ def sans_test(s):
     r(r"(?m)^array<float> scPx = teO .*\n")
     r(r'in teM == "" \? scPs : scPx', "in scPx")
     r(r"(?m)^f_nom\(int i\) => .*\n")
-    r(r"f_nom\(i\)", "array.get(scNom, i)", 2)
+    r(r"f_nom\(i\)", "array.get(scNom, i)", 3)
     r(r"(?m)^bool scInv = .*\n")
     r(r"teO and not scInv \? \"[^\"]*\" : ")
     r(r' \+ "\\n" \+ teBil')
@@ -782,8 +782,7 @@ def sans_test(s):
     r(r' \+ \(scInv \? "\\n→ " \+ f_px\(scP\) : ""\)')
     r(r'(?m)^if teM != ""\n(?:    .*\n| {5,}.*\n)+')
     r(r' and \(not teO or scInv\) and teM == ""')
-    r(r"\(teO \? teNom : (i == 0 and not scOk \? [^)]*)\)", '(i == 0 and not scOk ? "👀 A SURVEILLER " + scMot : "RETEST " + scMot)')
-    r(r'\(teO \? " OUVERT" : scOk \? " CONFIRME" : ""\)', '(scOk ? " CONFIRME" : "")')
+    r(r'teO \? teNom \+ \(i == 0 \? " OUVERT" : "\\n" \+ array\.get\(scNom, i\)\) : ')
     r(r"scVu = teO \? teS : ", "scVu = ")
     r(r"\(teO \? teS : scS\)", "scS")
     r(r"not \(scOk or teO\)", "not scOk")

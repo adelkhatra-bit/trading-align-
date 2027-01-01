@@ -220,7 +220,9 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
             self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
-            self.assertIn('i == 0 and not scOk ? "👀 A SURVEILLER " + scMot : "RETEST " + scMot', trace)
+            self.assertIn('i > 0 ? array.get(scNom, i) : scOk ? "RETEST " + scMot + " CONFIRME" : "👀 A SURVEILLER " + scMot', trace)
+            self.assertNotIn("(TEST)", t)      # 20 h 15 : « ton truc test, je veux pas de doublon »
+            self.assertIn("voirTour   = input.bool(false,", t)
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL", t)
 
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
@@ -236,7 +238,7 @@ class TroisTableaux(unittest.TestCase):
         """19 h 48 : « sans changer ce qu'il y a deja ». Empreinte du moteur des versions v53 (BTC), v51 (or) et v39 (dollar)."""
         for m, attendu in MOTEURS.items():
             s = p.final(m)
-            bloc = s[:s.index("\nEtat lu = ")]
+            bloc = s[:s.index("\nEtat lu = ")].replace("voirTour   = input.bool(false,", "voirTour   = input.bool(true,")      # un dessin eteint, pas le moteur
             self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
