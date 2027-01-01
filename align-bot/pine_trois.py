@@ -628,8 +628,7 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
-    nu = re.sub(r'"(?:[^"\\\\]|\\\\.)*"', '""', re.sub(r"(?m)//[^\n]*$", "", texte))
-    vus = Counter(re.findall(r"\w+", nu))
+    vus = Counter(re.findall(r"\w+", nu(texte)))
     # une valeur simple que plus rien ne lit : sa declaration part aussi (jamais un reglage)
     return re.sub(r"(?m)^(?:bool|float|int) (\w+) *= (?!.*(?:input|request|ta)\.).*\n", lambda m: "" if vus[m[1]] == 1 else m[0], texte)
 

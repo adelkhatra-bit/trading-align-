@@ -48,8 +48,10 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
+int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -182,6 +184,7 @@ float gainCible = gainMini
 // Or : 150 pivots et pas de semaine, le reglage MESURE (+575 points du 19 octobre au 24 decembre).
 int  pivotsGardes     = 150
 // Le reglage " valeur d'un point " est celui du micro or. BTC : montants pour 1 BTC entier. Ailleurs : aucun montant.
+float vPoint = valeurPoint
 string vUnite = " $"
 // Le declencheur : 1 min sur l'or ; 5 min sur le BTC, ou les frais mangent les petits mouvements de la 1 min.
 // Mesure du 23 decembre, 9 semaines (19 octobre - 22 decembre), 30 points de frais par trade :
@@ -194,11 +197,14 @@ string nomDecl = "1 min"
 // rejouait avec d'autres bougies et inventait une position jamais annoncee (or, 24 decembre, vente a 3 653,88).
 // Il est donc toujours calcule sur la 1 minute (voir f_moteur), et chaque unite de temps relit la meme position.
 // Les bips, eux, ne partent que d'un graphique en 1 minute.
+bool bonneUT = timeframe.period == "1"
 // Dollar : aucune position ni pre-alerte, son moteur 1 min n'a jamais ete mesure et ses bips brouillaient l'or.
 // Il reste la tendance de fond, avec un seul bip quand la 4 h change de sens. Adel, 24 decembre.
 bool estDollar = str.contains(syminfo.ticker, "DXY")
+bool moteurActif = not estDollar
 // Or et BTC : toujours lisible par le robot. Le 24 decembre, une alerte refaite depuis un graphique ou la case etait
 // decochee a prive Telegram de trois deplacements de stop, pendant une position ouverte.
+bool envoyerJson = estOr or estBtc ? true : jsonReglage
 // Entree au retest : coupee sur le BTC. Mesure sur 9 semaines : 155 entrees, -2 917 points.
 // Adel, 26 decembre : « il ne va pas acheter en dehors de ces zones », BTC et or pareils. Le retest d'une ligne cassee
 // n'est pas une zone : coupe aussi sur l'or. Mesure TradingView, 20 jours, 0,5 point de frais : 13 trades +32 -> 12 trades +37.
@@ -335,6 +341,7 @@ float stopMini = 1.0
 bool zoneCouleur = estBtc
 bool accordStrict = estOr or estBtc
 bool slStructure = modeSL == "Structure"
+bool nouveau = moteur == "Nouveau (M1)"
 // Meme regle que le v25 : hausse si le prix est au-dessus de l'EMA 20 et l'EMA 20 au-dessus
 // de l'EMA 50 ; baisse dans le cas inverse ; sinon rien.
 // Adel, 25 decembre : « si tu attends la cloture des grosses unites de temps, on est
@@ -1570,22 +1577,68 @@ Etat etat = na(lu) ? Etat.new() : lu
 bool ferme = etat.ferme
 bool reel = etat.reel
 bool aTop = etat.aTop
+float ecartTop = etat.ecartTop
+int d5 = etat.d5
+int d15 = etat.d15
 int d60 = etat.d60
+int d240 = etat.d240
 int dD = etat.dD
+int sensFiltre = etat.sensFiltre
 float atr15 = etat.atr15
+int retSens = etat.retSens
+float retNiv = etat.retNiv
+bool retNouveau = etat.retNouveau
+int prepare = etat.prepare
+bool prepareNeuf = etat.prepareNeuf
+int m1Sens = etat.m1Sens
+int m1T = etat.m1T
+bool m1Entre = etat.m1Entre
+float pSens = etat.pSens
+float pEnt = etat.pEnt
+float pStop = etat.pStop
+float pObj1 = etat.pObj1
+float pObj2 = etat.pObj2
+float pObj3 = etat.pObj3
 float zBas = etat.zBas
 float zHaut = etat.zHaut
+bool dansZone = etat.dansZone
+int s1 = etat.s1
+int s3 = etat.s3
+int s5 = etat.s5
+bool microOk = etat.microOk
 bool plan = etat.plan
+float risque = etat.risque
+float gain1 = etat.gain1
+bool sensOk = etat.sensOk
 string verdict = etat.verdict
 color fond = etat.fond
 string raison = etat.raison
 int vSens = etat.vSens
 float vEnt = etat.vEnt
+float vStop = etat.vStop
+float vObj = etat.vObj
+float vObj2 = etat.vObj2
+float vObj3 = etat.vObj3
+float vBE = etat.vBE
+bool vT1 = etat.vT1
+bool vT2 = etat.vT2
+bool vT3 = etat.vT3
+float vSui = etat.vSui
+int vPousse2 = etat.vPousse2
+int vPousse3 = etat.vPousse3
 float stopEff = etat.stopEff
+bool reelPris = etat.reelPris
 string finPos = etat.finPos
+float finPrix = etat.finPrix
+int finSens = etat.finSens
 int gSens = etat.gSens
 float gEnt = etat.gEnt
+float gStop = etat.gStop
+float gO1 = etat.gO1
+float gO2 = etat.gO2
+float gO3 = etat.gO3
 string refus = etat.refus
+bool refusNeuf = etat.refusNeuf
 string casse = etat.casse
 int vHeure = etat.vHeure
 array<float> zb = etat.zb
@@ -1594,11 +1647,20 @@ array<int> zt = etat.zt
 array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
 f_force(int n) => (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min")
+float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
 array<float> z2 = etat.z2
 array<float> z3 = etat.z3
+int cE = etat.cE
+int cS = etat.cS
+float cB = etat.cB
+float cH = etat.cH
+float cC = etat.cC
 // Dernier sommet et dernier creux 1 min du moteur : le niveau de validation provisoire, tant que le prix n'est pas dans la zone.
+float cP = etat.cP
+float cQ = etat.cQ
+bool parMeche = etat.parMeche
 // Le niveau que la cloture 1 min doit depasser pour que le trade soit valide : la structure 1 min, meme dans la zone. Le bord proche de
 // la zone reste le repere tant que la structure manque, ou si elle est deja depassee de l'autre cote de la zone.
 // Or : le stop doit garder sa largeur minimale, le repere ne remonte donc presque pas dans la zone.
@@ -1606,6 +1668,7 @@ f_valide(int s, float structure, float bas, float haut) =>
     float v = na(structure) ? (s == 1 ? haut : bas) : structure
     float large = (stopMini - margeConf) * nz(atr15)
     stopMini == 0 ? v : s == 1 ? math.max(v, bas + large) : math.min(v, haut - large)
+float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
 [dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, "W", calc.f_dir(), calc_bars_count=300)
 int dW = nz(dWbrut)
@@ -1690,6 +1753,7 @@ float aStop = enPos ? vStop : gOn ? gStop : pStop
 float aObj1 = enPos ? vObj   : gOn ? gO1 : pObj1
 float aObj2 = enPos ? vObj2  : gOn ? gO2 : pObj2
 float aObj3 = enPos ? vObj3  : gOn ? gO3 : pObj3
+float aSens = enPos ? float(vSens) : gOn ? float(gSens) : pSens
 // Nouveau moteur : on ne trace et on n'annonce QUE ce qui est reellement ouvert, jamais un plan refuse.
 bool  aPlan = enPos or (plan and not nouveau)
 // Et le verdict parle d'elle aussi, sinon le panneau dit deux choses a la fois.
@@ -1942,7 +2006,6 @@ if not na(apBas) and not na(zr) and not na(zb) and array.size(zr) == array.size(
     for i = 0 to array.size(zb) - 1
         if array.get(zb, i) == apBas and array.get(zh, i) == apHaut
             apRole := array.get(zr, i)
-bool sensSur = apRole == apSens
 var float affBas  = na      // zone du plan, retenue quand la preparation nait
 var float affHaut = na
 if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 and nz(gSens[1]) == 0)
@@ -1950,7 +2013,6 @@ if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 a
     affHaut := zHaut
 [a1Bas, a1Haut, a1Touches, a1Dist] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
 [v1Bas, v1Haut, v1Touches, v1Dist] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
-bool grise   = voirZones and vSens == 0 and gSens == 0 and not na(apBas) and apTouches >= 3
 var table t = table.new(position.bottom_left, 6, 26, border_width=1)
 // Les 9 lignes des durees et la ligne « TradingView | TopStep » passent avant « Prix » : tout le reste descend d'autant.
 int DECAL = 10
@@ -2302,7 +2364,6 @@ float shoStop = shoHaut + margeConf * atr15
 // Mesure hors TradingView, 33 jours de BTC 5 min : environ 16 messages par jour, zone touchee dans l'heure 9 fois sur 10.
 // Seule une zone de la couleur du sens (verte dessous, rouge dessus) est annoncee. Rappel de la meme zone : au bout d'1 heure si le prix
 // s'en est eloigne d'au moins deux fois la distance de pre-alerte puis revient (Adel, 27 decembre), sinon au bout de 4 heures.
-float arrDistMaxi = 0.25
 // Adel, 27 decembre : « c'est trop tard, la pre-alerte on devrait la recevoir bien avant [...] au moins 200 a 300 $ avant ».
 // Mesure hors TradingView, 34 jours, trois plateformes : a 1/4 d'ATR (35 points) la zone est touchee en 5 min ; vers 280 points,
 // en 40 a 55 min, avec 4 a 5 messages par jour, et la zone est touchee dans les 2 h une fois sur deux.
