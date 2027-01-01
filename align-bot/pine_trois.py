@@ -762,7 +762,7 @@ def figer(s, marche):
         sortie.append(l)
         i += 1
     texte = "\n".join(sortie)
-    if fixes["solide"]:
+    if fixes["solide"] and "bool m1Entre" in texte:
         # Sur l'or et le BTC les zones sont toujours « solides » : la condition de couleur et celle du jour repondent toujours « oui », l'ancien choix
         # de sens ne sert jamais. Le code qui ne s'execute pas part ; la regle reste la meme.
         zone = "(solide or f_bonneZone(m1Sens, m1Ext, zb, zh, atr15, closes1h))"
