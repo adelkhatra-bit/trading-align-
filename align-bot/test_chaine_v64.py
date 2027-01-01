@@ -18,6 +18,15 @@ MARCHES = {"GOLD": dict(ticker="OANDA:XAUUSD", nom="XAUUSD", ref="OR", e=3580.78
            "BTC": dict(ticker="BITSTAMP:BTCUSD", nom="BTCUSD", ref="BTC", e=50120.35, pas=171.08, atr=160.0)}
 
 
+# Releves tels quels dans le journal d'alertes TradingView du 31/12/2026 (heure UTC). Production : les quatre refuses ou orphelins.
+REELS = {
+    "18:13 annulation": '{"source":"ALIGN_TABLEAU","moteur":"M1-20261228-64","event":"PREPARATION","tickerid":"FOREXCOM:XAUUSD","interval":"1","bar_time":"1798740720000","jour":-1,"h1":1,"atr15":8.18081,"scenario":"OR-261231-1911","sens":"SHORT","texte":"❌ ZONE CASSEE, VENTE ANNULEE — XAUUSD · Une bougie 1 min a ferme au-dessus de 3580.83  (TopStep 3592.94) · Prix  3581.08 · Prochaine zone de vente  3589.44 - 3598.61 · Information seulement, attends ENTRY READY."}',
+    "15:56 annulation": '{"source":"ALIGN_TABLEAU","moteur":"M1-20261228-64","event":"PREPARATION","tickerid":"CRYPTO:BTCUSD","interval":"1","bar_time":"1798732500000","jour":0,"h1":0,"atr15":245.58042,"scenario":"BTC-261231-1641","sens":"LONG","texte":"❌ ZONE CASSEE, ACHAT ANNULE — BTCUSD · Une bougie 1 min a ferme sous 49741.89  (TopStep 49980) · Prix  49735.92 · Prochaine zone d\'achat  47243.12 - 48070.62 · Information seulement, attends ENTRY READY."}',
+    "14:10 annulation": '{"source":"ALIGN_TABLEAU","moteur":"M1-20261228-64","event":"PREPARATION","tickerid":"FOREXCOM:XAUUSD","interval":"1","bar_time":"1798726140000","jour":-1,"h1":0,"atr15":6.85984,"scenario":"OR-261231-1448","sens":"SHORT","texte":"❌ ZONE CASSEE, VENTE ANNULEE — XAUUSD · Une bougie 1 min a ferme au-dessus de 3580.39  (TopStep 3591.47) · Prix  3583.41 · Prochaine zone de vente  3648.30 - 3676.95 · Information seulement, attends ENTRY READY."}',
+    "13:45 sortie": '{"source":"ALIGN_TABLEAU","moteur":"M1-20261228-64","event":"PLAN_EFFACE","tickerid":"FOREXCOM:XAUUSD","interval":"1","bar_time":"1798724640000","jour":-1,"h1":0,"atr15":6.18864,"scenario":"OR-261231-0934","position":"1798706100000","sens":"SHORT","entry":3565.72,"texte":"🛑 STOP TOUCHE, SORS — XAUUSD  VENTE · Sortie  3565.03  (TopStep 3575.66) · Ecart avec l\'entree  +0.69 pts"}',
+}
+
+
 @unittest.skipUnless(shutil.which("node"), "node absent")
 class ChaineV64(unittest.TestCase):
     setUp, demarrer_relais, demarrer_pont, attendre = (getattr(banc.ParcoursEntree, n) for n in ("setUp", "demarrer_relais", "demarrer_pont", "attendre"))
@@ -167,6 +176,38 @@ class ChaineV64(unittest.TestCase):
             pousse = dict(sens=p["sens"], position=p["pos"], tp2=p["tp2"], tp3=round(p["tp3"] + p["s"], 2))
             self.assertEqual(len(self.poster(p, "OBJECTIF_DEPLACE", 3, "🚀 OBJECTIF REPOUSSE", **pousse)), 1)
             self.assertEqual(self.poster(p, "OBJECTIF_DEPLACE", 4, "🚀 OBJECTIF REPOUSSE", **pousse), [])
+
+    def rejouer(self, nom):
+        fait = json.loads(REELS[nom])
+        donnees = (fait["texte"].replace(" · ", "\n") + "\nmoteur " + fait["moteur"] + "\n" + REELS[nom]).encode()
+        req = urllib.request.Request(f"http://127.0.0.1:{self.p_relais}/ingest/tradingview", data=donnees, headers={"cf-connecting-ip": "52.89.214.238"})
+        self.assertEqual(urllib.request.urlopen(req, timeout=5).status, 200)
+        avant = len(self.envois)
+        self.lire()
+        self.lire()
+        return self.envois[avant:]
+
+    def test_annulations_reelles_du_31_decembre(self):
+        """Or, 14:10 et 18:13 UTC : la zone avait ete annoncee sur Telegram, son annulation jamais. BTC 15:56 : zone jamais annoncee, silence voulu."""
+        for nom, scen, prix in (("14:10 annulation", "OR-261231-1448", "3580.39"), ("18:13 annulation", "OR-261231-1911", "3580.83")):
+            self.setUp()
+            self.zone(dict(self.plan("GOLD", "SHORT"), scen=scen, ticker="FOREXCOM:XAUUSD"), -1, True)
+            recus = self.rejouer(nom)
+            self.assertEqual(len(recus), 1, recus)
+            self.assertIn("ANNULÉE", recus[0])
+            self.assertIn(prix, recus[0])
+        self.setUp()
+        self.assertEqual(self.rejouer("15:56 annulation"), [])
+
+    def test_sortie_reelle_du_31_decembre_13h45(self):
+        """Vente or 3565.72, sortie 3565.03, +0.69 : « suivi_sans_position » en production car son entree de 9 h 35 avait ete refusee."""
+        p = dict(self.plan("GOLD", "SHORT"), scen="OR-261231-0934", ticker="FOREXCOM:XAUUSD", pos="1798706100000",
+                 entry=3565.72, sl=3574.32, tp1=3557.12, tp2=3548.52, tp3=3539.92, bas=3565.72, haut=3570.0, atr=6.2)
+        self.assertEqual(len(self.entree(p)), 1)
+        recus = self.rejouer("13:45 sortie")
+        self.assertEqual(len(recus), 1, recus)
+        self.assertIn("3565.03", recus[0])
+        self.assertIn("0.69", recus[0])
 
     def test_version_73_refusee_tant_qu_elle_n_est_pas_installee(self):
         for p in self.cas():
