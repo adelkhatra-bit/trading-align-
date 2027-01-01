@@ -19,6 +19,8 @@ class TroisTableaux(unittest.TestCase):
         s = p.court(V64).replace(p.COURT, "")
         s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
         s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
+        for nom, a, v in p.COTES:
+            s = re.sub(rf"{nom}\((\w+)\)", rf'(\1 == 1 ? "{a}" : "{v}")', s)
         self.assertEqual(s, V64.replace("f_px(aEnt)  + f_bipTop(aEnt)", "f_px(aEnt) + f_bipTop(aEnt)"))
 
     def test_les_trois_sont_identiques_sauf_nom_et_marche(self):

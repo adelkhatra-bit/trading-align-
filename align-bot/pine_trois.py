@@ -115,12 +115,13 @@ f_obVif() =>
             f_bloc(vifX - 0.5 * vifA, vifX + 0.5 * vifA, sV == 1 ? color.lime : color.orange, (sV == 1 ? "SUPPORT" : "RESISTANCE") + " 15 min EN CONSTRUCTION\\nconfirme a " + f_px(vifX + sV * 3 * vifA), true)
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
-    if voirTour and bonneUT and mvS != 0
-        string nomR = "RETOURNEMENT (TEST) " + (mvS == 1 ? "ACHAT" : "VENTE")
+    if voirTour and bonneUT and trS != 0
+        string nomR = "RETOURNEMENT (TEST) " + (trS == 1 ? "ACHAT" : "VENTE")
+        float virP = trS == 1 ? virH : virB
         if virS != 0
             f_bloc(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\\nannule a " + f_px(virX))
         else
-            f_bloc(mvP, mvP, color.orange, nomR + " ? casser " + f_px(mvP))
+            f_bloc(virP, virP, color.orange, nomR + " ? casser " + f_px(virP))
     if voirMilieu and solide and not na(zb) and array.size(zb) > 0
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
@@ -168,8 +169,20 @@ if barstate.isconfirmed
         virE  := (virX + close) / 2
         virX  -= virS * 0.1 * atr15
         virOk := false
-int   mvS = vSens != 0 ? 0 : virS != 0 ? virS : virV == 1 ? -1 : virA == 1 ? 1 : 0
-float mvP = mvS == 1 ? virH : virB      // le sommet (creux) 1 min a casser
+// Retracement en cours : une cloture 1 min casse le dernier creux (sommet) 1 min apres 0,75 ATR 15 min de chemin. Il dure tant que le
+// dernier sommet (creux) 1 min n'est pas repris en cloture. Sans condition de RSI : le 1er janvier, le tableau se taisait pendant la baisse.
+var int   mvV = 0
+var float mvX = na
+if barstate.isconfirmed
+    if (close - (mvV == 1 ? virB : virH)) * mvV < 0
+        mvV := 0
+    if mvV != -1 and close < virB and virXV - close >= 0.75 * atr15
+        mvV := -1
+        mvX := virXV
+    else if mvV != 1 and close > virH and close - virXA >= 0.75 * atr15
+        mvV := 1
+        mvX := virXA
+int trS = vSens != 0 ? 0 : virS != 0 ? virS : virV == 1 ? -1 : virA == 1 ? 1 : 0
 ''', "avant"),
     ("bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn", '''// ═══ SCENARIO ATTENDU ═══
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».
@@ -226,6 +239,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scT := time
             else
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
+                scOk := scOk and not (scE == 2 and scE[1] == 3)      // le prix revient dans la zone : nouvelle confirmation exigee
         if scE <= 1
             scB := cB1
             scH := cH1
@@ -240,17 +254,17 @@ string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scV)
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
-// POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. EN COURS : il vient de casser. Jamais une entree.
+// POSSIBLE : surcharge 1, 3 et 5 min, ou prix arrive au niveau d'en face, et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
+int    mvS  = vSens != 0 ? 0 : mvV != 0 ? mvV : trS != 0 ? trS : scE == 3 and (scS == 1 ? high >= oB : low <= oH) ? -scS : 0
 bool   mvC  = mvS == -scS and mvS != 0 and scE < 4      // contre le scenario
-string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (virS == 0 ? "POSSIBLE" : "EN COURS")
-float  mvD  = mvS == scS ? (mvS == 1 ? cH1 : cB1) : mvS == 1 ? oH : oB      // le bord d'ou il partirait
-string mvT  = mvS == 0 ? "" : mvN + (virS == 0 ? " si une bougie 1 min ferme " + (mvS == 1 ? "au-dessus de " : "sous ") + f_deux(mvP) : " depuis " + f_px(virX + virS * 0.1 * atr15) + ", annule a " + f_deux(virX))
-     + "\\nVers " + (mvS == scS ? f_px(oB) + " - " + f_px(oH) + " (" + oN : f_px(cB1) + " - " + f_px(cH1) + " (" + cN1) + ")" + (virS == 0 ? "" : ", 50 % " + f_px(virE)) + "\\n"
+string mvN  = (mvS == scS ? "REPRISE" : mvS == 1 ? "REBOND" : "REPLI") + (mvS == 1 ? " A LA HAUSSE " : " A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
+string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + f_px(math.abs(close - mvX)) + " depuis " + f_px(mvX) + "\\nFini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + f_deux(virH) : "sous " + f_deux(virB))
+     + "\\nVers " + (mvS == scS ? f_px(oB) + " - " + f_px(oH) + " (" + oN : f_px(cB1) + " - " + f_px(cH1) + " (" + cN1) + ")\\n"
 string scMq = not scVif ? "" : "Il manque : " + (scE == 1 ? "retour dans la zone, " : "") + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
      + (not moteurActif ? "rien d'autre : dollar, information pour l'or" : (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "message d'entree"
      + (d240 == -scS ? "\\nALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\\nALIGN n'entre pas seul sur cette zone repere" : ""))
-string scEtat = scE == 3 and scOk ? "RETEST VALIDE ET CONFIRME" : vSens != 0 ? "POSITION ACTIVE" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
-string scAction = mvC and virS != 0 ? "pas de " + scMot + " pendant ce mouvement : laisse le prix finir." : scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
+string scEtat = scE == 3 and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : vSens != 0 ? "POSITION ACTIVE" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
+string scAction = mvC and mvV != 0 ? "pas de " + scMot + " pendant ce mouvement : laisse le prix finir." : scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
      : scE == 2 or scE == 3 and not scOk ? (scE == 2 ? "Le prix teste la zone" : "La zone tient") + ". Attendre la " + scCl + "."
      : scE == 3 ? (d240 == -scS or scU == 0 ? "Confirme, mais ALIGN n'entre pas ici : voir ce qui manque." : "Confirme. Attendre le message d'entree.")
      : scE == 4 ? "Suivre Entree, SL et TP traces sur le graphique."
@@ -278,12 +292,12 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
         scDit := false
     bool scNeuve = scE == 1 and math.abs(close - scNiv) <= 3 * atr15 and time - nz(scBip) >= 1200000 and (math.abs(scB - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
     string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
-    bool mvCasse = virS != 0 and virS != virS[1] and math.abs(close - virX) >= 0.75 * atr15
-    // Anticipe : le prix touche la zone d'ou le mouvement peut partir. Une fois par demi-heure.
-    bool mvPret = mvS != 0 and virS == 0 and ((mvS == 1 ? low : high) - mvD) * mvS <= 0.25 * atr15 and time - nz(mvBip) >= 1800000
-    bool scMvt = not scNeuve and (mvCasse or mvPret) and scSuite == ""
+    bool mvCasse = mvV != 0 and mvV != mvV[1]
+    // Anticipe, une fois par demi-heure.
+    bool mvPret = mvV == 0 and time - nz(mvBip) >= 1800000
+    bool scMvt = not scNeuve and mvC and (mvCasse or mvPret) and scSuite == ""
     string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : scMvt ? (mvS == 1 ? "📈 " : "📉 ") + mvN : scSuite + (scSuite == "" ? "" : scMot)
-    if mvPret
+    if scMvt and mvPret
         mvBip := time
     if scNeuve
         scDit  := true
@@ -327,7 +341,11 @@ CINQ = '''f_cinq() =>
 # Meme texte affiche, ecrit plus court : TradingView refuse au-dela de 100 256 unites. f_deux(x) EST f_px(x) + f_bipTop(x), f_de(a, b) EST « a - b ».
 COURT = """f_deux(float v) => f_px(v) + f_bipTop(v)
 f_de(float a, float b) => f_px(a) + " - " + f_px(b)
+f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
+f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
+f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
 """
+COTES = ("f_cote", "au-dessus de ", "sous "), ("f_av", "ACHAT", "VENTE"), ("f_avl", "ACHAT (long)", "VENTE (short)")
 BIP = 'f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""\n'
 
 
@@ -338,6 +356,8 @@ def court(s):
 
 def _court(b):
     b = re.sub(r"f_px\((\w+)\) *\+ f_bipTop\(\1\)", r"f_deux(\1)", b)
+    for nom, a, v in COTES:
+        b = re.sub(rf'\((\w+) == 1 \? "{re.escape(a)}" : "{re.escape(v)}"\)', rf"{nom}(\1)", b)
     return re.sub(r'f_px\(([\w.]+)\) \+ " - " \+ f_px\(([\w.]+)\)', r"f_de(\1, \2)", b)
 
 
