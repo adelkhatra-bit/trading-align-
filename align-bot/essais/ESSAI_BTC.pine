@@ -2106,7 +2106,6 @@ f_ligne(int r, string a, string b) =>
     table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
 // Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
 float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close
-f_vt() => na(vtE) ? "" : "\nEcart VT Markets  " + str.tostring(vtE, "0.0")
 f_face(int r, string a, string b, string top) =>
     float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE
     table.cell(t, 5, r + DECAL, r == 1 ? "VT Markets" : calc.f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)
@@ -2380,7 +2379,6 @@ if planAffiche and not bipPlan
          + "\nTP 1  "   + f_deux(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_deux(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_deux(aObj3) : "")
-         + f_vt()
          + "\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + calc.f_px(planBas) + " / " + calc.f_px(planHaut)) + " touche, confirme en 1 min" + "\n3 min " + calc.f_mot(d3brut) + ", 5 min " + calc.f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")
          + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
@@ -3104,7 +3102,7 @@ if barstate.isrealtime
         if not na(v)
             a += array.get(scNom, i) + "  " + calc.f_px(v) + "\n"
             b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
-    nivTx := a + b + f_vt() + "\n"
+    nivTx := a + b + "\n"
 // 17 h 42 : « au moins il dit que le marche est en train de se retourner et qu'on l'attend au retest, au point d'entree prevu ».
 float scSuiv = scS == 1 ? (rtS - scP > atr15 ? rtS : rtS2) : scP - rtL > atr15 ? rtL : rtL2
 string scTour = "Le marche se retourne a la " + (scS == 1 ? "HAUSSE" : "BAISSE") + ".\n👉 " + (scS == 1 ? "SHORT" : "LONG") + " attendu plus loin, a " + f_deux(scSuiv) + "."

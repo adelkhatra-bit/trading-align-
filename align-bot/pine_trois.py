@@ -1010,15 +1010,14 @@ def avec_vt(s, marche):
     """Adel, 23 h 20 : VT Markets a la suite de TopStep, meme presentation, BTC et or.
 
     VT Markets n'est pas cote sur TradingView. Mesure le 1er janvier sur vtmarkets.com : BTC 47 a 59 points au-dessus de CRYPTO:BTCUSD, comme
-    BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend."""
+    BINANCE:BTCUSDT ; or 3576,84 pour 3576,95 ici : meme prix. Ecart lu a chaque bougie, jamais fige. Affichage seulement : aucune entree n'en depend.
+    Rien dans les messages : l'AMF a des sites VT Markets sur sa liste noire et la publicite des CFD est interdite en France. Decision d'Adel attendue."""
     ecart = "0.0" if marche == "GOLD" else 'request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close'
     for a, b in (
-        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_vt() => na(vtE) ? \"\" : \"\\nEcart VT Markets  \" + str.tostring(vtE, \"0.0\")\nf_face(int r, string a, string b, string top) =>\n"
+        ("f_face(int r, string a, string b, string top) =>\n", "float vtE = " + ecart + "\nf_face(int r, string a, string b, string top) =>\n"
          "    float v = str.tonumber(str.match(b, \"[0-9]+[.][0-9]+\")) + vtE\n"
          "    table.cell(t, 5, r + DECAL, r == 1 ? \"VT Markets\" : f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)\n"),
         (VT_FACE % 5, VT_FACE % 4),
-        ('    nivTx := a + b + "\\n"\n', '    nivTx := a + b + f_vt() + "\\n"\n'),
-        ('         + "\\nPourquoi : "', '         + f_vt()\n         + "\\nPourquoi : "'),
     ):
         s = remplacer(s, a, b)
     if marche == "BTC":      # 40 cotations au plus : deux lectures de la 1 h, memes options, deviennent une seule
