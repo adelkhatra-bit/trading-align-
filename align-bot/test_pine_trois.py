@@ -147,7 +147,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.complet(m)
             i = t.index("// ═══ ENTREES TEST ═══")
             bloc = t[i:t.index("string teNom", i)]
-            self.assertIn("scOk and not scOk[1] and scK % 3 > 0 and vSens == 0 and not gOn and not ferme and " + contre, bloc)
+            self.assertIn("scOk and not scOk[1] and scK >= surMini and scK <= surMaxi and vSens == 0 and not gOn and not ferme and " + contre, bloc)
             self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := (close - p)"))      # le stop est juge avant d'etre deplace
             self.assertNotIn("alert(", bloc)
             self.assertIn("if not teO and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace

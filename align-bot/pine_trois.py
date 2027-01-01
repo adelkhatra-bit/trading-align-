@@ -33,6 +33,8 @@ envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, in
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
 envoiTest  = input.bool(true, "Entrees TEST sur les retests (comptees a part, aucun ordre reel)", group=gA)
 debutTest  = input.time(timestamp("01 Jan 2027 16:30 +0100"), "Entrees TEST : depuis", group=gA)
+surMini    = input.int(1, "Entrees TEST : RSI 1, 3, 5 min en surcharge, au moins", minval=0, maxval=3, group=gA)
+surMaxi    = input.int(2, "Entrees TEST : RSI en surcharge, au plus", minval=0, maxval=3, group=gA)
 ''', "avant"),
     ('    array<int> zc = na\n', '''    float o15AB
     float o15AH
@@ -328,7 +330,7 @@ if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
                 teL := (close - p) * teS > 0 and (p - n) * teS > 0 ? p : n
             teM := k > teK ? "TP " + str.tostring(k) + " ATTEINT" : (teL - teA) * teS > 0.5 * atr15 ? "STOP DEPLACE" : ""
             teK := k
-    else if time >= debutTest and scOk and not scOk[1] and scK % 3 > 0 and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -scS)
+    else if time >= debutTest and scOk and not scOk[1] and scK >= surMini and scK <= surMaxi and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -scS)
         teO := true
         teS := scS
         teE := close
