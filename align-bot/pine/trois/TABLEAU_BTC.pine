@@ -2918,7 +2918,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
     else
         // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
         // d'avant, deja place un quart d'ATR 15 min avant le bord (13 h 48 : creux a 49205.65 pour un bord a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
-        int tch = high >= rtS[1] ? -1 : low <= rtL[1] ? 1 : 0
+        int tch = high >= rtS[1] - 0.05 * atr15 ? -1 : low <= rtL[1] + 0.05 * atr15 ? 1 : 0      // 17 h 12 : sommet a un demi-point du niveau
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
