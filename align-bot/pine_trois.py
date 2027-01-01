@@ -7,6 +7,7 @@ Le moteur n'est pas modifie : chaque ajout est une insertion de dessin, et `sans
 """
 import pathlib
 import re
+from collections import Counter
 import sys
 
 from pine_construire import ALIAS, AUTEUR, NOM, SOURCE, VERSION, autonomes, fonctions, nu
@@ -30,6 +31,8 @@ voirTour   = input.bool(true, "Dessiner le retournement 1 min en construction", 
 voirScen   = input.bool(true, "Afficher le scenario attendu dans le tableau", group=gA)
 envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, invalidation", group=gA)
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
+envoiTest  = input.bool(true, "Entrees TEST sur les retests (comptees a part, aucun ordre reel)", group=gA)
+debutTest  = input.time(timestamp("01 Jan 2027 16:30 +0100"), "Entrees TEST : depuis", group=gA)
 ''', "avant"),
     ('    array<int> zc = na\n', '''    float o15AB
     float o15AH
@@ -140,6 +143,17 @@ f_obVif() =>
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0', '''var array<label> milieux = array.new<label>()
 // 15 h 18 : « pourquoi il y a des doubles SL, des deux cotes ? ». Un seul plan a la fois : celui d'ALIGN s'il en prevoit un (sens et entree),
 // sinon celui du retest. Graphique, tableau, case Prix et Telegram suivent la meme regle.
+// Entree TEST en cours : declaree avant le plan d'ALIGN, qui s'efface tant qu'elle est ouverte. Un seul plan a la fois.
+var bool  teO = false
+var int   teS = 0
+var float teE = na      // entree
+var float teL = na      // stop en vigueur
+var float teA = na      // dernier stop annonce
+var float teR = na      // risque de depart
+var int   teK = 0      // objectifs atteints
+var int   teN = 0
+var int   teG = 0
+var float teP = 0.0
 int          scAs = 0
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
@@ -241,6 +255,7 @@ var int    scT  = na
 var bool   scOk = false      // la cloture 1 min de confirmation est faite
 var bool   scDit = false     // ce scenario a ete annonce : sa suite l'est aussi
 var int    scBip = na
+var float  scX  = na      // l'extreme depuis le contact
 var int    scK  = 0      // combien des RSI 1, 3 et 5 min ont ete en surcharge depuis le contact
 var float  scBipB = na
 var int    mvBip = na
@@ -281,12 +296,50 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scU := scS == 1 ? rlU[a] : rsU[a]
             scOk := false
             scK := 0
+            scX := scP
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
         int nK = 0
         for v in array.from(etat.rsi1, rsi3, rsi5)
             nK += (v - 50) * scS <= -20 ? 1 : 0
         scK := math.max(scK, nK)
+        scX := scS == 1 ? math.min(scX, low) : math.max(scX, high)
+// ═══ ENTREES TEST ═══
+// Adel, 1er janvier 2027, 15 h 51 : « oui, fais-le ». Retest confirme avec 1 ou 2 des RSI 1, 3 et 5 min en surcharge ; or : jamais contre la 4 h.
+// Stop a 0,5 ATR 15 min derriere l'extreme, a l'entree des +1 fois le risque, puis derriere le dernier creux (sommet) 1 min. Aucun objectif ne
+// ferme le trade. Mesure sur 11 jours seulement : comptees a part, jamais un PLAN, aucun ordre. Le moteur ne lit rien d'ici.
+string teM = ""
+if moteurActif and bonneUT and barstate.isconfirmed and envoiTest
+    if teO
+        bool st = teS == 1 ? low <= teL : high >= teL
+        float ga = ((teS == 1 ? high : low) - teE) * teS
+        if st or ferme
+            float g = ((st ? teL : close) - teE) * teS - (estBtc ? 5 : 0.3)
+            teO := false
+            teN += 1
+            teG += g > 0 ? 1 : 0
+            teP += g
+            teM := "TERMINE, " + (g > 0 ? "GAIN " : "PERTE ") + f_px(math.abs(g)) + " pts"
+        else
+            int k = math.max(teK, math.min(3, int(ga / teR)))
+            if k > 0
+                float p = (teS == 1 ? virB : virH) - teS * 0.1 * atr15
+                float n = (teL - teE) * teS > 0 ? teL : teE
+                teL := (close - p) * teS > 0 and (p - n) * teS > 0 ? p : n
+            teM := k > teK ? "TP " + str.tostring(k) + " ATTEINT" : (teL - teA) * teS > 0.5 * atr15 ? "STOP DEPLACE" : ""
+            teK := k
+    else if time >= debutTest and scOk and not scOk[1] and scK % 3 > 0 and vSens == 0 and not gOn and not ferme and (estBtc or d240 != -scS)
+        teO := true
+        teS := scS
+        teE := close
+        teL := scX - scS * 0.5 * atr15
+        teR := (teE - teL) * teS
+        teK := 0
+        teM := "ENTREE"
+    if teM != ""
+        teA := teL
+string teNom = "🧪 TEST " + (teS == 1 ? "LONG" : "SHORT")
+string teBil = "🧪 Bilan TEST : " + str.tostring(teN) + " trades, " + str.tostring(teG) + " gagnants, " + f_px(teP) + " pts"
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
@@ -303,7 +356,7 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS)
-array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn      // le plan affiche, et lui seul
+array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn      // le plan affiche, et lui seul
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
 f_niveaux() =>
@@ -331,11 +384,11 @@ string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETE
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
-    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui)
+    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui + "\\n" + teBil)
     table.cell_set_bgcolor(t, 0, 1, scC)
-    if scVif or scAs != 0
+    if teO or scVif or scAs != 0
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
-        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
+        table.cell_set_text(t, 0, 2 + DECAL, teO ? teNom + " ouvert" : "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
         table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(array.get(scPx, 0)))
         table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(array.get(scPx, 0)))
@@ -348,14 +401,18 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
-    if scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)
+    if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)
         for [i, v] in scPx
-            if not na(v) and (i > 0 or scOk)
-                color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
-                f_marque(v, (i == 0 ? "✅ " : "") + "RETEST " + scMot + (i == 0 ? " CONFIRME" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+            if not na(v) and (i > 0 or scOk or teO)
+                color cP2 = not (scOk or teO) ? color.gray : i == 1 ? (teO and teK > 0 ? color.orange : color.red) : color.green
+                f_marque(v, (teO ? teNom : "RETEST " + scMot) + (i == 0 ? (teO ? " OUVERT" : " CONFIRME") : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
-if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
+if teM != ""
+    string tSc = teNom + ", " + teM + " — " + syminfo.ticker + "  " + f_deux(close) + "\\n" + (teS == 1 ? "🟩 " : "🟥 ") + f_avl(teS) + "\\n" + (teO ? f_niveaux() : "")
+         + "👉 Aucun ordre reel, ALIGN n'est pas entre.\\n" + teBil
+    alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(teS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
+if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and not teO and teM == ""
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
@@ -395,6 +452,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
     # 15 h 27 : « pas logique de mettre le SL au-dela du long annule » : l'annulation vaut AVANT l'entree, le SL apres. Le texte le dit.
     ('" ANNULE\\nclot. 1 min "', '" ANNULE avant entree\\nsi clot. 1 min "'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
@@ -478,8 +536,10 @@ var array<box> trous = array.new<box>()
 
 # Ce que le nom du graphique fixe une fois pour toutes (le script refuse tout autre marche).
 FIXES = {
-    "GOLD": {"estOr": True, "estBtc": False, "estDollar": False, "solide": True, "moteurActif": True},
-    "BTC": {"estOr": False, "estBtc": True, "estDollar": False, "solide": True, "moteurActif": True},
+    "GOLD": {"estOr": True, "estBtc": False, "estDollar": False, "solide": True, "moteurActif": True,
+             "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": False, "jourFiltre": False, "cassureActive": False},
+    "BTC": {"estOr": False, "estBtc": True, "estDollar": False, "solide": True, "moteurActif": True,
+            "entreeAuBord": True, "suivreStruct": False, "semaineDansZones": True, "jourFiltre": False, "cassureActive": False},
     "DOLLAR": {"estOr": False, "estBtc": False, "estDollar": True, "solide": False, "moteurActif": False},
 }
 
@@ -514,6 +574,23 @@ def _fin(l, i):
     return deux, i
 
 
+def _toujours(l, fixes):
+    """« vrai and x » et « x and vrai » valent x : le and lie plus fort que le or, la simplification est toujours exacte."""
+    if re.match(r" *(?:bool +)?(?:%s) *=" % "|".join(fixes), l):
+        return l
+    morceaux = re.split(r'("(?:[^"\\\\]|\\\\.)*")', l)
+    for i in range(0, len(morceaux), 2):
+        x = morceaux[i]
+        for c, vrai in fixes.items():
+            v = c if vrai else "not " + c
+            x = re.sub(r"(?<!not )\b%s and " % v, "", x)
+            x = re.sub(r" and %s\b(?! or)" % v, "", x)
+        if fixes["moteurActif"]:
+            x = re.sub(r"\(estOr or estBtc(?: or estDollar)?\) and ", "", x)
+        morceaux[i] = x
+    return "".join(morceaux)
+
+
 def figer(s, marche):
     """Retire le code des autres marches, qui ne s'execute jamais sur celui-ci : choix « marche ? a : b » et blocs « if ». Aucun calcul change."""
     fixes, sortie, lignes, i = FIXES[marche], [], s.split("\n"), 0
@@ -524,6 +601,7 @@ def figer(s, marche):
             i += 1
             continue
         suite = i + 1 < len(lignes) and re.match(r" +(?:[+:?]|and |or )", lignes[i + 1]) is not None
+        l = _toujours(l, fixes)
         k = 0
         while m := re.compile(r"(?:(?<=\()|(?<== )|(?<=, )|(?<==> )|(?<= \? )|(?<= : ))(%s) \? " % "|".join(fixes)).search(l, k):
             k = m.start() + 1
@@ -549,7 +627,11 @@ def figer(s, marche):
             continue
         sortie.append(l)
         i += 1
-    return "\n".join(sortie)
+    texte = "\n".join(sortie)
+    nu = re.sub(r'"(?:[^"\\\\]|\\\\.)*"', '""', re.sub(r"(?m)//[^\n]*$", "", texte))
+    vus = Counter(re.findall(r"\w+", nu))
+    # une valeur simple que plus rien ne lit : sa declaration part aussi (jamais un reglage)
+    return re.sub(r"(?m)^(?:bool|float|int) (\w+) *= (?!.*(?:input|request|ta)\.).*\n", lambda m: "" if vus[m[1]] == 1 else m[0], texte)
 
 
 def sans_ajouts(s, marche):

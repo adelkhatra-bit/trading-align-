@@ -54,6 +54,22 @@ class ScenarioTelegram(unittest.TestCase):
         for x in ("Si ca pousse : 49582.54 en haut, 49312.90 en bas", "Dollar ▼ 38, confirme"):
             self.assertIn(x, m)
 
+    def test_entree_test_annoncee_et_finie_sans_jamais_ouvrir_de_position(self):
+        bilan = "👉 Aucun ordre reel, ALIGN n'est pas entre.\n🧪 Bilan TEST : 3 trades, 2 gagnants, 412.50 pts"
+        m = {}
+        for i, (quoi, niv) in enumerate((("ENTREE", NIVEAUX), ("STOP DEPLACE", NIVEAUX), ("TP 1 ATTEINT", NIVEAUX), ("TERMINE, GAIN 210.40 pts", ""))):
+            t = f"🧪 TEST LONG, {quoi} — BTCUSD  49397.00  (TopStep 49580)\n🟩 ACHAT (long)\n{niv}{bilan}"
+            self.assertLessEqual(len(t.replace("\n", " · ")), 900)
+            e = evt("PREPARATION", t, self.t + i * 60_000)
+            self.assertEqual(src.decider(m, e, self.t), (True, "ok"), quoi)
+            src.valider_envoi(m, e, self.t)
+            r = rendu(e)
+            for x in ("TEST LONG", quoi.replace("ENTREE", "ENTRÉE").replace("DEPLACE", "DÉPLACÉ"), "Aucun ordre reel", "Bilan TEST"):
+                self.assertIn(x, r)
+            self.assertNotIn("ENTRE TOUT DE SUITE", r)
+            print(r) if i in (0, 3) else None
+        self.assertFalse([k for k in m if "position" in str(k).lower()])
+
     def test_le_relais_ne_coupe_rien(self):
         """Limite de 900 caracteres du relais et du robot, avec les textes les plus longs."""
         self.assertLessEqual(len(texte("👀 PRE-ALERTE, RETEST SHORT", "SHORT").replace("\n", " · ")), 900)

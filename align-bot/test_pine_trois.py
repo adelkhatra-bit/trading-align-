@@ -42,8 +42,8 @@ class TroisTableaux(unittest.TestCase):
     def test_les_ajouts_n_annoncent_jamais_une_entree_ni_une_sortie(self):
         """Le scenario attendu est une pre-alerte, le direct un commentaire : PLAN, TP, stop et sortie restent au moteur."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PROGRESSION"])
-        self.assertEqual(ajoute.count("alert("), 2)
+        self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PREPARATION", "PROGRESSION"])
+        self.assertEqual(ajoute.count("alert("), 3)
         self.assertNotIn("attends", "".join(re.findall(r'"[^"]*"', ajoute)))      # le robot ajoute alors lui-meme sa phrase de securite
 
     def test_le_moteur_ne_lit_aucune_variable_du_scenario(self):
@@ -136,10 +136,24 @@ class TroisTableaux(unittest.TestCase):
             t = p.complet(m)
             self.assertNotIn("scLibre", t)
             self.assertEqual(t.count("scAs := cote"), 1)
-            self.assertIn("if scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
+            self.assertIn("if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
             self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
-            self.assertIn("scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
+            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
+
+    def test_entree_test_a_part_et_un_seul_plan(self):
+        """15 h 51 : « oui, fais-le ». Retest avec 1 ou 2 surcharges ; or jamais contre la 4 h ; comptee a part, jamais un PLAN."""
+        for m, contre in (("BTC", "(estBtc or d240 != -scS)"), ("GOLD", "(estBtc or d240 != -scS)")):
+            t = p.complet(m)
+            i = t.index("// ═══ ENTREES TEST ═══")
+            bloc = t[i:t.index("string teNom", i)]
+            self.assertIn("scOk and not scOk[1] and scK % 3 > 0 and vSens == 0 and not gOn and not ferme and " + contre, bloc)
+            self.assertLess(bloc.index("if st or ferme"), bloc.index("teL := (close - p)"))      # le stop est juge avant d'etre deplace
+            self.assertNotIn("alert(", bloc)
+            self.assertIn("if not teO and not na(pr) and nz(d240) != -cote", t)      # le plan d'ALIGN s'efface : un seul trace
+            self.assertIn("barstate.isconfirmed and not teO and teM == \"\"", t)      # un seul message par bougie
+            self.assertLess(t.index("var bool  teO"), t.index("if not teO and not na(pr)"))
+        self.assertIsNone(re.search(r"\bte[OSELARKNGPM]\b", nu(V64)))
 
     def test_figer_ne_retire_que_le_code_des_autres_marches(self):
         for l, m, attendu in (
@@ -148,10 +162,10 @@ class TroisTableaux(unittest.TestCase):
             ('f(a, estBtc ? "x : y" : g(1, 2), c)', "GOLD", "f(a, g(1, 2), c)"),
             ("x = (solide ? a and b : c) + 1", "GOLD", "x = (a and b) + 1"),
             ("x = (solide ? a : b ? c : d) + 1", "DOLLAR", "x = (b ? c : d) + 1"),
-            ("x = ok and solide", "GOLD", "x = ok and solide"),
+            ("x = ok and solide", "GOLD", "x = ok"),
             ("x = solide ? a\n     : b", "GOLD", "x = solide ? a\n     : b"),
             ("if a and not solide\n    b := 1\nc = 2", "GOLD", "c = 2"),
-            ("if a and not solide\n    b := 1\nc = 2", "DOLLAR", "if a and not solide\n    b := 1\nc = 2"),
+            ("if a and not solide\n    b := 1\nc = 2", "DOLLAR", "if a\n    b := 1\nc = 2"),
             ("if a or estDollar\n    b := 1", "GOLD", "if a or estDollar\n    b := 1"),
             ("if moteurActif\n    b := 1\nelse\n    b := 2", "DOLLAR", "if moteurActif\n    b := 1\nelse\n    b := 2"),
         ):
