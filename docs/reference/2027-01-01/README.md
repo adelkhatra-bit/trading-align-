@@ -260,3 +260,16 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Tests : 3330 OK, 33 ignores.
 - Webhooks HTTP 200 a 20 h 52, 20 h 55, 21 h 02, 21 h 06, 21 h 15. Livraison Telegram apres 19 h 21 : NON VERIFIEE (passage 53179901022 encore en cours).
 - Aucune alerte n'est encore partie des nouvelles versions a 21 h 20. Ligne bleue absente du BTC a ce moment : le milieu de la hausse etait deja touche.
+
+## 21 h 21 - 21 h 37 : SL prevu resserre, trois TP, plan abandonne une fois le SL franchi
+
+- Demandes : 21 h 21 « 20 max, 30 points, pas plus » ; 21 h 24 « resserre a fond les SL, ne modifie rien au design » ; 21 h 25 « 50 EUR max de perte ; l'entree, TP 1, TP 2, TP 3 » ; 21 h 27 « je comprends plus rien sur le BTC ».
+- Cause : le SL PREVU du scenario (pas celui du moteur) etait pose sous tout l'order block 4 h : 798 points. Plafonne a 30 points.
+- Trois TP toujours : si la zone suivante est a plus de 6 ATR 15 min, TP a 50, 75 et 100 % du chemin vers la derniere zone atteignable.
+- Une cloture 1 min au-dela du SL prevu invalide le scenario (21 h 23 : cloture 48867.29, le plan 48899 restait affiche).
+- Installe (commit da9f9821) : BTC v69, GOLD v67, DOLLAR v54. Alertes BTC 6414425761, GOLD 6414425750, DOLLAR 6414425757. Anciennes supprimees : 6414378874, 6414378507, 6414378408. Tests : 3332 OK, 33 ignores.
+- SL du MOTEUR inchange : sur le BTC il se pose derriere toute la zone (mediane historique 604 points, note du 27 decembre). Le resserrer change la strategie : a mesurer avant.
+- Mesure BTC 1 min (506 bougies, 1er janvier) : bougie mediane 20,5 points ; un SL a 30 points pose au hasard est touche dans 41 % des cas en 5 min, 60 % en 15 min.
+- A corriger : l'entree 48772.72 vient d'une zone figee 48743-48852, alors que le bloc dessine est passe a 48820-48922.
+- Volume : lu nulle part dans le script.
+- Telegram : webhooks HTTP 200 a 21 h 23 et 21 h 24 ; livraison apres 19 h 21 NON VERIFIEE (passage 53179901022 en cours).
