@@ -249,3 +249,14 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Défaut trouvé : à 20 h 31, « ZONE TOUCHEE, RETEST SHORT » est parti sans pré-alerte, parce que le long d'avant n'était parti que de 0,85 ATR. La pré-alerte du sens suivant part maintenant dès 0,5 ATR, quand le tracé précédent s'efface.
 - Posé : BTC v61.0, GOLD v59.0, DOLLAR v46.0 = commit ba630d6c. Moteur identique à 73e0858f. Alertes : BTC et GOLD renouvelées (v61 / v59), DOLLAR 6414214188 (v42, aucun message de scénario sur le dollar).
 - Suite complète : 3 329 tests, 0 échec, 33 ignorés.
+
+## 20 h 50 - 21 h 20 : retour a l'etat de 20 h 12, plan au dessin de l'or
+
+- Demandes : 20 h 57 / 20 h 59 « remets comme c'etait avant, rajoute-moi juste la ligne bleue » ; 21 h 04 « le meme design que le Gold, et un seul TP s'il n'y en a qu'un » ; 21 h 08 « pourquoi t'as enleve les retests ? remets-moi comme c'etait ».
+- Erreur corrigee : a 20 h 51 les RETEST SHORT / LONG avaient ete masques, a tort. Ils sont de nouveau affiches.
+- Installe (commit 4ff978b2) : BTC v67, GOLD v65, DOLLAR v52. Moteur identique a e61c6a47 (compare aux trois fichiers). La strategie « order block casse » n'y est pas (conservee dans git : 73e0858f).
+- Ajouts : ligne bleue REPLI / REBOND 50 % ; plan gris « A SURVEILLER / SL / TP prevu » au dessin de l'or ; TP a plus de 6 ATR 15 min non annonces.
+- Alertes actives : BTC 6414378408, GOLD 6414378507, DOLLAR 6414378874 (versions 67 / 65 / 52, webhook en place). Supprimees apres remplacement : 6414323439, 6414323433, 6414214188.
+- Tests : 3330 OK, 33 ignores.
+- Webhooks HTTP 200 a 20 h 52, 20 h 55, 21 h 02, 21 h 06, 21 h 15. Livraison Telegram apres 19 h 21 : NON VERIFIEE (passage 53179901022 encore en cours).
+- Aucune alerte n'est encore partie des nouvelles versions a 21 h 20. Ligne bleue absente du BTC a ce moment : le milieu de la hausse etait deja touche.
