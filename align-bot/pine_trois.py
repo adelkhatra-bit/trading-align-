@@ -378,9 +378,10 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
      + (not moteurActif ? "\\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
-[scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS)
-array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scAs == 0 ? array.from(scP, scSL, scT1 - scS * avance, scT2 - scS * avance, scT3 - scS * avance) : scAn      // le plan affiche, et lui seul
+[scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS, avance)
+array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn      // le plan affiche, et lui seul
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
+f_nom(int i) => teO and teK > 0 and i == 1 ? "🛑 SL SUIVEUR" : array.get(scNom, i)
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
 f_niveaux() =>
     string a = ""
@@ -417,7 +418,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(array.get(scPx, 0)))
         for [i, v] in scPx
             if scAs == 0
-                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
+                table.cell_set_text(t, 0, i + 3 + DECAL, f_nom(i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
     f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
@@ -428,7 +429,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk or teO)
                 color cP2 = not (scOk or teO) ? color.gray : i == 1 ? (teO and teK > 0 ? color.orange : color.red) : color.green
-                f_marque(v, (teO ? teNom : "RETEST " + scMot) + (i == 0 ? (teO ? " OUVERT" : " CONFIRME") : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
+                f_marque(v, (teO ? teNom : "RETEST " + scMot) + (i == 0 ? (teO ? " OUVERT" : " CONFIRME") : "\\n" + f_nom(i)) + "\\n" + f_deux(v), cP2, cP2, (i == 1) == ((teO ? teS : scS) == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if teM != ""
@@ -475,6 +476,16 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and not teO an
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # Adel, 1er janvier 2027, 16 h 46 : « oui, vas-y », TP du moteur un quart d'ATR 15 min avant le bord de la zone, jamais sous 1 fois le risque :
+    # le choix des zones et les entrees ne changent pas. Aucune position ouverte a l'installation ; DEBUT_MOTEUR avance, rien n'est rejoue.
+    ("f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh) =>", "f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, float m) =>"),
+    ("    [a, b, na(o3) ? b + sens * r * 1.5 : o3]\n", "    float e = sens * math.min(m, (a - ent) * sens - 1.01 * r)\n    [a - e, b - e, (na(o3) ? b + sens * r * 1.5 : o3) - e]\n"),
+    ("f_objectifs(pEnt, pStop, pSens, zb, zh)", "f_objectifs(pEnt, pStop, pSens, zb, zh, 0.25 * atr15)"),
+    ("f_objectifs(ex, sl, float(sx), zb, zh)", "f_objectifs(ex, sl, float(sx), zb, zh, 0.25 * atr15)"),
+    ("vObj2 := f_apres(vObj2, vSens, pas, zb, zh)", "vObj2 := f_apres(vObj2, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
+    ("vObj3 := f_apres(vObj2, vSens, pas, zb, zh)", "vObj3 := f_apres(vObj2, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
+    ("vObj3 := f_apres(vObj3, vSens, pas, zb, zh)", "vObj3 := f_apres(vObj3, vSens, pas, zb, zh) - vSens * 0.25 * atr15"),
+    ('int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)', 'int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)'),
     # Entree TEST ouverte : les traits « annule » et « confirme » du plan en attente s'effacent, un seul plan a l'ecran.
     ('    if voirZones and solide and bonneUT and vSens == 0\n        bool  procheA', '    if voirZones and solide and bonneUT and vSens == 0 and not teO\n        bool  procheA'),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.

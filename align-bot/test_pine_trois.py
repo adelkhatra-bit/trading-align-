@@ -139,7 +139,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
             self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
-            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1 - scS * avance, scT2 - scS * avance, scT3 - scS * avance) : scAn", t)
+            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
     def test_entree_test_a_part_et_un_seul_plan(self):
         """15 h 51 : « oui, fais-le ». Zone touchee puis reprise en 30 minutes ; or jamais contre la 4 h ; comptee a part, jamais un PLAN."""
@@ -154,6 +154,19 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("barstate.isconfirmed and not teO and teM == \"\"", t)      # un seul message par bougie
             self.assertLess(t.index("var bool  teO"), t.index("if not teO and not na(pr)"))
         self.assertIsNone(re.search(r"\bte[OSELARKNGPMDVXTUCQ]\b", nu(V64)))
+
+    def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
+        """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
+        for m in p.MARCHES:
+            t = p.complet(m)
+            self.assertIn("float e = sens * math.min(m, (a - ent) * sens - 1.01 * r)\n    [a - e, b - e, (na(o3) ? b + sens * r * 1.5 : o3) - e]", t)
+            self.assertEqual(len(re.findall(r"f_objectifs\([^\n]*, (?:0\.25 \* atr15|avance)\)", t)), 3)      # position, plan prevu, scenario
+            self.assertEqual(t.count("vSens, pas, zb, zh) - vSens * 0.25 * atr15"), 3)
+        for ent, r, a, b, c, sens, marge in ((100, 10, 130, 131, 150, 1, 5), (100, 10, 110, 110.5, 111, 1, 5), (100, 10, 88, 80, 60, -1, 5)):
+            e = sens * min(marge, (a - ent) * sens - 1.01 * r)
+            x = [(v - e - ent) * sens for v in (a, b, c)]
+            self.assertEqual(x, sorted(x))
+            self.assertGreaterEqual(round(x[0], 6), 1.01 * r)
 
     def test_figer_ne_retire_que_le_code_des_autres_marches(self):
         for l, m, attendu in (
@@ -174,7 +187,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.alleger(p.figer(p.complet(m), m))
-            self.assertLessEqual(mots(s), 30500)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30600)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
