@@ -6,7 +6,7 @@
 - Indicateurs TradingView : TABLEAU GOLD, TABLEAU BTC, TABLEAU DOLLAR, v2.0, même code (`align-bot/pine_trois.py`), moteur `M1-20261228-64` inchangé.
 - Sans les dessins ajoutés, chaque script redonne la v64 installée au caractère près (`test_pine_trois.py`).
 - Bibliothèque privée indispensable : `adel_khatra/ALIGN_TABLEAU_CALCULS/1`. La supprimer casse les trois tableaux.
-- Alertes « Any alert() function call », 1 min : BTC 6413334309 (script v34), GOLD 6413334803 (v31), DOLLAR 6413334792 (v25), créées à 15 h 35. Les précédentes sont supprimées : trois alertes actives en tout.
+- Alertes « Any alert() function call », 1 min : BTC (script v35) et GOLD (v32) créées à 15 h 48, DOLLAR 6413334792 (v25) créée à 15 h 35. Les précédentes sont supprimées : trois alertes actives en tout.
 - Dispositions : ALIGN GOLD (NuQ4Gt87), ALIGN BTC (W99JIRLS), ALIGN DOLLAR (ZNqoo8gO).
 - Robot : `main` 42d62f19, relais toutes les 3 h.
 - Retour arrière : source v64 dans `align-bot/pine/officiel/ALIGN_TABLEAU_v64.pine.txt`.
@@ -104,7 +104,7 @@ Frais comptés : 5 points par trade BTC, 0,3 point or. 4 h approchée par la moy
 - Aucune règle assez régulière pour être activée.
 
 ## 15 h à 15 h 45 : long manqué, un seul plan, suiveur, dollar du robot
-- Scripts installés : TABLEAU BTC v34.0, GOLD v31.0, DOLLAR v25.0 = commit 89fe376f. Versions non compilées : GOLD v23, v24, v25.
+- Scripts installés : TABLEAU BTC v35.0, GOLD v32.0, DOLLAR v25.0 = commit bd17a11e. Versions non compilées : GOLD v23, v24, v25.
 - Long de 13 h 48 : la zone 49 312,90 cassée mettait le scénario en pause 3 minutes, pendant que 49 199,06 était touché. La zone suivante est maintenant suivie tout de suite (vérifié en Replay, confirmé à 13 h 58).
 - Un seul plan à la fois : celui d'ALIGN s'il en prévoit un, sinon celui du retest. Tracé, tableau, case Prix et Telegram ont les mêmes niveaux.
 - Chaque script ne garde que le code de son marché (`figer`). Les fonctions et la boucle du moteur ne changent pas.
