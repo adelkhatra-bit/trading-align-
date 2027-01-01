@@ -2601,7 +2601,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         for v in array.from(etat.rsi1, rsi3, rsi5)
             nK += (v - 50) * scS <= -20 ? 1 : 0
         scK := math.max(scK, nK)
-        scCote := scE <= 3 and math.abs(close - scP) <= atr15 ? scS : 0
+        scCote := scE <= 3 and math.abs(close - scP) <= 1.75 * atr15 ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
@@ -2665,7 +2665,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 51 et 19 h 48 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP », « attendre qu'il approche
     // le point d'entree ». Visible de la pre-alerte (un ATR 15 min) jusqu'au retest ; retire quand le prix en est reparti. Affichage seul.
     array<string> scMots = array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
-    bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1) * atr15
+    bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1.75) * atr15      // 27 decembre : « 150 a 200 points avant la zone » ; 1,75 ATR = 192 points le 1er janvier
     color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\nSCENARIO " + scMot + " : " + scEtat + "\n" + mvT + "ACTION : " + scAction + "\n" + scNivx + scMq + scSui)
     table.cell_set_bgcolor(t, 0, 1, scC)

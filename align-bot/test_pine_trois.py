@@ -219,7 +219,7 @@ class TroisTableaux(unittest.TestCase):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1) * atr15", t)
+            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1.75) * atr15", t)
             self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
             self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
