@@ -529,10 +529,30 @@ float niN = f_niv(-vSens)
 bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15
 int   niK = f_charge(-vSens)
 var int niT = 0
-bool  niA = niP and barstate.isconfirmed and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+bool  niA = niP and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
 if niA
     niT := time
 string niX = not niP ? "" : "\\n🔄 Zone de retournement " + f_deux(niN) + (niK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(niK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
+// REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
+// juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
+// Mesure TradingView (BTC 12 jours, or 7 jours, 95 poussees) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26
+// fois et casse 26 fois : le repli est probable, la reprise ne l'est pas. Aucune alerte, aucun message, aucune entree.
+float rpH = ta.highest(90)
+float rpL = ta.lowest(90)
+int   rpN = ta.highestbars(90) > ta.lowestbars(90) ? 1 : -1
+float rpE = rpN == 1 ? rpH : rpL
+var int   rpS = 0
+var float rpX = na      // l'extreme de la poussee
+var float rpM = na      // son milieu
+if barstate.isconfirmed
+    if f_charge(-rpN) >= 2 and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
+        rpS := rpN
+        rpX := rpE
+        rpM := (rpH + rpL) / 2
+    if (close - rpM) * rpS <= 0      // milieu atteint : fini
+        rpS := 0
+if barstate.islast and rpS != 0
+    f_marque(rpM, "↩ REPLI PROBABLE vers\\n" + f_deux(rpM) + "\\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -579,6 +599,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    ("nz(d3brut), rsi3, rt3, nz(bg3))", "nz(d3brut), rsi3, etat.rt3, etat.bg3)"),
     # 18 h 51 : « depasser un certain niveau, il faut l'enlever » : la zone touchee dont le prix est reparti d'un ATR 15 min au-dela du trait, ou dont le trait est casse depuis une heure, n'est plus montree.
     ('        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0', '        int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS\n        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0'),
     ('        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut', '        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pP != 0 ? pH : tS == 1 ? a1Haut : v1Haut'),
@@ -587,7 +608,7 @@ LIBELLES = [
     ('            bool   casseP = libre and nS == 0 and pS != 0 and not na(pCas)', '            bool   casseP = libre and nS == 0 and pP != 0 and not na(pCas)'),
     ("    bool pret = moteurActif and vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000)) and", "    bool libre = vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000))\n    bool pret = moteurActif and libre and"),
     # Le RSI 3 min entre dans le moteur pour le breaker block : la demande est deplacee, pas ajoutee (limite 40).
-    ('[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())      // affichage seulement\n', 'int d3brut = etat.d3\nfloat rsi3 = etat.rsi3\nfloat rt3 = etat.rt3\nint bg3 = etat.bg3\n'),
+    ('[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())      // affichage seulement\n', 'int d3brut = etat.d3\nfloat rsi3 = etat.rsi3\n'),
     ('    [d5,   rsi5, rt5, bg5]   = request', '    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())\n    [d5,   rsi5, rt5, bg5]   = request'),
     ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh) : na"),
     ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", zone cassee puis retestee (breaker block 15 min), RSI en surcharge. Regle recente" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
@@ -605,7 +626,7 @@ LIBELLES = [
     ('int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 28, 18, 45)', 'int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 19, 30)'),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
     ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
-    ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
+    ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15"),
     # 15 h 27 : « pas logique de mettre le SL au-dela du long annule » : l'annulation vaut AVANT l'entree, le SL apres. Le texte le dit.
     ('" ANNULE\\nclot. 1 min "', '" ANNULE avant entree\\nsi clot. 1 min "'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
@@ -730,9 +751,9 @@ def _fin(l, i):
 def final(marche):
     s = alleger(figer(complet(marche), marche))
     if FIXES[marche]["solide"]:      # le nom du graphique est verifie en tete de script ; ces valeurs pures ne sont plus lues par personne
-        for nom in ("solide", "estBtc", "estOr", "repart", "m1Veto", "finDecl", "bordZone"):
+        for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):
             if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
-                s = re.sub(rf"(?m)^ *(?:bool |float )?{nom} = .*\n", "", s)
+                s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     return s
 
 
@@ -819,6 +840,10 @@ def figer(s, marche):
                       ("bool aTop = estOr or (not na(ecartTop))", "bool aTop = not na(ecartTop)"), ("(not zoneCouleur or f_couleur(", "(f_couleur("), ("bool zoneCouleur = estBtc\n", ""),
                       ('estOr and time - dxT < 3600000 ? "\\n💵 Dollar " + str.tostring(dxP, "#.###") + " " + f_fleche(dxS) + " " + str.tostring(dxV, "#.###") + " % en 1 h" : ""', '""'),
                       ("libre and (estBtc or d240 != -bkS)", "libre")]
+        # L'accord complet vaut depuis le 24 decembre et pendant tout rejeu ; aucune position n'est ouverte avant DEBUT_MOTEUR : « strict » est toujours vrai.
+        exact += [("    bool strict = (time >= DEBUT_ACCORD or joursMesure > 0)\n", ""), ("rsi15)) or strict and f_accord(", "rsi15)) or f_accord("), ("bool ouvrir = pret and not strict", "bool ouvrir = false"),
+                  ("    if strict and barstate.isconfirmed\n", "    if barstate.isconfirmed\n"), ("        if parM1 and not strict\n            m1Pris := m1T\n", ""), (': not strict ? "" : f_accord(', ": f_accord("),
+                  ("            if parM1\n                m1Pris := m1T\n", ""), ("    var int m1Pris = na\n", "")]
         exact.append(("bool envoyerJson = estOr or estBtc ? true : jsonReglage", "bool envoyerJson = true"))
         exact.append(("int   rangZone = (%s) ? 3 : 1" % ("estOr" if fixes["estOr"] else "estBtc"), "int   rangZone = 3"))
         for vieux, neuf in exact:

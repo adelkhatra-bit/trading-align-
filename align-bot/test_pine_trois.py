@@ -206,6 +206,22 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("en preparation ensuite, protege ton gain.", t)
             self.assertIn("int   niK = f_charge(-vSens)", t)
 
+    def test_repli_probable_dessine_sans_rien_toucher(self):
+        """19 h 34 : « juste le voir visuellement, sans toucher ce qu'il y a deja ». Ni entree, ni alerte, ni message ne le lisent, long comme short."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            i = t.index("float rpH = ta.highest(90)"); j = t.index("// Alerte et Telegram : un scenario est annonce une fois", i)
+            self.assertNotIn("alert(", t[i:j])
+            self.assertNotIn("f_info(", t[i:j])
+            self.assertIsNone(re.search(r"\brp[HLNESXM]\b", t[:i] + t[j:]))
+            self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
+            self.assertIn("pas une entree", t[i:j])
+
+    def test_le_plan_gris_part_quand_le_prix_est_loin(self):
+        """19 h 34 : « on voit encore l'entree avec les TP, en sachant qu'on est loin de l'entree »."""
+        for m in ("BTC", "GOLD"):
+            self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", p.final(m))
+
     def test_couleurs_et_cote_de_la_bougie(self):
         """18 h 29 : LONG en vert, SHORT en rouge, jamais melanges ; retest short au-dessus de la bougie, retest long en dessous."""
         for m in p.MARCHES:

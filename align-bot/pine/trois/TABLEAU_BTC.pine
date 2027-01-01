@@ -51,7 +51,6 @@ VERSION_MOTEUR = "M1-20261228-64"
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 19, 30)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
-int DEBUT_ACCORD = timestamp("Europe/Paris", 2026, 12, 24, 12, 35)
 
 gA = "1 · Affichage"
 place      = input.string("Bas gauche", "Place du tableau", options=["Haut gauche", "Haut droite", "Bas gauche", "Bas droite", "Milieu droite"], group=gA)
@@ -627,7 +626,6 @@ type Bloc
     int   t = 0       // 0 pas encore eloigne, -1 eloigne, sinon bougie 1 min du contact
     float x = na      // l'extreme depuis le contact
 f_moteur() =>
-    bool strict = (time >= DEBUT_ACCORD or joursMesure > 0)
     // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
     // n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
     int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
@@ -803,7 +801,6 @@ f_moteur() =>
          + (h4Pour >= 60 ? 20 : h4Pour <= 35 ? -15 : 0)
          + (d60 == m1Sens ? 5 : d60 == -m1Sens ? -5 : 0) + (d240 == m1Sens ? 5 : d240 == -m1Sens ? -5 : 0) + (dD == m1Sens ? 5 : dD == -m1Sens ? -5 : 0)
     float m1Stop = m1Sens == 0 ? na : f_stopM1(m1Ext, m1Sens, close, atr1, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h)
-    var int m1Pris = na
     // Une bougie de 5 min ne compte que terminee, en direct comme dans la mesure.
     // Or : jamais contre la derniere bougie du JOUR terminee. Le nouveau moteur ignorait la case
     // " Refuser le trade si ... est CONTRE " : il la respecte maintenant pour le jour.
@@ -1168,7 +1165,7 @@ f_moteur() =>
                 // Le stop est plus loin (604 points au lieu de 472 en mediane sur Coinbase). L'or n'avait pas ete mesure a cette date.
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
-            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
+            if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
                 pSens := na
                 pEnt  := na
                 pStop := na
@@ -1279,8 +1276,8 @@ f_moteur() =>
     string annule = ""
     bool libre = vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000))
     bool pret = libre and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
-    bool ouvrir = pret and not strict
-    if strict and barstate.isconfirmed
+    bool ouvrir = false
+    if barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
             bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
@@ -1307,8 +1304,6 @@ f_moteur() =>
             gT    := time
             gM1   := parM1
             annule := ""
-            if parM1
-                m1Pris := m1T
     var array<Bloc>  bks = array.new<Bloc>()
     var array<float> bO = array.new<float>()
     var array<float> bH = array.new<float>()
@@ -1417,8 +1412,6 @@ f_moteur() =>
         vPousse3 := 0
         vDepuis := bar_index
         vHeure := time
-        if parM1 and not strict
-            m1Pris := m1T
 
     // Position REELLE saisie : le tableau suit celle-la, avec son vrai prix et son vrai stop, une seule fois.
     var bool reelPris = false
@@ -1589,7 +1582,7 @@ f_moteur() =>
         refus  := "pre-alerte annulee, " + annule
         refusT := time
     else if m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
-        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : not strict ? "" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
+        string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
             refusT := time
@@ -1759,8 +1752,6 @@ float rsi15 = etat.rsi15
 int dW = nz(dWbrut)
 int d3brut = etat.d3
 float rsi3 = etat.rsi3
-float rt3 = etat.rt3
-int bg3 = etat.bg3
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -2138,7 +2129,7 @@ if barstate.islast
     f_titre(4, "Bougie")
     f_titre(5, "Cloture")
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
-    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))
+    f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
     f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
     f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
     f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
@@ -2849,7 +2840,7 @@ if barstate.islast
                 pd := na      // un seul plan a la fois : celui de la derniere zone approchee
             int   pr = f_rangZone(pb, ph)
             // 14 h 57 : « on met le visuel uniquement lorsqu'on s'y approche ». Jamais un plan loin du prix, jamais un plan contre la 4 h.
-            if not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee and f_roleZone(pb, ph) == cote
+            if not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15 and f_roleZone(pb, ph) == cote
                 string sensPr = cote == 1 ? "ACHAT" : "SHORT"
                 int annonce = f_annonceLe(pb, ph)
                 float entPr = cote == 1 ? ph : pb      // toujours le bord de la zone, comme dans le message
@@ -3142,10 +3133,30 @@ float niN = f_niv(-vSens)
 bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15
 int   niK = f_charge(-vSens)
 var int niT = 0
-bool  niA = niP and barstate.isconfirmed and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+bool  niA = niP and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
 if niA
     niT := time
 string niX = not niP ? "" : "\n🔄 Zone de retournement " + f_deux(niN) + (niK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(niK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
+// REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
+// juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
+// Mesure TradingView (BTC 12 jours, or 7 jours, 95 poussees) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26
+// fois et casse 26 fois : le repli est probable, la reprise ne l'est pas. Aucune alerte, aucun message, aucune entree.
+float rpH = ta.highest(90)
+float rpL = ta.lowest(90)
+int   rpN = ta.highestbars(90) > ta.lowestbars(90) ? 1 : -1
+float rpE = rpN == 1 ? rpH : rpL
+var int   rpS = 0
+var float rpX = na      // l'extreme de la poussee
+var float rpM = na      // son milieu
+if barstate.isconfirmed
+    if f_charge(-rpN) >= 2 and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
+        rpS := rpN
+        rpX := rpE
+        rpM := (rpH + rpL) / 2
+    if (close - rpM) * rpS <= 0      // milieu atteint : fini
+        rpS := 0
+if barstate.islast and rpS != 0
+    f_marque(rpM, "↩ REPLI PROBABLE vers\n" + f_deux(rpM) + "\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and bonneUT and barstate.isconfirmed

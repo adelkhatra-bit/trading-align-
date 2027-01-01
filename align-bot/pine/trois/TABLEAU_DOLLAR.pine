@@ -1637,8 +1637,6 @@ float rsi15 = etat.rsi15
 int dW = nz(dWbrut)
 int d3brut = etat.d3
 float rsi3 = etat.rsi3
-float rt3 = etat.rt3
-int bg3 = etat.bg3
 // La bougie d'entree, reperee sur le graphique affiche.
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
@@ -2013,7 +2011,7 @@ if barstate.islast
     f_titre(4, "Bougie")
     f_titre(5, "Cloture")
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
-    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))
+    f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
     f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
     f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
     f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
@@ -2817,10 +2815,30 @@ float niN = f_niv(-vSens)
 bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15
 int   niK = f_charge(-vSens)
 var int niT = 0
-bool  niA = niP and barstate.isconfirmed and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+bool  niA = niP and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
 if niA
     niT := time
 string niX = not niP ? "" : "\n🔄 Zone de retournement " + f_deux(niN) + (niK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(niK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
+// REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
+// juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
+// Mesure TradingView (BTC 12 jours, or 7 jours, 95 poussees) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26
+// fois et casse 26 fois : le repli est probable, la reprise ne l'est pas. Aucune alerte, aucun message, aucune entree.
+float rpH = ta.highest(90)
+float rpL = ta.lowest(90)
+int   rpN = ta.highestbars(90) > ta.lowestbars(90) ? 1 : -1
+float rpE = rpN == 1 ? rpH : rpL
+var int   rpS = 0
+var float rpX = na      // l'extreme de la poussee
+var float rpM = na      // son milieu
+if barstate.isconfirmed
+    if f_charge(-rpN) >= 2 and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
+        rpS := rpN
+        rpX := rpE
+        rpM := (rpH + rpL) / 2
+    if (close - rpM) * rpS <= 0      // milieu atteint : fini
+        rpS := 0
+if barstate.islast and rpS != 0
+    f_marque(rpM, "↩ REPLI PROBABLE vers\n" + f_deux(rpM) + "\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
