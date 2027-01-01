@@ -21,7 +21,7 @@ voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks 
 voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
 voirMilieu = input.bool(true, "Tracer le milieu exact (50 %) des zones", group=gA)
 voirTour   = input.bool(true, "Dessiner le retournement 1 min en construction", group=gA)
-placeScen  = input.string("Haut centre", "SCENARIO ATTENDU : place a l'ecran", options=["Haut centre", "Haut droite", "Masque"], group=gA)
+placeScen  = input.string("Au-dessus du tableau", "SCENARIO ATTENDU : place a l'ecran", options=["Au-dessus du tableau", "Haut centre", "Haut droite", "Masque"], group=gA)
 envoiScen  = input.bool(true, "Alerte et Telegram : scenario attendu, retest, invalidation", group=gA)
 envoiSuivi = input.int(5, "Commenter la position toutes les (minutes, 0 = eteint)", minval=0, maxval=60, group=gA)
 ''', "avant"),
@@ -44,8 +44,10 @@ f_vif() =>
     var int d = 0
     var float hi = na
     var float lo = na
-    hi := d >= 0 ? math.max(nz(hi, high), high) : hi
-    lo := d <= 0 ? math.min(nz(lo, low), low) : lo
+    if d >= 0
+        hi := math.max(nz(hi, high), high)
+    if d <= 0
+        lo := math.min(nz(lo, low), low)
     if d >= 0 and hi - low >= 3 * a
         d := -1
         lo := low
@@ -171,7 +173,6 @@ if barstate.isconfirmed
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».
 // Lecture des zones, tendances et RSI deja calcules : aucun niveau nouveau, aucune entree. Seul le moteur autorise une entree.
 // La zone la plus proche dans le sens s ; u : unite de la zone du moteur, 0 = repere d'ou le moteur n'entre pas seul.
-f_deux(float v) => f_px(v) + f_bipTop(v)
 f_cible(int s) =>
     float b = na
     float h = na
@@ -234,33 +235,43 @@ float scNiv = scS == 1 ? scH : scB      // le bord que le prix doit venir tester
 float scOpp = scS == 1 == (close < oB or close > oH) ? oB : oH      // le niveau d'en face ; si le prix est deja dedans, son autre bord
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
 string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scV)
-string scManque = ""
-if scE >= 1 and scE <= 3
-    scManque := (scE == 1 ? "\\n- retour du prix dans la zone" : "") + (scOk ? "" : "\\n- " + scCl)
+bool   scVif = scE >= 1 and scE <= 3
+// Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit ». Le retournement 1 min CASSE deja dessine est
+// maintenant dit dans le tableau et annonce : d'ou il part, jusqu'ou il peut aller, ce qui l'annule. Information, jamais une entree.
+bool   scCtr = virS == -scS and virS != 0 and scE < 4
+string scRep = virS == 0 or vSens != 0 ? "" : (virS == scS ? "REPRISE" : virS == 1 ? "REBOND" : "REPLI") + (virS == 1 ? " A LA HAUSSE" : " A LA BAISSE")
+string scVers = scRep == "" ? "" : "\n" + scRep + " depuis " + f_px(virX + virS * 0.1 * atr15) + ", annule a " + f_px(virX)
+     + "\nVers : " + (virS == scS ? f_px(oB) + " - " + f_px(oH) + " (" + oN : f_px(cB1) + " - " + f_px(cH1) + " (" + cN1) + "), 50 % " + f_px(virE)
+string scManque = (scE == 1 ? "\\n- retour du prix dans la zone" : "") + (scOk ? "" : "\\n- " + scCl)
          + (d3brut == scS and d5 == scS ? "" : "\\n- 3 et 5 min dans le sens " + scMot)
          + (d240 == -scS ? "\\n- la 4 h est contre : ALIGN n'entre pas" : "")
          + (not moteurActif ? "\\n- dollar : information pour l'or" : scU == 0 ? "\\n- zone repere : ALIGN n'entre pas seul ici" : f_zoneEntree(scU, scS) ? "" : "\\n- RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins" : "70 ou plus"))
-string scEtat = scE == 3 and scOk ? "RETEST VALIDE ET CONFIRME" : vSens != 0 ? "POSITION ACTIVE" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
-string scAction = scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
+string scEtat = scE == 3 and scOk ? "RETEST VALIDE ET CONFIRME" : vSens != 0 ? "POSITION ACTIVE" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE) + (scCtr ? ", " + scRep + " EN COURS" : "")
+string scAction = (scCtr ? "ne prends pas le " + scMot + " pendant ce mouvement. " : "") + (scE == 1 ? "Attendre le retour vers " + f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
      : scE == 2 or scE == 3 and not scOk ? (scE == 2 ? "Le prix teste la zone" : "La zone tient") + ". Attendre la " + scCl + "."
      : scE == 3 ? (d240 == -scS or scU == 0 ? "Confirme, mais ALIGN n'entre pas ici : voir ce qui manque." : "Confirme. Attendre le message d'entree.")
      : scE == 4 ? "Suivre Entree, SL et TP traces sur le graphique."
-     : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
+     : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens.")
 f_lit(int d, float v) => (d == scS ? "dans le sens" : d == -scS ? "encore contre" : "neutre") + ", RSI " + str.tostring(v, "#") + (v <= 30 ? " TROP VENDU" : v >= 70 ? " TROP ACHETE" : "")
 // Une seule ecriture, servie au tableau et a Telegram : ils ne peuvent pas dire autre chose l'un que l'autre.
 string scLu = "M1 : " + (virS * scS == 1 ? "retournement casse, " : (scS == 1 ? virA : virV) == 1 ? "retournement si " + f_px(scS == 1 ? virH : virB) + " casse, " : "") + f_lit(etat.d1, etat.rsi1)
      + "\\nM3 : " + f_lit(d3brut, rsi3) + "\\nM5 : " + f_lit(d5, rsi5) + "\\nM15 : " + f_lit(d15, rsi15) + "\\nH1 : " + f_lit(d60, etat.rsi60) + "\\nH4 : " + f_lit(d240, etat.rsi240)
-string scNivx = scE < 1 or scE > 3 ? "" : "Niveau a tester : " + f_deux(scNiv) + "\\nRetest : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + " (" + scN + ")\\n"
-     + (scS == 1 ? "Resistance" : "Support") + " a surveiller : " + f_deux(scOpp) + " (" + oN + ")\\nDeclencheur : " + scCl + f_bipTop(scV) + "\\nIl manque :" + (scManque == "" ? " rien, attendre le message d'entree" : scManque)
-var table ts = table.new(placeScen == "Haut droite" ? position.top_right : position.top_center, 1, 3)
-f_sc(int l, string b, color c) => table.cell(ts, 0, l, b, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=c)
+string scNivx = not scVif ? "" : "Niveau a tester : " + f_deux(scNiv) + "\\nRetest : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + " (" + scN + ")\\n"
+     + (scS == 1 ? "Resistance" : "Support") + " a surveiller : " + f_deux(scOpp) + " (" + oN + ")\\nDeclencheur : " + scCl + f_bipTop(scV)
+string scMq = not scVif ? "" : "Il manque :" + (scManque == "" ? " rien, attendre le message d'entree" : scManque)
+var table ts = table.new(placeScen == "Haut droite" ? position.top_right : placeScen == "Haut centre" ? position.top_center : position.top_left, 3, 3)
+// Trois colonnes : le scenario tient au-dessus du tableau. Premiere ligne vide : la legende de TradingView passe dessus.
+f_sc(int k, int l, string b, color c) => table.cell(ts, k, l, b, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=c)
 f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\\n" + f_deux(v), c, c, cote == 1 ? label.style_label_lower_left : label.style_label_upper_left)
 if barstate.islast and bonneUT and placeScen != "Masque"
     color scC = scE % 5 == 0 ? color.gray : scS == 1 ? #1b8f5a : #c0392b
-    f_sc(0, "SCENARIO " + scMot + " : " + scEtat + "\\nACTION : " + scAction, scC)
-    f_sc(1, scLu, FOND_DUREE)
-    f_sc(2, scNivx, FOND_DUREE)
-    if scNivx != ""
+    f_sc(0, 0, " ", na)
+    f_sc(0, 1, "SCENARIO " + scMot + " : " + scEtat + "\\nACTION : " + scAction, scCtr ? #b8560b : scC)
+    table.merge_cells(ts, 0, 1, 2, 1)
+    f_sc(0, 2, scLu, FOND_DUREE)
+    f_sc(1, 2, scNivx + scVers, FOND_DUREE)
+    f_sc(2, 2, scMq, FOND_DUREE)
+    if scVif
         f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, -scS)
         f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, scS)
         if scU == 0
@@ -271,15 +282,17 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scE <= 1 and scAvant > 1 or scE == 4
         scDit := false
     bool scNeuve = scE == 1 and math.abs(close - scNiv) <= 3 * atr15 and time - nz(scBip) >= 1200000 and (math.abs(scB - nz(scBipB)) > 0.5 * atr15 or time - scBip >= 14400000)
-    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " + scMot : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " + scMot : scE == 5 and scAvant != 5 ? "❌ SCENARIO " + scMot + " INVALIDE" : ""
+    string scSuite = scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 3 and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
+    bool scMvt = not scNeuve and not (scDit and scSuite != "") and scRep != "" and virS != virS[1] and math.abs(close - virX) >= 0.75 * atr15
+    string scTitre = scNeuve ? "📍 SCENARIO " + scMot + " EN PREPARATION" : scMvt ? (virS == 1 ? "📈 " : "📉 ") + scRep : scDit and scSuite != "" ? scSuite + scMot : ""
     if scNeuve
         scDit  := true
         scBip  := time
         scBipB := scB
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
-             + "\\n" + (scNivx == "" ? "" : scNivx + "\\n") + scLu + "\\nACTION : " + scAction + "\\nInformation : attends le message d'entree."
-        alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scS) + (scNeuve ? f_jp("zone_low", scB) + f_jp("zone_high", scH) : "") + f_jtexte(tSc)), alert.freq_once_per_bar_close)
+             + "\\n" + (scVers == "" ? "" : str.substring(scVers, 1) + "\\n") + (scVif ? scNivx + "\\n" + scMq + "\\n" : "") + scLu + "\\nACTION : " + scAction + "\\nInformation : attends le message d'entree."
+        alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scMvt ? virS : scS) + (scNeuve ? f_jp("zone_low", scB) + f_jp("zone_high", scH) : "") + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 
 ''', "avant"),
     ("            progD := progD or danger\n", '''        // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
@@ -310,6 +323,23 @@ CINQ = '''f_cinq() =>
 '''
 
 
+# Meme texte affiche, ecrit plus court : TradingView refuse au-dela de 100 256 unites. f_deux(x) EST f_px(x) + f_bipTop(x), f_de(a, b) EST « a - b ».
+COURT = """f_deux(float v) => f_px(v) + f_bipTop(v)
+f_de(float a, float b) => f_px(a) + " - " + f_px(b)
+"""
+BIP = 'f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""\n'
+
+
+def court(s):
+    a, b = s.split(BIP)
+    return a + BIP + COURT + _court(b)
+
+
+def _court(b):
+    b = re.sub(r"f_px\((\w+)\) *\+ f_bipTop\(\1\)", r"f_deux(\1)", b)
+    return re.sub(r'f_px\(([\w.]+)\) \+ " - " \+ f_px\(([\w.]+)\)', r"f_de(\1, \2)", b)
+
+
 def remplacer(s, a, b):
     assert s.count(a) == 1, (s.count(a), a[:80])
     return s.replace(a, b)
@@ -325,6 +355,7 @@ def complet(marche):
     # f_cinq doit exister avant son appel : il est remonte juste apres f_reperes.
     s = remplacer(s, CINQ, "")
     s = remplacer(s, "[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu", CINQ + "[fvgSousBas, fvgSousHaut, fvgSurBas, fvgSurHaut, liqAu")
+    s = court(s)
     s = remplacer(s, 'indicator("ALIGN TABLEAU", shorttitle="TABLEAU"', f'indicator("TABLEAU {marche}", shorttitle="TABLEAU {marche}"')
     return remplacer(s, "var array<box> trous = array.new<box>()\n", f'''if barstate.islast and not str.contains(syminfo.ticker, "{MARCHES[marche]}")
     runtime.error("TABLEAU {marche} : mauvais graphique")
@@ -333,12 +364,13 @@ var array<box> trous = array.new<box>()
 
 
 def sans_ajouts(s, marche):
-    """Retire les dessins : doit redonner la v64 octet pour octet."""
+    """Retire les dessins : doit redonner la v64 octet pour octet, aux ecritures courtes de court() pres."""
     s = s.replace(CINQ, "")
     s = re.sub(r"if barstate\.islast and not str\.contains\(syminfo\.ticker, \"\w+\"\)\n    runtime\.error[^\n]*\n", "", s)
     for a, b in LIBELLES:
-        s = s.replace(b, a)
+        s = s.replace(_court(b), _court(a))
     for repere, texte, ou in reversed(AJOUTS):
+        repere, texte = (repere, texte) if texte in s else (_court(repere), _court(texte))
         s = s.replace(texte + repere if ou == "avant" else repere + texte, repere)
     return s.replace(f'indicator("TABLEAU {marche}", shorttitle="TABLEAU {marche}"', 'indicator("ALIGN TABLEAU", shorttitle="TABLEAU"')
 

@@ -12,7 +12,14 @@ V64 = p.OFFICIEL.read_text(encoding="utf-8")
 class TroisTableaux(unittest.TestCase):
     def test_sans_les_dessins_c_est_l_officielle_au_caractere_pres(self):
         for m in p.MARCHES:
-            self.assertEqual(p.sans_ajouts(p.complet(m), m), V64)
+            self.assertEqual(p.sans_ajouts(p.complet(m), m), p.court(V64))
+
+    def test_l_ecriture_courte_ne_change_aucun_texte(self):
+        """f_deux et f_de, redeplies par leur definition, redonnent la v64 (un double espace entre deux operations mis a part)."""
+        s = p.court(V64).replace(p.COURT, "")
+        s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
+        s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
+        self.assertEqual(s, V64.replace("f_px(aEnt)  + f_bipTop(aEnt)", "f_px(aEnt) + f_bipTop(aEnt)"))
 
     def test_les_trois_sont_identiques_sauf_nom_et_marche(self):
         def neutre(m):
@@ -41,7 +48,7 @@ class TroisTableaux(unittest.TestCase):
 
     def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
         s = p.complet("BTC")
-        for x in ('"Niveau a tester : " + f_deux(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_px(cible) + f_bipTop(cible)', '"\\nStop en place  " + f_px(stopEff) + f_bipTop(stopEff)', '"\\nStop en place  " + f_deux(stopEff)'):
+        for x in ('"Niveau a tester : " + f_deux(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_deux(cible)', '"\\nStop en place  " + f_deux(stopEff)'):
             self.assertIn(x, s)
 
     def test_taille_et_fichiers_a_jour(self):
