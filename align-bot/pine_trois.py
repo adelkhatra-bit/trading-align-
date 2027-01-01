@@ -191,28 +191,36 @@ int trS = vSens != 0 ? 0 : virS != 0 ? virS : virV == 1 ? -1 : virA == 1 ? 1 : 0
 // La zone la plus proche dans le sens s ; u : unite de la zone du moteur, 0 = repere d'ou le moteur n'entre pas seul.
 array<float> zbS = na(zb) ? array.new<float>() : zb
 array<float> zhS = na(zb) ? array.new<float>() : zh
-// La zone la plus proche devant ref : sous lui pour un long, au-dessus pour un short. dedans : si le prix est deja dans la zone, son autre
-// bord compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix.
-f_cible(int s, float ref, bool dedans) =>
+// La zone la plus proche devant ref : sous lui pour un long, au-dessus pour un short. Si le prix est deja dans la zone, son autre bord
+// compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix. Le 6e est le suivant, au moins 0,25 ATR plus loin :
+// 14 h 30, « il peut pousser encore un peu ». Une seule passe : TradingView recopie la fonction a chaque appel.
+f_cible(int s, float ref) =>
     float b = na
     float h = na
     float r = na
     string n = ""
     int u = 0
+    float q = na
+    vv = array.new<float>()
     bb = array.concat(f_reperesDe(s, false), zbS)
     hh = array.concat(f_reperesDe(s, true), zhS)
     array<string> nn = array.from("order block 15 min", "order block 1 h", "order block 4 h", s == 1 ? "resistance cassee" : "support casse")
     for [x, bx] in bb
         bool e = x > 3
         float hx = array.get(hh, x)
-        float v = s == 1 ? (hx < ref ? hx : dedans and bx < ref ? bx : na) : bx > ref ? bx : dedans and hx > ref ? hx : na
-        if (not e or array.get(zr, math.max(x - 4, 0)) == s) and (v - nz(r, v - s)) * s > 0
+        float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na
+        bool o = not e or array.get(zr, math.max(x - 4, 0)) == s
+        array.push(vv, o ? v : na)
+        if o and (v - nz(r, v - s)) * s > 0
             b := bx
             h := hx
             r := v
             u := e ? array.get(zt, x - 4) : 0
             n := e ? (s == 1 ? "support " : "resistance ") + f_force(u) : array.get(nn, x)
-    [b, h, n, u, r]
+    for v in vv
+        if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
+            q := v
+    [b, h, n, u, r, q]
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
@@ -229,11 +237,8 @@ var int    mvBip = na
 int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 // Adel, 1er janvier 2027, 13 h 36 : « le retest short, c'est ou le marche doit s'arreter » en montant : au-dessus des bougies. « Il doit revenir
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
-[rlB, rlH, rlN, rlU, rtL] = f_cible(1, close, true)
-[rsB, rsH, rsN, rsU, rtS] = f_cible(-1, close, true)
-// 14 h 30 : « il peut pousser encore un peu » : le niveau suivant, derriere celui qu'on attend.
-[_, _, _, _, rtL2] = f_cible(1, rtL - 0.25 * atr15, false)
-[_, _, _, _, rtS2] = f_cible(-1, rtS + 0.25 * atr15, false)
+[rlB, rlH, rlN, rlU, rtL, rtL2] = f_cible(1, close)
+[rsB, rsH, rsN, rsU, rtS, rtS2] = f_cible(-1, close)
 // Le dollar, lu sur TradingView dans la page de l'or : information, jamais un filtre (mesure du 1er janvier : il n'ameliore pas les trades).
 [dxS, dxR, _, _] = request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", f_dir())
 // Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
@@ -304,25 +309,23 @@ string scDol = estOr ? "💵 Dollar " + f_lit(dxS, dxR) + (dxS * scS == 0 ? ", n
 string scSui = "↕ Si ca pousse : " + f_px(rtS2) + " en haut, " + f_px(rtL2) + " en bas\\n" + scDol
 string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETEST LONG : " + f_px(rtL) + " (" + rlN + ")\\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_px(scB) + " - " + f_px(scH) + ", 50 % " + f_px((scB + scH) / 2) + "\\n🕯 Declencheur : " + scCl + "\\n" : "")
-f_tx(int c, int r, string s) => table.cell_set_text(t, c, r + DECAL, s)
-f_rt(float v, float w, string s, color c, string st) => f_marque(v, "👆 RETEST " + s + " doit s'arreter ici\\n" + f_deux(v) + "\\nsi ca pousse : " + f_px(w), c, c, st)
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scSui + scMq)
     table.cell_set_bgcolor(t, 0, 1, scC)
     if scVif
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
-        f_tx(0, 2, "Prix, " + scMot + " attendu")
+        table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + scMot + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
-        f_tx(1, 2, f_px(close) + " → " + f_px(scP))
-        f_tx(3, 2, f_top(close) + " → " + f_top(scP))
+        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scP))
+        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scP))
         for [i, v] in scPx
             if scLibre
-                f_tx(0, i + 3, array.get(scNom, i))
-                f_tx(1, i + 3, f_px(v))
-                f_tx(3, i + 3, f_top(v))
-    f_rt(rtS, rtS2, "SHORT\\nla hausse", #c0392b, label.style_label_lower_left)
-    f_rt(rtL, rtL2, "LONG\\nla baisse", #1b8f5a, label.style_label_upper_left)
+                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
+                table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
+                table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
+    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -363,28 +366,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 ]
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
-# Les deux lignes du tableau, ecrites une fois : meme affichage (top vide = une seule case large).
 LIBELLES = [
-    ('''f_ligne(int r, string a, string b) =>
-    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
-    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
-// Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
-f_face(int r, string a, string b, string top) =>
-    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
-    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
-    table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
-''', '''f_face(int r, string a, string b, string top) =>
-    table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
-    table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
-    table.merge_cells(t, 1, r + DECAL, top == "" ? 5 : 2, r + DECAL)
-    if top != ""
-        table.cell(t, 3, r + DECAL, top, text_color=color.new(color.yellow, 20), text_size=tx, text_halign=text.align_right)
-        table.merge_cells(t, 3, r + DECAL, 5, r + DECAL)
-f_ligne(int r, string a, string b) => f_face(r, a, b, "")
-'''),
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
