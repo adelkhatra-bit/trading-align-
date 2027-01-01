@@ -83,7 +83,7 @@ class TroisTableaux(unittest.TestCase):
     def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
         """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, close)", "rtS, rtS2] = f_cible(-1, close)", "array.push(vv, s == 1 ? b : h)", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
+        for x in ("float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "array.push(vv, s == 1 ? b : h)", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard = random.Random(1)
         for _ in range(2000):
@@ -186,6 +186,17 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("teJ", t)      # la mesure vit dans la page d'essais
             for interdit in ("il va aller", "ira au TP", "garanti"):
                 self.assertNotIn(interdit, "".join(x for _, x, _ in p.AJOUTS).lower())
+
+    def test_couleurs_et_cote_de_la_bougie(self):
+        """18 h 29 : LONG en vert, SHORT en rouge, jamais melanges ; retest short au-dessus de la bougie, retest long en dessous."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertIn("= f_cible(1, math.min(low, low[1]))", t)
+            self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
+            self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
+            self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
+            self.assertIn("i == 1 ? #b8560b : scVu == 1 ? #1b8f5a : #c0392b", t)
+            self.assertNotIn("mvC ? #b8560b", t)
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""
