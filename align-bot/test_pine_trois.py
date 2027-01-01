@@ -23,6 +23,7 @@ class TroisTableaux(unittest.TestCase):
         s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
         s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
         s = re.sub(r"f_jsuivi\(scenSuivi, (\w+)\)", r"f_jscen(scenSuivi) + f_jsens(\1) + f_jpos()", s)
+        s = re.sub(r"f_jss\((\w+), (\w+)\)", r"f_jscen(\1) + f_jsens(\2)", s)
         for nom, a, v in p.COTES:
             s = re.sub(rf"{nom}\((\w+)\)", rf'(\1 == 1 ? "{a}" : "{v}")', s)
         self.assertEqual(s, V64.replace("f_px(aEnt)  + f_bipTop(aEnt)", "f_px(aEnt) + f_bipTop(aEnt)"))
@@ -74,14 +75,14 @@ class TroisTableaux(unittest.TestCase):
     def test_le_declencheur_est_sur_la_zone(self):
         """13 h 31 : le declencheur SHORT etait dessine sous le prix, loin de la zone."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(scTr)', ajoute)
+        self.assertIn('string scCl = "cloture 1 min " + (scS == 1 ? "au-dessus de " : "sous ") + f_px(f_tr())', ajoute)
         self.assertIn("math.min(scH, nz(cP, scH)) : math.max(scB, nz(cQ, scB))", ajoute)
         self.assertIsNone(re.search(r"\bscV\b", ajoute))
 
     def test_retest_short_au_dessus_du_prix_et_retest_long_en_dessous(self):
         """13 h 36 : « c'est pas normal que le retest short soit en dessous des bougies ». Meme regle que f_cible, rejouee sur des zones au hasard."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("float v = (ref - pr) * s > 0 ? pr : dedans and (ref - lo) * s > 0 ? lo : na", "(na(r) or (v - r) * s > 0)", "= f_cible(1, close, true)", "= f_cible(-1, close, true)"):
+        for x in ("float v = s == 1 ? (hx < ref ? hx : dedans and bx < ref ? bx : na) : bx > ref ? bx : dedans and hx > ref ? hx : na", "(v - nz(r, v - s)) * s > 0", "= f_cible(1, close, true)", "= f_cible(-1, close, true)"):
             self.assertIn(x, ajoute)
         hasard = random.Random(1)
         for _ in range(2000):

@@ -2206,7 +2206,8 @@ f_de(float a, float b) => calc.f_px(a) + " - " + calc.f_px(b)
 f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
 f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
 f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
-f_jsuivi(string r, int s) => calc.f_jscen(r) + calc.f_jsens(s) + f_jpos()
+f_jss(string r, int s) => calc.f_jscen(r) + calc.f_jsens(s)
+f_jsuivi(string r, int s) => f_jss(r, s) + f_jpos()
 
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
@@ -2462,7 +2463,7 @@ if zoneArrivee
         scenHaut := arrHaut
         scenSens := arrSens
         string tArr = f_texteZone(arrSens, arrBas, arrHaut, arrRang, arrSens == 1 ? a1Touches : v1Touches, arrSens == 1 ? a1Dist : v1Dist, false, arrSens == 1 ? cP : cQ)
-        f_info(tArr, "ZONE_APPROCHEE", calc.f_jscen(scenZone) + calc.f_jsens(arrSens) + calc.f_jp("zone_low", arrBas) + calc.f_jp("zone_high", arrHaut))
+        f_info(tArr, "ZONE_APPROCHEE", f_jss(scenZone, arrSens) + calc.f_jp("zone_low", arrBas) + calc.f_jp("zone_high", arrHaut))
 // ═══ SCENARIO SUIVI SANS ENTREE ═══
 // Adel, 27 decembre 16 h 12 : « le marche est venu dans la zone numero 1 short, il l'a testee, ensuite il a casse la zone du bas. Donc le
 // short etait valide ». La 4 h etait contre : aucune entree, et Telegram restait muet. Memes etapes que le moteur (contact, structure
@@ -2652,7 +2653,7 @@ if pTouchee
         scenHaut := pH
         scenSens := pS
         string tTou = f_texteZone(pS, pB, pH, prT, array.get(zt, prT), 0.0, true, pC)
-        f_info(tTou, "ZONE_APPROCHEE", calc.f_jscen(scenZone) + calc.f_jsens(pS) + calc.f_jp("zone_low", pB) + calc.f_jp("zone_high", pH))
+        f_info(tTou, "ZONE_APPROCHEE", f_jss(scenZone, pS) + calc.f_jp("zone_low", pB) + calc.f_jp("zone_high", pH))
 if pCassee != 0
     float suivB = pCassee == 1 ? a1Bas  : v1Bas
     float suivH = pCassee == 1 ? a1Haut : v1Haut
@@ -2662,7 +2663,7 @@ if pCassee != 0
          + "\nPrix  " + calc.f_px(close)
          + (autre ? "\nProchaine zone " + (pCassee == 1 ? "d'achat  " : "de vente  ") + f_de(suivB, suivH) : "")
          + "\nInformation seulement, attends ENTRY READY."
-    f_info(tMort, "PREPARATION", calc.f_jscen(scenZone) + calc.f_jsens(pCassee))
+    f_info(tMort, "PREPARATION", f_jss(scenZone, pCassee))
 // Adel, 27 decembre 22 h 13 : « il a ete tape 2 fois, il n'a pas signale la prealerte ». Le BTC revenait sur son sommet (50 285, puis 50 270)
 // avant une chute de 630 points, sans aucune zone connue a cet endroit. Information seulement, une fois toutes les 4 h par cote : prendre ces
 // retours contre la 4 h perd (-10 042 et -16 868 points, 122 jours).
@@ -2684,14 +2685,14 @@ float reN = nz(retS, retA)
 if not na(reN)
     int reS = na(retS) ? 1 : -1
     string tRet = "👀 RETOUR SUR LE DERNIER " + (reS == 1 ? "CREUX" : "SOMMET") + " — " + syminfo.ticker + "\nNiveau  " + f_deux(reN) + "\nRetournement possible, aucune zone ici" + (nz(d240) == -reS ? " et la 4 h est CONTRE" : "") + "\nInformation seulement, attends ENTRY READY."
-    f_info(tRet, "PREPARATION", calc.f_jscen(scenZone) + calc.f_jsens(reS))
+    f_info(tRet, "PREPARATION", f_jss(scenZone, reS))
 if nCasse or pCasse
     string tCas0 = "👀 TRAIT CASSE, SANS ENTREE — " + syminfo.ticker + "  " + f_avl(nSens)
          + (pCasse ? "\nLe prix s'est approche " + str.tostring(pN) + " fois sans toucher la zone, puis une bougie 1 min a ferme " : "\nLa zone a ete touchee, puis une bougie 1 min a ferme ") + f_cote(nSens) + calc.f_px(nTrait)
          + "\nPrix  " + calc.f_px(close)
          + "\nN'entre pas : " + (pCasse ? "la zone n'a pas ete touchee" + (nz(d240) == -nSens ? " et la 4 h est CONTRE" : "") : nz(d240) == -nSens ? "la 4 h est CONTRE" : "zone 15 min sans surcharge 5 et 15 min avant")
          + "\nInformation seulement, attends ENTRY READY."
-    f_info(tCas0, "PREPARATION", calc.f_jscen(nRef) + calc.f_jsens(nSens))
+    f_info(tCas0, "PREPARATION", f_jss(nRef, nSens))
 // ═══ ZONES D'ATTENTE ET ZONE VISEE ═══
 // La boite grise « ZONE APPROCHEE » et ses traits blancs PREVU sont retires : « quand il n'y a pas de position, on reste en
 // normal, carre rouge ou carre vert » (Adel, 26 decembre). L'approche reste annoncee dans Telegram et dans le tableau.
@@ -2875,10 +2876,8 @@ f_cible(int s, float ref, bool dedans) =>
     for [x, bx] in bb
         bool e = x > 3
         float hx = array.get(hh, x)
-        float pr = s == 1 ? hx : bx
-        float lo = s == 1 ? bx : hx
-        float v = (ref - pr) * s > 0 ? pr : dedans and (ref - lo) * s > 0 ? lo : na
-        if (not e or array.get(zr, math.max(x - 4, 0)) == s) and not na(v) and (na(r) or (v - r) * s > 0)
+        float v = s == 1 ? (hx < ref ? hx : dedans and bx < ref ? bx : na) : bx > ref ? bx : dedans and hx > ref ? hx : na
+        if (not e or array.get(zr, math.max(x - 4, 0)) == s) and (v - nz(r, v - s)) * s > 0
             b := bx
             h := hx
             r := v
@@ -2889,7 +2888,6 @@ var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scB  = na
 var float  scH  = na
-var string scN  = ""
 var int    scU  = 0
 var int    scT  = na
 var bool   scOk = false      // la cloture 1 min de confirmation est faite
@@ -2916,7 +2914,7 @@ if barstate.isconfirmed
         scE := 0
     else if scE <= 1 and (math.abs(note) >= 3 or scS == 0)
         scS := int(math.sign(note))
-[cB1, cH1, cN1, cU1, _] = f_cible(scS, close + scS * 0.25 * atr15, false)
+[cB1, cH1, _, cU1, _] = f_cible(scS, close + scS * 0.25 * atr15, false)
 // Adel, 1er janvier 2027, 13 h 36 : « le retest short, c'est ou le marche doit s'arreter » en montant : au-dessus des bougies. « Il doit revenir
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
 [_, _, rlN, _, rtL] = f_cible(1, close, true)
@@ -2947,15 +2945,13 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if scE <= 1
             scB := scMot2 ? pB : cB1
             scH := scMot2 ? pH : cH1
-            scN := scMot2 ? "zone solide" : cN1
             scU := scMot2 ? 60 : cU1
             scOk := false
             scE := scS == 0 or na(scB) ? 0 : f_touche(scS, scS == 1 ? scH : scB) ? 2 : 1
             scT := time
 float scNiv = scS == 1 ? scH : scB      // le bord que le prix doit venir tester
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
-float scTr = f_tr()
-string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(scTr)
+string scCl = "cloture 1 min " + f_cote(scS) + calc.f_px(f_tr())
 bool   scVif = scE >= 1 and scE <= 3
 // Adel, 1er janvier 2027, 12 h 29 : « regarde le retracement a la baisse, il l'a pas dit », 12 h 34 : « anticipe les retracements ».
 // POSSIBLE : surcharge 1, 3 et 5 min et dernier creux (sommet) 1 min pas encore casse. Jamais une entree.
@@ -2965,7 +2961,7 @@ string mvN  = (mvS == 1 ? "REBOND A LA HAUSSE " : "REPLI A LA BAISSE ") + (mvV =
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + calc.f_px(math.abs(close - mvX)) + " depuis " + calc.f_px(mvX) + "\n🕯 Fini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + calc.f_px(virH) : "sous " + calc.f_px(virB))
      + "\nArret probable " + calc.f_px(mvS == 1 ? rtS : rtL) + (trS == -mvS ? ", surcharge" : "") + "\n"
 string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
-     + (not moteurActif or scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
+     + (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
      + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = f_stopBloc(scNiv, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
@@ -2980,7 +2976,7 @@ f_niveaux() =>
         a += array.get(scNom, i) + "  " + calc.f_px(v) + "\n"
         b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
     a + b + "\n"
-string scEtat = scVif and scOk ? (mvC and mvV != 0 ? "RETEST CONFIRME, EN PAUSE" : "RETEST VALIDE ET CONFIRME") : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
+string scEtat = scVif and scOk ? "RETEST VALIDE ET CONFIRME" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
 string scAction = mvC and mvV != 0 ? "Pas de " + scMot + " pendant ce mouvement." : scE == 1 ? "Attendre le retour vers " + calc.f_px(scNiv) + ", puis la confirmation. N'entre pas encore."
      : scVif and not scOk ? "Attendre la " + scCl + "."
      : scVif ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
@@ -2991,7 +2987,6 @@ string scLu = "🧭 M1 " + f_lit(etat.d1, etat.rsi1) + ", M3 " + f_lit(d3brut, r
      + "\n🧭 M15 " + f_lit(d15, rsi15) + ", H1 " + f_lit(d60, etat.rsi60) + ", H4 " + f_lit(d240, etat.rsi240)
 string scNivx = "🔎 RETEST SHORT : " + calc.f_px(rtS) + " (" + rsN + ")\n🔎 RETEST LONG : " + calc.f_px(rtL) + " (" + rlN + ")\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_de(scB, scH) + ", 50 % " + calc.f_px((scB + scH) / 2) + "\n🕯 Declencheur : " + scCl + "\n" : "")
-f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\n" + f_deux(v), c, c, cote == 1 ? label.style_label_lower_left : label.style_label_upper_left)
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scS == 1 ? #1b8f5a : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\nSCENARIO " + scMot + " : " + scEtat + "\n" + mvT + "ACTION : " + scAction + "\n" + scNivx + scMq)
@@ -3002,8 +2997,8 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
                 table.cell_set_text(t, 1, i + 3 + DECAL, calc.f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-    f_attente(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici", #c0392b, 1)
-    f_attente(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici", #1b8f5a, -1)
+    f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_deux(rtS), #c0392b, #c0392b, label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_deux(rtL), #1b8f5a, #1b8f5a, label.style_label_upper_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
@@ -3026,7 +3021,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
              + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (scVif ? f_niveaux() : "") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scNivx + scLu
-        f_info(tSc, "PREPARATION", calc.f_jsens(scS) + (scNeuve ? calc.f_jp("zone_low", scB) + calc.f_jp("zone_high", scH) : ""))
+        f_info(tSc, "PREPARATION", calc.f_jsens(scS))
 
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
@@ -3040,20 +3035,20 @@ if preAlerte
          + (parMeche ? "\nValide par  2 meches sur la zone, RSI ok" : "")
          + "\n" + f_grosses(gSens)
          + "\nN'entre pas encore : attends que le prix revienne a l'entree. Le message ENTRE TOUT DE SUITE arrive."
-    f_info(tPre, "PREPARATION", calc.f_jscen(scenPlan) + calc.f_jsens(gSens))
+    f_info(tPre, "PREPARATION", f_jss(scenPlan, gSens))
 // La pre-alerte n'a pas donne d'entree : le dire une fois, avec la raison.
 if bonneUT and refusNeuf
     string tRef = "⛔ PAS D'ENTREE — " + syminfo.ticker + "  " + refus
          + (nz(gSens[1]) != 0 ? "\nN'entre pas. Si tu as place un ordre, retire-le." : "\nN'entre pas.")
     int sensRef = str.startswith(refus, "ACHAT") ? 1 : str.startswith(refus, "VENTE") ? -1 : nz(gSens[1])
     // Refus d'un retournement jamais annonce : trace avec sa raison, sans faire sonner le telephone.
-    f_info(tRef, nz(gSens[1]) != 0 ? "PREPARATION" : "REFUS", calc.f_jscen(scenPlan) + calc.f_jsens(sensRef))
+    f_info(tRef, nz(gSens[1]) != 0 ? "PREPARATION" : "REFUS", f_jss(scenPlan, sensRef))
 // Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
 if bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
     string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + f_avl(gSens)
          + "\nEntree prevue  " + f_deux(gEnt)
          + "\nN'entre pas encore : attends ENTRE TOUT DE SUITE."
-    f_info(tRel, "PREPARATION", calc.f_jscen(scenPlan) + calc.f_jsens(gSens))
+    f_info(tRel, "PREPARATION", f_jss(scenPlan, gSens))
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
