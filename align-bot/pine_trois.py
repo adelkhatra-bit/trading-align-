@@ -140,8 +140,8 @@ f_obVif() =>
     ('if barstate.islast and voirZones\n    while array.size(trous) > 0', '''var array<label> milieux = array.new<label>()
 // 15 h 18 : « pourquoi il y a des doubles SL, des deux cotes ? ». Un seul plan a la fois : celui d'ALIGN s'il en prevoit un (sens et entree),
 // sinon celui du retest. Graphique, tableau, case Prix et Telegram suivent la meme regle.
-int   scAs = 0
-float scAe = na
+int          scAs = 0
+array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB)
@@ -303,7 +303,7 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS)
-array<float> scPx = array.from(scP, scSL, scT1, scT2, scT3)
+array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn      // le plan affiche, et lui seul
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
 f_niveaux() =>
@@ -337,8 +337,8 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
         table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scC)
-        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(scAs == 0 ? scP : scAe))
-        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(scAs == 0 ? scP : scAe))
+        table.cell_set_text(t, 1, 2 + DECAL, f_px(close) + " → " + f_px(array.get(scPx, 0)))
+        table.cell_set_text(t, 3, 2 + DECAL, f_top(close) + " → " + f_top(array.get(scPx, 0)))
         for [i, v] in scPx
             if scAs == 0
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scNom, i))
@@ -374,7 +374,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
         scBipB := scP * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
-             + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (not scVif ? "" : scAs == 0 ? f_niveaux() : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(scAe) + "\\n") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
+             + (scS == 1 ? "\\n🟩 " : "\\n🟥 ") + f_avl(scS) + " possible\\n" + (not scVif ? "" : scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(array.get(scPx, 0)) + "\\n") + mvT + "👉 " + scAction + "\\n" + scMq + "\\n" + scNivx + scLu
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         alert(f_bip(tSc, f_jbase("PREPARATION") + f_jsens(scS) + f_jtexte(tSc)), alert.freq_once_per_bar_close)
 
@@ -401,7 +401,7 @@ LIBELLES = [
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
-    ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAe := entPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
+    ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAn := nivPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),
     ('blocAB, blocAH, blocVB, blocVH] = request.security(syminfo.tickerid, "5", f_reperes(1), calc_bars_count=600)', 'blocAB, blocAH, blocVB, blocVH, vif5AB, vif5AH, vif5VB, vif5VH] = request.security(syminfo.tickerid, "5", f_cinq(), calc_bars_count=600)'),
