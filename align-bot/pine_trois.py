@@ -349,7 +349,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
         for [i, v] in scPx
             if not na(v) and (i > 0 or scOk)
                 color cP2 = not scOk ? color.gray : i == 1 ? color.red : color.green
-                f_marque(v, (i == 0 ? "✅ RETEST " + scMot + " CONFIRME" : array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, i == 0 and scS == -1 ? label.style_label_upper_left : label.style_label_lower_left)
+                f_marque(v, (i == 0 ? "✅ " : "") + "RETEST " + scMot + (i == 0 ? " CONFIRME" : "\\n" + array.get(scNom, i)) + "\\n" + f_deux(v), cP2, cP2, i == 0 and scS == -1 ? label.style_label_upper_left : label.style_label_lower_left)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
