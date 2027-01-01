@@ -5,7 +5,9 @@ on:
   # Le bot de production tourne sur le calendrier et sur demande uniquement.
   # Une validation de code ne doit jamais relancer un worker de plusieurs heures.
   schedule:
-    - cron: "0 */6 * * *"
+    # Un robot vit 5 h 50. Lancé toutes les 6 h, avec 6 à 14 min de retard GitHub (106 lancements mesurés en décembre), il laissait
+    # 5 à 15 min de trou à chaque fois. Toutes les 3 h : le suivant est prêt bien avant la fin, l'ancien lui passe la main.
+    - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
       duree_longue:

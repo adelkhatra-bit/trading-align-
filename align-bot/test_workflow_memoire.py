@@ -73,6 +73,17 @@ class MemoireDuBot(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", bloc)
         self.assertNotIn("cancel-in-progress: true", bloc)
 
+    def test_le_suivant_est_toujours_lance_avant_la_fin_du_robot(self):
+        import re
+        crons = re.findall(r'- cron: "(\d+) \*/(\d+) \* \* \*"', self.t)
+        self.assertEqual(len(crons), 1)
+        minute, heures = map(int, crons[0])
+        self.assertEqual(24 % heures, 0)      # intervalle constant, minuit compris
+        duree = 21000
+        self.assertIn(f"|| '{duree}' }}}}", self.t)
+        retard_max, controles = 30 * 60, 10 * 60      # 14 min au plus mesurées ; validation plafonnée à 10 min
+        self.assertLess(heures * 3600 + retard_max + controles, duree)
+
     def test_permissions_minimales(self):
         entete = self.t[self.t.index("permissions:"):self.t.index("jobs:")]
         self.assertIn("actions: read", entete)
