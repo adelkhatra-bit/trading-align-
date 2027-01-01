@@ -388,7 +388,7 @@ f_niveaux() =>
         b += array.get(array.from("entrée ", ", SL ", ", TP ", " / ", " / "), i) + f_top(v)
     a + b + "\\n"
 string scEtat = scVif and scOk ? "RETEST VALIDE ET CONFIRME" : array.get(array.from("PAS ENCORE DE ZONE", "NIVEAU A SURVEILLER", "RETEST EN COURS", "RETEST VALIDE, CONFIRMATION EN ATTENTE", "ENTREE AUTORISEE", "SCENARIO INVALIDE"), scE)
-string scAction = scE == 1 ? "Attendre que le prix touche " + f_px(scP) + ", puis le declencheur."
+string scAction = teO ? "TEST OUVERT. Seul son SL compte, il avance avec le prix." : scE == 1 ? "Attendre que le prix touche " + f_px(scP) + ", puis le declencheur."
      : scVif and not scOk ? "Attendre la " + scCl + "."
      : scVif ? "Confirme. ALIGN n'entre que si son message d'entree arrive."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
@@ -473,6 +473,8 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and not teO an
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # Entree TEST ouverte : les traits « annule » et « confirme » du plan en attente s'effacent, un seul plan a l'ecran.
+    ("    if voirZones and bonneUT and vSens == 0\n        bool  procheA", "    if voirZones and bonneUT and vSens == 0 and not teO\n        bool  procheA"),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
     ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
     ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
