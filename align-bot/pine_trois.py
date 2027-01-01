@@ -474,7 +474,7 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and not teO an
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
     # Entree TEST ouverte : les traits « annule » et « confirme » du plan en attente s'effacent, un seul plan a l'ecran.
-    ("    if voirZones and bonneUT and vSens == 0\n        bool  procheA", "    if voirZones and bonneUT and vSens == 0 and not teO\n        bool  procheA"),
+    ('    if voirZones and solide and bonneUT and vSens == 0\n        bool  procheA', '    if voirZones and solide and bonneUT and vSens == 0 and not teO\n        bool  procheA'),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
     ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
     ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
