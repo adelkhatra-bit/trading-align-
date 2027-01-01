@@ -242,3 +242,10 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Robot : AUTO_TRADE 0 et TOPSTEP_REEL 0, aucun ordre chez un courtier.
 - NON VÉRIFIÉ en réel : première entrée, direct et stop suiveur sur Telegram.
 - Suite complète : 3 329 tests, 0 échec, 33 ignorés.
+
+## 20 h 36 à 20 h 51 : présentation d'origine du plan, pré-alerte du sens suivant, plus de page d'essai à l'écran
+- « Arrête de me parasiter mon écran avec tes tests » : ALIGN bridge est fermée et sans indicateur. Ne plus ouvrir de page d'essai chez Adel : compilation et contrôles sans affichage.
+- Plan prévu (entrée, SL, TP) au bord gauche du bloc, comme le plan d'origine ; la colonne de droite ne porte plus que les RETEST et le 50 %.
+- Défaut trouvé : à 20 h 31, « ZONE TOUCHEE, RETEST SHORT » est parti sans pré-alerte, parce que le long d'avant n'était parti que de 0,85 ATR. La pré-alerte du sens suivant part maintenant dès 0,5 ATR, quand le tracé précédent s'efface.
+- Posé : BTC v61.0, GOLD v59.0, DOLLAR v46.0 = commit ba630d6c. Moteur identique à 73e0858f. Alertes : BTC et GOLD renouvelées (v61 / v59), DOLLAR 6414214188 (v42, aucun message de scénario sur le dollar).
+- Suite complète : 3 329 tests, 0 échec, 33 ignorés.
