@@ -200,7 +200,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
             self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
             self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
-            self.assertIn("i == 1 ? #b8560b : not scOk ? color.gray : scVu == 1 ? #1b8f5a : #c0392b", t)
+            self.assertIn("color cP2 = i == 1 ? #b8560b : color.gray\n", t)
             self.assertNotIn("mvC ? #b8560b", t)
 
     def test_repli_probable_dessine_sans_rien_toucher(self):
@@ -220,7 +220,8 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
             self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
-            self.assertIn('scOk ? "RETEST " + scMot + " CONFIRME" : "A SURVEILLER " + scMot + " prevu"', trace)
+            self.assertIn('"A SURVEILLER " + scMot + (scOk ? "\\nretest confirme, attendre l\'entree" : " prevu")', trace)
+            self.assertNotIn("#c0392b", trace)      # 20 h 50 : gris jusqu'a l'entree validee par le moteur
             self.assertIn("label.new(bar_index - 50, v,", trace)      # 20 h 36 : au bord gauche, comme le plan d'origine ; la droite reste aux RETEST
             self.assertNotIn("f_marque(", trace)
             self.assertNotIn("(TEST)", t)      # 20 h 15 : « ton truc test, je veux pas de doublon »
