@@ -1,0 +1,73 @@
+//@version=6
+// Mesure seule (1er janvier 2027, 19 h 34) : apres une poussee en surcharge, jusqu'ou revient le prix avant de repartir ? Aucun signal, aucune alerte.
+indicator("ALIGN ESSAIS", shorttitle="ALIGN ESSAIS", overlay=true)
+atr15 = request.security(syminfo.tickerid, "15", ta.atr(14)[1], lookahead=barmerge.lookahead_on)
+r1 = ta.rsi(close, 14)
+r3 = request.security(syminfo.tickerid, "3", ta.rsi(close, 14)[1], lookahead=barmerge.lookahead_on)
+r5 = request.security(syminfo.tickerid, "5", ta.rsi(close, 14)[1], lookahead=barmerge.lookahead_on)
+f_n(float r, int s) => (nz(r, 50) - 50) * s >= 20 ? 1 : 0
+f_mes(int s) =>
+    var bool on = false
+    var float H = na
+    var float L = na
+    var float H0 = na
+    var int t0 = 0
+    var int t50 = 0
+    var int n = 0
+    var int a38 = 0
+    var int a50 = 0
+    var int a62 = 0
+    var int rep = 0
+    var int cas = 0
+    var float ext = 0.0
+    var float dur = 0.0
+    var bool b38 = false
+    var bool b50 = false
+    var bool b62 = false
+    float hi = s == 1 ? high : low
+    float lo = s == 1 ? low : high
+    float hh = s == 1 ? ta.highest(high, 90) : ta.lowest(low, 90)
+    float ll = s == 1 ? ta.lowest(low, 90) : ta.highest(high, 90)
+    int bh = s == 1 ? ta.highestbars(high, 90) : ta.lowestbars(low, 90)
+    int bl = s == 1 ? ta.lowestbars(low, 90) : ta.highestbars(high, 90)
+    if on
+        if not b50 and (hi - H) * s > 0
+            H := hi
+        else if b50 and (hi - H) * s > 0
+            rep += 1
+            on := false
+        else if b50 and (lo - L) * s < 0
+            cas += 1
+            on := false
+        if on
+            float e = H - L
+            if not b38 and (lo - (H - 0.38 * e)) * s <= 0
+                b38 := true
+                a38 += 1
+            if not b50 and (lo - (H - 0.5 * e)) * s <= 0
+                b50 := true
+                a50 += 1
+                t50 := bar_index
+                dur += bar_index - t0
+                ext += math.abs(H - H0) / atr15
+            if not b62 and (lo - (H - 0.62 * e)) * s <= 0
+                b62 := true
+                a62 += 1
+        if bar_index - t0 > 240
+            on := false
+    else if bh >= -2 and bl < bh and f_n(r1, s) + f_n(r3, s) + f_n(r5, s) >= 2 and math.abs(hh - ll) >= atr15
+        on := true
+        H := hh
+        L := ll
+        H0 := hh
+        t0 := bar_index
+        b38 := false
+        b50 := false
+        b62 := false
+        n += 1
+    (s == 1 ? "HAUSSE " : "BAISSE ") + "n=" + str.tostring(n) + " 38=" + str.tostring(a38) + " 50=" + str.tostring(a50) + " 62=" + str.tostring(a62) + " repart=" + str.tostring(rep) + " casse=" + str.tostring(cas) + " min50=" + str.tostring(dur / math.max(a50, 1), "#") + " pousse=" + str.tostring(ext / math.max(a50, 1), "#.##")
+string u = f_mes(1)
+string d = f_mes(-1)
+var table t = table.new(position.top_center, 1, 1)
+if barstate.islast
+    table.cell(t, 0, 0, "MESURE bars=" + str.tostring(bar_index) + "\n" + u + "\n" + d, text_color=color.yellow, bgcolor=color.black)
