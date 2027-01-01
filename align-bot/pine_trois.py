@@ -909,6 +909,7 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
                     bool pris = w > 0 and (close - open) * s > 0
                     if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
+                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
@@ -948,6 +949,7 @@ CHAMPS = """    int d3 = 0
     float bAh = na
     float bVb = na
     float bVh = na
+    string bkN = ""
 """
 LIBRE = "vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000))"
 
@@ -967,8 +969,11 @@ def avec_strategie(s):
         ('[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())      // affichage seulement\n', "int d3brut = etat.d3\nfloat rsi3 = etat.rsi3\n"),
         ("nz(d3brut), rsi3, rt3, nz(bg3))", "nz(d3brut), rsi3, etat.rt3, etat.bg3)"),
         ("    [d5,   rsi5, rt5, bg5]   = request", '    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", f_dir())\n    [d5,   rsi5, rt5, bg5]   = request'),
-        ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh) : na"),
-        ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", order block 15 min reteste et confirme en 1 min. Regle recente" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
+        ("raB, raH, rvB, rvH) : na", "raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN) : na"),
+        ('(accordStrict ? ", le prix a touche l\'entree annoncee"', '(etat.bk ? ", au prix du marche" : accordStrict ? ", le prix a touche l\'entree annoncee"'),
+        # Adel, 23 h 13 : « qu'il justifie pourquoi il donne un point d'entree. Est-ce qu'il y a un order block ou un support ? » Zone, 3 et 5 min, RSI : ceux du moteur.
+        ('         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict', '         + "\\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + f_px(planBas) + " / " + f_px(planHaut)) + " touche, confirme en 1 min"'
+         ' + "\\n3 min " + f_mot(d3brut) + ", 5 min " + f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")\n         + "\\n" + f_grosses(aSens)\n         + "\\n" + verdict'),
         # Le robot n'accepte sur l'or un SL de moins d'un ATR 15 min que pour un order block declare (0,10 a 0,75 ATR) : 4 entrees sur 8 auraient ete refusees.
         ('f_jsens(aSens)\n         + f_jp("entry", aEnt)', 'f_jsens(aSens) + (etat.bk ? ",\\"ob\\":true" : "")\n         + f_jp("entry", aEnt)'),
         # En attente de son retest, le breaker block est un niveau de retest comme les autres : pre-alerte, trace, tableau.
@@ -977,7 +982,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 30)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 45)'),
     ):
         s = remplacer(s, a, b)
     return s

@@ -48,7 +48,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 30)
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 23, 45)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -335,6 +335,7 @@ type Etat
     float bAh = na
     float bVb = na
     float bVh = na
+    string bkN = ""
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -1375,6 +1376,7 @@ f_moteur() =>
                     bool pris = w > 0 and (close - open) * s > 0
                     if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
+                        bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
@@ -1653,7 +1655,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - joursMesure * 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - joursMesure * 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2357,12 +2359,13 @@ if scenSuivi == ""
 // 1. le plan vient d'etre trace sur le graphique : memes chiffres que les barres
 if planAffiche and not bipPlan
     string tPlan = "✅ ENTRY READY, ENTREE CONFIRMEE — " + syminfo.ticker + "  " + bipSens
-         + "\n👉 ENTRE TOUT DE SUITE" + (etat.bk ? ", order block 15 min reteste et confirme en 1 min. Regle recente" : ", le prix a touche l'entree annoncee")
+         + "\n👉 ENTRE TOUT DE SUITE" + (etat.bk ? ", au prix du marche" : ", le prix a touche l'entree annoncee")
          + "\nEntree  " + f_deux(aEnt)
          + "\nStop  "   + f_deux(aStop)
          + "\nTP 1  "   + f_deux(aObj1)
          + (nbObj >= 2 and not na(aObj2) ? "\nTP 2  " + f_deux(aObj2) : "")
          + (nbObj >= 3 and not na(aObj3) ? "\nTP 3  " + f_deux(aObj3) : "")
+         + "\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ") + calc.f_px(planBas) + " / " + calc.f_px(planHaut)) + " touche, confirme en 1 min" + "\n3 min " + calc.f_mot(d3brut) + ", 5 min " + calc.f_mot(d5) + ". RSI 5 min " + str.tostring(rsi5, "0") + ", 15 min " + str.tostring(rsi15, "0")
          + "\n" + f_grosses(aSens)
          + "\n" + verdict + " — " + raison
     string jPlan = f_jbase("PLAN") + calc.f_jscen(scenPlan) + (vSens != 0 ? f_jid() : "") + calc.f_jsens(aSens) + (etat.bk ? ",\"ob\":true" : "")
