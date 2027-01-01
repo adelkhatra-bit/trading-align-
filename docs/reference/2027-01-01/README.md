@@ -149,3 +149,12 @@ Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de ni
 - Mesure du moteur, or, 10 jours : mêmes 8 trades, 5 gagnants, +16,1 avant, +14,5 après ; un TP 1 de plus atteint. BTC, 7 jours : 2 trades, 0 gagnant (le rejeu de 16 h 19 en listait 3 : le nombre varie avec l'historique chargé).
 - Replay BTC du 1er janvier, entrée TEST SHORT 49 499,49 : SL 49 576,99 à 14 h 58, puis 49 482,85 (15 h 20), 49 372,22 (15 h 28), 49 328,02 (15 h 34), 49 317,66 (15 h 40). Étiquette orange « SL SUIVEUR ».
 - Retour à l'ancien état : BTC v42.0, GOLD v40.0, DOLLAR v25.0.
+
+## 17 h 08 à 17 h 40 : sens attendu, short annoncé pendant un TEST LONG
+- Scripts installés : TABLEAU BTC v47.0, GOLD v45.0, DOLLAR v33.0 = commit f1f32ecc. Alertes : BTC 6413775088, GOLD 6413773598, DOLLAR 6413773597. Non installées : BTC v48, GOLD v46, DOLLAR v34 (inversion) ; GOLD v42 (trop longue : 100 436 pour 100 256) et DOLLAR v31 ne compilent pas.
+- Cause du « LONG attendu » près d'un retest short : un scénario confirmé gardait son sens jusqu'à 2 ATR ou 4 h, et le plan LONG d'ALIGN passait devant un retest short plus proche. Maintenant, le sens suit le niveau qui arrive s'il est plus proche, et le plan contraire d'ALIGN s'efface.
+- Pendant un TEST ouvert, le sens contraire est annoncé sur Telegram avec SES niveaux ; case Prix : « TEST LONG ouvert / Puis SHORT attendu ». Une pré-alerte d'approche par sens et par 20 minutes.
+- Niveau de retest : jamais au-delà du prix ; tolérance de contact 5 % de l'ATR 15 min (17 h 12 : sommet 49 121,87 pour un niveau à 49 122,21).
+- Réel : TP 1 à 16 h 57, SL déplacé à 17 h 13, TP 2 à 17 h 19 (TEST LONG 48 904,82) ; « RETEST CONFIRME, SHORT » à 17 h 31 min 01 s, webhook livré. Le robot a publié l'état « préparation » après chaque envoi. Message Telegram TEST : journal du passage 53157968863 pas encore disponible.
+- Mesures : BTC, 7 jours, 75 trades, 32 gagnants, +3 137 (48 longs, 28 shorts). L'or figure dans le rapport de 17 h 40.
+- Inversion (un signal contraire ferme le TEST protégé et ouvre l'autre sens), niveaux d'avant 16 h 30 : BTC +1 648 au lieu de +2 037 ; or -18 au lieu de -20. Non retenue, code retiré.
