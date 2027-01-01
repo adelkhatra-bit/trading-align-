@@ -269,7 +269,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // 15 h 04 : meme niveau retouche apres confirmation : rien de neuf, pas de deuxieme « confirme ».
-        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or math.abs((tch == 1 ? rtL[1] : rtS[1]) - scP) > 0.25 * atr15)
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or not scOk)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -391,10 +391,6 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
-    # Les huit lignes de duree en boucle : meme affichage, le code n'est recopie qu'une fois.
-    ('f_reste(ut), text_color=color.white', 'ut, text_color=color.white'),
-    ('    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))\n    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))\n    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))\n    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))\n    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))\n    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))\n    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))\n    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))\n',
-     '    array<string> rR = array.from(f_reste("1"), f_reste("3"), f_reste("5"), f_reste("15"), f_reste("60"), f_reste("240"), f_reste("D"), f_reste("W"))\n    array<int> rD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))\n    array<float> rV = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)\n    array<float> rT = array.from(etat.rt1, rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)\n    array<int> rB = array.from(nz(etat.bg1), nz(bg3), nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))\n    for [i, n] in array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")\n        f_duree(3 + i, n, array.get(rR, i), array.get(rD, i), array.get(rV, i), array.get(rT, i), array.get(rB, i))\n'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
     ('f_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement\n     + "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\n',
      'string jFixe = "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\nf_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement + jFixe\n'),
@@ -474,6 +470,82 @@ var array<box> trous = array.new<box>()
 ''')
 
 
+# Ce que le nom du graphique fixe une fois pour toutes (le script refuse tout autre marche).
+FIXES = {
+    "GOLD": {"estOr": True, "estBtc": False, "estDollar": False, "solide": True, "moteurActif": True},
+    "BTC": {"estOr": False, "estBtc": True, "estDollar": False, "solide": True, "moteurActif": True},
+    "DOLLAR": {"estOr": False, "estBtc": False, "estDollar": True, "solide": False, "moteurActif": False},
+}
+
+
+def _fin(l, i):
+    """Fin de l'expression commencee en i : parenthese ou virgule de meme niveau, ou fin de ligne. Donne aussi la place du « : » du meme niveau."""
+    prof, chaine, tern, deux = 0, False, 0, None
+    while i < len(l):
+        c = l[i]
+        if chaine:
+            i += c == "\\"
+            chaine = c != '"'
+        elif c == '"':
+            chaine = True
+        elif l.startswith("//", i):
+            break
+        elif c in "([":
+            prof += 1
+        elif c in ")]":
+            if prof == 0:
+                break
+            prof -= 1
+        elif c == "," and prof == 0:
+            break
+        elif prof == 0 and c == "?":
+            tern += 1
+        elif prof == 0 and l.startswith(" : ", i):
+            if tern == 0 and deux is None:
+                deux = i
+            tern -= 1
+        i += 1
+    return deux, i
+
+
+def figer(s, marche):
+    """Retire le code des autres marches, qui ne s'execute jamais sur celui-ci : choix « marche ? a : b » et blocs « if ». Aucun calcul change."""
+    fixes, sortie, lignes, i = FIXES[marche], [], s.split("\n"), 0
+    while i < len(lignes):
+        l = lignes[i]
+        if l.strip().startswith("//"):
+            sortie.append(l)
+            i += 1
+            continue
+        suite = i + 1 < len(lignes) and re.match(r" +(?:[+:?]|and |or )", lignes[i + 1]) is not None
+        k = 0
+        while m := re.compile(r"(?:(?<=\()|(?<== )|(?<=, )|(?<==> )|(?<= \? )|(?<= : ))(%s) \? " % "|".join(fixes)).search(l, k):
+            k = m.start() + 1
+            if l[:m.start()].count('"') - l[:m.start()].count('\\"') & 1:
+                continue
+            deux, fin = _fin(l, m.end())
+            if deux is None or fin == len(l) and suite:
+                continue
+            garde = l[m.end():deux] if fixes[m.group(1)] else l[deux + 3:fin]
+            # « a + » devant un choix sans parentheses n'existe pas en Pine : l'expression gardee prend la place de tout le choix.
+            l = l[:m.start()] + garde.rstrip() + l[len(l[:fin].rstrip()):]
+            k = m.start()
+        bloc = re.match(r"( *)if (?:.* and )?(not )?(%s)(?= and |\s*(?://.*)?$)" % "|".join(fixes), l)
+        if bloc and " or " not in re.sub(r"\([^()]*\)", "", re.sub(r'"[^"]*"', "", l)) and fixes[bloc.group(3)] == bool(bloc.group(2)):
+            retrait, f = len(bloc.group(1)), i + 1
+            while f < len(lignes) and (not lignes[f].strip() or len(lignes[f]) - len(lignes[f].lstrip()) > retrait):
+                f += 1
+            if f < len(lignes) and re.match(r" *else\b", lignes[f]):      # un « else » suit : on ne touche pas
+                sortie.append(l)
+                i += 1
+                continue
+            i = f
+            continue
+        sortie.append(l)
+        i += 1
+    return "\n".join(sortie)
+
+
 def sans_ajouts(s, marche):
     """Retire les dessins : doit redonner la v64 octet pour octet, aux ecritures courtes de court() pres."""
     s = s.replace(CINQ, "")
@@ -514,4 +586,4 @@ if __name__ == "__main__":
     d = pathlib.Path(sys.argv[1])
     d.mkdir(parents=True, exist_ok=True)
     for m in MARCHES:
-        (d / f"TABLEAU_{m}.pine").write_text(alleger(complet(m)), encoding="utf-8")
+        (d / f"TABLEAU_{m}.pine").write_text(alleger(figer(complet(m), m)), encoding="utf-8")

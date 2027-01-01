@@ -115,21 +115,37 @@ class TroisTableaux(unittest.TestCase):
         for x in ('"Prix, " + scMot + " attendu"', 'f_px(close) + " → " + f_px(scP)', 'request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])'):
             self.assertIn(x, ajoute)
         for m in p.MARCHES:
-            s = p.alleger(p.complet(m))
+            s = p.alleger(p.figer(p.complet(m), m))
             self.assertLessEqual(s.count("request.security("), 40)
             self.assertEqual(len([l for l in s.split("\n") if "dxS" in l and not l.startswith(("int dxS", "string dol", "string scDol"))]), 0)      # aucun filtre ne le lit
 
     def test_la_zone_suivante_touchee_pendant_la_pause_est_donnee(self):
         """1er janvier, 13 h 47 - 13 h 48 : 49312.90 casse, 49199.06 touche a 49205.65 ; le long etait cache par la pause de 3 minutes."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS", ajoute)
+        self.assertIn("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or not scOk)", ajoute)
         self.assertNotIn("if scE != 5 and (tch", ajoute)
         self.assertIn("scBip := na", ajoute)
         self.assertIn("scP != scP[1]", ajoute)
 
+    def test_figer_ne_retire_que_le_code_des_autres_marches(self):
+        for l, m, attendu in (
+            ("x = estBtc ? 5.0 : gainMini", "GOLD", "x = gainMini"),
+            ("x = estOr ? 1 : estBtc ? 2 : f(a, b)", "BTC", "x = 2"),
+            ('f(a, estBtc ? "x : y" : g(1, 2), c)', "GOLD", "f(a, g(1, 2), c)"),
+            ("x = (solide ? a and b : c) + 1", "GOLD", "x = (a and b) + 1"),
+            ("x = (solide ? a : b ? c : d) + 1", "DOLLAR", "x = (b ? c : d) + 1"),
+            ("x = ok and solide", "GOLD", "x = ok and solide"),
+            ("x = solide ? a\n     : b", "GOLD", "x = solide ? a\n     : b"),
+            ("if a and not solide\n    b := 1\nc = 2", "GOLD", "c = 2"),
+            ("if a and not solide\n    b := 1\nc = 2", "DOLLAR", "if a and not solide\n    b := 1\nc = 2"),
+            ("if a or estDollar\n    b := 1", "GOLD", "if a or estDollar\n    b := 1"),
+            ("if moteurActif\n    b := 1\nelse\n    b := 2", "DOLLAR", "if moteurActif\n    b := 1\nelse\n    b := 2"),
+        ):
+            self.assertEqual(p.figer(l, m), attendu)
+
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
-            s = p.alleger(p.complet(m))
+            s = p.alleger(p.figer(p.complet(m), m))
             self.assertLessEqual(mots(s), 30400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 

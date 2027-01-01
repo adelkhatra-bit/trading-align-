@@ -128,7 +128,7 @@ int SURCHARGE_15_MS = 2 * 3600000
 f_utEntree(int ut, int s, int tVendu, int tAchete) => ut >= UT_ENTREE_MINI or time - (s == 1 ? tVendu : tAchete) <= SURCHARGE_15_MS
 // Verrou : or et BTC gardent TOUJOURS les reglages mesures pour eux, quoi que dise la fenetre de reglages.
 // Le 24 decembre de 00 h 31 a 00 h 40, l'alerte BTC a tourne avec les reglages de l'or, choisis dans la mauvaise liste.
-string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensReglage
+string sensSource = "H1 + H4"
 // Adel, 26 decembre : « pourquoi le marche il est parti a 48 710 et on n'a pas pu l'attraper ? »
 // Reponse mesuree : le BTC ATTENDAIT la bougie de confirmation. Le 26 decembre a 04h25, au creux
 // a 48 738, le moteur etait VENDEUR et l'est reste pendant les +537 points qui ont suivi, parce que
@@ -144,14 +144,14 @@ string sensSource = estOr ? "H1 + H4" : estBtc ? "M15 + M5 (actuel)" : sensRegla
 // aux entrees sur rebond RSI (rejetees le 26).
 // AUCUN CODE NOUVEAU : le comportement existe deja et l'or s'en sert (son infobulle mesure
 // +24 593 contre +11 721). Seul le verrou du BTC change. Pas de doublon.
-bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage
+bool entreeAuBord = true
 // Adel, 25 decembre : " hier j'avais pris une belle position sur le gold et je me suis fait SL,
 // ensuite le marche a fait le TP3. Le stop suiveur etait descendu trop bas. "
 // La mesure de l'infobulle le disait deja : coller le stop a la structure SORT TROP TOT, coute 811 EUR
 // sur 70 jours d'or (+12 707 au lieu de +13 518) et creuse davantage (1 665 au lieu de 1 417).
 // L'or etait pourtant force a true : il tournait contre sa propre mesure. Les deux marches suivent
 // desormais l'echelle des objectifs seule, comme le BTC le faisait deja.
-bool suivreStruct = estOr ? false : estBtc ? false : structReglage
+bool suivreStruct = false
 // Adel, 25 decembre : « stop 3 ATR / objectif 15 ATR ». Mesure du jour, 30 jours de
 // BTC en 5 min, memes signaux, seules les sorties changent :
 // CHIFFRES CORRIGES le 25 decembre. La premiere mesure laissait les positions SE
@@ -176,23 +176,23 @@ bool suivreStruct = estOr ? false : estBtc ? false : structReglage
 // (+3 713 a +12 880) quand la 1re passe au negatif, avec un pire creux 28 % plus petit.
 // Sert UNIQUEMENT a afficher ou attendre : aucun calcul d'entree ne le lit.
 int   rangZone = (estBtc or estOr) ? 3 : 1
-float capStop  = estBtc ? 3.0 : 2.0
-float gainCible = estBtc ? 5.0 : gainMini
+float capStop  = 2.0
+float gainCible = gainMini
 // Zones : chaque marche garde les siennes, quoi que dise la fenetre de reglages. Adel, 25 decembre :
 // " fais en sorte que ca soit automatique [...] je n'ai pas besoin de reprendre les reglages a chaque fois ".
 // BTC : 600 pivots et la semaine, pour retrouver ses grosses resistances (3 zones -> plus de 20).
 // Or : 150 pivots et pas de semaine, le reglage MESURE (+575 points du 19 octobre au 24 decembre).
-int  pivotsGardes     = estBtc ? 600 : estOr ? 150 : pivotsMax
-bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine
+int  pivotsGardes     = 150
+bool semaineDansZones = false
 // Le reglage " valeur d'un point " est celui du micro or. BTC : montants pour 1 BTC entier. Ailleurs : aucun montant.
-float vPoint = estOr ? valeurPoint : estBtc ? 1.0 : na
-string vUnite = estBtc ? " $/BTC" : " $"
+float vPoint = valeurPoint
+string vUnite = " $"
 // Le declencheur : 1 min sur l'or ; 5 min sur le BTC, ou les frais mangent les petits mouvements de la 1 min.
 // Mesure du 23 decembre, 9 semaines (19 octobre - 22 decembre), 30 points de frais par trade :
 //   1 min                          1 038 trades, -11 739 points
 //   5 min                            492 trades,  +5 208 points, 6 semaines gagnantes sur 9
 //   5 min sans entree au retest      399 trades, +11 293 points, 7 semaines gagnantes sur 9  <- retenu, EN TEST
-string utDecl  = estBtc ? "5" : "1"
+string utDecl  = "1"
 string nomDecl = "1 min"
 // Le moteur, ses mesures et les alertes tournent sur les bougies de 1 minute. Affiche en 10 min ou en 4 h, il
 // rejouait avec d'autres bougies et inventait une position jamais annoncee (or, 24 decembre, vente a 3 653,88).
@@ -339,7 +339,7 @@ type Etat
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
 bool jourFiltre = estOr and refuserContre and not solide
-float stopMini = estOr ? 1.0 : 0.0
+float stopMini = 1.0
 bool zoneCouleur = estBtc
 bool accordStrict = estOr or estBtc
 bool slStructure = modeSL == "Structure"
@@ -386,7 +386,7 @@ f_piv() =>
         // Or : 60 jours au plus, toutes les unites de temps disposent alors des memes zones. Mesure, memes trades.
         // BTC : tout l'historique. Du 3 au 6 decembre 2026 il evoluait sous ses 60 derniers jours : sans zone, plus une
         // seule entree, et +515 points au lieu de +5 856 sur la semaine.
-        while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (estBtc ? 5000 : joursOr))
+        while array.size(p) > pivotsGardes or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - (joursOr))
             array.shift(p)
             array.shift(j)
             change := true
@@ -445,7 +445,7 @@ f_b5() =>
 // cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
 // Dernier sommet / creux M5 significatif (3 bougies de chaque cote).
 // Couleur d'une zone : 1 = verte (achat), -1 = rouge (vente). La derniere cloture 1 h nette decide.
-f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => calc.f_role(array.get(zb, y), array.get(zh, y), estOr ? seuilOr : atr15, closes1h)
+f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => calc.f_role(array.get(zb, y), array.get(zh, y), seuilOr, closes1h)
 // Order block 5 min : stop a au moins une bougie 15 min moyenne (regle de l'or, le robot la verifie aussi), TP a 1, 2 et 3 fois cette distance.
 f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
 f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
@@ -646,7 +646,7 @@ f_moteur() =>
     // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
     // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
     // garde la mediane des 10 dernieres. Donnee absente ou aberrante : le reglage manuel reprend.
-    [tFut, cFut] = request.security(estBtc ? "CME:MBT1!" : "COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
+    [tFut, cFut] = request.security("COMEX:GC1!", "1", [time, close], ignore_invalid_symbol=true)
     var float[] ecarts = array.new<float>()
     if (estOr or estBtc) and barstate.isconfirmed and timeframe.period == "1" and nz(tFut) == time and not na(cFut)
         array.push(ecarts, cFut - close)
@@ -1021,8 +1021,8 @@ f_moteur() =>
     if cNeuf
         dMeche := cMeche
     [solBas0, solHaut0] = calc.f_solide(m1Sens, m1Ext, solB, solH, solR)
-    float solBas  = solide ? cB : solBas0
-    float solHaut = solide ? cH : solHaut0
+    float solBas  = cB
+    float solHaut = cH
     if solide
         m1Sens := cNeuf ? cS : 0
         m1T    := cNeuf ? time : na
@@ -1050,7 +1050,7 @@ f_moteur() =>
     bool  dansZone = false
 
     if f_recent() and not na(atr15) and atr15 > 0
-        seuil = estOr ? seuilOr : atr15
+        seuil = seuilOr
         marge = 0.25 * atr15
         if timeframe.change("5") or array.size(zb) == 0
             prix = array.new<float>()
@@ -1153,8 +1153,8 @@ f_moteur() =>
             pStop := m1Stop
             pAge  := 0
             [orB0, orH0] = f_zoneOrigine(m1Sens, m1Ext, zb, zh, atr15, closes1h)
-            float orB = solide ? solBas : orB0
-            float orH = solide ? solHaut : orH0
+            float orB = solBas
+            float orH = solHaut
             // Aucune zone au depart du retournement : pas d'entree, plutot qu'une entree dans le vide.
             if na(orB)
                 parM1 := false
@@ -1170,8 +1170,6 @@ f_moteur() =>
                 // Mesure BTC, 122 jours, zones 1 h et 4 h, 30 points de frais, 20 rejeux decales (Coinbase / Bitstamp) :
                 //   retour au bord +16 718 / +6 703   cloture +24 914 / +12 893   cloture copiee 5 min plus tard +24 313 / +14 280
                 // Le stop est plus loin (604 points au lieu de 472 en mediane sur Coinbase). L'or n'avait pas ete mesure a cette date.
-                if (close - bordZone) * m1Sens > 0 and not solide
-                    pEnt := bordZone
         // Tout doit confirmer : sinon, pas de plan.
         if not na(pEnt) and not na(pStop) and nz(pSens) != 0
             if (nouveau and f_surchauffe(int(pSens), rsi5, rsi15)) or strict and f_accord(int(pSens), pEnt, pStop, parM1, d15, d60, d240, corps15, zb, zh, atr15, closes1h) != ""
@@ -1236,11 +1234,6 @@ f_moteur() =>
 
     if pauseTop
         raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
-    if estDollar
-        verdict := "💵 DOLLAR : INFORMATION"
-        fond    := color.new(color.gray, 15)
-        raison  := "Tendance de fond seulement, aucune position ici"
-
     // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
     // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
     // il demarre une fois qu'on a passe l'entree ", et " quand je regarde le SL sur le dollar,
@@ -1452,7 +1445,7 @@ f_moteur() =>
             finPrix := tousTp ? vObj3 : stopEff
             finSens := vSens
             if joursMesure > 0
-                float qPts = (finPrix - vEnt) * vSens - (estBtc ? 30.0 : 0.5)
+                float qPts = (finPrix - vEnt) * vSens - (0.5)
                 qN += 1
                 qG += qPts > 0 ? 1 : 0
                 qP += qPts
@@ -1488,7 +1481,7 @@ f_moteur() =>
             if not na(derC1h) and c1h != derC1h and array.size(zb) > 0
                 array<float> avant = array.copy(closes1h)
                 array.pop(avant)
-                float s1h = estOr ? seuilOr : atr15
+                float s1h = seuilOr
                 for x = 0 to array.size(zb) - 1
                     int ra = calc.f_role(array.get(zb, x), array.get(zh, x), s1h, avant)
                     int rb = calc.f_role(array.get(zb, x), array.get(zh, x), s1h, closes1h)
@@ -1547,9 +1540,6 @@ f_moteur() =>
         array.push(solR, dBloc)
         array.push(solC, na)
     array<int> zr = vives ? array.copy(solR) : na
-    if vives and not solide and array.size(zb) > 0
-        for x = 0 to array.size(zb) - 1
-            array.push(zr, calc.f_role(array.get(zb, x), array.get(zh, x), estOr ? seuilOr : atr15, closes1h))
     // BTC : le SL et les TP que le moteur viserait si le prix rebondissait au bord de chaque zone solide. Meme fonction que la
     // vraie entree (f_objectifs), pour que la pre-alerte et le plan ne puissent pas diverger. AUCUNE decision ne les lit.
     array<float> prS = array.new<float>()
@@ -1575,7 +1565,7 @@ f_moteur() =>
     float rvB = na
     float rvH = na
     if vives and solide and not na(closes1h) and array.size(zb) > 0
-        float sR = estOr ? seuilOr : atr15
+        float sR = seuilOr
         for x = 0 to array.size(zb) - 1
             float bR = array.get(zb, x)
             float hR = array.get(zh, x)
@@ -1589,7 +1579,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solide ? solB : zb) : na, vives ? array.copy(solide ? solH : zh) : na, vives ? array.copy(solide ? solT : zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH) : na
+    (joursMesure == 0 ? barstate.islast or time > timenow - 3 * 86400000 : barstate.islast or time > last_bar_time - 86400000) ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), qN, qG, qP, qL, tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1665,7 +1655,7 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
-f_force(int n) => solide ? (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min") : str.tostring(n) + " rebonds"
+f_force(int n) => (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min")
 float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
@@ -1696,11 +1686,11 @@ int dW = nz(dWbrut)
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
-f_prixTop(float v) => estBtc ? str.tostring(math.round((v + ecartTop) / 5) * 5, "#") : str.tostring(v + ecartTop, format.mintick)
+f_prixTop(float v) => str.tostring(v + ecartTop, format.mintick)
 // Adel, 25 decembre : " on leur donne le montant de top step pour les points
 // d'entree, les SL et les TP ". Meme conversion, mais en NOMBRE, pour pouvoir
 // la mettre dans le message que le robot Telegram relit.
-f_topNum(float v) => na(v) or not aTop ? na : (estBtc ? math.round((v + ecartTop) / 5) * 5 : v + ecartTop)
+f_topNum(float v) => na(v) or not aTop ? na : (v + ecartTop)
 
 // Les trois zones sont annoncees et tracees ; une entree part de la 1 h, de la 4 h, et de la 15 min apres une surcharge.
 f_zoneEntree(int ut, int cote) => not solide or f_utEntree(ut, cote, etat.tVendu, etat.tAchete) or nz(d60) == cote and nz(dD) == cote
@@ -1812,9 +1802,9 @@ f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 bool  niveauxLa = not na(aEnt) and not na(aStop)
 float attendu   = aEnt + nz(ecartTop)
 bool  monPrixOk = monEntree > 0 and not reel and niveauxLa and math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))
-f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + monEntree - aEnt) / (estBtc ? 5 : 0.1)) * (estBtc ? 5 : 0.1), estBtc ? "#" : "#.0") : f_top(v)
+f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + monEntree - aEnt) / (0.1)) * (0.1), "#.0") : f_top(v)
 bool  voirTop   = aTop or monPrixOk
-string titreTop = monEntree <= 0 or reel ? (estBtc ? "TopStep MBT" : "TopStep") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
+string titreTop = monEntree <= 0 or reel ? ("TopStep") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
 
 // Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
 string ligneSens = "5m " + calc.f_fleche(nz(d5)) + "  15m " + calc.f_fleche(nz(d15)) + "  1h " + calc.f_fleche(nz(d60)) + "  4h " + calc.f_fleche(nz(d240)) + "  J " + calc.f_fleche(nz(dD)) + "  S " + calc.f_fleche(nz(dW))
@@ -1848,7 +1838,7 @@ if margeCompte > 0 and plan and estOr
 // TopStep, le montant ". Donc : le prix, le prix TopStep, et ce que ce stop
 // met deja a l'abri en dollars, par contrat.
 float suiAcquis = vSens == 0 or na(vSui) ? na : (vSui - vEnt) * vSens * vPoint
-string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat")
+string suiMontant = na(suiAcquis) ? "" : "   " + (suiAcquis >= 0 ? "+" : "") + str.tostring(suiAcquis, "#.##") + (" $/contrat")
 string ligneSui = vSens == 0 ? "—"
      : na(vSui) ? "stop d'origine " + calc.f_px(vStop)
      : calc.f_px(vSui) + suiMontant
@@ -2049,7 +2039,7 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     f_voyant(2, r, calc.f_rsi(v, rt), calc.f_teinte(v > 50 ? 1 : -1, calc.f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
     f_voyant(3, r, calc.f_surcharge(v), #ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)
     f_voyant(4, r, calc.f_fleche(b), calc.f_teinte(b, false), 0)
-    table.cell(t, 5, r, ut, text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
+    table.cell(t, 5, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
 if barstate.islast
@@ -2070,13 +2060,14 @@ if barstate.islast
     f_titre(3, "Surcharge")
     f_titre(4, "Bougie")
     f_titre(5, "Cloture")
-    array<string> rR = array.from(calc.f_reste("1"), calc.f_reste("3"), calc.f_reste("5"), calc.f_reste("15"), calc.f_reste("60"), calc.f_reste("240"), calc.f_reste("D"), calc.f_reste("W"))
-    array<int> rD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))
-    array<float> rV = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)
-    array<float> rT = array.from(etat.rt1, rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)
-    array<int> rB = array.from(nz(etat.bg1), nz(bg3), nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))
-    for [i, n] in array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")
-        f_duree(3 + i, n, array.get(rR, i), array.get(rD, i), array.get(rV, i), array.get(rT, i), array.get(rB, i))
+    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
+    f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))
+    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
+    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
+    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
+    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
+    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
+    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
     if estOr or estBtc
         f_face(1, "", "TradingView", titreTop)
     f_face(2, "Prix", calc.f_px(close), f_top(close))
@@ -2092,8 +2083,8 @@ if barstate.islast
     bool auPlan = vSens != 0 or gSens != 0
     // BTC : la zone solide la plus proche de chaque cote, jamais les anciennes petites zones du moteur.
     string prochesBtc = (na(a1Haut) ? "—" : calc.f_px(a1Haut)) + " / " + (na(v1Bas) ? "—" : calc.f_px(v1Bas))
-    f_ligne(10, auPlan ? "Zone du plan" : solide ? "Achat / short" : grise ? "Zone visee " + (sensSur ? (apSens == 1 ? "▲" : "▼") : "?") : "Zone du prix",
-         auPlan ? (na(affBas) ? "—" : calc.f_px(affBas) + " - " + calc.f_px(affHaut)) : solide ? prochesBtc : grise ? calc.f_px(apBas) + " - " + calc.f_px(apHaut) : na(zBas) ? "—" : calc.f_px(zBas) + " - " + calc.f_px(zHaut))
+    f_ligne(10, auPlan ? "Zone du plan" : "Achat / short",
+         auPlan ? (na(affBas) ? "—" : calc.f_px(affBas) + " - " + calc.f_px(affHaut)) : prochesBtc)
     if ligneContrats != ""
         f_ligne(14, "Contrats", ligneContrats)
 
@@ -2220,7 +2211,7 @@ string bipSens     = aSens == 1 ? "ACHAT (long)" : "VENTE (short)"
 
 // Le dollar, lu sur TradingView dans la page de l'or et ecrit dans ses messages : information, jamais un filtre (mesure du 1er janvier : il
 // n'ameliore pas les trades). Meme seuil que le robot : 0,03 % en 1 h. Muet si sa derniere bougie a plus d'une heure.
-[dxP, dxV, dxT] = request.security(estOr ? "TVC:DXY" : syminfo.tickerid, "15", [close, 100 * (close / close[4] - 1), time])
+[dxP, dxV, dxT] = request.security("TVC:DXY", "15", [close, 100 * (close / close[4] - 1), time])
 int dxS = dxV > 0.03 ? 1 : dxV < -0.03 ? -1 : 0
 string dol = estOr and time - dxT < 3600000 ? "\n💵 Dollar " + str.tostring(dxP, "#.###") + " " + calc.f_fleche(dxS) + " " + str.tostring(dxV, "#.###") + " % en 1 h" : ""
 // Adel, 24 decembre : " ne te base jamais que sur les petites unites de temps ". Chaque entree montre les grosses.
@@ -2278,7 +2269,7 @@ var int    scenSens = 0       // 0 = marche indecis, compatible avec les deux se
 var float  planBas  = na      // la zone d'ou part le plan annonce, figee avec sa reference
 var float  planHaut = na
 var string scenPlan = ""      // la preparation, l'entree et la position en cours
-string scenNeuf = (estBtc ? "BTC" : estOr ? "OR" : "AUTRE") + "-" + str.format_time(time, "yyMMdd-HHmm", "Europe/Paris")
+string scenNeuf = ("OR") + "-" + str.format_time(time, "yyMMdd-HHmm", "Europe/Paris")
 // La sortie et le suivi gardent la reference de LEUR position, meme si un nouveau plan nait sur la meme bougie.
 string scenSuivi = nz(vSens[1]) != 0 ? scenPlan : ""
 bool scenPrep = gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
@@ -2381,7 +2372,7 @@ float arrDistMaxi = 0.25
 // pre-alerte » : 150 points, et 9 points sur l'or (meme proportion).
 // Mesure BTC, 122 jours, deux places : a 100 points, 7 min d'avance en mediane et 27 a 31 % des zones touchees en moins de 3 min ; a 150
 // points, 11 a 12 min et 19 a 21 %, avec 6 a 7 pre-alertes par jour (4 h contre comprise), touchees dans l'heure 6 fois sur 10.
-float arrPortee = estBtc ? 150.0 : estOr ? 9.0 : arrDistMaxi * atr15
+float arrPortee = 9.0
 var array<float> arrVuBas  = array.new<float>()
 var array<float> arrVuHaut = array.new<float>()
 var array<int>   arrVuT    = array.new<int>()
@@ -2427,7 +2418,7 @@ f_rangZone(float b, float h) =>
             if array.get(zb, i) == b and array.get(zh, i) == h
                 v := i
     v
-int arrRang = solide ? f_rangZone(arrBas, arrHaut) : na
+int arrRang = f_rangZone(arrBas, arrHaut)
 // Le texte d'une zone, a l'approche ou au contact : une seule ecriture pour les deux messages.
 // Adel, 27 decembre 23 h 47 : « l'entree, pourquoi il monte ? Ce n'est pas normal ». L'entree affichee suivait le trait de validation :
 // 49 379, puis 49 875, puis 49 504 pour la meme zone. Elle reste au bord de la zone, d'ou partent le SL et les TP ; le trait bleu dit a part
@@ -2735,7 +2726,7 @@ f_zoneVisee() =>
     if sv != 0
         for rg = 1 to 12
             [bz, hz, tz, dz] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -sv, rg)
-            if not na(bz) and (solide ? bz <= tp and hz >= tp : na(tp) or (sv == 1 ? hz >= tp : bz <= tp))
+            if not na(bz) and (bz <= tp and hz >= tp)
                 b := bz
                 h := hz
                 break
@@ -2937,7 +2928,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scE := loinS > 2 * atr15 or time - scT > 14400000 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // 15 h 04 : meme niveau retouche apres confirmation : rien de neuf, pas de deuxieme « confirme ».
-        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or math.abs((tch == 1 ? rtL[1] : rtS[1]) - scP) > 0.25 * atr15)
+        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or not scOk)
             int a = math.abs(tch)
             scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
@@ -3154,7 +3145,7 @@ if sensBip != 0
              + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
-             + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (estBtc ? vUnite : " $/contrat"))
+             + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (" $/contrat"))
         f_info(tSui, "STOP_DEPLACE", f_jsuivi(scenSuivi, sensBip) + calc.f_jp("stop_suiveur", vSui))
         bipSui := vSui
 else
