@@ -558,7 +558,10 @@ if barstate.isconfirmed
     if (close - rpM) * rpS <= 0      // milieu atteint : fini
         rpS := 0
 if barstate.islast and rpS != 0
-    f_marque(rpM, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " PROBABLE vers\\n" + f_deux(rpM) + "\\n50 % du mouvement, pas une entree", color.aqua, color.new(color.blue, 30), label.style_label_right)
+    // 19 h 57 : « ne le mets pas en plein milieu, mets-le bien dans les bords, avec la ligne ». Trait fin qui part APRES la derniere bougie, texte au bout,
+    // a droite des etiquettes de retest.
+    array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 54, rpM, color=color.aqua, width=1, style=line.style_dotted))
+    array.push(milieux, label.new(bar_index + 54, rpM, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\\n" + f_deux(rpM), style=label.style_label_left, color=color.new(color.blue, 30), textcolor=color.white, size=size.small))
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if teM != ""
