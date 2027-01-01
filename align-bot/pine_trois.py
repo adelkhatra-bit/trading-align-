@@ -454,6 +454,8 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and not teO an
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
+    ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
     ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
     # 15 h 27 : « pas logique de mettre le SL au-dela du long annule » : l'annulation vaut AVANT l'entree, le SL apres. Le texte le dit.
     ('" ANNULE\\nclot. 1 min "', '" ANNULE avant entree\\nsi clot. 1 min "'),
