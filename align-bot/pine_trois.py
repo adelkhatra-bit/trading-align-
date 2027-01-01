@@ -310,8 +310,10 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 // 17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Retest confirme, le prix file vers l'autre niveau,
                 // plus proche : c'est lui qu'on attend.
+                // 20 h 39 : « assure-toi que je recoive bien la prealerte pour le short ». 20 h 31 : zone short touchee sans pre-alerte, le long d'avant n'etait
+                // qu'a 0,85 ATR. Des que son trace s'efface (0,5 ATR), le sens suivant est annonce.
                 float autre = scS == 1 ? rtS : rtL
-                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
+                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > 0.5 * atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)

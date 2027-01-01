@@ -176,7 +176,7 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.complet(m)
             self.assertIn("float autre = scS == 1 ? rtS : rtL", t)
-            self.assertIn("scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0", t)
+            self.assertIn("scOk and mvV == scS and loinS > 0.5 * atr15 and math.abs(close - autre) < atr15 ? 0", t)
             self.assertIn("time - (scS == 1 ? scPreL : scPreS) >= 1200000", t)
             self.assertIn('in teM == "" ? scPs : scPx', t)      # le message du sens contraire porte SES niveaux, pas ceux du TEST ouvert
 
