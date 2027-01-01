@@ -158,3 +158,16 @@ Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de ni
 - Réel : TP 1 à 16 h 57, SL déplacé à 17 h 13, TP 2 à 17 h 19 (TEST LONG 48 904,82) ; « RETEST CONFIRME, SHORT » à 17 h 31 min 01 s, webhook livré. Le robot a publié l'état « préparation » après chaque envoi. Message Telegram TEST : journal du passage 53157968863 pas encore disponible.
 - Mesures : BTC, 7 jours, 75 trades, 32 gagnants, +3 137 (48 longs, 28 shorts). Or, 10 jours, 52 trades, 20 gagnants, +40 (7 longs, 45 shorts).
 - Inversion (un signal contraire ferme le TEST protégé et ouvre l'autre sens), niveaux d'avant 16 h 30 : BTC +1 648 au lieu de +2 037 ; or -18 au lieu de -20 ; avec les niveaux actuels, or -6 au lieu de +40. Non retenue, code retiré.
+
+## 17 h 37 à 18 h 10 : visuel d'Adel séparé des essais, breaker block (RIEN D'INSTALLÉ sur ses pages)
+- Sur les pages BTC et GOLD, le réglage « Entrees TEST » est éteint (v47.0 et v45.0) ; les alertes v47 / v45 envoient encore l'ancienne règle TEST à Telegram.
+- Nouvel indicateur privé « ALIGN ESSAIS » (`USER;62eb0df78a2f4530b8d81bb7c765e51a`), fabriqué par `align-bot/essais/fabriquer.py`. Compilés le 1er janvier, commit 32bea19c : essai BTC (v9), essai GOLD (v10), TABLEAU GOLD (v11). Il sert aussi à compiler sans toucher aux trois scripts.
+- Page séparée impossible : l'abonnement Essential garde 5 pages (GOLD, BTC, DOLLAR, bridge, Anonyme 3). Rien n'a été supprimé.
+- Trois tableaux préparés : plus aucune entrée TEST ; un rejet confirmé garde la main pendant une heure sur un niveau contraire à moins d'un ATR ; « Le marche se retourne a la BAISSE. LONG attendu plus loin, a ... » ; repli en gain : « garde ta position tant que le stop n'est pas touche ».
+
+### SIMULATION (bougies 1 min TradingView, calcul dans la page, frais 5 points BTC et 0,5 or)
+Breaker block 15 min : order block cassé en clôture, structure cassée dans le même sens, retour sur la zone, bougie 1 min de confirmation, RSI 1, 3 ou 5 min en surcharge au contact ; SL 0,5 ATR derrière l'extrême, puis suiveur 15 minutes.
+- BTC, 10,6 jours : 13 trades, 10 gagnants, +1 650 (+185 / +1 465 par moitié ; 6 longs +666, 7 shorts +984). Or, 10 843 bougies : 8 trades, 5 gagnants, +12,9 (+5,6 / +7,3).
+- Sans RSI : BTC 21 trades, 13 gagnants, +1 265 ; or 11 trades, 6 gagnants, +9. En 5 min : BTC 22 trades, -21 ; or 14 trades, -28.
+- Zones décalées dans le temps (49 décalages) : BTC médiane -128, 9 sur 10 sous +979 ; or médiane +3,4, 9 sur 10 sous +48. Le BTC sort du hasard, l'or non. Règle choisie parmi 24 : à confirmer en direct.
+- Exiger la surcharge RSI sur l'ancienne règle (niveau touché puis repris) : BTC +448 au lieu de +2 037, shorts -581 ; or +4 au lieu de -20.
