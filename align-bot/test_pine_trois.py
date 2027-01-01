@@ -214,6 +214,15 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
             self.assertIn("line.new(bar_index + 1, rpM, bar_index + 28, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
 
+    def test_l_entree_annoncee_par_le_tableau_est_toujours_tracee(self):
+        """20 h 14 : « pourquoi il donne l'entree a surveiller et pourquoi il ne me la trace pas ? ». Meme condition et memes prix, tableau et graphique."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
+            self.assertIn("        for [i, v] in scPx\n            if not na(v)  ", trace)
+            self.assertIn('i == 0 and not scOk ? "👀 A SURVEILLER " + scMot : "RETEST " + scMot', trace)
+            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL", t)
+
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
         for m in ("BTC", "GOLD"):
