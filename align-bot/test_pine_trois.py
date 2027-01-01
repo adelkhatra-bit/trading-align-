@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '25880318c7905de4', 'BTC': '8ff356f0632f86d3', 'DOLLAR': 'a2067692a38d8e83'}
+MOTEURS = {'GOLD': 'f890f41f059e7e8c', 'BTC': 'f84bc9bab4716e66', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -317,6 +317,17 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "label.new" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
+
+    def test_entree_prevue_jamais_du_mauvais_cote_du_prix(self):
+        """Or, 2 janvier 0 h 20 : SHORT prevu 3565.43 pour un prix a 3576.95. BTC, 0 h 19 : ACHAT vise 48026 pour un prix a 47278."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertEqual(t.count("(close - (cote == 1 ? ph : pb)) * cote >= -0.1 * atr15 and"), 1)
+            self.assertEqual(t.count("if pTouchee and (close - (pS == 1 ? pH : pB)) * pS >= -0.25 * atr15"), 1)
+        ok = lambda prix, bord, s, a, k: (prix - bord) * s >= -k * a
+        self.assertFalse(ok(3576.95, 3565.43, -1, 7.5, 0.1))
+        self.assertFalse(ok(47278, 48026.45, 1, 170, 0.25))
+        self.assertTrue(ok(47610, 47620.97, 1, 170, 0.1))
 
     def test_trait_annule_efface_une_fois_franchi(self):
         for m in ("BTC", "GOLD"):

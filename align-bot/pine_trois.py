@@ -1002,7 +1002,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 0, 50)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 1, 0)'),
     ):
         s = remplacer(s, a, b)
     return s
@@ -1029,6 +1029,11 @@ Rien dans les messages : reponse d'Adel du 2 janvier, 0 h 15, « oui, sans VT Ma
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
+    # 1er et 2 janvier : « que le point d'entree soit jamais au-dessus des bougies pour un long, jamais en dessous pour un short ». Prix deja entre dans la zone de plus
+    # d'un dixieme d'ATR 15 min : son bord n'est plus une entree (or : SHORT 3565 pour un prix a 3577). Le plan affiche devient celui du retest, du bon cote.
+    s = remplacer(s, "(close - array.get(zs, pr)) * cote > 0 and", "(close - (cote == 1 ? ph : pb)) * cote >= -0.1 * atr15 and (close - array.get(zs, pr)) * cote > 0 and")
+    # Meme regle pour le message « zone touchee » : prix deja passe au travers du bord, c'est le message du retest qui donne l'entree.
+    s = remplacer(s, "\nif pTouchee\n    int prT = f_rangZone(pB, pH)\n", "\nif pTouchee and (close - (pS == 1 ? pH : pB)) * pS >= -0.25 * atr15\n    int prT = f_rangZone(pB, pH)\n")
     # 2 janvier, 0 h 08 : « short annule, est-ce qu'il est au bon endroit ? ». Le trait dit ou le plan s'annule ; une fois ce trait franchi, il n'a plus rien a dire.
     s = remplacer(s, "        if tS != 0 and not na(tN)", "        if tS != 0 and (close - tN) * tS >= 0")
     # 2 janvier, 0 h 08 : « reviens a la ligne. J'ai le point d'entree, TopStep, reviens a la ligne, VT Markets ; TradingView c'est pas la peine, j'ai le graphique ».
