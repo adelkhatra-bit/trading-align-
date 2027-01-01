@@ -156,7 +156,7 @@ class TroisTableaux(unittest.TestCase):
                       "pStop := bkX - bkS * 0.5 * atr15", "gSens := 0"):
                 self.assertIn(x, bloc)
             self.assertNotIn("alert(", bloc)
-            self.assertEqual("(d240 != -bkS)" in bloc, m == "GOLD")
+            self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
             self.assertEqual(t.count('f_jbase("PLAN")'), 1)
             self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
         self.assertIn("bool parBk = moteurActif and", p.final("DOLLAR"))
@@ -196,6 +196,15 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("garde ta position tant que le stop n'est pas touche", t)
             for interdit in ("il va aller", "ira au TP", "garanti"):
                 self.assertNotIn(interdit, "".join(x for _, x, _ in p.AJOUTS).lower())
+
+    def test_le_sens_contraire_est_annonce_a_la_fin_d_une_position(self):
+        """19 h 12 : pres du retournement, surcharge = l'autre sens se prepare, sans surcharge = on conserve. Un commentaire, jamais une entree."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertIn("bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15", t)
+            self.assertIn("sans surcharge : conserve, le prix peut aller plus loin.", t)
+            self.assertIn("en preparation ensuite, protege ton gain.", t)
+            self.assertIn("int   niK = f_charge(-vSens)", t)
 
     def test_couleurs_et_cote_de_la_bougie(self):
         """18 h 29 : LONG en vert, SHORT en rouge, jamais melanges ; retest short au-dessus de la bougie, retest long en dessous."""

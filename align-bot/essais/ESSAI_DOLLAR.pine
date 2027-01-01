@@ -2680,6 +2680,11 @@ int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 [rsB, rsH, rsN, rsU, rtS, rtS2] = f_cible(-1, math.max(high, high[1]))
 // Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
 f_niv(int s) => s == 1 ? rtL : rtS
+f_charge(int s) =>      // combien des RSI 1, 3 et 5 min sont en surcharge pour un retournement dans le sens s
+    int n = 0
+    for v in array.from(etat.rsi1, rsi3, rsi5)
+        n += (v - 50) * s <= -20 ? 1 : 0
+    n
 f_rejet(int s, float v) => s == -rjS and time - rjT < 3600000 and math.abs(rjP - v) < atr15
 f_tr() => scS == 1 ? math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))
 if bonneUT and barstate.isconfirmed and not na(atr15)
@@ -2731,10 +2736,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scK := 0
             scE := scS == 0 or na(scP) ? 0 : 1 + a
             scT := time
-        int nK = 0
-        for v in array.from(etat.rsi1, rsi3, rsi5)
-            nK += (v - 50) * scS <= -20 ? 1 : 0
-        scK := math.max(scK, nK)
+        scK := math.max(scK, f_charge(scS))
         scCote := scE <= 3 ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
@@ -2780,7 +2782,7 @@ for [i, v] in array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240)
 string scDol = dol == "" ? "" : dol + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme")
 // Mesure du 1er janvier, BTC et or, avant et apres le 21 decembre : un retest marche mieux quand 1 ou 2 des RSI 1, 3 et 5 min sont en surcharge ;
 // aucune : il perd ; les trois : le mouvement pousse encore. Information, jamais une entree.
-string scForce = scE < 2 or scE > 3 ? "" : "\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3, retest " + array.get(array.from("FAIBLE", "BON", "BON", "RISQUE, ca pousse encore"), scK)
+string scForce = scE < 2 or scE > 3 ? "" : "\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3, retest " + (scK == 0 ? "FAIBLE" : scK == 3 ? "RISQUE, ca pousse encore" : "BON")
 string scSui = "\n↕ Si ca pousse : " + calc.f_px(rtS2) + " en haut, " + calc.f_px(rtL2) + " en bas" + scForce + scDol
 string scNivx = "🔎 RETEST SHORT : " + calc.f_px(rtS) + " (" + rsN + ")\n🔎 RETEST LONG : " + calc.f_px(rtL) + " (" + rlN + ")\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_de(scB, scH) + ", 50 % " + calc.f_px((scB + scH) / 2) + "\n🕯 Declencheur : " + scCl + "\n" : "")
@@ -2811,16 +2813,14 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 f_marque(v, "RETEST " + scMot + (i == 0 ? " CONFIRME, attendre l'entree" : "\n" + array.get(scNom, i)) + "\n" + f_deux(v), color.gray, color.gray, (i == 1) == (scS == 1) ? label.style_label_upper_left : label.style_label_lower_left)      // jamais sur l'etiquette du retest
 // 19 h 12 : « on approche le TP 3 et une zone de retournement, le RSI et la surcharge le confirment : le systeme commence a nous prevenir qu'un short va
 // venir. Si le RSI ou la surcharge donnent plus, on conserve ». Pendant une position, a un demi ATR 15 min du niveau de retest du sens contraire.
-float reN = f_niv(-vSens)
-bool  reP = vSens != 0 and (reN - close) * vSens <= 0.5 * atr15
-int   reK = 0
-for v in array.from(etat.rsi1, rsi3, rsi5)
-    reK += (v - 50) * vSens >= 20 ? 1 : 0
-var int reT = 0
-bool  reA = reP and barstate.isconfirmed and time - reT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
-if reA
-    reT := time
-string reX = not reP ? "" : "\n🔄 Zone de retournement " + f_deux(reN) + (reK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(reK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
+float niN = f_niv(-vSens)
+bool  niP = vSens != 0 and (niN - close) * vSens <= 0.5 * atr15
+int   niK = f_charge(-vSens)
+var int niT = 0
+bool  niA = niP and barstate.isconfirmed and time - niT > 1200000      // annonce tout de suite, puis au plus toutes les 20 minutes
+if niA
+    niT := time
+string niX = not niP ? "" : "\n🔄 Zone de retournement " + f_deux(niN) + (niK == 0 ? " sans surcharge : conserve, le prix peut aller plus loin." : ", surcharge " + str.tostring(niK) + " sur 3 : " + (vSens == 1 ? "SHORT" : "LONG") + " en preparation ensuite, protege ton gain.")
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
 if preAlerte
@@ -2917,14 +2917,14 @@ if sensBip != 0
             progE := math.max(progE, etape)
             progD := progD or danger
         // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
-        else if barstate.isconfirmed and envoiSuivi > 0 and (reA or (time_close - vHeure) % (envoiSuivi * 60000) < 60000)
+        else if barstate.isconfirmed and envoiSuivi > 0 and (niA or (time_close - vHeure) % (envoiSuivi * 60000) < 60000)
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
             string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
-                 + reX
+                 + niX
                  + ((stopEff - vEnt) * vSens < 0 ? "" : "\n💡 Ton stop protege deja l'entree : conserve" + (pour >= 3 ? ", le prix peut aller plus loin que ce TP." : " tant qu'il n'est pas touche."))
                  + (na(cible) ? "" : "\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
             f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))
