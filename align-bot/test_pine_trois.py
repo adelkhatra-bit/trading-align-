@@ -232,7 +232,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(hashlib.sha256(bloc.encode()).hexdigest()[:16], attendu, m)
 
     def test_le_plan_du_retest_a_le_dessin_du_plan_de_l_or(self):
-        """20 h 14 et 21 h 04 : l'entree donnee par le tableau est tracee, avec le meme dessin que le plan prevu de l'or ; un seul TP si les autres sont hors de portee."""
+        """20 h 14 et 21 h 04 : l'entree donnee par le tableau est tracee, avec le meme dessin que le plan prevu de l'or ."""
         for m in p.MARCHES:
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
@@ -242,13 +242,20 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn('" prevu\\n" + calc.f_px(v)', trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
-            self.assertIn("f_loin(float v) => math.abs(v - scP) > 6 * atr15", t)
+            self.assertIn("f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15", t)
             self.assertIn("    for [i, v] in scPx\n        if not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
     def test_sl_prevu_jamais_a_plus_de_30_points(self):
         """21 h 21 : « 20 max, 30 points, pas plus » ; le SL prevu etait a 798 points sur le BTC."""
         for m in p.MARCHES:
             self.assertIn("float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP,", p.final(m))
+
+    def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
+        """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertIn("    scT1 := (scP + but) / 2\n    scT2 := (scT1 + but) / 2\n    scT3 := but\n", t)
+            self.assertIn("if (close - scP) * scS < -math.min(30, math.abs(scP - (scS == 1 ? scB : scH)) + 0.25 * atr15) or", t)
 
     def test_les_retests_short_et_long_sont_affiches(self):
         """21 h 08 : « pourquoi t'as enleve les retests, pour le long et le short ? remets-moi comme c'etait »."""

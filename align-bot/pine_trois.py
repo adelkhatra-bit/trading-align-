@@ -303,7 +303,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
             scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
-            if (close - (scS == 1 ? scB : scH)) * scS < -0.25 * atr15 or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
+            if (close - scP) * scS < -math.min(30, math.abs(scP - (scS == 1 ? scB : scH)) + 0.25 * atr15) or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
                 scBip := na      // la zone suivante peut etre annoncee tout de suite
@@ -475,14 +475,14 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
 // Adel, 1er janvier 2027, 21 h 21 : SL « 20 max, 30 points, pas plus ». Le bas d'un bloc 4 h donnait 798 points sur le BTC : SL prevu a 30 points au plus.
 float scSL = scP - scS * math.min(30, math.abs(scP - f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)))
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS, avance)
-// 21 h 04 : « si tu vises un seul TP, tu marques un seul TP ». Un TP a plus de 6 ATR 15 min de l'entree est hors de portee (TP 1 a 51216 pour une entree a
-// 48945) : il n'est pas annonce. Si meme le premier l'est, le seul TP est l'endroit ou le marche doit se retourner.
-f_loin(float v) => math.abs(v - scP) > 6 * atr15
-if f_loin(scT1)
-    scT1 := scS == 1 ? rtS : rtL
-    scT2 := na
-scT2 := f_loin(scT2) ? na : scT2
-scT3 := na(scT2) or f_loin(scT3) ? na : scT3
+// 21 h 25 : « quand il y a une pre-alerte, que ca mette bien l'entree, le TP 1, TP 2, TP 3 ». Zone suivante a plus de 6 ATR 15 min (51216 pour une entree a
+// 48945) : hors de portee. Les trois TP sont alors a 50, 75 et 100 % du chemin vers la derniere zone atteignable (27 decembre : « TP 1 vers 50 % du chemin »).
+f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15
+if f_loin(scT1) or f_loin(scT2) or f_loin(scT3)
+    float but = f_loin(scT1) ? (scS == 1 ? rtS : rtL) : f_loin(scT2) ? scT1 : scT2
+    scT1 := (scP + but) / 2
+    scT2 := (scT1 + but) / 2
+    scT3 := but
 array<float> scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn
 array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scPs      // le plan affiche, et lui seul
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
