@@ -74,7 +74,7 @@ class ScenarioTelegram(unittest.TestCase):
         """18 h 36 : pre-alerte, entree validee, commentateur jusqu'a la fin, conseil de conserver. Passe par le vrai code du robot."""
         m, niveaux = {}, dict(entry=49272.67, sl=49404.0, tp1=49110.0, tp2=48930.0, tp3=48720.0)
         pos = {"annoncee": True, "sens": "SHORT"}
-        entree = ("✅ ENTRY READY, ENTREE CONFIRMEE — BTCUSD  VENTE\n👉 ENTRE TOUT DE SUITE, zone cassee puis retestee (breaker block 15 min), RSI en surcharge. Regle recente"
+        entree = ("✅ ENTRY READY, ENTREE CONFIRMEE — BTCUSD  VENTE\n👉 ENTRE TOUT DE SUITE, le prix a touche l'entree annoncee"
                   "\nEntree  49272.67  (TopStep 49465)\nStop  49404.00  (TopStep 49596)\nTP 1  49110.00  (TopStep 49302)\nTP 2  48930.00  (TopStep 49122)\nTP 3  48720.00  (TopStep 48912)")
         direct = (f"🎙 EN DIRECT — BTCUSD  VENTE  49090.00  (TopStep 49282)\nEn gain de +182.67 pts depuis l'entree\n{LU}\nLe mouvement continue dans ton sens.\n"
                   "🎯 Prochain TP 2 : 48930.00  (TopStep 49122)\nStop en place  49260.00  (TopStep 49452)")
@@ -87,7 +87,7 @@ class ScenarioTelegram(unittest.TestCase):
             print(r, "\n-----") if ev != "PREPARATION" else None
             if ev == "PLAN":
                 self.assertIn("49272.67", r)
-                self.assertIn("breaker block", r)
+                self.assertIn("ENTRE TOUT DE SUITE", r)
             if ev == "PROGRESSION":
                 self.assertIn("Prochain TP 2", r)
 

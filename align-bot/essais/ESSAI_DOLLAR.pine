@@ -1803,7 +1803,7 @@ if barstate.islast and voirZones
             f_bloc(vifX - 0.5 * vifA, vifX + 0.5 * vifA, sV == 1 ? color.lime : color.orange, (sV == 1 ? "SUPPORT" : "RESISTANCE") + " 15 min EN CONSTRUCTION\nconfirme a " + calc.f_px(vifX + sV * 3 * vifA), true)
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
-    if voirTour and bonneUT and trS != 0 and not ((close - virE) * virS > atr15)      // parti d'un ATR : il n'est plus montre
+    if voirTour and bonneUT and trS != 0
         string nomR = "RETOURNEMENT " + (trS == 1 ? "ACHAT" : "VENTE")
         float virP = trS == 1 ? virH : virB
         if virS != 0
@@ -2492,13 +2492,6 @@ array<float> zhS = na(zb) ? array.new<float>() : zh
 // compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix. Le 6e est le suivant, au moins 0,25 ATR plus loin :
 // 14 h 30, « il peut pousser encore un peu ». Une seule passe : TradingView recopie la fonction a chaque appel.
 float avance = 0.25 * atr15
-type Niv
-    float  b = na
-    float  h = na
-    string n = ""
-    int    u = 0
-    float  r = na
-    float  q = na
 f_cible(int s, float ref) =>
     float b = na
     float h = na
@@ -2506,7 +2499,6 @@ f_cible(int s, float ref) =>
     string n = ""
     int u = 0
     float q = na
-    float lim = ref - s * avance
     vv = array.new<float>()
     bb = array.concat(f_reperesDe(s, false), zbS)
     hh = array.concat(f_reperesDe(s, true), zhS)
@@ -2514,7 +2506,7 @@ f_cible(int s, float ref) =>
     for [x, bx] in bb
         bool e = x > 3
         float hx = array.get(hh, x)
-        float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na
+        float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na
         bool o = not e or array.get(zr, math.max(x - 4, 0)) == s
         array.push(vv, o ? v : na)
         if o and (v - nz(r, v - s)) * s > 0
@@ -2528,12 +2520,7 @@ f_cible(int s, float ref) =>
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
-    // 19 h 07 : « j'ai l'impression qu'il suit la bougie, il faut le garder au bon endroit » (49280, 49243 puis 49122 en vingt minutes). Le niveau choisi est
-    // FIGE avec sa zone. Il ne change que si le prix le depasse, ou s'en eloigne de plus de 1,5 ATR 15 min : alors seulement on prend le suivant.
-    var Niv k = Niv.new()
-    if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15
-        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)
-    [k.b, k.h, k.n, k.u, k.r, k.q]
+    [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
@@ -2580,10 +2567,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 // 17 h 08 : « il met long attendu alors qu'on arrive dans une zone de retest short ». Retest confirme, le prix file vers l'autre niveau,
                 // plus proche : c'est lui qu'on attend.
-                // 20 h 39 : « assure-toi que je recoive bien la prealerte pour le short ». 20 h 31 : zone short touchee sans pre-alerte, le long d'avant n'etait
-                // qu'a 0,85 ATR. Des que son trace s'efface (0,5 ATR), le sens suivant est annonce.
                 float autre = scS == 1 ? rtS : rtL
-                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > 0.5 * atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
+                scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)
@@ -2652,14 +2637,13 @@ string scNivx = "🔎 RETEST SHORT : " + calc.f_px(rtS) + " (" + rsN + ")\n🔎 
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 29 : « il me met le long en rouge ». Une seule regle : LONG en vert, SHORT en rouge, SL en orange. Chaque case prend la couleur du sens ECRIT dedans.
     int   scVu = scAs != 0 ? scAs : scS
-    // 18 h 51 et 19 h 48 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP », « attendre qu'il approche
-    // le point d'entree ». Visible de la pre-alerte (un ATR 15 min) jusqu'au retest ; retire quand le prix en est reparti. Affichage seul.
+    // 18 h 51 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP ». Affichage seul.
     bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1) * atr15
     color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
     if voirRetest
         table.cell_set_text(t, 0, 1, entV + "\nSCENARIO " + scMot + " : " + scEtat + "\n" + mvT + "ACTION : " + scAction + "\n" + scNivx + scMq + scSui)
         table.cell_set_bgcolor(t, 0, 1, scC)
-    if scVif and (scE == 1 or scPres) or scAs != 0
+    if scVif or scAs != 0
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
         table.cell_set_text(t, 0, 2 + DECAL, "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)
