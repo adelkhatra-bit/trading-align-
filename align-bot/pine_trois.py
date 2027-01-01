@@ -140,7 +140,7 @@ f_marque(float v, string nom, color c, color fond, string st) =>
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
 f_bloc(float b, float h, color c, string nom, bool vif = false) =>
     if not na(b)
-        array.push(trous, box.new(bar_index - (vif ? 25 : 60), h, bar_index + 10, b, border_color=c, border_style=vif ? line.style_dashed : line.style_solid, bgcolor=color.new(c, 85), text=nom, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=vif ? text.align_bottom : text.align_top))
+        array.push(trous, box.new(bar_index - (vif ? 25 : 60), h, bar_index + 10, b, border_color=c, border_style=vif ? line.style_dashed : line.style_solid, bgcolor=color.new(c, 85), text=nom, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=vif ? text.align_center : c == color.blue or c == color.fuchsia ? text.align_bottom : text.align_top))
 // Retournement 1 min : 1. surcharge 1, 3 et 5 min vue dans les 21 dernieres minutes ; 2. cloture 1 min au-dela du dernier sommet (creux) ;
 // 3. retour a 50 % du mouvement. Avantage NON demontre hors echantillon : dessin seulement, jamais une entree.
 f_tourne(int s, float p) =>
@@ -265,7 +265,7 @@ f_attente(float v, string nom, color c, int cote) => f_marque(v, nom + "\\n" + f
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     color scC = mvC ? #b8560b : scE % 5 == 0 ? color.gray : scS == 1 ? #1b8f5a : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq)
-    table.cell_set_bgcolor(t, 0, 1, color.new(scC, 25))
+    table.cell_set_bgcolor(t, 0, 1, scC)
     if scVif
         f_attente(scNiv, (scE == 1 ? "⏳ A TESTER POUR UN " : "👆 RETEST ") + scMot, scC, -scS)
         f_attente(scOpp, (scS == 1 ? "RESISTANCE" : "SUPPORT") + " A SURVEILLER", #b8860b, scS)
