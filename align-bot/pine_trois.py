@@ -220,6 +220,7 @@ array<float> zhS = na(zb) ? array.new<float>() : zh
 // La zone la plus proche devant ref : sous lui pour un long, au-dessus pour un short. Si le prix est deja dans la zone, son autre bord
 // compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix. Le 6e est le suivant, au moins 0,25 ATR plus loin :
 // 14 h 30, « il peut pousser encore un peu ». Une seule passe : TradingView recopie la fonction a chaque appel.
+float avance = 0.25 * atr15
 f_cible(int s, float ref) =>
     float b = na
     float h = na
@@ -247,7 +248,8 @@ f_cible(int s, float ref) =>
     for v in vv
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
-    [b, h, n, u, r, q]
+    // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
+    [b, h, n, u, r + s * avance, q + s * avance]
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
@@ -281,8 +283,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scS := vSens != 0 ? vSens : gSens
     else
         // 13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher ». Seul compte le niveau affiche a la bougie
-        // d'avant, a 10 % de l'ATR 15 min pres (13 h 48 : creux a 49205.65 pour un niveau a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
-        int tch = high >= rtS[1] - 0.1 * atr15 ? -1 : low <= rtL[1] + 0.1 * atr15 ? 1 : 0
+        // d'avant, deja place un quart d'ATR 15 min avant le bord (13 h 48 : creux a 49205.65 pour un bord a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
+        int tch = high >= rtS[1] ? -1 : low <= rtL[1] ? 1 : 0
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
@@ -377,7 +379,7 @@ string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, "
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = f_stopBloc(scP, (scS == 1 ? scB : scH) - scS * margeConf * atr15, scS, atr15)
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS)
-array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn      // le plan affiche, et lui seul
+array<float> scPx = teO ? array.from(teE, teL, teE + teS * teR, teE + 2 * teS * teR, teE + 3 * teS * teR) : scAs == 0 ? array.from(scP, scSL, scT1 - scS * avance, scT2 - scS * avance, scT3 - scS * avance) : scAn      // le plan affiche, et lui seul
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.
 f_niveaux() =>

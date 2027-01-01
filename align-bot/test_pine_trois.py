@@ -70,7 +70,7 @@ class TroisTableaux(unittest.TestCase):
     def test_un_seul_niveau_affiche_attendu_touche_et_annonce(self):
         """13 h 47 : « une notification sur retest short et il n'est meme pas venu le toucher »."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        for x in ("high >= rtS[1] - 0.1 * atr15 ? -1 : low <= rtL[1] + 0.1 * atr15 ? 1 : 0", "scP := scS == 1 ? rtL[a] : rtS[a]", "array.from(scP, scSL", "f_marque(rtS,", "f_marque(rtL,"):
+        for x in ("high >= rtS[1] ? -1 : low <= rtL[1] ? 1 : 0", "scP := scS == 1 ? rtL[a] : rtS[a]", "array.from(scP, scSL", "f_marque(rtS,", "f_marque(rtL,"):
             self.assertIn(x, ajoute)
 
     def test_le_declencheur_est_sur_la_zone(self):
@@ -139,7 +139,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("if teO or scVif and scAs == 0 and (scE > 1 or math.abs(close - scP) <= atr15)", t)      # trace
             self.assertIn("            if scAs == 0\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? f_niveaux() : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
-            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
+            self.assertIn(": scAs == 0 ? array.from(scP, scSL, scT1 - scS * avance, scT2 - scS * avance, scT3 - scS * avance) : scAn", t)
 
     def test_entree_test_a_part_et_un_seul_plan(self):
         """15 h 51 : « oui, fais-le ». Zone touchee puis reprise en 30 minutes ; or jamais contre la 4 h ; comptee a part, jamais un PLAN."""
