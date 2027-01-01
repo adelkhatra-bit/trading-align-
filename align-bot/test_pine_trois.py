@@ -212,6 +212,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("f_info(", t[i:j])
             self.assertIsNone(re.search(r"\brp[HLNESXMKRDY]\b", t[:i] + t[j:]))
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
+            self.assertIn("(rpK >= 2 or scE == 2 and rpN == -scS or rpN == vSens) and rpH - rpL >= atr15", t[i:j])      # surcharge, retest touche, position
             self.assertIn("line.new(bar_index + 1, rpM, bar_index + 28, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
 
     def test_l_entree_annoncee_par_le_tableau_est_toujours_tracee(self):

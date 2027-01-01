@@ -3136,7 +3136,9 @@ var int   rpS = 0
 var float rpX = na      // l'extreme de la poussee
 var float rpM = na      // son milieu
 if barstate.isconfirmed
-    if rpK >= 2 and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
+    // 20 h 53 : « une fois qu'il vient retester le short, tu me mets a quel endroit il peut revenir ; si je suis sur un long, jusqu'ou il peut redescendre ; sur
+    // un short, jusqu'ou il peut remonter ». Donc aussi au contact d'un retest, et pendant toute position tant que le mouvement va dans son sens.
+    if (rpK >= 2 or scE == 2 and rpN == -scS or rpN == vSens) and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
         rpS := rpN
         rpX := rpE
         rpM := (rpH + rpL) / 2
