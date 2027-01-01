@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import pine_trois as p
+from pine_construire import nu
 from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
@@ -16,7 +17,8 @@ class TroisTableaux(unittest.TestCase):
 
     def test_l_ecriture_courte_ne_change_aucun_texte(self):
         """f_deux et f_de, redeplies par leur definition, redonnent la v64 (un double espace entre deux operations mis a part)."""
-        s = p.court(V64).replace(p.COURT, "")
+        s = p.court(V64).replace(p.COURT, "").replace(p.ENVOI, "")
+        s = re.sub(r"(?m)^( *)f_info\((\w+), (.*)\)$", r"\1alert(f_bip(\2, \3 + f_jtexte(\2)), alert.freq_once_per_bar_close)", s)
         s = re.sub(r"f_deux\((\w+)\)", r"f_px(\1) + f_bipTop(\1)", s)
         s = re.sub(r"f_de\(([\w.]+), ([\w.]+)\)", r'f_px(\1) + " - " + f_px(\2)', s)
         for nom, a, v in p.COTES:
@@ -43,10 +45,12 @@ class TroisTableaux(unittest.TestCase):
 
     def test_le_moteur_ne_lit_aucune_variable_du_scenario(self):
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
-        noms = set(re.findall(r"(?m)^(?:var )?(?:int|float|bool|string) +(sc\w+|vir\w+)", ajoute))
+        noms = set(re.findall(r"(?m)^(?:var )?(?:int|float|bool|string) +(\w+)", ajoute))
+        noms |= {n.strip() for ligne in re.findall(r"(?m)^\[([^\]]+)\] = ", ajoute) for n in ligne.split(",") if n.strip() != "_"}
         self.assertIn("scE", noms)
+        code = nu(V64)      # ni commentaires ni textes
         for nom in noms:
-            self.assertIsNone(re.search(rf"\b{nom}\b", V64), nom)
+            self.assertIsNone(re.search(rf"\b{nom}\b", code), nom)
 
     def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
         s = p.complet("BTC")
