@@ -292,3 +292,14 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Direct : 22 h 07, le BTC perd environ 400 points en une minute ; scenario LONG annule (22 h 09), aucune entree validee.
 - Constat or : « SHORT ANNULE » 3572.86 = milieu de la zone 3565.43 - 3580.30 (regle du 28 decembre). Le dernier prix, 3576.95, est deja au-dessus : ce short est annule selon la regle, son dessin reste pourtant affiche.
 - Volume : toujours pas lu. Supports 1 min : non crees ; la 1 min ne sert qu'au declencheur (dernier sommet / creux). Zones 5 min, 15 min, 1 h, 4 h ; 5 et 15 min dessinees en construction.
+
+## 22 h 12 - 22 h 52 : Telegram prouve, premiere vraie entree du moteur, SL BTC plafonne, news en francais
+
+- REEL CONFIRME, journal du passage 53179901022 : de 19 h 34 a 22 h 19 (Paris), chaque message BTC livre a 4 abonnes sur 4.
+- REEL : PLAN LONG BTC a 22 h 36, entree 47997.76, SL 47267.70 (730 points), TP 48776.87 / 48991.27 / 49193.25, webhook 200. Direct et suivi a 22 h 40, 22 h 41, 22 h 45. Entree allumee en vert sur le graphique. Alerte 6414502618 (v73) : A GARDER jusqu'a la fin de la position, page BTC remise en v73 pour la meme raison.
+- Defauts : SL de zone hors de la limite d'Adel ; entree validee alors que 3, 5, 15 min et 1 h baissaient ; position ouverte = pas de nouvelle entree plus bas.
+- Corrige, commit b314a673, 3337 tests OK : SL 50 points au plus sur TOUTE entree BTC ; entree de zone seulement quand 3 et 5 min ne sont plus contre (BTC et or) ; plan prevu retire quand son SL est franchi. Effet sur les resultats NON MESURE.
+- Installe : GOLD v72 (alerte renouvelee, l'ancienne 6414502631 supprimee). BTC v76 ENREGISTREE, A POSER a la fin de la position. Verifier DEBUT_MOTEUR (23 h 30) : il doit etre posterieur a la pose, sinon l'avancer. DOLLAR v58 inchange (pas de moteur).
+- Or : les entrees de zone gardent leur SL d'environ 15 points (le robot refuse moins d'un ATR hors order block).
+- Echelle de la page BTC : automatique sur les bougies seules, marges 22 %.
+- News : PR #1818 (branche fix/news-langue-abonne, 2f480b33, CI verte), titres traduits selon la langue de l'abonne. NON FUSIONNEE : accord d'Adel demande.
