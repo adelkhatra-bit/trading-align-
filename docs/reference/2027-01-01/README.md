@@ -118,3 +118,17 @@ Sortie : SL 0,5 ATR derrière l'extrême, entrée à +1 fois le risque, puis der
 - Contre la 4 h, avec 1 ou 2 surcharges : BTC 45 trades, +3 180 (279 / 2 902) ; or 36 trades, 0.
 - Suiveur derrière un order block 15 min : BTC +6 531, or +43. Derrière le creux 1 min : BTC +10 652, or +133.
 - Short du 1er janvier (49 530 vers 48 624) : retest confirmé à 15 h 00 sans surcharge, 4 h en hausse. Aucune règle mesurée ne le prend de façon fiable sur les deux marchés.
+
+## 15 h 51 à 16 h 30 : entrées TEST (autorisées par Adel), rejouées sur les vrais niveaux
+- Scripts installés : TABLEAU BTC v41.0, GOLD v39.0 = commit 9b061936 ; DOLLAR reste en v25.0. Alertes : BTC 6413594910 (v40.0), GOLD 6413598912 (v38.0), DOLLAR 6413334792. Entre v40 et v41 (v38 et v39), seul l'affichage change.
+- Règle TEST : niveau de retest touché, puis dans les 30 minutes première bougie 1 min qui ferme de l'autre côté du niveau, dans le sens du trade. Or : jamais contre la 4 h. SL à 0,5 ATR 15 min derrière l'extrême ; dès +1 fois le risque, à l'entrée, puis derrière l'extrême des 15 dernières minutes.
+- Comptée à part, envoyée en PREPARATION, jamais un PLAN, aucun ordre. Actives à partir de 16 h 30.
+- « Rejouer les derniers jours » liste maintenant les entrées TEST et chaque contact (7 jours au plus sur le BTC, 10 sur l'or : au-delà, mémoire dépassée).
+
+### CORRECTION des mesures de 15 h à 15 h 45
+Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de niveaux approchés. Rejoués par le vrai script sur les vrais niveaux, ils ne se retrouvent pas :
+- Retest confirmé avec 1 ou 2 surcharges, BTC, 3 jours : 6 trades, 2 gagnants, -226 points. Toutes surcharges, 7 jours : 52 trades, 19 gagnants, -1 997.
+- Règle retenue, BTC, 7 jours : 68 trades, 30 gagnants, +2 334 points (frais 5 points). Or, 10 jours, jamais contre la 4 h : 48 trades, 17 gagnants, -5 points.
+- Ordre posé au niveau : BTC -3 300 à -7 600 points selon le SL et la sortie.
+- Moteur ALIGN sur les mêmes jours : BTC 3 trades, 0 gagnant, -722 points ; or 8 trades, 5 gagnants, +16.
+- Règle choisie parmi une vingtaine, sur une seule période : rien n'est prouvé, d'où le compte à part.
