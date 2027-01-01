@@ -1386,9 +1386,16 @@ f_moteur() =>
         pEnt  := close
         pStop := close - bkS * math.min(50, 0.5 * atr15)      // le SL de la pre-alerte : 50 points sur le BTC, 5 sur l'or
         [k1, k2, k3] = f_objectifs(pEnt, pStop, pSens, zb, zh, atr15 / 4)      // la meme avance que les autres entrees
+        // Zone suivante a plus de 6 ATR 15 min : hors de portee (51229 au-dessus de 49260). TP a 50, 75 et 100 % du chemin vers la derniere atteignable, trois fois le SL au moins.
         pObj1 := k1
         pObj2 := k2
         pObj3 := k3
+        if math.abs(k3 - pEnt) > 6 * atr15
+            float kD = math.abs(k2 - pEnt) <= 6 * atr15 ? k2 : math.abs(k1 - pEnt) <= 6 * atr15 ? k1 : pEnt
+            kD := bkS * math.max(math.abs(kD - pEnt), 3 * math.abs(pEnt - pStop))
+            pObj1 := pEnt + kD / 2
+            pObj2 := pEnt + kD * 0.75
+            pObj3 := pEnt + kD
     if ouvrir
         vSens := int(pSens)
         vEnt  := pEnt

@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '622a76669833e3ba', 'BTC': '3cf2f0c669bf7a38', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': 'fd87cfccab63c4bf', 'BTC': 'e2cf0b78b3a8e3b1', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -285,7 +285,7 @@ class TroisTableaux(unittest.TestCase):
             for x in ("z.m := z.m or z.c > 0 and ms == -z.s and bN - z.c <= 20",      # cassure puis structure
                       "if (s == 1 ? suB : suH) >= z.t - 5",      # RSI en surcharge au contact
                       "if w > 0 and (close - open) * s > 0",      # bougie de confirmation
-                      "pStop := close - bkS * math.min(" + ("50" if m == "BTC" else "5") + ", 0.5 * atr15)", "fini := true", "gSens := 0"):
+                      "pStop := close - bkS * math.min(" + ("50" if m == "BTC" else "5") + ", 0.5 * atr15)", "fini := true", "pObj3 := pEnt + kD", "gSens := 0"):
                 self.assertIn(x, bloc)
             self.assertNotIn("alert(", bloc)
             self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
@@ -333,7 +333,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30840)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30920)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
