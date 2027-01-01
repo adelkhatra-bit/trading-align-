@@ -159,6 +159,7 @@ var int   teN = 0
 var int   teG = 0
 var float teP = 0.0
 int          scAs = 0
+int          scTr = 0      // le moteur trace deja ses traits CONFIRME et ANNULE
 array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
@@ -260,8 +261,9 @@ f_cible(int s, float ref) =>
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
     // 19 h 07 : « j'ai l'impression qu'il suit la bougie, il faut le garder au bon endroit » (49280, 49243 puis 49122 en vingt minutes). Le niveau choisi est
     // FIGE avec sa zone. Il ne change que si le prix le depasse, ou s'en eloigne de plus de 1,5 ATR 15 min : alors seulement on prend le suivant.
+    // 21 h 38 : l'entree visee (48772, ancien bloc 48743-48852) ne correspondait plus au bloc dessine (48820-48922). Si sa zone n'existe plus, le niveau est repris.
     var Niv k = Niv.new()
-    if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15
+    if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15 or not array.includes(bb, k.b)
         k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)
     [k.b, k.h, k.n, k.u, k.r, k.q]
 var int    scS  = 0      // sens attendu
@@ -543,21 +545,28 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
     if teO or scVif and scAs == 0 and scPres
-        for [i, v] in scPx
+        array<float> scTx = array.copy(scPx)
+        // 21 h 38 : « la copie conforme du Gold ». Prix dans la zone : memes marques CONFIRME et ANNULE que le plan du moteur, sauf si lui-meme les trace.
+        if scE > 1 and not scOk and scTr == 0
+            array.push(scTx, f_tr())
+            array.push(scTx, scSL)
+        for [i, v] in scTx
             if not na(v)      // 20 h 14 : « du moment qu'il donne l'entree a surveiller, il faut qu'il la pretrace », long comme short
                 // 21 h 04 : « utilise le meme design, regarde le Gold, et fais pareil sur le BTC, le Gold et le dollar ». Memes mots, memes traits et memes
                 // couleurs que le plan prevu de l'or : entree et TP en gris, SL en orange, a gauche, avec l'heure du message Telegram.
-                color cP2 = i == 1 ? #b8560b : color.gray
+                color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray
                 array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted))
-                array.push(milieux, label.new(bar_index - 50, v, array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\\n" + f_px(v) + (i == 0 and scDit and not na(scBip) ? "\\n(Telegram " + str.format_time(scBip + 60000, "HH:mm", "Europe/Paris") + ")" : ""),
-                     style=i == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cP2, 20), textcolor=color.white, size=size.small))
+                array.push(milieux, label.new(bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\\nsi " + scCl : i == 6 ? "✖ " + scMot + " ANNULE avant entree\\nsi cloture 1 min au-dela de " + f_px(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\\n" + f_px(v) + (i == 0 and scDit and not na(scBip) ? "\\n(Telegram " + str.format_time(scBip + 60000, "HH:mm", "Europe/Paris") + ")" : ""),
+                     style=i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(cP2, 20), textcolor=i > 4 ? color.black : color.white, size=size.small))
 // REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
 // juste le voir, sans toucher ce qu'il y a deja ». Poussee d'au moins un ATR 15 min avec 2 des RSI 1, 3 et 5 min en surcharge : milieu du mouvement.
 // Mesure TradingView, 95 poussees (BTC et or) : 38 % touche 87 fois, 50 % touche 75 fois dans les 4 heures. Ensuite le mouvement repart 26 fois et
 // casse 26 fois : le repli est probable, la reprise ne l'est pas. Aucune alerte, aucun message, aucune entree.
 float rpH = ta.highest(90)
 float rpL = ta.lowest(90)
-int   rpN = ta.highestbars(90) > ta.lowestbars(90) ? 1 : -1
+int   rpA = ta.highestbars(90)
+int   rpB = ta.lowestbars(90)
+int   rpN = rpA > rpB ? 1 : -1
 float rpE = rpN == 1 ? rpH : rpL
 int   rpK = 0
 for v in array.from(etat.rsi1, rsi3, rsi5)
@@ -568,7 +577,8 @@ var float rpM = na      // son milieu
 if barstate.isconfirmed
     // 20 h 53 : « une fois qu'il vient retester le short, tu me mets a quel endroit il peut revenir ; si je suis sur un long, jusqu'ou il peut redescendre ; sur
     // un short, jusqu'ou il peut remonter ». Donc aussi au contact d'un retest, et pendant toute position tant que le mouvement va dans son sens.
-    if (rpK >= 2 or scE == 2 and rpN == -scS or rpN == vSens) and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
+    // 21 h 38 : « il faut vraiment utiliser le RSI, la surcharge ». Au contact d'un retest (sommet ou creux de moins de 5 minutes) ou en position : 1 RSI sur 3 en surcharge ; sinon 2.
+    if (rpK >= 2 or scE % 4 > 1 and rpN == -scS and scK > 0 and math.max(rpA, rpB) >= -5 or rpN == vSens and rpK > 0) and rpH - rpL >= atr15 or rpS == rpN and (rpE - rpX) * rpN > 0
         rpS := rpN
         rpX := rpE
         rpM := (rpH + rpL) / 2
@@ -662,6 +672,7 @@ LIBELLES = [
     ('    corps15 = request.security(syminfo.tickerid, "15", math.sign(close - open)[1], lookahead=barmerge.lookahead_on)\n',
      '    [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)\n'),
     ('f_closes())\n    atr15        = request.security(syminfo.tickerid, "15",  ta.atr(14)[1], lookahead=barmerge.lookahead_on)\n', 'f_closes())\n'),
+    ('        string motT = tS == 1 ? "LONG" : "SHORT"\n', '        string motT = tS == 1 ? "LONG" : "SHORT"\n        scTr := tS\n'),
     ('                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")', '                            scAs := cote\n                            scAn := nivPr\n                            table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")'),
     ('                table.cell_set_text(t, 0, 1, str.replace(entete, "signal " + nomDecl + " attendu", motif))', '                entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)\n                table.cell_set_text(t, 0, 1, entV)'),
     ('liqAu, liqEn, _, _, _, _] = request.security(syminfo.tickerid, utFvg, f_reperes(0))', 'liqAu, liqEn, ob4AB, ob4AH, ob4VB, ob4VH] = request.security(syminfo.tickerid, utFvg, f_reperes(0))'),

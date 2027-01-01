@@ -88,7 +88,7 @@ class TroisTableaux(unittest.TestCase):
         le garder au bon endroit ». Meme regle que f_cible, rejouee sur des zones et un prix au hasard, long et short."""
         ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
         for x in ("float lim = ref - s * avance", "float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na", "(v - nz(r, v - s)) * s > 0",
-                  "if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15\n        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)",
+                  "if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15 or not array.includes(bb, k.b)\n        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)",
                   "rtL, rtL2] = f_cible(1, math.min(low, low[1]))", "rtS, rtS2] = f_cible(-1, math.max(high, high[1]))", "(r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0"):
             self.assertIn(x, ajoute)
         hasard, atr, avance, changements, bougies = random.Random(1), 10.0, 2.5, 0, 0
@@ -200,7 +200,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
             self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
             self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
-            self.assertIn("color cP2 = i == 1 ? #b8560b : color.gray\n", t)
+            self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", t)
             self.assertNotIn("mvC ? #b8560b", t)
 
     def test_repli_probable_dessine_sans_rien_toucher(self):
@@ -212,7 +212,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("f_info(", t[i:j])
             self.assertIsNone(re.search(r"\brp[HLNESXMKRDY]\b", t[:i] + t[j:]))
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
-            self.assertIn("(rpK >= 2 or scE == 2 and rpN == -scS or rpN == vSens) and rpH - rpL >= atr15", t[i:j])      # surcharge, retest touche, position
+            self.assertIn("(rpK >= 2 or scE % 4 > 1 and rpN == -scS and scK > 0 and math.max(rpA, rpB) >= -5 or rpN == vSens and rpK > 0) and rpH - rpL >= atr15", t[i:j])      # surcharge, retest touche, position
             self.assertIn("line.new(bar_index + 1, rpM, bar_index + 28, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
 
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
@@ -237,7 +237,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
             self.assertIn('array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
-            self.assertIn("color cP2 = i == 1 ? #b8560b : color.gray\n", trace)
+            self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", trace)
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1, style=line.style_dotted)", trace)
             self.assertIn('" prevu\\n" + calc.f_px(v)', trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
@@ -256,6 +256,14 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             self.assertIn("    scT1 := (scP + but) / 2\n    scT2 := (scT1 + but) / 2\n    scT3 := but\n", t)
             self.assertIn("if (close - scP) * scS < -math.min(30, math.abs(scP - (scS == 1 ? scB : scH)) + 0.25 * atr15) or", t)
+
+    def test_marques_de_confirmation_et_d_annulation_comme_l_or(self):
+        """21 h 38 : « je veux la copie conforme du Gold ». Prix dans la zone : CONFIRME et ANNULE, une seule fois a l'ecran."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertIn("if scE > 1 and not scOk and scTr == 0", t)
+            self.assertIn('"✔ " + scMot + " CONFIRME\\nsi " + scCl : i == 6 ? "✖ " + scMot + " ANNULE avant entree\\nsi cloture 1 min au-dela de "', t)
+            self.assertEqual(t.count("scTr := tS\n"), 0 if m == "DOLLAR" else 1)      # le dollar n'a pas de moteur
 
     def test_les_retests_short_et_long_sont_affiches(self):
         """21 h 08 : « pourquoi t'as enleve les retests, pour le long et le short ? remets-moi comme c'etait »."""
