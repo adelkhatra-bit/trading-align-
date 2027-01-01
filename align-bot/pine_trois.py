@@ -792,7 +792,6 @@ def sans_test(s):
     r(r' and \(not teO or scInv\) and teM == ""')
     r(r'teO \? teNom \+ \(i == 0 \? " OUVERT" : "\\n" \+ array\.get\(scNom, i\)\) : ')
     r(r"scVu = teO \? teS : ", "scVu = ")
-    r(r"not \(scOk or teO\)", "not scOk")
     s = re.sub(r"(?<![\w])teO or ", "", s)
     s = re.sub(r"(?<![\w])not teO and ", "", s)
     r(r" and not teO\n", "\n")
