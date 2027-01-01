@@ -221,7 +221,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 2 * avance : scLoin)", t)
             self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
             self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
-            self.assertEqual("cote <= atr15 and (close - array.get(zs, pr)) * cote > 0" in t, True)
+            self.assertIn("cote <= atr15 and (close - (cote == 1 ? ph : pb)) * cote >= -0.1 * atr15 and (close - array.get(zs, pr)) * cote > 0", t)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
 
     def test_le_moteur_ne_change_pas_sans_le_dire(self):
