@@ -394,6 +394,8 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # 15 h 27 : « pas logique de mettre le SL au-dela du long annule » : l'annulation vaut AVANT l'entree, le SL apres. Le texte le dit.
+    ('" ANNULE\\nclot. 1 min "', '" ANNULE avant entree\\nsi clot. 1 min "'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
     ('f_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement\n     + "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\n',
      'string jFixe = "\\",\\"tickerid\\":\\"" + syminfo.tickerid + "\\",\\"interval\\":\\"" + timeframe.period\n     + "\\",\\"bar_time\\":\\"" + str.tostring(time) + "\\""\n     + ",\\"jour\\":" + str.tostring(nz(dD), "#") + ",\\"h1\\":" + str.tostring(nz(h1Bip), "#") + (na(atrBip) ? "" : ",\\"atr15\\":" + str.tostring(atrBip, "#.#####"))\nf_jbase(string evenement) => "{\\"source\\":\\"ALIGN_TABLEAU\\",\\"moteur\\":\\"" + VERSION_MOTEUR + "\\",\\"event\\":\\"" + evenement + jFixe\n'),
