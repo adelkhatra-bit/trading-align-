@@ -156,5 +156,5 @@ Les résultats « 57 %, +10 671 » (BTC) et « 56 %, +134 » (or) venaient de ni
 - Pendant un TEST ouvert, le sens contraire est annoncé sur Telegram avec SES niveaux ; case Prix : « TEST LONG ouvert / Puis SHORT attendu ». Une pré-alerte d'approche par sens et par 20 minutes.
 - Niveau de retest : jamais au-delà du prix ; tolérance de contact 5 % de l'ATR 15 min (17 h 12 : sommet 49 121,87 pour un niveau à 49 122,21).
 - Réel : TP 1 à 16 h 57, SL déplacé à 17 h 13, TP 2 à 17 h 19 (TEST LONG 48 904,82) ; « RETEST CONFIRME, SHORT » à 17 h 31 min 01 s, webhook livré. Le robot a publié l'état « préparation » après chaque envoi. Message Telegram TEST : journal du passage 53157968863 pas encore disponible.
-- Mesures : BTC, 7 jours, 75 trades, 32 gagnants, +3 137 (48 longs, 28 shorts). L'or figure dans le rapport de 17 h 40.
-- Inversion (un signal contraire ferme le TEST protégé et ouvre l'autre sens), niveaux d'avant 16 h 30 : BTC +1 648 au lieu de +2 037 ; or -18 au lieu de -20. Non retenue, code retiré.
+- Mesures : BTC, 7 jours, 75 trades, 32 gagnants, +3 137 (48 longs, 28 shorts). Or, 10 jours, 52 trades, 20 gagnants, +40 (7 longs, 45 shorts).
+- Inversion (un signal contraire ferme le TEST protégé et ouvre l'autre sens), niveaux d'avant 16 h 30 : BTC +1 648 au lieu de +2 037 ; or -18 au lieu de -20 ; avec les niveaux actuels, or -6 au lieu de +40. Non retenue, code retiré.
