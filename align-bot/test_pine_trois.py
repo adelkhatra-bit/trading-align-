@@ -268,9 +268,33 @@ class TroisTableaux(unittest.TestCase):
         """22 h 42 : « regarde le point d'entree si tu es d'accord ». LONG valide a 47997 pendant que 3 et 5 min baissaient."""
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            self.assertIn("            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or", t)
+            self.assertIn("            if cE == 2 and d3 != -cS and d5 != -cS and bon == cS and (cBloc or", t)
             self.assertIn("if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and", t)
             self.assertLess(t.index("[d3, rsi3, rt3, bg3] = request"), t.index("if cE == 2 and d3"))      # lu avant d'etre utilise
+
+    def test_long_jamais_en_haut_short_jamais_en_bas_et_macd(self):
+        """23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies, surtout pour un long ». Les trois portes d'entree du moteur."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertIn("int bon = mcd > mcd[1] and close <= mil ? 1 : mcd < mcd[1] and close >= mil ? -1 : 0", t)
+            for porte in ("d5 != -cS and bon == cS and", "d5 != -zs and bon == zs and", "if pris and bon == s and"):
+                self.assertEqual(t.count(porte), 1, porte)
+            self.assertLess(t.index("int bon = "), t.index("bon == cS"))
+        self.assertNotIn("bon ==", p.final("DOLLAR"))
+
+    def test_l_entree_dit_pourquoi(self):
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            for x in ('"\\nPourquoi : " + (etat.bk ? etat.bkN : (aSens == 1 ? "support " : "resistance ")', '"\\n3 min " + calc.f_mot(d3brut)', '". RSI 5 min " + str.tostring(rsi5, "0")'):
+                self.assertIn(x, t)
+
+    def test_vt_markets_dans_le_tableau_jamais_dans_un_message(self):
+        """Colonne du tableau prive seulement : l'AMF a des sites VT Markets sur sa liste noire."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertEqual(t.count("VT Markets\""), 0 if m == "DOLLAR" else 1)
+            self.assertEqual(t.count("vtE"), 0 if m == "DOLLAR" else 2)
+        self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""
@@ -351,7 +375,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 31050)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 31350)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
