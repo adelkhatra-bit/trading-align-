@@ -468,16 +468,6 @@ f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, flo
 // L'extreme du retournement est dans une zone de sa couleur, ou a moins d'un quart d'ATR 15 min.
 // Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
 // La zone d'ou part VRAIMENT un retournement : la premiere que f_bonneZone accepte. Lecture seule, aucune decision.
-f_zoneOrigine(int s, float ext, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
-    float ob = na
-    float oh = na
-    int n = array.size(zb)
-    if s != 0 and n > 0
-        for y = 0 to n - 1
-            if na(ob) and ext >= array.get(zb, y) - 0.25 * atr15 and ext <= array.get(zh, y) + 0.25 * atr15
-                ob := array.get(zb, y)
-                oh := array.get(zh, y)
-    [ob, oh]
 f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     float r = na
     r := calc.f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
@@ -517,8 +507,6 @@ f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, 
             av = array.get(c5, k - 1)
             bl = array.get(l5, k)
             bh = array.get(h5, k)
-            bc = array.get(c5, k)
-            bo = array.get(o5, k)
             bool touche = role == 1 ? (bl <= haut and av > haut) : (bh >= bas and av < bas)
             // Au bord : on entre des que le prix touche, sans attendre que la bougie
             // reparte. Le stop ne peut alors s'appuyer que sur les bougies DEJA
@@ -716,7 +704,6 @@ f_moteur() =>
     [p60, j60]   = request.security(syminfo.tickerid, "60",  f_piv())
     [p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
     [pD, jD]     = request.security(syminfo.tickerid, "D",   f_piv())
-    [pW, jW]     = request.security(syminfo.tickerid, "W",   f_piv())
     closes1h     = request.security(syminfo.tickerid, "60",  f_closes())
     [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", f_b5())
 
@@ -1019,7 +1006,6 @@ f_moteur() =>
                         mN := 0
     if cNeuf
         dMeche := cMeche
-    [solBas0, solHaut0] = calc.f_solide(m1Sens, m1Ext, solB, solH, solR)
     float solBas  = cB
     float solHaut = cH
     if true
@@ -1147,7 +1133,6 @@ f_moteur() =>
             pEnt  := close
             pStop := m1Stop
             pAge  := 0
-            [orB0, orH0] = f_zoneOrigine(m1Sens, m1Ext, zb, zh, atr15, closes1h)
             float orB = solBas
             float orH = solHaut
             // Aucune zone au depart du retournement : pas d'entree, plutot qu'une entree dans le vide.
@@ -2104,10 +2089,9 @@ f_ligne(int r, string a, string b) =>
     table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 1, r + DECAL, 5, r + DECAL)
 // Adel, 27 decembre : « prix d'entree TradingView et, en face, TopStep ».
-float vtE = 0.0
 f_face(int r, string a, string b, string top) =>
-    float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE
-    table.cell(t, 5, r + DECAL, r == 1 ? "VT Markets" : calc.f_px(v), text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)
+    string v = str.match(b, "[0-9]+[.][0-9]+")
+    table.cell(t, 5, r + DECAL, r == 1 ? "VT Markets" : v == "" ? "—" : v, text_color=color.new(color.aqua, 20), text_size=tx, text_halign=text.align_right)
     table.cell(t, 0, r + DECAL, a, text_color=color.new(color.white, 25), text_size=tx, text_halign=text.align_left)
     table.cell(t, 1, r + DECAL, b, text_color=color.white, text_size=tx, text_halign=text.align_right)
     table.merge_cells(t, 1, r + DECAL, 2, r + DECAL)
@@ -2872,7 +2856,7 @@ if barstate.islast
                             table.cell_set_text(t, 0, i + 3 + DECAL, array.get(nomPr, i) + " prevu")
                             table.cell_set_text(t, 1, i + 3 + DECAL, calc.f_px(np))
                             table.cell_set_text(t, 3, i + 3 + DECAL, f_top(np))
-                            table.cell_set_text(t, 5, i + 3 + DECAL, calc.f_px(np + vtE))
+                            table.cell_set_text(t, 5, i + 3 + DECAL, calc.f_px(np))
                         // 12 h 56 : « j'ai jamais vu le SL ». Il etait en gris fin, son nom cache sous le tableau. En rouge. 13 h 42 : « recule 10, 15 bougies en arriere, je ne vois meme pas les graphiques » : puis 13 h 56, « aligne-les a l'entree du bloc, comme la zone d'achat, mais de l'autre cote » : bord gauche du bloc, texte vers la gauche.
                         color cPr = i == 1 ? #b8560b : color.gray
                         array.push(trRangs, line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1, style=line.style_dotted))
@@ -3139,7 +3123,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + " prevu")
                 table.cell_set_text(t, 1, i + 3 + DECAL, calc.f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-                table.cell_set_text(t, 5, i + 3 + DECAL, calc.f_px(v + vtE))
+                table.cell_set_text(t, 5, i + 3 + DECAL, calc.f_px(v))
     f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_deux(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
     f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_deux(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les

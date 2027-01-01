@@ -1020,6 +1020,11 @@ def avec_vt(s, marche):
         ("DECAL, f_top(v))\n", "DECAL, f_top(v))\n                table.cell_set_text(t, 5, i + 3 + DECAL, f_px(v + vtE))\n"),
     ):
         s = remplacer(s, a, b)
+    if marche == "GOLD":      # VT Markets cote l'or au comptant comme ce graphique (3576,84 pour 3576,95) : meme nombre, sans calcul
+        s = remplacer(s, "float vtE = 0.0\n", "")
+        s = remplacer(s, 'float v = str.tonumber(str.match(b, "[0-9]+[.][0-9]+")) + vtE\n', 'string v = str.match(b, "[0-9]+[.][0-9]+")\n')
+        s = remplacer(s, '"VT Markets" : f_px(v)', '"VT Markets" : v == "" ? "—" : v')
+        s = s.replace("f_px(np + vtE)", "f_px(np)").replace("f_px(v + vtE)", "f_px(v)")
     # 40 cotations au plus, et la place manque : deux lectures de la meme unite, memes options, deviennent une seule (1 h puis 15 min). Memes valeurs.
     s = remplacer(s, "f_moteur() =>\n", "f_lus() =>\n    [a, b, c, d] = f_ob()\n    [e, f, g, h, i] = f_vrais(false)\n    [a, b, c, d, e, f, g, h, i]\nf_moteur() =>\n")
     for ut, ob, vr in (("60", "vH60]    ", "60"), ("15", "vH15]", "15")):
@@ -1053,6 +1058,18 @@ def en_boucle(s):
     return s
 
 
+def sans_mort(s):
+    """Calculs dont plus personne ne lit le resultat (zone d'origine de l'ancien moteur, pivots de la semaine sur l'or). Retires seulement si c'est bien le cas."""
+    for motif in (r" +\[orB0, orH0\] = .*\n", r" +\[solBas0, solHaut0\] = .*\n", r" +bc = array\.get\(c5, k\)\n", r" +bo = array\.get\(o5, k\)\n", r" +\[pW, jW\] +=.*\n"):
+        m = re.search("(?m)^" + motif, s)
+        noms = re.findall(r"\w+", m.group(0).split("=")[0])
+        if all(len(re.findall(rf"\b{x}\b", nu(s))) == 1 for x in noms):
+            s = s[:m.start()] + s[m.end():]
+    if len(re.findall(r"\bf_zoneOrigine\(", nu(s))) == 1:
+        s = re.sub(r"(?m)^f_zoneOrigine\(.*\n(?:    .*\n)+", "", s)
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
@@ -1061,7 +1078,7 @@ def final(marche):
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
-    return s
+    return sans_mort(s)
 
 
 def _toujours(l, fixes):
