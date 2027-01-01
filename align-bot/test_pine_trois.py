@@ -41,7 +41,7 @@ class TroisTableaux(unittest.TestCase):
 
     def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
         s = p.complet("BTC")
-        for x in ('"\\nA tester  " + f_deux(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_px(cible) + f_bipTop(cible)', '"\\nStop en place  " + f_px(stopEff) + f_bipTop(stopEff)', '"\\nStop en place  " + f_deux(stopEff)'):
+        for x in ('"Niveau a tester : " + f_deux(scNiv)', 'f_deux(float v) => f_px(v) + f_bipTop(v)', 'f_px(cible) + f_bipTop(cible)', '"\\nStop en place  " + f_px(stopEff) + f_bipTop(stopEff)', '"\\nStop en place  " + f_deux(stopEff)'):
             self.assertIn(x, s)
 
     def test_taille_et_fichiers_a_jour(self):
