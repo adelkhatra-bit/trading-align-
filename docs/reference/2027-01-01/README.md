@@ -273,3 +273,22 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - A corriger : l'entree 48772.72 vient d'une zone figee 48743-48852, alors que le bloc dessine est passe a 48820-48922.
 - Volume : lu nulle part dans le script.
 - Telegram : webhooks HTTP 200 a 21 h 23 et 21 h 24 ; livraison apres 19 h 21 NON VERIFIEE (passage 53179901022 en cours).
+
+## 21 h 38 - 22 h 12 : plan du BTC comme l'or, entree au retest remise dans le moteur, SL unique serre
+
+- Demandes : 21 h 38 « la copie conforme du Gold », ligne bleue avec RSI et surcharge ; 21 h 50 « quand il revient tester, on peut rentrer, comme dans la strategie » ; 21 h 56 « on recoit les pre-alertes mais pas la position validee, trouve et fais pareil pour le reste ».
+- Cause de l'absence d'entree : les pre-alertes viennent du scenario (il n'entre jamais) ; les entrees du moteur v64 (2 ou 3 par semaine sur le BTC, aucune le 1er janvier). Rien de perdu entre TradingView et le robot.
+- Remis : breaker block 15 min dans le moteur BTC et or (code de 73e0858f, retire a 21 h 06). Or jamais contre la 4 h, dollar sans entree. DEBUT_MOTEUR 22 h 30.
+- SL unique, pre-alerte et entree au retest : min(50 points BTC, 5 points or ; 0,5 ATR 15 min). L'entree zone 1 h / 4 h d'origine garde son SL large : NON modifiee.
+- Or : le robot refuse un SL de moins d'un ATR sauf order block declare (`"ob":true`, 0,10 a 0,75 ATR). Sans cette declaration, 4 entrees sur 8 auraient ete refusees. Teste avec le vrai code du robot.
+- TP : si la zone suivante est a plus de 6 ATR, TP a 50, 75, 100 % du chemin vers la derniere atteignable, au moins 1,5 / 2,25 / 3 fois le SL.
+- Plan du scenario : marques CONFIRME et ANNULE comme l'or ; entree reprise si sa zone n'existe plus ; plan et pre-alerte des 1,75 ATR (192 points).
+- Ligne bleue : au contact d'un retest ou en position, au moins un RSI 1, 3 ou 5 min en surcharge ; sinon deux.
+- Dessin « RETOURNEMENT 1 min » (le « truc test », eteint depuis 20 h 14) retire du script pour tenir dans la limite TradingView.
+- SIMULATION approchee (calcul dans la page, bougies 1 min TradingView, frais 5 et 0,5 ; sortie suiveur 15 min / sortie a 2 ATR) :
+  - BTC, 11 jours, 15 a 17 trades : SL 0,5 ATR derriere l'extreme 11 gagnants +1 671 / +2 006 ; 50 points 9 sur 17, +770 / +1 244 ; 30 points 5 sur 17, +476 / +895.
+  - Or, 10 843 bougies, 8 trades : SL d'origine 5 gagnants +13 / +30 ; 5 points 4 gagnants +2 / +20 ; 0,5 ATR 4 gagnants +9 / +28,5. Trop peu pour conclure.
+- Installe (commit bd6defa8) : BTC v73, GOLD v71, DOLLAR v58. Alertes BTC 6414502618, GOLD 6414502631, DOLLAR 6414502620. Supprimees : 6414425761, 6414425757, 6414425750. Tests : 3335 OK, 33 ignores.
+- Direct : 22 h 07, le BTC perd environ 400 points en une minute ; scenario LONG annule (22 h 09), aucune entree validee.
+- Constat or : « SHORT ANNULE » 3572.86 = milieu de la zone 3565.43 - 3580.30 (regle du 28 decembre). Le dernier prix, 3576.95, est deja au-dessus : ce short est annule selon la regle, son dessin reste pourtant affiche.
+- Volume : toujours pas lu. Supports 1 min : non crees ; la 1 min ne sert qu'au declencheur (dernier sommet / creux). Zones 5 min, 15 min, 1 h, 4 h ; 5 et 15 min dessinees en construction.
