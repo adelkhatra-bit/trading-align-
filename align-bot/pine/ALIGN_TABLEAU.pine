@@ -125,6 +125,7 @@ margeOBTicks = input.int(2, "Stop derriere le nouvel Order Block (ticks)", minva
 voirRetour = input.bool(true, "Alerte : retour sur le dernier sommet / creux", group=gQ)
 voirTrait  = input.bool(true, "Alerte : trait casse, sans entree", group=gQ)
 voirOBM1   = input.bool(false, "Dessiner les order blocks 1 min (absents de la version 64)", group=gA)
+voirTour   = input.bool(true, "Dessiner le retournement 1 min en construction (information)", group=gA)
 
 estOr = str.contains(syminfo.ticker, "XAU") or str.contains(syminfo.ticker, "GC") or str.contains(syminfo.ticker, "MGC")
 bool estBtc = str.contains(syminfo.ticker, "BTC")
@@ -2523,6 +2524,39 @@ else
     else if na(m1ObVB)
         m1ObBearStart := na
 
+// ═══ RETOURNEMENT 1 MIN EN CONSTRUCTION ═══
+// Adel, 1er janvier 2027 : « il faut que tu detectes cette partie-la pour le long et le short ». Mesure TradingView, 7 au 31 decembre, aux vrais
+// creux et sommets de l'or et du BTC : RSI 1, 3 et 5 min vers 26, 30 et 31 (et le miroir aux sommets), tendances 1, 3 et 5 min encore CONTRE.
+// 1. surcharge vue dans les 21 dernieres minutes ; 2. cloture 1 min au-dela du dernier sommet (creux) 1 min ; 3. retour a 50 % de ce mouvement.
+// Or, regle fixe : 113 entrees, 24 gagnees, +176 $ apres 0,5 de frais, positif sur les quatre moities de periode. BTC : PAS valide, affiche en test.
+// Information seulement : aucune entree, aucune alerte et aucun calcul du moteur ne lisent ces variables.
+f_tourne(int s, float p) =>
+    float x = ta.highest(s == 1 ? -low : high, 21)
+    // Ecart au neutre (50), dans le sens cherche : 17, 12 et 7 points au moins, donc RSI 33 / 38 / 43 a l'achat et 67 / 62 / 57 a la vente.
+    bool chaud = math.min(ta.highest((50 - etat.rsi1) * s, 21), ta.highest((50 - rsi3) * s, 21) + 5, ta.highest((50 - rsi5) * s, 21) + 10) >= 17
+    [-s * x, not chaud ? 0 : (close - p) * s <= 0 ? 1 : (close[1] - p) * s <= 0 ? 2 : 0]      // 1 : trait a casser, 2 : casse a cette cloture
+float virH = fixnan(ta.pivothigh(high, 3, 3))
+float virB = fixnan(ta.pivotlow(low, 3, 3))
+[virXA, virA] = f_tourne(1, virH)
+[virXV, virV] = f_tourne(-1, virB)
+var int   virS = 0
+var float virE = na
+var float virX = na
+var bool  virOk = false
+if barstate.isconfirmed
+    if virS != 0
+        float gainT = ((virS == 1 ? high : low) - virE) / (virE - virX)
+        float creux = ((virS == 1 ? low : high) - virE) / (virE - virX)
+        virOk := virOk or creux <= 0
+        if creux <= -1 or gainT >= 5 or not virOk and gainT >= 1.5
+            virS := 0
+    if virS == 0 and (virA == 2 or virV == 2)
+        virS  := virA == 2 ? 1 : -1
+        virX  := virS == 1 ? virXA : virXV
+        virE  := (virX + close) / 2
+        virX  -= virS * 0.1 * atr15
+        virOk := false
+
 var array<box> trous = array.new<box>()
 f_trou(float b, float h, color c, string nom) =>
     if not na(b)
@@ -2540,9 +2574,17 @@ if barstate.islast and voirZones
     f_trou(aB5, aH5, color.green, "ORDER BLOCK 5 min ACHETEUR\ncasse si cloture 5 min dessous")
     f_trou(vB5, vH5, color.red, "ORDER BLOCK 5 min VENDEUR\ncasse si cloture 5 min au-dessus")
     // Sur M1, les OB confirmes apparaissent dans le meme indicateur ; aucun signal d'entree n'en depend.
-    if voirOBM1 and timeframe.period == "1"
+    if voirOBM1 and bonneUT
         f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR\ncasse si cloture 1 min dessous", m1ObBullStart)
         f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR\ncasse si cloture 1 min au-dessus", m1ObBearStart)
+    // Un seul dessin a la fois : le trait orange a casser, puis le rectangle entree 50 % / annulation.
+    if voirTour and bonneUT and solide and vSens == 0
+        string nomR = (estOr ? "" : "TEST ") + "RETOURNEMENT " + ((virS == 0 ? virA : virS) == 1 ? "ACHAT" : "VENTE")
+        float  casR = virA == 1 ? virH : virB
+        if virS != 0
+            f_trou(math.min(virE, virX), math.max(virE, virX), virS == 1 ? color.lime : color.red, nomR + (virOk ? " : 50 % touche " : " : casse, attendre 50 % ") + f_px(virE) + "\nannule a " + f_px(virX))
+        else if virA + virV > 0
+            f_trou(casR, casR, color.orange, nomR + " ? casser " + f_px(casR))
 
 pos = place == "Haut gauche" ? position.top_left : place == "Haut droite" ? position.top_right : place == "Bas gauche" ? position.bottom_left : place == "Bas droite" ? position.bottom_right : position.middle_right
 tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.normal

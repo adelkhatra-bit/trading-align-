@@ -740,7 +740,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
         self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()", moteur)
         self.assertNotIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src[self.src.index("var array<box> trous"):])
-        self.assertIn('if voirOBM1 and timeframe.period == "1"', self.src)
+        self.assertIn('if voirOBM1 and bonneUT', self.src)
         self.assertIn('voirOBM1   = input.bool(false, ', self.src)      # eteints par defaut : la version 64 ne les dessine pas
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
         self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
