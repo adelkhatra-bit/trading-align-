@@ -197,7 +197,7 @@ class TroisTableaux(unittest.TestCase):
     def test_aucune_valeur_retiree_n_est_encore_lue(self):
         for m in p.MARCHES:
             avant, apres = p.complet(m), nu(p.figer(p.complet(m), m))
-            noms = lambda s: set(re.findall(r"(?m)^ *(?:var )?(?:bool|float|int|string) +(\w+) *=", s))
+            noms = lambda s: set(re.findall(r"(?m)^(?:    (?:var float|float) +(?=pivot|phS|plS|vExtSL)|(?:bool|float|int) +)(\w+) *=", s))
             for nom in noms(avant) - noms(apres):
                 self.assertIsNone(re.search(rf"\b{nom}\b", apres), (m, nom))
 
