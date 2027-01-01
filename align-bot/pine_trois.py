@@ -25,7 +25,7 @@ string dol = estOr and time - dxT < 3600000 ? "\\n💵 Dollar " + str.tostring(d
 ''', "avant"),
     ('porteeZones = input.int(', '''voirOB     = input.bool(true, "Dessiner les order blocks 5 min, 15 min, 1 h et 4 h", group=gA)
 voirVif    = input.bool(true, "Dessiner en temps reel les zones et order blocks EN CONSTRUCTION", group=gA)
-voirRetest = input.bool(false, "Montrer les niveaux RETEST et le detail du scenario (sinon calcules sans etre affiches)", group=gA)
+voirRetest = input.bool(true, "Dessiner l'ancien support devenu resistance (et l'inverse) a retester", group=gA)
 voirMilieu = input.bool(true, "Tracer le milieu exact (50 %) des zones", group=gA)
 voirTour   = input.bool(false, "Dessiner le retournement 1 min en construction", group=gA)
 voirScen   = input.bool(true, "Afficher le scenario attendu dans le tableau", group=gA)
@@ -124,7 +124,7 @@ f_obVif() =>
             f_bloc(vifX - 0.5 * vifA, vifX + 0.5 * vifA, sV == 1 ? color.lime : color.orange, (sV == 1 ? "SUPPORT" : "RESISTANCE") + " 15 min EN CONSTRUCTION\\nconfirme a " + f_px(vifX + sV * 3 * vifA), true)
         f_bloc(vif5AB, vif5AH, color.lime, "ORDER BLOCK 5 min ACHETEUR EN CONSTRUCTION", true)
         f_bloc(vif5VB, vif5VH, color.orange, "ORDER BLOCK 5 min VENDEUR EN CONSTRUCTION", true)
-    if voirTour and bonneUT and trS != 0
+    if voirTour and bonneUT and trS != 0 and not ((close - virE) * virS > atr15)      // parti d'un ATR : il n'est plus montre
         string nomR = "RETOURNEMENT " + (trS == 1 ? "ACHAT" : "VENTE")
         float virP = trS == 1 ? virH : virB
         if virS != 0
@@ -222,6 +222,13 @@ array<float> zhS = na(zb) ? array.new<float>() : zh
 // compte. Le 5e resultat est le niveau a toucher, donc toujours du bon cote du prix. Le 6e est le suivant, au moins 0,25 ATR plus loin :
 // 14 h 30, « il peut pousser encore un peu ». Une seule passe : TradingView recopie la fonction a chaque appel.
 float avance = 0.25 * atr15
+type Niv
+    float  b = na
+    float  h = na
+    string n = ""
+    int    u = 0
+    float  r = na
+    float  q = na
 f_cible(int s, float ref) =>
     float b = na
     float h = na
@@ -229,6 +236,7 @@ f_cible(int s, float ref) =>
     string n = ""
     int u = 0
     float q = na
+    float lim = ref - s * avance
     vv = array.new<float>()
     bb = array.concat(f_reperesDe(s, false), zbS)
     hh = array.concat(f_reperesDe(s, true), zhS)
@@ -236,7 +244,7 @@ f_cible(int s, float ref) =>
     for [x, bx] in bb
         bool e = x > 3
         float hx = array.get(hh, x)
-        float v = s == 1 ? (hx < ref ? hx : bx < ref ? bx : na) : bx > ref ? bx : hx > ref ? hx : na
+        float v = s == 1 ? (hx < lim ? hx : bx < lim ? bx : na) : bx > lim ? bx : hx > lim ? hx : na
         bool o = not e or array.get(zr, math.max(x - 4, 0)) == s
         array.push(vv, o ? v : na)
         if o and (v - nz(r, v - s)) * s > 0
@@ -250,7 +258,12 @@ f_cible(int s, float ref) =>
         if (r - v) * s >= 0.25 * atr15 and (v - nz(q, v - s)) * s > 0
             q := v
     // 16 h 30 : « pourquoi le retest du short, il etait plus haut ? ». Le prix s'arrete souvent juste avant le bord (16 h 20 : sommet 49121 pour un bord a 49151).
-    [b, h, n, u, math.abs(ref - r) > avance ? r + s * avance : r, q + s * avance]      // jamais au-dela du prix : tout pres, le bord lui-meme
+    // 19 h 07 : « j'ai l'impression qu'il suit la bougie, il faut le garder au bon endroit » (49280, 49243 puis 49122 en vingt minutes). Le niveau choisi est
+    // FIGE avec sa zone. Il ne change que si le prix le depasse, ou s'en eloigne de plus de 1,5 ATR 15 min : alors seulement on prend le suivant.
+    var Niv k = Niv.new()
+    if na(k.r) or (k.r - ref) * s > 0 or math.abs(close - k.r) > 1.5 * atr15
+        k := Niv.new(b, h, n, u, r + s * avance, q + s * avance)
+    [k.b, k.h, k.n, k.u, k.r, k.q]
 var int    scS  = 0      // sens attendu
 var int    scE  = 0      // 1 niveau a surveiller, 2 retest en cours, 3 retest valide, 4 entree autorisee, 5 invalide
 var float  scP  = na      // LE niveau : celui qui est affiche est celui qu'on attend, qu'on touche et qu'on annonce
@@ -506,14 +519,14 @@ string scNivx = "🔎 RETEST SHORT : " + f_px(rtS) + " (" + rsN + ")\\n🔎 RETE
 if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 29 : « il me met le long en rouge ». Une seule regle : LONG en vert, SHORT en rouge, SL en orange. Chaque case prend la couleur du sens ECRIT dedans.
     int   scVu = teO ? teS : scAs != 0 ? scAs : scS
-    // 18 h 51 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP ». Affichage seul.
+    // 18 h 51 et 19 h 48 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP », « attendre qu'il approche
+    // le point d'entree ». Visible de la pre-alerte (un ATR 15 min) jusqu'au retest ; retire quand le prix en est reparti. Affichage seul.
     array<string> scMots = array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
     bool  scPres = (close - scP) * scS <= (scOk ? 0.5 : 1) * atr15
     color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
-    if voirRetest
-        table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui + "\\n" + teBil)
-        table.cell_set_bgcolor(t, 0, 1, scC)
-    if teO or scVif or scAs != 0
+    table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO " + scMot + " : " + scEtat + "\\n" + mvT + "ACTION : " + scAction + "\\n" + scNivx + scMq + scSui + "\\n" + teBil)
+    table.cell_set_bgcolor(t, 0, 1, scC)
+    if teO or scVif and (scE == 1 or scPres) or scAs != 0
         // « le prix attendu, et si c'est un long ou un short, a cote du prix ».
         table.cell_set_text(t, 0, 2 + DECAL, teO ? teNom + " ouvert" + (scInv ? "\\nPuis " + scMot + " attendu" : "") : "Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu")
         table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)
@@ -524,11 +537,8 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + " prevu")
                 table.cell_set_text(t, 1, i + 3 + DECAL, f_px(v))
                 table.cell_set_text(t, 3, i + 3 + DECAL, f_top(v))
-    // 20 h 51 : « enleve-moi ton indicateur retest, laisse-moi uniquement mes informations, masque-le ». Les niveaux servent toujours aux pre-alertes et au
-    // plan gris ; leurs etiquettes, leurs blocs et le texte du scenario ne s'affichent plus, sauf si le reglage est coche.
-    if voirRetest
-        f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
-        f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
+    f_marque(rtS, "👆 RETEST SHORT\\nla hausse doit s'arreter ici\\n" + f_deux(rtS) + "\\nsi ca pousse : " + f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\\nla baisse doit s'arreter ici\\n" + f_deux(rtL) + "\\nsi ca pousse : " + f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     // 15 h 04 : « quand il envoie la pre-alerte, on voit le tracage, et quand elle est validee, elle vient retester ». Le plan du scenario, avec les
     // niveaux du tableau et de Telegram : gris en attente, vert et rouge une fois le retest confirme. Jamais une position ALIGN.
     if teO or scVif and scAs == 0 and scPres
@@ -619,6 +629,12 @@ if envoiScen and moteurActif and bonneUT and barstate.isconfirmed and (not teO o
 # (texte v64, texte affiche) : des libelles et des noms de variables ignorees, jamais un calcul.
 # Le corps et l'ATR de la bougie 15 min terminee : une demande au lieu de deux, memes valeurs. TradingView en permet 40 ; le dollar prend la place.
 LIBELLES = [
+    # 18 h 51 : « depasser un certain niveau, il faut l'enlever » : zone touchee dont le prix est reparti d'un ATR 15 min, ou trait casse depuis une heure.
+    ('        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pS != 0 ? pS : procheA ? 1 : procheV ? -1 : 0', '        int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS\n        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0'),
+    ('        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pS != 0 ? pH : tS == 1 ? a1Haut : v1Haut', '        float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pP != 0 ? pH : tS == 1 ? a1Haut : v1Haut'),
+    ('        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pS != 0 ? pB : tS == 1 ? a1Bas : v1Bas', '        float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pP != 0 ? pB : tS == 1 ? a1Bas : v1Bas'),
+    ('        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pS != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)', '        float tV = tS == 0 ? na : gOn ? gEnt : f_valide(tS, cE == 2 ? na : cE == 1 ? cC : nS == 0 and pP != 0 ? pC : tS == 1 ? cP : cQ, tB, tH)'),
+    ('            bool   casseP = libre and nS == 0 and pS != 0 and not na(pCas)', '            bool   casseP = libre and nS == 0 and pP != 0 and not na(pCas)'),
     # 18 h 29 : « il me met le long en rouge » : le SL prevu d'un LONG etait rouge. Un SL est orange partout, le rouge ne dit plus que SHORT.
     ("color cPr = i == 1 ? color.red : color.gray", "color cPr = i == 1 ? #b8560b : color.gray"),
     # Adel, 1er janvier 2027, 16 h 46 : « oui, vas-y », TP du moteur un quart d'ATR 15 min avant le bord de la zone, jamais sous 1 fois le risque :
@@ -635,7 +651,7 @@ LIBELLES = [
     ('    if voirZones and solide and bonneUT and vSens == 0\n        bool  procheA', '    if voirZones and solide and bonneUT and vSens == 0 and not teO\n        bool  procheA'),
     # « Rejouer les derniers jours » rejoue aussi les entrees TEST, sur toute la duree choisie.
     ("barstate.islast or time > last_bar_time - 86400000) ?", "barstate.islast or time > last_bar_time - joursMesure * 86400000) ?"),
-    ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee"),
+    ("if not na(pr) and nz(d240) != -cote and pd <= arrPortee", "if not teO and not (scCote == -cote and math.abs(close - scNiv) < math.abs(close - (cote == 1 ? ph : pb))) and not na(pr) and nz(d240) != -cote and pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15"),
     # 15 h 27 : « pas logique de mettre le SL au-dela du long annule » : l'annulation vaut AVANT l'entree, le SL apres. Le texte le dit.
     ('" ANNULE\\nclot. 1 min "', '" ANNULE avant entree\\nsi clot. 1 min "'),
     # L'en-tete du JSON, calcule une fois par bougie : TradingView recopie chaque fonction a chaque appel. Meme texte envoye.
