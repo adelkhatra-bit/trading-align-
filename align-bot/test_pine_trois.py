@@ -1,4 +1,5 @@
 """Adel, 1er janvier 2027 : trois indicateurs identiques (GOLD, BTC, DOLLAR), reglages separes, rien de perdu, moteur inchange."""
+import re
 import unittest
 from pathlib import Path
 
@@ -24,10 +25,24 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             self.assertIn(f'VERSION_MOTEUR = "{v}"', p.complet(m))
 
-    def test_les_dessins_n_envoient_aucune_alerte(self):
-        for _, texte, _ in p.AJOUTS:
-            self.assertNotIn("alert(", texte)
-            self.assertNotIn("alertcondition", texte)
+    def test_les_ajouts_n_annoncent_jamais_une_entree_ni_une_sortie(self):
+        """Le scenario attendu est une pre-alerte, le direct un commentaire : PLAN, TP, stop et sortie restent au moteur."""
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        self.assertEqual(sorted(re.findall(r'f_jbase\("(\w+)"\)', ajoute)), ["PREPARATION", "PROGRESSION"])
+        self.assertEqual(ajoute.count("alert("), 2)
+        self.assertIn("Information : attends le message d'entree.", ajoute)
+
+    def test_le_moteur_ne_lit_aucune_variable_du_scenario(self):
+        ajoute = "".join(texte for _, texte, _ in p.AJOUTS)
+        noms = set(re.findall(r"(?m)^(?:var )?(?:int|float|bool|string) +(sc\w+|vir\w+)", ajoute))
+        self.assertIn("scE", noms)
+        for nom in noms:
+            self.assertIsNone(re.search(rf"\b{nom}\b", V64), nom)
+
+    def test_topstep_dans_le_scenario_et_dans_tout_le_suivi(self):
+        s = p.complet("BTC")
+        for x in ('"\\nA tester  " + f_px(scNiv) + f_bipTop(scNiv)', 'f_px(cible) + f_bipTop(cible)', '"\\nStop en place  " + f_px(stopEff) + f_bipTop(stopEff)'):
+            self.assertIn(x, s)
 
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
