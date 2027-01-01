@@ -925,6 +925,11 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
             pObj2 := pEnt + kD * 0.75
             pObj3 := pEnt + kD
 '''
+# 22 h 18 : plan LONG a 48026 avec un SL a 47271, 755 points. « Aucune position avec des aussi grands SL » (21 h 21). L'or garde ses SL de zone : 15 points
+# environ, et le robot refuse les entrees de zone a moins d'un ATR.
+SL_BTC = """    if ouvrir and estBtc
+        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
+"""
 CHAMPS = """    int d3 = 0
     float rsi3 = na
     float rt3 = na
@@ -941,7 +946,8 @@ LIBRE = "vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (jou
 def avec_strategie(s):
     for a, b in (
         ("f_moteur() =>\n", BREAKER_TYPE + "f_moteur() =>\n"),
-        ("    if ouvrir\n        vSens := int(pSens)\n", BREAKER + "    if ouvrir\n        vSens := int(pSens)\n"),
+        ("    if ouvrir\n        vSens := int(pSens)\n", BREAKER + SL_BTC + "    if ouvrir\n        vSens := int(pSens)\n"),
+        ("            array.push(prS, sl)\n", "            array.push(prS, estBtc ? ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15) : sl)\n"),
         (f"    bool pret = moteurActif and {LIBRE} and", f"    bool libre = {LIBRE}\n    bool pret = moteurActif and libre and"),
         ("    float rtVH\n", "    float rtVH\n" + CHAMPS),
         # Le RSI 3 min entre dans le moteur : la demande est deplacee, pas ajoutee (limite 40).
@@ -958,7 +964,7 @@ def avec_strategie(s):
         ('s == 1 ? "resistance cassee" : "support casse")\n', 's == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")\n'),
         ("        bool e = x > 3\n", "        bool e = x > 4\n"), ("array.get(zr, math.max(x - 4, 0))", "array.get(zr, math.max(x - 5, 0))"), ("array.get(zt, x - 4)", "array.get(zt, x - 5)"),
         # Regle d'entree ajoutee : DEBUT_MOTEUR avance, aucune position ancienne n'est rejouee ni annoncee.
-        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 30)'),
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 17, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 45)'),
     ):
         s = remplacer(s, a, b)
     return s

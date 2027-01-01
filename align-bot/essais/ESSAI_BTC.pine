@@ -48,7 +48,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 38 (28 decembre) : une zone 15 min cassee en cloture 1 min ne redonne plus d'entree. La regle ne fait que REFUSER : DEBUT_MOTEUR n'avance pas.
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
-int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 30)
+int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 1, 22, 45)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -1397,6 +1397,8 @@ f_moteur() =>
             pObj2 := pEnt + kD * 0.75
             pObj3 := pEnt + kD
     if ouvrir
+        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
+    if ouvrir
         vSens := int(pSens)
         vEnt  := pEnt
         vStop := pStop
@@ -1626,7 +1628,7 @@ f_moteur() =>
             if bl
                 sl := f_stopBloc(ex, sl, sx, atr15)
             [p1, p2, p3] = f_objectifs(ex, sl, float(sx), zb, zh, 0.25 * atr15)
-            array.push(prS, sl)
+            array.push(prS, ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15))
             array.push(pr1, bl ? calc.f_tpBloc(ex, sl, 1.01) : p1)
             array.push(pr2, bl ? calc.f_tpBloc(ex, sl, 2) : p2)
             array.push(pr3, bl ? calc.f_tpBloc(ex, sl, 3) : p3)

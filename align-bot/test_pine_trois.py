@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'fd87cfccab63c4bf', 'BTC': 'e2cf0b78b3a8e3b1', 'DOLLAR': 'b3a8077f183e942a'}
+MOTEURS = {'GOLD': 'a62862f318e39b0b', 'BTC': '5f21b0a9c3e55d88', 'DOLLAR': 'b3a8077f183e942a'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -254,6 +254,15 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("if (close - scP) * scS < -slMax or", t)
             self.assertEqual('etat.bk ? ",\\"ob\\":true"' in t, m != "DOLLAR")      # le robot refuse sinon un SL de moins d'un ATR sur l'or
 
+    def test_aucune_entree_btc_a_plus_de_50_points(self):
+        """22 h 18 : plan LONG 48026 avec un SL a 755 points. Toute entree du moteur BTC, et son plan prevu, passent par la meme limite."""
+        b, g = p.final("BTC"), p.final("GOLD")
+        cap = "    if ouvrir\n        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)\n    if ouvrir\n        vSens := int(pSens)\n"
+        self.assertIn(cap, b)
+        self.assertIn("array.push(prS, ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15))", b)
+        self.assertNotIn("math.min(math.abs(pEnt - pStop)", g)
+        self.assertIn("array.push(prS, sl)", g)
+
     def test_toujours_trois_tp_et_plan_abandonne_une_fois_le_sl_franchi(self):
         """21 h 25 : « que ca mette bien l'entree, le TP 1, TP 2, TP 3 » ; 21 h 27 : l'entree restait affichee apres une cloture sous le SL."""
         for m in p.MARCHES:
@@ -333,7 +342,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 30920)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 30930)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
