@@ -622,6 +622,12 @@ type Bloc
     bool  m = false   // structure cassee dans le meme sens
     int   t = 0       // 0 pas encore eloigne, -1 eloigne, sinon bougie 1 min du contact
 f_moteur() =>
+    // Adel, 23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies pour un long, jamais en dessous pour un short », MACD qui confirme.
+    // LONG : MACD 1 min qui remonte ET prix dans la moitie basse des 30 dernieres minutes ; SHORT : l'inverse. Rejeu approche des retests, frais compris :
+    // BTC 42 trades +428 sans, 32 trades +603 avec ; or 30 trades +19 sans, 21 trades +11 avec. Exiger la surcharge RSI partout fait perdre (BTC -160).
+    [mL, mS, mH] = ta.macd(close, 12, 26, 9)
+    float mil = math.avg(ta.highest(30), ta.lowest(30))
+    int bon = mH > mH[1] and close <= mil ? 1 : mH < mH[1] and close >= mil ? -1 : 0
     // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
     // n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
     int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
@@ -963,7 +969,7 @@ f_moteur() =>
             // garde la largeur minimale (or). Mesure BTC, 122 jours, deux places : +27 583 -> +27 930 et +12 680 -> +13 924 points.
             // Un ordre pose au bord loin, sans confirmation, perd : -101 a -3 494 points.
             float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15
-            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))
+            if cE == 2 and d3 != -cS and d5 != -cS and bon == cS and (cBloc or (cS == 1 ? close > cH : close < cB) or f_stopLarge(close, stopC, atr15))
                 cNeuf := true
                 cE := 0
     // DEUX MECHES. Adel, 27 decembre : « lorsque une meche vers le haut ou vers le bas tape 2 fois ou 3 fois, l'entree est validee
@@ -997,7 +1003,7 @@ f_moteur() =>
                         mT := time
                     mB := fond3
                     bool rsiOk = zs == 1 ? math.max(nz(rsi5, 50), nz(rsi15, 50)) <= 50 : math.min(nz(rsi5, 50), nz(rsi15, 50)) >= 50
-                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and time - mPris > 4 * 3600000
+                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and bon == zs and time - mPris > 4 * 3600000
                         cNeuf  := true
                         cMeche := true
                         cBloc := false
@@ -1374,7 +1380,7 @@ f_moteur() =>
                     z.t := (e - n) * s <= 0 ? bar_index : -1
                 else
                     bool pris = w > 0 and (close - open) * s > 0
-                    if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
+                    if pris and bon == s and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
                         bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
                     pris := pris or bar_index - z.t > 30

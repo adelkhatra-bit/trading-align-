@@ -907,7 +907,7 @@ BREAKER = '''    var array<Bloc>  bks = array.new<Bloc>()
                     z.t := (e - n) * s <= 0 ? bar_index : -1
                 else
                     bool pris = w > 0 and (close - open) * s > 0
-                    if pris and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
+                    if pris and bon == s and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
                         bkN := (ob ? "order block" : "breaker block") + " 15 min " + str.tostring(z.p, "0.00") + " / " + str.tostring(z.l, "0.00")
                     pris := pris or bar_index - z.t > 30
@@ -951,17 +951,24 @@ CHAMPS = """    int d3 = 0
     float bVh = na
     string bkN = ""
 """
+BON = """    // Adel, 23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies pour un long, jamais en dessous pour un short », MACD qui confirme.
+    // LONG : MACD 1 min qui remonte ET prix dans la moitie basse des 30 dernieres minutes ; SHORT : l'inverse. Rejeu approche des retests, frais compris :
+    // BTC 42 trades +428 sans, 32 trades +603 avec ; or 30 trades +19 sans, 21 trades +11 avec. Exiger la surcharge RSI partout fait perdre (BTC -160).
+    [mL, mS, mH] = ta.macd(close, 12, 26, 9)
+    float mil = math.avg(ta.highest(30), ta.lowest(30))
+    int bon = mH > mH[1] and close <= mil ? 1 : mH < mH[1] and close >= mil ? -1 : 0
+"""
 LIBRE = "vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR or (joursMesure > 0 and time > last_bar_time - joursMesure * 86400000))"
 
 
 def avec_strategie(s):
     for a, b in (
-        ("f_moteur() =>\n", BREAKER_TYPE + "f_moteur() =>\n"),
+        ("f_moteur() =>\n", BREAKER_TYPE + "f_moteur() =>\n" + BON),
         ("    if ouvrir\n        vSens := int(pSens)\n", BREAKER + SL_BTC + "    if ouvrir\n        vSens := int(pSens)\n"),
         # 22 h 42 : LONG valide a 22 h 36 (47997) alors que 3, 5, 15 min et 1 h baissaient ; le tableau disait « il manque 3 et 5 min LONG ». Meme condition dans le
         # moteur : il attend, sans perdre la zone, que 3 et 5 min ne soient plus contre. Le breaker block a deja sa propre confirmation.
-        ("            if cE == 2 and (cBloc or", "            if cE == 2 and d3 != -cS and d5 != -cS and (cBloc or"),
-        ("                    if mN >= 2 and rsiOk and", "                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and"),
+        ("            if cE == 2 and (cBloc or", "            if cE == 2 and d3 != -cS and d5 != -cS and bon == cS and (cBloc or"),
+        ("                    if mN >= 2 and rsiOk and", "                    if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and bon == zs and"),
         ("            array.push(prS, sl)\n", "            array.push(prS, estBtc ? ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15) : sl)\n"),
         (f"    bool pret = moteurActif and {LIBRE} and", f"    bool libre = {LIBRE}\n    bool pret = moteurActif and libre and"),
         ("    float rtVH\n", "    float rtVH\n" + CHAMPS),
