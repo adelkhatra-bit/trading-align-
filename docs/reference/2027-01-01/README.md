@@ -208,3 +208,10 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Short BTC du haut (sommet 49 325,56 à 18 h 14) : rejoué sur la page de travail, entrée 49 272,67, stop 49 401,76, TP 49 088,30 / 48 929,96 / 48 754,67, TP 1 atteint, stop suiveur 49 257,43, +283 points à 19 h 19. En réel, seule l'alerte d'essai l'a envoyé, sous le nom TEST SHORT (18 h 16).
 - SIMULATION BTC 7 jours, même résultat qu'avant l'allègement : 14 trades, 5 gagnants, +2 115,5 points. Rejouée sur 2 jours seulement, la même version prend un autre trade perdant (30/12 23 h 21, vente 49 614,7, −466,9) : le résultat dépend du point de départ.
 - Suite complète sur 6e0f741b : 3 325 tests, 0 échec, 33 ignorés.
+
+## 19 h 34 à 19 h 50 : réponses, livraison Telegram prouvée, repli à 50 % en essai
+- « Non, on ne change pas la stratégie » : rien n'a été posé chez Adel. Pages : BTC v53.0, GOLD v51.0, DOLLAR v39.0, trois alertes actives.
+- RÉEL CONFIRMÉ, journal du passage 53157968863 : de 16 h 27 à 19 h 21 (Paris), tous les messages PREPARATION du BTC livrés à 4 abonnés sur 4, aucun échec d'envoi (les échecs du journal datent de 16 h 21 à 16 h 25, pendant les contrôles automatiques). L'entrée TEST SHORT de 18 h 16 et son TP 1 de 18 h 55 ont été livrés. Aucune entrée ALIGN réelle aujourd'hui : direct et suivi d'une position NON VÉRIFIÉS en réel.
+- Plan gris trop loin : depuis le 27 décembre, une zone déjà touchée garde son plan affiché quelle que soit la distance (demande d'alors). En essai : il part au-delà d'un ATR 15 min de l'entrée.
+- REPLI ou REBOND PROBABLE, dessin seul : milieu d'une poussée d'au moins un ATR 15 min avec 2 RSI sur 3 en surcharge. Mesure TradingView, 95 poussées (BTC environ 12 jours, or l'historique disponible) : 38 % touché 87 fois, 50 % touché 75 fois, 62 % touché 58 fois en 4 heures. Après 50 %, le mouvement repart 26 fois et casse 26 fois.
+- Version d'essai : commit be3839c7, compilée (GOLD v37, BTC v38 dans ALIGN ESSAIS). Rejeu BTC 7 jours inchangé : 14 trades, +2 115,5 points. Suite complète sur 5153be4d : 3 327 tests, 0 échec, 33 ignorés ; 37 contrôles ciblés sur be3839c7.
