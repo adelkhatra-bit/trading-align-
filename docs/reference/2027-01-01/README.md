@@ -303,3 +303,15 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Or : les entrees de zone gardent leur SL d'environ 15 points (le robot refuse moins d'un ATR hors order block).
 - Echelle de la page BTC : automatique sur les bougies seules, marges 22 %.
 - News : PR #1818 (branche fix/news-langue-abonne, 2f480b33, CI verte), titres traduits selon la langue de l'abonne. NON FUSIONNEE : accord d'Adel demande.
+
+## 22 h 51 - 23 h 00 : entree au retest d'un order block 15 min intact
+
+- Demande, 22 h 51 : « order block, support ; des qu'il a cree son support, la pre-alerte ; puis il valide l'entree, et c'est parti sur Telegram avec SL et TP ».
+- 22 h 36 : zone touchee 22 h 18, pre-alertes 22 h 19 et 22 h 35, entree 22 h 36 : l'ordre etait bon. Tendance 3, 5, 15 min et 1 h a -1 de 22 h 33 a 22 h 51 : avec la regle « 3 et 5 min pas contre », aucune entree pendant ce temps (calcul dans la page).
+- Ajoute au moteur BTC et or (cc6780ab, 3337 tests OK) : order block 15 min non casse, prix eloigne d'au moins 0,5 ATR, retour au bord, bougie 1 min qui repart dans les 30 minutes, 3 et 5 min pas contre. Une seule tentative par bloc. Or jamais contre la 4 h. SL 50 / 5 points.
+- SIMULATION approchee (bougies 1 min TradingView, frais compris, sortie suiveur 15 min / sortie 2 ATR, 4 h non prise en compte sur l'or) :
+  - BTC 11 jours : 26 trades, 8 gagnants +964 / 7 gagnants +1 380. Moities : 3 sur 12 (+237), 5 sur 14 (+727). Long 6 sur 16 (+792), short 2 sur 10 (+172). Frais triples : +704.
+  - Or, 10 843 bougies : 22 trades, 8 gagnants, +29 / +51. Frais triples : +7 / +29.
+  - Contre 121 decalages au hasard : mieux que 81 % et 98 % (BTC), 90 % et 94 % (or). Regle choisie parmi 8 : a confirmer en direct.
+  - Exiger en plus un RSI en surcharge degrade le resultat : BTC 1 gagnant sur 12, or 2 sur 7. Non retenu.
+- Installe : GOLD v73, alerte renouvelee. BTC v77 enregistree, A POSER a la fin de la position de 22 h 36 (remplace v76). Verifier DEBUT_MOTEUR avant.
