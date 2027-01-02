@@ -1,4 +1,4 @@
-"""Version 9 de la bibliotheque privee de calculs : la version 8 publiee, ou le Fibonacci part du dernier grand sommet ou creux et « Aligne » le lit (fonctions de AJOUTS, remplacees).
+"""Version 10 de la bibliotheque privee de calculs : la version 9 publiee, ou le Fibonacci part du dernier grand sommet ou creux et « Aligne » le lit (fonctions de AJOUTS, remplacees).
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 9
-AJOUTS = ("f_jambe",)
+VERSION = 10
+AJOUTS = ("f_fib", "f_fibT", "f_fibL", "f_pret")
 
 
 def _code(source, f):
@@ -29,12 +29,13 @@ V5 = DOSSIER / f"{c.NOM}_V5.pine"      # publiee en prive le 2 janvier 2027 a 16
 V6 = DOSSIER / f"{c.NOM}_V6.pine"      # publiee en prive le 2 janvier 2027 a 16 h 30 : ne change plus jamais
 V7 = DOSSIER / f"{c.NOM}_V7.pine"      # publiee en prive le 2 janvier 2027 a 16 h 41 : ne change plus jamais
 V8 = DOSSIER / f"{c.NOM}_V8.pine"      # publiee en prive le 2 janvier 2027 a 17 h 08 : ne change plus jamais
+V9 = DOSSIER / f"{c.NOM}_V9.pine"      # publiee en prive le 2 janvier 2027 a 17 h 23 : ne change plus jamais
 PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
 
 
 def construire():
-    """La version 8, ses fonctions de AJOUTS remplacees par celles que le tableau ecrit ; tout le reste au caractere pres."""
-    s, v = p.final("BTC"), V8.read_text(encoding="utf-8").rstrip("\n")
+    """La version 9, ses fonctions de AJOUTS remplacees par celles que le tableau ecrit ; tout le reste au caractere pres."""
+    s, v = p.final("BTC"), V9.read_text(encoding="utf-8").rstrip("\n")
     for f in AJOUTS:
         bloc = f"\n// @function {f}\nexport {_nu(_code(s, f))}\n"
         v, n = re.subn(rf"\n// @function {f}\nexport {f}\(.*?(?=\n// @function |\Z)", lambda _: bloc, v, count=1, flags=re.S)

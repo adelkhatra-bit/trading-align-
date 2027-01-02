@@ -12,7 +12,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '35ebede7ddfe3460', 'BTC': 'aa4348311317b2fe', 'DOLLAR': '69da6f9cee582d21'}
+MOTEURS = {'GOLD': 'e7819b0a08e5b775', 'BTC': 'a0b548d0811fd88a', 'DOLLAR': 'a583f3ea61056a30'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -313,7 +313,7 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertNotIn("Ecart VT", t)
-            self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 9)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
+            self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 10)      # definition, zones d'achat et de vente, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
@@ -587,7 +587,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 34400 if m == "GOLD" else 33900)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 34700 if m == "GOLD" else 34200)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 class FinDePreAlerte(unittest.TestCase):
@@ -617,14 +617,16 @@ class DernierGrandSommet(unittest.TestCase):
     """2 janvier 2027, 16 h 58 : « le dernier plus haut et le dernier plus bas, pas des dernières bougies » ; le marché monte : zone de VENTE ; il baisse : zone d'ACHAT."""
     def test_le_sens_suit_le_mouvement_et_la_zone_va_de_50_a_100(self):
         f = p.FIBO
-        self.assertIn("ta.rsi(close, 14) > 50 ? vente : achat", f)
+        self.assertIn("int x = r > 50 ? -1 : 1", f)
+        self.assertIn("x == 1 ? achat : vente", f)
         self.assertIn("int vente = f_jambe(-1)", f)
         self.assertIn("hi - ba >= 3 * a", f)      # un vrai sommet ou creux : 3 ATR, comme l'outil automatique de TradingView
         self.assertIn("bool zone = re <= (p0 + p1) / 2", f)
         self.assertIn('"zone" + m', f)
 
     def test_pret_veut_les_quatre_dans_le_meme_sens(self):
-        self.assertIn("g * al > 0 and math.abs(g) > 199 ? 1 : 0", p.PRET)
+        self.assertIn("int f = g * al > 0 ? int(math.abs(g) / 200) : 0", p.PRET)
+        self.assertIn("(k == 0 or pres)", p.FIBO)      # la memoire s'efface des que le prix s'eloigne
         self.assertIn("q * al < 0 and pc >= 15", p.PRET)
 
 

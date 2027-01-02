@@ -1586,16 +1586,37 @@ FIBO = """f_jambe(int x) =>
         g := x * ((zone ? 200 : 0) + (p1 - rt < 2 * a ? 100 : 0) + 10 * e + j)
     g
 f_fib() =>
+    // 17 h 37 : « le RSI commence a se retourner, le MACD commence a se croiser ». Le RSI plafonne quelques bougies AVANT que le MACD faiblisse : au plus haut seulement, les deux voyants ne
+    // s'allumaient presque jamais ensemble. RSI, surcharge et zone gardent donc leur voyant 5 bougies, tant que le prix reste a 1,5 ATR de son extreme : jamais un SHORT annonce apres la chute.
+    // Code du niveau + 200 zone + 400 RSI + 800 surcharge.
     int achat = f_jambe(1)
     int vente = f_jambe(-1)
-    ta.rsi(close, 14) > 50 ? vente : achat
+    float r = ta.rsi(close, 14)
+    float t = calc.f_retour(r)
+    float sommet = ta.highest(high, 6)
+    float creux  = ta.lowest(low, 6)
+    float a = 1.5 * ta.atr(14)
+    int x = r > 50 ? -1 : 1
+    int g = math.abs(x == 1 ? achat : vente)
+    int lus = x * ((t >= 90 ? 1 : 0) + (math.abs(r - 50) >= 16 ? 2 : 0) + (g > 199 ? 4 : 0))
+    bool pres = (x == 1 ? close - creux : sommet - close) <= a
+    int z = 0
+    int m = 0
+    int u = 0
+    for k = 0 to 5
+        int e = nz(lus[k]) * x
+        if e > 0 and (k == 0 or pres)
+            m := math.max(m, e % 2)
+            u := math.max(u, int(e / 2) % 2)
+            z := math.max(z, int(e / 4))
+    x * (g % 200 + 200 * z + 400 * m + 800 * u)
 f_dirF() =>
     [a, b, c, d, e] = f_dirM()
     [a, b, c, d, e, f_fib()]
 f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
-    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
+    k == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
          + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "zone" + m, "CONFIRME" + m, "invalide"), int(k / 10)) + (int(math.abs(g) / 100) % 2 == 1 ? " ~" : "")
 f_fibL(array<int> codes) =>
     // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles dont l'impulsion va dans l'autre sens. Un comptage, jamais une entree.
@@ -1610,7 +1631,7 @@ f_fibL(array<int> codes) =>
         if g * s > 0 and math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60
             pour += " " + array.get(nom, i)
             n += 1
-        else if g * s < 0
+        else if g * s < 0 and math.abs(g) % 100 > 0
             contre += " " + array.get(nom, i)
     string m = s == 0 ? "partage" : (s > 0 ? "LONG " : "SHORT ") + str.tostring(n) + "/8"
     [m, m + (s == 0 ? "" : " :" + pour + (contre == "" ? "" : ". Contre :" + contre))]
@@ -1748,8 +1769,9 @@ PRET = """f_pret(float v, float rt, int q, int pc, int g) =>
     // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
     // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
     int al = v > 50 ? -1 : 1
-    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
-         + (g * al > 0 and math.abs(g) > 199 ? 1 : 0)
+    int f = g * al > 0 ? int(math.abs(g) / 200) : 0      // memoire de 5 bougies, pres de l'extreme : 1 zone, 2 RSI, 4 surcharge
+    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or f > 3 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
+         + f % 2
     [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
 """
 
@@ -1906,6 +1928,15 @@ def avec_fin_annoncee(s):
     return s[:i] + neuf + s[j:]
 
 
+def avec_prix_zones(s, marche):
+    """2 janvier 2027, 17 h 37 : « les zones d'achat et short, il y a bien TopStep et VT Markets ». Elles n'avaient que le prix TradingView : memes trois lignes que toutes les autres etiquettes."""
+    if marche == "DOLLAR":      # cote ni chez TopStep ni chez VT Markets
+        return s
+    a = 'str.tostring(rang) + "\\n" + calc.f_px(niv) + "  (" + f_nomForce(t, cote)'
+    assert s.count(a) == 1, s.count(a)
+    return s.replace(a, 'str.tostring(rang) + "\\n" + f_trio(niv) + "\\n(" + f_nomForce(t, cote)')
+
+
 def avec_plan_fixe(s, marche):
     """2 janvier 2027, 15 h 33 : « une fois qu'elles ont ete en prealerte, elles restent fixes, il n'y a que le prix du marche qui bouge ». Constate en direct : entree TopStep annoncee 47065
     a 15 h 28, 47040 au tableau a 15 h 35. Quatre causes : (1) un nouveau calcul remplacait l'entree, le SL et les TP d'une pre-alerte encore en attente ; (2) le SL etait recalcule avec l'ATR
@@ -1958,7 +1989,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche))))
+        return avec_prix_zones(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1967,7 +1998,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche))))
+    return avec_prix_zones(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))), marche)
 
 
 def _toujours(l, fixes):

@@ -42,8 +42,13 @@ class BibliothequeV2(unittest.TestCase):
         avant, apres = nu(v7), nu(v8)
         self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_jambe", "f_fib", "f_fibT", "f_pret"})      # dernier grand sommet ou creux
         self.assertEqual(set(avant) | {"f_jambe"}, set(apres))
-        avant, apres = nu(v8), nu(self.texte)
+        v9 = b.V9.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v9.encode()).hexdigest()[:16], "789f00e14e019e9b")
+        avant, apres = nu(v8), nu(v9)
         self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_jambe"})      # la meche d'avant le sommet n'est pas un repli
+        self.assertEqual(set(avant), set(apres))
+        avant, apres = nu(v9), nu(self.texte)
+        self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_fib", "f_fibT", "f_fibL", "f_pret"})      # memoire de 5 bougies
         self.assertEqual(set(avant), set(apres))
         self.assertEqual(self.texte, b.construire())
 
@@ -58,7 +63,7 @@ class BibliothequeV2(unittest.TestCase):
         for m in p.MARCHES:
             fn, l = c.fonctions(self.avant[m]), self.avant[m].split("\n")
             sans = {i for f in self.fait[m] for i in range(fn[f][1], fn[f][2])}
-            nu = lambda t: re.sub(r"CALCULS/\d", "CALCULS/", t.replace("calc.", ""))
+            nu = lambda t: re.sub(r"CALCULS/\d+", "CALCULS/", t.replace("calc.", ""))
             self.assertEqual(nu("\n".join(x for i, x in enumerate(l) if i not in sans)), nu(self.apres[m]))
 
     def test_version_1_reste_telle_quelle(self):
