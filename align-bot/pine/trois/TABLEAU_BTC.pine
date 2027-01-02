@@ -2235,7 +2235,7 @@ f_jpos() => f_jid() + calc.f_jp("entry", vEnt) + calc.f_jp("sl", stopEff)
 
 f_bipTop(float v) => aTop and not na(v) ? "  (TopStep " + f_prixTop(v) + ")" : ""
 f_trio(float v) => calc.f_px(v) + (aTop ? "\nTopStep " + f_prixTop(v) : "") + "\nVT Markets " + calc.f_px(v + vtF)
-f_vif() => calc.f_px(close) + f_bipTop(close + ecartTop - ecF)
+f_prixVif() => calc.f_px(close) + f_bipTop(close + ecartTop - ecF)
 f_deux(float v) => calc.f_px(v) + f_bipTop(v)
 f_de(float a, float b) => calc.f_px(a) + " - " + calc.f_px(b)
 f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
@@ -3014,6 +3014,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scFix := true
             scZo := true
             scVu := true
+            scDit := false
             scOk := false
             scK := 0
             scE := 1
@@ -3030,13 +3031,11 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         bool tenu = scFix and scE == 1
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
-            if math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-                tenu := false      // parti vers un autre niveau : nouveau plan tout de suite
-            else if (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
-                tenu := false
-                if scVu
-                    scE := 5
-                    scT := time
+            bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+            if autreN or (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
+                scFix := false      // plan annule : le suivant est choisi a la minute d'apres
+                scE := scVu and not autreN ? 5 : 0
+                scT := time
         if tenu and tch == scS
             scE := 2
             scK := 0
@@ -3045,6 +3044,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scFix := false
             scZo := false
             scVu := false
+            scDit := false
             scN := time
             ecF := ecartTop
             vtF := vtE
@@ -3233,7 +3233,7 @@ if envoiScen and bonneUT and barstate.isconfirmed
         scBip  := time
         scBipB := scP * scS
     if scTitre != ""
-        string tSc = scTitre + " — " + syminfo.ticker + "  " + f_vif()
+        string tSc = scTitre + " — " + syminfo.ticker + "  " + f_prixVif()
              + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + nivTx + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scZ + scNivx + scLu
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         f_info(tSc, "PREPARATION", calc.f_jsens(scS))
@@ -3323,7 +3323,7 @@ if sensBip != 0
         string tPro = ""
         string jPro = ""
         if barstate.isconfirmed and (etape > progE or danger)
-            tPro := "🎙 SUIVI DE POSITION — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_vif()
+            tPro := "🎙 SUIVI DE POSITION — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_prixVif()
                  + (danger ? "\nLe prix revient vers ton stop  " + f_deux(stopEff) + "\nNe deplace pas ton stop."
                  : "\n" + str.tostring(math.floor(part * 100)) + " % du chemin vers TP " + str.tostring(tpN) + "  " + f_deux(cible) + "\nStop en place  " + f_deux(stopEff))
             jPro := calc.f_jp("niveau", danger ? stopEff : cible)
@@ -3333,7 +3333,7 @@ if sensBip != 0
         else if barstate.isconfirmed and envoiSuivi > 0 and (time_close - vHeure) % (envoiSuivi * 60000) < 60000
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
-            tPro := "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_vif()
+            tPro := "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_prixVif()
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")

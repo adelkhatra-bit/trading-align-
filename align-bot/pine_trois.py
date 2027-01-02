@@ -1380,8 +1380,8 @@ def avec_verrou(s, marche):
         assert s[i:j].count("ecartTop") == 2, s[i:j]
         s = s[:i] + s[i:j].replace("ecartTop", "ecF") + s[j:]
         s = s.replace("f_top(close)", "f_top(close + ecartTop - ecF)")
-        r("f_deux(float v) =>", "f_vif() => calc.f_px(close) + f_bipTop(close + ecartTop - ecF)\nf_deux(float v) =>")
-        s = s.replace("f_deux(close)", "f_vif()")
+        r("f_deux(float v) =>", "f_prixVif() => calc.f_px(close) + f_bipTop(close + ecartTop - ecF)\nf_deux(float v) =>")
+        s = s.replace("f_deux(close)", "f_prixVif()")
     if vt:
         r("ignore_invalid_symbol=true) - close\n", "ignore_invalid_symbol=true) - close\nvar float vtF = na\nif majE or na(vtF)\n    vtF := vtE\n")
         r('"[0-9]+[.][0-9]+")) + vtE', '"[0-9]+[.][0-9]+")) + (r == 2 ? vtE : vtF)')
@@ -1442,6 +1442,7 @@ if scFix and scE == 1
             scFix := true
             scZo := true
             scVu := true
+            scDit := false
             scOk := false
             scK := 0
             scE := 1
@@ -1458,13 +1459,11 @@ if scFix and scE == 1
     r("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)\n", adopter + """        bool tenu = scFix and scE == 1
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
-            if math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-                tenu := false      // parti vers un autre niveau : nouveau plan tout de suite
-            else if (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
-                tenu := false
-                if scVu
-                    scE := 5
-                    scT := time
+            bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+            if autreN or (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
+                scFix := false      // plan annule : le suivant est choisi a la minute d'apres
+                scE := scVu and not autreN ? 5 : 0
+                scT := time
         if tenu and tch == scS
             scE := 2
             scK := 0
@@ -1473,6 +1472,7 @@ if scFix and scE == 1
             scFix := false
             scZo := false
             scVu := false
+            scDit := false
             scN := time
 """ + maj)
     r("            scU := scS == 1 ? rlU[a] : rsU[a]\n", "            scU := scS == 1 ? rlU[a] : rsU[a]\n            scNm := scS == 1 ? rlN[a] : rsN[a]\n")
