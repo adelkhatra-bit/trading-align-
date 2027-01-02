@@ -2036,7 +2036,13 @@ def avec_confirme_cote(s, marche):
         for a, b in (("f_eti(etR, etF, etU, bar_index - 15, tV, ", "f_plan(etR, etF, plE, plF, plD, etU, bar_index - 62, tV, "), ("etU, bar_index - 50, tN, ", "etU, bar_index - 62, tN, ")):
             assert s.count(a) == 1, (marche, a, s.count(a))
             s = s.replace(a, b)
-    return s
+    # f_plan pose toujours ses etiquettes vers la gauche : le choix du style ne sert plus (l'or depassait sa limite de 11 jetons).
+    L = s.split("\n")
+    for i, l in enumerate(L):
+        if "f_plan(etR, etF, plE, plF, plD, etU, bar_index - 62," in l:
+            L[i], n = re.subn(r"(?:tS == 1|i % 5 == \(scS == 1 \? 0 : 1\)) \? label\.style_label_\w+ : label\.style_label_\w+", "label.style_label_right", l)
+            assert n == 1, (marche, l)
+    return "\n".join(L)
 
 
 def avec_cloture_attendue(s):
