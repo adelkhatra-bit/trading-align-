@@ -1540,8 +1540,8 @@ FIBO = """f_fib() =>
         tj := 0
         cf := 0
     array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
-    for i = tj to 4
-        if (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
+    for i = 0 to 4      // jamais « tj to 4 » : Pine compte a l'envers quand tj vaut 5, et la confirmation s'effacait
+        if i >= tj and (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
             tj := i + 1
             tb := bar_index
             cf := 0
@@ -1560,15 +1560,14 @@ FIBO = """f_fib() =>
         j := tj + 1
         l := p1 + (p0 - p1) * array.get(nv, tj) / 100
         e := (close - l) * x <= a ? 1 : 0
-    [math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j), l]
+    math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j)
 f_dirF() =>
     [a, b, c, d, e] = f_dirM()
-    [g, l] = f_fib()
-    [a, b, c, d, e, g, l]
-f_fibT(int g, float l, float px) =>
+    [a, b, c, d, e, f_fib()]
+f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
-    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  " + calc.f_px(l) + "  (" + calc.f_px(math.abs(px - l)) + ")  "
+    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
          + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
 f_fibL(array<int> codes) =>
     // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles dont l'impulsion va dans l'autre sens. Un comptage, jamais une entree.
@@ -1602,16 +1601,16 @@ def avec_fibo(s, marche):
     i = s.index("f_dirM() =>"); i = s.index("\n\n", i)
     s = s[:i + 1] + FIBO + s[i + 1:]
     for nom, avant in (("3", "m3"), ("5", "m5"), ("15", "m15"), ("60", "m60"), ("240", "m240"), ("D", "mJ"), ("1", "m1"), ("W", "mW")):
-        s, n = re.subn(rf"(\[[\w, ]+, {avant})(\] *= (?:request\.security\(syminfo\.tickerid, \"{nom}\", +)?)f_dirM\(\)", rf"\1, fg{nom}, fp{nom}\2f_dirF()", s)
+        s, n = re.subn(rf"(\[[\w, ]+, {avant})(\] *= (?:request\.security\(syminfo\.tickerid, \"{nom}\", +)?)f_dirM\(\)", rf"\1, fg{nom}\2f_dirF()", s)
         assert n == 1, (nom, n)
-    r("    array<int> mac\n", "    array<int> mac\n    array<int> fbC\n    array<float> fbL\n")
-    g3, l3 = ("0", "0.0") if dol else ("fg3", "fp3")
+    r("    array<int> mac\n", "    array<int> mac\n    array<int> fbC\n")
+    g3 = "0" if dol else "fg3"
     i = s.index("vives ? array.from(m1, "); j = s.index(" : na) : na", i) + len(" : na")
-    s = s[:j] + f", vives ? array.from(fg1, {g3}, fg5, fg15, fg60, fg240, fgD) : na, vives ? array.from(fp1, {l3}, fp5, fp15, fp60, fp240, fpD) : na" + s[j:]
+    s = s[:j] + f", vives ? array.from(fg1, {g3}, fg5, fg15, fg60, fg240, fgD) : na" + s[j:]
     # le dollar, en 15 min, dans la demande qui existe deja
     if not dol:
         s, n = re.subn(r'\[dxP, dxV, dxT\] = request\.security\((?:syminfo\.tickerid|"TVC:DXY"), "15", \[close, 100 \* \(close / close\[4\] - 1\), time\]\)',
-                       'f_dx() =>\n    [g, l] = f_fib()\n    [close, 100 * (close / close[4] - 1), time, g, l]\n[dxP, dxV, dxT, dxG, dxL] = request.security("TVC:DXY", "15", f_dx())', s)
+                       'f_dx() => [close, 100 * (close / close[4] - 1), time, f_fib()]\n[dxP, dxV, dxT, dxG] = request.security("TVC:DXY", "15", f_dx())', s)
         assert n == 1
     # tableau
     r("table.new(position.bottom_left, 8, 26", "table.new(position.bottom_left, 9, 26"); r("table.clear(t, 0, 0, 7, 25)", "table.clear(t, 0, 0, 8, 25)")
@@ -1623,7 +1622,7 @@ f_duree(int r, string nom,""")
     s = s[:i] + """    int g = f_fibC(r)
     int fs = int(math.sign(g))
     int fe = int(math.abs(g) % 100 / 10)
-    f_voyant(6, r, f_fibT(g, r == 10 ? fpW : """ + ("r == 4 ? fp3 : " if dol else "") + """array.get(etat.fbL, r - 3), close), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
+    f_voyant(6, r, f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
     int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0
     f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
 """ + s[j:]
@@ -1633,13 +1632,13 @@ f_duree(int r, string nom,""")
         array.push(fbA, f_fibC(i))
     [fbM, fbC] = f_fibL(fbA)
     f_titre(6, "Fibonacci  " + fbM)
-    fbT := "\\n📐 Fibonacci " + fbC""" + ("" if dol else """ + "\\n📐 Dollar M15 " + f_fibT(nz(dxG), dxL, dxP)""") + """ + "\\nRepere seul. ~ : sommet ou creux provisoire"
+    fbT := "\\n📐 Fibonacci (repere) " + fbC""" + ("" if dol else """ + ". Dollar M15 " + f_fibT(nz(dxG))""") + """
 """)
     r("var table t = table.new(", 'string fbT = ""\nvar table t = table.new(')
     i = s.index('table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO "'); j = s.index("+ scSui)", i)
     s = s[:j] + "+ scSui + fbT)" + s[j + len("+ scSui)"):]
     if not dol:      # la demande du dollar passe avant le tableau, qui la lit
-        i = s.index("f_dx() =>\n"); j = s.index("\n", s.index("[dxP, dxV, dxT, dxG, dxL]", i)) + 1
+        i = s.index("f_dx() =>"); j = s.index("\n", s.index("[dxP, dxV, dxT, dxG]", i)) + 1
         bloc, s = s[i:j], s[:i] + s[j:]
         r('string fbT = ""\nvar table t', bloc + 'string fbT = ""\nvar table t')
     return s

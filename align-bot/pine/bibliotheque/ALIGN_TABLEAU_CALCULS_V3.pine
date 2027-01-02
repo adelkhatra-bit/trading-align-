@@ -726,8 +726,8 @@ export f_fib() =>
         tj := 0
         cf := 0
     array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
-    for i = tj to 4
-        if (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
+    for i = 0 to 4
+        if i >= tj and (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
             tj := i + 1
             tb := bar_index
             cf := 0
@@ -746,19 +746,18 @@ export f_fib() =>
         j := tj + 1
         l := p1 + (p0 - p1) * array.get(nv, tj) / 100
         e := (close - l) * x <= a ? 1 : 0
-    [math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j), l]
+    math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j)
 
 // @function f_dirF
 export f_dirF() =>
     [a, b, c, d, e] = f_dirM()
-    [g, l] = f_fib()
-    [a, b, c, d, e, g, l]
+    [a, b, c, d, e, f_fib()]
 
 // @function f_fibT
-export f_fibT(int g, float l, float px) =>
+export f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
-    g == 0 ? "-" : f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  " + f_px(l) + "  (" + f_px(math.abs(px - l)) + ")  "
+    g == 0 ? "-" : f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
          + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
 
 // @function f_fibL

@@ -336,7 +336,6 @@ type Etat
     int mcS = 0
     array<int> mac
     array<int> fbC
-    array<float> fbL
 
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
@@ -554,13 +553,13 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    [d3, rsi3, rt3, bg3, m3, fg3, fp3] = request.security(syminfo.tickerid, "3", calc.f_dirF())
-    [d5,   rsi5, rt5, bg5, m5, fg5, fp5]   = request.security(syminfo.tickerid, "5",   calc.f_dirF())
-    [d15,  rsi15, rt15, bg15, m15, fg15, fp15]  = request.security(syminfo.tickerid, "15",  calc.f_dirF())
-    [d60,  rsi60, rt60, bg60, m60, fg60, fp60]  = request.security(syminfo.tickerid, "60",  calc.f_dirF())
-    [d240, rsi240, rt240, bg240, m240, fg240, fp240] = request.security(syminfo.tickerid, "240", calc.f_dirF())
-    [dD,   rsiD, rtJ, bgJ, mJ, fgD, fpD]   = request.security(syminfo.tickerid, "D",   calc.f_dirF())
-    [d1,   rsi1, rt1, bg1, m1, fg1, fp1]   = calc.f_dirF()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
+    [d3, rsi3, rt3, bg3, m3, fg3] = request.security(syminfo.tickerid, "3", calc.f_dirF())
+    [d5,   rsi5, rt5, bg5, m5, fg5]   = request.security(syminfo.tickerid, "5",   calc.f_dirF())
+    [d15,  rsi15, rt15, bg15, m15, fg15]  = request.security(syminfo.tickerid, "15",  calc.f_dirF())
+    [d60,  rsi60, rt60, bg60, m60, fg60]  = request.security(syminfo.tickerid, "60",  calc.f_dirF())
+    [d240, rsi240, rt240, bg240, m240, fg240] = request.security(syminfo.tickerid, "240", calc.f_dirF())
+    [dD,   rsiD, rtJ, bgJ, mJ, fgD]   = request.security(syminfo.tickerid, "D",   calc.f_dirF())
+    [d1,   rsi1, rt1, bg1, m1, fg1]   = calc.f_dirF()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)
 
@@ -1564,7 +1563,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), gBk, bAb, bAh, bVb, bVh, gN, moL, moS, moR, int(math.sign(mcd - mcd[1])), vives ? array.from(m1, m3, m5, m15, m60, m240, mJ) : na, vives ? array.from(fg1, fg3, fg5, fg15, fg60, fg240, fgD) : na, vives ? array.from(fp1, fp3, fp5, fp15, fp60, fp240, fpD) : na) : na
+    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), gBk, bAb, bAh, bVb, bVh, gN, moL, moS, moR, int(math.sign(mcd - mcd[1])), vives ? array.from(m1, m3, m5, m15, m60, m240, mJ) : na, vives ? array.from(fg1, fg3, fg5, fg15, fg60, fg240, fgD) : na) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1663,7 +1662,7 @@ f_valide(int s, float structure, float bas, float haut) =>
     s == 1 ? math.max(v, bas + large) : math.min(v, haut - large)
 float rsi15 = etat.rsi15
 // La semaine demande trop d'historique pour le moteur : lue ici, elle sert a l'affichage seulement.
-[dWbrut, rsiW, rtW, bgW, mW, fgW, fpW] = request.security(syminfo.tickerid, "W", calc.f_dirF(), calc_bars_count=300)
+[dWbrut, rsiW, rtW, bgW, mW, fgW] = request.security(syminfo.tickerid, "W", calc.f_dirF(), calc_bars_count=300)
 int dW = nz(dWbrut)
 int d3brut = etat.d3
 float rsi3 = etat.rsi3
@@ -1994,10 +1993,8 @@ if (gSens != 0 and gSens != nz(gSens[1])) or (vSens != 0 and nz(vSens[1]) == 0 a
     affHaut := zHaut
 [a1Bas, a1Haut, a1Touches, a1Dist] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt,  1, 1)
 [v1Bas, v1Haut, v1Touches, v1Dist] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -1, 1)
-f_dx() =>
-    [g, l] = calc.f_fib()
-    [close, 100 * (close / close[4] - 1), time, g, l]
-[dxP, dxV, dxT, dxG, dxL] = request.security("TVC:DXY", "15", f_dx())
+f_dx() => [close, 100 * (close / close[4] - 1), time, calc.f_fib()]
+[dxP, dxV, dxT, dxG] = request.security("TVC:DXY", "15", f_dx())
 string fbT = ""
 var table t = table.new(position.bottom_left, 9, 26, border_width=1)
 // Les 9 lignes des durees et la ligne « TradingView | TopStep » passent avant « Prix » : tout le reste descend d'autant.
@@ -2037,7 +2034,7 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     int g = f_fibC(r)
     int fs = int(math.sign(g))
     int fe = int(math.abs(g) % 100 / 10)
-    f_voyant(6, r, calc.f_fibT(g, r == 10 ? fpW : array.get(etat.fbL, r - 3), close), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
+    f_voyant(6, r, calc.f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
     int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0
     f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
     table.cell(t, 8, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
@@ -2067,7 +2064,7 @@ if barstate.islast
         array.push(fbA, f_fibC(i))
     [fbM, fbC] = calc.f_fibL(fbA)
     f_titre(6, "Fibonacci  " + fbM)
-    fbT := "\n📐 Fibonacci " + fbC + "\n📐 Dollar M15 " + calc.f_fibT(nz(dxG), dxL, dxP) + "\nRepere seul. ~ : sommet ou creux provisoire"
+    fbT := "\n📐 Fibonacci (repere) " + fbC + ". Dollar M15 " + calc.f_fibT(nz(dxG))
     f_titre(7, "Aligne")
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
     f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
