@@ -1794,8 +1794,8 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    [ouvrir ? vSens : 0, vEnt, vStop, gBk ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3, vSens, vSui, vObj2, vObj3, gC, na(p5z) ? -1 : array.sum(p5z), na(p15z) ? -1 : array.sum(p15z), na(p30) ? -1 : array.sum(p30), na(p60) ? -1 : array.sum(p60), na(p240) ? -1 : array.sum(p240), na(pD) ? -1 : array.sum(pD), na(pW) ? -1 : array.sum(pW), na(closes1h) ? -1 : array.sum(closes1h), na(zb) ? -1 : array.sum(zb), na(zh) ? -1 : array.sum(zh), na(p5z) ? -1 : array.size(p5z), na(zb) ? -1 : array.size(zb), atr15]
-[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA, zG, zE, zP1, zO1, zO3, zV, zSu, zT2, zT3, zC, d5p, d15p, d30p, d60p, d240p, dDp, dWp, dCl, dZb, dZh, dN5, dNz, dAtr] = request.security(syminfo.tickerid, "1", f_moteur())
+    [ouvrir ? vSens : 0, vEnt, vStop, gBk ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3, vSens, vSui, vObj2, vObj3, gC, na(p5z) ? -1 : array.sum(p5z), na(p15z) ? -1 : array.sum(p15z), na(p30) ? -1 : array.sum(p30), na(p60) ? -1 : array.sum(p60), na(p240) ? -1 : array.sum(p240), na(pD) ? -1 : array.sum(pD), na(pW) ? -1 : array.sum(pW), na(closes1h) ? -1 : array.sum(closes1h), na(zb) ? -1 : array.sum(zb), na(zh) ? -1 : array.sum(zh), na(p5z) ? -1 : array.size(p5z), na(zb) ? -1 : array.size(zb), atr15, na(closes1h) ? -1 : array.last(closes1h), na(c5) ? -1 : array.last(c5), na(p30) ? -1 : array.last(p30), rsi5, rsi15, rsi60, d5, d15, d60]
+[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA, zG, zE, zP1, zO1, zO3, zV, zSu, zT2, zT3, zC, d5p, d15p, d30p, d60p, d240p, dDp, dWp, dCl, dZb, dZh, dN5, dNz, dAtr, dDer, dDer5, dP30, dR5, dR15, dR60, dS5, dS15, dS60] = request.security(syminfo.tickerid, "1", f_moteur())
 plot(eS, "eS", display=display.data_window)
 plot(eE, "eE", display=display.data_window)
 plot(eP, "eP", display=display.data_window)
@@ -1831,3 +1831,12 @@ plot(dZh, "dZh", display=display.data_window)
 plot(dN5, "dN5", display=display.data_window)
 plot(dNz, "dNz", display=display.data_window)
 plot(dAtr, "dAtr", display=display.data_window)
+plot(dDer, "dDer", display=display.data_window)
+plot(dDer5, "dDer5", display=display.data_window)
+plot(dP30, "dP30", display=display.data_window)
+plot(dR5, "dR5", display=display.data_window)
+plot(dR15, "dR15", display=display.data_window)
+plot(dR60, "dR60", display=display.data_window)
+plot(dS5, "dS5", display=display.data_window)
+plot(dS15, "dS15", display=display.data_window)
+plot(dS60, "dS60", display=display.data_window)
