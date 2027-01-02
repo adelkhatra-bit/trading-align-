@@ -416,3 +416,7 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - 47061.19, annoncé à 6 h 54, touché à 11 h 16, cassé à 11 h 17 (clôture 47214). Rien sur Telegram.
 - Cause : une annulation efface `scBip` ; « time - na >= 4 h » vaut faux, donc le même niveau n'était plus jamais annoncé. Correction : l'heure de la dernière pré-alerte du même côté, et le contact d'un bloc du moteur toujours dit. Cas de la matinée rejoué : avant muet, après annoncé. Règle d'entrée inchangée.
 - Graphique BTC : la mise en page enregistrée était revenue à la version 87 (étude EDmGuO), sans doute réenregistrée par une autre page ouverte. Version 89 reposée, vérifiée après rechargement.
+
+### 11 h 36 à 11 h 42 : correction des pré-alertes muettes installée (accord d'Adel à 11 h 36)
+- TABLEAU BTC version 90, même indicateur, mêmes réglages ; une seule ligne change, celle de l'envoi. Alerte 6416477489, ancienne (6416418812) supprimée. Vérifié après rechargement du graphique.
+- Texte installé identique à la référence du dépôt pour BTC v90, or v80 et dollar v63 ; même moteur M1-20261228-64. Trois alertes actives, sans erreur, avec webhook.
