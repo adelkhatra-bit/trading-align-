@@ -1715,6 +1715,42 @@ f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, 
 """
 
 
+def en_parametres(s):
+    """Place, sans rien changer au calcul : ces fonctions recoivent en parametre ce qu'elles lisaient dehors. Elles peuvent alors vivre dans la bibliotheque privee, qui ne compte pas dans la
+    limite de TradingView. Ajouts du 2 janvier, l'or : 102 658 jetons pour 100 256."""
+    def ajouter(f, types, noms):
+        nonlocal s
+        i = s.index(f"\n{f}(") + 1
+        j = s.index(") =>", i)
+        vide = s[j - 1] == "("
+        s = s[:j] + ("" if vide else ", ") + types + s[j:]
+        der = s.index("\n", j)
+        while True:
+            m = re.compile(r"(?<![\w.])" + f + r"\(").search(s, der)
+            if not m:
+                return
+            prof, q = 1, m.end()
+            while prof:
+                prof += {"(": 1, ")": -1}.get(s[q], 0)
+                q += 1
+            s = s[:q - 1] + ("" if s[q - 2] == "(" else ", ") + noms + s[q - 1:]
+            der = q + len(noms)
+    i = s.index("\nf_piv() =>"); j = s.index("\nf_", i + 2)
+    corps = s[i:j]
+    m = re.search(r"array\.size\(p\) > pivotsGardes or \(array\.size\(p\) > 0 and array\.get\(j, 0\) < int\(time / 86400000\) - \((.+?)\)\)\n", corps)
+    assert m, corps[:900]
+    jours = m.group(1)
+    s = s[:i] + corps.replace(m.group(0), m.group(0).replace("pivotsGardes", "garde").replace(f"({jours}))", "jours)")) + s[j:]
+    ajouter("f_piv", "int garde, int jours", f"pivotsGardes, {jours}")
+    ajouter("f_objectifs", "float gainCible", "gainCible")
+    ajouter("f_zonesDe", "array<float> zb, array<float> zh, array<int> zr, array<int> zt", "zb, zh, zr, zt")
+    ajouter("f_roleZone", "array<float> zb, array<float> zh, array<int> zr", "zb, zh, zr")
+    ajouter("f_rangZone", "array<float> zb, array<float> zh, array<float> zs", "zb, zh, zs")
+    if "\nf_rangProche(" in s:
+        ajouter("f_rangProche", "array<float> zb, array<float> zh, array<int> zr", "zb, zh, zr")
+    return re.sub(r"(?<![\w.])f_reperes\(", "f_reperesN(", s)      # la bibliotheque a deja une f_reperes, d'une autre forme
+
+
 def avec_etiquettes(s, marche):
     """2 janvier 2027, 15 h 43 : « je ne veux pas des etiquettes l'une sur l'autre, il le met sur le cote pour que je puisse toujours voir les etiquettes entieres ». Toutes passent par f_eti.
     Le zoom n'est pas lu : chart.left_visible_bar_time relancerait tout le calcul a chaque mouvement de l'ecran et a chaque minute. La hauteur vient des 300 dernieres bougies."""
@@ -1841,7 +1877,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)
+        return en_parametres(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche))
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1850,7 +1886,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)
+    return en_parametres(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche))
 
 
 def _toujours(l, fixes):

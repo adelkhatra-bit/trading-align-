@@ -1,4 +1,4 @@
-"""Version 4 de la bibliotheque privee de calculs : la version 3 publiee, telle quelle, plus l'ecart des plateformes et les etiquettes sans superposition.
+"""Version 5 de la bibliotheque privee de calculs : la version 4 publiee, telle quelle, plus des fonctions devenues autonomes.
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 4
-AJOUTS = ("f_ecart", "f_eti", "f_boite")
+VERSION = 5
+AJOUTS = ("f_piv", "f_objectifs", "f_zonesDe", "f_roleZone", "f_rangZone", "f_rangProche", "f_reperesN", "f_cinq")
 
 
 def _code(source, f):
@@ -24,13 +24,14 @@ def _nu(code):
 DOSSIER = Path(__file__).resolve().parent / "pine" / "bibliotheque"
 V2 = DOSSIER / f"{c.NOM}_V2.pine"      # publiee en prive le 2 janvier 2027 a 13 h 26 : ne change plus jamais
 V3 = DOSSIER / f"{c.NOM}_V3.pine"      # publiee en prive le 2 janvier 2027 a 15 h 08 : ne change plus jamais
+V4 = DOSSIER / f"{c.NOM}_V4.pine"      # publiee en prive le 2 janvier 2027 a 16 h 15 : ne change plus jamais
 PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
 
 
 def construire():
-    """La version 3 au caractere pres, puis les deux fonctions nouvelles telles que le tableau les ecrit."""
+    """La version 4 au caractere pres, puis les fonctions nouvelles telles que le tableau les ecrit."""
     s = p.final("BTC")
-    return V3.read_text(encoding="utf-8").rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
+    return V4.read_text(encoding="utf-8").rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
 
 
 def servies(s):
