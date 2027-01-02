@@ -1754,7 +1754,7 @@ def avec_etiquettes(s, marche):
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\nfloat etU = 0.065 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 
 
 def avec_jour(s, marche):

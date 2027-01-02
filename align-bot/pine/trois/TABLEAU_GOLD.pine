@@ -1908,7 +1908,7 @@ var array<label> etL = array.new<label>()
 if barstate.islast
     while array.size(etL) > 0
         label.delete(array.pop(etL))
-float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
+float etU = 0.065 * (ta.highest(300) - ta.lowest(300))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 var float ecF = na
