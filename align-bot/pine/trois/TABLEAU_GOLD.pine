@@ -1924,61 +1924,34 @@ float rsi3 = etat.rsi3
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
-f_pose(array<float> r, array<label> ls, array<line> fs, float u, int c, float y, string txt, color fond, color encre, color fil) =>
-    string un = array.get(str.split(txt, "\n"), 0)
-    string px = str.tostring(y, format.mintick)
-    string s = c == 1 or str.contains(un, px) ? un : un + "  " + px
-    color f = na(fond) or color.t(fond) > 60 ? #131722 : color.new(fond, 0)
-    color b = not na(fil) ? fil : f == #131722 ? encre : f
-    float e = array.get(r, 0) - array.get(r, 1)
-    int x0 = bar_index + (c == 0 ? 11 : -50)
-    int x1 = bar_index + (c == 0 ? 17 : -58)
-    bool vu = false      // deux informations au meme prix : une seule ligne
-    if array.size(ls) > 0
-        for i = 0 to array.size(ls) - 1
-            if not vu and array.get(r, 3 + 2 * i) == c and math.abs(array.get(r, 2 + 2 * i) - y) < 2 * syminfo.mintick
-                vu := true
-                label.set_text(array.get(ls, i), label.get_text(array.get(ls, i)) + "  " + un)
-                label.set_tooltip(array.get(ls, i), label.get_text(array.get(ls, i)) + "\n" + txt)
-    if not vu
-        array.push(ls, label.new(x1, y, s, style=c == 0 ? label.style_label_left : label.style_label_right, color=f, textcolor=encre, tooltip=txt))
-        array.push(fs, line.new(x0, math.max(math.min(y, array.get(r, 0) + 0.12 * e), array.get(r, 1) - 0.12 * e), x1, y, color=b, width=2))
-        array.push(r, y)
-        array.push(r, c)
-        array<int> o = array.new<int>()
-        for i = 0 to array.size(ls) - 1
-            if array.get(r, 3 + 2 * i) == c
-                int k = 0
-                for j in o
-                    k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
-                array.insert(o, k, i)
-        int m = array.size(o)
-        bool gros = m * 1.3 * u < 1.1 * e
-        float h = math.min((gros ? 1.3 : 1.0) * u, 1.16 * e / m)
-        array<float> a = array.new<float>(m, 0.0)
-        array<float> z = array.new<float>(m, 0.0)
-        for i = 0 to m - 1
-            float d = array.get(r, 2 + 2 * array.get(o, i))
-            array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - h))
-        for i = m - 1 to 0
-            float d = array.get(r, 2 + 2 * array.get(o, i))
-            array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
-        float q = array.get(r, 0) + 0.08 * e
-        for i = 0 to m - 1
-            q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
-            array.set(a, i, q)
-            q -= h
-        q := array.get(r, 1) - 0.08 * e
-        for i = m - 1 to 0
-            int k = array.get(o, i)
-            q := math.max(q, array.get(a, i))
-            label.set_y(array.get(ls, k), q)
-            label.set_size(array.get(ls, k), gros ? size.normal : size.small)
-            line.set_y2(array.get(fs, k), q)
-            q += h
-    label(na)
-f_eti(array<float> r, array<label> ls, array<line> fs, float u, float y, string txt, color fond, color encre, color fil) => f_pose(r, ls, fs, u, 0, y, txt, fond, encre, fil)
-f_boite(box b, array<label> ls, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+f_eti(array<float> r, array<line> fils, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
+    // Une etiquette ne recouvre jamais la precedente : place prise, elle passe juste a cote, sinon un peu plus haut ou plus bas. Un trait de sa couleur la relie alors a son prix exact.
+    // r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix. Le prix exact est ecrit dedans et son trait ne bouge pas.
+    float h = (array.size(str.split(txt, "\n")) + 0.7) * u
+    bool bas = str.contains(st, "upper")
+    float b0 = str.contains(st, "lower") ? y : bas ? y - h : y - h / 2
+    int q = x - bar_index
+    int p = x
+    float dy = 0
+    for k = 0 to 15      // sa place, la colonne d'a cote, puis un demi-cran d'un cote, de l'autre, un cran...
+        int m = int(k / 2)
+        p := k % 2 == 0 or q > 60 ? x : q < 0 ? x - 38 : 2 * bar_index + 54 - x
+        dy := (m % 2 == 1 ? 1 : -1) * int((m + 1) / 2) * 0.5 * h * (bas ? -1 : 1)
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1 by 3
+                pris := pris or math.abs(array.get(r, i) - p) < (q < 0 ? 37 : 30) and b0 + dy < array.get(r, i + 2) and b0 + dy + h > array.get(r, i + 1)
+        if not pris
+            break
+    array.push(r, p)
+    array.push(r, b0 + dy)
+    array.push(r, b0 + dy + h)
+    if p != x or dy != 0
+        array.push(fils, line.new(x, y, p, y + dy, color=not na(fil) ? fil : color.t(fond) > 60 ? encre : color.new(fond, 0), width=2))
+    label.new(p, y + dy, txt, style=st, color=fond, textcolor=encre, size=size.small)
+f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+    // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit ; plus de place dedans, il passe a gauche du rectangle.
     float h = (array.size(str.split(txt, "\n")) + 0.2) * 0.85 * u
     string ou = ""
     for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
@@ -1988,12 +1961,12 @@ f_boite(box b, array<label> ls, array<line> fs, color c, array<float> places, ar
         if n > 0
             for i = 0 to n - 1
                 pris := pris or math.abs(d - array.get(r, i)) < h
-        if ou == "" and not pris and haut - bas > 0.7 * h
+        if ou == "" and not pris
             ou := v
             array.push(r, d)
     if ou == ""
         box.set_text(b, "")
-        f_pose(places, ls, fs, u, 1, (haut + bas) / 2, txt, color(na), color.white, color.new(c, 0))
+        array.push(la, f_eti(places, fils, u, bar_index - 62, (haut + bas) / 2, txt, label.style_label_right, color.new(#131722, 15), color.white, color.new(c, 0)))
     else
         box.set_text_valign(b, ou)
     b
@@ -2006,7 +1979,59 @@ f_devant(float tp, float e, int s, array<float> b, array<float> h, float avance,
         if bx < v and hx > v and (av - e) * s >= mini
             v := av
     v
-array<float> etR = array.from(ta.highest(250), ta.lowest(250))
+f_plan(array<float> r, array<line> fils, array<label> cl, array<line> cf, array<float> cd, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
+    // Entree, SL et TP : une seule colonne, toujours dans l'ordre des prix, chaque etiquette au plus pres du sien, un trait de sa couleur jusqu'a son prix. st ne sert plus : toutes se lisent pareil.
+    float h = (array.size(str.split(txt, "\n")) + 0.1) * u
+    int q = x - bar_index
+    color c = not na(fil) ? fil : color.t(fond) > 60 ? encre : color.new(fond, 0)
+    label e = label.new(x, y, txt, style=st == "" ? st : label.style_label_right, color=fond, textcolor=encre, size=size.small)
+    line w = line.new(x, y, x, y, color=c, width=2)
+    array.push(fils, w)
+    array.push(cl, e)
+    array.push(cf, w)
+    array.push(cd, q)
+    array.push(cd, y)
+    array.push(cd, h)
+    array.push(cd, array.size(r))
+    array.push(r, q)
+    array.push(r, y)
+    array.push(r, y)
+    // celles de cette colonne, du prix le plus bas au plus haut
+    array<int> o = array.new<int>()
+    array<float> p = array.new<float>()
+    int n = array.size(cl)
+    for i = 0 to n - 1
+        if array.get(cd, 4 * i) == q
+            int k = 0
+            for v in p
+                k += v <= array.get(cd, 4 * i + 1) ? 1 : 0
+            array.insert(p, k, array.get(cd, 4 * i + 1))
+            array.insert(o, k, i)
+    // du bas vers le haut, puis du haut vers le bas ; la moyenne des deux partage l'ecart et garde les hauteurs
+    int m = array.size(o)
+    array<float> a = array.new<float>(m, 0.0)
+    array<float> b = array.new<float>(m, 0.0)
+    for i = 0 to m - 1
+        float hi = array.get(cd, 4 * array.get(o, i) + 2)
+        array.set(a, i, i == 0 ? array.get(p, i) : math.max(array.get(p, i), array.get(a, i - 1) + (hi + array.get(cd, 4 * array.get(o, i - 1) + 2)) / 2))
+    for i = m - 1 to 0
+        float hi = array.get(cd, 4 * array.get(o, i) + 2)
+        array.set(b, i, i == m - 1 ? array.get(p, i) : math.min(array.get(p, i), array.get(b, i + 1) - (hi + array.get(cd, 4 * array.get(o, i + 1) + 2)) / 2))
+    for i = 0 to m - 1
+        int k = array.get(o, i)
+        float pos = (array.get(a, i) + array.get(b, i)) / 2
+        float hi = array.get(cd, 4 * k + 2)
+        int z = int(array.get(cd, 4 * k + 3))
+        label.set_y(array.get(cl, k), pos)
+        line.set_xy1(array.get(cf, k), x + 6, array.get(p, i))
+        line.set_xy2(array.get(cf, k), x, pos)
+        array.set(r, z + 1, pos - hi / 2)
+        array.set(r, z + 2, pos + hi / 2)
+    e
+array<label> plE = array.new<label>()
+array<line> plF = array.new<line>()
+array<float> plD = array.new<float>()
+array<float> etR = array.new<float>()
 array<float> bxR = array.new<float>()
 var array<label> etL = array.new<label>()
 var array<line> etF = array.new<line>()
@@ -2015,7 +2040,7 @@ if barstate.islast
         label.delete(array.pop(etL))
     while array.size(etF) > 0
         line.delete(array.pop(etF))
-float etU = 0.04 * (ta.highest(250) - ta.lowest(250))
+float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 var float ecF = na
@@ -2068,7 +2093,7 @@ if barstate.islast
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
                 string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
-                     + "\n50 % " + calc.f_px((bas + haut) / 2) + (not na(array.get(etat.zc, x)) ? "  vue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "") + (aTop ? "\nTopStep " + f_prixTop(role == 1 ? haut : bas) : "\n") + "  VT Markets " + calc.f_px((role == 1 ? haut : bas))
+                     + (not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
                 array.push(boites, f_boite(box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top), etL, etF, color.new(col, 60), etR, bxR, etU, haut, bas, nomZ, text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
@@ -2237,9 +2262,10 @@ float        scTm = na     // et son niveau de confirmation : le panneau dit le 
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH, etat.bAh) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB, etat.bAb)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH, etat.bVh) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB, etat.bVb)
-f_marque(float v, string nom, color c, color fond) =>
-    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 12, v, color=c, width=2, style=line.style_dashed))
-    array.push(milieux, f_eti(etR, etL, etF, etU, v, nom, fond, color.white, color(na)))
+f_marque(float v, string nom, color c, color fond, string st) =>
+    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)
+    array.push(niveauxLiq, line.new(bar_index - 50, v, x, v, color=c, width=2, style=line.style_dashed))
+    array.push(milieux, f_eti(etR, etF, etU, x, v, nom, st, fond, color.white, color(na)))
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
 f_bloc(float b, float h, color c, string nom, bool vif = false) =>
     if not na(b)
@@ -2309,7 +2335,7 @@ if barstate.islast and voirZones
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
             if math.abs(close - mZ) <= porteeZones * atr15
-                array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 12, mZ, color=color.new(color.white, 35), style=line.style_dashed))
+                f_marque(mZ, "50 %  " + calc.f_px(mZ), color.new(color.white, 35), #00000000, label.style_label_left)
     f_trou(fvgSousBas, fvgSousHaut, color.teal, "TROU 4 h A COMBLER")
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
@@ -2458,8 +2484,8 @@ f_barre(float prix, string texte, color coul, string style, int epais) =>
     // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
     // coupee par le bord de l'ecran. Elle finit au meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
     x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 50
-    array.push(barres, line.new(x1, prix, bar_index + 12, prix, color=coul, width=epais, style=style))
-    e = f_eti(etR, etL, etF, etU, prix, texte, color.new(coul, 15), coul == color.white or coul == color.lime ? color.black : color.white, color(na))
+    array.push(barres, line.new(x1, prix, bar_index + 14, prix, color=coul, width=epais, style=style))
+    e = f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, prix, texte, aSens == -1 ? label.style_label_lower_right : label.style_label_upper_right, color.new(coul, 15), coul == color.white or coul == color.lime ? color.black : color.white, color(na))
     array.push(etiqBarres, e)
     e
 
@@ -2478,11 +2504,15 @@ if barstate.islast
     // Tant que les deux niveaux se touchent, une seule etiquette : elles se recouvraient.
     bool suiColle = not na(vSui) and math.abs(vSui - vStop) < 0.25 * nz(atr15)
     // Stop suiveur proche de l'entree : une etiquette au-dessus, l'autre en dessous.
+    bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
+    bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := f_eti(etR, etL, etF, etU, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + f_plates(vSui) + suiMontant + (suiBE ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), color.new(color.orange, 15), color.white, color(na))
+        eSui := f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + f_plates(vSui) + suiMontant + (suiBE ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), (suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(color.orange, 15), color.white, color(na))
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "LONG" : "SHORT"
-        f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + f_plates(aEnt), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
+        label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + f_plates(aEnt), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
+        if suiEntree
+            label.set_style(b1, suiDessus ? label.style_label_upper_right : label.style_label_lower_right)
         f_barre(aStop, "STOP  " + calc.f_px(aStop) + (enPos and suiColle ? "\nsuiveur " + calc.f_px(vSui) : "") + f_plates(aStop), color.red, line.style_dashed, 2)
         if not (enPos and vT1)
             f_barre(aObj1, "TP 1  " + calc.f_px(aObj1) + f_plates(aObj1), color.green, line.style_solid, 1)
@@ -3060,7 +3090,8 @@ f_montrerRang(int cote, int rang) =>
         float niv = cote == 1 ? h : b
         bool eteinte = f_eteinte(t, cote)
         color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red
-        array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 12, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
+        array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
+        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + f_trio(niv) + "\n(" + f_nomForce(t, cote) + ")", label.style_label_left, color.new(teinte, 15), cote == 1 and not eteinte ? color.black : color.white, color(na)))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -3118,8 +3149,8 @@ if barstate.islast
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
         bool contre = not gOn and nz(d240) == -tS
         if tS != 0 and (close - tN) * tS >= 0 and not contre
-            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 12, tN, color=color.orange, width=4, style=line.style_solid))
-            array.push(etiqRangs, f_eti(etR, etL, etF, etU, tN, "✖ " + motT + " ANNULE avant entree\nsi clot. 1 min " + (tS == 1 ? "< " : "> ") + f_trio(tN), color.orange, color.black, color(na)))
+            array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
+            array.push(etiqRangs, f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, tN, "✖ " + motT + " ANNULE avant entree\nsi clot. 1 min " + (tS == 1 ? "< " : "> ") + f_trio(tN), tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color.orange, color.black, color(na)))
         // Adel, 27 decembre : « quand il va toucher la zone et remonter, a quel niveau on saura que le long est valide ? Mets-lui un trait ».
         // Visible des l'approche. Avant le contact, il suit le DERNIER sommet ou creux 1 min, celui que le moteur prendra au contact. 28 decembre
         // 10 h 01, « le trait bleu, s'il descend jusqu'a la, c'est trop tard » : il restait fige a 47 913, le dernier creux etait a 48 165.
@@ -3142,22 +3173,24 @@ if barstate.islast
                 table.cell_set_text(t, 0, 1, entV)
             if not contre
                 color  cTr = motif != "" ? color.silver : gOn ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.aqua
-                array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 12, tV, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
+                array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
                 string casseA = casseP ? "casse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : ""
                 // 13 h : « long, pas d'entree, il cache le TP ». La raison est dans le bandeau ; ici une seule ligne de texte, sans fond : elle ne cache plus rien.
                 if motif != ""
-                    array.push(etiqRangs, f_eti(etR, etL, etF, etU, tV + 0.15 * atr15, "⛔ PAS D'ENTREE " + motT + "\ntrait " + calc.f_px(tV) + "  " + casseA, color(na), color.silver, color(na)))
+                    array.push(etiqRangs, f_eti(etR, etF, etU, bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D'ENTREE " + motT + "\ntrait " + calc.f_px(tV) + "  " + casseA, label.style_none, color(na), color.silver, color(na)))
                 else
-                    array.push(etiqRangs, f_eti(etR, etL, etF, etU, tV, "✔ " + motT + (gOn ? " CONFIRME\nattends qu'il " + (tS == 1 ? "redescende" : "remonte") + "\nsur la ligne = entree\n" : " CONFIRME\nsi cloture 1 min\n" + f_cote(tS)) + f_trio(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : "") + (gOn ? "" : "\npuis retour = entree"), cTr, color.black, color(na)))
+                    array.push(etiqRangs, f_eti(etR, etF, etU, bar_index - 15, tV, "✔ " + motT + (gOn ? " CONFIRME\nattends qu'il " + (tS == 1 ? "redescende" : "remonte") + "\nsur la ligne = entree\n" : " CONFIRME\nsi cloture 1 min\n" + f_cote(tS)) + f_trio(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : "") + (gOn ? "" : "\npuis retour = entree"), tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, cTr, color.black, color(na)))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
     [sho2B, sho2H, sho2T, sho2D] = calc.f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         color tach = f_eteinte(achTouches, 1) ? color.gray : color.lime
-        array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 12, achEnt, color=tach, width=2, style=line.style_dashed))
+        array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=tach, width=2, style=line.style_dashed))
+        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + calc.f_px(achStop), label.style_label_left, color.new(tach, 15), color.white, color(na)))
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         color tsho = f_eteinte(shoTouches, -1) ? color.gray : color.red
-        array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 12, shoEnt, color=tsho, width=2, style=line.style_dashed))
+        array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, color=tsho, width=2, style=line.style_dashed))
+        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + calc.f_px(shoStop), label.style_label_left, color.new(tsho, 15), color.white, color(na)))
 
 // ═══ SCENARIO ATTENDU ═══
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».
@@ -3451,7 +3484,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 29 : « il me met le long en rouge ». Une seule regle : LONG en vert, SHORT en rouge, SL en orange. Chaque case prend la couleur du sens ECRIT dedans.
     // 18 h 51 et 19 h 48 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP », « attendre qu'il approche
     // le point d'entree ». Visible de la pre-alerte (un ATR 15 min) jusqu'au retest ; retire quand le prix en est reparti. Affichage seul.
-    array<string> scMots = array.from(scU == 0 ? "SANS ENTREE ·" : "A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
+    array<string> scMots = array.from(scU == 0 ? "REPERE, pas d'entree :" : "A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
     bool  scPres = scVu
     color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\nSCENARIO " + scMot + " : " + scEtat + "\n" + mvT + "ACTION : " + scAction + "\n" + scZ + scNivx + scMq + scSui + fbT)
@@ -3473,7 +3506,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     if scPres
         array<float> scTx = array.copy(scPx)
         // 21 h 38 : « la copie conforme du Gold ». Prix dans la zone : memes marques CONFIRME et ANNULE que le plan du moteur, sauf si lui-meme les trace.
-        if scE > 1 and not scOk and scTr == 0 and scU != 0
+        if scE > 1 and not scOk and scTr == 0
             array.push(scTx, scTv)
             array.push(scTx, scSL)
         for [i, v] in scTx
@@ -3481,11 +3514,11 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 // 21 h 04 : « utilise le meme design, regarde le Gold, et fais pareil sur le BTC, le Gold et le dollar ». Memes mots, memes traits et memes
                 // couleurs que le plan prevu de l'or : entree et TP en gris, SL en orange, a gauche, avec l'heure du message Telegram.
                 color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : i == 0 and scE > 1 and scU != 0 ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray
-                array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 12, v, color=cP2, width=i == 1 ? 3 : i == 0 ? (scE > 1 and scU != 0 ? 4 : 2) : 1, style=line.style_dotted))
-                array.push(milieux, f_eti(etR, etL, etF, etU, v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + f_cote(scS) + f_trio(v) + (scU == 0 ? "\nrepere, pas d'entree" : "\napres contact de la zone\npuis retour = entree") : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + f_trio(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + f_trio(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
+                array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? (scE > 1 and scU != 0 ? 4 : 2) : 1, style=line.style_dotted))
+                array.push(milieux, f_plan(etR, etF, plE, plF, plD, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + f_cote(scS) + f_trio(v) + (scU == 0 ? "\nrepere, pas d'entree" : "\napres contact de la zone\npuis retour = entree") : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + f_trio(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + f_trio(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
 if barstate.islast and bonneUT and voirScen
-    f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_trio(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b)
-    f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_trio(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a)
+    f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_trio(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
+    f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_trio(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
     if vSens != 0 or gOn
         table.cell_set_text(t, 0, 1, entV + "\n" + scRt + fbT)
 // REPLI PROBABLE, dessin seul. Adel, 1er janvier 2027, 19 h 34 : « dire que le marche va se retourner a 50 % et mettre le prix, sans prendre de position,
@@ -3517,8 +3550,11 @@ if barstate.isconfirmed
 if barstate.islast and rpS != 0
     // 19 h 57 : « ne le mets pas en plein milieu, mets-le bien dans les bords, avec la ligne » ; 20 h 06 : « aligne-le aux autres ». Trait fin apres la
     // derniere bougie, etiquette dans la colonne des RETEST, de l'autre cote du trait. Derriere le RETEST, elle s'ecarte de sa hauteur : jamais dessus.
-    array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 12, rpM, color=color.aqua, width=1, style=line.style_dotted))
-    array.push(milieux, f_eti(etR, etL, etF, etU, rpM, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), color.new(color.blue, 30), color.white, color(na)))
+    float rpR = rpS == 1 ? rtL : rtS
+    bool  rpD = voirRetest and (rpR - rpM) * rpS > 0
+    float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
+    array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 44, rpM, color=color.aqua, width=1, style=line.style_dotted))
+    array.push(milieux, f_eti(etR, etF, etU, bar_index + 44, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), (rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color.new(color.blue, 30), color.white, color(na)))
 if barstate.islast and vSens == 0 and (gOn or (scE == 2 or scE == 3) and not scOk)
     f_cloture(t, tx, FOND_DUREE, 3, calc.f_reste("1"), not gOn ? 0 : gSens == 1 ? 1 : 2, true)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.

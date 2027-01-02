@@ -2165,190 +2165,14 @@ def avec_annonce_tenue(s, marche):
             s = s.replace(a, ': scU >= 0 and d240 == -scS ? "\\n⛔ ALIGN n')
         a = 'array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")'
         assert s.count(a) == 1, s.count(a)
-        s = s.replace(a, a.replace('"A SURVEILLER"', 'scU == 0 ? "SANS ENTREE ·" : "A SURVEILLER"'))
-    return s
-
-
-COLONNES = """f_pose(array<float> r, array<label> ls, array<line> fs, float u, int c, float y, string txt, color fond, color encre, color fil) =>
-    string un = array.get(str.split(txt, "\\n"), 0)
-    string px = str.tostring(y, format.mintick)
-    string s = c == 1 or str.contains(un, px) ? un : un + "  " + px
-    color f = na(fond) or color.t(fond) > 60 ? #131722 : color.new(fond, 0)
-    color b = not na(fil) ? fil : f == #131722 ? encre : f
-    float e = array.get(r, 0) - array.get(r, 1)
-    int x0 = bar_index + (c == 0 ? 11 : -50)
-    int x1 = bar_index + (c == 0 ? 17 : -58)
-    bool vu = false      // deux informations au meme prix : une seule ligne
-    if array.size(ls) > 0
-        for i = 0 to array.size(ls) - 1
-            if not vu and array.get(r, 3 + 2 * i) == c and math.abs(array.get(r, 2 + 2 * i) - y) < 2 * syminfo.mintick
-                vu := true
-                label.set_text(array.get(ls, i), label.get_text(array.get(ls, i)) + "  " + un)
-                label.set_tooltip(array.get(ls, i), label.get_text(array.get(ls, i)) + "\\n" + txt)
-    if not vu
-        array.push(ls, label.new(x1, y, s, style=c == 0 ? label.style_label_left : label.style_label_right, color=f, textcolor=encre, tooltip=txt))
-        array.push(fs, line.new(x0, math.max(math.min(y, array.get(r, 0) + 0.12 * e), array.get(r, 1) - 0.12 * e), x1, y, color=b, width=2))
-        array.push(r, y)
-        array.push(r, c)
-        array<int> o = array.new<int>()
-        for i = 0 to array.size(ls) - 1
-            if array.get(r, 3 + 2 * i) == c
-                int k = 0
-                for j in o
-                    k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
-                array.insert(o, k, i)
-        int m = array.size(o)
-        bool gros = m * 1.3 * u < 1.1 * e
-        float h = math.min((gros ? 1.3 : 1.0) * u, 1.16 * e / m)
-        array<float> a = array.new<float>(m, 0.0)
-        array<float> z = array.new<float>(m, 0.0)
-        for i = 0 to m - 1
-            float d = array.get(r, 2 + 2 * array.get(o, i))
-            array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - h))
-        for i = m - 1 to 0
-            float d = array.get(r, 2 + 2 * array.get(o, i))
-            array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
-        float q = array.get(r, 0) + 0.08 * e
-        for i = 0 to m - 1
-            q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
-            array.set(a, i, q)
-            q -= h
-        q := array.get(r, 1) - 0.08 * e
-        for i = m - 1 to 0
-            int k = array.get(o, i)
-            q := math.max(q, array.get(a, i))
-            label.set_y(array.get(ls, k), q)
-            label.set_size(array.get(ls, k), gros ? size.normal : size.small)
-            line.set_y2(array.get(fs, k), q)
-            q += h
-    label(na)
-f_eti(array<float> r, array<label> ls, array<line> fs, float u, float y, string txt, color fond, color encre, color fil) => f_pose(r, ls, fs, u, 0, y, txt, fond, encre, fil)
-f_boite(box b, array<label> ls, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
-    float h = (array.size(str.split(txt, "\\n")) + 0.2) * 0.85 * u
-    string ou = ""
-    for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
-        float d = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
-        bool pris = false
-        int n = array.size(r)
-        if n > 0
-            for i = 0 to n - 1
-                pris := pris or math.abs(d - array.get(r, i)) < h
-        if ou == "" and not pris and haut - bas > 0.7 * h
-            ou := v
-            array.push(r, d)
-    if ou == ""
-        box.set_text(b, "")
-        f_pose(places, ls, fs, u, 1, (haut + bas) / 2, txt, color(na), color.white, color.new(c, 0))
-    else
-        box.set_text_valign(b, ou)
-    b
-"""
-
-
-def _args(s, i):
-    """Les arguments de l'appel dont la parenthese ouvrante est en i : [(debut, fin)], puis la position de la parenthese fermante."""
-    d, k, deb, out, guil = 0, i, i + 1, [], False
-    while True:
-        ch = s[k]
-        if ch == "\\" and guil:
-            k += 2
-            continue
-        if ch == '"':
-            guil = not guil
-        elif not guil:
-            if ch in "([":
-                d += 1
-            elif ch in ")]":
-                d -= 1
-                if d == 0:
-                    return out + [(deb, k)], k
-            elif ch == "," and d == 1:
-                out.append((deb, k))
-                deb = k + 1
-        k += 1
-
-
-def avec_colonnes(s, marche):
-    """2 janvier 2027, 20 h 40 et 20 h 43 : « range les etiquettes, qu'on voie le graphique, sans qu'elles se mettent l'une sur l'autre, meme dans les grosses unites ; short confirme, pousse-le sur le cote ».
-    20 h 57 : « les informations a droite pour les zones, et des informations a gauche ; utilise le debut et la fin du rectangle ; en plus petit, ou je passe ma souris dessus ». Chaque etiquette tient en une
-    ligne, son nom et son prix ; le texte complet (TopStep, VT Markets, details) s'affiche au passage de la souris. Noms des rectangles au debut du rectangle, tout le reste a la fin, ranges par prix sans se
-    toucher, avec leur trait. Affichage seulement."""
-    def r(a, b, n=1):
-        nonlocal s
-        assert s.count(a) == n, (marche, s.count(a), a[:120])
-        s = s.replace(a, b)
-    import pine_construire as c
-    for f in ("f_eti", "f_boite", "f_plan"):
-        fn, l = c.fonctions(s), s.split("\n")
-        s = "\n".join(l[:fn[f][1]] + (COLONNES.rstrip("\n").split("\n") if f == "f_eti" else []) + l[fn[f][2]:]) if f == "f_eti" else s
-    # les anciennes f_boite et f_plan suivent la nouvelle f_eti : retirees
-    for f in ("f_boite", "f_plan"):
-        der = [m.start() for m in re.finditer(rf"(?m)^{f}\(.*=>$", s)]
-        i = der[-1]
-        if f == "f_boite":
-            assert len(der) == 2, der
-        j = re.compile(r"\n(?=\S)").search(s, i).start() + 1
-        s = s[:i] + s[j:]
-    r("array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\narray<float> etR = array.new<float>()\n", "array<float> etR = array.from(ta.highest(250), ta.lowest(250))\n")
-    r("float etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n", "float etU = 0.04 * (ta.highest(250) - ta.lowest(250))\n")
-    s = s.replace("f_plan(etR, etF, plE, plF, plD, etU,", "f_eti(etR, etL, etF, etU,").replace("f_eti(etR, etF, etU,", "f_eti(etR, etL, etF, etU,")
-    k = 0
-    while True:      # le style de bulle ne sert plus
-        k = s.find("f_eti(etR, etL, etF, etU,", k)
-        if k < 0:
-            break
-        a, fin = _args(s, k + 5)
-        assert len(a) == 11, (len(a), s[k:k + 200])
-        s = s[:a[7][0] - 1] + s[a[7][1]:]      # le style, puis la bougie : la colonne se choisit toute seule
-        s = s[:a[4][0] - 1] + s[a[4][1]:]
-        k += 10
-    # 20 h 59 : « quand c'est ecrit dans l'order block, c'est pas la peine de me le remettre ». Le rectangle dit tout : nom, bords, 50 %, TopStep et VT Markets de son bord d'entree.
-    s, n = re.subn(r'(?m)^ +array\.push\(etiqRangs, f_eti\(etR, etL, etF, etU, (?:niv|achEnt|shoEnt), .*\n', "", s)
-    assert n == (3 if "achEnt" in s else 0), (marche, n)
-    px = re.search(r"\+ ((?:calc\.)?f_px)\(mZ\)|$", s).group(1) or "calc.f_px"
-    s, n = re.subn(r"(?m)f_marque\(mZ, .*$", "array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 12, mZ, color=color.new(color.white, 35), style=line.style_dashed))", s)
-    assert n == (0 if marche == "DOLLAR" else 1), n
-    s, n = re.subn(r'\+ \((?:solide and )?not na\(array\.get\(etat\.zc, x\)\) \? "\\nvue le " \+ (str\.format_time\(.*?\)) : ""\)',
-                   lambda m: '+ "\\n50 % " + ' + px + '((bas + haut) / 2) + (' + ("solide and " if "solide" in m.group(0) else "") + 'not na(array.get(etat.zc, x)) ? "  vue le " + ' + m.group(1) + ' : "")'
-                   + ("" if marche == "DOLLAR" else ' + (aTop ? "\\nTopStep " + f_prixTop(role == 1 ? haut : bas) : "\\n") + "  VT Markets " + ' + px + '((role == 1 ? haut : bas)' + (" + vtF" if marche == "BTC" else "") + ")"), s)
-    assert n == 1, n
-    if marche == "BTC":      # l'ecart VT Markets est lu avant le dessin des zones
-        i = s.index('float vtE = request.security('); j = s.index("    vtF := vtE\n", i) + len("    vtF := vtE\n")
-        bloc, s = s[i:j], s[:i] + s[j:]
-        assert bloc.count("\n") == 4, bloc
-        r("var box[] boites = array.new<box>()\n", bloc + "var box[] boites = array.new<box>()\n")
-    if marche != "DOLLAR":
-        r("if scE > 1 and not scOk and scTr == 0\n", "if scE > 1 and not scOk and scTr == 0 and scU != 0\n")
-    # les traits s'arretent avant les colonnes
-    s = s.replace("bar_index + 30, ", "bar_index + 12, ").replace("bar_index + 14, prix", "bar_index + 12, prix").replace("bar_index + 44, rpM, color", "bar_index + 12, rpM, color").replace("line.new(bar_index - 50, v, x, v, color=c", "line.new(bar_index - 50, v, bar_index + 12, v, color=c")
-    r("etU, rpY,", "etU, rpM,")
-    for v in ("rpY", "rpD", "rpR"):
-        s, n = re.subn(rf"(?m)^ +(?:float|bool) +{v} = .*\n", "", s)
-        assert n == 1, (marche, v, n)
-    r("f_marque(float v, string nom, color c, color fond, string st) =>", "f_marque(float v, string nom, color c, color fond) =>")
-    k = s.index("f_marque(float v") + 20
-    while True:
-        k = s.find("f_marque(", k)
-        if k < 0:
-            break
-        a, fin = _args(s, k + 8)
-        assert len(a) == 5, (len(a), s[k:k + 200])
-        s = s[:a[4][0] - 1] + s[fin:]
-        k += 10
-    s, n = re.subn(r"(?m)^    int x = bar_index \+ \(str\.startswith\(nom, \"50\"\).*\n", "", s)
-    assert n == 1, n
-    s, n = re.subn(r"(?m)^ +if suiEntree\n +label\.set_style\(.*\n", "", s)
-    assert n == (0 if marche == "DOLLAR" and "suiEntree" not in s else 1), n
-    s = s.replace("        label b1 = f_barre(", "        f_barre(")
-    for v in ("suiEntree", "suiDessus"):
-        s = re.sub(rf"(?m)^ +bool {v} = .*\n", "", s)
+        s = s.replace(a, a.replace('"A SURVEILLER"', 'scU == 0 ? "REPERE, pas d\'entree :" : "A SURVEILLER"'))
     return s
 
 
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_colonnes(avec_annonce_tenue(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche)
+        return avec_annonce_tenue(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -2357,7 +2181,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_colonnes(avec_annonce_tenue(avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche), marche)
+    return avec_annonce_tenue(avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche)
 
 
 def _toujours(l, fixes):
