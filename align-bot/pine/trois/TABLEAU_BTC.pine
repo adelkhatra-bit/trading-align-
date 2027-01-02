@@ -1335,6 +1335,7 @@ f_moteur() =>
     float bkP = na
     bool pret = libre and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
     bool ouvrir = false
+    bool tenue = gSens != 0      // une pre-alerte attend : rien ne la remplace
     if barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
@@ -1354,7 +1355,7 @@ f_moteur() =>
                 pObj3 := gO3
                 parM1 := gM1
                 gSens := 0
-        pret := pret and not ouvrir
+        pret := pret and not tenue
         if pret
             float bP = pSens == 1 ? cH : cB
             if (pEnt - bP) * pSens > 0
@@ -1458,7 +1459,7 @@ f_moteur() =>
                     moS := ob ? -1 : -2
             if fini
                 array.remove(bks, y)
-    bool parBk = bkS != 0 and libre and not ouvrir
+    bool parBk = bkS != 0 and libre and not tenue
     if parBk
         pSens := float(bkS)
         pEnt  := (close + bkP) / 2
@@ -1479,15 +1480,13 @@ f_moteur() =>
     if pret or parBk
         gSens := int(pSens)
         gEnt := pEnt
-        gStop := pStop
+        gStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
         gO1 := pObj1
         gO2 := pObj2
         gO3 := pObj3
         gT := time
         gM1 := parM1
         annule := ""
-    if ouvrir
-        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
     if ouvrir
         vSens := int(pSens)
         vEnt  := pEnt
@@ -1822,7 +1821,8 @@ if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 var float ecF = na
-bool majE = na(ecF) or not scFix and vSens == 0 and gSens == 0 or gSens != 0 and gSens != nz(gSens[1]) or nz(vSui) != nz(vSui[1])
+bool auMoteur = vSens != 0 or gSens != 0      // pre-alerte ou position : l'ecart des plateformes est celui de l'annonce
+bool majE = na(ecF) or not scFix and vSens == 0 and gSens == 0 or gSens != 0 and gSens != nz(gSens[1])
 if majE
     ecF := ecartTop
 f_prixTop(float v) => str.tostring(math.round((v + ecF) / 5) * 5, "#")
@@ -3115,8 +3115,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             else
                 rtS := scP
             tch := 0
-            ecF := ecartTop
-            vtF := vtE
+            if not auMoteur
+                ecF := ecartTop
+                vtF := vtE
         bool tenu = scFix and scE == 1
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
@@ -3136,8 +3137,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scVu := false
             scDit := false
             scN := time
-            ecF := ecartTop
-            vtF := vtE
+            if not auMoteur
+                ecF := ecartTop
+                vtF := vtE
             int a = math.abs(tch)
             int mo = (rlU < 0 and close - rtL <= scLoin ? 1 : 0) - (rsU < 0 and rtS - close <= scLoin ? 1 : 0)
             int pres = (close - rtL <= scLoin ? 1 : 0) - (rtS - close <= scLoin ? 1 : 0)

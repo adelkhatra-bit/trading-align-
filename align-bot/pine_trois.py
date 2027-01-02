@@ -1654,6 +1654,30 @@ f_duree(int r, string nom,""")
     return s
 
 
+def avec_plan_fixe(s, marche):
+    """2 janvier 2027, 15 h 33 : « une fois qu'elles ont ete en prealerte, elles restent fixes, il n'y a que le prix du marche qui bouge ». Constate en direct : entree TopStep annoncee 47065
+    a 15 h 28, 47040 au tableau a 15 h 35. Quatre causes : (1) un nouveau calcul remplacait l'entree, le SL et les TP d'une pre-alerte encore en attente ; (2) le SL etait recalcule avec l'ATR
+    du moment de l'entree ; (3) un scenario d'arriere-plan reprenait l'ecart TopStep / VT Markets pendant une pre-alerte ou une position ; (4) chaque deplacement du SL suiveur aussi.
+    Une pre-alerte n'est plus remplacee : elle est tenue, puis entree ou annulee ; la suivante part au plus tot une minute apres l'annulation."""
+    def r(a, b, n=1):
+        nonlocal s
+        assert s.count(a) == n, (s.count(a), a[:130])
+        s = s.replace(a, b)
+    if marche == "DOLLAR":      # aucune entree, aucun prix TopStep
+        return s
+    r("    bool ouvrir = false\n", "    bool ouvrir = false\n    bool tenue = gSens != 0      // une pre-alerte attend : rien ne la remplace\n")
+    r("        pret := pret and not ouvrir\n", "        pret := pret and not tenue\n")
+    r(" and libre and not ouvrir", " and libre and not tenue")
+    if marche == "BTC":
+        plafond = "pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)\n"
+        r("    if ouvrir\n        pStop := pEnt - " + plafond, "")
+        r("        gStop := pStop\n", "        gStop := pEnt - " + plafond)
+    r(" or nz(vSui) != nz(vSui[1])\n", "\n")
+    r("            ecF := ecartTop\n" + ("            vtF := vtE\n" if marche == "BTC" else ""), "            if not auMoteur\n                ecF := ecartTop\n" + ("                vtF := vtE\n" if marche == "BTC" else ""), 2)
+    r("bool majE = ", "bool auMoteur = vSens != 0 or gSens != 0      // pre-alerte ou position : l'ecart des plateformes est celui de l'annonce\nbool majE = ")
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
@@ -1666,7 +1690,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche)
+    return avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche)
 
 
 def _toujours(l, fixes):
