@@ -3424,7 +3424,7 @@ bool scZe = scU <= 0 or f_zoneEntree(scU, scS)
 string scMq = not scVif ? "" : "⏳ Il manque : " + (scU < 0 ? (scE == 1 ? "contact, " : "") + (etat.mcS == scS ? "" : "MACD 1 min, ") : scOk ? "" : "declencheur, ")
      + (scU == -2 ? (scK > 0 ? "" : "surcharge RSI, ") : (scU < 0 ? d3brut != -scS and d5 != -scS : d3brut == scS and d5 == scS) ? "" : "3 et 5 min " + scMot + ", ")
      + (scZe ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + (scU < 0 ? scCl : "signal du moteur")
-     + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : scU >= 0 and d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
+     + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
 float scSL = scP - scS * slMax
 [scT1, scT2, scT3] = f_objectifs(scP, scSL, scS, zbS, zhS, avance, gainCible)
