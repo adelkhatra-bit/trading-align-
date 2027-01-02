@@ -2,8 +2,10 @@
 """MODÈLE VERROUILLÉ. Adel, 1er janvier 2027, 23 h 49 : « je veux la même mise en page, arrête de changer le design,
 intègre-le dans le code, qu'il n'y ait plus jamais cette confusion ».
 
-Ordre figé : titre, sens, action, 📈 TradingView, 🏦 TopStep (📍 Entrée, 🛑 SL, 🎯 TP 1, 🎯 TP 2, 🎯 TP 3 dans chaque bloc), puis le reste
-dans « En savoir plus ». VT Markets n'apparaît jamais (réponse d'Adel du 2 janvier 2027, 0 h 15 : « oui, sans VT Markets »). Ne jamais modifier les textes attendus ci-dessous sans une demande écrite d'Adel qui porte sur la mise en page.
+Ordre figé : titre, sens, action, 📈 TradingView, 🏦 TopStep, 🏦 VT Markets (📍 Entrée, 🛑 SL, 🎯 TP 1, 🎯 TP 2, 🎯 TP 3 dans chaque bloc), puis le reste
+dans « En savoir plus ». Demande écrite d'Adel du 2 janvier 2027, 21 h 21 : « sur le Telegram il manque le VT Market, rajoute ça » ; elle annule sa réponse
+du même jour, 0 h 15 (« oui, sans VT Markets »). BTC : prix TradingView + écart écrit par le graphique, aucun bloc sans cet écart. Or : même prix que le
+graphique. Dollar : jamais. Ne jamais modifier les textes attendus ci-dessous sans une demande écrite d'Adel qui porte sur la mise en page.
 """
 import os
 import sys
@@ -26,7 +28,7 @@ PRE = ("🟠 BTC · 👀 PRÉ-ALERTE, RETEST LONG\n🟩 ACHAT (long) possible\n�
 
 def blocs(noms, note=""):
     return "\n\n".join("%s <b>%s</b>\n" % (i, t) + "\n".join("%s : <b>%s</b>" % (n, v[c]) for n, v in zip(noms, NIVEAUX))
-                       for c, (i, t) in enumerate((("📈", "TradingView"), ("🏦", "TopStep"))))
+                       for c, (i, t) in enumerate((("📈", "TradingView"), ("🏦", "TopStep"), ("🏦", "VT Markets"))))
 
 
 def message():
@@ -65,10 +67,110 @@ class DesignVerrouille(unittest.TestCase):
         self.assertNotIn("Pourquoi", self.visible(message()))
         self.assertIn("🔎 Pourquoi : order block 15 min", r.split("<blockquote")[1])
 
-    def test_vt_markets_jamais_montre(self):
-        for x in ("56.1", "0.0", "-12"):
-            for t in (message(), PRE):
+    def test_sans_ecart_l_ancien_message_au_caractere_pres(self):
+        for t, noms in ((message(), ("📍 Entrée", "🛑 SL", "🎯 TP 1", "🎯 TP 2", "🎯 TP 3")), (PRE, ("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu"))):
+            sans = src.rendu_telegram(t.replace("🔎 Ecart VT Markets  56.1\n", "").replace("\n🔎 Ecart VT Markets  56.1", ""))
+            self.assertNotIn("VT Markets", sans)      # BTC sans écart : aucun prix inventé
+            self.assertEqual(self.visible(t).replace("\n\n" + blocs(noms).split("\n\n")[2], ""), sans.split("\n\n<blockquote")[0])
+
+    def test_ecart_illisible_ni_bloc_ni_ligne(self):
+        for x in ("NaN", "", "abc", "—"):
+            for t in (message(), PRE, brut("PLAN", ENTREE.replace("Markets  56.1", "Markets  " + x))):
                 self.assertNotIn("VT Markets", src.rendu_telegram(t.replace("Markets  56.1", "Markets  " + x)))
+
+    def test_ecart_coupe_par_la_limite_du_relais_aucun_faux_prix(self):
+        t = ENTREE.replace("🔎 Ecart VT Markets  56.1\n", "") + "\n"
+        t += "x" * (900 - len((t + "\n🔎 Ecart VT Markets  5").encode("utf-16-le")) // 2) + "\n🔎 Ecart VT Markets  5"
+        self.assertNotIn("VT Markets", src.rendu_telegram(brut("PLAN", t)))
+
+    def test_note_en_bas_et_ligne_d_ecart_invisible(self):
+        for t, note in ((message(), src.NOTE_VT[0]), (src.en_anglais(message()), src.NOTE_VT[1])):
+            r = src.rendu_telegram(t)
+            self.assertEqual(r.count(note), 1)
+            self.assertTrue(r.endswith(note + "</blockquote>"))
+            self.assertNotRegex(r, "(?i)(?:ecart|écart|gap) VT")
+            self.assertNotRegex(r, r"(?i)https?:|www\.|code promo|inscri|ouvre un compte")
+
+    def test_reference_seule_gardee_telle_quelle_puis_la_note(self):
+        r = src.rendu_telegram("🥇 GOLD — ALIGN TABLEAU\n🏁 DERNIER TP ATTEINT, SORS — XAUUSD  ACHAT\nSortie  3650.00\nRéf. OR-270102-2100")
+        self.assertIn("<i>Réf. OR-270102-2100</i>\n\n<blockquote expandable><b>🧠 En savoir plus</b>\n" + src.NOTE_VT[0], r)
+
+
+def brut(ev, texte, marche="BTC", **k):
+    return "\n".join(src._lignes_message(dict(evenement=ev, marche=marche, sens="LONG", texte=texte, moteur="M1-20261228-64", **k)))
+
+
+class VtMarketsPartout(unittest.TestCase):
+    """Chaque message à niveaux chiffrés : pré-alerte, retest, zone touchée, entrée, TP, SL déplacé, sortie ; français et anglais."""
+    ECART = "\n🔎 Ecart VT Markets  56.1"
+
+    def bloc(self, t):
+        r = src.rendu_telegram(t)
+        self.assertNotIn("Ecart VT", r)
+        return r.split("🏦 <b>VT Markets</b>\n")[1].split("\n\n")[0] if "<b>VT Markets</b>" in r else None
+
+    CAS = (("STOP_DEPLACE", "🟠 STOP SUIVEUR DEPLACE — X\nNouveau stop  48000.00  (TopStep 48195)\nIl est sous la derniere structure.", "🛑 Nouveau SL : <b>%s</b>", 48000.0),
+           ("PLAN_EFFACE", "🛑 STOP TOUCHE, SORS — X  ACHAT\nSortie  48000.00  (TopStep 48195)\nEcart avec l'entree  +20.00 pts", "🏁 Sortie : <b>%s</b>", 48000.0),
+           ("TP1", "🎯 TP 1 ATTEINT — X  48000.00  (TopStep 48195)\nSa barre disparait du graphique ; le stop suiveur protege le reste.", "🎯 TP 1 : <b>%s</b>", 48000.0),
+           ("TP2", "🎯 TP 2 ATTEINT — X  48000.00  (TopStep 48195)", "🎯 TP 2 : <b>%s</b>", 48000.0),      # une seule ligne : message court du robot
+           ("OBJECTIF_DEPLACE", "🚀 OBJECTIF REPOUSSE — X  ACHAT\nTP 3  48000.00  (TopStep 48195)", "🎯 TP 3 : <b>%s</b>", 48000.0))
+
+    def test_suivi_btc_et_or(self):
+        for ev, texte, attendu, prix in self.CAS:
+            k = {"tp2": prix} if ev == "TP2" else {}
+            with self.subTest(ev):
+                self.assertEqual(self.bloc(brut(ev, texte.replace("X", "BTCUSD") + self.ECART, **k)), attendu % "48056.10")
+                self.assertIsNone(self.bloc(brut(ev, texte.replace("X", "BTCUSD"), **k)))
+                or_ = brut(ev, texte.replace("X", "XAUUSD").replace("48000.00", "3600.50"), "GOLD", **({"tp2": 3600.5} if k else {}))
+                self.assertEqual(self.bloc(or_), attendu % ("3600.5" if k else "3600.50"))      # même prix que le graphique, sans ligne d'écart
+                en = src.en_anglais(or_)
+                self.assertIn("3600.5", self.bloc(en))
+                self.assertNotRegex(self.bloc(en), "Sortie|Nouveau")
+
+    def test_la_ligne_d_ecart_ne_change_rien_d_autre(self):
+        for ev, texte, attendu, prix in self.CAS:
+            k, t = {"tp2": prix} if ev == "TP2" else {}, texte.replace("X", "BTCUSD")
+            avec, sans = src.rendu_telegram(brut(ev, t + self.ECART, **k)), src.rendu_telegram(brut(ev, t, **k))
+            vide = "\n\n<blockquote expandable><b>🧠 En savoir plus</b>"
+            reste = avec.replace("\n\n🏦 <b>VT Markets</b>\n" + attendu % "48056.10", "").replace("\n" + src.NOTE_VT[0], "").replace(vide + "</blockquote>", "")
+            self.assertEqual(reste, sans, ev)
+
+    def test_retest_or_et_dollar(self):
+        t = PRE.replace("🔎 Ecart VT Markets  56.1\n", "")
+        self.assertIn("📍 Entrée visée : <b>47997.76</b>", self.bloc(t.replace("🟠 BTC", "🥇 GOLD")))
+        for nom in ("DXY", "DOLLAR"):
+            self.assertIsNone(self.bloc(PRE.replace("🟠 BTC", "💵 " + nom)))
+
+    def test_vt_sous_topstep_meme_quand_topstep_tient_sur_une_ligne(self):
+        t = PRE.replace("🎯 TP 2 prévu  48222.76\n🎯 TP 3 prévu  48297.76\n", "").replace("TP 48345 / 48420 / 48495", "TP 48345")
+        r = src.rendu_telegram(t)
+        self.assertLess(r.index("🏦 TopStep : entrée 48195, SL 48145, TP 48345"), r.index("🏦 <b>VT Markets</b>"))
+        self.assertLess(r.index("🎯 TP 1 prévu : <b>48203.86</b>"), r.index("N'entre pas encore"))
+
+    def test_message_sans_niveau_aucun_bloc(self):
+        self.assertIsNone(self.bloc(brut("PREPARATION", "⛔ PAS D'ENTREE — XAUUSD  ACHAT refuse : la 4 h est contre\nN'entre pas.", "GOLD")))
+
+    def test_texte_simple_sans_la_ligne_d_ecart(self):
+        """Mise en page refusée par Telegram : le message part en texte simple, l'écart reste invisible."""
+        import urllib.parse
+        from unittest import mock
+        import align_bot as ab
+        vus = []
+
+        def faux(url, data=None, **k):
+            vus.append(urllib.parse.parse_qs(data.decode()))
+            if "parse_mode" in vus[-1]:
+                raise RuntimeError("HTTP Error 400: Bad Request")
+            return {"ok": True, "result": {"message_id": 1}}
+        for html in (True, False):
+            vus.clear()
+            with mock.patch.object(ab, "TELEGRAM_HTML", html), mock.patch.object(ab, "http_json", side_effect=faux), mock.patch.object(ab, "_telegram_sortant_autorise", return_value=True):
+                ab.TELEGRAM_PULL_CONTEXT.tableau_envoi = ("7", PRE)
+                try:
+                    self.assertTrue(ab.telegram("sendMessage", chat_id="7", text=PRE)["ok"])
+                finally:
+                    ab.TELEGRAM_PULL_CONTEXT.tableau_envoi = None
+            self.assertEqual(vus[-1]["text"][0], PRE.replace("🔎 Ecart VT Markets  56.1\n", ""))
 
 
 if __name__ == "__main__":

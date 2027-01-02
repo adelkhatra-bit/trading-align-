@@ -263,6 +263,18 @@ def marquer(positions, evt, cle):
             pos[cle] = True
 
 
+def stop_depasse(positions, pos, evt, suivants):
+    """Pourquoi ce déplacement de SL n'est plus à dire, ou None. Sa position est finie, ou un SL plus avancé de la même position attend déjà.
+
+    Un SL peut patienter cinq minutes avant d'être annoncé : seul le dernier compte, et jamais après la sortie."""
+    courante = (positions.get(evt["marche"]) or {}).get("pos")
+    if not courante or (courante["entry"], courante["barre"]) != (pos["entry"], pos["barre"]):
+        return "position_terminee"
+    d = 1 if pos["sens"] == "LONG" else -1
+    return "stop_remplace" if any(e.get("evenement") == "STOP_DEPLACE" and e.get("marche") == evt["marche"] and e.get("stop_suiveur") is not None
+                                  and (e["stop_suiveur"] - evt["stop_suiveur"]) * d > 0 and _appartient(pos, e, _barre(e)) for e in suivants) else None
+
+
 SUITES = ("STOP_DEPLACE", "TP1", "TP2", "TP3", "RETOURNEMENT", "OBJECTIF_DEPLACE", "PROGRESSION", "PLAN_EFFACE")
 
 
