@@ -373,7 +373,6 @@ bool nouveau = moteur == "Nouveau (M1)"
 // cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
 // Dernier sommet / creux M5 significatif (3 bougies de chaque cote).
 // Couleur d'une zone : 1 = verte (achat), -1 = rouge (vente). La derniere cloture 1 h nette decide.
-f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => calc.f_role(array.get(zb, y), array.get(zh, y), atr15, closes1h)
 // Order block 5 min : stop a au moins une bougie 15 min moyenne (regle de l'or, le robot la verifie aussi), TP a 1, 2 et 3 fois cette distance.
 f_stopLarge(float ent, float st, float atr15) => stopMini == 0 or math.abs(ent - st) >= stopMini * nz(atr15)
 // ───────────────────────────── accord complet ─────────────────────────────
@@ -399,7 +398,7 @@ f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, flo
 // L'extreme du retournement est dans une zone de sa couleur, ou a moins d'un quart d'ATR 15 min.
 // Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
 // La zone d'ou part VRAIMENT un retournement : la premiere que f_bonneZone accepte. Lecture seule, aucune decision.
-f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
+f_structure(float px, int sens, float ecart, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     float r = na
     r := calc.f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
     r := calc.f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
@@ -408,8 +407,7 @@ f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float
     int n = array.size(zb)
     if n > 0
         for y = 0 to n - 1
-            if not memeCouleur or f_couleur(y, zb, zh, atr15, closes1h) == sens
-                r := calc.f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
+            r := calc.f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
     r
 // Vente (achat en miroir) : un sommet, 2 ou 3 bougies apres lui, au moins 2 baissieres, et une
 // cloture sous le bas de la bougie du sommet. Il faut une vraie hausse avant, sinon c'est du bruit.
@@ -417,7 +415,7 @@ f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float
 f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     float serre = sens == 1 ? math.min(ext - margeConf * atr15, ent - atr1) : math.max(ext + margeConf * atr15, ent + atr1)
     // Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
-    float large = f_structure(ext, sens, 0.0, false, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
+    float large = f_structure(ext, sens, 0.0, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
     slStructure and not na(large) and math.abs(ent - large) <= capStop * atr15 ? (sens == 1 ? math.min(large, serre) : math.max(large, serre)) : serre
 // Adel, 24 decembre 14 h 33 : l'or est reparti de son support sans que le systeme l'anticipe. Contre le jour, l'entree
 // reste refusee SAUF si la 1 h a deja tourne dans son sens (la 4 h contre, la 15 min absente ou un stop dans une zone la

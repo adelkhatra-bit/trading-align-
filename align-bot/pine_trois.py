@@ -1748,6 +1748,13 @@ def en_parametres(s):
                 q += 1
             s = s[:q - 1] + ("" if s[q - 2] == "(" else ", ") + noms + s[q - 1:]
             der = q + len(noms)
+    # « memeCouleur » vaut toujours faux : le test etait toujours vrai, et f_couleur n'etait jamais lue
+    assert len(re.findall(r"f_structure\(ext, sens, 0\.0, false, ", s)) == len(re.findall(r"(?<![\w.])f_structure\(", s)) - 1
+    s = s.replace("f_structure(ext, sens, 0.0, false, ", "f_structure(ext, sens, 0.0, ").replace("float ecart, bool memeCouleur, ", "float ecart, ")
+    s, n = re.subn(r"            if not memeCouleur or f_couleur\(y, zb, zh, atr15, closes1h\) == sens\n    (            r := )", r"\1", s)
+    assert n == 1, n
+    if s.count("f_couleur(") == 1:
+        i = s.index("\nf_couleur("); s = s[:i] + s[s.index("\n", i + 1):]
     i = s.index("\nf_piv() =>"); j = s.index("\nf_", i + 2)
     corps = s[i:j]
     m = re.search(r"array\.size\(p\) > pivotsGardes or \(array\.size\(p\) > 0 and array\.get\(j, 0\) < int\(time / 86400000\) - \((.+?)\)\)\n", corps)
