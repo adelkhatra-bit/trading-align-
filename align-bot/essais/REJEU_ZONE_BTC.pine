@@ -53,6 +53,7 @@ int VARIANTE = input.int(0, "Variante", minval=0, maxval=3)
 float PALIER = input.float(1.0, "Palier", minval=0.5)
 int TRAIT = input.int(0, "Trait", minval=0)
 int RETOUR = input.int(0, "Retour", minval=0, maxval=2)
+int FILTRE = input.int(0, "Filtre", minval=0, maxval=1)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -1276,7 +1277,8 @@ f_moteur() =>
     if barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
-            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
+            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1) or FILTRE == 1 and (close - gStop) * gSens < 0
+            touche := touche and (FILTRE == 0 or d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15))
             if vSens != 0 or parti or time - gT > dureePre * 60000
                 annule := vSens != 0 ? "" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
                 gSens := 0
@@ -1669,4 +1671,4 @@ plot(xS, "xS", display=display.data_window)
 plot(xO, "xO", display=display.data_window)
 plot(xT, "xT", display=display.data_window)
 plot(xA, "xA", display=display.data_window)
-plot(VARIANTE * 10000 + PALIER * 100 + TRAIT + RETOUR * 100000, "REGLAGE", display=display.data_window)
+plot(VARIANTE * 10000 + PALIER * 100 + TRAIT + RETOUR * 100000 + FILTRE * 1000000, "REGLAGE", display=display.data_window)

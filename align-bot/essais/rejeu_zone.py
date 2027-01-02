@@ -39,7 +39,7 @@ def rejeu(marche="BTC", cap="50"):
     r("float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ?", "float brut = rPlan > 0 and (vExt - vEnt) * vSens >= PALIER * rPlan ?")
     r("                cC := cS == 1 ? dH1 : dL1\n", "                cC := TRAIT == 0 ? (cS == 1 ? dH1 : dL1) : cS == 1 ? math.min(nz(dH1, 1e10), hTr) : math.max(nz(dL1), bTr)\n")
     r("    var float dL1 = na\n", "    var float dL1 = na\n    float hTr = ta.highest(high, math.max(TRAIT, 1))[1]\n    float bTr = ta.lowest(low, math.max(TRAIT, 1))[1]\n")
-    r('"Variante", minval=0, maxval=3)', '"Variante", minval=0, maxval=3)\nfloat PALIER = input.float(1.0, "Palier", minval=0.5)\nint TRAIT = input.int(0, "Trait", minval=0)\nint RETOUR = input.int(0, "Retour", minval=0, maxval=2)')
+    r('"Variante", minval=0, maxval=3)', '"Variante", minval=0, maxval=3)\nfloat PALIER = input.float(1.0, "Palier", minval=0.5)\nint TRAIT = input.int(0, "Trait", minval=0)\nint RETOUR = input.int(0, "Retour", minval=0, maxval=2)\nint FILTRE = input.int(0, "Filtre", minval=0, maxval=1)')
     r("    bool parBk = bkS != 0 and libre\n    if parBk\n        ouvrir := true\n        gSens := 0\n", "    bool parBk = bkS != 0 and libre\n    if parBk\n        ouvrir := RETOUR == 0\n        gSens := 0\n")
     r("        pEnt  := close\n        pStop := close - bkS * math.min(50, 0.5 * atr15)", "        pEnt  := RETOUR == 0 ? close : RETOUR == 1 ? bkP : (close + bkP) / 2\n        pStop := pEnt - bkS * math.min(50, 0.5 * atr15)")
     r("            pObj3 := pEnt + kD\n", "            pObj3 := pEnt + kD\n        if RETOUR > 0\n            gSens := bkS\n            gEnt := pEnt\n            gStop := pStop\n            gO1 := pObj1\n            gO2 := pObj2\n            gO3 := pObj3\n            gT := time\n            gBk := true\n")
@@ -48,8 +48,10 @@ def rejeu(marche="BTC", cap="50"):
     r("            gT    := time\n            gM1   := parM1\n", "            gT    := time\n            gM1   := parM1\n            gBk   := false\n")
     r("    if VARIANTE == 2 and zDans", "    if RETOUR > 0 and pret and (pEnt - (pSens == 1 ? cH : cB)) * pSens > 0\n        pEnt := RETOUR == 1 ? (pSens == 1 ? cH : cB) : (pEnt + (pSens == 1 ? cH : cB)) / 2\n    if VARIANTE == 2 and zDans")
     r("vEnt, vStop, parBk ? 1 : 0,", "vEnt, vStop, (RETOUR == 0 ? parBk : gBk) ? 1 : 0,")
+    # FILTRE 1 : au retour sur la ligne, 5 min pas contre et RSI 5 / 15 min pas en surcharge du mauvais cote ; sinon on attend encore, et une cloture au-dela du SL annule.
+    r("            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)", "            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1) or FILTRE == 1 and (close - gStop) * gSens < 0\n            touche := touche and (FILTRE == 0 or d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15))")
     return s + ("[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, \"1\", f_moteur())\n"
-                + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split())) + 'plot(VARIANTE * 10000 + PALIER * 100 + TRAIT + RETOUR * 100000, "REGLAGE", display=display.data_window)\n'
+                + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split())) + 'plot(VARIANTE * 10000 + PALIER * 100 + TRAIT + RETOUR * 100000 + FILTRE * 1000000, "REGLAGE", display=display.data_window)\n'
 
 
 if __name__ == "__main__":
