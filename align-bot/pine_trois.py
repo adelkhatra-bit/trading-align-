@@ -1654,6 +1654,77 @@ f_duree(int r, string nom,""")
     return s
 
 
+ECART = """f_ecart(int tF, float cF) =>
+    var array<float> e = array.new<float>()
+    float v = na
+    for k = 0 to 15
+        if tF[k] == time[15]
+            v := cF[k] - close[15]
+    if barstate.isconfirmed and timeframe.period == "1" and not na(v)
+        array.push(e, v)
+        if array.size(e) > 10
+            array.shift(e)
+    array.size(e) >= 5 ? array.median(e) : na
+"""
+
+ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, color fond, color encre) =>
+    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur de prix. r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix.
+    float h = (array.size(str.split(txt, "\\n")) + 0.7) * u
+    float b = str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2
+    int p = x
+    for k = 0 to 3
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1 by 3
+                pris := pris or math.abs(array.get(r, i) - p) < 26 and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
+        if not pris
+            break
+        p += x < bar_index ? -27 : 27
+    array.push(r, p)
+    array.push(r, b)
+    array.push(r, b + h)
+    label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+"""
+
+
+def avec_etiquettes(s, marche):
+    """2 janvier 2027, 15 h 43 : « je ne veux pas des etiquettes l'une sur l'autre, il le met sur le cote pour que je puisse toujours voir les etiquettes entieres ». Toutes passent par f_eti.
+    Le zoom n'est pas lu : chart.left_visible_bar_time relancerait tout le calcul a chaque mouvement de l'ecran et a chaque minute. La hauteur vient des 300 dernieres bougies."""
+    def args(t):
+        out, prof, deb, chaine = [], 0, 0, False
+        for k, x in enumerate(t):
+            if x == '"' and t[k - 1] != "\\\\":
+                chaine = not chaine
+            if chaine:
+                continue
+            prof += x in "([" ; prof -= x in ")]"
+            if prof < 0:
+                out.append(t[deb:k])
+                return [a.strip() for a in out], k
+            if x == "," and prof == 0:
+                out.append(t[deb:k])
+                deb = k + 1
+        raise AssertionError(t[:80])
+    sortie, der, n = [], 0, 0
+    while True:
+        i = s.find("label.new(", der)
+        if i < 0:
+            break
+        a, k = args(s[i + 10:])
+        nom = dict(x.split("=", 1) for x in a[3:] if re.match(r"(style|color|textcolor|size)=", x))
+        assert nom.pop("size") == "size.small" and len(nom) == len(a) - 4, a
+        sortie += [s[der:i], f"f_eti(etR, etU, {a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']})"]
+        der = i + 10 + k + 1
+        n += 1
+    assert n == (8 if marche == "DOLLAR" else 11), n
+    s = "".join(sortie) + s[der:]
+    assert s.count("bar_index + 28") == 4
+    s = s.replace("bar_index + 28", "bar_index + 37")      # une colonne a elles, a droite des etiquettes de zone
+    i = s.index("f_marque(float v, string nom,")
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+
+
 def avec_plan_fixe(s, marche):
     """2 janvier 2027, 15 h 33 : « une fois qu'elles ont ete en prealerte, elles restent fixes, il n'y a que le prix du marche qui bouge ». Constate en direct : entree TopStep annoncee 47065
     a 15 h 28, 47040 au tableau a 15 h 35. Quatre causes : (1) un nouveau calcul remplacait l'entree, le SL et les TP d'une pre-alerte encore en attente ; (2) le SL etait recalcule avec l'ATR
@@ -1663,8 +1734,33 @@ def avec_plan_fixe(s, marche):
         nonlocal s
         assert s.count(a) == n, (s.count(a), a[:130])
         s = s.replace(a, b)
+    # 15 h 40 : « pourquoi tu as enleve le retest du long et du short ? ne enleve plus jamais quelque chose ». Le code les cachait pendant une pre-alerte ou une position : toujours la.
+    i = s.index("    f_marque(rtS, "); j = s.index("\n", s.index("    f_marque(rtL, ", i)) + 1
+    marques, s = s[i:j], s[:i] + s[j:]
+    k = s.index("// REPLI PROBABLE, dessin seul.")
+    s = s[:k] + "if barstate.islast and bonneUT and voirScen\n" + marques + "    if vSens != 0 or gOn\n        table.cell_set_text(t, 0, 1, entV + \"\\n\" + scRt + fbT)\n" + s[k:]
+    i = s.index('string scNivx = "'); j = s.index("\n", i)
+    s = s[:i] + "string scRt = " + s[i + len("string scNivx = "):j] + "\nstring scNivx = scRt" + s[j:]
+    # Textes faux releves le 2 janvier : le marche etait parti dans le bon sens, pas contre ; et l'entree se fait au retour, plus a la cloture.
+    r('"Zone cassee, ou marche reparti contre. Nouveau scenario dans 1 minute."', '((close - array.get(gel, 2)) * scS >= 0 ? "Le prix est parti sans passer par l\'entree." : "Zone cassee, ou aucun retournement.") + " Nouveau scenario dans 1 minute."')
+    r(", entree a la cloture de cette bougie", ", puis entree au retour sur la ligne")
+    # meme recherche, deja ecrite dans f_roleZone : elle passe avant son premier usage
+    if "int apRole = 0\n" in s:
+        i = s.index("int apRole = 0\n"); j = s.index("            apRole := array.get(zr, i)\n", i) + len("            apRole := array.get(zr, i)\n")
+        k = s.index("f_roleZone(float b, float h) =>\n"); q = s.index("\n    v\n", k) + 7
+        f = s[k:q]
+        s = s[:k] + s[q:]
+        s = s[:i] + f + "int apRole = f_roleZone(apBas, apHaut)\n" + s[j:]
     if marche == "DOLLAR":      # aucune entree, aucun prix TopStep
         return s
+    # L'abonnement TradingView recoit CME et COMEX avec 10 minutes de retard (delayed_streaming_600) : la meme minute n'existait jamais des deux cotes en direct, et l'ecart TopStep restait
+    # bloque a sa valeur du chargement (138 au graphique, 163 dans l'alerte, 15 h 28). La minute comparee est celle d'il y a un quart d'heure, connue partout : memes prix en direct,
+    # sur Telegram et apres un rechargement.
+    for x in ('"CME:MBT1!"', '"COMEX:GC1!"'):
+        s = s.replace(x + ', "1", [time, close]', x + ', "1", [time[1], close[1]]')
+    i = s.index("    var float[] ecarts = array.new<float>()\n"); fin = "    float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na\n"; j = s.index(fin, i) + len(fin)
+    s = s[:i] + "    float ecartMesure = f_ecart(tFut, cFut)\n" + s[j:]
+    r("f_moteur() =>\n", ECART + "f_moteur() =>\n")
     r("    bool ouvrir = false\n", "    bool ouvrir = false\n    bool tenue = gSens != 0      // une pre-alerte attend : rien ne la remplace\n")
     r("        pret := pret and not ouvrir\n", "        pret := pret and not tenue\n")
     r(" and libre and not ouvrir", " and libre and not tenue")
@@ -1681,7 +1777,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche)
+        return avec_etiquettes(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1690,7 +1786,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche)
+    return avec_etiquettes(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche)
 
 
 def _toujours(l, fixes):
