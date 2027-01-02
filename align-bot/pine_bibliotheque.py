@@ -20,18 +20,14 @@ def _nu(code):
     return "\n".join(x for x in (re.sub(r"//.*", "", y).rstrip() for y in code.split("\n")) if x.strip()).replace("calc.", "")
 
 
-def ajouts():
-    """Fonctions autonomes dans les DEUX tableaux qui ont un moteur, avec le meme code (le dollar tient sans elle et garde la version 1). f_couleur lit seuilOr (5 $) sur l'or et l'ATR sur le BTC : elle reste dans chaque tableau."""
-    v1 = set(c.construire(c.SOURCE.read_text(encoding="utf-8"))[2])
-    ok, codes = {}, {}
-    for m in ("BTC", "GOLD"):
-        s = sans_o5(p.final(m))
-        seules = c.autonomes(s)[1]
-        for f in c.fonctions(s):
-            codes.setdefault(f, []).append(_code(s, f))
-            ok[f] = ok.get(f, True) and f in seules
-    varie = {f for f, x in codes.items() if len({_nu(y) for y in x}) > 1}
-    return {f: codes[f][0] for f in codes if ok[f] and f not in v1 and f not in varie}, {f for f in codes if f in v1}, varie | {f for f in codes if not ok[f]}
+PUBLIEE = Path(__file__).resolve().parent / "pine" / "bibliotheque" / f"{c.NOM}_V{VERSION}.pine"      # publiee en prive le 2 janvier 2027 a 13 h 26 : ne change plus jamais
+
+
+def servies(s):
+    """Fonctions du tableau dont le code est exactement celui de la bibliotheque publiee : elles seules y sont lues."""
+    b = PUBLIEE.read_text(encoding="utf-8").replace("export f_", "f_")
+    fb = c.fonctions(b)
+    return [f for f in c.fonctions(s) if f in fb and _nu(_code(s, f)) == _nu(_code(b, f))]
 
 
 def sans_o5(s):
@@ -42,24 +38,6 @@ def sans_o5(s):
     s, n = re.subn(r"(= f_conf\([^()]*?)\bo5, ", r"\1", s)
     assert n == 1, n
     return s
-
-
-def bibliotheque():
-    texte = c.construire(c.SOURCE.read_text(encoding="utf-8"))[1]
-    plus, autre, varie = ajouts()
-    reste, fait = dict(plus), []
-    while True:      # une fonction qui en appelle une dont le code a change depuis la version 1, ou qui varie selon le marche, reste dans le tableau
-        sale = [f for f in reste if any(re.search(rf"\b{g}\(", reste[f]) for g in autre | varie)]
-        if not sale:
-            break
-        varie = varie | set(sale)
-        for f in sale:
-            del reste[f]
-    while reste:      # une fonction apres celles qu'elle appelle
-        f = next(f for f in sorted(reste) if not any(re.search(rf"\b{g}\(", reste[f]) for g in reste if g != f))
-        fait.append(f)
-        texte += f"\n// @function {f}\nexport " + reste.pop(f).replace("calc.", "") + "\n"
-    return texte, fait
 
 
 def avec_v2(s, fait):
@@ -82,9 +60,15 @@ def relire(s, biblio):
     return {f: fb[f] for f in set(re.findall(r"(?<![\w.])calc\.(f_\w+)\(", c.nu(s)))}
 
 
+def installe(marche):
+    """Le texte exact qui s'installe. Le dollar tient sans la version 2."""
+    s = p.final(marche)
+    if marche == "DOLLAR":
+        return s
+    s = sans_o5(s)
+    return avec_v2(s, servies(s))
+
+
 if __name__ == "__main__":
-    texte, fait = bibliotheque()
-    d = Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True)
-    (d / f"{c.NOM}_V{VERSION}.pine").write_text(texte, encoding="utf-8")
-    (d / "TABLEAU_GOLD_V2.pine").write_text(avec_v2(sans_o5(p.final("GOLD")), fait), encoding="utf-8")
-    print(len(fait), "fonctions ajoutees :", ", ".join(fait))
+    for m in p.MARCHES:
+        Path(sys.argv[1], f"TABLEAU_{m}.pine").write_text(installe(m), encoding="utf-8")

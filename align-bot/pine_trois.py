@@ -1508,10 +1508,143 @@ array<float> scPx = gel
     return s
 
 
+FIBO = """f_fib() =>
+    // Impulsion en cours, origine p0 vers extreme p1, sens x. Une origine ne change qu'apres un repli d'au moins 2 ATR (pivot confirme) ou une cassure de p0.
+    // Tout se lit sur des extremes deja atteints : un niveau affiche ne se redessine pas apres coup. Code : sens * (100 si p1 est provisoire + 10 * etat + rang du niveau).
+    // Etats avant cloture : 0 attente, 1 approche (moins d'un ATR), 2 touche, 3 pret. Apres cloture seulement : 5 confirme, 6 invalide.
+    var int   x  = 1
+    var float p0 = low
+    var float p1 = high
+    var float rt = high
+    var int   tj = 0
+    var int   tb = 0
+    var int   cf = 0
+    var int   tc = 0
+    float a = nz(ta.atr(14)[1], high - low)
+    float hx = x == 1 ? high : low
+    float lx = x == 1 ? low : high
+    bool neuf = (hx - p1) * x > 0
+    if neuf
+        p0 := math.abs(rt - p1) >= 2 * a ? rt : p0
+        p1 := hx
+        rt := lx
+    else if (lx - p0) * x < 0
+        neuf := true
+        x  := -x
+        p0 := p1
+        p1 := lx
+        rt := lx
+    else
+        rt := x == 1 ? math.min(rt, low) : math.max(rt, high)
+    if neuf
+        tj := 0
+        cf := 0
+    array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
+    for i = tj to 4
+        if (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
+            tj := i + 1
+            tb := bar_index
+            cf := 0
+    float l = p1 + (p0 - p1) * array.get(nv, math.max(tj - 1, 0)) / 100
+    bool reagit = tj > 0 and (close - l) * x > 0 and (close - open) * x > 0
+    if barstate.isconfirmed
+        if cf == 0 and reagit and bar_index - tb <= 3
+            cf := 1
+            tc := bar_index
+        else if cf == 1 and (close - l) * x < -0.25 * a
+            cf := 2
+            tc := bar_index
+    int e = cf == 1 and bar_index - tc <= 5 ? 5 : cf == 2 and bar_index - tc <= 3 ? 6 : tj > 0 and cf == 0 and bar_index - tb <= 3 ? (reagit ? 3 : 2) : 0
+    int j = tj
+    if e == 0 and tj < 5
+        j := tj + 1
+        l := p1 + (p0 - p1) * array.get(nv, tj) / 100
+        e := (close - l) * x <= a ? 1 : 0
+    [math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j), l]
+f_dirF() =>
+    [a, b, c, d, e] = f_dirM()
+    [g, l] = f_fib()
+    [a, b, c, d, e, g, l]
+"""
+
+
+def avec_fibo(s, marche):
+    """2 janvier 2027, 13 h 57 : colonne Fibonacci, huit unites independantes, avant et apres cloture, convergence et contradictions. Aucune demande de donnees en plus : le calcul
+    passe dans les huit demandes existantes. REPERE SEUL : mesure sur 250 000 bougies, trois marches, huit unites, les niveaux tiennent 44 a 50 % du temps, comme des niveaux
+    temoins (30, 44, 56, 70 %). Ni le moteur, ni une alerte, ni un message ne lit ces valeurs."""
+    dol = marche == "DOLLAR"
+    def r(a, b, n=1):
+        nonlocal s
+        assert s.count(a) == n, (s.count(a), a[:130])
+        s = s.replace(a, b)
+    i = s.index("f_dirM() =>"); i = s.index("\n\n", i)
+    s = s[:i + 1] + FIBO + s[i + 1:]
+    for nom, avant in (("3", "m3"), ("5", "m5"), ("15", "m15"), ("60", "m60"), ("240", "m240"), ("D", "mJ"), ("1", "m1"), ("W", "mW")):
+        s, n = re.subn(rf"(\[[\w, ]+, {avant})(\] *= (?:request\.security\(syminfo\.tickerid, \"{nom}\", +)?)f_dirM\(\)", rf"\1, g{nom}, l{nom}\2f_dirF()", s)
+        assert n == 1, (nom, n)
+    r("    array<int> mac\n", "    array<int> mac\n    array<int> fbC\n    array<float> fbL\n")
+    g3, l3 = ("0", "0.0") if dol else ("g3", "l3")
+    i = s.index("vives ? array.from(m1, "); j = s.index(" : na) : na", i) + len(" : na")
+    s = s[:j] + f", vives ? array.from(g1, {g3}, g5, g15, g60, g240, gD) : na, vives ? array.from(l1, {l3}, l5, l15, l60, l240, lD) : na" + s[j:]
+    # le dollar, en 15 min, dans la demande qui existe deja
+    if not dol:
+        s, n = re.subn(r'\[dxP, dxV, dxT\] = request\.security\((?:syminfo\.tickerid|"TVC:DXY"), "15", \[close, 100 \* \(close / close\[4\] - 1\), time\]\)',
+                       'f_dx() =>\n    [g, l] = f_fib()\n    [close, 100 * (close / close[4] - 1), time, g, l]\n[dxP, dxV, dxT, dxG, dxL] = request.security("TVC:DXY", "15", f_dx())', s)
+        assert n == 1
+    # tableau
+    r("table.new(position.bottom_left, 8, 26", "table.new(position.bottom_left, 9, 26"); r("table.clear(t, 0, 0, 7, 25)", "table.clear(t, 0, 0, 8, 25)")
+    r("table.merge_cells(t, 0, 0, 7, 0)", "table.merge_cells(t, 0, 0, 8, 0)"); r("table.merge_cells(t, 0, 1, 7, 1)", "table.merge_cells(t, 0, 1, 8, 1)")
+    r("table.cell(t, 7, r, calc.f_reste(ut)", "table.cell(t, 8, r, calc.f_reste(ut)"); r('f_titre(7, "Cloture")', 'f_titre(8, "Cloture")'); r('f_titre(6, "Aligne")', 'f_titre(7, "Aligne")')
+    r("f_duree(int r, string nom,", """f_fibC(int r) => nz(r == 10 ? gW : """ + ("r == 4 ? g3 : " if dol else "") + """array.get(etat.fbC, r - 3))
+f_fibT(int g, float l, float px) =>
+    string m = g > 0 ? " LONG" : " SHORT"
+    int k = math.abs(g) % 100
+    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  " + calc.f_px(l) + "  (" + calc.f_px(math.abs(px - l)) + ")  "
+         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
+f_duree(int r, string nom,""")
+    i = s.index("    int al = math.abs(v - 50) < 20"); j = s.index("\n", s.index("    f_voyant(6, r, al == 0", i)) + 1
+    s = s[:i] + """    int g = f_fibC(r)
+    int fs = int(math.sign(g))
+    int fe = int(math.abs(g) % 100 / 10)
+    f_voyant(6, r, f_fibT(g, r == 10 ? lW : """ + ("r == 4 ? l3 : " if dol else "") + """array.get(etat.fbL, r - 3), close), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
+    int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0
+    f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
+""" + s[j:]
+    r('    f_titre(5, "MACD")\n', """    f_titre(5, "MACD")
+    // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles qui vont dans l'autre sens. Un comptage, jamais une entree.
+    array<string> fbN = array.from("M1", "M3", "M5", "M15", "H1", "H4", "J", "S")
+    int fbS = 0
+    for i = 3 to 10
+        int g = f_fibC(i)
+        fbS += math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60 ? int(math.sign(g)) : 0
+    string fbP = ""
+    string fbX = ""
+    int fbK = 0
+    for i = 3 to 10
+        int g = f_fibC(i)
+        if g * fbS > 0 and math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60
+            fbP += " " + array.get(fbN, i - 3)
+            fbK += 1
+        else if g * fbS < 0
+            fbX += " " + array.get(fbN, i - 3)
+    string fbM = fbS == 0 ? "partage" : (fbS > 0 ? "LONG " : "SHORT ") + str.tostring(fbK) + "/8"
+    f_titre(6, "Fibonacci  " + fbM)
+    fbT := "\\n📐 Fibonacci " + fbM + (fbS == 0 ? "" : " :" + fbP + (fbX == "" ? "" : ". Contre :" + fbX))""" + ("" if dol else """ + "\\n📐 Dollar M15 " + f_fibT(nz(dxG), dxL, dxP)""") + """ + "\\nRepere seul. ~ : sommet ou creux provisoire"
+""")
+    r("var table t = table.new(", 'string fbT = ""\nvar table t = table.new(')
+    i = s.index('table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO "'); j = s.index("+ scSui)", i)
+    s = s[:j] + "+ scSui + fbT)" + s[j + len("+ scSui)"):]
+    if not dol:      # la demande du dollar passe avant le tableau, qui la lit
+        i = s.index("f_dx() =>\n"); j = s.index("\n", s.index("[dxP, dxV, dxT, dxG, dxL]", i)) + 1
+        bloc, s = s[i:j], s[:i] + s[j:]
+        r('string fbT = ""\nvar table t', bloc + 'string fbT = ""\nvar table t')
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche)
+        return avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1520,7 +1653,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche)
+    return avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche)
 
 
 def _toujours(l, fixes):
