@@ -547,3 +547,24 @@ SIMULATION (vrai moteur, rejoue)
 - BTC, 18 313 bougies 1 min : 38 pre-alertes, aucun prix modifie ; 20 positions ; entree touchee, ordre des TP, SL suiveur jamais en arriere, SL a l'entree apres TP 1 et a TP 1 apres TP 2 : aucun defaut.
 - Or, 10 843 bougies : 22 pre-alertes, aucun prix modifie ; 19 positions, 14 gagnantes. Entrees sur order block 5 min : le SL attend TP 2, regle voulue du moteur.
 - Aligne PRET : grands retournements vus BTC 17 % > 24 %, or 19 % > 27 %, sans plus de retard ; le prix part dans le sens annonce une fois sur deux.
+
+## 2 janvier, 19 h à 20 h 30 : fusion, pré-alerte sans tracé, diagnostic des entrées
+
+PRODUCTION
+- PR #1825 fusionnée (2edcc4c6), robot relancé, nouveau passage actif à 19 h 14 sans coupure.
+- Posés : BTC v109 (alerte 6417991828), GOLD v97 (6417997732), DOLLAR v78 (6417997729). Anciennes alertes supprimées. `f_moteur` identique au caractère près : aucune règle d'entrée, SL ou TP changée.
+- Corrigé : un plan annoncé reste tracé jusqu'à sa fin ; un niveau repère est nommé « REPERE, pas d'entree » ; la ligne clignote au 1er contact ; pendant une pré-alerte du moteur la ligne clignote toujours et le trait
+  d'annulation est au SL du moteur ; BTC, order block : ne dit plus à tort que la 4 h bloque.
+- Réel confirmé : 20 h 20, contact 47098,34, ligne clignotante, « ZONE TOUCHEE » reçu sur Telegram (trois canaux). 20 h 21, refus « MACD 1 min contre ».
+
+ANALYSE
+- Aucune entrée refusée par le robot du 1er au 2 janvier : 3 entrées, 3 envoyées. Aucune règle « 3 contacts » : l'entrée se fait au 1er retour. Les 3 touches servent à créer une zone.
+- BTC, 9 jours : 316 plans tracés, 208 étaient des repères sans entrée possible.
+- Défaut du rejeu : sur l'historique, le moteur connaît la bougie 5 min à 1 j dès sa première minute (DIRECT_BTC.pine). Les rejeux antérieurs étaient trop favorables ; CLOS_*.pine corrige.
+- Non expliqué : pré-alerte 16 h 55, TP 1 annoncé 46792,14 ; le rejeu donne 46682,27 (même entrée, même SL).
+
+SIMULATION (vrai moteur, bougies fermées, 11 jours, frais 10 BTC et 0,5 or ; entrées / gagnants / points)
+- Règle en service : BTC 19/11/+505 (moitiés -160 et +664) ; or 20/14/+36,6.
+- 2e contact : BTC 6/2/-232 ; or 10/8/+29,4. 3e contact : BTC 2/0/-120 ; or 4/2/-6,4.
+- Attendre la confirmation 30 min après le contact : BTC 24/13/+340 ; or 22/15/+36,5.
+- Entrer sur les repères (9 jours, approché) : BTC 1er contact 111/11/-726 ; 2e contact 47/5/+57.
