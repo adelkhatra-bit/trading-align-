@@ -1459,8 +1459,9 @@ if scFix and scE == 1
     r("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)\n", adopter + """        bool tenu = scFix and scE == 1
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
-            bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-            if autreN or scVu and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
+            float ici = math.abs(close - scP) / scLoin
+            bool autreN = ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+            if autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := scVu and not autreN ? 5 : 0
                 scT := time
