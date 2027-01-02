@@ -3090,16 +3090,16 @@ if barstate.islast
         bool  procheA = not na(a1Bas) and a1Dist <= arrPortee and f_roleZone(a1Bas, a1Haut, zb, zh, zr) == 1
         bool  procheV = not na(v1Bas) and v1Dist <= arrPortee and f_roleZone(v1Bas, v1Haut, zb, zh, zr) == -1
         int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS
-        int   tS = cE > 0 ? cS : gOn ? gSens : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0
+        int   tS = gOn ? gSens : cE > 0 ? cS : nS != 0 ? nS : pP != 0 ? pP : procheA ? 1 : procheV ? -1 : 0
         float tH = cE > 0 or gOn ? cH : nS != 0 ? nH : pP != 0 ? pH : tS == 1 ? a1Haut : v1Haut
         float tB = cE > 0 or gOn ? cB : nS != 0 ? nB : pP != 0 ? pB : tS == 1 ? a1Bas : v1Bas
-        float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)
+        float tN = gOn ? gStop : f_limite(tB, tH, tS)
         // Adel, 28 decembre 10 h : « pourquoi tu mets pas un trait pour avoir a quel niveau le short est annule et a quel niveau il est confirme ».
         // Les traits y etaient, leurs textes sortaient de l'ecran a gauche. Textes courts, a droite du prix : le tableau est a gauche.
         string motT = tS == 1 ? "LONG" : "SHORT"
         scTr := tS
         // 10 h 35, « pourquoi la ligne elle n'y est pas » : meme prix que le bord de la zone, qui la recouvrait. Trait plus epais que ce bord.
-        bool contre = nz(d240) == -tS
+        bool contre = not gOn and nz(d240) == -tS
         if tS != 0 and (close - tN) * tS >= 0 and not contre
             array.push(trRangs, line.new(bar_index - 110, tN, bar_index + 30, tN, color=color.orange, width=4, style=line.style_solid))
             array.push(etiqRangs, f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, tN, "✖ " + motT + " ANNULE avant entree\nsi clot. 1 min " + (tS == 1 ? "< " : "> ") + f_trio(tN), tS == 1 ? label.style_label_upper_right : label.style_label_lower_right, color.orange, color.black, color(na)))
