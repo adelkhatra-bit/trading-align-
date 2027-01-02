@@ -12,7 +12,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': '16eb5112672ecea9', 'BTC': '3a4c711d08f3c800', 'DOLLAR': 'a5e841c064141c27'}
+MOTEURS = {'GOLD': '16eb5112672ecea9', 'BTC': '3a4c711d08f3c800', 'DOLLAR': 'cb1ca4fd091bc9da'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -361,7 +361,7 @@ class TroisTableaux(unittest.TestCase):
                       "int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0"):
                 self.assertEqual(t.count(x), 1, (m, x))
             self.assertEqual(t.count("f_dirM()"), 2, m)
-            self.assertEqual(t.count("f_dirF()"), 9, m)      # definition et huit unites
+            self.assertEqual(t.count("f_dirF()"), 10, m)      # definition, huit unites, et le Jour affiche sur 300 bougies
             self.assertEqual(t.count("array<float> scPx = gel"), 1)
         for x in ("ferieUS", "minChicago", "sensReel", "FERMETURE TOPSTEP"):      # code de l'or, toujours faux sur le BTC
             self.assertNotIn(x, p.final("BTC"))
@@ -420,7 +420,7 @@ class TroisTableaux(unittest.TestCase):
         """13 h 57 et 14 h 26 : huit unites, sans prix dans la colonne. Aucune entree, aucune alerte, aucun message ne lit le Fibonacci."""
         for m in p.MARCHES:
             t = p.final(m)
-            lues = [x for x in t.split("\n") if re.search(r"\bfg(?:1|3|5|15|60|240|D|W)\b|\bfbC\b|\bfbA\b|\bfbT\b|\bdxG\b", x)]
+            lues = [x for x in t.split("\n") if re.search(r"\bfg(?:1|3|5|15|60|240|D|W|Jo)\b|\bfbC\b|\bfbA\b|\bfbT\b|\bdxG\b", x)]
             for x in lues:
                 self.assertRegex(x, r"f_dirF\(\)|Etat\.new|array<int> fb|f_fibC|f_fibL|array\.push\(fbA|fbT|f_dx\(\)", (m, x[:120]))
             for x in re.findall(r"alert\(.*", t):
@@ -571,7 +571,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 33350 if m == "GOLD" else 32850)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 33550 if m == "GOLD" else 33050)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

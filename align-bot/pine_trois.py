@@ -1685,25 +1685,26 @@ ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, c
     array.push(r, b)
     array.push(r, b + h)
     label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
-f_val(array<float> r, float u, float haut, float bas, string txt, string voulu) =>
-    // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit.
-    float h = (array.size(str.split(txt, "\\n")) + 0.2) * u
+f_boite(box b, array<label> la, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+    // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit ; plus de place dedans, il passe a gauche du rectangle.
+    float h = (array.size(str.split(txt, "\\n")) + 0.2) * 0.85 * u
     string ou = ""
-    float bb = na
     for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
-        float b = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
+        float d = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
         bool pris = false
         int n = array.size(r)
         if n > 0
-            for i = 0 to n - 1 by 2
-                pris := pris or b < array.get(r, i + 1) and b + h > array.get(r, i)
+            for i = 0 to n - 1
+                pris := pris or math.abs(d - array.get(r, i)) < h
         if ou == "" and not pris
             ou := v
-            bb := b
-    if ou != ""
-        array.push(r, bb)
-        array.push(r, bb + h)
-    ou == "" ? voulu : ou
+            array.push(r, d)
+    if ou == ""
+        box.set_text(b, "")
+        array.push(la, f_eti(places, u, bar_index - 62, (haut + bas) / 2, txt, label.style_label_right, color.new(#131722, 15), color.white))
+    else
+        box.set_text_valign(b, ou)
+    b
 """
 
 
@@ -1747,16 +1748,31 @@ def avec_etiquettes(s, marche):
             break
         a, k = args(s[i + 8:])
         nom = dict(x.split("=", 1) for x in a[4:])
-        neuf = "text_valign=" + nom["text_valign"]
-        x = s[i:i + 8 + k]
-        assert x.endswith(neuf), x[-80:]
-        x = x[:-len(neuf)] + f"text_valign=f_val(bxR, 0.85 * etU, {a[1]}, {a[3]}, {nom['text']}, {nom['text_valign']})"
-        s = s[:i] + x + s[i + 8 + k:]
+        x = f"f_boite({s[i:i + 9 + k]}, etL, etR, bxR, etU, {a[1]}, {a[3]}, {nom['text']}, {nom['text_valign']})"
+        s = s[:i] + x + s[i + 9 + k:]
         der = i + len(x)
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+
+
+def avec_jour(s, marche):
+    """2 janvier 2027 : retournement RSI du Jour affiche 30 % pour 48 %. Dans le moteur, le Jour n'a que 68 bougies (depuis le 26 octobre). La ligne « Jour » lit maintenant 300 jours, comme
+    la semaine. Affichage seul : le moteur garde sa lecture. Le dollar, a la limite de 40 demandes, rend celle du contrat TopStep, qu'il n'a jamais utilisee."""
+    def r(a, b, n=1):
+        nonlocal s
+        assert s.count(a) == n, (s.count(a), a[:130])
+        s = s.replace(a, b)
+    if marche == "DOLLAR":
+        i = s.index("    [tFut, cFut] = request.security("); fin = "    float ecartMesure = array.size(ecarts) >= 5 ? array.median(ecarts) : na\n"
+        s = s[:i] + "    float ecartMesure = na\n" + s[s.index(fin, i) + len(fin):]
+    i = s.index("\n", s.index("[dWbrut, rsiW, rtW, bgW, mW, fgW]")) + 1
+    s = s[:i] + '[dJo, rsiJo, rtJo, bgJo, mJo, fgJo] = request.security(syminfo.tickerid, "D", f_dirF(), calc_bars_count=300)\n' + s[i:]
+    r('"D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))', '"D", nz(dJo), rsiJo, rtJo, nz(bgJo))')
+    r("int q = r == 10 ? mW : ", "int q = r == 10 ? mW : r == 9 ? mJo : ")
+    r("nz(r == 10 ? fgW : ", "nz(r == 10 ? fgW : r == 9 ? fgJo : ")
+    return s
 
 
 def avec_plan_fixe(s, marche):
@@ -1811,7 +1827,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_etiquettes(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche)
+        return avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1820,7 +1836,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_etiquettes(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche)
+    return avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)
 
 
 def _toujours(l, fixes):
