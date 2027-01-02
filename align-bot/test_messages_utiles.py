@@ -55,8 +55,18 @@ class Utiles(parcours.ParcoursEntree):
     def test_les_textes_reconnus_sont_ceux_du_graphique(self):
         for x in BLOQUE + (LIBRE, "❌ ZONE CASSEE, "):
             self.assertIn(x, PINE)
-        for x in ("TRAIT CASSE, SANS ENTREE", "RETOUR SUR LE DERNIER "):      # 18 h 37 : plus jamais envoyés par le graphique
-            self.assertNotIn(x, PINE)
+
+    def test_deux_alertes_de_la_64_conservees_chacune_avec_sa_case(self):
+        """Adel, 1er janvier 2027 : ne supprimer aucune alerte, des cases indépendantes. Remplace le retrait du 28 décembre 18 h 37."""
+        for case, garde, texte in (("voirRetour", "if voirRetour and not na(reN)\n", "👀 RETOUR SUR LE DERNIER "),
+                                   ("voirTrait", "if voirTrait and (nCasse or pCasse)\n", "👀 TRAIT CASSE, SANS ENTREE — ")):
+            self.assertRegex(PINE, rf"(?m)^{case} +?= input\.bool\(true, ")
+            self.assertEqual(PINE.count(garde), 1)
+            self.assertIn(texte, PINE.split(garde)[1].split("alert(")[0])
+            self.assertEqual(len(__import__("re").findall(rf"\b{case}\b", PINE)), 2)      # sa case et son message, rien d'autre
+        moteur = PINE.split("f_moteur() =>")[1].split("Etat lu =")[0]
+        for x in ("f_retourExt", "nCasse", "pCasse", "voirRetour", "voirTrait"):      # information : aucune entrée ne les lit
+            self.assertNotIn(x, moteur)
 
 
 class GrisSilencieux(unittest.TestCase):
@@ -68,8 +78,8 @@ class GrisSilencieux(unittest.TestCase):
         self.assertIn("pGris := not allumee", PINE)      # touchée en gris, puis allumée : le message part à ce moment-là
         self.assertIn("if f_allumee(tS, rAl) and", PINE)      # le bloc ne s'éclaire pas s'il est gris
 
-    def test_informations_sans_entree_muettes_par_defaut(self):
-        self.assertIn('voirInfos  = input.bool(false, ', PINE)
+    def test_informations_sans_entree_allumees_comme_en_v64_avec_leur_case(self):
+        self.assertIn('voirInfos  = input.bool(true, ', PINE)
         self.assertIn("if sens4 != 0 and voirInfos\n", PINE)
         self.assertEqual(PINE.count("if voirInfos and "), 2)      # zone de retournement, zone ou vide de prix cassé
         self.assertIn("if bonneUT and refusNeuf and (voirInfos or nz(gSens[1]) != 0)", PINE)

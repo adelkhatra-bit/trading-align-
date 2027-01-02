@@ -73,7 +73,7 @@ class Regle(unittest.TestCase):
         self.assertIn("f_stopOBValide(float entree, float stop, float atr15) =>", PINE)
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", PINE)
         self.assertIn("float ex = f_entreeZone(bas, haut, sx, bl)", MOTEUR)
-        self.assertIn("float sl = bl ? f_stopOB(bas, haut, sx, atr15)", MOTEUR)
+        self.assertIn("float sl = f_stopZone(bas, haut, sx, atr15, bl)", MOTEUR)
         self.assertIn("if bl and not f_stopOBValide(ex, sl, atr15)", MOTEUR)
         self.assertIn("m1Stop := cNeuf ? (cBloc ? f_stopOB(cB, cH, cS, atr15)", MOTEUR)
         self.assertIn("f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)

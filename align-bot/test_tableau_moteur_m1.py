@@ -49,7 +49,7 @@ class MoteurM1(unittest.TestCase):
         regle = SRC[SRC.index("    bool m1Entre = solide ?"):].split("\n", 2)[:2]
         for marche in regle:
             self.assertIn("nouveau and barstate.isconfirmed and ", marche)
-        self.assertIn("barstate.isconfirmed and cNeuf and sensFiltre != 0 and sensFiltre == cS", regle[0])
+        self.assertIn("barstate.isconfirmed and cNeuf and (regGrosses == 1 ? nz(d240) != -cS : sensFiltre != 0 and sensFiltre == cS)", regle[0])
         self.assertIn("and petitesAlignees and s1m == cS", regle[0])
         self.assertIn("and finDecl and m1Sens != 0 and petitesAlignees and s1m == m1Sens and nz(m1Pris) != m1T", regle[1])
         self.assertIn("m1Conf >= confMini", regle[1], "le chemin non solide conserve son seuil de confiance")
@@ -66,7 +66,7 @@ class MoteurM1(unittest.TestCase):
         self.assertFalse(touche(0, 100.0, 101.0, 99.0, 102.0))
 
     def test_m1_m3_m5_confirment_reellement_les_structures(self):
-        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", SRC)
+        self.assertIn("bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)", SRC)
         self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3), lookahead=barmerge.lookahead_on)', SRC)
         self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2), lookahead=barmerge.lookahead_on)', SRC)
         self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1), lookahead=barmerge.lookahead_on)', SRC)
@@ -146,7 +146,7 @@ class MoteurM1(unittest.TestCase):
         # 25 decembre : 17 et non 16 — ajout de ZONE APPROCHEE, le radar qui previent
         # AVANT que le prix touche la zone. Ce compte est un garde volontaire :
         # toute alerte ajoutee doit etre declaree ici, dans EVENEMENTS et dans le relais.
-        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 21)      # 28 decembre 18 h 37 : - RETOUR SUR LE DERNIER, - TRAIT CASSE SANS ENTREE ; avant : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
+        self.assertEqual(len(re.findall(r"alert\(f_bip\(", SRC)), 23)      # 1er janvier 2027 : + RETOUR SUR LE DERNIER, + TRAIT CASSE SANS ENTREE, conservees avec leur case ; 28 decembre 18 h 37 : - RETOUR SUR LE DERNIER, - TRAIT CASSE SANS ENTREE ; avant : + RETOUR SUR LE DERNIER SOMMET (evenement PREPARATION), + ZONE CASSEE (evenement PREPARATION), - ancienne ZONE APPROCHEE inatteignable ; 27 decembre 19 h 53 : + zone touchee (meme evenement que l'arrivee) ; + TRAIT CASSE, SANS ENTREE (evenement PREPARATION) ; 26 decembre : + PROGRESSION, + ARRIVEE SUR ZONE (meme evenement que ZONE_APPROCHEE, texte different)
         self.assertIn("f_bip(string lisible, string json) => lisible + f_signe()", SRC)
         self.assertIn('string jPlan = f_jbase("PLAN")', SRC)
         self.assertIn('\\"moteur\\":\\"" + VERSION_MOTEUR', SRC)
@@ -644,8 +644,8 @@ class ZoneApprochee(unittest.TestCase):
 
     def test_entree_ob5_interieure_et_retest_du_bon_cote(self):
         bloc = self.src[self.src.index("        if m1Entre and not f_contreJour("):self.src.index("        // Tout doit confirmer : sinon, pas de plan.")]
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", bloc)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", bloc)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", bloc)
         self.assertIn("pEnt := prixZone", bloc)
         self.assertIn("pEnt  := close", bloc)
         self.assertIn("bool entreeAuBord = estOr ? true : estBtc ? true : bordReglage", self.src)
@@ -740,7 +740,8 @@ class OrderBlockM1Visuel(unittest.TestCase):
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
         self.assertIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()", moteur)
         self.assertNotIn("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_ob()", self.src[self.src.index("var array<box> trous"):])
-        self.assertIn('if timeframe.period == "1"', self.src)
+        self.assertIn('if voirOBM1 and bonneUT', self.src)
+        self.assertIn('voirOBM1   = input.bool(false, ', self.src)      # eteints par defaut : la version 64 ne les dessine pas
         self.assertIn('f_trouM1(m1ObAB, m1ObAH, color.green, "ORDER BLOCK 1 min ACHETEUR', self.src)
         self.assertIn('f_trouM1(m1ObVB, m1ObVH, color.red, "ORDER BLOCK 1 min VENDEUR', self.src)
         self.assertIn("box.new(leftBar, h, bar_index + 10, b", self.src)
@@ -756,7 +757,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", moteur)
         self.assertIn("or m1OBPlan", moteur)
         self.assertIn("m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB)", moteur)
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
         self.assertIn("parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertIn("vOB   := strict and parM1 ? gOB : parM1 and (cBloc or m1OBPlan)", moteur)
         self.assertEqual(self.src.count("[m1ObAB, m1ObAH, m1ObVB, m1ObVH] = f_obM1()"), 1)
@@ -765,9 +766,9 @@ class OrderBlockM1Visuel(unittest.TestCase):
         moteur = self.src[self.src.index("f_moteur() =>"):self.src.index("Etat lu = request.security")]
         # LONG : borne basse du support vert. SHORT : borne haute de la resistance rouge.
         self.assertIn("f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", moteur)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", moteur)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", moteur)
         self.assertIn("pEnt := prixZone", moteur)
-        self.assertIn("pStop := stopZone", moteur)
+        self.assertIn("pStop := stopPlan", moteur)
 
     def test_short_stop_is_above_bearish_ob_and_long_stop_below_bullish_ob(self):
         self.assertIn("sens == -1 ? haut + marge : sens == 1 ? bas - marge : na", self.src)
@@ -795,7 +796,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn('request.security(syminfo.tickerid, "1", f_struct(3)', self.src)
         self.assertIn('request.security(syminfo.tickerid, "3", f_struct(2)', self.src)
         self.assertIn('request.security(syminfo.tickerid, "5", f_struct(1)', self.src)
-        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", self.src)
+        self.assertIn("bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)", self.src)
         self.assertIn("M1 autorise le retournement ; M3/M5 confirment ; H1/H4 filtrent le sens ; le jour peut bloquer.", self.src)
         self.assertIn("bool semaineDansZones = estBtc ? true : estOr ? false : zonesSemaine", self.src)
         self.assertIn("semaine reste un contexte affiche, pas un veto automatique", self.src)
@@ -804,8 +805,8 @@ class OrderBlockM1Visuel(unittest.TestCase):
         self.assertIn("float aB5 = na", self.src)
         self.assertIn("float aB5 = etat.aB5", self.src)
         self.assertIn("aB5, aH5, vB5, vH5) : na", self.src)
-        self.assertIn("f_trouM5(aB5, aH5, color.lime", self.src)
-        self.assertIn("f_trouM5(vB5, vH5, color.red", self.src)
+        self.assertIn("f_trou(aB5, aH5, color.green", self.src)
+        self.assertIn("f_trou(vB5, vH5, color.red", self.src)
         self.assertNotIn("blocAB", self.src)
         self.assertNotIn("blocVB", self.src)
         reperes = self.src[self.src.index("f_reperes(float mini) =>"):self.src.index("// Adel, 28 decembre 10 h 21")]
@@ -813,7 +814,7 @@ class OrderBlockM1Visuel(unittest.TestCase):
 
     def test_ob_m1_visuel_n_ajoute_pas_de_requete_ni_de_signal(self):
         self.assertEqual(self.src.count("request.security("), 40)
-        self.assertIn('VERSION_MOTEUR = "M1-20261231-72"', self.src)
+        self.assertIn('VERSION_MOTEUR = "M1-20261231-73"', self.src)
         debut = self.src.index("var array<box> trous = array.new<box>()")
         fin = self.src.index("pos = place", debut)
         bloc = self.src[debut:fin]

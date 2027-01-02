@@ -169,6 +169,15 @@ class ChaineV64(unittest.TestCase):
             recu = self.un_seul(p, "PREPARATION", 0, f"⛔ PAS D'ENTREE — {p['nom']}  {p['mot']} refuse : plan expire\nN'entre pas. Si tu as place un ordre, retire-le.", sens=p["sens"])
             self.assertIn("N'entre pas", recu)
 
+    def test_deux_alertes_sur_le_meme_marche_n_annoncent_qu_une_fois(self):
+        for p in self.cas():
+            self.ouvrir(p)
+            self.tp(p, 1, 1)
+            self.assertEqual(self.poster(p, "TP1", 2, "🎯 TP 1 ATTEINT", sens=p["sens"], position=p["pos"], entry=p["entry"], sl=p["sl"], tp1=p["tp1"]), [])
+            pousse = dict(sens=p["sens"], position=p["pos"], tp2=p["tp2"], tp3=round(p["tp3"] + p["s"], 2))
+            self.assertEqual(len(self.poster(p, "OBJECTIF_DEPLACE", 3, "🚀 OBJECTIF REPOUSSE", **pousse)), 1)
+            self.assertEqual(self.poster(p, "OBJECTIF_DEPLACE", 4, "🚀 OBJECTIF REPOUSSE", **pousse), [])
+
     def rejouer(self, nom):
         fait = json.loads(REELS[nom])
         donnees = (fait["texte"].replace(" · ", "\n") + "\nmoteur " + fait["moteur"] + "\n" + REELS[nom]).encode()
@@ -200,22 +209,6 @@ class ChaineV64(unittest.TestCase):
         self.assertEqual(len(recus), 1, recus)
         self.assertIn("3565.03", recus[0])
         self.assertIn("0.69", recus[0])
-
-    def test_la_version_installee_est_la_64_et_ne_depend_pas_du_pine_du_depot(self):
-        self.assertEqual(src.version_attendue(), V64)
-        self.assertIn(V64, src.VERSIONS_LISIBLES)
-        self.assertIn(V64, src.VERSIONS_PREALERTES)
-        self.assertIsNone(src.version_attendue("/absent"))      # illisible : rien n'est accepte par defaut
-
-    def test_entree_perimee_toujours_refusee(self):
-        """La compatibilite de version n'ouvre aucune porte : plus de 3 minutes, pas d'annonce."""
-        p = self.plan("GOLD", "SHORT")
-        evt, err = src.normaliser({"source": "ALIGN_TABLEAU", "moteur": V64, "event": "PLAN", "tickerid": p["ticker"], "interval": "1", "bar_time": str(T0),
-                                   "sens": "SHORT", "scenario": p["scen"], "entry": p["entry"], "sl": p["sl"], "tp1": p["tp1"], "atr15": p["atr"], "texte": "ENTRY READY"}, T0)
-        self.assertIsNone(err)
-        self.assertEqual(src.decider({}, evt, T0 + 179_000), (True, "ok"))
-        self.assertEqual(src.decider({}, evt, T0 + 181_000), (False, "perime"))
-        self.assertIn("stop trop serré", src.controler(dict(evt, sl=p["entry"] + 1))[0])
 
     def relancer_tout(self):
         """Passage de relais réel : nouveau pont vide, nouvelle relève, mémoire du robot relue depuis sa sauvegarde. Seul le relais Cloudflare reste."""

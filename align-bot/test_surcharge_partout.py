@@ -20,7 +20,7 @@ TEXTE = ("🎯 ARRIVEE SUR ZONE — ACHAT (long) — BTCUSD · Zone  148503.17 -
 
 class Graphique(unittest.TestCase):
     def test_une_seule_regle_lue_partout(self):
-        self.assertIn("f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > 70 : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < 30 : false", PINE)
+        self.assertIn("f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > regRsiHaut : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < regRsiBas : false", PINE)
         self.assertEqual(PINE.count("f_surchauffe("), 5)      # definition, entree, motif du refus, pre-alerte, zone allumee
 
     def test_toute_entree_passe_par_le_refus(self):

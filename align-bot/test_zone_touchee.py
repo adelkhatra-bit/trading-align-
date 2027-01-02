@@ -67,7 +67,7 @@ class Graphique(unittest.TestCase):
         """HTF utilise le bord favorable ; tout OB conserve le milieu du plan executable."""
         self.assertIn("bool ob = not na(pr) ? array.get(zt, pr) < 0 : false", PINE)
         self.assertIn("float entPr = not na(pr) ? f_entreeZone(pb, ph, cote, ob) : na", PINE)
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", PINE)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", PINE)
         self.assertNotIn("float entPr = cote == 1 ? ph : pb", PINE)
         self.assertNotIn("(trait de validation)", PINE)
 

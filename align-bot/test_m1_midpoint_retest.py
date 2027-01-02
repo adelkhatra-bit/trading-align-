@@ -8,14 +8,14 @@ PINE = (pathlib.Path(__file__).resolve().parent / "pine" / "ALIGN_TABLEAU.pine")
 class M1MidpointRetestTests(unittest.TestCase):
     def test_true_ob_keeps_midpoint_and_structure_zone_uses_favorable_edge(self):
         block = PINE.split("// Un vrai OB M1 conserve son entree au milieu exact", 1)[1].split("// Tout doit confirmer", 1)[0]
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", block)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", block)
         self.assertIn("pEnt := prixZone", block)
         self.assertNotIn("m1Sens == 1 ? orH : orB", block)
 
     def test_stop_comes_from_the_same_zone_as_the_entry(self):
         block = PINE.split("// Un vrai OB M1 conserve son entree au milieu exact", 1)[1].split("// Tout doit confirmer", 1)[0]
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", block)
-        self.assertIn("pStop := stopZone", block)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", block)
+        self.assertIn("pStop := stopPlan", block)
         self.assertIn("f_stopOBValide(pEnt, pStop, atr15)", PINE)
 
     def test_midpoint_and_stop_are_symmetric(self):
@@ -52,7 +52,7 @@ class M1MidpointRetestTests(unittest.TestCase):
 
     def test_new_m1_mode_does_not_bypass_m1_m3_m5_authorization(self):
         self.assertIn("if not nouveau and sensFiltre != 0 and role == sensFiltre", PINE)
-        self.assertIn("bool petitesAlignees = s1m != 0 and s1m == s3m and s3m == s5m", PINE)
+        self.assertIn("bool petitesAlignees = s1m != 0 and (regPetites < 2 or s1m == s3m) and (regPetites < 3 or s3m == s5m)", PINE)
         self.assertIn("nouveau and barstate.isconfirmed and finDecl", PINE)
         self.assertIn("petitesAlignees and s1m == m1Sens", PINE)
 

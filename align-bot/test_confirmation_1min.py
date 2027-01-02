@@ -14,7 +14,7 @@ def rejouer(bougies, bas, haut, sens, niveau):
         if etat == 0:
             if (l <= haut and c >= bas) if sens == 1 else (h >= bas and c <= haut):
                 etat, extreme = 1, l if sens == 1 else h
-        elif (c - (bas + haut) / 2) * sens < 0:
+        elif (c - (bas if sens == 1 else haut)) * sens < 0:
             sorties.append("annule")
             etat = 0
         else:
@@ -40,18 +40,33 @@ class Regle(unittest.TestCase):
         self.assertEqual(rejouer([(110, 98, 99), (101, 97, 101), (101, 98, 100)], 95, 100, 1, 102), [])
 
 
+class CasReel31Decembre(unittest.TestCase):
+    """GOLD, 31 decembre 22 h 47, journal TradingView : zone 1 h 3565.43 - 3580.30, prix 3579.55."""
+    ZONE = (3565.43, 3580.30)
+
+    def test_cloture_dans_la_zone_n_annule_pas_le_short(self):
+        self.assertNotIn("annule", rejouer([(3579.8, 3571.0, 3572.0), (3580.1, 3576.0, 3579.55)], *self.ZONE, -1, 3560.0))
+
+    def test_cloture_au_dessus_du_bord_haut_annule_le_short(self):
+        self.assertEqual(rejouer([(3579.8, 3571.0, 3572.0), (3581.5, 3579.0, 3581.08)], *self.ZONE, -1, 3560.0), ["annule"])
+
+    def test_symetrie_long(self):
+        self.assertNotIn("annule", rejouer([(3575.0, 3566.0, 3574.0), (3570.0, 3565.5, 3566.0)], *self.ZONE, 1, 3585.0))
+        self.assertEqual(rejouer([(3575.0, 3566.0, 3574.0), (3570.0, 3564.0, 3565.0)], *self.ZONE, 1, 3585.0), ["annule"])
+
+
 class Code(unittest.TestCase):
     def test_bougies_fermees_et_4_h_jamais_contre(self):
         self.assertIn("if solide and barstate.isconfirmed and not na(atr15)", BLOC)
         self.assertIn("nz(d240) != -zs", BLOC)
-        self.assertIn("(close - (not cBloc ? (cB + cH) / 2 : cS == 1 ? cB : cH)) * cS < 0 or nz(d240) == -cS", BLOC)
+        self.assertIn("(close - f_limite(cB, cH, cS)) * cS < 0 or nz(d240) == -cS", BLOC)
 
     def test_le_plan_exige_cassure_puis_sortie_de_la_zone(self):
         self.assertIn("if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)\n                    cE := 2", BLOC)
         # Le chemin OB est imbrique dans le else de suivi du candidat : indentation variable.
         self.assertRegex(BLOC, r"if cE == 2 and \(cBloc or \(cS == 1 \? close > cH : close < cB\) or f_stopLarge\(close, stopC, atr15\)\)\s+cNeuf := true")
         self.assertIn("float stopC = cS == 1 ? math.min(cB, cX) - margeConf * atr15 : math.max(cH, cX) + margeConf * atr15", BLOC)      # le meme stop que l'entree
-        self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # 28 decembre 12 h 42 : annule au milieu, plus au bord loin
+        self.assertNotIn("(cS == 1 ? close < cB : close > cH)", BLOC)      # un seul calcul : f_limite, jamais recopie
         self.assertEqual(MOTEUR.count("cNeuf := true"), 1)
 
     def test_un_meme_order_block_fournit_entree_stop_et_objectifs(self):
@@ -62,9 +77,9 @@ class Code(unittest.TestCase):
         self.assertIn("bool stopM1Ok = (cBloc or m1OBPlan)", MOTEUR)
         self.assertIn("m1OBPlan ? f_entreeOB(m1Sens == 1 ? m1ObAB : m1ObVB", MOTEUR)
         self.assertIn("float orB = solide ? solBas : m1OBPlan ? (m1Sens == 1 ? m1ObAB : m1ObVB) : orB0", MOTEUR)
-        self.assertIn("float prixZone = f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", MOTEUR)
-        self.assertIn("float stopZone = f_stopOB(orB, orH, m1Sens, atr15)", MOTEUR)
-        self.assertIn("pStop := stopZone", MOTEUR)
+        self.assertIn("float prixZone = regEntree == 3 and not (cBloc or m1OBPlan) ? close : f_entreeZone(orB, orH, m1Sens, cBloc or m1OBPlan)", MOTEUR)
+        self.assertIn("float stopPlan = f_stopZone(orB, orH, m1Sens, atr15, cBloc or m1OBPlan)", MOTEUR)
+        self.assertIn("pStop := stopPlan", MOTEUR)
         self.assertIn("[o1, o2, o3, obstacleAvantR] = f_objectifs(pEnt, pStop, pSens, zb, zh, bl, obCibleBas, obCibleHaut)", MOTEUR)
 
     def test_le_trait_suit_le_dernier_sommet_ou_creux_partout(self):

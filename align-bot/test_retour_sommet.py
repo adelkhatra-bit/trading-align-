@@ -31,9 +31,10 @@ class HeureDesZones(unittest.TestCase):
 
 
 class Retour(parcours.ParcoursEntree):
-    def test_plus_envoye_par_le_graphique(self):
-        """28 décembre 18 h 37 : aucune zone, donc aucune entrée possible, donc aucun bip. Le robot sait encore lire les anciens."""
-        self.assertNotIn("f_retourExt", PINE)
+    def test_envoye_par_le_graphique_selon_sa_case(self):
+        """1er janvier 2027 : alerte de la version 64 conservée, avec sa propre case (remplace le retrait du 28 décembre)."""
+        self.assertIn("float retS = f_retourExt(-1, v1Bas)\nfloat retA = f_retourExt(1, a1Haut)\n", PINE)
+        self.assertIn("if voirRetour and not na(reN)\n", PINE)
 
     @mock.patch.object(src, "sans_entree_possible", return_value=False)      # le texte reste vérifié ; l'envoi est coupé (test_messages_utiles)
     def test_message_btc_et_or(self, _):

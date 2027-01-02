@@ -293,7 +293,14 @@ class VersionsMoteur(unittest.TestCase):
         self.assertIn("M1-20261229-68", src.VERSIONS_LISIBLES)
         self.assertIn("M1-20261230-71", src.VERSIONS_LISIBLES)
         self.assertIn("M1-20261231-72", src.VERSIONS_LISIBLES)
-        self.assertEqual(src.version_attendue(), "M1-20261228-64")      # la version installee sur TradingView, pas celle du depot
+        self.assertIn("M1-20261231-73", src.VERSIONS_LISIBLES)
+        self.assertEqual(src.version_depot(), "M1-20261231-73")
+
+    def test_la_version_installee_ne_depend_jamais_du_pine_du_depot(self):
+        """29/12 14 h -> 01/01 : le depot etait passe en -68..-72, TradingView envoyait -64, toutes les vraies entrees etaient refusees."""
+        self.assertEqual(src.version_attendue(), "M1-20261228-64")
+        self.assertIn(src.version_attendue(), src.VERSIONS_LISIBLES)
+        self.assertIn(src.version_attendue(), src.VERSIONS_PREALERTES)
 
     def test_version_canonique_72_peut_completer_un_scenario_de_preparation(self):
         evt = src.normaliser({"source": "ALIGN_TABLEAU", "event": "PREPARATION", "tickerid": OR,
@@ -440,7 +447,7 @@ class ControleAvantAnnonce(unittest.TestCase):
         self.assertEqual(src.controler(au_seuil)[0], [])
 
     def test_ancienne_version_refuse_toute_nouvelle_entree(self):
-        for moteur in ("M1-20261223-4", "M1-20261227-21", "M1-20261231-72"):
+        for moteur in ("M1-20261223-4", "M1-20261227-21", "M1-20261231-73"):      # -73 : ecrite dans le depot, pas installee
             with self.subTest(moteur=moteur):
                 evt = self.evt(moteur=moteur)
                 refus, avis = src.controler(evt)

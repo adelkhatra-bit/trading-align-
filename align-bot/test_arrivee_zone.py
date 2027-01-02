@@ -145,9 +145,9 @@ class Graphique(unittest.TestCase):
         self.assertIn("bool cassureActive = entrerCassure and not estBtc and not estOr", PINE)
 
     def test_avis_gold_reflete_le_filtre_h1_h4_m5_et_le_daily(self):
-        self.assertIn('estOr and nz(d60) != sz ? "1 h " + f_mot(d60)', PINE)
-        self.assertIn('estOr and nz(d240) != sz ? "4 h " + f_mot(d240)', PINE)
-        self.assertIn('estOr and nz(d5) != sz ? "5 min " + f_mot(d5)', PINE)
+        self.assertIn('estOr and regGrosses == 0 and nz(d60) != sz ? "1 h " + f_mot(d60)', PINE)
+        self.assertIn('estOr and regGrosses == 0 and nz(d240) != sz ? "4 h " + f_mot(d240)', PINE)
+        self.assertIn('estOr and regGrosses == 0 and nz(d5) != sz ? "5 min " + f_mot(d5)', PINE)
         self.assertIn('estOr and refuserContre and nz(dD) == -sz', PINE)
         self.assertIn('"filtre valide, j\'attends le rebond confirme"', PINE)
 
