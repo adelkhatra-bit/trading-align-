@@ -440,3 +440,22 @@ Banc « revenir tester l'entree » (22 decembre au 2 janvier, 10 points de frais
 
 Un seul trade (+526) fait tout le resultat : aucune regle n'est prouvee, aucune n'est changee.
 En attente de l'accord d'Adel : fusion de #1822 (news urgentes). CI verte sur 883e0c176.
+
+### 2 janvier 2027, 12 h 44 a 13 h 25 : entree au retour sur la ligne (BTC v92, DOLLAR v64 installes ; or pret, pas installe)
+
+Accord d'Adel a 12 h 44. Source installee : commit d4244bf48. Alertes : BTC 6416757460, DOLLAR 6416765672, GOLD 6414766368 (v80, inchangee). #1822 (news) fusionnee : main fdceb0300, robot relance a 12 h 47.
+- Regle : a la confirmation, le moteur annonce l'entree a mi-chemin entre la cloture et le niveau de la zone, la ligne clignote, et il attend le retour (60 min). Au retour : 5 min pas contre, RSI 5 et 15 min pas en surcharge du mauvais cote. Cloture au-dela du SL ou TP 1 atteint : annule.
+- Tableau : MACD en % (100 % = elle vient de croiser), colonne « Aligne » (tendance, RSI, bougie, MACD du meme cote, sans surcharge ni RSI a 100 %), cloture toujours a la fin.
+
+Moteur exact, 22 decembre au 2 janvier, frais compris (10 points BTC, 0,5 or) :
+
+| Marche | Avant | Apres | Sans les deux meilleurs trades |
+|---|---|---|---|
+| BTC | 33 trades, +151 | 19 trades, 12 gagnes, +664 | -218 |
+| Or | 20 trades, -9 | 19 trades, 13 gagnes, +40 | +4 |
+
+Variantes mesurees (BTC / or) : retour complet +146 / +14, avec filtre +250 / +14 ; mi-chemin +380 / +24, avec filtre +505 / +37. Regle choisie parmi huit : a suivre en direct.
+
+Or : 103 213 jetons pour 100 256. Solution prete : bibliotheque privee v2 (`pine_bibliotheque.py`, `essais/biblio/`), v1 telle quelle plus 17 fonctions deplacees ; compilee sans erreur, PAS publiee (accord a demander). `pine/trois/TABLEAU_GOLD.pine` est la version visee, pas celle installee (v80 = commit 7c6901e34).
+
+Chaine verifiee : 12 h 51 zone touchee et 13 h 10 zone cassee (v91), recues sur Telegram dans la meme minute. Aucun message v92 a 13 h 20.
