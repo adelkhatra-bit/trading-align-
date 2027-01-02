@@ -677,21 +677,3 @@ export f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(mat
 
 // @function f_surchauffe
 export f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > 70 : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < 30 : false
-
-// @function f_vif
-export f_vif() =>
-    float a = ta.atr(14)
-    var int d = 0
-    var float hi = na
-    var float lo = na
-    if d >= 0
-        hi := math.max(nz(hi, high), high)
-    if d <= 0
-        lo := math.min(nz(lo, low), low)
-    if d >= 0 and hi - low >= 3 * a
-        d := -1
-        lo := low
-    else if d <= 0 and high - lo >= 3 * a
-        d := 1
-        hi := high
-    [d, d == -1 ? lo : hi, a]

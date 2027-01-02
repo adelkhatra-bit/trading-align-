@@ -6,7 +6,6 @@ TABLEAU GOLD, TABLEAU BTC et TABLEAU DOLLAR ont le meme code ; seuls leur nom et
 Le moteur n'est pas modifie : chaque ajout est une insertion de dessin, et `sans_ajouts` rend la v64 a l'identique (verifie par test).
 """
 import pathlib
-import collections
 import re
 from collections import Counter
 import sys
@@ -1263,20 +1262,6 @@ def sans_or(s):
     return s
 
 
-def serrer(s):
-    """Place, or : memes valeurs, moins d'ecriture. « = na » est deja la valeur d'un champ sans valeur ; un resultat que personne ne lit s'ecrit « _ »."""
-    i = s.index("type Etat\n")
-    j = s.index("\n\n", i)
-    s = s[:i] + re.sub(r"(?m)^(    (?:int|float|string|array<\w+>) +\w+) = na$", r"\1", s[i:j]) + s[j:]
-    lignes, propre = s.split("\n"), nu(s)
-    compte = collections.Counter(re.findall(r"(?<![\w.])[A-Za-z_]\w*", propre))
-    for k, l in enumerate(lignes):
-        m = re.match(r"( *\[)([\w, ]+)(\] *= .*)$", l)
-        if m:
-            lignes[k] = m.group(1) + ", ".join("_" if compte[x.strip()] == 1 else x.strip() for x in m.group(2).split(",")) + m.group(3)
-    return "\n".join(lignes)
-
-
 def avec_retour(s, marche):
     """2 janvier 2027, 12 h 44 : « il confirme sa baisse, ensuite il reteste, et ensuite il coule ; quand il vient le retester, avec la tendance, le RSI et la surcharge, on peut rentrer ».
     A la confirmation, le moteur n'entre plus : il annonce l'entree a mi-chemin entre la cloture de confirmation et le niveau de la zone, et attend le retour (60 min au plus).
@@ -1371,10 +1356,154 @@ def avec_lecture(s, marche):
     return s
 
 
+def avec_verrou(s, marche):
+    """2 janvier 2027, 13 h 30 : « short attendu a, comment ca se fait que les prix ne restent pas fixes ? [...] il doit rester fixe jusqu'a ce que le plan est annule et recalcule tres
+    rapidement ». Quatre causes : (1) avant le contact, sens et niveau rechoisis a chaque minute ; (2) SL et TP suivaient l'ATR en direct tant que le message n'etait pas parti ;
+    (3) les prix TopStep et VT Markets suivaient l'ecart de chaque seconde ; (4) deux plans, scenario et zone, se passaient la main. Desormais UN plan, choisi a la cloture 1 min, tenu
+    jusqu'a son annulation : SL depasse en cloture, TP 1 atteint sans contact, bloc disparu, 4 heures, ou le prix parti vers un autre niveau. L'annonce d'une zone devient ce plan.
+    L'ecart TopStep / VT est pris a la naissance du plan, a la confirmation et a chaque deplacement du SL. Aucune condition d'entree du moteur ne change."""
+    dol, vt = marche == "DOLLAR", marche == "BTC"
+    def oter(debut, fin):
+        nonlocal s
+        assert s.count(debut) == 1, (s.count(debut), debut[:90])
+        i = s.index(debut)
+        s = s[:i] + s[s.index(fin, i):]
+    def r(a, b, n=1):
+        nonlocal s
+        assert s.count(a) == n, (s.count(a), a[:130])
+        s = s.replace(a, b)
+    # 3. l'ecart des plateformes
+    r("f_prixTop(float v) =>", "var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge\nvar array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan\n"
+      + ("" if dol else "var float ecF = na\nbool majE = na(ecF) or not scFix and vSens == 0 and gSens == 0 or gSens != 0 and gSens != nz(gSens[1]) or nz(vSui) != nz(vSui[1])\nif majE\n    ecF := ecartTop\n") + "f_prixTop(float v) =>")
+    if not dol:
+        i, j = s.index("f_prixTop(float v) =>"), s.index("\n", s.index("f_topNum(float v) =>"))
+        assert s[i:j].count("ecartTop") == 2, s[i:j]
+        s = s[:i] + s[i:j].replace("ecartTop", "ecF") + s[j:]
+        s = s.replace("f_top(close)", "f_top(close + ecartTop - ecF)")
+        r("f_deux(float v) =>", "f_vif() => calc.f_px(close) + f_bipTop(close + ecartTop - ecF)\nf_deux(float v) =>")
+        s = s.replace("f_deux(close)", "f_vif()")
+    if vt:
+        r("ignore_invalid_symbol=true) - close\n", "ignore_invalid_symbol=true) - close\nvar float vtF = na\nif majE or na(vtF)\n    vtF := vtE\n")
+        r('"[0-9]+[.][0-9]+")) + vtE', '"[0-9]+[.][0-9]+")) + (r == 2 ? vtE : vtF)')
+        r("calc.f_px(v + vtE)", "calc.f_px(v + vtF)", 2)
+    maj = "" if dol else "            ecF := ecartTop\n" + ("            vtF := vtE\n" if vt else "")
+    # 4. un seul plan
+    if not dol:
+        oter("    // Adel, 27 decembre : « quand ca s'approche de la zone d'achat, le point d'entree en grisonnant", "    // Adel, 27 decembre : « s'il casse la zone, le trade est annule")
+        oter("var float gB = na\nvar float gH = na\n", "int arrRang = f_rangZone(arrBas, arrHaut)\n")
+        i = s.index("f_annonceLe(float b, float h) =>")
+        s = s[:i] + s[s.index("f_arriveeVue(", i):]
+        r("            gB := arrBas\n            gH := arrHaut\n            gT := array.from(", "            zP := array.from(arrSens == 1 ? arrHaut : arrBas, array.get(zs, arrRang), ")
+        r("if zoneArrivee\n", "array<float> zP = na      // la zone annoncee a l'instant : elle devient le plan\nif zoneArrivee\n")
+    if dol:
+        i = s.index("f_annonceLe(float b, float h) =>")
+        s = s[:i] + s[s.index("f_arriveeVue(", i):]
+    oter("// 15 h 18 : « pourquoi il y a des doubles SL", "int          scTr = 0")
+    r("array<float> scAn = na      // entree, SL, TP 1, 2 et 3 du plan d'ALIGN\n", "")
+    i = s.index("        scCote := "); j = s.index("        scNiv := scP\n", i)
+    s = s[:i] + s[j + len("        scNiv := scP\n"):]
+    r("    int   scVu = scAs != 0 ? scAs : scS\n", ""); r("scVu == 1 ? #1b8f5a", "scS == 1 ? #1b8f5a")
+    r('(scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu', 'scMot + " attendu'); r("if scAs == 0 and scPres\n", "if scPres\n"); r("if scVif and scAs == 0 and scPres\n", "if scPres\n")
+    i = s.index("    bool  scPres = "); s = s[:i] + "    bool  scPres = scVu\n" + s[s.index("\n", i) + 1:]
+    r("if scVif and (scE == 1 or scPres) or scAs != 0\n", "if scFix and (scE == 1 or scPres)\n")
+    # 1. le niveau reste celui du plan
+    r("// Le declencheur est AU niveau, jamais plus loin", """var int    scN  = 0      // naissance du plan
+var bool   scVu = false     // le prix s'en est approche : il est trace jusqu'a son annulation
+var bool   scZo = false     // plan ne de l'annonce d'une zone
+var string scNm = ""
+float natL = rtL
+float natS = rtS
+if scFix and scE == 1
+    if scS == 1
+        rtL := scP
+        rlB := scB
+        rlH := scH
+        rlU := scU
+        rlN := scNm
+        rtL2 := math.min(rtL2, scB)
+    else
+        rtS := scP
+        rsB := scB
+        rsH := scH
+        rsU := scU
+        rsN := scNm
+        rtS2 := math.max(rtS2, scH)
+// Le declencheur est AU niveau, jamais plus loin""")
+    r("scE == 5 and time - scT >= 180000 ? 0 : scE\n", "scE == 5 and time - scT >= 60000 ? 0 : scE\n"); r("Nouveau scenario dans 3 minutes.", "Nouveau scenario dans 1 minute.")
+    r("(close - scP) * scS < -slMax or not scOk and note", "(close - array.get(gel, 1)) * scS < 0 or not scOk and note")
+    adopter = "" if dol else """        if not na(zP) and scE % 5 < 2 and nz(d240) != -arrSens
+            scS := arrSens
+            scP := array.get(zP, 0)
+            scB := arrBas
+            scH := arrHaut
+            scU := arrSens == 1 ? a1Touches : v1Touches
+            scNm := "zone " + f_force(scU)
+            gel := zP
+            scFix := true
+            scZo := true
+            scVu := true
+            scOk := false
+            scK := 0
+            scE := 1
+            scT := time
+            scN := time
+            scBipB := scP * scS
+            if scS == 1
+                rtL := scP
+            else
+                rtS := scP
+            tch := 0
+""" + maj
+    bloc = "" if dol else " or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)"
+    r("        if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)\n", adopter + """        bool tenu = scFix and scE == 1
+        if tenu and tch == 0
+            float memeC = scS == 1 ? natL : natS
+            if math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+                tenu := false      // parti vers un autre niveau : nouveau plan tout de suite
+            else if (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
+                tenu := false
+                if scVu
+                    scE := 5
+                    scT := time
+        if tenu and tch == scS
+            scE := 2
+            scK := 0
+            scT := time
+        else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
+            scFix := false
+            scZo := false
+            scVu := false
+            scN := time
+""" + maj)
+    r("            scU := scS == 1 ? rlU[a] : rsU[a]\n", "            scU := scS == 1 ? rlU[a] : rsU[a]\n            scNm := scS == 1 ? rlN[a] : rsN[a]\n")
+    # 2. SL et TP
+    i = s.index("array<float> scPx = "); k = s.rindex("var array<float> gel = array.from(0.0, 0, 0, 0, 0)\n", 0, i)
+    s = s[:k] + """if bonneUT and barstate.isconfirmed
+    if scN == time and not scZo
+        gel := array.from(scP, scSL, scT1, scT2, scT3)
+        scFix := scE == 2 or (close - scT1) * scS < 0
+    scFix := scFix and scVif
+    float lo = (close - scP) * scS
+    scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
+array<float> scPx = gel
+""" + s[s.index("\n", i) + 1:]
+    r("    for [i, v] in scPx\n        if not na(v)\n            a +=", "    for [i, v] in scPx\n        if scFix and not na(v)\n            a +=")
+    r('    nivTx := a + b + "\\n"\n', '    nivTx := scFix ? a + b + "\\n" : ""\n')
+    if not dol:
+        i = s.index('(not scVif ? "" : scAs != -scS ? nivTx : '); j = s.index(" + mvT + ", i)
+        s = s[:i] + "nivTx" + s[j:]
+        r("    bool scNeuve = (scU < 0", "    bool scNeuve = not scZo and (scU < 0")
+        r("        gel    := array.copy(scPx)\n", "")
+    r('(i == 0 and scDit and not na(scBip) ? "\\n(Telegram " + str.format_time(scBip + 60000,', '(i == 0 and (scZo or scDit and not na(scBip)) ? "\\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000,')
+    for x in ("scAs", "scAn", "scCote", "scNiv", "f_annonceLe", "nivPr"):
+        assert not re.search(rf"\b{x}\b", nu(s)), (x, [l for l in nu(s).split("\n") if re.search(rf"\b{x}\b", l)][:3])
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_lecture(sans_mesure(alleger(figer(s, marche))), marche)
+        return avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1383,7 +1512,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche)
+    return avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche)
 
 
 def _toujours(l, fixes):
