@@ -23,6 +23,7 @@ class Robot(unittest.TestCase):
         self.pont, self.etat, self.envois, self.refus = src.TableauStore(), {"proprio": ["1"]}, [], False
         for quoi, par in (("_telegram_envoyer_tableau", self._envoi), ("TABLEAU_TELEGRAM_ACTIF", True), ("MARCHES", ("BTC",))):
             p = mock.patch.object(ab, quoi, par); p.start(); self.addCleanup(p.stop)
+        p = mock.patch.dict(ab.CHAINE, {k: {} for k in ab.CHAINE}); p.start(); self.addCleanup(p.stop)      # aucune trace pour les autres tests
 
     def _envoi(self, etat, cid, texte, marche, sonner=None):
         if self.refus:

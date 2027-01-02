@@ -1125,7 +1125,7 @@ _TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({
 # Écart lu par TradingView à cette bougie. Adel, 2 janvier 2027, 21 h 21 : « il manque le VT Market, rajoute ça » (annule le retrait de 0 h 15).
 _VT = re.compile(r"^🔎 (?:Ecart|Écart|Gap) VT Markets\s+([+-]?\d+(?:\.\d+)?)$", re.I)
 _LIGNE_VT = re.compile(r"^\s*🔎 (?:Ecart|Écart|Gap) VT Markets\b", re.I)      # jamais montrée, même illisible
-_MARCHE_LU = re.compile(r"\b(?:(BTC(?:USD)?)|(GOLD|XAUUSD)|DXY|DOLLAR)\b")
+_MARCHE_LU = re.compile(r"\b(?:(BTC(?:USD)?)|(GOLD|XAUUSD)|DOLLAR)\b")
 # Messages dont le prix est écrit hors des blocs : « TP 1 ATTEINT — BTCUSD  49700.00 », ou le message court sans texte du graphique.
 _TP_TITRE = re.compile(rf"^🎯 (TP [123]) (?:ATTEINT|HIT) — \S+\s+({_NB})(?:\s|$)")
 _TITRE_COURT = re.compile(r"^(?:🎯|🟠) (?:BTC|GOLD) — (?:(TP [123]) (?:ATTEINT|HIT)|(STOP) (?:DÉPLACÉ|MOVED))$")
@@ -1161,8 +1161,8 @@ def sans_ecart(texte):
 def _ecart_vt(lignes):
     """Ce qu'il faut ajouter au prix TradingView pour lire VT Markets, ou None : aucun bloc plutôt qu'un prix inventé.
 
-    BTC : l'écart écrit par le graphique, sinon rien. Or : VT Markets cote comme le graphique (0). Dollar : pas coté."""
-    m = next((m for m in map(_MARCHE_LU.search, lignes[:3]) if m), None)
+    BTC : l'écart écrit par le graphique, sinon rien. Or : VT Markets cote comme le graphique (0). Tout autre message : rien."""
+    m = next((m for m in map(_MARCHE_LU.search, lignes[:2]) if m), None)
     if m and m.group(2):
         return 0.0
     return next((float(v.group(1)) for v in map(_VT.match, lignes) if v), None) if m and m.group(1) else None
