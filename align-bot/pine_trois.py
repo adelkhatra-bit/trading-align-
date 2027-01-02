@@ -1126,6 +1126,8 @@ float volX = volume / ta.sma(volume, 50)[1]
         # Telegram : pre-alerte seulement la ou le moteur peut entrer ; « confirme » n'est plus un message, c'est l'entree elle-meme.
         ("    bool scNeuve = scK < 3 and (", "    bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3 and ("),
         (' : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, "', ""),
+        # 6 h 02 et 7 h 19, 2 janvier : « RETEST EN COURS, LONG » sur une zone repere, parce qu'un SHORT avait ete annonce. La suite ne suit que le niveau annonce, ou un bloc du moteur.
+        ('string scSuite = not scDit ? "" :', 'string scSuite = not scDit or scU >= 0 and math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 ? "" :'),
     ):
         s = remplacer(s, a, b)
     return s

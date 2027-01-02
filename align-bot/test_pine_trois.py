@@ -397,6 +397,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("float scLoin = atr15 ", t)
             self.assertIn("bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3", t)
             self.assertNotIn("RETEST CONFIRME, ", t)
+            self.assertIn('scSuite = not scDit or scU >= 0 and math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 ? "" :', t)      # zone repere : aucun message
             self.assertNotIn('"FAIBLE", "BON"', t)
             self.assertIn('timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', t)
 
