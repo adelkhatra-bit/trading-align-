@@ -14,10 +14,13 @@ class BibliothequeV2(unittest.TestCase):
         cls.texte = b.PUBLIEE.read_text(encoding="utf-8")
         cls.avant = {m: b.sans_o5(p.final(m)) for m in ("BTC", "GOLD")}
         cls.fait = {m: b.servies(s) for m, s in cls.avant.items()}
-        cls.apres = {m: b.avec_v2(s, cls.fait[m]) for m, s in cls.avant.items()}
+        cls.apres = {m: b.avec_biblio(s, cls.fait[m]) for m, s in cls.avant.items()}
 
-    def test_la_bibliotheque_publiee_ne_change_plus(self):
-        self.assertEqual(hashlib.sha256(self.texte.encode()).hexdigest()[:16], "8fc6354006cac16b")
+    def test_la_version_2_publiee_ne_change_plus_et_la_version_3_ne_fait_qu_ajouter(self):
+        v2 = b.V2.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v2.encode()).hexdigest()[:16], "8fc6354006cac16b")
+        self.assertTrue(self.texte.startswith(v2.rstrip("\n")))
+        self.assertEqual(self.texte, b.construire())
 
     def test_chaque_fonction_deplacee_a_le_code_exact_du_tableau(self):
         for m in ("BTC", "GOLD"):
@@ -33,7 +36,7 @@ class BibliothequeV2(unittest.TestCase):
             nu = lambda t: re.sub(r"CALCULS/\d", "CALCULS/", t.replace("calc.", ""))
             self.assertEqual(nu("\n".join(x for i, x in enumerate(l) if i not in sans)), nu(self.apres[m]))
 
-    def test_version_1_reste_telle_quelle_dans_la_version_2(self):
+    def test_version_1_reste_telle_quelle(self):
         self.assertTrue(self.texte.startswith(c.construire(c.SOURCE.read_text(encoding="utf-8"))[1]))
 
 

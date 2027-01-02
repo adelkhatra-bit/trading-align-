@@ -1565,6 +1565,28 @@ f_dirF() =>
     [a, b, c, d, e] = f_dirM()
     [g, l] = f_fib()
     [a, b, c, d, e, g, l]
+f_fibT(int g, float l, float px) =>
+    string m = g > 0 ? " LONG" : " SHORT"
+    int k = math.abs(g) % 100
+    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  " + calc.f_px(l) + "  (" + calc.f_px(math.abs(px - l)) + ")  "
+         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
+f_fibL(array<int> codes) =>
+    // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles dont l'impulsion va dans l'autre sens. Un comptage, jamais une entree.
+    array<string> nom = array.from("M1", "M3", "M5", "M15", "H1", "H4", "J", "S")
+    int s = 0
+    for g in codes
+        s += math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60 ? int(math.sign(g)) : 0
+    string pour = ""
+    string contre = ""
+    int n = 0
+    for [i, g] in codes
+        if g * s > 0 and math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60
+            pour += " " + array.get(nom, i)
+            n += 1
+        else if g * s < 0
+            contre += " " + array.get(nom, i)
+    string m = s == 0 ? "partage" : (s > 0 ? "LONG " : "SHORT ") + str.tostring(n) + "/8"
+    [m, m + (s == 0 ? "" : " :" + pour + (contre == "" ? "" : ". Contre :" + contre))]
 """
 
 
@@ -1596,11 +1618,6 @@ def avec_fibo(s, marche):
     r("table.merge_cells(t, 0, 0, 7, 0)", "table.merge_cells(t, 0, 0, 8, 0)"); r("table.merge_cells(t, 0, 1, 7, 1)", "table.merge_cells(t, 0, 1, 8, 1)")
     r("table.cell(t, 7, r, calc.f_reste(ut)", "table.cell(t, 8, r, calc.f_reste(ut)"); r('f_titre(7, "Cloture")', 'f_titre(8, "Cloture")'); r('f_titre(6, "Aligne")', 'f_titre(7, "Aligne")')
     r("f_duree(int r, string nom,", """f_fibC(int r) => nz(r == 10 ? fgW : """ + ("r == 4 ? fg3 : " if dol else "") + """array.get(etat.fbC, r - 3))
-f_fibT(int g, float l, float px) =>
-    string m = g > 0 ? " LONG" : " SHORT"
-    int k = math.abs(g) % 100
-    g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  " + calc.f_px(l) + "  (" + calc.f_px(math.abs(px - l)) + ")  "
-         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
 f_duree(int r, string nom,""")
     i = s.index("    int al = math.abs(v - 50) < 20"); j = s.index("\n", s.index("    f_voyant(6, r, al == 0", i)) + 1
     s = s[:i] + """    int g = f_fibC(r)
@@ -1611,25 +1628,12 @@ f_duree(int r, string nom,""")
     f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
 """ + s[j:]
     r('    f_titre(5, "MACD")\n', """    f_titre(5, "MACD")
-    // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles qui vont dans l'autre sens. Un comptage, jamais une entree.
-    array<string> fbN = array.from("M1", "M3", "M5", "M15", "H1", "H4", "J", "S")
-    int fbS = 0
+    array<int> fbA = array.new<int>()
     for i = 3 to 10
-        int g = f_fibC(i)
-        fbS += math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60 ? int(math.sign(g)) : 0
-    string fbP = ""
-    string fbX = ""
-    int fbK = 0
-    for i = 3 to 10
-        int g = f_fibC(i)
-        if g * fbS > 0 and math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60
-            fbP += " " + array.get(fbN, i - 3)
-            fbK += 1
-        else if g * fbS < 0
-            fbX += " " + array.get(fbN, i - 3)
-    string fbM = fbS == 0 ? "partage" : (fbS > 0 ? "LONG " : "SHORT ") + str.tostring(fbK) + "/8"
+        array.push(fbA, f_fibC(i))
+    [fbM, fbC] = f_fibL(fbA)
     f_titre(6, "Fibonacci  " + fbM)
-    fbT := "\\n📐 Fibonacci " + fbM + (fbS == 0 ? "" : " :" + fbP + (fbX == "" ? "" : ". Contre :" + fbX))""" + ("" if dol else """ + "\\n📐 Dollar M15 " + f_fibT(nz(dxG), dxL, dxP)""") + """ + "\\nRepere seul. ~ : sommet ou creux provisoire"
+    fbT := "\\n📐 Fibonacci " + fbC""" + ("" if dol else """ + "\\n📐 Dollar M15 " + f_fibT(nz(dxG), dxL, dxP)""") + """ + "\\nRepere seul. ~ : sommet ou creux provisoire"
 """)
     r("var table t = table.new(", 'string fbT = ""\nvar table t = table.new(')
     i = s.index('table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO "'); j = s.index("+ scSui)", i)

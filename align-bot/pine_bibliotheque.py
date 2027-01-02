@@ -1,6 +1,6 @@
-"""Version 2 de la bibliotheque privee de calculs : la version 1, telle quelle, plus les fonctions autonomes ajoutees depuis aux trois tableaux.
+"""Version 3 de la bibliotheque privee de calculs : la version 2 publiee, telle quelle, plus les quatre fonctions du Fibonacci.
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
-Les tableaux deja installes gardent la version 1, qui reste en ligne."""
+Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
 import sys
 from pathlib import Path
@@ -8,7 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 2
+VERSION = 3
+AJOUTS = ("f_fib", "f_dirF", "f_fibT", "f_fibL")
 
 
 def _code(source, f):
@@ -20,7 +21,15 @@ def _nu(code):
     return "\n".join(x for x in (re.sub(r"//.*", "", y).rstrip() for y in code.split("\n")) if x.strip()).replace("calc.", "")
 
 
-PUBLIEE = Path(__file__).resolve().parent / "pine" / "bibliotheque" / f"{c.NOM}_V{VERSION}.pine"      # publiee en prive le 2 janvier 2027 a 13 h 26 : ne change plus jamais
+DOSSIER = Path(__file__).resolve().parent / "pine" / "bibliotheque"
+V2 = DOSSIER / f"{c.NOM}_V2.pine"      # publiee en prive le 2 janvier 2027 a 13 h 26 : ne change plus jamais
+PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
+
+
+def construire():
+    """La version 2 au caractere pres, puis les quatre fonctions du Fibonacci telles que le tableau les ecrit."""
+    s = p.final("BTC")
+    return V2.read_text(encoding="utf-8").rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
 
 
 def servies(s):
@@ -40,7 +49,7 @@ def sans_o5(s):
     return s
 
 
-def avec_v2(s, fait):
+def avec_biblio(s, fait):
     fn, l = c.fonctions(s), s.split("\n")
     retire = {i for f in fait if f in fn for i in range(fn[f][1], fn[f][2])}
     s = "\n".join(x for i, x in enumerate(l) if i not in retire)
@@ -54,21 +63,22 @@ def avec_v2(s, fait):
 
 
 def relire(s, biblio):
-    """Le tableau remis en un seul morceau depuis la bibliotheque v2 : doit redonner exactement le script d'origine, fonction par fonction."""
+    """Le tableau remis en un seul morceau depuis la bibliotheque : doit redonner exactement le script d'origine, fonction par fonction."""
     b = biblio.replace("export f_", "f_")
     fb = {f: _nu(_code(b, f)) for f in c.fonctions(b)}
     return {f: fb[f] for f in set(re.findall(r"(?<![\w.])calc\.(f_\w+)\(", c.nu(s)))}
 
 
 def installe(marche):
-    """Le texte exact qui s'installe. Le dollar tient sans la version 2."""
+    """Le texte exact qui s'installe. Le dollar tient avec la version 1."""
     s = p.final(marche)
     if marche == "DOLLAR":
         return s
     s = sans_o5(s)
-    return avec_v2(s, servies(s))
+    return avec_biblio(s, servies(s))
 
 
 if __name__ == "__main__":
+    PUBLIEE.write_text(construire(), encoding="utf-8")
     for m in p.MARCHES:
         Path(sys.argv[1], f"TABLEAU_{m}.pine").write_text(installe(m), encoding="utf-8")
