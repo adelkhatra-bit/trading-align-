@@ -1229,6 +1229,34 @@ def regrouper(s):
     return remplacer(s, a, b)
 
 
+def sans_or(s):
+    """Place, BTC seulement : fermeture TopStep, jours feries et position saisie a la main ne valent que pour l'or (`estOr and ...`, toujours faux ici). Code retire, resultat identique."""
+    def couper(debut, fin, mis=""):
+        nonlocal s
+        assert s.count(debut) == 1, (s.count(debut), debut[:80])
+        i = s.index(debut)
+        s = s[:i] + mis + s[s.index(fin, i):]
+    couper("    // TopStep oblige a etre a plat a 15 h 10 (Chicago)", "\n    // L'ecart entre l'or TradingView et le contrat TopStep", "    bool ferme = false\n    bool reel = false\n")
+    couper("    if pauseTop\n", "    // ───────────────────────────── position en cours et stop suiveur")
+    couper("    if reel and not reelPris and vSens == 0 and time_close > monHeure", "    // Retest consomme, qu'une position ait ete prise ou non")
+    couper("        bool cloture = ferme and not reel", "        if stopTouche or tousTp or cloture\n")
+    couper("if reel and reelPris and not enPos\n", "// Adel, 23 decembre : \" et les montants qu'il m'a donnes \"")
+    for a, b in (
+        ("    bool pauseTop = ferme and nouveau and not reel\n", ""), ("    bool plan = not pauseTop and ", "    bool plan = "),
+        ("vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR)", "vSens == 0 and time >= DEBUT_MOTEUR"),
+        ("if vSens != 0 or reel or ferme or parti or", "if vSens != 0 or parti or"),
+        ('annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ?', 'annule := vSens != 0 ? "" : parti ?'),
+        ("        if stopTouche or tousTp or cloture\n", "        if stopTouche or tousTp\n"),
+        ('stopTouche ? "STOP TOUCHE" : tousTp ? "DERNIER TP ATTEINT" : "FERMETURE TOPSTEP"', 'stopTouche ? "STOP TOUCHE" : "DERNIER TP ATTEINT"'),
+        ('and finPos == "" and not reel and not ferme and nz(refusM)', 'and finPos == "" and nz(refusM)'),
+        ('verdict := reel ? "🏦 MA POSITION" : "📈 EN POSITION"', 'verdict := "📈 EN POSITION"'),
+        ("monEntree > 0 and not reel and niveauxLa", "monEntree > 0 and niveauxLa"), ("monEntree <= 0 or reel ?", "monEntree <= 0 ?"),
+        ("if barstate.isconfirmed and vSens == 0 and not ferme and not na(zb)", "if barstate.isconfirmed and vSens == 0 and not na(zb)"),
+    ):
+        s = remplacer(s, a, b)
+    return s
+
+
 def avec_lecture(s):
     """2 janvier 2027, 11 h 57 a 12 h 09 : « pourquoi le point d'entree bouge, pareil pour les TP », « je ne vois pas la MACD des differentes UT », « la ligne un tout petit peu
     plus grosse pour l'entree », « sur le SL et les TP, il n'y a pas TopStep et VT Markets ». Affichage et textes seulement : aucune condition du moteur ne change."""
@@ -1248,23 +1276,6 @@ def avec_lecture(s):
         ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 6, 25)\n"),
         ("    f_titre(5, \"Cloture\")\n", "    f_titre(5, \"Cloture\")\n    f_titre(6, \"MACD\")\n    int mR = etat.mac\n    for i = 3 to 10\n        int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2\n"
          "        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), v / 2)\n        mR := int(mR / 5)\n"),
-        # Huit fois la meme ligne recopiee : une boucle, memes cases, memes couleurs. La place va a la MACD.
-        ("""    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
-    f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
-    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
-    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
-    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
-    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
-    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
-    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
-""", """    array<string> uN = array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")
-    array<int>    uD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))
-    array<float>  uR = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)
-    array<float>  uT = array.from(etat.rt1, etat.rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)
-    array<int>    uB = array.from(nz(etat.bg1), etat.bg3, nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))
-    for [i, ut] in array.from("1", "3", "5", "15", "60", "240", "D", "W")
-        f_duree(i + 3, array.get(uN, i), ut, array.get(uD, i), array.get(uR, i), array.get(uT, i), array.get(uB, i))
-"""),
         # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
         ("int arrRang = f_rangZone(arrBas, arrHaut)\n", "var float gB = na\nvar float gH = na\nvar array<float> gT = array.from(0.0, 0.0, 0.0)\nint gR = f_rangZone(gB, gH)\nif not na(gR)\n"
          "    array.set(z1, gR, array.get(gT, 0))\n    array.set(z2, gR, array.get(gT, 1))\n    array.set(z3, gR, array.get(gT, 2))\nint arrRang = f_rangZone(arrBas, arrHaut)\n"),
@@ -1303,7 +1314,7 @@ def final(marche):
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
-    return avec_lecture(regrouper(s)) if marche == "BTC" else s
+    return avec_lecture(sans_or(regrouper(s))) if marche == "BTC" else s
 
 
 def _toujours(l, fixes):

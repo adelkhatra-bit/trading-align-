@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'f890f41f059e7e8c', 'BTC': '5f21893421c29fdc', 'DOLLAR': 'a2067692a38d8e83'}
+MOTEURS = {'GOLD': 'f890f41f059e7e8c', 'BTC': '5ecc9693c8dbe922', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):

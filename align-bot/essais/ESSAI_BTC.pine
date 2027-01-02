@@ -628,20 +628,8 @@ f_moteur() =>
     [_, _, mcd] = ta.macd(close, 12, 26, 9)
     float mil = math.avg(ta.highest(30), ta.lowest(30))
     int bon = mcd > mcd[1] and close <= mil ? 1 : mcd < mcd[1] and close >= mil ? -1 : 0
-    // TopStep oblige a etre a plat a 15 h 10 (Chicago) et rouvre a 17 h : le moteur sort a 15 h 05 et
-    // n'entre pas avant la reouverture. Garder une position la nuit ou le week-end serait un gain fictif.
-    int minChicago = hour(time_close, "America/Chicago") * 60 + minute(time_close, "America/Chicago")
-    // Jours feries americains et demi-journees : l'or ferme plus tot (12 h 45 ou 13 h 30 a Chicago). Meme marge qu'un jour normal.
-    int moisC = month(time_close, "America/Chicago")
-    int jourC = dayofmonth(time_close, "America/Chicago")
-    int semC  = dayofweek(time_close, "America/Chicago")
-    bool demiJour = (moisC == 12 and jourC == 24) or (moisC == 7 and jourC == 3) or (moisC == 11 and semC == dayofweek.friday and jourC >= 23 and jourC <= 29)
-    bool ferieUS = (semC == dayofweek.monday and ((moisC == 1 and jourC >= 15 and jourC <= 21) or (moisC == 2 and jourC >= 15 and jourC <= 21) or (moisC == 5 and jourC >= 25) or (moisC == 9 and jourC <= 7)))
-         or (moisC == 11 and semC == dayofweek.thursday and jourC >= 22 and jourC <= 28) or (moisC == 6 and jourC == 19) or (moisC == 7 and jourC == 4)
-    int finOr = demiJour ? 11 * 60 + 50 : ferieUS ? 12 * 60 + 35 : 15 * 60 + 5
-    bool ferme = estOr and minChicago >= finOr and minChicago < 17 * 60
-    int  sensReel = monSens == "Achat" ? 1 : monSens == "Vente" ? -1 : 0
-    bool reel = estOr and sensReel != 0 and monEntree > 0 and monStop > 0 and (monEntree - monStop) * sensReel > 0
+    bool ferme = false
+    bool reel = false
 
     // L'ecart entre l'or TradingView et le contrat TopStep bouge (13,4 a 16,4 points mesures en deux
     // jours). On le mesure sur les bougies 1 min TERMINEES a la MEME minute sur les deux marches, et on
@@ -1181,8 +1169,7 @@ f_moteur() =>
 
     // ───────────────────────────── verdict ─────────────────────────────
     // Apres la fermeture TopStep, aucun plan : le 23 decembre a 22 h 20, un bip d'achat est parti sans position ouverte.
-    bool pauseTop = ferme and nouveau and not reel
-    bool plan = not pauseTop and (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
+    bool plan = (not nouveau or barstate.isconfirmed) and not na(pEnt) and not na(pStop) and not na(pObj1) and pSens != 0
     float risque = plan ? math.abs(pEnt - pStop) : na
     float gain1  = plan ? math.abs(pObj1 - pEnt) / math.max(risque, syminfo.mintick) : na
     bool sensOk  = parM1 or parCassure or not plan or (sensFiltre != 0 and sensFiltre == int(pSens))
@@ -1219,8 +1206,6 @@ f_moteur() =>
     if not plan and nouveau
         raison := "Pas d'entree : signal " + nomDecl + " attendu" + (math.abs(probaH4 - 50) < 10 ? "" : "   (la bougie 4h penche " + (probaH4 > 50 ? "HAUSSE)" : "BAISSE)"))
 
-    if pauseTop
-        raison := finOr < 15 * 60 ? "Or ferme plus tot (jour ferie US)" : "Ferme depuis 22h05 (TopStep), reprise a minuit"
     // ───────────────────────────── position en cours et stop suiveur ─────────────────────────────
     // Adel, 23 decembre : " le stop suiveur ne devrait jamais descendre sous le point d'entree,
     // il demarre une fois qu'on a passe l'entree ", et " quand je regarde le SL sur le dollar,
@@ -1268,15 +1253,15 @@ f_moteur() =>
     var int   gT    = na
     var bool  gM1   = false
     string annule = ""
-    bool libre = vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR)
+    bool libre = vSens == 0 and time >= DEBUT_MOTEUR
     bool pret = libre and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
     bool ouvrir = false
     if barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
             bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
-            if vSens != 0 or reel or ferme or parti or time - gT > dureePre * 60000
-                annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
+            if vSens != 0 or parti or time - gT > dureePre * 60000
+                annule := vSens != 0 ? "" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
                 gSens := 0
             else if touche
                 ouvrir := true
@@ -1436,25 +1421,6 @@ f_moteur() =>
 
     // Position REELLE saisie : le tableau suit celle-la, avec son vrai prix et son vrai stop, une seule fois.
     var bool reelPris = false
-    if reel and not reelPris and vSens == 0 and time_close > monHeure and barstate.isconfirmed
-        reelPris := true
-        vSens := sensReel
-        vEnt  := monEntree - ecartTop
-        vStop := monStop - ecartTop
-        float rR = math.abs(vEnt - vStop)
-        vObj  := calc.f_apres(vEnt + vSens * rR, vSens, rR, zb, zh)
-        vObj2 := calc.f_apres(vObj, vSens, math.max(rR, nz(atr15)), zb, zh)
-        vObj3 := calc.f_apres(vObj2, vSens, math.max(rR, nz(atr15)), zb, zh)
-        vBE   := vEnt + vSens * margeBE * nz(atr15, 0.0)
-        vT1   := false
-        vT2   := false
-        vT3   := false
-        vSui  := na
-        vExt  := vEnt
-        vPousse2 := 0
-        vPousse3 := 0
-        vDepuis := bar_index
-        vHeure := time
     // Retest consomme, qu'une position ait ete prise ou non : jamais deux entrees sur la meme ligne.
     if retTouche
         cassurePrise := retT
@@ -1527,11 +1493,8 @@ f_moteur() =>
                     vObj3 := calc.f_apres(vObj3, vSens, pas, zb, zh) - vSens * 0.25 * atr15
                     vPousse3 += 1
         // Fermeture quotidienne TopStep.
-        bool cloture = ferme and not reel and barstate.isconfirmed and not stopTouche and not tousTp
-        if cloture
-            stopEff := close
-        if stopTouche or tousTp or cloture
-            finPos  := stopTouche ? "STOP TOUCHE" : tousTp ? "DERNIER TP ATTEINT" : "FERMETURE TOPSTEP"
+        if stopTouche or tousTp
+            finPos  := stopTouche ? "STOP TOUCHE" : "DERNIER TP ATTEINT"
             finPrix := tousTp ? vObj3 : stopEff
             finSens := vSens
             vSens := 0
@@ -1596,7 +1559,7 @@ f_moteur() =>
         refusNeuf := true
         refus  := "pre-alerte annulee, " + annule
         refusT := time
-    else if m1Entre and vSens == 0 and gSens == 0 and finPos == "" and not reel and not ferme and nz(refusM) != m1T
+    else if m1Entre and vSens == 0 and gSens == 0 and finPos == "" and nz(refusM) != m1T
         string motif = f_surchauffe(m1Sens, rsi5, rsi15) ? "RSI en surcharge " + (m1Sens == 1 ? "(trop achete)" : "(trop vendu)") : not f_stopLarge(close, m1Stop, atr15) ? "stop trop serre" : f_accord(m1Sens, close, m1Stop, true, d15, d60, d240, corps15, zb, zh, atr15, closes1h)
         if motif != ""
             refus  := (m1Sens == 1 ? "ACHAT" : "VENTE") + " refuse : " + motif
@@ -1853,7 +1816,7 @@ bool  aPlan = enPos or (plan and not nouveau)
 // Et le verdict parle d'elle aussi, sinon le panneau dit deux choses a la fois.
 if enPos
     float gEnCours = (close - vEnt) * vSens
-    verdict := reel ? "🏦 MA POSITION" : "📈 EN POSITION"
+    verdict := "📈 EN POSITION"
     fond    := color.new(color.blue, 15)
     raison  := (gEnCours >= 0 ? "+" : "") + str.tostring(gEnCours, format.mintick) + " pts   stop "
          + (na(vSui) ? "d'origine" : (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (vSens == 1 ? "au-dessus de l'entree" : "en dessous de l'entree") : "sur la derniere structure"))
@@ -1870,11 +1833,6 @@ if not enPos and not gOn and refus != ""
     fond    := color.new(color.gray, 15)
     raison  := refus + ". N'entre pas"
 
-if reel and reelPris and not enPos
-    verdict := "🏦 VERIFIE TOPSTEP"
-    fond    := color.new(color.red, 15)
-    raison  := "Stop ou objectif touche. Si tu es sorti, remets — dans Ma position"
-
 // Adel, 23 decembre : " et les montants qu'il m'a donnes ". Chaque ligne porte donc ce
 // qu'elle vaut en dollars par contrat, compte depuis l'entree et dans le sens du trade :
 // le stop en negatif, les objectifs en positif.
@@ -1886,10 +1844,10 @@ f_top(float v) => na(v) or not aTop ? "—" : f_prixTop(v)
 // Un prix oublie d'un ancien trade (plus loin que le risque du trade affiche) est ignore, et le tableau le dit.
 bool  niveauxLa = not na(aEnt) and not na(aStop)
 float attendu   = aEnt + nz(ecartTop)
-bool  monPrixOk = monEntree > 0 and not reel and niveauxLa and math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))
+bool  monPrixOk = monEntree > 0 and niveauxLa and math.abs(monEntree - attendu) <= (na(ecartTop) ? 0.03 * aEnt : math.abs(aEnt - aStop))
 f_topMoi(float v) => na(v) ? "—" : monPrixOk ? str.tostring(math.round((v + monEntree - aEnt) / (5)) * (5), "#") : f_top(v)
 bool  voirTop   = aTop or monPrixOk
-string titreTop = monEntree <= 0 or reel ? ("TopStep MBT") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
+string titreTop = monEntree <= 0 ? ("TopStep MBT") : monPrixOk ? "TopStep (ton prix)" : niveauxLa ? "⚠ ton prix trop loin" : "ton prix : attend un trade"
 
 string rsiX = "RSI  5 min " + str.tostring(rsi5, "#") + ", 15 min " + str.tostring(rsi15, "#")
 // Sens de chaque duree, repris dans le texte des pre-alertes Telegram.
@@ -2145,13 +2103,14 @@ if barstate.islast
         int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2
         f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), v / 2)
         mR := int(mR / 5)
-    array<string> uN = array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")
-    array<int>    uD = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dD), nz(dW))
-    array<float>  uR = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, etat.rsiJour, rsiW)
-    array<float>  uT = array.from(etat.rt1, etat.rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, etat.rtJ, rtW)
-    array<int>    uB = array.from(nz(etat.bg1), etat.bg3, nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(etat.bgJ), nz(bgW))
-    for [i, ut] in array.from("1", "3", "5", "15", "60", "240", "D", "W")
-        f_duree(i + 3, array.get(uN, i), ut, array.get(uD, i), array.get(uR, i), array.get(uT, i), array.get(uB, i))
+    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
+    f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
+    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
+    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
+    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
+    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
+    f_duree(9, "Jour", "D", nz(dD), etat.rsiJour, etat.rtJ, nz(etat.bgJ))
+    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
     array<string> fN = array.from("", "Prix", "Entree", "Stop", "TP 1", "TP 2", "TP 3")
     array<string> fV = array.from("TradingView", calc.f_px(close), calc.f_px(aEnt), calc.f_px(aStop) + f_mnt(aStop, aEnt, aSens), (enPos and vT1 ? "atteint " + calc.f_px(aObj1) : calc.f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens), (enPos and vT2 ? "atteint " + calc.f_px(aObj2) : calc.f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens), (enPos and vT3 ? "atteint " + calc.f_px(aObj3) : calc.f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
     array<string> fT = array.from(titreTop, f_top(close), f_topMoi(aEnt), f_topMoi(aStop), f_topMoi(aObj1), f_topMoi(aObj2), f_topMoi(aObj3))
@@ -2306,7 +2265,7 @@ if barstate.isconfirmed and nz(d240) != 0 and nz(d240) != sens4
 // Une zone touchee au moins 5 fois est de nouveau atteinte. Au plus un message par demi-heure, et par 3 h pour la meme zone.
 var int   zVue  = 0
 var float zVueN = na
-if barstate.isconfirmed and vSens == 0 and not ferme and not na(zb) and array.size(zb) > 0
+if barstate.isconfirmed and vSens == 0 and not na(zb) and array.size(zb) > 0
     int zi = -1
     for y = 0 to array.size(zb) - 1
         if array.get(zt, y) >= 5 and high >= array.get(zb, y) and low <= array.get(zh, y) and (zi < 0 or array.get(zt, y) > array.get(zt, zi))
