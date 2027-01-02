@@ -2136,10 +2136,32 @@ def avec_ligne_vraie(s, marche):
     return s
 
 
+def avec_annonce_tenue(s, marche):
+    """2 janvier 2027, 19 h 47 : « on recoit une prealerte et je vois pas le pre-tracage », « quand il vient tester l'entree, ca la fait clignoter ». Constat en direct : LONG 47098,34 annonce a 19 h 10,
+    remplace a l'ecran par un SHORT 47470,69 jamais annonce et d'ou le moteur n'entre pas (niveau repere). Sur 9 jours BTC : 208 des 316 plans traces etaient des reperes.
+    (1) un plan annonce sur Telegram reste trace jusqu'a son contact ou sa fin, dite sur Telegram : SL franchi, TP 1 depasse, ou 60 minutes ; (2) un repere est nomme repere ;
+    (3) au premier contact, la ligne d'entree clignote. Affichage et annonces : le moteur n'en lit rien."""
+    dol = marche == "DOLLAR"
+    cli = "scE > 1" if dol else "scE > 1 and scU != 0"
+    for a, b in (("bool autreN = ici > 1.25 and (", "bool autreN = not scDit and ici > 1.25 and ("),
+                 ("* scS >= 0 or time - scT > 14400000", "* scS >= 0 or time - scT > (scDit ? 3600000 : 14400000)"),
+                 ("if tenu and tch == 0\n", "if tenu and (tch == 0 or scDit and tch != scS)\n"),
+                 ("else if tenu ? tch != 0 : scE <= 1", "else if tenu ? tch != 0 and not scDit : scE <= 1"),
+                 (": i == 1 ? #b8560b : color.gray", f": i == 1 ? #b8560b : i == 0 and {cli} ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray"),
+                 ("width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted))", f"width=i == 1 ? 3 : i == 0 ? ({cli} ? 4 : 2) : 1, style=line.style_dotted))")):
+        assert s.count(a) == 1, (marche, s.count(a), a)
+        s = s.replace(a, b)
+    if not dol:
+        a = 'array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")'
+        assert s.count(a) == 1, s.count(a)
+        s = s.replace(a, a.replace('"A SURVEILLER"', 'scU == 0 ? "REPERE, pas d\'entree :" : "A SURVEILLER"'))
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche))
+        return avec_annonce_tenue(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -2148,7 +2170,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche)
+    return avec_annonce_tenue(avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche)
 
 
 def _toujours(l, fixes):

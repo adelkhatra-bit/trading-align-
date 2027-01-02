@@ -2871,12 +2871,12 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         bool tenu = scFix and scE == 1
-        if tenu and tch == 0
+        if tenu and (tch == 0 or scDit and tch != scS)
             float memeC = scS == 1 ? natL : natS
             float ici = math.abs(close - scP) / scLoin
-            bool autreN = ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+            bool autreN = not scDit and ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
             bool perdu = (close - array.get(gel, 1)) * scS < 0      // SL franchi sans contact : annule, et dit
-            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000
+            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > (scDit ? 3600000 : 14400000)
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := perdu or scVu and not autreN ? 5 : 0
                 scT := time
@@ -2884,7 +2884,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scE := 2
             scK := 0
             scT := time
-        else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
+        else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
             scFix := false
             scZo := false
             scVu := false
@@ -3009,8 +3009,8 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
             if not na(v)      // 20 h 14 : « du moment qu'il donne l'entree a surveiller, il faut qu'il la pretrace », long comme short
                 // 21 h 04 : « utilise le meme design, regarde le Gold, et fais pareil sur le BTC, le Gold et le dollar ». Memes mots, memes traits et memes
                 // couleurs que le plan prevu de l'or : entree et TP en gris, SL en orange, a gauche, avec l'heure du message Telegram.
-                color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray
-                array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted))
+                color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : i == 0 and scE > 1 ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray
+                array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? (scE > 1 ? 4 : 2) : 1, style=line.style_dotted))
                 array.push(milieux, f_plan(etR, etF, plE, plF, plD, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + f_cote(scS) + calc.f_px(v) + "\napres contact de la zone" : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + calc.f_px(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + calc.f_px(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
 if barstate.islast and bonneUT and voirScen
     f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_deux(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)

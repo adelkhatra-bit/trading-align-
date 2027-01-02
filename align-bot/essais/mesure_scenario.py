@@ -6,7 +6,7 @@ from pathlib import Path
 ICI = Path(__file__).parent
 if __name__ == "__main__":
     for m in ("BTC", "GOLD"):
-        s = (ICI / f"FIXE_{m}_V12.pine").read_text(encoding="utf-8")
+        s = (ICI / f"FIXE_{m}_V13.pine").read_text(encoding="utf-8")
         s = s[:s.index('plot(vSens, "kV"')]
         s, n = re.subn(r"timenow - 3 \* 86400000", "timenow - 9 * 86400000", s)
         assert n == 1, n

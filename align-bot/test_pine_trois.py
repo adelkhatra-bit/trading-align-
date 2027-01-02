@@ -657,6 +657,16 @@ class ClotureEtPlan(unittest.TestCase):
             self.assertIn("int   tS = gOn ? gSens :", s)
             self.assertIn("bool casG = (close - gStop) * gSens < 0", s)
 
+    def test_un_plan_annonce_reste_trace_et_un_repere_se_dit(self):
+        """2 janvier 2027, 19 h 47 : « on recoit une prealerte et je vois pas le pre-tracage »."""
+        for m in p.MARCHES:
+            s = p.final(m)
+            self.assertIn("bool autreN = not scDit and", s)
+            self.assertIn("else if tenu ? tch != 0 and not scDit :", s)
+            self.assertIn("time - scT > (scDit ? 3600000 : 14400000)", s)
+            self.assertEqual("REPERE, pas d'entree" in s, m != "DOLLAR")
+            self.assertIn("? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray", s)
+
 
 if __name__ == "__main__":
     unittest.main()
