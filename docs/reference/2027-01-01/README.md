@@ -568,3 +568,23 @@ SIMULATION (vrai moteur, bougies fermées, 11 jours, frais 10 BTC et 0,5 or ; en
 - 2e contact : BTC 6/2/-232 ; or 10/8/+29,4. 3e contact : BTC 2/0/-120 ; or 4/2/-6,4.
 - Attendre la confirmation 30 min après le contact : BTC 24/13/+340 ; or 22/15/+36,5.
 - Entrer sur les repères (9 jours, approché) : BTC 1er contact 111/11/-726 ; 2e contact 47/5/+57.
+
+## 2 janvier, 21 h à 21 h 40 : retour à la présentation du Gold, CONFIRMÉ à gauche, pourquoi les entrées manquent
+
+PRODUCTION
+- Étiquettes des bibliothèques v14 à v16 abandonnées à la demande d'Adel (21 h 03). Posés : BTC v114, GOLD v103, DOLLAR v84 (bibliothèque v13), `f_moteur` identique. Alertes inchangées : 6417991828, 6417997732, 6417997729.
+- Seul changement : CONFIRMÉ (et sa colonne ANNULÉ, entrée, SL, TP prévus) part de 62 bougies à gauche, à l'entrée des order blocks.
+- Réel confirmé : préalerte short 47061.16 à 21 h 16, reçue dans les 3 canaux ; contact à 21 h 24, ligne et étiquette jaune / vert en alternance (21 h 27, 21 h 28, 21 h 31, 21 h 34).
+
+ANALYSE, Telegram du 2 janvier, 9 h 08 à 21 h 24 (BTC)
+- 10 préalertes de zone, 4 préalertes « tout est d'accord » (10 h 01, 13 h 33, 15 h 28, 16 h 56) : 2 entrées, toutes deux au SL ; 2 annulées, TP 1 atteint sans retour sur la ligne.
+- Une entrée demande : contact, clôture 1 min au-delà du trait CONFIRMÉ, unités d'accord, puis RETOUR sur la ligne. Le trait se recale (47055.74 puis 46955.50 puis 46980.43).
+
+SIMULATION (vrai moteur, bougies fermées, environ 11 jours, frais compris ; préalertes / entrées / gagnantes / points ; moitiés)
+- BTC en service : 37 / 19 / 11 / +505 (-175 et +680). 18 annulées : 10 TP 1 sans retour, 7 SL dépassé, 1 délai.
+- BTC, entrer à la préalerte, même SL : 37 / 26 / 17 / +393 ; même distance de SL : 38 / 27 / 15 / +298.
+- Or en service : 23 / 20 / 14 / +36,6. Entrer à la préalerte : 20 / 20 / 14 / +94,8, dont +65,4 sur un seul trade ; même distance de SL : -8,8.
+- Conclusion : attendre le retour fait manquer la moitié des départs sur le BTC, mais entrer tout de suite n'a pas rapporté plus. Rien ne justifie de changer la règle.
+
+PRÊT, NON INSTALLÉ
+- BTC : l'écart VT Markets part dans chaque message (`avec_vt_message`). Le robot doit le montrer (branche feat/telegram-vt-20270102).
