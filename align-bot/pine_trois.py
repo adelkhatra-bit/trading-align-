@@ -1319,7 +1319,7 @@ def avec_lecture(s, marche):
         ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 8, 26, border_width=1)"),
         ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 7, 25)\n"),
         ("    f_titre(5, \"Cloture\")\n", "    f_titre(7, \"Cloture\")\n    f_titre(5, \"MACD\")\n    f_titre(6, \"Aligne\")\n"),
-        ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = r == 10 ? mW : " + ("r == 4 ? m3 : " if dol else "") + "array.get(etat.mac, r - 3)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
+        ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = r == 10 ? mW : " + ("r == 4 ? m3 : " if dol else "") + "array.get(etat.mac, r - 3)\n    int pc = math.round((math.abs(q) - 1) / 0.49)\n"
          "    f_voyant(5, r, calc.f_fleche(q) + \" \" + str.tostring(pc) + \"%\", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)\n"
          "    int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0\n"
          "    f_voyant(6, r, al == 0 ? \"-\" : al == 1 ? \"LONG\" : \"SHORT\", color.gray, al)\n    table.cell(t, 7, r, calc.f_reste(ut)"),

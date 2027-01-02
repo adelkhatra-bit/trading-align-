@@ -377,7 +377,7 @@ class TroisTableaux(unittest.TestCase):
                 cr = avant is not None and h * avant < 0
                 pic = abs(h) if cr or pic is None else max(pic, abs(h))
                 q = signe(h) * (50 if cr else 1 + round(48 * (1 - abs(h) / pic)))
-                out.append((signe(q), round(max(abs(q) - 1, 0) / 0.49)))
+                out.append((signe(q), round((abs(q) - 1) / 0.49)))
                 avant = h
             return out
         self.assertEqual(suite([2, 10, 5, 0.1, -1, -4, -2]), [(1, 0), (1, 0), (1, 49), (1, 98), (-1, 100), (-1, 0), (-1, 49)])      # 100 % seulement au croisement, fleche deja tournee
