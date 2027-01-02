@@ -1761,7 +1761,7 @@ def avec_etiquettes(s, marche):
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
     # « 50 % 46658 » : sa colonne a lui, sinon il poussait le RETEST
-    a = s.index("f_marque(float v, string nom,"); z = s.index("size.small))\n" if False else "color.white))\n", a) + len("color.white))\n")
+    a = s.index("f_marque(float v, string nom,"); z = s.index("color(na)))\n", a) + len("color(na)))\n")
     f = s[a:z]
     assert f.count("bar_index + 44") == 2, f
     s = s[:a] + f.replace("=>\n", '=>\n    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)\n', 1).replace("bar_index + 44,", "x,") + s[z:]
