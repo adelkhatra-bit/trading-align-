@@ -1227,11 +1227,15 @@ def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
         return sans_mesure(alleger(figer(s, marche)))
-    s = alleger(en_boucle(figer(avec_vt(avec_accord(avec_strategie(s), marche), marche), marche)))
+    s = avec_strategie(s)
+    if marche == "BTC":      # l'or suivra a la reouverture : il depasse encore la place que TradingView accorde (101 095 pour 100 256)
+        s = avec_accord(s, marche)
+    s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
-    return regrouper(sans_mesure(sans_mort(s)))
+    s = sans_mesure(sans_mort(s))
+    return regrouper(s) if marche == "BTC" else s
 
 
 def _toujours(l, fixes):
