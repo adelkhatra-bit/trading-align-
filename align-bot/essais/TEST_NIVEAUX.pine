@@ -1,0 +1,23 @@
+//@version=6
+// Mesure : une lecture 1 h faite DANS la lecture 1 min connait-elle la fin de l'heure avant l'heure ? Jamais installe.
+indicator("ALIGN ESSAIS", shorttitle="ALIGN ESSAIS", overlay=true)
+f_h() =>
+    var float c = na
+    if barstate.isconfirmed
+        c := close
+    c
+f_m() =>
+    a = request.security(syminfo.tickerid, "60", close)
+    b = request.security(syminfo.tickerid, "60", close[1], lookahead=barmerge.lookahead_on)
+    d = request.security(syminfo.tickerid, "60", f_h())
+    e = request.security(syminfo.tickerid, "60", close, lookahead=barmerge.lookahead_off)
+    g = request.security(syminfo.tickerid, "60", f_h()[1], lookahead=barmerge.lookahead_on)
+    [a, b, d, e, g]
+[a, b, d, e, g] = request.security(syminfo.tickerid, "1", f_m())
+h = request.security(syminfo.tickerid, "60", close)
+plot(a, "dedans")
+plot(b, "sur")
+plot(d, "dedansConfirme")
+plot(e, "dedansOff")
+plot(g, "surConfirme")
+plot(h, "dehors")
