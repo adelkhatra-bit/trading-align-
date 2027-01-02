@@ -2029,7 +2029,7 @@ def avec_plan_range(s):
 def avec_confirme_cote(s, marche):
     """2 janvier 2027, 21 h 06 : « short confirme, pousse-le un peu plus sur le cote. Tu le pousses du cote a l'entree de l'order block, ou il y a marque order block ». Le CONFIRME quitte
     le milieu des bougies pour le bord gauche des order blocks (60 bougies). Ses voisins (ANNULE, ENTREE, SL, TP prevus) prennent la meme colonne : sinon ils se couvriraient. Rien d'autre."""
-    s = sans_doublon(avec_vt_message(s, marche), marche)
+    s = un_seul_sens(rectangles_egaux(sans_doublon(avec_vt_message(s, marche), marche), marche), marche)
     a = "bar_index - (i > 4 ? 15 : 50), v, i == 5"
     assert s.count(a) == 1, s.count(a)
     s = s.replace(a, "bar_index - 62, v, i == 5")
@@ -2058,7 +2058,7 @@ def sans_doublon(s, marche):
         assert s.count(a) == 1, (marche, s.count(a))
         s = s.replace(a, "array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 10, mZ, color=color.new(color.white, 35), style=line.style_dashed))")
     s, n = re.subn(r"(str\.tostring\(bas, format\.mintick\) \+ \" - \" \+ str\.tostring\(haut, format\.mintick\))(\n +\+ \((?:solide and )?not na\(array\.get\(etat\.zc, x\)\) \? \"\\n)vue le ",
-                   lambda m: m.group(1) + ' + "  50 % " + ' + px + "((bas + haut) / 2)" + ("" if marche == "DOLLAR" else ' + "\\n" + (aTop ? "TopStep " + f_prixTop(role == 1 ? haut : bas) + "  " : "") + "VT Markets " + ' + px + "((role == 1 ? haut : bas)" + (" + vtF" if marche == "BTC" else "") + ")") + m.group(2) + "vue le ", s)
+                   lambda m: m.group(1) + ' + "\\n50 % " + ' + px + "((bas + haut) / 2)" + ("" if marche == "DOLLAR" else ' + "  " + (aTop ? "TopStep " + f_prixTop(role == 1 ? haut : bas) + "  " : "") + "VT Markets " + ' + px + "((role == 1 ? haut : bas)" + (" + vtF" if marche == "BTC" else "") + ")") + m.group(2) + "vue le ", s)
     assert n == 1, (marche, n)
     if marche == "BTC":      # l'ecart VT Markets est lu avant le dessin des zones
         i = s.index("float vtE = request.security("); j = s.index("    vtF := vtE\n", i) + len("    vtF := vtE\n")
@@ -2074,6 +2074,90 @@ def sans_doublon(s, marche):
     a = 'bar_index + (str.startswith(nom, "50") ? 74 : 44)'
     assert s.count(a) == 1
     return s.replace(a, "bar_index + 14")
+
+
+def _args(s, i):
+    """Arguments de l'appel dont la parenthese ouvrante est en i : (liste, fin)."""
+    L, prof, chaine, d, j = [], 0, False, i + 1, i
+    while True:
+        c = s[j]
+        if chaine:
+            if c == "\\":
+                j += 1
+            elif c == '"':
+                chaine = False
+        elif c == '"':
+            chaine = True
+        elif c in "([":
+            prof += 1
+        elif c in ")]":
+            prof -= 1
+            if prof == 0:
+                return L + [s[d:j].strip()], j + 1
+        elif c == "," and prof == 1:
+            L.append(s[d:j].strip())
+            d = j + 1
+        j += 1
+
+
+def rectangles_egaux(s, marche):
+    """2 janvier 2027, 21 h 51 : « resistance, order block, pourquoi tu mets pas la meme grandeur ? Pas des couleurs trop foncees, qu'on voie les bougies a travers. Les ecritures en extremite
+    pour pas que ca couvre. Assure-toi qu'ils font tous la meme grandeur, en longueur ». Tous les rectangles vont de GAUCHE a DROITE bougies ; leurs noms sont ranges par prix dans le vide, apres
+    la derniere bougie, jamais l'un sur l'autre (meme rangement que les etiquettes du plan)."""
+    gauche, droite = "bar_index - 60", "bar_index + 48"
+    n = 0
+    while True:
+        m = re.search(r"(?m)^( +)(array\.push\(\w+, |boiteVisee := )f_boite\(box\.new\(", s)
+        if not m:
+            break
+        i = m.end() - 1
+        boite, j = _args(s, i)                                      # box.new(...)
+        reste, k = _args(s, s.index("f_boite(", m.start()) + 7)      # f_boite(...)
+        fin = s.index("\n", k)
+        nom = reste[9]
+        boite = [x for x in boite if not x.startswith("text")]
+        boite[0], boite[2] = gauche, droite
+        ferme = ")" if m.group(2).startswith("array") else ""
+        s = (s[:m.start()] + m.group(1) + m.group(2) + "box.new(" + ", ".join(boite) + ")" + ferme + "\n"
+             + m.group(1) + f"f_nom({reste[7]}, {reste[8]}, {nom})" + s[fin:])
+        n += 1
+    assert n == 4, (marche, n)
+    if marche != "DOLLAR":
+        a = "boiteTouchee := box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10,"
+        assert s.count(a) == 1
+        s = s.replace(a, f"boiteTouchee := box.new({gauche}, array.get(zh, rAl), {droite},")
+        s, k = re.subn(r"(boiteTouchee := .*)color\.red, 60\)\)", r"\1color.red, 82))", s)
+        assert k == 1
+    # couleurs plus claires : les bougies se voient a travers
+    for a, b, k in (("color.new(color.green, 85) : role == -1 ? color.new(color.red, 85) : color.new(color.orange, 85)", "color.new(color.green, 91) : role == -1 ? color.new(color.red, 91) : color.new(color.orange, 91)", 1),
+                    ("bgcolor=color.new(c, 88)", "bgcolor=color.new(c, 94)", 1), ("bgcolor=color.new(c, 85)", "bgcolor=color.new(c, 91)", 1), ("bgcolor=color.new(color.blue, 65)", "bgcolor=color.new(color.blue, 85)", 1)):
+        assert s.count(a) == k, (marche, a, s.count(a))
+        s = s.replace(a, b)
+    a = "var array<line> etF = array.new<line>()\n"
+    assert s.count(a) == 1
+    s = s.replace(a, a + "f_nom(float h, float b, string nom) =>\n"
+                  '    label e = f_plan(bxR, etF, plE, plF, plD, etU, bar_index + 42, (h + b) / 2, array.get(str.split(nom, "\\nvue"), 0), "x", color.new(color.black, 100), color.white, color(na))\n'
+                  "    label.set_tooltip(e, nom)\n    array.push(etL, e)\n")
+    # RETEST et REPLI / REBOND : juste apres les rectangles, dans une seule colonne
+    for a in ("    int x = bar_index + 14\n", "f_eti(etR, etF, etU, bar_index + 44, rpY,"):
+        assert s.count(a) == 1, a
+        s = s.replace(a, re.sub(r"bar_index \+ \d+", "bar_index + 62", a))
+    return s
+
+
+def un_seul_sens(s, marche):
+    """2 janvier 2027, 21 h 52, vu sur le BTC : « SHORT CONFIRME » et « LONG prevu » en meme temps. Un seul plan a la fois : les traits de la zone s'effacent quand le plan affiche va dans l'autre sens,
+    sauf pendant une pre-alerte du moteur. Affichage seul."""
+    if marche == "DOLLAR":
+        return s
+    for a, b in (("int          scTr = 0 ", "var int      scDir = 0      // sens du plan affiche a la bougie d'avant\nint          scTr = 0 "),
+                 ("        scTr := tS\n", "        bool oppose = not gOn and tS != 0 and scDir == -tS\n        scTr := oppose ? 0 : tS\n"),
+                 ("        if tS != 0 and (close - tN) * tS >= 0 and not contre\n", "        if tS != 0 and (close - tN) * tS >= 0 and not contre and not oppose\n"),
+                 ("            if not contre\n                color  cTr", "            if not contre and not oppose\n                color  cTr")):
+        assert s.count(a) == 1, (marche, s.count(a), a)
+        s = s.replace(a, b)
+    m = re.search(r"(?m)^( *)scVu := scFix and \(scVu or .*\n", s)
+    return s[:m.end()] + m.group(1) + "scDir := scVu ? scS : 0\n" + s[m.end():]
 
 
 def avec_vt_message(s, marche):
