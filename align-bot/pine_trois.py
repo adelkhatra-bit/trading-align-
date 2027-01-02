@@ -2198,7 +2198,7 @@ f_eti(array<float> r, array<label> ls, array<line> fs, float u, float y, string 
             k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
         array.insert(o, k, i)
     int m = array.size(o)
-    for c = 0 to m > 1 ? 1 : 0
+    for c = 0 to (m > 1 ? 1 : 0)
         float tot = 0
         for i = c to m - 1 by 2
             tot += array.get(r, 3 + 2 * array.get(o, i))
@@ -2311,7 +2311,7 @@ def avec_colonnes(s, marche):
         k += 10
     # les traits s'arretent avant les colonnes
     s = s.replace("bar_index + 30, ", "bar_index + 12, ").replace("bar_index + 14, prix", "bar_index + 12, prix").replace("bar_index + 44, rpM, color", "bar_index + 12, rpM, color").replace("line.new(bar_index - 50, v, x, v, color=c", "line.new(bar_index - 50, v, bar_index + 12, v, color=c")
-    r("bar_index + 44, rpY,", "bar_index + 44, rpM,")
+    r("etU, rpY,", "etU, rpM,")
     for v in ("rpY", "rpD", "rpR"):
         s, n = re.subn(rf"(?m)^ +(?:float|bool) +{v} = .*\n", "", s)
         assert n == 1, (marche, v, n)
