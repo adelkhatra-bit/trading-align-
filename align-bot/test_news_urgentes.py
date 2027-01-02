@@ -38,7 +38,7 @@ class News(unittest.TestCase):
         self.assertEqual([c for c, _ in envoyes], [-2])
         self.assertEqual(
             bande[0],
-            "NEWS:Actualité: Missile attack hits port|Breaking news: Missile attack hits port|HIGH|GOLD|GOLD=BEARISH",
+            "NEWS:Actualité: Dépêche importante : conflit ou attaque|Breaking news: Missile attack hits port|HIGH|GOLD|GOLD=BEARISH",
         )
 
     def test_rien_si_l_ia_dit_aucUN(self):
@@ -108,8 +108,60 @@ class News(unittest.TestCase):
              unittest.mock.patch.object(ab, "_envoi_sur", lambda *a, **k: None):
             self.assertIsNone(ab.news_urgentes(etat, T, lire=lambda u: rss("Missile attack hits port", 300)))
             self.assertIsNotNone(ab.news_urgentes(etat, T + 400, lire=lambda u: rss("Missile attack hits port", 300)))
-        self.assertEqual(len(appels), 2)
+        self.assertEqual(len(appels), 3)      # deux classements, puis la traduction du titre retenu
         self.assertEqual(len(bande), 1)
+
+    def test_nuit_du_1er_janvier_recherches_courtes_a_tour_de_role(self):
+        """Frappes sur l'Iran à 23 h, annoncées à 4 h 53 : la recherche de vingt mots rendait 1 titre récent sur 100."""
+        urls = []
+        for k in range(6):
+            ab.news_urgentes({}, T + 60 * k, lire=lambda u: urls.append(u) or "")
+        self.assertEqual(len(set(urls)), len(ab.NEWS_RECHERCHES))
+        for q in ab.NEWS_RECHERCHES:
+            self.assertTrue(q.endswith("when:1h"))
+            self.assertLessEqual(q.count(" OR "), 8)
+        for t in ("US and Israel launch airstrikes on Iran", "Trump orders military strikes on Iran"):
+            self.assertEqual(ab.titres_urgents(rss(t, 120), T), [t])
+
+    def test_pas_de_rafale_et_evenement_deja_annonce_transmis_a_l_ia(self):
+        etat, vus = {}, []
+        def ia_mock(etat_, consigne, donnees, **k):
+            if "titres" in donnees:
+                vus.append(donnees)
+            return reponse(markets=["BTC"], impact=self.impact)
+        def jouer(t, titre, impact):
+            self.impact = impact
+            with unittest.mock.patch.object(ab, "ia", ia_mock), unittest.mock.patch.object(ab, "TOKEN", ""), unittest.mock.patch.object(ab, "live_publier", lambda x: None):
+                return ab.news_urgentes(etat, t, lire=lambda u: rss(titre, T - t + 60))
+        self.assertIsNotNone(jouer(T, "US launches airstrikes, war resumes", "HIGH"))
+        self.assertIsNone(jouer(T + 600, "Missile attack on base", "HIGH"))            # moins d'une demi-heure
+        self.assertIsNone(jouer(T + 2400, "Missile debris after attack", "MEDIUM"))    # modéré : deux heures
+        self.assertIsNone(jouer(T + 9000, "Attack report published", "LOW"))           # faible : jamais
+        self.assertIsNotNone(jouer(T + 9600, "Iran missile attack on tankers", "HIGH"))
+        self.assertEqual(vus[-1]["deja"], ["US launches airstrikes, war resumes"])
+
+
+    def test_meme_evenement_par_deux_journaux_annonce_une_seule_fois(self):
+        """2 janvier 2027, 14 h 04 puis 14 h 34 : les debris de missile de Riyad, annonces deux fois (titres reconstitues)."""
+        un, deux = "Iranian missile debris kills 12, injures 13 in Riyadh, Saudi Arabia - Türkiye Today", "Iranian Missile Debris Kills 12 in Saudi Arabia - Newser"
+        self.assertTrue(ab.meme_news(un, deux))
+        self.assertTrue(ab.meme_news("US and Israel launch fresh strikes on Iran - NPR", "US, Israel launched new strikes against Iran - BBC"))
+        for a, b in ((un, "US and Israel launch fresh strikes on Iran - NPR"), ("Fed cuts rates by 25 basis points", "ECB holds rates steady"),
+                     ("Trump announces tariffs on China", "Trump announces ceasefire in Iran war"), ("Iran missile attack on tankers", "US launches airstrikes, war resumes")):
+            self.assertFalse(ab.meme_news(a, b), (a, b))
+        etat, appels = {}, []
+        def ia_mock(etat_, consigne, donnees, **k):
+            appels.append(donnees)
+            return reponse(markets=["BTC"], impact="HIGH")
+        def jouer(t, titre):
+            with unittest.mock.patch.object(ab, "ia", ia_mock), unittest.mock.patch.object(ab, "TOKEN", ""), unittest.mock.patch.object(ab, "live_publier", lambda x: None):
+                return ab.news_urgentes(etat, t, lire=lambda u: rss(titre, T - t + 60))
+        self.assertIsNotNone(jouer(T, un))
+        n = len(appels)
+        self.assertIsNone(jouer(T + 1860, deux))
+        self.assertEqual(len(appels), n)                                   # l'IA n'est meme pas appelee
+        self.assertIsNotNone(jouer(T + 4 * 3600, deux))                    # quatre heures plus tard, un fait semblable est un fait nouveau
+
 
 if __name__ == "__main__":
     unittest.main()

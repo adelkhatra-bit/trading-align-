@@ -140,7 +140,7 @@ class ChaineV64(unittest.TestCase):
             self.ouvrir(p)
             recu = self.fin(p, 1, "STOP TOUCHE", p["sl"])
             self.prix(recu, p, "sl")
-            self.assertIn("TP touchés : 0/3", recu)
+            self.assertIn("TP atteints avant le SL : 0/3", recu)
             self.conclure(p, 5)
 
     def test_sortie_au_stop_suiveur_en_gain(self):
@@ -149,7 +149,7 @@ class ChaineV64(unittest.TestCase):
             self.tp(p, 1, 1)
             self.stop(p, p["tp1"], 2)
             recu = self.fin(p, 3, "STOP TOUCHE", p["tp1"])
-            self.assertIn("TP touchés : 1/3 (TP1)", recu)
+            self.assertIn("TP atteints avant le SL : 1/3 (TP1)", recu)
             self.conclure(p, 7)
 
     def test_annulation_avant_l_entree_puis_silence(self):
