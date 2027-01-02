@@ -34,7 +34,12 @@ class BibliothequeV2(unittest.TestCase):
         avant, apres = nu(v5), nu(v6)
         self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_eti"})      # placement au plus pres
         self.assertEqual(set(avant), set(apres))
-        self.assertTrue(self.texte.startswith(v6.rstrip("\n")))
+        v7 = b.V7.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v7.encode()).hexdigest()[:16], "0cdb7c803ac26b71")
+        self.assertTrue(v7.startswith(v6.rstrip("\n")))
+        avant, apres = nu(v7), nu(self.texte)
+        self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_jambe", "f_fib", "f_fibT", "f_pret"})      # dernier grand sommet ou creux
+        self.assertEqual(set(avant) | {"f_jambe"}, set(apres))
         self.assertEqual(self.texte, b.construire())
 
     def test_chaque_fonction_deplacee_a_le_code_exact_du_tableau(self):

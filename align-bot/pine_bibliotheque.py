@@ -1,4 +1,4 @@
-"""Version 7 de la bibliotheque privee de calculs : la version 6 publiee, telle quelle, plus la lecture « Aligne » et la memoire des zones annoncees.
+"""Version 8 de la bibliotheque privee de calculs : la version 7 publiee, ou le Fibonacci part du dernier grand sommet ou creux et « Aligne » le lit (fonctions de AJOUTS, remplacees).
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 7
-AJOUTS = ("f_pret", "f_arriveeVue")
+VERSION = 8
+AJOUTS = ("f_jambe", "f_fib", "f_dirF", "f_fibT", "f_pret")
 
 
 def _code(source, f):
@@ -27,13 +27,16 @@ V3 = DOSSIER / f"{c.NOM}_V3.pine"      # publiee en prive le 2 janvier 2027 a 15
 V4 = DOSSIER / f"{c.NOM}_V4.pine"      # publiee en prive le 2 janvier 2027 a 16 h 15 : ne change plus jamais
 V5 = DOSSIER / f"{c.NOM}_V5.pine"      # publiee en prive le 2 janvier 2027 a 16 h 21 : ne change plus jamais
 V6 = DOSSIER / f"{c.NOM}_V6.pine"      # publiee en prive le 2 janvier 2027 a 16 h 30 : ne change plus jamais
+V7 = DOSSIER / f"{c.NOM}_V7.pine"      # publiee en prive le 2 janvier 2027 a 16 h 41 : ne change plus jamais
 PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
 
 
 def construire():
-    """La version 6 au caractere pres, puis les fonctions nouvelles telles que le tableau les ecrit."""
-    s = p.final("BTC")
-    return V6.read_text(encoding="utf-8").rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
+    """La version 7, ses fonctions de AJOUTS remplacees par celles que le tableau ecrit ; tout le reste au caractere pres."""
+    s, v = p.final("BTC"), V7.read_text(encoding="utf-8").rstrip("\n")
+    for f in AJOUTS:
+        v = re.sub(rf"\n// @function {f}\nexport {f}\(.*?(?=\n// @function |\Z)", "", v, count=1, flags=re.S)
+    return v.rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
 
 
 def servies(s):

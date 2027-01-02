@@ -344,59 +344,86 @@ f_dirM() =>
     bool cr = h * h[1] < 0
     pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))
     [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]
-f_fib() =>
-    // Impulsion en cours, origine p0 vers extreme p1, sens x. Une origine ne change qu'apres un repli d'au moins 2 ATR (pivot confirme) ou une cassure de p0.
-    // Tout se lit sur des extremes deja atteints : un niveau affiche ne se redessine pas apres coup. Code : sens * (100 si p1 est provisoire + 10 * etat + rang du niveau).
-    // Etats avant cloture : 0 attente, 1 approche (moins d'un ATR), 2 touche, 3 pret. Apres cloture seulement : 5 confirme, 6 invalide.
-    var int   x  = 1
-    var float p0 = low
-    var float p1 = high
-    var float rt = high
+f_jambe(int x) =>
+    // Adel, 2 janvier 2027, 16 h 58 : « le dernier plus haut et le dernier plus bas, pas des dernieres bougies ». x = -1, le marche monte : du dernier vrai sommet encore au-dessus du prix
+    // (confirme par une chute de 3 ATR) au plus bas atteint depuis ; 50 a 100 % de ce trajet est la zone de vente. x = 1, il baisse : l'inverse, zone d'achat. Prix au signe pres, un seul calcul.
+    // Code : sens * (200 dans la zone + 100 si l'extreme est encore tout pres + 10 * etat + rang du niveau). Etats : 0 attente, 1 approche (moins d'un ATR), 2 touche, 3 pret, 4 dans la zone ;
+    // apres cloture seulement : 5 confirme, 6 invalide.
+    var array<float> pv = array.new<float>()
+    var array<float> ps = array.new<float>()
+    var int   d  = 1
+    var float ha = -1e10
+    var float ba = 1e10
+    var float o0 = na
+    var float o1 = na
+    var float rt = na
     var int   tj = 0
     var int   tb = 0
     var int   cf = 0
     var int   tc = 0
-    float a = nz(ta.atr(14)[1], high - low)
-    float hx = x == 1 ? high : low
-    float lx = x == 1 ? low : high
-    bool neuf = (hx - p1) * x > 0
-    if neuf
-        p0 := math.abs(rt - p1) >= 2 * a ? rt : p0
-        p1 := hx
-        rt := lx
-    else if (lx - p0) * x < 0
-        neuf := true
-        x  := -x
-        p0 := p1
-        p1 := lx
-        rt := lx
-    else
-        rt := x == 1 ? math.min(rt, low) : math.max(rt, high)
-    if neuf
-        tj := 0
-        cf := 0
-    array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
-    for i = 0 to 4      // jamais « tj to 4 » : Pine compte a l'envers quand tj vaut 5, et la confirmation s'effacait
-        if i >= tj and (rt - p1 - (p0 - p1) * array.get(nv, i) / 100) * x <= 0
-            tj := i + 1
-            tb := bar_index
+    float a  = nz(ta.atr(14)[1], high - low)
+    float hi = x == 1 ? high : -low
+    float lo = x == 1 ? low : -high
+    if d == 1
+        if hi > ha
+            ha := hi
+        else if ha - lo >= 3 * a
+            d  := -1
+            ba := lo
+    else if lo < ba
+        ba := lo
+    else if hi - ba >= 3 * a
+        d  := 1
+        ha := hi
+        array.push(pv, ba)
+        array.push(ps, hi)
+        if array.size(pv) > 30
+            array.shift(pv)
+            array.shift(ps)
+    while array.size(pv) > 0 and array.get(pv, math.max(array.size(pv) - 1, 0)) > lo      // sommet (creux) depasse : on reprend le precedent, plus loin
+        array.pop(pv)
+        float m = array.pop(ps)
+        if array.size(ps) > 0
+            array.push(ps, math.max(array.pop(ps), m))
+    int g = 0
+    if array.size(pv) > 0
+        float p0 = array.last(pv)
+        float p1 = math.max(array.last(ps), hi)
+        array.set(ps, array.size(ps) - 1, p1)
+        bool neuf = na(o0) or p0 != o0 or p1 != o1
+        o0 := p0
+        o1 := p1
+        rt := neuf ? lo : math.min(rt, lo)
+        if neuf
+            tj := 0
             cf := 0
-    float l = p1 + (p0 - p1) * array.get(nv, math.max(tj - 1, 0)) / 100
-    bool reagit = tj > 0 and (close - l) * x > 0 and (close - open) * x > 0
-    if barstate.isconfirmed
-        if cf == 0 and reagit and bar_index - tb <= 3
-            cf := 1
-            tc := bar_index
-        else if cf == 1 and (close - l) * x < -0.25 * a
-            cf := 2
-            tc := bar_index
-    int e = cf == 1 and bar_index - tc <= 5 ? 5 : cf == 2 and bar_index - tc <= 3 ? 6 : tj > 0 and cf == 0 and bar_index - tb <= 3 ? (reagit ? 3 : 2) : 0
-    int j = tj
-    if e == 0 and tj < 5
-        j := tj + 1
-        l := p1 + (p0 - p1) * array.get(nv, tj) / 100
-        e := (close - l) * x <= a ? 1 : 0
-    math.abs(p1 - p0) < 4 * a ? 0 : x * ((math.abs(rt - p1) < 2 * a ? 100 : 0) + 10 * e + j)
+        array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
+        for i = 0 to 4      // jamais « tj to 4 » : Pine compte a l'envers quand tj vaut 5, et la confirmation s'effacait
+            if i >= tj and rt <= p1 - (p1 - p0) * array.get(nv, i) / 100
+                tj := i + 1
+                tb := bar_index
+                cf := 0
+        float l = p1 - (p1 - p0) * array.get(nv, math.max(tj - 1, 0)) / 100
+        bool reagit = tj > 0 and close * x > l and (close - open) * x > 0
+        if barstate.isconfirmed
+            if cf == 0 and reagit and bar_index - tb <= 3
+                cf := 1
+                tc := bar_index
+            else if cf == 1 and close * x - l < -0.25 * a
+                cf := 2
+                tc := bar_index
+        bool zone = lo <= (p0 + p1) / 2
+        int e = cf == 1 and bar_index - tc <= 5 ? 5 : cf == 2 and bar_index - tc <= 3 ? 6 : tj > 0 and cf == 0 and bar_index - tb <= 3 ? (reagit ? 3 : 2) : zone ? 4 : 0
+        int j = tj
+        if e == 0 and tj < 5
+            j := tj + 1
+            e := close * x - p1 + (p1 - p0) * array.get(nv, tj) / 100 <= a ? 1 : 0
+        g := x * ((zone ? 200 : 0) + (p1 - rt < 2 * a ? 100 : 0) + 10 * e + j)
+    g
+f_fib() =>
+    int achat = f_jambe(1)
+    int vente = f_jambe(-1)
+    ta.rsi(close, 14) > 50 ? vente : achat
 f_dirF() =>
     [a, b, c, d, e] = f_dirM()
     [a, b, c, d, e, f_fib()]
@@ -404,7 +431,7 @@ f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
     g == 0 ? "-" : calc.f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
-         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "", "CONFIRME" + m, "invalide"), int(k / 10)) + (math.abs(g) > 99 ? " ~" : "")
+         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "zone" + m, "CONFIRME" + m, "invalide"), int(k / 10)) + (int(math.abs(g) / 100) % 2 == 1 ? " ~" : "")
 f_fibL(array<int> codes) =>
     // Convergence : les unites qui approchent, touchent, sont pretes ou confirmees ; et celles dont l'impulsion va dans l'autre sens. Un comptage, jamais une entree.
     array<string> nom = array.from("M1", "M3", "M5", "M15", "H1", "H4", "J", "S")
@@ -2277,9 +2304,10 @@ f_voyant(int col, int r, string s, color c, int pret) =>
 f_fibC(int r) => nz(r == 10 ? fgW : r == 9 ? fgJo : array.get(etat.fbC, r - 3))
 f_pret(float v, float rt, int q, int pc, int g) =>
     // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
+    // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
     int al = v > 50 ? -1 : 1
-    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0)
-         + (g * al > 0 and int(math.abs(g) % 100 / 10) % 6 > 0 or g * al < 0 and math.abs(g) > 99 ? 1 : 0)
+    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
+         + (g * al > 0 and math.abs(g) > 199 ? 1 : 0)
     [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)

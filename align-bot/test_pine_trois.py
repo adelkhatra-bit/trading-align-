@@ -12,7 +12,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'e6dafeaa8aef4ceb', 'BTC': '9c84ff1813f92e7f', 'DOLLAR': '23487e0c0c0de5fd'}
+MOTEURS = {'GOLD': 'e5060258e6aaa460', 'BTC': 'cf1d91b064a29616', 'DOLLAR': '52aeb3e94241d61e'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -441,7 +441,7 @@ class TroisTableaux(unittest.TestCase):
                 self.assertRegex(x, r"f_dirF\(\)|Etat\.new|array<int> fb|f_fibC|f_fibL|array\.push\(fbA|fbT|f_dx\(\)", (m, x[:120]))
             for x in re.findall(r"alert\(.*", t):
                 self.assertNotIn("fib", x.lower())
-            self.assertIn("if barstate.isconfirmed\n        if cf == 0 and reagit", t)      # une confirmation ne vient que d'une bougie fermee
+            self.assertIn("if barstate.isconfirmed\n            if cf == 0 and reagit", t)      # une confirmation ne vient que d'une bougie fermee
             self.assertEqual(re.findall(r"for \w+ = (?!0|1|3)\w+ to \d", t[t.index("f_fib() =>"):t.index("f_dirF() =>")]), [])      # Pine compte a l'envers si le depart depasse l'arrivee
 
     def test_un_seul_plan_fige_jusqu_a_son_annulation(self):
@@ -587,7 +587,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 34200 if m == "GOLD" else 33700)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 34400 if m == "GOLD" else 33900)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 class FinDePreAlerte(unittest.TestCase):
@@ -612,6 +612,20 @@ class FinDePreAlerte(unittest.TestCase):
             moteur = p.final(m).split("f_moteur() =>")[1].split("Etat lu =")[0]
             for x in ("anS", "anZ", "perdu", "caZ"):
                 self.assertNotRegex(moteur, rf"\b{x}\b")
+
+class DernierGrandSommet(unittest.TestCase):
+    """2 janvier 2027, 16 h 58 : « le dernier plus haut et le dernier plus bas, pas des dernières bougies » ; le marché monte : zone de VENTE ; il baisse : zone d'ACHAT."""
+    def test_le_sens_suit_le_mouvement_et_la_zone_va_de_50_a_100(self):
+        f = p.FIBO
+        self.assertIn("ta.rsi(close, 14) > 50 ? vente : achat", f)
+        self.assertIn("int vente = f_jambe(-1)", f)
+        self.assertIn("hi - ba >= 3 * a", f)      # un vrai sommet ou creux : 3 ATR, comme l'outil automatique de TradingView
+        self.assertIn("bool zone = lo <= (p0 + p1) / 2", f)
+        self.assertIn('"zone" + m', f)
+
+    def test_pret_veut_les_quatre_dans_le_meme_sens(self):
+        self.assertIn("g * al > 0 and math.abs(g) > 199 ? 1 : 0", p.PRET)
+        self.assertIn("q * al < 0 and pc >= 15", p.PRET)
 
 
 if __name__ == "__main__":
