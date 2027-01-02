@@ -37,6 +37,7 @@ CONTACTS = input.int(1, "CONTACTS")
 ECART = input.float(0, "ECART")
 AVANCE = input.float(0, "AVANCE")
 SL_SUIT = input.bool(true, "SL_SUIT")
+FENETRE = input.int(13, "FENETRE")
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -513,7 +514,7 @@ bool nouveau = moteur == "Nouveau (M1)"
 
 
 
-f_recent() => barstate.islast or time > timenow - 13 * 86400000
+f_recent() => barstate.islast or time > timenow - FENETRE * 86400000
 f_piv(int garde, int jours) =>
     var array<float> p = array.new<float>()
     var array<int> j = array.new<int>()
