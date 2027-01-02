@@ -1878,9 +1878,7 @@ if barstate.islast and voirZones
 if barstate.islast and not str.contains(syminfo.ticker, "BTC")
     runtime.error("TABLEAU BTC : mauvais graphique")
 var array<box> trous = array.new<box>()
-f_trou(float b, float h, color c, string nom) =>
-    if not na(b)
-        array.push(trous, box.new(bar_index - 40, h, bar_index + 10, b, border_color=color.new(c, 40), bgcolor=color.new(c, 88), text=nom, text_color=color.new(c, 25), text_size=size.tiny, text_halign=text.align_left, text_valign=f_val(bxR, 0.85 * etU, h, b, nom, b < close ? text.align_bottom : text.align_top)))
+f_trou(float b, float h, color c, string nom) => 0
 var array<label> milieux = array.new<label>()
 int          scTr = 0      // le moteur trace deja ses traits CONFIRME et ANNULE
 float        scTm = na     // et son niveau de confirmation : le panneau dit le meme
@@ -2408,23 +2406,7 @@ int arrRang = f_rangZone(arrBas, arrHaut)
 // Adel, 27 decembre 23 h 47 : « l'entree, pourquoi il monte ? Ce n'est pas normal ». L'entree affichee suivait le trait de validation :
 // 49 379, puis 49 875, puis 49 504 pour la meme zone. Elle reste au bord de la zone, d'ou partent le SL et les TP ; le trait bleu dit a part
 // ce qui valide. Affichage et message seulement : le moteur entre toujours a la cloture 1 min au-dela du trait.
-f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
-    float ent = sz == 1 ? hz : bz
-    bool surcharge = calc.f_surchauffe(sz, rsi5, rsi15)
-    string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
-    // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
-    (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + calc.f_avl(sz) + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
-         + "\nZone  " + calc.f_de(bz, hz) + "   (" + calc.f_force(ut) + ")"
-         + "\nEntree visee  " + calc.f_px(ent) + "   (bord de la zone)"
-         + (na(rg) ? "" : "\nSL prevu  " + calc.f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + calc.f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + calc.f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + calc.f_px(array.get(z3, rg))
-             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
-         + "\nDeclencheur  valide si cloture 1 min " + calc.f_cote(sz) + calc.f_px(f_valide(sz, struct1m, bz, hz)) + ", puis entree au retour sur la ligne"
-         + "\nPrix  " + calc.f_px(close) + ", a " + calc.f_px(dist) + " de la zone"
-         + "\nUnites  " + ligneSens
-         + "\n" + rsiX + calc.f_rsiTexte("1 h", etat.rsi60) + calc.f_rsiTexte("4 h", etat.rsi240)
-         + "\nRetournement RSI  5 min " + calc.f_pct(etat.rt5) + ", 15 min " + calc.f_pct(etat.rt15) + ", 1 h " + calc.f_pct(etat.rt60) + ", 4 h " + calc.f_pct(etat.rt240)
-         + "\nAvis  " + avis
-         + "\nCe n'est PAS une entree : attends ENTRY READY."
+f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) => "essai"
 f_retenir(float x, float y) =>
     array.push(arrVuBas, x)
     array.push(arrVuHaut, y)
@@ -2679,22 +2661,7 @@ var array<label> etiqRangs = array.new<label>()
 // Les noms de zones sont a droite du bloc, les prix du plan a gauche (28 decembre) : plus rien a decaler.
 // Position ouverte : toutes les zones deviennent grises, il ne reste que l'entree, le stop, les TP et la zone du prochain TP.
 // Sans position : achat en vert, short en rouge, rien d'autre. Un refus (4 h contre...) se lit dans le tableau. Adel, 26 decembre.
-f_montrerRang(int cote, int rang) =>
-    bool enCours = vSens != 0
-    array<float> lb = cote == 1 ? vertB : rougeB
-    array<float> lh = cote == 1 ? vertH : rougeH
-    array<int>   lt = cote == 1 ? vertT : rougeT
-    float px = cote == 1 ? pxA : pxV
-    [b, h, t, d] = calc.f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, rang)
-    // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme. Compare a la zone
-    // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
-    [b2, h2, t2, d2] = calc.f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
-    if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
-        float niv = cote == 1 ? h : b
-        bool eteinte = f_eteinte(t, cote)
-        color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red
-        array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, f_eti(etR, etU, bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + calc.f_px(niv) + "  (" + f_nomForce(t, cote) + ")", label.style_label_left, color.new(teinte, 15), cote == 1 and not eteinte ? color.black : color.white))
+f_montrerRang(int cote, int rang) => 0
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
