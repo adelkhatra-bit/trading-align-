@@ -2178,41 +2178,49 @@ COLONNES = """f_pose(array<float> r, array<label> ls, array<line> fs, float u, i
     float e = array.get(r, 0) - array.get(r, 1)
     int x0 = bar_index + (c == 0 ? 11 : -50)
     int x1 = bar_index + (c == 0 ? 17 : -58)
-    array.push(ls, label.new(x1, y, s, style=c == 0 ? label.style_label_left : label.style_label_right, color=f, textcolor=encre, tooltip=txt))
-    array.push(fs, line.new(x0, math.max(math.min(y, array.get(r, 0) + 0.12 * e), array.get(r, 1) - 0.12 * e), x1, y, color=b, width=2))
-    array.push(r, y)
-    array.push(r, c)
-    array<int> o = array.new<int>()
-    for i = 0 to array.size(ls) - 1
-        if array.get(r, 3 + 2 * i) == c
-            int k = 0
-            for j in o
-                k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
-            array.insert(o, k, i)
-    int m = array.size(o)
-    bool gros = m * 1.3 * u < 1.1 * e
-    float h = math.min((gros ? 1.3 : 1.0) * u, 1.16 * e / m)
-    array<float> a = array.new<float>(m, 0.0)
-    array<float> z = array.new<float>(m, 0.0)
-    for i = 0 to m - 1
-        float d = array.get(r, 2 + 2 * array.get(o, i))
-        array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - h))
-    for i = m - 1 to 0
-        float d = array.get(r, 2 + 2 * array.get(o, i))
-        array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
-    float q = array.get(r, 0) + 0.08 * e
-    for i = 0 to m - 1
-        q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
-        array.set(a, i, q)
-        q -= h
-    q := array.get(r, 1) - 0.08 * e
-    for i = m - 1 to 0
-        int k = array.get(o, i)
-        q := math.max(q, array.get(a, i))
-        label.set_y(array.get(ls, k), q)
-        label.set_size(array.get(ls, k), gros ? size.normal : size.small)
-        line.set_y2(array.get(fs, k), q)
-        q += h
+    bool vu = false      // deux informations au meme prix : une seule ligne
+    if array.size(ls) > 0
+        for i = 0 to array.size(ls) - 1
+            if not vu and array.get(r, 3 + 2 * i) == c and math.abs(array.get(r, 2 + 2 * i) - y) < 2 * syminfo.mintick
+                vu := true
+                label.set_text(array.get(ls, i), label.get_text(array.get(ls, i)) + "  " + un)
+                label.set_tooltip(array.get(ls, i), label.get_text(array.get(ls, i)) + "\\n" + txt)
+    if not vu
+        array.push(ls, label.new(x1, y, s, style=c == 0 ? label.style_label_left : label.style_label_right, color=f, textcolor=encre, tooltip=txt))
+        array.push(fs, line.new(x0, math.max(math.min(y, array.get(r, 0) + 0.12 * e), array.get(r, 1) - 0.12 * e), x1, y, color=b, width=2))
+        array.push(r, y)
+        array.push(r, c)
+        array<int> o = array.new<int>()
+        for i = 0 to array.size(ls) - 1
+            if array.get(r, 3 + 2 * i) == c
+                int k = 0
+                for j in o
+                    k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
+                array.insert(o, k, i)
+        int m = array.size(o)
+        bool gros = m * 1.3 * u < 1.1 * e
+        float h = math.min((gros ? 1.3 : 1.0) * u, 1.16 * e / m)
+        array<float> a = array.new<float>(m, 0.0)
+        array<float> z = array.new<float>(m, 0.0)
+        for i = 0 to m - 1
+            float d = array.get(r, 2 + 2 * array.get(o, i))
+            array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - h))
+        for i = m - 1 to 0
+            float d = array.get(r, 2 + 2 * array.get(o, i))
+            array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
+        float q = array.get(r, 0) + 0.08 * e
+        for i = 0 to m - 1
+            q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
+            array.set(a, i, q)
+            q -= h
+        q := array.get(r, 1) - 0.08 * e
+        for i = m - 1 to 0
+            int k = array.get(o, i)
+            q := math.max(q, array.get(a, i))
+            label.set_y(array.get(ls, k), q)
+            label.set_size(array.get(ls, k), gros ? size.normal : size.small)
+            line.set_y2(array.get(fs, k), q)
+            q += h
     label(na)
 f_eti(array<float> r, array<label> ls, array<line> fs, float u, float y, string txt, color fond, color encre, color fil) => f_pose(r, ls, fs, u, 0, y, txt, fond, encre, fil)
 f_boite(box b, array<label> ls, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
@@ -2294,6 +2302,23 @@ def avec_colonnes(s, marche):
         s = s[:a[7][0] - 1] + s[a[7][1]:]      # le style, puis la bougie : la colonne se choisit toute seule
         s = s[:a[4][0] - 1] + s[a[4][1]:]
         k += 10
+    # 20 h 59 : « quand c'est ecrit dans l'order block, c'est pas la peine de me le remettre ». Le rectangle dit tout : nom, bords, 50 %, TopStep et VT Markets de son bord d'entree.
+    s, n = re.subn(r'(?m)^ +array\.push\(etiqRangs, f_eti\(etR, etL, etF, etU, (?:niv|achEnt|shoEnt), .*\n', "", s)
+    assert n == (3 if "achEnt" in s else 0), (marche, n)
+    px = re.search(r"\+ ((?:calc\.)?f_px)\(mZ\)|$", s).group(1) or "calc.f_px"
+    s, n = re.subn(r"(?m)f_marque\(mZ, .*$", "array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 12, mZ, color=color.new(color.white, 35), style=line.style_dashed))", s)
+    assert n == (0 if marche == "DOLLAR" else 1), n
+    s, n = re.subn(r'\+ \((?:solide and )?not na\(array\.get\(etat\.zc, x\)\) \? "\\nvue le " \+ (str\.format_time\(.*?\)) : ""\)',
+                   lambda m: '+ "\\n50 % " + ' + px + '((bas + haut) / 2) + (' + ("solide and " if "solide" in m.group(0) else "") + 'not na(array.get(etat.zc, x)) ? "  vue le " + ' + m.group(1) + ' : "")'
+                   + ("" if marche == "DOLLAR" else ' + (aTop ? "\\nTopStep " + f_prixTop(role == 1 ? haut : bas) : "\\n") + "  VT Markets " + ' + px + '((role == 1 ? haut : bas)' + (" + vtF" if marche == "BTC" else "") + ")"), s)
+    assert n == 1, n
+    if marche == "BTC":      # l'ecart VT Markets est lu avant le dessin des zones
+        i = s.index('float vtE = request.security('); j = s.index("    vtF := vtE\n", i) + len("    vtF := vtE\n")
+        bloc, s = s[i:j], s[:i] + s[j:]
+        assert bloc.count("\n") == 4, bloc
+        r("var box[] boites = array.new<box>()\n", bloc + "var box[] boites = array.new<box>()\n")
+    if marche != "DOLLAR":
+        r("if scE > 1 and not scOk and scTr == 0\n", "if scE > 1 and not scOk and scTr == 0 and scU != 0\n")
     # les traits s'arretent avant les colonnes
     s = s.replace("bar_index + 30, ", "bar_index + 12, ").replace("bar_index + 14, prix", "bar_index + 12, prix").replace("bar_index + 44, rpM, color", "bar_index + 12, rpM, color").replace("line.new(bar_index - 50, v, x, v, color=c", "line.new(bar_index - 50, v, bar_index + 12, v, color=c")
     r("etU, rpY,", "etU, rpM,")

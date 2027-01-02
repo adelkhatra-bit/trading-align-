@@ -1433,7 +1433,7 @@ if barstate.islast
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
                 string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
-                     + (solide and not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
+                     + "\n50 % " + calc.f_px((bas + haut) / 2) + (solide and not na(array.get(etat.zc, x)) ? "  vue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
                 array.push(boites, calc.f_boite(box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top), etL, etF, color.new(col, 60), etR, bxR, etU, haut, bas, nomZ, text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
@@ -2213,7 +2213,6 @@ f_montrerRang(int cote, int rang) =>
         bool eteinte = f_eteinte(t, cote)
         color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 12, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, calc.f_eti(etR, etL, etF, etU, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + calc.f_px(niv) + "  (" + f_nomForce(t, cote) + ")", color.new(teinte, 15), cote == 1 and not eteinte ? color.black : color.white, color(na)))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -2264,11 +2263,9 @@ if barstate.islast
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         color tach = f_eteinte(achTouches, 1) ? color.gray : color.lime
         array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 12, achEnt, color=tach, width=2, style=line.style_dashed))
-        array.push(etiqRangs, calc.f_eti(etR, etL, etF, etU, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + calc.f_px(achStop), color.new(tach, 15), color.white, color(na)))
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         color tsho = f_eteinte(shoTouches, -1) ? color.gray : color.red
         array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 12, shoEnt, color=tsho, width=2, style=line.style_dashed))
-        array.push(etiqRangs, calc.f_eti(etR, etL, etF, etU, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + calc.f_px(shoStop), color.new(tsho, 15), color.white, color(na)))
 
 // ═══ SCENARIO ATTENDU ═══
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».
