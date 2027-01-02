@@ -2397,7 +2397,7 @@ f_cloture(int r, string rs, int ok, bool attend) =>
     // Attendue : elle clignote en orange (a chaque prix recu). Passee : verte, long valide ; rouge, short valide. Affichage seulement.
     color c = ok == 1 ? calc.f_teinte(1, false) : ok == 2 ? calc.f_teinte(-1, false) : attend and rs != "ferme" and timenow % 2000 < 1000 ? #ffa726 : FOND_DUREE
     table.cell(t, 8, r, rs, text_color=c == FOND_DUREE ? color.white : color.black, text_size=tx, text_halign=text.align_right, bgcolor=c)
-f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
+f_duree(int r, string nom, string rs, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
     f_voyant(1, r, calc.f_fleche(d), calc.f_teinte(d, calc.f_douteSens(d, v)), 0)
     f_voyant(2, r, calc.f_rsi(v, rt), calc.f_teinte(v > 50 ? 1 : -1, calc.f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
@@ -2412,7 +2412,6 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     f_voyant(6, r, f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
     [al, nb, dit] = f_pret(v, rt, q, pc, g)
     f_voyant(7, r, dit, nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
-    string rs = calc.f_reste(ut)
     f_cloture(r, rs, int(math.abs(g) / 1600), nb > 2)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
@@ -2442,14 +2441,14 @@ if barstate.islast
     f_titre(6, "Fibonacci  " + fbM)
     fbT := "\n📐 Fibonacci (repere) " + fbC + ". Dollar M15 " + (time - dxT < 3600000 ? f_fibT(nz(dxG)) : "ferme")
     f_titre(7, "Aligne")
-    f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
-    f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)
-    f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))
-    f_duree(6, "15 min", "15", nz(d15), rsi15, etat.rt15, nz(etat.bg15))
-    f_duree(7, "1 h", "60", nz(d60), etat.rsi60, etat.rt60, nz(etat.bg60))
-    f_duree(8, "4 h", "240", nz(d240), etat.rsi240, etat.rt240, nz(etat.bg240))
-    f_duree(9, "Jour", "D", nz(dJo), rsiJo, rtJo, nz(bgJo))
-    f_duree(10, "Semaine", "W", nz(dW), rsiW, rtW, nz(bgW))
+    uN = array.from("1 min", "3 min", "5 min", "15 min", "1 h", "4 h", "Jour", "Semaine")
+    uC = array.from(calc.f_reste("1"), calc.f_reste("3"), calc.f_reste("5"), calc.f_reste("15"), calc.f_reste("60"), calc.f_reste("240"), calc.f_reste("D"), calc.f_reste("W"))
+    uT = array.from(nz(etat.d1), nz(d3brut), nz(d5), nz(d15), nz(d60), nz(d240), nz(dJo), nz(dW))
+    uV = array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240, rsiJo, rsiW)
+    uR = array.from(etat.rt1, etat.rt3, etat.rt5, etat.rt15, etat.rt60, etat.rt240, rtJo, rtW)
+    uB = array.from(nz(etat.bg1), etat.bg3, nz(etat.bg5), nz(etat.bg15), nz(etat.bg60), nz(etat.bg240), nz(bgJo), nz(bgW))
+    for i = 0 to 7
+        f_duree(i + 3, array.get(uN, i), array.get(uC, i), array.get(uT, i), array.get(uV, i), array.get(uR, i), array.get(uB, i))
     array<string> fN = array.from("", "Prix", "Entree", "Stop", "TP 1", "TP 2", "TP 3")
     array<string> fV = array.from("TradingView", calc.f_px(close), calc.f_px(aEnt), calc.f_px(aStop) + f_mnt(aStop, aEnt, aSens), (enPos and vT1 ? "atteint " + calc.f_px(aObj1) : calc.f_px(aObj1)) + f_mnt(aObj1, aEnt, aSens), (enPos and vT2 ? "atteint " + calc.f_px(aObj2) : calc.f_px(aObj2)) + f_mnt(aObj2, aEnt, aSens), (enPos and vT3 ? "atteint " + calc.f_px(aObj3) : calc.f_px(aObj3)) + f_mnt(aObj3, aEnt, aSens))
     array<string> fT = array.from(titreTop, f_top(close + ecartTop - ecF), f_topMoi(aEnt), f_topMoi(aStop), f_topMoi(aObj1), f_topMoi(aObj2), f_topMoi(aObj3))

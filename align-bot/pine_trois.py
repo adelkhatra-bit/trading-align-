@@ -2032,6 +2032,27 @@ def avec_cloture_attendue(s):
     return s.replace(a, "if barstate.islast and vSens == 0 and (gOn or scE == 2 or scE == 3)\n    f_cloture(3, calc.f_reste(\"1\"), not gOn and not scOk ? 0 : (gOn ? gSens : scS) == 1 ? 1 : 2, true)\n" + a)
 
 
+def avec_boucle_unites(s):
+    """Les 8 lignes du tableau : meme fonction, memes valeurs, appelee dans une boucle. TradingView recopie une fonction a chaque appel ecrit : l'or depassait sa limite de 1 223 jetons."""
+    L = re.findall(r'(?m)^    f_duree\((\d+), ("[^"]+"), ("[^"]+"), (.+?), (.+?), (.+?), (.+)\)$', s)
+    assert [x[0] for x in L] == [str(i) for i in range(3, 11)], L
+    i = s.index('    f_duree(3, "1 min"'); j = s.index("\n", s.index('    f_duree(10, "Semaine"')) + 1
+    col = lambda c, f="{}": "array.from(" + ", ".join(f.format(x[c]) for x in L) + ")"
+    s = s[:i] + f"""    uN = {col(1)}
+    uC = {col(2, "calc.f_reste({})")}
+    uT = {col(3)}
+    uV = {col(4)}
+    uR = {col(5)}
+    uB = {col(6)}
+    for i = 0 to 7
+        f_duree(i + 3, array.get(uN, i), array.get(uC, i), array.get(uT, i), array.get(uV, i), array.get(uR, i), array.get(uB, i))
+""" + s[j:]
+    for a, b in (("f_duree(int r, string nom, string ut, ", "f_duree(int r, string nom, string rs, "), ("    string rs = calc.f_reste(ut)\n", "")):
+        assert s.count(a) == 1, a
+        s = s.replace(a, b)
+    return s
+
+
 def avec_prix_zones(s, marche):
     """2 janvier 2027, 17 h 37 : « les zones d'achat et short, il y a bien TopStep et VT Markets ». Elles n'avaient que le prix TradingView : memes trois lignes que toutes les autres etiquettes."""
     if marche == "DOLLAR":      # cote ni chez TopStep ni chez VT Markets
@@ -2093,7 +2114,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)
+        return avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche))
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -2102,7 +2123,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)
+    return avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche))
 
 
 def _toujours(l, fixes):
