@@ -51,6 +51,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 22, 12, 0)
 int VARIANTE = input.int(0, "Variante", minval=0, maxval=3)
 float PALIER = input.float(1.0, "Palier", minval=0.5)
+int TRAIT = input.int(0, "Trait", minval=0)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -873,6 +874,8 @@ f_moteur() =>
     var float cVu = na
     var float dH1 = na
     var float dL1 = na
+    float hTr = ta.highest(high, math.max(TRAIT, 1))[1]
+    float bTr = ta.lowest(low, math.max(TRAIT, 1))[1]
     float ph1 = ta.pivothigh(high, 3, 3)
     float pl1 = ta.pivotlow(low, 3, 3)
     if not na(ph1)
@@ -949,7 +952,7 @@ f_moteur() =>
             // contact ; il suit maintenant le DERNIER sommet ou creux 1 min. Mesure BTC, 122 jours, deux places, frais compris : +31 360 -> +31 123
             // et +14 673 -> +14 905 points, entrees changees 11 a 13 min plus tot, a un prix meilleur de 45 a 85 points. Or : non mesure.
             if cE == 1
-                cC := cS == 1 ? dH1 : dL1
+                cC := TRAIT == 0 ? (cS == 1 ? dH1 : dL1) : cS == 1 ? math.min(nz(dH1, 1e10), hTr) : math.max(nz(dL1), bTr)
             if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)
                 cE := 2
                 cT := time
