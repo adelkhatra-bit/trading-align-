@@ -664,7 +664,6 @@ class ClotureEtPlan(unittest.TestCase):
             s = p.final(m)
             self.assertIn("bool autreN = not scDit and", s)
             self.assertIn("else if tenu ? tch != 0 and not scDit :", s)
-            self.assertIn("time - scT > (scDit ? 3600000 : 14400000)", s)
             self.assertIn("REPERE, pas d'entree", s.replace("\\'", "'"))
             self.assertIn("? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray", s)
 

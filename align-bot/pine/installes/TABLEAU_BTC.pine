@@ -2828,7 +2828,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             float ici = math.abs(close - scP) / scLoin
             bool autreN = not scDit and ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
             bool perdu = (close - array.get(gel, 1)) * scS < 0      // SL franchi sans contact : annule, et dit
-            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > (scDit ? 3600000 : 14400000) or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
+            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := perdu or scVu and not autreN ? 5 : 0
                 scT := time
@@ -2972,7 +2972,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 // couleurs que le plan prevu de l'or : entree et TP en gris, SL en orange, a gauche, avec l'heure du message Telegram.
                 color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : i == 0 and scE > 1 and scU != 0 ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray
                 array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? (scE > 1 and scU != 0 ? 4 : 2) : 1, style=line.style_dotted))
-                array.push(milieux, calc.f_plan(etR, etF, plE, plF, plD, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + calc.f_cote(scS) + f_trio(v) + "\napres contact de la zone\npuis retour = entree" : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + f_trio(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + f_trio(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
+                array.push(milieux, calc.f_plan(etR, etF, plE, plF, plD, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + calc.f_cote(scS) + f_trio(v) + (scU == 0 ? "\nrepere, pas d'entree" : "\napres contact de la zone\npuis retour = entree") : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + f_trio(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + f_trio(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
 if barstate.islast and bonneUT and voirScen
     f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_trio(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
     f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_trio(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)

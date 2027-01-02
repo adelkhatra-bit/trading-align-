@@ -2139,12 +2139,11 @@ def avec_ligne_vraie(s, marche):
 def avec_annonce_tenue(s, marche):
     """2 janvier 2027, 19 h 47 : « on recoit une prealerte et je vois pas le pre-tracage », « quand il vient tester l'entree, ca la fait clignoter ». Constat en direct : LONG 47098,34 annonce a 19 h 10,
     remplace a l'ecran par un SHORT 47470,69 jamais annonce et d'ou le moteur n'entre pas (niveau repere). Sur 9 jours BTC : 208 des 316 plans traces etaient des reperes.
-    (1) un plan annonce sur Telegram reste trace jusqu'a son contact ou sa fin, dite sur Telegram : SL franchi, TP 1 depasse, ou 60 minutes ; (2) un repere est nomme repere ;
+    (1) un plan annonce sur Telegram reste trace jusqu'a son contact ou sa fin, dite sur Telegram : SL franchi, TP 1 depasse, bloc remplace, ou 4 heures ; (2) un repere est nomme repere ;
     (3) au premier contact, la ligne d'entree clignote. Affichage et annonces : le moteur n'en lit rien."""
     dol = marche == "DOLLAR"
     cli = "scE > 1" if dol else "scE > 1 and scU != 0"
     for a, b in (("bool autreN = ici > 1.25 and (", "bool autreN = not scDit and ici > 1.25 and ("),
-                 ("* scS >= 0 or time - scT > 14400000", "* scS >= 0 or time - scT > (scDit ? 3600000 : 14400000)"),
                  ("if tenu and tch == 0\n", "if tenu and (tch == 0 or scDit and tch != scS)\n"),
                  ("else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)", "else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS and not scDit)"),
                  ("    if scNeuve\n        scDit  := true\n", "    if scNeuve\n        scDit  := true\n        scVu   := scFix      // annonce = trace, des la meme minute\n"),
@@ -2155,6 +2154,10 @@ def avec_annonce_tenue(s, marche):
         assert s.count(a) == 1, (marche, s.count(a), a)
         s = s.replace(a, b)
     if not dol:
+        # un repere ne promet pas d'entree
+        a = '"\\napres contact de la zone\\npuis retour = entree" : i == 6'
+        assert s.count(a) == 1, s.count(a)
+        s = s.replace(a, '(scU == 0 ? "\\nrepere, pas d\'entree" : "\\napres contact de la zone\\npuis retour = entree") : i == 6')
         # 20 h 07 : « ALIGN n'entre pas : la 4 h est contre » sous un order block 15 min, alors que le moteur y entre quelle que soit la 4 h (parBk).
         a = ': d240 == -scS ? "\\n⛔ ALIGN n'
         assert s.count(a) == 1 and ("libre and not tenue and (d240 != -bkS)" in s) == (marche == "GOLD"), s.count(a)
