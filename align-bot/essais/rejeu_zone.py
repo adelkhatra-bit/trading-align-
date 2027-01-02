@@ -29,6 +29,7 @@ def rejeu(marche="BTC", cap="50"):
     if barstate.isconfirmed
         if gSens != 0
             bool touche""")
+    r("timenow - 5 * 86400000", "timenow - 13 * 86400000")
     a = f"        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), {cap}, 0.5 * atr15)\n"
     r(a, "        if VARIANTE != 3 or parBk\n    " + a)
     return s + ("[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, \"1\", f_moteur())\n"

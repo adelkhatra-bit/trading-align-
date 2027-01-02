@@ -363,7 +363,7 @@ bool nouveau = moteur == "Nouveau (M1)"
 
 
 
-f_recent() => barstate.islast or time > timenow - 5 * 86400000
+f_recent() => barstate.islast or time > timenow - 13 * 86400000
 f_piv() =>
     var array<float> p = array.new<float>()
     var array<int> j = array.new<int>()
