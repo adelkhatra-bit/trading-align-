@@ -370,3 +370,20 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Règle d'entrée actuelle : 33 trades, 15 gagnants, +1028 points (frais 10). Attendre que 1 et 3 min se remplissent puis se vident : 9 trades, 3 gagnants, +60.
 - Chasse de l'extrême 4 h avec volume x2 : 69 trades, 25 gagnants, +851, mais +161 avec 20 points de frais : trop fragile. Filtre de tendance 1 h : +728, moins bien.
 - 84 contacts : 34 valides, 18 refusés par MACD ou moitié de range, 14 par la tendance 3/5 min, 8 par la surcharge, 10 sans réaction.
+
+## 2 janvier 2027, 1 h 09 à 1 h 52 : pré-alerte au niveau du moteur (accord d'Adel à 1 h 09)
+
+### PRODUCTION
+- TABLEAU BTC version 88, posé et enregistré à 1 h 41, mêmes réglages. Alerte 6414957793 active, ancienne (6414765203) supprimée. Or v80 et dollar v63 non touchés.
+- Règle d'entrée inchangée, contrôlée ligne par ligne (`test_pre_alerte_au_niveau_ou_le_moteur_peut_entrer`) ; DEBUT_MOTEUR inchangé (01:00), donc aucune coupure.
+- La pré-alerte vise le bloc 15 min que le moteur attend, à un ATR 15 min. Message d'attente : MACD 1 min, 3 et 5 min ou surcharge, clôture. Refus : la raison est donnée.
+- Au contact : surcharge 1, 3, 5 min, MACD, volume. Aucun verdict solide / fragile : sur les blocs du moteur la surcharge ne sépare rien (16/38, 15/37, 3/8).
+- « RETEST CONFIRME » n'est plus envoyé sur Telegram. Robot : correction du LONG de 22 h 36 livrée 4 sur 4 (run 53219471146).
+- NON VÉRIFIÉ : aucun message de la version 88 n'est encore parti à 1 h 50.
+
+### SIMULATION
+- 84 contacts en 10,6 jours : 69 annoncés avant (8,8 pré-alertes par jour, 25 min d'avance au milieu), 34 entrées, 6 sans pré-alerte.
+
+### À FAIRE SUR L'OR (à la réouverture)
+- Même code, 101 095 unités pour 100 256 permises : 839 à gagner avant installation. `avec_accord` et `regrouper` sont prêts, limités au BTC dans `final`.
+- Comparer d'abord la surcharge de l'or à celle du BTC.
