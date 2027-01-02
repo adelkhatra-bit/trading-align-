@@ -1,0 +1,39 @@
+"""Mesure seulement (2 janvier 2027, 11 h 07) : le vrai moteur BTC rejoue sur l'historique charge, avec quatre facons d'entrer sur une zone. Jamais pose sur les pages d'Adel, aucune alerte.
+0 : regle en service. 1 : ordre place dans la zone pour que le SL plafonne tombe derriere elle. 2 : pas d'entree si ce SL tombe dans la zone. 3 : SL de la structure, sans plafond."""
+import sys
+from pathlib import Path
+
+ICI = Path(__file__).parent
+sys.path.insert(0, str(ICI.parent))
+import pine_trois as p
+
+
+def rejeu(marche="BTC", cap="50"):
+    s = p.final(marche)
+    s = s[:s.index("Etat lu = request.security(")]
+    i = s.rindex("    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(")
+    s = s[:i] + ("    [ouvrir ? vSens : 0, vEnt, vStop, parBk ? 1 : 0, cB, cH, finPos == \"\" ? 0 : finPos == \"STOP TOUCHE\" ? 1 : finPos == \"DERNIER TP ATTEINT\" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15]\n")
+    def r(a, b):
+        nonlocal s
+        assert s.count(a) == 1, (s.count(a), a)
+        s = s.replace(a, b)
+    r(f'indicator("TABLEAU {marche}", shorttitle="TABLEAU {marche}"', 'indicator("ALIGN ESSAIS", shorttitle="ALIGN ESSAIS"')
+    r('int DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', 'int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 22, 12, 0)\nint VARIANTE = input.int(0, "Variante", minval=0, maxval=3)')
+    r("    if barstate.isconfirmed\n        if gSens != 0\n            bool touche", f"""    float zCap = math.min(math.abs(pEnt - pStop), {cap}, 0.5 * atr15)
+    float zLoin = pSens == 1 ? cB - 0.05 * atr15 : cH + 0.05 * atr15
+    bool zDans = pret and (pEnt - pSens * zCap - zLoin) * pSens > 0      // le SL tombe avant le bord loin de la zone
+    if VARIANTE == 1 and zDans
+        pEnt := zLoin + pSens * zCap
+    if VARIANTE == 2 and zDans
+        pret := false
+    if barstate.isconfirmed
+        if gSens != 0
+            bool touche""")
+    a = f"        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), {cap}, 0.5 * atr15)\n"
+    r(a, "        if VARIANTE != 3 or parBk\n    " + a)
+    return s + ("[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, \"1\", f_moteur())\n"
+                + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split()))
+
+
+if __name__ == "__main__":
+    (ICI / "REJEU_ZONE_BTC.pine").write_text(rejeu(), encoding="utf-8")
