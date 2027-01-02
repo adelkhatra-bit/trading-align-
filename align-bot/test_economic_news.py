@@ -262,6 +262,19 @@ class EconomicNewsBotIntegrationTest(unittest.TestCase):
         self.assertIn("par actif", appels[0][0].lower())
         self.assertNotIn("les deux sens restent possibles", appels[0][0].lower())
 
+    def test_pas_de_reaction_de_l_or_quand_son_marche_est_ferme(self):
+        """Samedi 2 janvier 2027, 15 h 05 : « GOLD : -0.1 $ en 5 min » alors que le marché de l'or est fermé jusqu'au dimanche soir."""
+        for ouvert in (False, True):
+            event = news.normaliser_evenement({"title": "Goods Trade Balance", "country": "USD", "date": dt.datetime.fromtimestamp(self.now - 7 * 60, dt.timezone.utc).isoformat(), "impact": "Low"}, self.now)
+            state = {"cal": {"t": self.now, "ev": [], "veille": [event]}}
+            m1 = {"m1": [{"t": event["t"] + 60, "o": 100.0, "h": 102.0, "l": 99.0, "c": 101.5}]}
+            heures_a, heures_b = self._patch_market_hours()
+            with mock.patch.object(ab, "calendrier", return_value=[]), heures_a, heures_b, mock.patch.object(ab, "cme_ouvert", return_value=ouvert), mock.patch.object(ab, "ia", return_value=""):
+                messages = ab.annonces_et_sessions(state, self.now, {"BTC": dict(m1), "GOLD": dict(m1)})
+            bilan = next(x for x in messages if "COMPTE RENDU APRÈS NEWS" in x)
+            self.assertIn("BTC : +1.5 $", bilan)
+            self.assertEqual("GOLD : +1.5 $" in bilan, ouvert)
+
     def test_pre_event_macro_notice_asks_for_conditional_direction_by_asset(self):
         event = news.normaliser_evenement({
             "title": "CPI m/m", "country": "USD",

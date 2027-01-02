@@ -884,6 +884,12 @@ entree a la cloture de cette bougie|entry at the close of that candle
 puis entree au retour sur la ligne|then entry when price returns to the line
 puis entrée au retour sur la ligne|then entry when price returns to the line
 de la zone|from the zone
+Le prix est parti sans passer par l'entrée.|Price left without reaching the entry.
+Le prix est parti sans passer par l'entree.|Price left without reaching the entry.
+Zone cassée, ou aucun retournement.|Zone broken, or no reversal.
+Zone cassee, ou aucun retournement.|Zone broken, or no reversal.
+Nouveau scénario dans 1 minute.|New scenario in 1 minute.
+Nouveau scenario dans 1 minute.|New scenario in 1 minute.
 rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 
 RETOURNEMENT CONTRE TA POSITION|REVERSAL AGAINST YOUR POSITION
