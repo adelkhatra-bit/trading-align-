@@ -3012,8 +3012,8 @@ if barstate.islast and rpS != 0
     float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
     array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 44, rpM, color=color.aqua, width=1, style=line.style_dotted))
     array.push(milieux, calc.f_eti(etR, etF, etU, bar_index + 44, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), (rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color.new(color.blue, 30), color.white, color(na)))
-if barstate.islast and vSens == 0 and (gOn or scE == 2 or scE == 3)
-    calc.f_cloture(t, tx, FOND_DUREE, 3, calc.f_reste("1"), not gOn and not scOk ? 0 : (gOn ? gSens : scS) == 1 ? 1 : 2, true)
+if barstate.islast and vSens == 0 and (gOn or (scE == 2 or scE == 3) and not scOk)
+    calc.f_cloture(t, tx, FOND_DUREE, 3, calc.f_reste("1"), not gOn ? 0 : gSens == 1 ? 1 : 2, true)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and bonneUT and barstate.isconfirmed

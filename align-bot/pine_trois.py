@@ -2027,10 +2027,11 @@ def avec_plan_range(s):
 
 
 def avec_cloture_attendue(s):
-    """La ligne 1 min suit aussi la cloture que le texte du tableau demande d'attendre (le declencheur du scenario, ou la confirmation du moteur)."""
+    """La ligne 1 min suit aussi la cloture que le texte du tableau demande d'attendre : elle clignote jusqu'au declencheur, et prend la couleur du moteur quand LUI confirme. Une fois le
+    declencheur passe, elle redevient celle de son unite : 18 h 23, verte pour le scenario long a cote d'un SHORT PRET en 1 min."""
     a = "// Alerte et Telegram : un scenario est annonce une fois"
     assert s.count(a) == 1
-    return s.replace(a, "if barstate.islast and vSens == 0 and (gOn or scE == 2 or scE == 3)\n    f_cloture(3, calc.f_reste(\"1\"), not gOn and not scOk ? 0 : (gOn ? gSens : scS) == 1 ? 1 : 2, true)\n" + a)
+    return s.replace(a, "if barstate.islast and vSens == 0 and (gOn or (scE == 2 or scE == 3) and not scOk)\n    f_cloture(3, calc.f_reste(\"1\"), not gOn ? 0 : gSens == 1 ? 1 : 2, true)\n" + a)
 
 
 def avec_boucle_unites(s):
