@@ -2192,6 +2192,7 @@ var array<label> etiqBarres = array.new<label>()
 var polyline lSui = na
 var label eSui = na
 
+f_plates(float v) => (voirTop ? "\nTopStep " + f_topMoi(v) : "") + "\nVT Markets " + calc.f_px(v)
 f_barre(float prix, string texte, color coul, string style, int epais) =>
     // En position, tous les traits partent de la bougie d'entree.
     // Adel, 28 decembre 10 h 32 : « quand c'est valide, il faut allumer entree short, ou c'est marque ». L'etiquette validee etait posee a droite,
@@ -2220,25 +2221,25 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + f_plates(vSui) + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "LONG" : "SHORT"
-        label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
+        label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + f_plates(aEnt), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
         if suiEntree
             label.set_style(b1, suiDessus ? label.style_label_upper_right : label.style_label_lower_right)
-        f_barre(aStop, "STOP  " + calc.f_px(aStop) + (enPos and suiColle ? "\nsuiveur " + calc.f_px(vSui) : "") + (voirTop ? "\nTopStep " + f_topMoi(aStop) : ""), color.red, line.style_dashed, 2)
+        f_barre(aStop, "STOP  " + calc.f_px(aStop) + (enPos and suiColle ? "\nsuiveur " + calc.f_px(vSui) : "") + f_plates(aStop), color.red, line.style_dashed, 2)
         if not (enPos and vT1)
-            f_barre(aObj1, "TP 1  " + calc.f_px(aObj1) + (voirTop ? "\nTopStep " + f_topMoi(aObj1) : ""), color.green, line.style_solid, 1)
+            f_barre(aObj1, "TP 1  " + calc.f_px(aObj1) + f_plates(aObj1), color.green, line.style_solid, 1)
         if nbObj >= 2 and not na(aObj2) and not (enPos and vT2)
-            f_barre(aObj2, "TP 2  " + calc.f_px(aObj2) + (voirTop ? "\nTopStep " + f_topMoi(aObj2) : ""), color.new(color.green, 30), line.style_dotted, 1)
+            f_barre(aObj2, "TP 2  " + calc.f_px(aObj2) + f_plates(aObj2), color.new(color.green, 30), line.style_dotted, 1)
         if nbObj >= 3 and not na(aObj3) and not (enPos and vT3)
-            f_barre(aObj3, "TP 3  " + calc.f_px(aObj3) + (voirTop ? "\nTopStep " + f_topMoi(aObj3) : ""), color.new(color.green, 45), line.style_dotted, 1)
+            f_barre(aObj3, "TP 3  " + calc.f_px(aObj3) + f_plates(aObj3), color.new(color.green, 45), line.style_dotted, 1)
     // Les niveaux prevus, en gris pointille : jamais confondus avec une position ouverte.
     if voirLignes and gOn
         array<string> nomG = array.from("ENTREE " + (gSens == 1 ? "ACHAT (long)" : "VENTE (short)"), "STOP", "TP 1", "TP 2", "TP 3")
         for [i, v] in array.from(gEnt, gStop, gO1, gO2, gO3)
             if i < 2 + nbObj
-                f_barre(v, "PREVU · " + array.get(nomG, i) + "\n" + calc.f_px(v) + (i == 0 and voirTop ? "\nTopStep " + f_topMoi(v) : ""), color.new(color.gray, 25), line.style_dotted, i == 0 ? 2 : 1)
+                f_barre(v, "PREVU · " + array.get(nomG, i) + "\n" + calc.f_px(v) + f_plates(v), color.new(color.gray, 25), line.style_dotted, i == 0 ? 2 : 1)
 
 // ───────────────────────────── alertes ─────────────────────────────
 // 28 decembre : les six conditions d'alerte de l'ancien moteur sont retirees. Aucune alerte ne s'en servait : BTC et or sont en « Any alert() function call ».
@@ -3077,7 +3078,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
             bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-            if autreN or (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
+            if autreN or scVu and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := scVu and not autreN ? 5 : 0
                 scT := time
@@ -3094,7 +3095,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             ecF := ecartTop
             int a = math.abs(tch)
             int mo = (rlU < 0 and close - rtL <= scLoin ? 1 : 0) - (rsU < 0 and rtS - close <= scLoin ? 1 : 0)
-            scS := tch != 0 ? tch : mo != 0 ? mo : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
+            int pres = (close - rtL <= scLoin ? 1 : 0) - (rtS - close <= scLoin ? 1 : 0)
+            scS := tch != 0 ? tch : mo != 0 ? mo : pres != 0 ? pres : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
             scB := scS == 1 ? rlB[a] : rsB[a]
             scH := scS == 1 ? rlH[a] : rsH[a]
@@ -3146,7 +3148,7 @@ if f_loin(scT3) or scPr      // TP 1 <= TP 2 <= TP 3 et jamais vides : le troisi
 if bonneUT and barstate.isconfirmed
     if scN == time and not scZo
         gel := array.from(scP, scSL, scT1, scT2, scT3)
-        scFix := scE == 2 or (close - scT1) * scS < 0
+        scFix := true
     scFix := scFix and scVif
     float lo = (close - scP) * scS
     scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))

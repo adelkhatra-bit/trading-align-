@@ -1460,7 +1460,7 @@ if scFix and scE == 1
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
             bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-            if autreN or (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
+            if autreN or scVu and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000""" + bloc + """
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := scVu and not autreN ? 5 : 0
                 scT := time
@@ -1477,11 +1477,14 @@ if scFix and scE == 1
 """ + maj)
     r("            scU := scS == 1 ? rlU[a] : rsU[a]\n", "            scU := scS == 1 ? rlU[a] : rsU[a]\n            scNm := scS == 1 ? rlN[a] : rsN[a]\n")
     # 2. SL et TP
+    # le plan suivant est celui du niveau dont le prix s'approche, sinon celui d'avant revenait aussitot (33 fois en 3 jours)
+    r("            scS := tch != 0 ? tch : ", "            int pres = (close - rtL <= scLoin ? 1 : 0) - (rtS - close <= scLoin ? 1 : 0)\n            scS := tch != 0 ? tch : ")
+    r("mvV != 0 ? -mvV : note == 0", "pres != 0 ? pres : mvV != 0 ? -mvV : note == 0")
     i = s.index("array<float> scPx = "); k = s.rindex("var array<float> gel = array.from(0.0, 0, 0, 0, 0)\n", 0, i)
     s = s[:k] + """if bonneUT and barstate.isconfirmed
     if scN == time and not scZo
         gel := array.from(scP, scSL, scT1, scT2, scT3)
-        scFix := scE == 2 or (close - scT1) * scS < 0
+        scFix := true
     scFix := scFix and scVif
     float lo = (close - scP) * scS
     scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
@@ -1495,6 +1498,10 @@ array<float> scPx = gel
         r("    bool scNeuve = (scU < 0", "    bool scNeuve = not scZo and (scU < 0")
         r("        gel    := array.copy(scPx)\n", "")
     r('(i == 0 and scDit and not na(scBip) ? "\\n(Telegram " + str.format_time(scBip + 60000,', '(i == 0 and (scZo or scDit and not na(scBip)) ? "\\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000,')
+    if not dol:      # 13 h 35 : « quand il valide l'entree sur le BTC, il ne met pas VT Markets » : etiquettes de la position, du SL suiveur et du plan confirme
+        s, n = re.subn(r'\((?:i == 0 and )?voirTop \? "\\nTopStep " \+ f_topMoi\((\w+)\) : ""\)', r"f_plates(\1)", s)
+        assert n == 7, n
+        r("f_barre(float prix, string texte,", 'f_plates(float v) => (voirTop ? "\\nTopStep " + f_topMoi(v) : "") + "\\nVT Markets " + calc.f_px(v' + (" + vtF" if vt else "") + ")\nf_barre(float prix, string texte,")
     for x in ("scAs", "scAn", "scCote", "scNiv", "f_annonceLe", "nivPr"):
         assert not re.search(rf"\b{x}\b", nu(s)), (x, [l for l in nu(s).split("\n") if re.search(rf"\b{x}\b", l)][:3])
     return s

@@ -2597,7 +2597,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
             bool autreN = math.abs(close - scP) > scLoin and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-            if autreN or (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000
+            if autreN or scVu and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := scVu and not autreN ? 5 : 0
                 scT := time
@@ -2612,7 +2612,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scDit := false
             scN := time
             int a = math.abs(tch)
-            scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
+            int pres = (close - rtL <= scLoin ? 1 : 0) - (rtS - close <= scLoin ? 1 : 0)
+            scS := tch != 0 ? tch : pres != 0 ? pres : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
             scB := scS == 1 ? rlB[a] : rsB[a]
             scH := scS == 1 ? rlH[a] : rsH[a]
@@ -2660,7 +2661,7 @@ if f_loin(scT3) or scPr      // TP 1 <= TP 2 <= TP 3 et jamais vides : le troisi
 if bonneUT and barstate.isconfirmed
     if scN == time and not scZo
         gel := array.from(scP, scSL, scT1, scT2, scT3)
-        scFix := scE == 2 or (close - scT1) * scS < 0
+        scFix := true
     scFix := scFix and scVif
     float lo = (close - scP) * scS
     scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
