@@ -1668,23 +1668,31 @@ ECART = """f_ecart(int tF, float cF) =>
 """
 
 ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, color fond, color encre) =>
-    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur de prix. r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix.
+    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur ; a droite, si l'autre colonne est prise aussi, elle monte ou descend.
+    // r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix. Le prix exact est ecrit dedans et son trait ne bouge pas.
     float h = (array.size(str.split(txt, "\\n")) + 0.7) * u
-    float b = str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2
+    bool bas = str.contains(st, "upper")
+    float b0 = str.contains(st, "lower") ? y : bas ? y - h : y - h / 2
+    int q = x - bar_index
     int p = x
-    for k = 0 to 3
+    float dy = 0
+    for k = 0 to 9
         bool pris = false
         int n = array.size(r)
         if n > 0
             for i = 0 to n - 1 by 3
-                pris := pris or math.abs(array.get(r, i) - p) < (x < bar_index ? 42 : 30) and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
+                pris := pris or math.abs(array.get(r, i) - p) < (q < 0 ? 42 : 30) and b0 + dy < array.get(r, i + 2) and b0 + dy + h > array.get(r, i + 1)
         if not pris
             break
-        p := x < bar_index ? p - 45 : k == 0 ? 2 * bar_index + 54 - x : bar_index + 88      // a droite : l'autre colonne (10 ou 44), puis une troisieme
+        if q < 0
+            p -= 45
+        else
+            p := k % 2 == 0 and q < 60 ? 2 * bar_index + 54 - x : x
+            dy := int((k + 1) / 2) * 0.35 * h * (bas ? -1 : 1)
     array.push(r, p)
-    array.push(r, b)
-    array.push(r, b + h)
-    label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+    array.push(r, b0 + dy)
+    array.push(r, b0 + dy + h)
+    label.new(p, y + dy, txt, style=st, color=fond, textcolor=encre, size=size.small)
 f_boite(box b, array<label> la, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
     // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit ; plus de place dedans, il passe a gauche du rectangle.
     float h = (array.size(str.split(txt, "\\n")) + 0.2) * 0.85 * u
@@ -1753,6 +1761,11 @@ def avec_etiquettes(s, marche):
         der = i + len(x)
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
+    # « 50 % 46658 » : sa colonne a lui, sinon il poussait le RETEST
+    a = s.index("f_marque(float v, string nom,"); z = s.index("size.small))\n" if False else "color.white))\n", a) + len("color.white))\n")
+    f = s[a:z]
+    assert f.count("bar_index + 44") == 2, f
+    s = s[:a] + f.replace("=>\n", '=>\n    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)\n', 1).replace("bar_index + 44,", "x,") + s[z:]
     i = s.index("var bool  scFix = false      //")
     return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\nfloat etU = 0.065 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 

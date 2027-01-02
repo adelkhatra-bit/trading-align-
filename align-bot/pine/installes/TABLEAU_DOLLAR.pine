@@ -1648,8 +1648,9 @@ string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario 
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB)
 f_marque(float v, string nom, color c, color fond, string st) =>
-    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 44, v, color=c, width=2, style=line.style_dashed))
-    array.push(milieux, calc.f_eti(etR, etU, bar_index + 44, v, nom, st, fond, color.white))
+    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)
+    array.push(niveauxLiq, line.new(bar_index - 50, v, x, v, color=c, width=2, style=line.style_dashed))
+    array.push(milieux, calc.f_eti(etR, etU, x, v, nom, st, fond, color.white))
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
 f_bloc(float b, float h, color c, string nom, bool vif = false) =>
     if not na(b)

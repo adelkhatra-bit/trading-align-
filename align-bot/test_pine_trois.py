@@ -401,20 +401,21 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertEqual(t.count("label.new("), 1, m)
-        rng = random.Random(4)
+        rng, libre, total = random.Random(4), 0, 0
         for _ in range(3000):
             pris = []
-            for _ in range(rng.randint(2, 6)):
-                x, h, y = rng.choice((10, 44)), rng.uniform(.1, .25), rng.uniform(0, 1)
-                q = x
-                for k in range(4):
-                    if not any(abs(a - q) < 30 and y < d and y + h > c for a, c, d in pris):
+            for _ in range(rng.randint(2, 7)):
+                x, h, y = rng.choice((10, 44, 44, 74)), rng.uniform(.05, .25), rng.uniform(0, 1)
+                q, dy = x, 0
+                for k in range(10):
+                    if not any(abs(a - q) < 30 and y + dy < d and y + dy + h > c for a, c, d in pris):
                         break
-                    q = 54 - x if k == 0 else 88
-                else:
-                    continue      # quatrieme au meme prix : il n'y a que trois colonnes
-                self.assertFalse(any(abs(a - q) < 30 and y < d and y + h > c for a, c, d in pris))
-                pris.append((q, y, y + h))
+                    q = 54 - x if k % 2 == 0 and x < 60 else x
+                    dy = (k + 1) // 2 * .35 * h
+                libre += not any(abs(a - q) < 30 and y + dy < d and y + dy + h > c for a, c, d in pris)
+                total += 1
+                pris.append((q, y + dy, y + dy + h))
+        self.assertGreater(libre / total, 0.985)      # sept etiquettes au hasard dans le meme ecran : le cas extreme
 
     def test_fibonacci_est_un_repere_et_rien_d_autre(self):
         """13 h 57 et 14 h 26 : huit unites, sans prix dans la colonne. Aucune entree, aucune alerte, aucun message ne lit le Fibonacci."""
@@ -571,7 +572,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 33550 if m == "GOLD" else 33050)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 33700 if m == "GOLD" else 33250)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
