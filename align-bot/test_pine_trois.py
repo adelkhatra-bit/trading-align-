@@ -143,7 +143,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("scLibre", t)
             self.assertEqual(t.count("scAs := cote"), 1)
             self.assertIn("if teO or scVif and scAs == 0 and scPres", t)      # trace
-            self.assertIn("            if scPres\n                table.cell_set_text", t)      # tableau
+            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? nivTx : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
             self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
