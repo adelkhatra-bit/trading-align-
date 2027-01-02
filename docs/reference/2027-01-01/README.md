@@ -459,3 +459,36 @@ Variantes mesurees (BTC / or) : retour complet +146 / +14, avec filtre +250 / +1
 Or : 103 213 jetons pour 100 256. Solution prete : bibliotheque privee v2 (`pine_bibliotheque.py`, `essais/biblio/`), v1 telle quelle plus 17 fonctions deplacees ; compilee sans erreur, PAS publiee (accord a demander). `pine/trois/TABLEAU_GOLD.pine` est la version visee, pas celle installee (v80 = commit 7c6901e34).
 
 Chaine verifiee : 12 h 51 zone touchee et 13 h 10 zone cassee (v91), recues sur Telegram dans la meme minute. Aucun message v92 a 13 h 20.
+
+### 2 janvier 2027, 13 h 22 a 14 h 05 : or v81, dollar v65, BTC v93 installes
+
+Bibliotheque privee v2 publiee (accord de 13 h 22). Alertes : GOLD 6416896613, DOLLAR 6416892028, BTC 6416877471.
+- Un seul plan, fige jusqu'a son annulation : entree, SL et TP identiques de 13 h 50 a 14 h 04, et apres rechargement de la page.
+- VT Markets aussi sur l'entree validee.
+- Premiere entree en direct avec la regle du retour : LONG BTC 46994,33 a 13 h 34, stop a 13 h 37, -50 points.
+
+### 2 janvier 2027, 13 h 57 a 14 h 52 : module Fibonacci (sur la branche, PAS installe)
+
+Repere seul : ni entree, ni alerte, ni message. Aucune demande de donnees en plus (39, 37 et 40, comme avant). Code : `avec_fibo` dans `pine_trois.py`.
+- Huit unites, chacune sur sa propre impulsion (repli de 2 ATR pour confirmer un sommet ou un creux, impulsion d'au moins 4 ATR, sinon « - »).
+- Avant cloture : approche, zone touchee, PRET. Apres cloture seulement : CONFIRME, invalide. « ~ » : sommet ou creux encore provisoire.
+- 14 h 26, Adel : pas de prix dans la colonne. Il reste le sens, le niveau et l'etat.
+- « Aligne » demande maintenant le Fibonacci dans le meme sens. Bandeau : une ligne, unites d'accord et unites contraires.
+
+Controle par un calcul independant, 24 cas : BTC 8/8 ; or 7/8 et dollar 6/8 du premier coup, les trois ecarts venant de la derniere bougie d'un marche ferme (identiques une fois cette bougie traitee comme TradingView la traite).
+Unite 1 min du BTC suivie en direct : 416 releves, 1 ecart (releve pendant un changement de prix).
+Ce controle a trouve une vraie erreur : `for i = tj to 4` compte a l'envers quand tj vaut 5 et effacait la confirmation. Corrigee, avec un test.
+
+Etude (`ETUDE_FIBONACCI.csv`, environ 250 000 bougies TradingView, sans regarder le futur) : rebond d'un ATR avant cassure d'un ATR.
+
+| Marche | 23,6 | 38,2 | 50 | 61,8 | 78,6 | Niveaux temoins (30, 44, 56, 70) |
+|---|---|---|---|---|---|---|
+| BTC | 46,0 | 43,5 | 44,6 | 44,7 | 44,5 | 43,1 a 45,5 |
+| Or | 44,9 | 48,3 | 45,7 | 49,8 | 45,2 | 48,1 a 49,6 |
+| Dollar | 47,0 | 46,1 | 47,0 | 45,7 | 46,0 | non mesures |
+
+Les niveaux Fibonacci ne font pas mieux que des niveaux pris au hasard. L'accord avec les grandes unites n'ajoute rien de regulier.
+
+Place : l'or depasse la limite (102 712 pour 100 256). Bibliotheque v3 prete (`pine/bibliotheque/`), v2 telle quelle plus quatre fonctions, PAS publiee. Fichiers a installer : `pine/installes/`.
+
+Telegram : news du meme evenement annoncee deux fois (14 h 04 et 14 h 34). Cause : seule l'IA jugeait « deja annonce ». Regle fixe ajoutee dans #1823, avec la lecture rapide du tableau. PAS fusionnee.
