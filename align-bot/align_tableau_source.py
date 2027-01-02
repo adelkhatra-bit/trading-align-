@@ -881,6 +881,8 @@ ZONE TOUCHÉE|ZONE TOUCHED
 Si l'entrée vient de ce trait, le SL et les TP seront recalculés.|If the entry comes from this line, SL and TPs will be recalculated.
 zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min|15 min zone to watch, entry only after a 5 and 15 min overload
 entree a la cloture de cette bougie|entry at the close of that candle
+puis entree au retour sur la ligne|then entry when price returns to the line
+puis entrée au retour sur la ligne|then entry when price returns to the line
 de la zone|from the zone
 rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 

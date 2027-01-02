@@ -4852,6 +4852,9 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
 TABLEAU_TELEGRAM_ACTIF = True
 TABLEAU_PUBLIC_ACTIF = True
 TABLEAU_SONDE_S = 20
+# 2 janvier 2027 : huit envois sur huit arrivaient 11 à 26 s après la clôture 1 min, uniquement à cause de cette cadence. TradingView n'envoie qu'à la
+# clôture : lecture toutes les 3 s pendant les 20 premières secondes de chaque minute, 20 s ensuite. Environ 20 000 lectures par jour pour deux marchés.
+TABLEAU_SONDE_RAPIDE_S, TABLEAU_FENETRE_S = 3, 20
 _TABLEAU_DERNIERE_SONDE = {"t": 0.0}
 
 
@@ -5265,6 +5268,11 @@ def noter_statut(etat, evt, statut, maintenant):
         del journal[vieux]
 
 
+def cadence_tableau(maintenant):
+    """Secondes entre deux lectures du relais : rapide juste après chaque clôture 1 min, normale le reste du temps."""
+    return TABLEAU_SONDE_RAPIDE_S if maintenant % 60 < TABLEAU_FENETRE_S else TABLEAU_SONDE_S
+
+
 def diffuser_tableau(etat, now=None, lecteur=None):
     """Annonce les évènements ALIGN TABLEAU au propriétaire, puis aux abonnés. Retourne le nombre livré au propriétaire.
 
@@ -5274,7 +5282,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         return 0
     maintenant = time.time() if now is None else now
     if lecteur is None:
-        if maintenant - _TABLEAU_DERNIERE_SONDE["t"] < TABLEAU_SONDE_S:
+        if maintenant - _TABLEAU_DERNIERE_SONDE["t"] < cadence_tableau(maintenant):
             return 0
         _TABLEAU_DERNIERE_SONDE["t"] = maintenant
     lecteur = lecteur or lire_tableau
