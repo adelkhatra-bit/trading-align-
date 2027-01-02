@@ -1778,8 +1778,8 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    [ouvrir ? vSens : 0, vEnt, vStop, gBk ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3]
-[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA, zG, zE, zP1, zO1, zO3] = request.security(syminfo.tickerid, "1", f_moteur())
+    [ouvrir ? vSens : 0, vEnt, vStop, gBk ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3, vSens, vSui, vObj2, vObj3]
+[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA, zG, zE, zP1, zO1, zO3, zV, zSu, zT2, zT3] = request.security(syminfo.tickerid, "1", f_moteur())
 plot(eS, "eS", display=display.data_window)
 plot(eE, "eE", display=display.data_window)
 plot(eP, "eP", display=display.data_window)
@@ -1797,3 +1797,7 @@ plot(zE, "zE", display=display.data_window)
 plot(zP1, "zP1", display=display.data_window)
 plot(zO1, "zO1", display=display.data_window)
 plot(zO3, "zO3", display=display.data_window)
+plot(zV, "zV", display=display.data_window)
+plot(zSu, "zSu", display=display.data_window)
+plot(zT2, "zT2", display=display.data_window)
+plot(zT3, "zT3", display=display.data_window)
