@@ -17609,6 +17609,8 @@ def annonces_et_sessions(etat, maintenant, derniers):
             vus.append(f"evr{cle_evt}")
             lr = []
             for mk, rr in (derniers or {}).items():
+                if mk == "GOLD" and not cme_ouvert(maintenant):      # samedi 2 janvier 2027, 15 h 05 : une « réaction » de l'or, marché fermé
+                    continue
                 apres = [x for x in rr.get("m1", []) if x.get("t", 0) >= e["t"]]
                 if apres:
                     o0 = apres[0]["o"]; c1 = apres[-1]["c"]
@@ -17635,7 +17637,7 @@ def annonces_et_sessions(etat, maintenant, derniers):
         # Adel, 28 décembre : « qu'on ait le retour du discours, si c'est favorable pour le BTC ou le Gold ». À 5 min un discours commence à peine :
         # second bilan à 30 min, sur le prix réel. Une seule fois ; perdu plutôt que tardif au-delà d'une heure.
         if parole and 30 * 60 <= -reste <= 60 * 60 and f"evb{cle_evt}" not in vus:
-            faits = [(mk, economic_news.reaction(mk, (derniers or {}).get(mk, {}).get("m1"), e["t"])) for mk in MARCHES]
+            faits = [(mk, economic_news.reaction(mk, (derniers or {}).get(mk, {}).get("m1"), e["t"])) for mk in MARCHES if mk != "GOLD" or cme_ouvert(maintenant)]
             if any(x for _, x in faits):
                 vus.append(f"evb{cle_evt}")
                 out.append(annonce(f"🎤 RETOUR DU DISCOURS — {e['titre']}\n🕒 Commencé à {heure(e['t'])}\n"
