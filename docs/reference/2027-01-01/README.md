@@ -352,3 +352,21 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 **À savoir**
 - LONG du 1er janvier 22 h 36 (47 997,76, SL 47 267,70) : SL franchi à 23 h 42, sortie jamais annoncée sur Telegram, car l'alerte qui le suivait avait été remplacée à 23 h 17. Le robot le croit encore ouvert.
 - SHORT de 0 h 22 : pré-alerte seulement (entrée visée 47 527,72). Le prix a plafonné à 47 441, jamais d'entrée validée ; la v87 posée à 0 h 25 a recalculé et affiché le scénario suivant.
+
+## 2 janvier 2027, 0 h 35 à 1 h 15 : nettoyage, correction, diagnostic
+
+### PRODUCTION
+- Telegram : 28 messages périmés (depuis le 1er janvier 20 h) effacés dans ALIGN BTC, VIP et Gratuit, 84 au total. Or : rien à effacer.
+- PR 1821 fusionnée (d4f2f434) : sortie du LONG de 22 h 36 annoncée à 01:01 (SL 47267.70, -730.06 points, vue dans ALIGN BTC), code Topstep ALIGNTRADINGLIVE, -50 % jusqu'au 31/01/2027 puis -15 %.
+- Aucune règle d'entrée, aucun indicateur, aucune alerte TradingView touchés.
+
+### ANALYSE
+- La pré-alerte (`scP`, tiré de `f_cible`) et l'entrée (`bks` : order block / breaker block 15 min) ne regardent pas le même niveau. `scE` 1 à 3 est un affichage : il n'ouvre jamais de position.
+- « RETEST CONFIRME » n'est donc pas une entrée. 0 h 42 à 0 h 50 : pré-alerte short 47288.80, touchée, « confirmée », invalidée à 47362.13. Moteur fermé jusqu'à 01:00 (DEBUT_MOTEUR).
+- RSI 1, 3, 5, 15, 60, 240 min : une requête par unité. MACD : 1 min seulement. Volume : aucune utilisation dans les trois fichiers, alors que CRYPTO:BTCUSD le fournit.
+
+### SIMULATION (BTC, 22 décembre au 2 janvier, données TradingView, rejeu approché, pas une validation en direct)
+- 252 zones testées. RSI 1 ET 3 min en surcharge au contact : tient 19 % (3/20 puis 6/28). Aucun des deux : 45 % (16/34 puis 19/44).
+- Règle d'entrée actuelle : 33 trades, 15 gagnants, +1028 points (frais 10). Attendre que 1 et 3 min se remplissent puis se vident : 9 trades, 3 gagnants, +60.
+- Chasse de l'extrême 4 h avec volume x2 : 69 trades, 25 gagnants, +851, mais +161 avec 20 points de frais : trop fragile. Filtre de tendance 1 h : +728, moins bien.
+- 84 contacts : 34 valides, 18 refusés par MACD ou moitié de range, 14 par la tendance 3/5 min, 8 par la surcharge, 10 sans réaction.
