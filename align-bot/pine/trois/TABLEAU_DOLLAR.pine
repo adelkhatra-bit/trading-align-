@@ -327,7 +327,7 @@ type Etat
     float rtAH
     float rtVB
     float rtVH
-    int mac = 0
+    array<int> mac
 
 f_dirM() =>
     [a, b, c, d] = calc.f_dir()
@@ -335,7 +335,7 @@ f_dirM() =>
     var float pic = na
     bool cr = h * h[1] < 0
     pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))
-    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic))))) + 50]
+    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]
 
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
@@ -1412,7 +1412,7 @@ f_moteur() =>
     float rvH = na
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(zb) : na, vives ? array.copy(zh) : na, vives ? array.copy(zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(m1 + 101 * (101 * (m5 + 101 * (m15 + 101 * (m60 + 101 * (m240 + 101 * mJ))))))) : na
+    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(zb) : na, vives ? array.copy(zh) : na, vives ? array.copy(zt) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, vives ? array.from(m1, 0, m5, m15, m60, m240, mJ) : na) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -1853,14 +1853,13 @@ f_voyant(int col, int r, string s, color c, int pret) =>
     table.cell(t, col, r, s, text_color=pret != 0 ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret != 0 ? calc.f_teinte(pret, false) : color.from_gradient(18, 0, 100, #0b0e14, c))
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
-array<int> mV = array.new<int>(11, 0)
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
     f_voyant(1, r, calc.f_fleche(d), calc.f_teinte(d, calc.f_douteSens(d, v)), 0)
     f_voyant(2, r, calc.f_rsi(v, rt), calc.f_teinte(v > 50 ? 1 : -1, calc.f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
     f_voyant(3, r, calc.f_surcharge(v), #ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)
     f_voyant(4, r, calc.f_fleche(b), calc.f_teinte(b, false), 0)
-    int q = array.get(mV, r)
+    int q = r == 10 ? mW : r == 4 ? m3 : array.get(etat.mac, r - 3)
     int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)
     f_voyant(5, r, calc.f_fleche(q) + " " + str.tostring(pc) + "%", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)
     int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0
@@ -1888,10 +1887,6 @@ if barstate.islast
     f_titre(7, "Cloture")
     f_titre(5, "MACD")
     f_titre(6, "Aligne")
-    int mR = etat.mac
-    for i = 3 to 10
-        array.set(mV, i, (i == 10 ? nz(mW, 50) : i == 4 ? nz(m3, 50) : mR % 101) - 50)
-        mR := int(mR / 101)
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
     f_duree(4, "3 min", "3", nz(d3brut), rsi3, rt3, nz(bg3))
     f_duree(5, "5 min", "5", nz(d5), rsi5, etat.rt5, nz(etat.bg5))

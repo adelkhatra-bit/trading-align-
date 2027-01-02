@@ -1302,7 +1302,7 @@ def avec_lecture(s, marche):
     for a, b in (
         # MACD 12, 26, 9 de chaque unite. 12 h 44 : « le pourcentage ; a 100 %, le marche se retourne sur l'unite de temps ». Part du chemin deja faite entre le plus fort
         # ecart de la vague et le croisement ; 100 % = la MACD vient de croiser, pendant cette bougie. Meme lecture que le RSI : la fleche est le sens en cours, puis le nouveau a 100 %.
-        # 101 valeurs par unite, un seul nombre. 12 h 53 : colonne « Aligne » avant la cloture, LONG ou SHORT quand tendance, RSI, bougie et MACD vont du meme cote, sans surcharge.
+        # 12 h 53 : colonne « Aligne » avant la cloture, LONG ou SHORT quand tendance, RSI, bougie et MACD vont du meme cote, sans surcharge.
         ("[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, \"3\", calc.f_dir())", "[d3brut, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, \"3\", f_dirM())") if dol else
         ("    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, \"3\", calc.f_dir())\n", "    [d3, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, \"3\", f_dirM())\n"),
         ("    [d5,   rsi5, rt5, bg5]   = request.security(syminfo.tickerid, \"5\",   calc.f_dir())\n", "    [d5,   rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, \"5\",   f_dirM())\n"),
@@ -1312,17 +1312,14 @@ def avec_lecture(s, marche):
         ("    [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, \"D\",   calc.f_dir())\n", "    [dD,   rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, \"D\",   f_dirM())\n"),
         ("    [d1,   rsi1, rt1, bg1]   = calc.f_dir() ", "    [d1,   rsi1, rt1, bg1, m1]   = f_dirM() "),
         ("[dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, \"W\", calc.f_dir(), calc_bars_count=300)", "[dWbrut, rsiW, rtW, bgW, mW] = request.security(syminfo.tickerid, \"W\", f_dirM(), calc_bars_count=300)"),
-        (("    float rtVH\n" if dol else "    int mcS = 0\n\n"), ("    float rtVH\n" if dol else "    int mcS = 0\n") + "    int mac = 0\n\nf_dirM() =>\n    [a, b, c, d] = calc.f_dir()\n    [_, _, h] = ta.macd(close, 12, 26, 9)\n"
+        (("    float rtVH\n" if dol else "    int mcS = 0\n\n"), ("    float rtVH\n" if dol else "    int mcS = 0\n") + "    array<int> mac\n\nf_dirM() =>\n    [a, b, c, d] = calc.f_dir()\n    [_, _, h] = ta.macd(close, 12, 26, 9)\n"
          "    var float pic = na\n    bool cr = h * h[1] < 0\n    pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))\n"
-         "    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic))))) + 50]\n\n"),
-        (("raB, raH, rvB, rvH) : na" if dol else "int(math.sign(mcd - mcd[1]))) : na"), ("raB, raH, rvB, rvH" if dol else "int(math.sign(mcd - mcd[1]))") + ", int(m1 + 101 * (" + ("101 * (" if dol else "m3 + 101 * (")
-         + "m5 + 101 * (m15 + 101 * (m60 + 101 * (m240 + 101 * mJ))))))) : na"),
+         "    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]\n\n"),
+        (("raB, raH, rvB, rvH) : na" if dol else "int(math.sign(mcd - mcd[1]))) : na"), ("raB, raH, rvB, rvH" if dol else "int(math.sign(mcd - mcd[1]))") + ", vives ? array.from(m1, " + ("0" if dol else "m3") + ", m5, m15, m60, m240, mJ) : na) : na"),
         ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 8, 26, border_width=1)"),
         ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 7, 25)\n"),
-        ("    f_titre(5, \"Cloture\")\n", "    f_titre(7, \"Cloture\")\n    f_titre(5, \"MACD\")\n    f_titre(6, \"Aligne\")\n    int mR = etat.mac\n    for i = 3 to 10\n"
-         "        array.set(mV, i, (i == 10 ? nz(mW, 50) : " + ("i == 4 ? nz(m3, 50) : " if dol else "") + "mR % 101) - 50)\n        mR := int(mR / 101)\n"),
-        ("f_duree(int r, string nom,", "array<int> mV = array.new<int>(11, 0)\nf_duree(int r, string nom,"),
-        ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = array.get(mV, r)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
+        ("    f_titre(5, \"Cloture\")\n", "    f_titre(7, \"Cloture\")\n    f_titre(5, \"MACD\")\n    f_titre(6, \"Aligne\")\n"),
+        ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = r == 10 ? mW : " + ("r == 4 ? m3 : " if dol else "") + "array.get(etat.mac, r - 3)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
          "    f_voyant(5, r, calc.f_fleche(q) + \" \" + str.tostring(pc) + \"%\", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)\n"
          "    int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0\n"
          "    f_voyant(6, r, al == 0 ? \"-\" : al == 1 ? \"LONG\" : \"SHORT\", color.gray, al)\n    table.cell(t, 7, r, calc.f_reste(ut)"),
