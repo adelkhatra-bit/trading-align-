@@ -2836,7 +2836,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scE := 2
             scK := 0
             scT := time
-        else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
+        else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS and not scDit)
             scFix := false
             scZo := false
             scVu := false
@@ -3032,6 +3032,7 @@ if envoiScen and bonneUT and barstate.isconfirmed
         mvBip := time
     if scNeuve
         scDit  := true
+        scVu   := scFix      // annonce = trace, des la meme minute
         scPreL := scE == 1 and scS == 1 ? time : scPreL
         scPreS := scE == 1 and scS == -1 ? time : scPreS
         scBip  := time

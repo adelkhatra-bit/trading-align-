@@ -236,7 +236,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             trace = t[t.index("\n    if scPres\n") + 1:t.index("if barstate.islast and bonneUT and voirScen\n")]
             self.assertIn('"A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
-            self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", trace)
+            self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : i == 0 and scE > 1", trace)
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted)", trace)
             self.assertIn('" prevu\\n" + ' + ("calc.f_px(v)" if m == "DOLLAR" else "f_trio(v)"), trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
@@ -452,7 +452,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(re.findall(r"(?m)^ *gel := (.*)$", code), (["zP"] if m != "DOLLAR" else []) + ["array.from(scP, scSL, scT1, scT2, scT3)"], m)      # a la naissance du plan, nulle part ailleurs
             self.assertIn("if bonneUT and barstate.isconfirmed\n    if scN == time and not scZo\n        gel := ", t)
             self.assertEqual(len(re.findall(r"(?m)^ *scP +:= ", code)), 2 if m != "DOLLAR" else 1)
-            self.assertIn("else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)", t)
+            self.assertIn("else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS and not scDit)", t)
             self.assertNotIn("scAs", t)      # un seul plan : celui de la zone annoncee devient celui du scenario
             if m != "DOLLAR":
                 self.assertEqual(re.findall(r"(?m)^ *ecF := (.*)$", code), ["ecartTop"] * 3)

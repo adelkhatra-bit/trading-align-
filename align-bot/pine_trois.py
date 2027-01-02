@@ -2146,7 +2146,8 @@ def avec_annonce_tenue(s, marche):
     for a, b in (("bool autreN = ici > 1.25 and (", "bool autreN = not scDit and ici > 1.25 and ("),
                  ("* scS >= 0 or time - scT > 14400000", "* scS >= 0 or time - scT > (scDit ? 3600000 : 14400000)"),
                  ("if tenu and tch == 0\n", "if tenu and (tch == 0 or scDit and tch != scS)\n"),
-                 ("else if tenu ? tch != 0 : scE <= 1", "else if tenu ? tch != 0 and not scDit : scE <= 1"),
+                 ("else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)", "else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS and not scDit)"),
+                 ("    if scNeuve\n        scDit  := true\n", "    if scNeuve\n        scDit  := true\n        scVu   := scFix      // annonce = trace, des la meme minute\n"),
                  (": i == 1 ? #b8560b : color.gray", f": i == 1 ? #b8560b : i == 0 and {cli} ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray"),
                  ("width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted))", f"width=i == 1 ? 3 : i == 0 ? ({cli} ? 4 : 2) : 1, style=line.style_dotted))")):
         assert s.count(a) == 1, (marche, s.count(a), a)
