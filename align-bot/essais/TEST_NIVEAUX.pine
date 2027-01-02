@@ -1,23 +1,32 @@
 //@version=6
-// Mesure : une lecture 1 h faite DANS la lecture 1 min connait-elle la fin de l'heure avant l'heure ? Jamais installe.
+// Mesure : une LISTE lue dans une unite superieure connait-elle la fin de la bougie avant l'heure ? Jamais installe.
 indicator("ALIGN ESSAIS", shorttitle="ALIGN ESSAIS", overlay=true)
-f_h() =>
-    var float c = na
+f_liste() =>
+    var array<float> c = array.new<float>()
     if barstate.isconfirmed
-        c := close
-    c
+        array.push(c, close)
+        if array.size(c) > 50
+            array.shift(c)
+    array.copy(c)
+f_avant() =>
+    var array<float> c = array.new<float>()
+    array<float> r = array.copy(c)
+    if barstate.isconfirmed
+        array.push(c, close)
+        if array.size(c) > 50
+            array.shift(c)
+    r
+f_der(array<float> x) => na(x) ? na : array.size(x) == 0 ? na : array.last(x)
 f_m() =>
-    a = request.security(syminfo.tickerid, "60", close)
-    b = request.security(syminfo.tickerid, "60", close[1], lookahead=barmerge.lookahead_on)
-    d = request.security(syminfo.tickerid, "60", f_h())
-    e = request.security(syminfo.tickerid, "60", close, lookahead=barmerge.lookahead_off)
-    g = request.security(syminfo.tickerid, "60", f_h()[1], lookahead=barmerge.lookahead_on)
-    [a, b, d, e, g]
-[a, b, d, e, g] = request.security(syminfo.tickerid, "1", f_m())
-h = request.security(syminfo.tickerid, "60", close)
-plot(a, "dedans")
-plot(b, "sur")
-plot(d, "dedansConfirme")
-plot(e, "dedansOff")
-plot(g, "surConfirme")
-plot(h, "dehors")
+    a = request.security(syminfo.tickerid, "60", f_liste())
+    b = request.security(syminfo.tickerid, "60", f_avant())
+    c = request.security(syminfo.tickerid, "60", f_avant(), lookahead=barmerge.lookahead_on)
+    d = request.security(syminfo.tickerid, "60", close)
+    [f_der(a), f_der(b), f_der(c), d]
+[a, b, c, d] = request.security(syminfo.tickerid, "1", f_m())
+e = request.security(syminfo.tickerid, "60", f_liste())
+plot(a, "listeDedans")
+plot(b, "avantDedans")
+plot(c, "avantSur")
+plot(d, "nombre")
+plot(f_der(e), "listeDehors")
