@@ -1,6 +1,6 @@
 //@version=6
 indicator("TABLEAU GOLD", shorttitle="TABLEAU GOLD", overlay=true, max_lines_count=120, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
-import adel_khatra/ALIGN_TABLEAU_CALCULS/15 as calc
+import adel_khatra/ALIGN_TABLEAU_CALCULS/16 as calc
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -2979,7 +2979,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
     // 18 h 29 : « il me met le long en rouge ». Une seule regle : LONG en vert, SHORT en rouge, SL en orange. Chaque case prend la couleur du sens ECRIT dedans.
     // 18 h 51 et 19 h 48 : « si la position est deja partie, je ne vois pas pourquoi on voit encore le point d'entree et les TP », « attendre qu'il approche
     // le point d'entree ». Visible de la pre-alerte (un ATR 15 min) jusqu'au retest ; retire quand le prix en est reparti. Affichage seul.
-    array<string> scMots = array.from(scU == 0 ? "REPERE, pas d'entree :" : "A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
+    array<string> scMots = array.from(scU == 0 ? "SANS ENTREE ·" : "A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")
     bool  scPres = scVu
     color scC  = scS == 1 ? #1b8f5a : scS == 0 ? #5d606b : #c0392b
     table.cell_set_text(t, 0, 1, entV + "\nSCENARIO " + scMot + " : " + scEtat + "\n" + mvT + "ACTION : " + scAction + "\n" + scZ + scNivx + scMq + scSui + fbT)
