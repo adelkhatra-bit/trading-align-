@@ -590,6 +590,29 @@ class TroisTableaux(unittest.TestCase):
             self.assertLessEqual(mots(s), 34200 if m == "GOLD" else 33700)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
+class FinDePreAlerte(unittest.TestCase):
+    """2 janvier 2027, 16 h 51 : VENTE 46669.35 annoncée, zone traversée par une seule bougie 1 min, aucune annulation envoyée."""
+    def test_chaque_pre_alerte_de_zone_garde_sa_reference_jusqu_a_sa_fin(self):
+        for m in p.MARCHES:
+            s = p.final(m)
+            bloc = s.split("string caZ = scenZone\n")[1].split("float suivB")[0]
+            self.assertIn("(anS == 1 ? close < anB : close > anH)", bloc)
+            self.assertIn("caZ := anZ\n", bloc)
+            self.assertEqual(s.count("f_jss(caZ, pCassee)"), 1)
+            self.assertLess(s.index("anZ := scenZone"), s.index("string caZ = scenZone"))
+
+    def test_un_retest_annonce_dont_le_sl_est_franchi_est_invalide(self):
+        for m in p.MARCHES:
+            s = p.final(m)
+            self.assertEqual(s.count("bool perdu = (close - array.get(gel, 1)) * scS < 0"), 1)
+            self.assertIn("scE := perdu or scVu and not autreN ? 5 : 0", s)
+
+    def test_le_moteur_ne_lit_rien_de_ce_suivi(self):
+        for m in p.MARCHES:
+            moteur = p.final(m).split("f_moteur() =>")[1].split("Etat lu =")[0]
+            for x in ("anS", "anZ", "perdu", "caZ"):
+                self.assertNotRegex(moteur, rf"\b{x}\b")
+
 
 if __name__ == "__main__":
     unittest.main()

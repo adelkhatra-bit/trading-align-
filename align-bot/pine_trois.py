@@ -1855,6 +1855,28 @@ def avec_jour(s, marche):
     return s
 
 
+def avec_fin_annoncee(s):
+    """2 janvier 2027, 16 h 51 : VENTE prevue a 46669.35 (SL 46719.35) envoyee sur Telegram ; a 16 h 52 une seule bougie traverse la zone et ferme a plus de 150 points au-dela. Aucune
+    annulation : le suivi exigeait un contact sur une bougie PRECEDENTE, et il etait deja passe a la zone d'achat plus proche ; le robot, lui, n'accepte une annulation qu'avec la reference
+    de la pre-alerte envoyee. Chaque pre-alerte de zone garde donc sa reference et sa zone jusqu'a sa fin. Meme trou pour un retest annonce : SL franchi sans contact, le plan restait
+    affiche ou changeait sans le dire. Messages et plan dessine seulement : le moteur ne lit rien de tout cela."""
+    def r(a, b, n=1):
+        nonlocal s
+        assert s.count(a) == n, (s.count(a), a[:130])
+        s = s.replace(a, b)
+    r("if zoneArrivee\n", "var int   anS = 0      // la pre-alerte de zone en attente de sa fin : sens, zone, reference\nvar float anB = na\nvar float anH = na\nvar string anZ = \"\"\nif zoneArrivee\n")
+    l = next(x for x in s.split("\n") if 'f_info(tArr, "ZONE_APPROCHEE"' in x)
+    r(l + "\n", l + "\n        if nz(d240) != -arrSens\n            anS := arrSens\n            anB := arrBas\n            anH := arrHaut\n            anZ := scenZone\n")
+    r("if pCassee != 0\n", "string caZ = scenZone\nif vSens != 0 or gOn\n    anS := 0\nelse if barstate.isconfirmed and anS != 0 and (anS == 1 ? close < anB : close > anH)\n    pCassee := anS\n    pCasseeB := anB\n"
+      "    pCasseeH := anH\n    caZ := anZ\n    anS := 0\nif pCassee != 0\n")
+    r("f_jss(scenZone, pCassee)", "f_jss(caZ, pCassee)")
+    i = s.index("            if autreN or scVu and ici > 1.5 "); j = s.index("                scT := time\n", i)
+    bloc = s[i:j]
+    neuf = bloc.replace("            if autreN or ", "            bool perdu = (close - array.get(gel, 1)) * scS < 0      // SL franchi sans contact : annule, et dit\n            if perdu or autreN or ", 1).replace("scE := scVu and not autreN ? 5 : 0", "scE := perdu or scVu and not autreN ? 5 : 0")
+    assert neuf.count("perdu") == 3
+    return s[:i] + neuf + s[j:]
+
+
 def avec_plan_fixe(s, marche):
     """2 janvier 2027, 15 h 33 : « une fois qu'elles ont ete en prealerte, elles restent fixes, il n'y a que le prix du marche qui bouge ». Constate en direct : entree TopStep annoncee 47065
     a 15 h 28, 47040 au tableau a 15 h 35. Quatre causes : (1) un nouveau calcul remplacait l'entree, le SL et les TP d'une pre-alerte encore en attente ; (2) le SL etait recalcule avec l'ATR
@@ -1907,7 +1929,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))
+        return avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche))))
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1916,7 +1938,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))
+    return avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche))))
 
 
 def _toujours(l, fixes):

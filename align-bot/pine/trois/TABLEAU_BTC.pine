@@ -2650,6 +2650,10 @@ f_retenir(float x, float y) =>
     0
 bool zoneArrivee = bonneUT and barstate.isconfirmed and not enPos and not gOn and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 array<float> zP = na      // la zone annoncee a l'instant : elle devient le plan
+var int   anS = 0      // la pre-alerte de zone en attente de sa fin : sens, zone, reference
+var float anB = na
+var float anH = na
+var string anZ = ""
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut, arrVuBas, arrVuHaut, arrVuT, arrVuLoin)
         f_retenir(arrBas, arrHaut)
@@ -2661,6 +2665,11 @@ if zoneArrivee
         scenSens := arrSens
         string tArr = f_texteZone(arrSens, arrBas, arrHaut, arrRang, arrSens == 1 ? a1Touches : v1Touches, arrSens == 1 ? a1Dist : v1Dist, false, arrSens == 1 ? cP : cQ)
         f_info(tArr, "ZONE_APPROCHEE", f_jss(scenZone, arrSens) + calc.f_jp("zone_low", arrBas) + calc.f_jp("zone_high", arrHaut))
+        if nz(d240) != -arrSens
+            anS := arrSens
+            anB := arrBas
+            anH := arrHaut
+            anZ := scenZone
 // ═══ SCENARIO SUIVI SANS ENTREE ═══
 // Adel, 27 decembre 16 h 12 : « le marche est venu dans la zone numero 1 short, il l'a testee, ensuite il a casse la zone du bas. Donc le
 // short etait valide ». La 4 h etait contre : aucune entree, et Telegram restait muet. Memes etapes que le moteur (contact, structure
@@ -2843,6 +2852,15 @@ if pTouchee and (close - (pS == 1 ? pH : pB)) * pS >= -0.25 * atr15
         scenSens := pS
         string tTou = f_texteZone(pS, pB, pH, prT, array.get(zt, prT), 0.0, true, pC)
         f_info(tTou, "ZONE_APPROCHEE", f_jss(scenZone, pS) + calc.f_jp("zone_low", pB) + calc.f_jp("zone_high", pH))
+string caZ = scenZone
+if vSens != 0 or gOn
+    anS := 0
+else if barstate.isconfirmed and anS != 0 and (anS == 1 ? close < anB : close > anH)
+    pCassee := anS
+    pCasseeB := anB
+    pCasseeH := anH
+    caZ := anZ
+    anS := 0
 if pCassee != 0
     float suivB = pCassee == 1 ? a1Bas  : v1Bas
     float suivH = pCassee == 1 ? a1Haut : v1Haut
@@ -2852,7 +2870,7 @@ if pCassee != 0
          + "\nPrix  " + calc.f_px(close)
          + (autre ? "\nProchaine zone " + (pCassee == 1 ? "d'achat  " : "de vente  ") + f_de(suivB, suivH) : "")
          + "\nInformation seulement, attends ENTRY READY."
-    f_info(tMort, "PREPARATION", f_jss(scenZone, pCassee))
+    f_info(tMort, "PREPARATION", f_jss(caZ, pCassee))
 // Adel, 27 decembre 22 h 13 : « il a ete tape 2 fois, il n'a pas signale la prealerte ». Le BTC revenait sur son sommet (50 285, puis 50 270)
 // avant une chute de 630 points, sans aucune zone connue a cet endroit. Information seulement, une fois toutes les 4 h par cote : prendre ces
 // retours contre la 4 h perd (-10 042 et -16 868 points, 122 jours).
@@ -3187,9 +3205,10 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             float memeC = scS == 1 ? natL : natS
             float ici = math.abs(close - scP) / scLoin
             bool autreN = ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
-            if autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
+            bool perdu = (close - array.get(gel, 1)) * scS < 0      // SL franchi sans contact : annule, et dit
+            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000 or scU < 0 and (scS == 1 ? nz(etat.bAh) < scP : nz(etat.bVb, 1e10) > scP)
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
-                scE := scVu and not autreN ? 5 : 0
+                scE := perdu or scVu and not autreN ? 5 : 0
                 scT := time
         if tenu and tch == scS
             scE := 2
