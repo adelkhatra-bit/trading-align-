@@ -2892,7 +2892,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
                 scE := loinS > 2 * atr15 or time - scT > 14400000 or scOk and mvV == scS and loinS > atr15 and math.abs(close - autre) < atr15 ? 0 : loinS > 0 ? 3 : 2
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
-        if not na(zP) and scE % 5 < 2 and nz(d240) != -arrSens
+        if not na(zP) and scE % 5 < 2 and nz(d240) != -arrSens and (close - array.get(zP, 0)) * arrSens >= -0.1 * atr15
             scS := arrSens
             scP := array.get(zP, 0)
             scB := arrBas

@@ -1431,7 +1431,7 @@ if scFix and scE == 1
 // Le declencheur est AU niveau, jamais plus loin""")
     r("scE == 5 and time - scT >= 180000 ? 0 : scE\n", "scE == 5 and time - scT >= 60000 ? 0 : scE\n"); r("Nouveau scenario dans 3 minutes.", "Nouveau scenario dans 1 minute.")
     r("(close - scP) * scS < -slMax or not scOk and note", "(close - array.get(gel, 1)) * scS < 0 or not scOk and note")
-    adopter = "" if dol else """        if not na(zP) and scE % 5 < 2 and nz(d240) != -arrSens
+    adopter = "" if dol else """        if not na(zP) and scE % 5 < 2 and nz(d240) != -arrSens and (close - array.get(zP, 0)) * arrSens >= -0.1 * atr15
             scS := arrSens
             scP := array.get(zP, 0)
             scB := arrBas

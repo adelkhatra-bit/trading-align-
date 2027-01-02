@@ -197,8 +197,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             self.assertIn("= f_cible(1, math.min(low, low[1]))", t)
             self.assertIn("= f_cible(-1, math.max(high, high[1]))", t)
-            self.assertIn("int   scVu = scAs != 0 ? scAs : scS", t)
-            self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scVu == 1 ? #1b8f5a : #c0392b)", t)
+            self.assertIn("table.cell_set_bgcolor(t, 0, 2 + DECAL, scS == 1 ? #1b8f5a : #c0392b)", t)
             self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", t)
             self.assertNotIn("mvC ? #b8560b", t)
 
@@ -218,10 +217,9 @@ class TroisTableaux(unittest.TestCase):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            self.assertIn("bool  scPres = (close - scP) * scS <= (scOk ? 2 * avance : scLoin)", t)
-            self.assertIn("if scVif and (scE == 1 or scPres) or scAs != 0", t)
-            self.assertIn("pd <= arrPortee and (close - (cote == 1 ? ph : pb)) * cote <= atr15", t)
-            self.assertIn("cote <= atr15 and (close - (cote == 1 ? ph : pb)) * cote >= -0.1 * atr15 and (close - array.get(zs, pr)) * cote > 0", t)
+            self.assertIn("bool  scPres = scVu\n", t)
+            self.assertIn("if scFix and (scE == 1 or scPres)\n", t)
+            self.assertIn("scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin and (close - array.get(gel, 2)) * scS < 0) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))", t)
             self.assertIn("int   pP = (close - pC) * pS > atr15 or time - pCas > 3600000 ? 0 : pS", t)
 
     def test_le_moteur_ne_change_pas_sans_le_dire(self):
@@ -235,7 +233,7 @@ class TroisTableaux(unittest.TestCase):
         """20 h 14 et 21 h 04 : l'entree donnee par le tableau est tracee, avec le meme dessin que le plan prevu de l'or ."""
         for m in p.MARCHES:
             t = p.final(m)
-            trace = t[t.index("    if scVif and scAs == 0 and scPres\n"):t.index("// REPLI PROBABLE")]
+            trace = t[t.index("\n    if scPres\n") + 1:t.index("// REPLI PROBABLE")]
             self.assertIn('array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
             self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", trace)
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted)", trace)
@@ -243,7 +241,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
             self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
             self.assertIn("f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15", t)
-            self.assertIn("    for [i, v] in scPx\n        if not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
+            self.assertIn("    for [i, v] in scPx\n        if scFix and not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
     def test_un_seul_sl_serre_pre_alerte_et_entree(self):
         """21 h 21 et 21 h 25 : « resserre a fond les SL », « max 50 EUR ». 50 points sur le BTC, 5 sur l'or, jamais plus d'un demi ATR 15 min."""
@@ -251,7 +249,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             self.assertIn(f"float slMax  = math.min({n}, 2 * avance)", t)
             self.assertIn("float scSL = scP - scS * slMax\n", t)
-            self.assertIn("(close - scP) * scS < -slMax or", t)
+            self.assertIn("(close - array.get(gel, 1)) * scS < 0 or", t)
             self.assertEqual('etat.bk ? ",\\"ob\\":true"' in t, m != "DOLLAR")      # le robot refuse sinon un SL de moins d'un ATR sur l'or
 
     def test_aucune_entree_btc_a_plus_de_50_points(self):
@@ -314,8 +312,8 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertNotIn("Ecart VT", t)
-            self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 10)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
-            self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 2)
+            self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 9)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
+            self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "label.new" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
@@ -323,7 +321,7 @@ class TroisTableaux(unittest.TestCase):
         """Or, 2 janvier 0 h 20 : SHORT prevu 3565.43 pour un prix a 3576.95. BTC, 0 h 19 : ACHAT vise 48026 pour un prix a 47278."""
         for m in ("BTC", "GOLD"):
             t = p.final(m)
-            self.assertEqual(t.count("(close - (cote == 1 ? ph : pb)) * cote >= -0.1 * atr15 and"), 1)
+            self.assertEqual(t.count("(close - array.get(zP, 0)) * arrSens >= -0.1 * atr15\n"), 1)
             self.assertEqual(t.count("if pTouchee and (close - (pS == 1 ? pH : pB)) * pS >= -0.25 * atr15"), 1)
         ok = lambda prix, bord, s, a, k: (prix - bord) * s >= -k * a
         self.assertFalse(ok(3576.95, 3565.43, -1, 7.5, 0.1))
@@ -362,11 +360,28 @@ class TroisTableaux(unittest.TestCase):
                       "int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0"):
                 self.assertEqual(t.count(x), 1, (m, x))
             self.assertEqual(t.count("f_dirM()"), 9, m)      # definition et huit unites
-            self.assertEqual(t.count("gel    := array.copy(scPx)"), 0 if m == "DOLLAR" else 1)
+            self.assertEqual(t.count("array<float> scPx = gel"), 1)
         for x in ("ferieUS", "minChicago", "sensReel", "FERMETURE TOPSTEP"):      # code de l'or, toujours faux sur le BTC
             self.assertNotIn(x, p.final("BTC"))
             self.assertIn(x, p.final("GOLD"))
         self.assertIn("monEntree > 0 and niveauxLa", p.final("BTC"))      # « TopStep (ton prix) » reste
+
+    def test_un_seul_plan_fige_jusqu_a_son_annulation(self):
+        """13 h 30 : « il doit rester fixe jusqu'a ce que le plan est annule et recalcule tres rapidement ». Mesure reelle sur 3 jours de BTC : 113 plans, aucun prix modifie en cours de plan."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            code = "\n".join(re.sub(r"//.*", "", l) for l in t.split("\n"))
+            self.assertEqual(re.findall(r"(?m)^ *gel := (.*)$", code), (["zP"] if m != "DOLLAR" else []) + ["array.from(scP, scSL, scT1, scT2, scT3)"], m)      # a la naissance du plan, nulle part ailleurs
+            self.assertIn("if bonneUT and barstate.isconfirmed\n    if scN == time and not scZo\n        gel := ", t)
+            self.assertEqual(len(re.findall(r"(?m)^ *scP +:= ", code)), 2 if m != "DOLLAR" else 1)
+            self.assertIn("else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)", t)
+            self.assertNotIn("scAs", t)      # un seul plan : celui de la zone annoncee devient celui du scenario
+            if m != "DOLLAR":
+                self.assertEqual(re.findall(r"(?m)^ *ecF := (.*)$", code), ["ecartTop"] * 3)
+                self.assertIn("bool majE = na(ecF) or not scFix and vSens == 0 and gSens == 0 or", t)
+                self.assertNotIn("v + ecartTop", t)      # jamais l'ecart de la seconde
+                self.assertEqual(t.count("f_plates("), 8)      # 13 h 35 : VT Markets sur l'entree validee, le SL, les TP et le SL suiveur
+            self.assertNotIn("v + vtE)", t)
 
     def test_macd_en_pourcentage_et_alignement(self):
         """12 h 44 : « a 100 %, le marche se retourne ». Meme calcul que le script."""
@@ -448,7 +463,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("rtL := etat.bAh", t)
             self.assertIn("rtS := etat.bVb", t)
             self.assertIn("float scLoin = atr15 ", t)
-            self.assertIn("bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3", t)
+            self.assertIn("bool scNeuve = not scZo and (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3", t)
             self.assertNotIn("RETEST CONFIRME, ", t)
             self.assertIn("(scE == 2 and scU < 0 or (time - nz(scBip) >= 1200000", t)      # contact d'un bloc du moteur : toujours dit
             self.assertNotIn("time - scBip >= 14400000", t)      # scBip efface : le meme niveau etait muet pour toujours
