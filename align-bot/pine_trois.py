@@ -6,6 +6,7 @@ TABLEAU GOLD, TABLEAU BTC et TABLEAU DOLLAR ont le meme code ; seuls leur nom et
 Le moteur n'est pas modifie : chaque ajout est une insertion de dessin, et `sans_ajouts` rend la v64 a l'identique (verifie par test).
 """
 import pathlib
+import collections
 import re
 from collections import Counter
 import sys
@@ -1260,6 +1261,20 @@ def sans_or(s):
     s = remplacer(remplacer(s, "Etat.new(ferme, reel, ", "Etat.new("), "stopEff, reelPris, finPos", "stopEff, finPos")
     assert not re.search(r"\b(?:reel|ferme|reelPris)\b", nu(s))
     return s
+
+
+def serrer(s):
+    """Place, or : memes valeurs, moins d'ecriture. « = na » est deja la valeur d'un champ sans valeur ; un resultat que personne ne lit s'ecrit « _ »."""
+    i = s.index("type Etat\n")
+    j = s.index("\n\n", i)
+    s = s[:i] + re.sub(r"(?m)^(    (?:int|float|string|array<\w+>) +\w+) = na$", r"\1", s[i:j]) + s[j:]
+    lignes, propre = s.split("\n"), nu(s)
+    compte = collections.Counter(re.findall(r"(?<![\w.])[A-Za-z_]\w*", propre))
+    for k, l in enumerate(lignes):
+        m = re.match(r"( *\[)([\w, ]+)(\] *= .*)$", l)
+        if m:
+            lignes[k] = m.group(1) + ", ".join("_" if compte[x.strip()] == 1 else x.strip() for x in m.group(2).split(",")) + m.group(3)
+    return "\n".join(lignes)
 
 
 def avec_retour(s, marche):

@@ -86,5 +86,5 @@ if __name__ == "__main__":
     texte, fait = bibliotheque()
     d = Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True)
     (d / f"{c.NOM}_V{VERSION}.pine").write_text(texte, encoding="utf-8")
-    (d / "TABLEAU_GOLD_V2.pine").write_text(avec_v2(sans_o5(p.final("GOLD")), fait), encoding="utf-8")
+    (d / "TABLEAU_GOLD_V2.pine").write_text(p.serrer(avec_v2(sans_o5(p.final("GOLD")), fait)), encoding="utf-8")
     print(len(fait), "fonctions ajoutees :", ", ".join(fait))

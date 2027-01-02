@@ -206,99 +206,99 @@ type Etat
     bool ferme = false
     bool reel = false
     bool aTop = false
-    float ecartTop = na
-    int d5 = na
-    int d15 = na
-    int d60 = na
-    int d240 = na
-    int dD = na
+    float ecartTop
+    int d5
+    int d15
+    int d60
+    int d240
+    int dD
     int sensFiltre = 0
-    float atr15 = na
-    int retSens = na
-    float retNiv = na
+    float atr15
+    int retSens
+    float retNiv
     bool retNouveau = false
     int prepare = 0
     bool prepareNeuf = false
     int m1Sens = 0
-    int m1T = na
+    int m1T
     bool m1Entre = false
-    float pSens = na
-    float pEnt = na
-    float pStop = na
-    float pObj1 = na
-    float pObj2 = na
-    float pObj3 = na
-    float zBas = na
-    float zHaut = na
+    float pSens
+    float pEnt
+    float pStop
+    float pObj1
+    float pObj2
+    float pObj3
+    float zBas
+    float zHaut
     bool dansZone = false
     int s1 = 0
     int s3 = 0
     int s5 = 0
     bool microOk = false
     bool plan = false
-    float risque = na
-    float gain1 = na
+    float risque
+    float gain1
     bool sensOk = false
     string verdict = ""
     color fond = na
     string raison = ""
     int vSens = 0
-    float vEnt = na
-    float vStop = na
-    float vObj = na
-    float vObj2 = na
-    float vObj3 = na
-    float vBE = na
+    float vEnt
+    float vStop
+    float vObj
+    float vObj2
+    float vObj3
+    float vBE
     bool vT1 = false
     bool vT2 = false
     bool vT3 = false
-    float vSui = na
+    float vSui
     int vPousse2 = 0
     int vPousse3 = 0
-    float stopEff = na
+    float stopEff
     bool reelPris = false
     string finPos = ""
-    float finPrix = na
+    float finPrix
     int finSens = 0
     int gSens = 0
-    float gEnt = na
-    float gStop = na
-    float gO1 = na
-    float gO2 = na
-    float gO3 = na
+    float gEnt
+    float gStop
+    float gO1
+    float gO2
+    float gO3
     string refus = ""
     bool refusNeuf = false
     string casse = ""
-    int vHeure = na
-    array<float> zb = na
-    array<float> zh = na
-    array<int> zt = na
-    array<int> zr = na
-    float rsi5 = na
-    float rsi15 = na
-    array<float> zs = na
-    array<float> z1 = na
-    array<float> z2 = na
-    array<float> z3 = na
+    int vHeure
+    array<float> zb
+    array<float> zh
+    array<int> zt
+    array<int> zr
+    float rsi5
+    float rsi15
+    array<float> zs
+    array<float> z1
+    array<float> z2
+    array<float> z3
     int cE = 0
     int cS = 0
-    float cB = na
-    float cH = na
-    float cC = na
-    float cP = na
-    float cQ = na
+    float cB
+    float cH
+    float cC
+    float cP
+    float cQ
     bool parMeche = false
-    float rsi60 = na
-    float rsi240 = na
-    float rsiJour = na
+    float rsi60
+    float rsi240
+    float rsiJour
     int d1 = 0
-    float rsi1 = na
-    float rt1 = na
-    float rt5 = na
-    float rt15 = na
-    float rt60 = na
-    float rt240 = na
-    float rtJ = na
+    float rsi1
+    float rt1
+    float rt5
+    float rt15
+    float rt60
+    float rt240
+    float rtJ
     int bg15 = 0
     int bg60 = 0
     int bg240 = 0
@@ -307,7 +307,7 @@ type Etat
     int bg5 = 0
     int tVendu = 0
     int tAchete = 0
-    array<int> zc = na
+    array<int> zc
     float o15AB
     float o15AH
     float o15VB
@@ -321,14 +321,14 @@ type Etat
     float rtVB
     float rtVH
     int d3 = 0
-    float rsi3 = na
-    float rt3 = na
+    float rsi3
+    float rt3
     int bg3 = 0
     bool bk = false
-    float bAb = na
-    float bAh = na
-    float bVb = na
-    float bVh = na
+    float bAb
+    float bAh
+    float bVb
+    float bVh
     string bkN = ""
     int moL = 0
     int moS = 0
@@ -553,12 +553,12 @@ f_moteur() =>
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
     [d3, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, "3", calc.f_dirM())
-    [d5,   rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, "5",   calc.f_dirM())
-    [d15,  rsi15, rt15, bg15, m15]  = request.security(syminfo.tickerid, "15",  calc.f_dirM())
-    [d60,  rsi60, rt60, bg60, m60]  = request.security(syminfo.tickerid, "60",  calc.f_dirM())
+    [d5, rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, "5",   calc.f_dirM())
+    [d15, rsi15, rt15, bg15, m15]  = request.security(syminfo.tickerid, "15",  calc.f_dirM())
+    [d60, rsi60, rt60, bg60, m60]  = request.security(syminfo.tickerid, "60",  calc.f_dirM())
     [d240, rsi240, rt240, bg240, m240] = request.security(syminfo.tickerid, "240", calc.f_dirM())
-    [dD,   rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, "D",   calc.f_dirM())
-    [d1,   rsi1, rt1, bg1, m1]   = calc.f_dirM()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
+    [dD, rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, "D",   calc.f_dirM())
+    [d1, rsi1, rt1, bg1, m1]   = calc.f_dirM()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)
 
@@ -606,16 +606,16 @@ f_moteur() =>
     [p240, j240] = request.security(syminfo.tickerid, "240", f_piv())
     [pD, jD]     = request.security(syminfo.tickerid, "D",   f_piv())
     closes1h     = request.security(syminfo.tickerid, "60",  calc.f_closes())
-    [o5, h5, l5, c5] = request.security(syminfo.tickerid, "5", calc.f_b5())
+    [_, h5, l5, c5] = request.security(syminfo.tickerid, "5", calc.f_b5())
 
     // ───────────────────────────── retournement : la ligne qui casse ─────────────────────────────
     // [1] + lookahead_on : toujours la derniere bougie TERMINEE, le signal ne se redessine pas.
-    [retHaut, retBas, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, calc.f_struct(forceCassure), lookahead=barmerge.lookahead_on)
+    [_, _, retSens, retT, retNiv, retStop] = request.security(syminfo.tickerid, utCassure, calc.f_struct(forceCassure), lookahead=barmerge.lookahead_on)
     // Adel, 23 decembre : " il faut qu'il fasse un plus bas dans les petites unites : la 1, la 3, la 5. "
     // Les trois petites unites, chacune avec le prix exact ou elle tourne.
-    [h1m, b1m, s1m, t1m, n1m, x1m] = request.security(syminfo.tickerid, "1", calc.f_struct(3), lookahead=barmerge.lookahead_on)
-    [h3m, b3m, s3m, t3m, n3m, x3m] = request.security(syminfo.tickerid, "3", calc.f_struct(2), lookahead=barmerge.lookahead_on)
-    [h5m, b5m, s5m, t5m, n5m, x5m] = request.security(syminfo.tickerid, "5", calc.f_struct(1), lookahead=barmerge.lookahead_on)
+    [_, _, s1m, _, _, _] = request.security(syminfo.tickerid, "1", calc.f_struct(3), lookahead=barmerge.lookahead_on)
+    [_, _, s3m, _, _, _] = request.security(syminfo.tickerid, "3", calc.f_struct(2), lookahead=barmerge.lookahead_on)
+    [h5m, b5m, s5m, _, _, _] = request.security(syminfo.tickerid, "5", calc.f_struct(1), lookahead=barmerge.lookahead_on)
     bool retNouveau = not na(retT) and nz(retT[1]) != retT and time - retT < timeframe.in_seconds(utCassure) * 1000
     // ───────────────────────────── vrais order blocks : 1 h, 4 h, jour ─────────────────────────────
     [aB60, aH60, vB60, vH60, vh60, vl60, va60, okH60, okL60] = request.security(syminfo.tickerid, "60",  calc.f_lus(), lookahead=barmerge.lookahead_on)
@@ -1976,7 +1976,7 @@ tx  = taille == "Minuscule" ? size.tiny : taille == "Petit" ? size.small : size.
 // 1. zone VISEE : celle dont le prix s'approche (boite grise, pre-alerte)
 // 2. zone du PLAN : celle d'ou part le retournement
 // 3. zone du PRIX : celle ou se trouve le prix
-[apBas, apHaut, apTouches, apSens, apDist] = calc.f_zoneDevant(close, atr15, approcheZone, zb, zh, zt)
+[apBas, apHaut, _, _, _] = calc.f_zoneDevant(close, atr15, approcheZone, zb, zh, zt)
 // CAUSE DES CONTRADICTIONS : la boite est coloree par la derniere cloture 1 h nette (f_role), alors que la pre-alerte
 // nommait la zone par sa position. Un ancien support casse restait vert et s'annoncait en VENTE. Le sens n'est donc
 // etabli que si la position ET la couleur disent la meme chose. Aucune regle d'entree n'est concernee.
@@ -2326,8 +2326,8 @@ f_zonesDe(int cote) =>
 // son nom et les autres changeaient de numero, au moment ou elle sert. Les noms se comptent depuis le bord de la zone ou se trouve le prix. Affichage seul.
 float pxA = calc.f_depuis(1, vertB, vertH)
 float pxV = calc.f_depuis(-1, rougeB, rougeH)
-[achBas, achHaut, achTouches, achDist] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
-[shoBas, shoHaut, shoTouches, shoDist] = calc.f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
+[achBas, achHaut, achTouches, _] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone)
+[shoBas, shoHaut, shoTouches, _] = calc.f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone)
 // On entre au BORD de la zone, celui que le prix touche en premier.
 float achEnt  = achHaut
 float achStop = achBas  - margeConf * atr15
@@ -2696,7 +2696,7 @@ f_montrerRang(int cote, int rang) =>
     [b, h, t, d] = calc.f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, rang)
     // f_zoneRang rend la derniere zone trouvee quand il en manque : on ne dessine jamais deux fois la meme. Compare a la zone
     // PRECEDENTE : compare a la suivante, la zone 2 disparaissait et portait le nom de « 3e zone » quand il n'y en a que deux.
-    [b2, h2, t2, d2] = calc.f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
+    [b2, _, _, _] = calc.f_zoneRang(px, atr15, porteeZones, lb, lh, lt, cote, math.max(1, rang - 1))
     if not na(b) and (rang == 1 or b != b2) and (rang < rangZone or enCours)
         float niv = cote == 1 ? h : b
         bool eteinte = f_eteinte(t, cote)
@@ -2716,7 +2716,7 @@ f_zoneVisee() =>
     float h = na
     if sv != 0
         for rg = 1 to 12
-            [bz, hz, tz, dz] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -sv, rg)
+            [bz, hz, tz, _] = calc.f_zoneRang(close, atr15, porteeZones, zb, zh, zt, -sv, rg)
             if not na(bz) and (bz <= tp and hz >= tp)
                 b := bz
                 h := hz
@@ -2835,8 +2835,8 @@ if barstate.islast
                 else
                     array.push(etiqRangs, label.new(bar_index - 15, tV, "✔ " + motT + (gOn ? " CONFIRME\nattends qu'il " + (tS == 1 ? "redescende" : "remonte") + "\nsur la ligne = entree\n" : " CONFIRME\nsi cloture 1 min\n" + calc.f_cote(tS)) + f_trio(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : "") + (gOn ? "" : "\npuis retour = entree"), style=tS == 1 ? label.style_label_lower_right : label.style_label_upper_right, color=cTr, textcolor=color.black, size=size.small))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
-    [ach2B, ach2H, ach2T, ach2D] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
-    [sho2B, sho2H, sho2T, sho2D] = calc.f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
+    [ach2B, _, _, _] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
+    [sho2B, _, _, _] = calc.f_zoneRang(pxV, atr15, porteeZones, rougeB, rougeH, rougeT, -1, rangZone - 1)
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         color tach = f_eteinte(achTouches, 1) ? color.gray : color.lime
         array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=tach, width=2, style=line.style_dashed))
