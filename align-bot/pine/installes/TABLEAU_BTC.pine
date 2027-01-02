@@ -1581,6 +1581,7 @@ bool vT1 = etat.vT1
 bool vT2 = etat.vT2
 bool vT3 = etat.vT3
 float vSui = etat.vSui
+bool suiBE = not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick      // stop suiveur a l'entree : dit a trois endroits, calcule une fois
 int vPousse2 = etat.vPousse2
 int vPousse3 = etat.vPousse3
 float stopEff = etat.stopEff
@@ -1724,7 +1725,7 @@ if enPos
     verdict := "📈 EN POSITION"
     fond    := color.new(color.blue, 15)
     raison  := (gEnCours >= 0 ? "+" : "") + str.tostring(gEnCours, format.mintick) + " pts   stop "
-         + (na(vSui) ? "d'origine" : (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (vSens == 1 ? "au-dessus de l'entree" : "en dessous de l'entree") : "sur la derniere structure"))
+         + (na(vSui) ? "d'origine" : (suiBE ? (vSens == 1 ? "au-dessus de l'entree" : "en dessous de l'entree") : "sur la derniere structure"))
     if plan and int(pSens) != vSens
         raison := raison + "   ⚠ signal inverse"
 
@@ -2083,7 +2084,7 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := label.new(bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + f_plates(vSui) + suiMontant + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
+        eSui := label.new(bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + f_plates(vSui) + suiMontant + (suiBE ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), style=(suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color=color.new(color.orange, 15), textcolor=color.white, size=size.small)
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "LONG" : "SHORT"
         label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + f_plates(aEnt), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
@@ -2382,19 +2383,22 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + "\nRetournement RSI  5 min " + calc.f_pct(etat.rt5) + ", 15 min " + calc.f_pct(etat.rt15) + ", 1 h " + calc.f_pct(etat.rt60) + ", 4 h " + calc.f_pct(etat.rt240)
          + "\nAvis  " + avis
          + "\nCe n'est PAS une entree : attends ENTRY READY."
+f_retenir(float x, float y) =>
+    array.push(arrVuBas, x)
+    array.push(arrVuHaut, y)
+    array.push(arrVuT, time)
+    array.push(arrVuLoin, false)
+    if array.size(arrVuT) > 20
+        array.shift(arrVuBas)
+        array.shift(arrVuHaut)
+        array.shift(arrVuT)
+        array.shift(arrVuLoin)
+    0
 bool zoneArrivee = bonneUT and barstate.isconfirmed and not enPos and not gOn and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 array<float> zP = na      // la zone annoncee a l'instant : elle devient le plan
 if zoneArrivee
     if not f_arriveeVue(arrBas, arrHaut)
-        array.push(arrVuBas, arrBas)
-        array.push(arrVuHaut, arrHaut)
-        array.push(arrVuT, time)
-        array.push(arrVuLoin, false)
-        if array.size(arrVuT) > 20
-            array.shift(arrVuBas)
-            array.shift(arrVuHaut)
-            array.shift(arrVuT)
-            array.shift(arrVuLoin)
+        f_retenir(arrBas, arrHaut)
         scenZone := scenNeuf
         scenBas  := arrBas
         if not na(arrRang)
@@ -2578,15 +2582,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
 if pTouchee and (close - (pS == 1 ? pH : pB)) * pS >= -0.25 * atr15
     int prT = f_rangZone(pB, pH)
     if not na(prT)
-        array.push(arrVuBas, pB)
-        array.push(arrVuHaut, pH)
-        array.push(arrVuT, time)
-        array.push(arrVuLoin, false)
-        if array.size(arrVuT) > 20
-            array.shift(arrVuBas)
-            array.shift(arrVuHaut)
-            array.shift(arrVuT)
-            array.shift(arrVuLoin)
+        f_retenir(pB, pH)
         scenZone := scenNeuf
         scenBas  := pB
         scenHaut := pH
@@ -3143,7 +3139,7 @@ if envoiScen and bonneUT and barstate.isconfirmed
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         f_info(tSc, "PREPARATION", calc.f_jsens(scS))
 
-bool preAlerte = bonneUT and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
+bool preAlerte = bonneUT and barstate.isconfirmed and scenPrep
 // Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
 bool rappel5 = not preAlerte and bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
 if preAlerte or rappel5
@@ -3249,7 +3245,7 @@ if sensBip != 0
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
              + "\nNouveau stop  " + f_deux(vSui)
-             + "\n" + (not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick
+             + "\n" + (suiBE
                        ? (vSens == 1 ? "Il est au-dessus de ton entree : tu ne peux plus perdre." : "Il est en dessous de ton entree : tu ne peux plus perdre.")
                        : (vSens == 1 ? "Il est sous la derniere structure." : "Il est au-dessus de la derniere structure."))
              + (na(suiAcquis) ? "" : (suiAcquis >= 0 ? "\nDeja a l'abri : +" : "\nPerte possible reduite a : ") + str.tostring(suiAcquis, "#.##") + (vUnite))

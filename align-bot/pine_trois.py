@@ -1641,6 +1641,16 @@ f_duree(int r, string nom,""")
         i = s.index("f_dx() =>"); j = s.index("\n", s.index("[dxP, dxV, dxT, dxG]", i)) + 1
         bloc, s = s[i:j], s[:i] + s[j:]
         r('string fbT = ""\nvar table t', bloc + 'string fbT = ""\nvar table t')
+    # Place, sans rien changer : le meme bloc etait ecrit deux fois (zone retenue), et la pre-alerte recalculait scenPrep a l'identique.
+    def bloc(x, y):
+        return "".join("        " + z + "\n" for z in (f"array.push(arrVuBas, {x})", f"array.push(arrVuHaut, {y})", "array.push(arrVuT, time)", "array.push(arrVuLoin, false)", "if array.size(arrVuT) > 20",
+                                                      "    array.shift(arrVuBas)", "    array.shift(arrVuHaut)", "    array.shift(arrVuT)", "    array.shift(arrVuLoin)"))
+    r(bloc("arrBas", "arrHaut"), "        f_retenir(arrBas, arrHaut)\n")
+    r(bloc("pB", "pH"), "        f_retenir(pB, pH)\n")
+    r("bool zoneArrivee = ", "f_retenir(float x, float y) =>\n" + bloc("x", "y").replace("        ", "    ", 1).replace("\n        ", "\n    ") + "    0\nbool zoneArrivee = ")
+    r("barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)", "barstate.isconfirmed and scenPrep")
+    r("not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick", "suiBE", 3)
+    r("float vSui = etat.vSui\n", "float vSui = etat.vSui\nbool suiBE = not na(vBE) and math.abs(vSui - vBE) < syminfo.mintick      // stop suiveur a l'entree : dit a trois endroits, calcule une fois\n")
     return s
 
 
