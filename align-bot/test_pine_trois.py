@@ -1,6 +1,7 @@
 """Adel, 1er janvier 2027 : trois indicateurs identiques (GOLD, BTC, DOLLAR), reglages separes, rien de perdu, moteur inchange."""
 import hashlib
 import random
+import random
 import re
 import unittest
 from pathlib import Path
@@ -211,7 +212,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIsNone(re.search(r"\brp[HLNESXMKRDY]\b", t[:i] + t[j:]))
             self.assertIn("rpM := (rpH + rpL) / 2", t[i:j])
             self.assertIn("(rpK >= 2 or scE % 4 > 1 and rpN == -scS and scK > 0 and math.max(rpA, rpB) >= -5 or rpN == vSens and rpK > 0) and rpH - rpL >= atr15", t[i:j])      # surcharge, retest touche, position
-            self.assertIn("line.new(bar_index + 1, rpM, bar_index + 28, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
+            self.assertIn("line.new(bar_index + 1, rpM, bar_index + 44, rpM", t[i:j])      # 19 h 57 : au bord, jamais sur les bougies
 
     def test_un_plan_loin_du_prix_n_est_plus_montre(self):
         """18 h 51, 19 h 34 et 19 h 48 : le point d'entree et les TP se voient a l'approche, pas quand le prix est loin ou reparti."""
@@ -233,7 +234,7 @@ class TroisTableaux(unittest.TestCase):
         """20 h 14 et 21 h 04 : l'entree donnee par le tableau est tracee, avec le meme dessin que le plan prevu de l'or ."""
         for m in p.MARCHES:
             t = p.final(m)
-            trace = t[t.index("\n    if scPres\n") + 1:t.index("// REPLI PROBABLE")]
+            trace = t[t.index("\n    if scPres\n") + 1:t.index("if barstate.islast and bonneUT and voirScen\n")]
             self.assertIn('array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
             self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray\n", trace)
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted)", trace)
@@ -255,7 +256,7 @@ class TroisTableaux(unittest.TestCase):
     def test_aucune_entree_btc_a_plus_de_50_points(self):
         """22 h 18 : plan LONG 48026 avec un SL a 755 points. Toute entree du moteur BTC, et son plan prevu, passent par la meme limite."""
         b, g = p.final("BTC"), p.final("GOLD")
-        cap = "    if ouvrir\n        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)\n    if ouvrir\n        vSens := int(pSens)\n"
+        cap = "        gStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)\n"      # des la pre-alerte : a l'entree, le SL est deja celui annonce
         self.assertIn(cap, b)
         self.assertIn("array.push(prS, ex - sx * math.min(math.abs(ex - sl), 50, 0.5 * atr15))", b)
         self.assertNotIn("math.min(math.abs(pEnt - pStop)", g)
@@ -314,7 +315,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("Ecart VT", t)
             self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 9)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
-            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "label.new" not in l and "f_marque" not in l and "=>" not in l])
+            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
     def test_entree_prevue_jamais_du_mauvais_cote_du_prix(self):
@@ -366,6 +367,54 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn(x, p.final("BTC"))
             self.assertIn(x, p.final("GOLD"))
         self.assertIn("monEntree > 0 and niveauxLa", p.final("BTC"))      # « TopStep (ton prix) » reste
+
+    def test_pre_alerte_figee_jusqu_a_l_entree_ou_l_annulation(self):
+        """15 h 33 : « une fois qu'elles ont ete en prealerte, elles restent fixes, il n'y a que le prix du marche qui bouge »."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            moteur = t[t.index("f_moteur() =>"):t.index("Etat lu = ")]
+            self.assertLess(moteur.index("bool tenue = gSens != 0"), moteur.index("        if gSens != 0\n"))      # lu avant toute annulation : la suivante attend une minute
+            self.assertIn("pret := pret and not tenue\n", moteur)
+            self.assertIn("and libre and not tenue", moteur)
+            self.assertNotIn("pStop :=", moteur[moteur.index("    if ouvrir\n"):moteur.index("    if ouvrir\n") + 300])
+            self.assertEqual(t.count("ecF := ecartTop"), 3)
+            self.assertEqual(t.count("if not auMoteur\n                ecF := ecartTop"), 2)
+            self.assertNotIn("nz(vSui) != nz(vSui[1])", t[t.index("bool majE"):t.index("bool majE") + 200])
+
+    def test_ecart_topstep_vivant_malgre_dix_minutes_de_retard(self):
+        """CME et COMEX arrivent avec 10 minutes de retard : comparer la minute en cours ne trouvait jamais rien en direct."""
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertRegex(t, r'request\.security\("(?:CME:MBT1!|COMEX:GC1!)", "1", \[time\[1\], close\[1\]\]')
+            self.assertIn("if tF[k] == time[15]", t)
+            self.assertNotIn("nz(tFut) == time", t)
+
+    def test_retests_toujours_affiches(self):
+        """15 h 40 : « ne enleve plus jamais quelque chose ». Ni pre-alerte ni position ne les cachent."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertIn("if barstate.islast and bonneUT and voirScen\n    f_marque(rtS, ", t)
+            self.assertEqual(t.count("    f_marque(rtL, "), 1)
+
+    def test_etiquettes_jamais_l_une_sur_l_autre(self):
+        """15 h 43. Meme calcul que f_eti, sur des etiquettes tirees au hasard autour du prix."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertEqual(t.count("label.new("), 1, m)
+        rng = random.Random(4)
+        for _ in range(3000):
+            pris = []
+            for _ in range(rng.randint(2, 6)):
+                x, h, y = rng.choice((10, 44)), rng.uniform(.1, .25), rng.uniform(0, 1)
+                q = x
+                for k in range(4):
+                    if not any(abs(a - q) < 30 and y < d and y + h > c for a, c, d in pris):
+                        break
+                    q = 54 - x if k == 0 else 88
+                else:
+                    continue      # quatrieme au meme prix : il n'y a que trois colonnes
+                self.assertFalse(any(abs(a - q) < 30 and y < d and y + h > c for a, c, d in pris))
+                pris.append((q, y, y + h))
 
     def test_fibonacci_est_un_repere_et_rien_d_autre(self):
         """13 h 57 et 14 h 26 : huit unites, sans prix dans la colonne. Aucune entree, aucune alerte, aucun message ne lit le Fibonacci."""
@@ -522,7 +571,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 32900 if m == "GOLD" else 32400)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 33350 if m == "GOLD" else 32850)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

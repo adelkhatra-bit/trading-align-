@@ -1678,6 +1678,46 @@ float rsi3 = etat.rsi3
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
+f_eti(array<float> r, float u, int x, float y, string txt, string st, color fond, color encre) =>
+    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur de prix. r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix.
+    float h = (array.size(str.split(txt, "\n")) + 0.7) * u
+    float b = str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2
+    int p = x
+    for k = 0 to 3
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1 by 3
+                pris := pris or math.abs(array.get(r, i) - p) < (x < bar_index ? 42 : 30) and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
+        if not pris
+            break
+        p := x < bar_index ? p - 45 : k == 0 ? 2 * bar_index + 54 - x : bar_index + 88      // a droite : l'autre colonne (10 ou 44), puis une troisieme
+    array.push(r, p)
+    array.push(r, b)
+    array.push(r, b + h)
+    label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+f_val(array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+    // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit.
+    float h = (array.size(str.split(txt, "\n")) + 0.2) * u
+    string bon = ""
+    float bb = na
+    for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
+        float b = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1 by 2
+                pris := pris or b < array.get(r, i + 1) and b + h > array.get(r, i)
+        if bon == "" and not pris
+            bon := v
+            bb := b
+    if bon != ""
+        array.push(r, bb)
+        array.push(r, bb + h)
+    bon == "" ? voulu : bon
+array<float> etR = array.new<float>()
+array<float> bxR = array.new<float>()
+float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 var float ecF = na
@@ -1731,7 +1771,7 @@ if barstate.islast
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
                 string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + calc.f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
                      + (not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
-                array.push(boites, box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
+                array.push(boites, box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=f_val(bxR, 0.85 * etU, haut, bas, nomZ, text.align_top)))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
 // (ou descend) d'une marche a chaque deplacement reel.
 var array<chart.point> suiChemin = array.new<chart.point>()
@@ -1897,33 +1937,13 @@ float        scTm = na     // et son niveau de confirmation : le panneau dit le 
 string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario s'ecrit a sa suite
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH, etat.bAh) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB, etat.bAb)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH, etat.bVh) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB, etat.bVb)
-f_eti(array<float> r, float u, int x, float y, string txt, string st, color fond, color encre) =>
-    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur de prix. r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix.
-    float h = (array.size(str.split(txt, "\n")) + 0.7) * u
-    float b = str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2
-    int p = x
-    for k = 0 to 3
-        bool pris = false
-        int n = array.size(r)
-        if n > 0
-            for i = 0 to n - 1 by 3
-                pris := pris or math.abs(array.get(r, i) - p) < 26 and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
-        if not pris
-            break
-        p += x < bar_index ? -27 : 27
-    array.push(r, p)
-    array.push(r, b)
-    array.push(r, b + h)
-    label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
-array<float> etR = array.new<float>()
-float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
 f_marque(float v, string nom, color c, color fond, string st) =>
-    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 37, v, color=c, width=2, style=line.style_dashed))
-    array.push(milieux, f_eti(etR, etU, bar_index + 37, v, nom, st, fond, color.white))
+    array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 44, v, color=c, width=2, style=line.style_dashed))
+    array.push(milieux, f_eti(etR, etU, bar_index + 44, v, nom, st, fond, color.white))
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
 f_bloc(float b, float h, color c, string nom, bool vif = false) =>
     if not na(b)
-        array.push(trous, box.new(bar_index - (vif ? 25 : 60), h, bar_index + 10, b, border_color=c, border_style=vif ? line.style_dashed : line.style_solid, bgcolor=color.new(c, 85), text=nom, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=vif ? text.align_center : c == color.blue or c == color.fuchsia ? text.align_bottom : text.align_top))
+        array.push(trous, box.new(bar_index - (vif ? 25 : 60), h, bar_index + 10, b, border_color=c, border_style=vif ? line.style_dashed : line.style_solid, bgcolor=color.new(c, 85), text=nom, text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=f_val(bxR, 0.85 * etU, h, b, nom, vif ? text.align_center : c == color.blue or c == color.fuchsia ? text.align_bottom : text.align_top)))
 // Retournement 1 min : 1. surcharge 1, 3 et 5 min vue dans les 21 dernieres minutes ; 2. cloture 1 min au-dela du dernier sommet (creux) ;
 // 3. retour a 50 % du mouvement. Avantage NON demontre hors echantillon : dessin seulement, jamais une entree.
 f_tourne(int s, float p) =>
@@ -2725,7 +2745,7 @@ if barstate.islast
         if not na(viseBas)
             // Le texte est DANS la zone : a cote, il recouvrait le tableau.
             string motVise = (viseSens == 1 ? "▲ ZONE VISEE" : "▼ ZONE VISEE") + "\nprochain objectif " + calc.f_px(viseTp)
-            boiteVisee := box.new(bar_index - 50, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=text.align_bottom)
+            boiteVisee := box.new(bar_index - 50, viseHaut, bar_index + 10, viseBas, border_color=color.aqua, border_width=3, bgcolor=color.new(color.blue, 65), text=motVise, text_color=color.white, text_size=size.normal, text_halign=text.align_left, text_valign=f_val(bxR, 0.85 * etU, viseHaut, viseBas, motVise, text.align_bottom))
     if voirZones and rangZone > 1 and not na(zb)
         for rg = 1 to rangZone
             f_montrerRang(1, rg)
@@ -2765,7 +2785,7 @@ if barstate.islast
             if not gOn and pS == tS and pContact and na(pCas)
                 int rAl = f_rangProche(pB, pH, tS)
                 if not na(rAl) and (tS == 1 ? close - pH : pB - close) <= arrPortee
-                    boiteTouchee := box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom)
+                    boiteTouchee := box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=f_val(bxR, 0.85 * etU, array.get(zh, rAl), array.get(zb, rAl), "👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text.align_bottom))
             if motif != ""
                 entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)
                 table.cell_set_text(t, 0, 1, entV)
@@ -3149,8 +3169,8 @@ if barstate.islast and rpS != 0
     float rpR = rpS == 1 ? rtL : rtS
     bool  rpD = voirRetest and (rpR - rpM) * rpS > 0
     float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
-    array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 37, rpM, color=color.aqua, width=1, style=line.style_dotted))
-    array.push(milieux, f_eti(etR, etU, bar_index + 37, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), (rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color.new(color.blue, 30), color.white))
+    array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 44, rpM, color=color.aqua, width=1, style=line.style_dotted))
+    array.push(milieux, f_eti(etR, etU, bar_index + 44, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_trio(rpM), (rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color.new(color.blue, 30), color.white))
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 int scAvant = nz(scE[1])
 if envoiScen and bonneUT and barstate.isconfirmed

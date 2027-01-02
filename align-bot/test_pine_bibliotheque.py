@@ -12,25 +12,28 @@ class BibliothequeV2(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.texte = b.PUBLIEE.read_text(encoding="utf-8")
-        cls.avant = {m: b.sans_o5(p.final(m)) for m in ("BTC", "GOLD")}
+        cls.avant = {m: b.sans_o5(p.final(m)) for m in p.MARCHES}
         cls.fait = {m: b.servies(s) for m, s in cls.avant.items()}
         cls.apres = {m: b.avec_biblio(s, cls.fait[m]) for m, s in cls.avant.items()}
 
-    def test_la_version_2_publiee_ne_change_plus_et_la_version_3_ne_fait_qu_ajouter(self):
+    def test_les_versions_publiees_ne_changent_plus_et_la_suivante_ne_fait_qu_ajouter(self):
         v2 = b.V2.read_text(encoding="utf-8")
         self.assertEqual(hashlib.sha256(v2.encode()).hexdigest()[:16], "8fc6354006cac16b")
-        self.assertTrue(self.texte.startswith(v2.rstrip("\n")))
+        v3 = b.V3.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v3.encode()).hexdigest()[:16], "ef110241948e5bc6")
+        self.assertTrue(v3.startswith(v2.rstrip("\n")))
+        self.assertTrue(self.texte.startswith(v3.rstrip("\n")))
         self.assertEqual(self.texte, b.construire())
 
     def test_chaque_fonction_deplacee_a_le_code_exact_du_tableau(self):
-        for m in ("BTC", "GOLD"):
+        for m in p.MARCHES:
             lue = b.relire(self.apres[m], self.texte)
             for f in self.fait[m]:
                 self.assertEqual(lue.get(f, b._nu(b._code(self.texte.replace("export f_", "f_"), f))), b._nu(b._code(self.avant[m], f)), (m, f))
             self.assertNotIn("f_couleur", self.fait[m])      # elle lit seuilOr sur l'or et l'ATR sur le BTC
 
     def test_rien_d_autre_ne_change(self):
-        for m in ("BTC", "GOLD"):
+        for m in p.MARCHES:
             fn, l = c.fonctions(self.avant[m]), self.avant[m].split("\n")
             sans = {i for f in self.fait[m] for i in range(fn[f][1], fn[f][2])}
             nu = lambda t: re.sub(r"CALCULS/\d", "CALCULS/", t.replace("calc.", ""))

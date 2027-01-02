@@ -9,7 +9,7 @@ import pine_construire as c
 import pine_trois as p
 
 VERSION = 4
-AJOUTS = ("f_ecart", "f_eti")
+AJOUTS = ("f_ecart", "f_eti", "f_val")
 
 
 def _code(source, f):

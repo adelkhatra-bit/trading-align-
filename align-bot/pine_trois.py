@@ -1677,14 +1677,33 @@ ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, c
         int n = array.size(r)
         if n > 0
             for i = 0 to n - 1 by 3
-                pris := pris or math.abs(array.get(r, i) - p) < 26 and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
+                pris := pris or math.abs(array.get(r, i) - p) < (x < bar_index ? 42 : 30) and b < array.get(r, i + 2) and b + h > array.get(r, i + 1)
         if not pris
             break
-        p += x < bar_index ? -27 : 27
+        p := x < bar_index ? p - 45 : k == 0 ? 2 * bar_index + 54 - x : bar_index + 88      // a droite : l'autre colonne (10 ou 44), puis une troisieme
     array.push(r, p)
     array.push(r, b)
     array.push(r, b + h)
     label.new(p, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+f_val(array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+    // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit.
+    float h = (array.size(str.split(txt, "\\n")) + 0.2) * u
+    string bon = ""
+    float bb = na
+    for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
+        float b = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1 by 2
+                pris := pris or b < array.get(r, i + 1) and b + h > array.get(r, i)
+        if bon == "" and not pris
+            bon := v
+            bb := b
+    if bon != ""
+        array.push(r, bb)
+        array.push(r, bb + h)
+    bon == "" ? voulu : bon
 """
 
 
@@ -1720,9 +1739,24 @@ def avec_etiquettes(s, marche):
     assert n == (8 if marche == "DOLLAR" else 11), n
     s = "".join(sortie) + s[der:]
     assert s.count("bar_index + 28") == 4
-    s = s.replace("bar_index + 28", "bar_index + 37")      # une colonne a elles, a droite des etiquettes de zone
-    i = s.index("f_marque(float v, string nom,")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    s = s.replace("bar_index + 28", "bar_index + 44")      # une colonne a elles, a droite des etiquettes de zone
+    der, n = 0, 0
+    while True:      # les textes des rectangles
+        i = s.find("box.new(", der)
+        if i < 0:
+            break
+        a, k = args(s[i + 8:])
+        nom = dict(x.split("=", 1) for x in a[4:])
+        neuf = "text_valign=" + nom["text_valign"]
+        x = s[i:i + 8 + k]
+        assert x.endswith(neuf), x[-80:]
+        x = x[:-len(neuf)] + f"text_valign=f_val(bxR, 0.85 * etU, {a[1]}, {a[3]}, {nom['text']}, {nom['text_valign']})"
+        s = s[:i] + x + s[i + 8 + k:]
+        der = i + len(x)
+        n += 1
+    assert n == (4 if marche == "DOLLAR" else 5), n
+    i = s.index("var bool  scFix = false      //")
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 
 
 def avec_plan_fixe(s, marche):
