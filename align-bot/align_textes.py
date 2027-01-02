@@ -37,6 +37,15 @@ COMMENTATEUR = ("🎙 LE COMMENTATEUR EN DIRECT\n"
                 "👇 Ouvre la chaîne, puis appuie sur Rejoindre\n"
                 "🚪 Trop de messages ? Coupe le son ou quitte la chaîne quand tu veux")
 
+RAPPEL = ("🎙 TU CONNAIS LE COMMENTATEUR ?\n"
+          "Il surveille le BTC et l'Or à ta place, gratuitement\n\n"
+          "1️⃣ 👀 Pré-alerte : tiens-toi prêt\n"
+          "2️⃣ ✅ Entrée confirmée : prix, SL et TP déjà écrits\n"
+          "3️⃣ 🎙 En direct : il te parle jusqu'à la sortie\n\n"
+          "👇 Ouvre la chaîne, puis appuie sur Rejoindre\n"
+          "🔕 Plus de rappel ? Bouton « Alertes ON / OFF »\n"
+          "⚠️ Risque de perte. Ceci n'est pas un conseil en investissement (DYOR)")
+
 GRATUIT = ("🎁 ALIGN EST 100 % GRATUIT\n"
            "✅ Rien à payer, aucun abonnement\n"
            "🏆 Statistiques, analyses et chaînes ouvertes à tous\n"
@@ -114,9 +123,23 @@ EN = {
     "Choisis une action :": "Choose an action:",
     "📡 Marchés : 🟠 BTC (BTCUSD) • 🥇 GOLD (XAUUSD)": "📡 Markets: 🟠 BTC (BTCUSD) • 🥇 GOLD (XAUUSD)",
     "🎁 Tout est gratuit : statistiques, analyses et chaînes": "🎁 Everything is free: statistics, analyses and channels",
+    "🎙 TU CONNAIS LE COMMENTATEUR ?": "🎙 HAVE YOU MET THE COMMENTATOR?",
+    "Il surveille le BTC et l'Or à ta place, gratuitement": "It watches BTC and Gold for you, for free",
+    "1️⃣ 👀 Pré-alerte : tiens-toi prêt": "1️⃣ 👀 Pre-alert: get ready",
+    "2️⃣ ✅ Entrée confirmée : prix, SL et TP déjà écrits": "2️⃣ ✅ Confirmed entry: price, SL and TPs already written",
+    "3️⃣ 🎙 En direct : il te parle jusqu'à la sortie": "3️⃣ 🎙 Live: it talks you through to the exit",
+    "🔕 Plus de rappel ? Bouton « Alertes ON / OFF »": "🔕 No more reminders? Use the “Alerts ON / OFF” button",
     # Compte financé
     "🏦 COMPTE FINANCÉ : TRADER AVEC LE CAPITAL D'UNE SOCIÉTÉ": "🏦 FUNDED ACCOUNT: TRADE WITH A FIRM'S CAPITAL",
-    "🎟 Topstep : -15 % avec le code 👉": "🎟 Topstep: 15% off with code 👉",
+    "💸 Ce que tu gagnes : -15 % sur ta 1re évaluation Topstep (100 $ → 85 $)": "💸 What you get: 15% off your 1st Topstep evaluation ($100 → $85)",
+    "💸 Ce que tu gagnes : -50 % sur ta 1re évaluation Topstep (100 $ → 50 $), jusqu'au 31/01/2027": "💸 What you get: 50% off your 1st Topstep evaluation ($100 → $50), until 31/01/2027",
+    "🏦 Topstep -50 %": "🏦 Topstep: 50% off",
+    "🏦 Compte financé -50 %": "🏦 Funded account: 50% off",
+    "🎟 -50 % sur ta 1re évaluation Topstep (Trading Combine) avec le code :": "🎟 50% off your 1st Topstep evaluation (Trading Combine) with code:",
+    "⏳ Réservé aux nouveaux traders • offre valable jusqu'au": "⏳ New traders only • offer valid until",
+    "⏳ Réservé aux nouveaux traders": "⏳ New traders only",
+    "🎟 Topstep : ton code 👉": "🎟 Topstep: your code 👉",
+    "(à coller au moment de payer)": "(paste it at checkout)",
     "🎟 FundedNext : -5 % avec le code 👉": "🎟 FundedNext: 5% off with code 👉",
     "🏦 Topstep -15 %": "🏦 Topstep: 15% off",
     "🟢 FundedNext -5 %": "🟢 FundedNext: 5% off",

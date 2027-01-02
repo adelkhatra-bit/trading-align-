@@ -14,7 +14,7 @@ class CompteFinance(unittest.TestCase):
     def test_boutons(self):
         l = json.loads(ab.markup_compte_finance())["inline_keyboard"]
         textes = [b["text"] for r in l for b in r]
-        self.assertIn("🏦 Topstep -15 %", textes); self.assertIn("🟢 FundedNext -5 %", textes)
+        self.assertIn(f"🏦 Topstep -{ab.topstep_remise()} %", textes); self.assertIn("🟢 FundedNext -5 %", textes)
         self.assertTrue(l[-1][0]["url"].endswith("?start=financeplus"))
 
 

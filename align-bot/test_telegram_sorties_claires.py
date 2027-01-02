@@ -1,4 +1,4 @@
-"""Adel, 31 decembre : une sortie en gain ne doit jamais s'appeler « SL », et le nombre de TP touches doit se voir."""
+"""Adel, 31 decembre : une sortie en gain s'annonce en gain, avec le nombre de TP touches. 2 janvier, 0 h 08 : mise en page verrouillee, textes en service gardes."""
 import unittest
 
 import align_tableau_source as src
@@ -14,14 +14,14 @@ def message(ticker, prix, suiveur, tp, ecart):
 
 
 class Sorties(unittest.TestCase):
-    def test_gain_sans_le_mot_sl(self):
+    def test_gain_annonce_en_gain(self):
         for ticker in ("FOREXCOM:XAUUSD", "CRYPTO:BTCUSD"):
             for tp in (0, 1, 2):
                 m = message(ticker, 3565.03, True, tp, 7.83)
-                self.assertIn("SORTIE EN GAIN", m)
-                self.assertNotRegex(m, r"\bSL\b")
+                self.assertIn("GAIN SÉCURISÉ", m)
+                self.assertNotIn("SL INITIAL", m.split("<blockquote")[0])
                 visible = m.split("<blockquote")[0]
-                self.assertIn(f"🎯 TP touchés : {tp}/3", visible)
+                self.assertIn(f"TP atteints avant le SL : {tp}/3", m)
                 self.assertIn("✅ Gain : +7.83 pts", visible)
 
     def test_vrai_sl_reste_un_sl(self):

@@ -14,7 +14,7 @@ class PromoTP(unittest.TestCase):
             self.assertTrue(ab.promo_apres_tp(etat, "BTC", now=1000 + 3 * 3600))
         self.assertIn("DÉMO", envoyes[0]["text"]); self.assertIn(ab.FUNDEDNEXT_CODE, envoyes[0]["text"])
         boutons = [b["text"] for r in json.loads(envoyes[0]["reply_markup"])["inline_keyboard"] for b in r]
-        self.assertIn("🏦 Topstep -15 %", boutons)
+        self.assertIn(f"🏦 Topstep -{ab.topstep_remise()} %", boutons)
 
 
 if __name__ == "__main__":

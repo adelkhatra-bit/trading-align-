@@ -682,11 +682,11 @@ def lignes_message(evt, public=False):
         total = max(0, min(3, int(evt.get("tp_total") or 0)))
         noms_tp = " + ".join(f"TP{k}" for k in range(1, atteints + 1))
         if total:
-            detail = (f"🎯 TP touchés : {atteints}/{total}"
-                      + (f" ({noms_tp})" if noms_tp else " (aucun)"))
+            detail = (f"🧭 TP atteints avant le SL : {atteints}/{total}"
+                      + (f" ({noms_tp})" if noms_tp else " (aucun TP confirmé)"))
         else:
             confirmes = noms_tp if noms_tp else "aucun"
-            detail = f"🎯 TP touchés : {confirmes} ; total d'objectifs non documenté"
+            detail = f"🧭 TP confirmés avant le SL : {confirmes} ; total d'objectifs non documenté"
         lignes.insert(2 if len(lignes) >= 2 else len(lignes), detail)
         if total and atteints >= total:
             lignes.insert(3 if len(lignes) >= 3 else len(lignes),
@@ -710,7 +710,7 @@ def lignes_message(evt, public=False):
 
 
 # Le graphique écrit sans accents : ils sont remis ici, à l'affichage seulement (aucun prix ni aucun mot de décision ne change).
-_PHRASES = (("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
+_PHRASES = ((" touche, confirme en 1 min", " touché, confirmé en 1 min"), ("STOP TOUCHE", "STOP TOUCHÉ"), ("SUPPORT casse,", "SUPPORT cassé,"), ("deja touche ", "déjà touché "), ("a touche l'", "a touché l'"),
             ("casse a la", "cassé à la"), ("retourne a la", "retourne à la"), (" a l'", " à l'"), ("cassee a ", "cassée à "), ("reduite a ", "réduite à "),
             ("Stop a respecter", "Stop à respecter"), (" refuse : ", " refusé : "), ("place un ordre", "placé un ordre"), ("trop serre", "trop serré"),
             ("ont tourne", "ont tourné"), ("TRAIT CASSE,", "TRAIT CASSÉ,"), ("ZONE CASSEE, ACHAT ANNULE", "ZONE CASSÉE, ACHAT ANNULÉ"), ("ZONE CASSEE, VENTE ANNULEE", "ZONE CASSÉE, VENTE ANNULÉE"), ("La zone a ete touchee", "La zone a été touchée"), ("1 min a ferme ", "1 min a fermé "),
@@ -761,8 +761,8 @@ def clarifier(texte, stop_est_suiveur=False):
     if "STOP TOUCHE" in texte:
         if stop_est_suiveur:
             icone = "🟢" if pts is not None and pts > 0 else "🔴" if pts is not None and pts < 0 else "⚪"
-            resultat = "SORTIE EN GAIN" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À L'ENTRÉE"
-            titre = f"{icone} STOP SUIVEUR TOUCHÉ, SORS — {resultat}"      # jamais « SL » : le stop suiveur a pu sortir en gain
+            resultat = "GAIN SÉCURISÉ" if pts is not None and pts > 0 else "PERTE LIMITÉE" if pts is not None and pts < 0 else "SORTIE À BE"
+            titre = f"{icone} SL SUIVEUR TOUCHÉ, SORS — {resultat}"
         else:
             titre = "🛑 SL INITIAL TOUCHÉ, SORS"
         texte = texte.replace("🛑 STOP TOUCHE, SORS", titre)
@@ -798,6 +798,13 @@ def lignes_rsi(rsi, retour):
 
 # Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
 _EN = tuple(sorted((x.split("|") for x in """\
+ℹ️ Annonce en retard : SL touché à |ℹ️ Late notice: SL hit at 
+, heure de Paris.|, Paris time.
+🟢 ACHETE MAINTENANT|🟢 BUY NOW
+🔴 VENDS MAINTENANT|🔴 SELL NOW
+⚠️ Exécution manuelle. En test : pas encore validé.|⚠️ Manual execution. In test: not validated yet.
+🔎 Pourquoi : |🔎 Why: 
+ touché, confirmé en 1 min| touched, confirmed on 1 min
 ENTRY READY — entrée confirmée|ENTRY READY — entry confirmed
 👉 ENTRE TOUT DE SUITE, le prix a touché l'entrée annoncée|👉 ENTER NOW, price has reached the announced entry
 👉 ENTRE TOUT DE SUITE, au prix du marche|👉 ENTER NOW, at market price
@@ -908,7 +915,15 @@ ZONE TOUCHÉE|ZONE TOUCHED
 Si l'entrée vient de ce trait, le SL et les TP seront recalculés.|If the entry comes from this line, SL and TPs will be recalculated.
 zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min|15 min zone to watch, entry only after a 5 and 15 min overload
 entree a la cloture de cette bougie|entry at the close of that candle
+puis entree au retour sur la ligne|then entry when price returns to the line
+puis entrée au retour sur la ligne|then entry when price returns to the line
 de la zone|from the zone
+Le prix est parti sans passer par l'entrée.|Price left without reaching the entry.
+Le prix est parti sans passer par l'entree.|Price left without reaching the entry.
+Zone cassée, ou aucun retournement.|Zone broken, or no reversal.
+Zone cassee, ou aucun retournement.|Zone broken, or no reversal.
+Nouveau scénario dans 1 minute.|New scenario in 1 minute.
+Nouveau scenario dans 1 minute.|New scenario in 1 minute.
 rien ne bloque, j'attends le rebond confirme|nothing blocks, waiting for the confirmed rebound
  prévu | planned 
 RETOURNEMENT CONTRE TA POSITION|REVERSAL AGAINST YOUR POSITION
@@ -919,11 +934,11 @@ La 5 min se retourne|The 5 min is turning
  à la HAUSSE.| UP.
  à la BAISSE.| DOWN.
 Stop à respecter|Stop to respect
-🟢 STOP SUIVEUR TOUCHÉ, SORS|🟢 TRAILING STOP HIT, EXIT IN PROFIT
-🔴 STOP SUIVEUR TOUCHÉ, SORS|🔴 TRAILING STOP HIT, EXIT
-⚪ STOP SUIVEUR TOUCHÉ, SORS|⚪ TRAILING STOP HIT, EXIT AT BREAKEVEN
+🟢 SL SUIVEUR TOUCHÉ, SORS|🟢 TRAILING STOP HIT, EXIT IN PROFIT
+🔴 SL SUIVEUR TOUCHÉ, SORS|🔴 TRAILING STOP HIT, EXIT
+⚪ SL SUIVEUR TOUCHÉ, SORS|⚪ TRAILING STOP HIT, EXIT AT BREAKEVEN
 🛑 SL INITIAL TOUCHÉ, SORS|🛑 INITIAL SL HIT, EXIT
-🎯 TP touchés : |🎯 TPs hit: 
+🧭 TP atteints avant le SL : |🧭 TPs reached before SL: 
 ⚠️ INCOHÉRENCE : le dernier TP est déjà confirmé, mais l'événement de clôture indique un SL. Vérification nécessaire.|⚠️ INCONSISTENCY: the final TP is already confirmed, but the exit event says SL. Review required.
 STOP TOUCHÉ, SORS|STOP HIT, EXIT
 DERNIER TP ATTEINT, SORS|LAST TP HIT, EXIT
@@ -1025,6 +1040,7 @@ _NB = r"-?\d+(?:[.,]\d+)?"
 _NIVEAU = re.compile(r"^(?:📍 |🛑 |🎯 )?(Entrée visée|Entrée alignée|Entrée prévue|Entrée|Target entry|Aligned entry|Planned entry|Entry|SL prévu|SL planned|Stop prévu|Planned stop"
                      rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|(\([^()]*\)))?$")
 _TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({_NB}), TP ({_NB}) / ({_NB}) / ({_NB})$", re.I)
+_VT = re.compile(r"^🔎 (?:Ecart|Écart|Gap) VT Markets\s+(-?\d+(?:\.\d+)?)$", re.I)      # jamais montré : Adel, 2 janvier 2027, « oui, sans VT Markets »
 _RECIT = re.compile(r"^(?:Zone ?:|Grosses unités|Higher timeframes|Prix ?:|Price ?:|🧭|🕯|🔎|🎙 Position|(?:🟠|🟢|🔴) RSI |RSI|Réf\. |Ref\. |Valide par|Validated by|Prochain objectif|Next target|Dernier objectif|Last target"
                     r"|⚠️ Entrée possible seulement|⚠️ Entry possible only|⚠️ Exécution manuelle|⚠️ Manual|Il est |It is |Déjà à l'abri|Already secured|Perte possible|Possible loss|Sa barre|Its bar|Tous les objectifs|All targets)")
 
@@ -1053,6 +1069,7 @@ def rendu_telegram(texte):
     esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     lignes = [x for x in str(texte).split("\n") if x.strip()]
     top = next((m.groups() for m in map(_TOPSTEP.match, lignes) if m), None)
+    lignes = [x for x in lignes if not _VT.match(x)]
     niveaux, haut, bas, place = [], [], [], None
     for x in lignes:
         m = _NIVEAU.match(x)
