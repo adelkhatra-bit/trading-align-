@@ -525,3 +525,25 @@ ANALYSE
 SIMULATION (10 000 bougies par unite, sans regarder le futur, frais non comptes ; 50 % = hasard)
 - Grands retournements signales entre 5 bougies avant et 2 apres, niveau 3/4 : BTC 26 % > 44 %, or 30 % > 44 %. Signal donne trop tard : 5 a 10 % en general.
 - Le prix part ensuite dans le sens annonce environ une fois sur deux : ce n'est toujours pas une entree.
+
+### 2 janvier 2027, 17 h 38 a 18 h 33 : diagnostic des 8 unites, cloture qui clignote, TP 1 devant la zone
+
+PRODUCTION
+- #1824 fusionnee (accord d'Adel a 17 h 37), main 4b94cf06d ; robot relance a 17 h 42 (execution 53326433180).
+- BTC v105 (alerte 6417637397), GOLD v93 (6417636692), DOLLAR v77 (6417639112), bibliotheque privee v13 (2fbfb2a9ea0ae168). Anciennes alertes supprimees.
+- Moteur (`f_moteur`) inchange depuis v97.
+- Cloture : orange qui clignote tant qu'on l'attend (Aligne 3/4 ou PRET), puis verte ou rouge quand la bougie de CETTE unite se ferme dans ce sens.
+- Aligne : RSI, surcharge et zone gardent leur voyant 5 bougies, seulement si le prix est reste a 1,5 ATR de son extreme.
+- TP 1 du plan prevu : pose avant la zone qui barre la route (46889 devenu 46816). Etiquettes entree, SL, TP : une colonne, dans l'ordre des prix.
+- TopStep et VT Markets sur les etiquettes des zones d'achat et de vente (BTC et or).
+- Telegram 18:29 : REPLI A LA BAISSE POSSIBLE, entree 46921.25, SL 46871.25, TP 47008.81 / 47052.60 / 47096.38, identiques au graphique.
+
+ANALYSE
+- Tableau contre calcul separe (bougies TradingView) : BTC 8 unites x 7 colonnes identiques ; or et dollar identiques a la derniere bougie close (marche ferme).
+- Order blocks : BTC 1 h 47075.59 - 47210.49 ; or 15 min, 1 h et 4 h ; dollar 15 min : memes bornes au calcul separe.
+- Journal du robot de 16 h 51 a 16 h 57 : aucun envoi rate, 5 a 15 secondes.
+
+SIMULATION (vrai moteur, rejoue)
+- BTC, 18 313 bougies 1 min : 38 pre-alertes, aucun prix modifie ; 20 positions ; entree touchee, ordre des TP, SL suiveur jamais en arriere, SL a l'entree apres TP 1 et a TP 1 apres TP 2 : aucun defaut.
+- Or, 10 843 bougies : 22 pre-alertes, aucun prix modifie ; 19 positions, 14 gagnantes. Entrees sur order block 5 min : le SL attend TP 2, regle voulue du moteur.
+- Aligne PRET : grands retournements vus BTC 17 % > 24 %, or 19 % > 27 %, sans plus de retard ; le prix part dans le sens annonce une fois sur deux.
