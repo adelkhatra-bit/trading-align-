@@ -1947,6 +1947,16 @@ def avec_fin_annoncee(s):
     return s[:i] + neuf + s[j:]
 
 
+DEVANT = """f_devant(float tp, float e, int s, array<float> b, array<float> h, float avance, float mini) =>
+    // Un TP tombe dans une zone qui barre la route : il se pose un peu avant son bord, s'il reste assez loin de l'entree.
+    float v = tp
+    for [x, bx] in b
+        float hx = array.get(h, x)
+        float av = s == 1 ? bx - avance : hx + avance
+        if bx < v and hx > v and (av - e) * s >= mini
+            v := av
+    v
+"""
 PILE = """f_plan(array<float> r, array<line> fils, array<label> cl, array<line> cf, array<float> cd, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
     // Entree, SL et TP : une seule colonne, toujours dans l'ordre des prix, chaque etiquette au plus pres du sien (le plus petit ecart possible pour toutes), un trait de sa couleur jusqu'a son prix.
     float h = (array.size(str.split(txt, "\\n")) + 0.1) * u
@@ -2013,15 +2023,10 @@ def avec_plan_range(s):
     for x in (a, b):
         s = s.replace(x, x.replace("f_eti(etR, etF, ", "f_plan(etR, etF, plE, plF, plD, "))
     i = s.index("array<float> etR = array.new<float>()\n")
-    s = s[:i] + PILE + "array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\n" + s[i:]
+    s = s[:i] + DEVANT + PILE + "array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\n" + s[i:]
     a = "    scT3 := but\n"
     assert s.count(a) == 1
-    return s.replace(a, a + """    obB = array.concat(f_reperesDe(-scS, false), zbS)
-    obH = array.concat(f_reperesDe(-scS, true), zhS)
-    for [x, bx] in obB
-        float av = scS == 1 ? bx - avance : array.get(obH, x) + avance
-        if bx < scT1 and array.get(obH, x) > scT1 and (av - scP) * scS >= 1.5 * slMax
-            scT1 := av
+    return s.replace(a, a + """    scT1 := f_devant(scT1, scP, scS, array.concat(f_reperesDe(-scS, false), zbS), array.concat(f_reperesDe(-scS, true), zhS), avance, 1.5 * slMax)
 """)
 
 
@@ -2050,6 +2055,16 @@ def avec_boucle_unites(s):
     for a, b in (("f_duree(int r, string nom, string ut, ", "f_duree(int r, string nom, string rs, "), ("    string rs = calc.f_reste(ut)\n", "")):
         assert s.count(a) == 1, a
         s = s.replace(a, b)
+    # f_duree, f_voyant et f_cloture recoivent ce qu'elles lisaient dehors : elles vivent alors dans la bibliotheque, qui ne compte pas dans la limite.
+    q = re.search(r"(?m)^    int q = (r == 10 .+)\n", s)
+    s = s.replace(q.group(0), "", 1)
+    assert s.count("    int g = f_fibC(r)\n") == 1
+    s = s.replace("    int g = f_fibC(r)\n", "").replace("float rt, int b) =>\n    table.cell(t, 0, r, nom", "float rt, int b, int q, int g) =>\n    table.cell(t, 0, r, nom")
+    s = s.replace("array.get(uB, i))\n", "array.get(uB, i), " + re.sub(r"\br\b", "(i + 3)", q.group(1)) + ", f_fibC(i + 3))\n")
+    for f in ("f_voyant", "f_cloture", "f_duree", "f_titre"):
+        s = re.sub(rf"(?<![\w.]){f}\((?!int )", f + "(t, tx, FOND_DUREE, ", s)
+        s, n = re.subn(rf"(?m)^{f}\(int ", f + "(table t, string tx, color FOND_DUREE, int ", s)
+        assert n == 1, f
     return s
 
 

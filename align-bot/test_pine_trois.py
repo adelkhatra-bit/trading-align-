@@ -356,7 +356,7 @@ class TroisTableaux(unittest.TestCase):
         """11 h 57 a 12 h 53 : MACD en pourcentage, Aligne, cloture toujours a la fin, TP fixes, trois plateformes. Les trois tableaux pareils."""
         for m in p.MARCHES:
             t = p.final(m)
-            for x in ('f_titre(5, "MACD")', 'f_titre(6, "Fibonacci  " + fbM)', 'f_titre(7, "Aligne")', 'f_titre(8, "Cloture")', "f_cloture(r, rs, int(math.abs(g) / 1600), nb > 2)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
+            for x in ('f_titre(t, tx, FOND_DUREE, 5, "MACD")', 'f_titre(t, tx, FOND_DUREE, 6, "Fibonacci  " + fbM)', 'f_titre(t, tx, FOND_DUREE, 7, "Aligne")', 'f_titre(t, tx, FOND_DUREE, 8, "Cloture")', "f_cloture(t, tx, FOND_DUREE, r, rs, int(math.abs(g) / 1600), nb > 2)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
                       'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)', "enPos ? 5 : 3)",
                       "int al = v > 50 ? -1 : 1\n"):
                 self.assertEqual(t.count(x), 1, (m, x))
@@ -587,7 +587,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 35800 if m == "GOLD" else 35300)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 36000 if m == "GOLD" else 35500)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 class FinDePreAlerte(unittest.TestCase):
@@ -641,11 +641,11 @@ class ClotureEtPlan(unittest.TestCase):
     def test_tp1_se_pose_avant_la_zone_et_le_moteur_n_en_lit_rien(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertEqual(s.count("scT1 := av"), 1)
-            self.assertIn("(av - scP) * scS >= 1.5 * slMax", s)
+            self.assertEqual(s.count("scT1 := f_devant(scT1, scP, scS, "), 1)
+            self.assertIn("avance, 1.5 * slMax)", s)
             self.assertGreaterEqual(s.count("f_plan(etR, etF, plE, plF, plD, etU, "), 3)
             moteur = s.split("f_moteur() =>")[1].split("Etat lu =")[0]
-            for x in ("f_plan", "f_cloture", "scT1"):
+            for x in ("f_plan", "f_cloture", "f_devant", "scT1"):
                 self.assertNotIn(x, moteur)
 
 

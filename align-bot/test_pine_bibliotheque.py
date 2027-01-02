@@ -52,9 +52,13 @@ class BibliothequeV2(unittest.TestCase):
         avant, apres = nu(v9), nu(v10)
         self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_fib", "f_fibT", "f_fibL", "f_pret"})      # memoire de 5 bougies
         self.assertEqual(set(avant), set(apres))
-        avant, apres = nu(v10), nu(self.texte)
+        v11 = b.V11.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v11.encode()).hexdigest()[:16], "c9b167515bf4ea44")
+        avant, apres = nu(v10), nu(v11)
         self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_pret", "f_dirF", "f_plan"})      # cloture validee, etiquettes du plan
         self.assertEqual(set(avant) | {"f_plan"}, set(apres))
+        avant, apres = nu(v11), nu(self.texte)
+        self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, {"f_voyant", "f_cloture", "f_duree", "f_titre", "f_devant"})      # les lignes du tableau, deplacees
         self.assertEqual(self.texte, b.construire())
 
     def test_chaque_fonction_deplacee_a_le_code_exact_du_tableau(self):
