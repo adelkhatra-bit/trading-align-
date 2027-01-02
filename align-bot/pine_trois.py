@@ -1632,7 +1632,7 @@ f_duree(int r, string nom,""")
         array.push(fbA, f_fibC(i))
     [fbM, fbC] = f_fibL(fbA)
     f_titre(6, "Fibonacci  " + fbM)
-    fbT := "\\n📐 Fibonacci (repere) " + fbC""" + ("" if dol else """ + ". Dollar M15 " + f_fibT(nz(dxG))""") + """
+    fbT := "\\n📐 Fibonacci (repere) " + fbC""" + ("" if dol else """ + ". Dollar M15 " + (time - dxT < 3600000 ? f_fibT(nz(dxG)) : "ferme")""") + """
 """)
     r("var table t = table.new(", 'string fbT = ""\nvar table t = table.new(')
     i = s.index('table.cell_set_text(t, 0, 1, entV + "\\nSCENARIO "'); j = s.index("+ scSui)", i)

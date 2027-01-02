@@ -2064,7 +2064,7 @@ if barstate.islast
         array.push(fbA, f_fibC(i))
     [fbM, fbC] = calc.f_fibL(fbA)
     f_titre(6, "Fibonacci  " + fbM)
-    fbT := "\n📐 Fibonacci (repere) " + fbC + ". Dollar M15 " + calc.f_fibT(nz(dxG))
+    fbT := "\n📐 Fibonacci (repere) " + fbC + ". Dollar M15 " + (time - dxT < 3600000 ? calc.f_fibT(nz(dxG)) : "ferme")
     f_titre(7, "Aligne")
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
     f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)

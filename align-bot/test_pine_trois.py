@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'd146830697520a3d', 'BTC': '1043f391cadc2255', 'DOLLAR': 'e9d55848246d0b23'}
+MOTEURS = {'GOLD': '01976cdf9e9c9ed0', 'BTC': '3ad6c81bdf272319', 'DOLLAR': 'a5e841c064141c27'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -267,7 +267,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             self.assertIn("            if cE == 2 and d3 != -cS and d5 != -cS and bon == cS and (cBloc or", t)
             self.assertIn("if mN >= 2 and rsiOk and d3 != -zs and d5 != -zs and", t)
-            self.assertLess(t.index("[d3, rsi3, rt3, bg3, m3] = request"), t.index("if cE == 2 and d3"))      # lu avant d'etre utilise
+            self.assertLess(t.index("[d3, rsi3, rt3, bg3, m3, fg3] = request"), t.index("if cE == 2 and d3"))      # lu avant d'etre utilise
 
     def test_long_jamais_en_haut_short_jamais_en_bas_et_macd(self):
         """23 h 20 : « que le point d'entree se valide jamais au-dessus des bougies, surtout pour un long ». Les trois portes d'entree du moteur."""
@@ -355,16 +355,29 @@ class TroisTableaux(unittest.TestCase):
         """11 h 57 a 12 h 53 : MACD en pourcentage, Aligne, cloture toujours a la fin, TP fixes, trois plateformes. Les trois tableaux pareils."""
         for m in p.MARCHES:
             t = p.final(m)
-            for x in ('f_titre(5, "MACD")', 'f_titre(6, "Aligne")', 'f_titre(7, "Cloture")', "table.cell(t, 7, r, calc.f_reste(ut)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 8,",
+            for x in ('f_titre(5, "MACD")', 'f_titre(6, "Fibonacci  " + fbM)', 'f_titre(7, "Aligne")', 'f_titre(8, "Cloture")', "table.cell(t, 8, r, calc.f_reste(ut)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
                       'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)', "enPos ? 5 : 3)",
-                      "int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0"):
+                      "int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0"):
                 self.assertEqual(t.count(x), 1, (m, x))
-            self.assertEqual(t.count("f_dirM()"), 9, m)      # definition et huit unites
+            self.assertEqual(t.count("f_dirM()"), 2, m)
+            self.assertEqual(t.count("f_dirF()"), 9, m)      # definition et huit unites
             self.assertEqual(t.count("array<float> scPx = gel"), 1)
         for x in ("ferieUS", "minChicago", "sensReel", "FERMETURE TOPSTEP"):      # code de l'or, toujours faux sur le BTC
             self.assertNotIn(x, p.final("BTC"))
             self.assertIn(x, p.final("GOLD"))
         self.assertIn("monEntree > 0 and niveauxLa", p.final("BTC"))      # « TopStep (ton prix) » reste
+
+    def test_fibonacci_est_un_repere_et_rien_d_autre(self):
+        """13 h 57 et 14 h 26 : huit unites, sans prix dans la colonne. Aucune entree, aucune alerte, aucun message ne lit le Fibonacci."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            lues = [x for x in t.split("\n") if re.search(r"\bfg(?:1|3|5|15|60|240|D|W)\b|\bfbC\b|\bfbA\b|\bfbT\b|\bdxG\b", x)]
+            for x in lues:
+                self.assertRegex(x, r"f_dirF\(\)|Etat\.new|array<int> fb|f_fibC|f_fibL|array\.push\(fbA|fbT|f_dx\(\)", (m, x[:120]))
+            for x in re.findall(r"alert\(.*", t):
+                self.assertNotIn("fib", x.lower())
+            self.assertIn("if barstate.isconfirmed\n        if cf == 0 and reagit", t)      # une confirmation ne vient que d'une bougie fermee
+            self.assertEqual(re.findall(r"for \w+ = (?!0|1|3)\w+ to \d", t[t.index("f_fib() =>"):t.index("f_dirF() =>")]), [])      # Pine compte a l'envers si le depart depasse l'arrivee
 
     def test_un_seul_plan_fige_jusqu_a_son_annulation(self):
         """13 h 30 : « il doit rester fixe jusqu'a ce que le plan est annule et recalcule tres rapidement ». Mesure reelle sur 3 jours de BTC : 113 plans, aucun prix modifie en cours de plan."""
@@ -442,7 +455,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("alert(", bloc)
             self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
             self.assertEqual(t.count('f_jbase("PLAN")'), 1)
-            self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", (?:calc\.f_dir|f_dirM)\(', t)), 1)      # le RSI 3 min est lu une seule fois
+            self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", (?:calc\.f_dir|f_dirM|f_dirF)\(', t)), 1)      # le RSI 3 min est lu une seule fois
             self.assertIn('"support casse", "%s 15 min")' % "bloc", t[t.index("f_cible("):])      # annonce et trace avant son retest
         self.assertNotIn("parBk", p.final("DOLLAR"))
 
@@ -509,7 +522,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 32150 if m == "GOLD" else 31650)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 32900 if m == "GOLD" else 32400)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
