@@ -3170,6 +3170,17 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
     if vSens != 0 or gOn
         pS := 0
     else
+        // La zone annoncee en PRE-ALERTE devient immediatement la zone suivie.
+        // Sans ce rattachement, le suivi attendait d'etre a 3 points et pouvait choisir entre-temps une autre zone (ex. 15 min 3589.44 puis H1 3564.74).
+        if pS == 0 and zoneArrivee
+            pS := arrSens
+            pB := arrBas
+            pH := arrHaut
+            pX := arrSens == 1 ? low : high
+            pT := time
+            pCas := na
+            pContact := false
+            pAnnule := false
         // Zone touchee, puis cassee en cloture 1 min : le plan est annule, et on le dit.
         // Une fois par zone en 4 h. BTC, 28 decembre : la meme zone 1 h annoncee cassee a 4 h 07, 4 h 11, 4 h 21 et 4 h 36.
         if pS != 0 and pContact and (pS == 1 ? close < pB : close > pH) and (na(pCaT) or time - pCaT > 4 * 3600000 or math.abs(pB - pCaB) > 0.25 * atr15)
@@ -3204,7 +3215,9 @@ if bonneUT and solide and moteurActif and barstate.isconfirmed and not na(atr15)
                     pCote := rz
         // Une AUTRE zone : moins de la moitie en commun, comme partout ailleurs. Avant : aucun point commun. Or, 28 decembre 8 h 53 : la zone 15 min
         // (3581.01 - 3589.60) est touchee sans s'allumer, car la zone 4 h suivie depuis la nuit la chevauchait de 1,5 point.
-        if pCote != 0 and (pS != pCote or math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB))
+        // Une zone active reste verrouillee jusqu'a invalidation/expiration : une autre zone plus proche ne peut pas remplacer
+        // celle dont Telegram a annonce le contact. Sinon l'alerte peut changer de 35.89 a 34.64 en plein suivi.
+        if pS == 0 and pCote != 0
             pS := pCote
             pB := presB
             pH := presH

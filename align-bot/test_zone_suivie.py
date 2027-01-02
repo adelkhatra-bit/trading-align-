@@ -30,7 +30,8 @@ class ZoneSuivie(unittest.TestCase):
         self.assertEqual(contacts(lambda b, h, c, d: commun(b, h, c, d) < .5 * min(h - b, d - c)), [(533, 3589.60)])
 
     def test_la_regle_est_dans_le_script(self):
-        self.assertIn("math.min(presH, pH) - math.max(presB, pB) < 0.5 * math.min(presH - presB, pH - pB)", PINE)
+        self.assertIn("if pS == 0 and pCote != 0", PINE)
+        self.assertNotIn("if pCote != 0 and (pS != pCote", PINE)
 
     def test_zone_cassee_dite_une_fois(self):
         self.assertIn("(na(pCaT) or time - pCaT > 4 * 3600000 or math.abs(pB - pCaB) > 0.25 * atr15)", PINE)

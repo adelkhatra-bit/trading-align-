@@ -63,6 +63,17 @@ class Graphique(unittest.TestCase):
         for nom in ("pTouT", "pContact"):
             self.assertNotIn(nom, moteur)
 
+    def test_une_zone_suivie_ne_peut_pas_etre_remplacee_par_une_zone_plus_proche(self):
+        bloc = PINE.split("// Une AUTRE zone :", 1)[1].split("if pS != 0 and (pS == 1 ? low <= pH", 1)[0]
+        self.assertIn("if pS == 0 and pCote != 0", bloc)
+        self.assertNotIn("if pCote != 0 and (pS != pCote", PINE)
+
+    def test_la_prealerte_verrouille_immediatement_sa_zone_pour_le_contact(self):
+        suivi = PINE.split("// La zone annoncee en PRE-ALERTE devient immediatement", 1)[1].split("// Zone touchee, puis cassee", 1)[0]
+        self.assertIn("if pS == 0 and zoneArrivee", suivi)
+        for champ in ("pS := arrSens", "pB := arrBas", "pH := arrHaut", "pT := time"):
+            self.assertIn(champ, suivi)
+
     def test_l_entree_affichee_est_unique_et_alignee_sur_le_type_de_zone(self):
         """HTF utilise le bord favorable ; tout OB conserve le milieu du plan executable."""
         self.assertIn("bool ob = not na(pr) ? array.get(zt, pr) < 0 : false", PINE)
