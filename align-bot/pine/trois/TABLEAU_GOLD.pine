@@ -2133,7 +2133,7 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     int q = r == 10 ? mW : array.get(etat.mac, r - 3)
     int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)
     f_voyant(5, r, calc.f_fleche(q) + " " + str.tostring(pc) + "%", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)
-    int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0
+    int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0
     f_voyant(6, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
     table.cell(t, 7, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>

@@ -1321,7 +1321,7 @@ def avec_lecture(s, marche):
         ("    f_titre(5, \"Cloture\")\n", "    f_titre(7, \"Cloture\")\n    f_titre(5, \"MACD\")\n    f_titre(6, \"Aligne\")\n"),
         ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = r == 10 ? mW : " + ("r == 4 ? m3 : " if dol else "") + "array.get(etat.mac, r - 3)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
          "    f_voyant(5, r, calc.f_fleche(q) + \" \" + str.tostring(pc) + \"%\", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)\n"
-         "    int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0\n"
+         "    int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0\n"
          "    f_voyant(6, r, al == 0 ? \"-\" : al == 1 ? \"LONG\" : \"SHORT\", color.gray, al)\n    table.cell(t, 7, r, calc.f_reste(ut)"),
         ("table.merge_cells(t, 0, 0, 5, 0)", "table.merge_cells(t, 0, 0, 7, 0)"), ("table.merge_cells(t, 0, 1, 5, 1)", "table.merge_cells(t, 0, 1, 7, 1)"),
         # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
