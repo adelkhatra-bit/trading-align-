@@ -1257,11 +1257,46 @@ def sans_or(s):
     return s
 
 
-def avec_lecture(s):
-    """2 janvier 2027, 11 h 57 a 12 h 09 : « pourquoi le point d'entree bouge, pareil pour les TP », « je ne vois pas la MACD des differentes UT », « la ligne un tout petit peu
-    plus grosse pour l'entree », « sur le SL et les TP, il n'y a pas TopStep et VT Markets ». Affichage et textes seulement : aucune condition du moteur ne change."""
+def avec_retour(s, marche):
+    """2 janvier 2027, 12 h 44 : « il confirme sa baisse, ensuite il reteste, et ensuite il coule ; quand il vient le retester, avec la tendance, le RSI et la surcharge, on peut rentrer ».
+    A la confirmation, le moteur n'entre plus : il annonce l'entree a mi-chemin entre la cloture de confirmation et le niveau de la zone, et attend le retour (60 min au plus).
+    Au retour : 5 min pas contre, RSI 5 et 15 min pas en surcharge du mauvais cote ; une cloture au-dela du SL ou TP 1 atteint annule. L'attente existait deja (gSens), deux chemins
+    la contournaient. Rejeu du vrai moteur du 22 decembre au 2 janvier, frais compris : BTC +151 en 33 trades avant, +505 en 19 apres ; or -9 en 20 avant, +37 en 19 apres ;
+    positif sur chaque moitie. Peu de trades : a suivre en direct. Regle d'entree changee : DEBUT_MOTEUR avance, rien d'ancien n'est rejoue."""
+    plafond = "math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)" if marche == "BTC" else "math.abs(pEnt - pStop)"
     for a, b in (
-        # MACD 12, 26, 9 de chaque unite, dans un seul nombre (cinq valeurs par unite) : sens de l'histogramme, et 2 quand il se retourne (il monte sous zero, il baisse au-dessus).
+        ('DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', 'DEBUT_MOTEUR = timestamp("Europe/Paris", 2027, 1, 2, 13, 0)'),
+        ("    bool pret = libre", "    var bool gBk = false\n    var string gN = \"\"\n    float bkP = na\n    bool pret = libre"),
+        ("            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)\n", "            bool casG = (close - gStop) * gSens < 0\n            bool parti  = casG or not touche and (gSens == 1 ? high >= gO1 : low <= gO1)\n"
+         "            touche := touche and d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15)\n"),
+        ('parti ? "TP 1 atteint sans revenir sur l\'entree"', 'casG ? "cloture au-dela du SL" : parti ? "TP 1 atteint sans revenir sur l\'entree"'),
+        ("        if pret and not ouvrir\n            gSens := int(pSens)\n", "        if pret and not ouvrir\n            float bP = pSens == 1 ? cH : cB\n            if (pEnt - bP) * pSens > 0\n"
+         f"                pStop := (pEnt + bP) / 2 - pSens * {plafond}\n                pEnt := (pEnt + bP) / 2\n            gBk := false\n            gSens := int(pSens)\n"),
+        ("                        bkS := s\n", "                        bkS := s\n                        bkP := n\n"),
+        ("    bool parBk = bkS != 0 and libre", "    bool parBk = bkS != 0 and libre and not ouvrir"),
+        ("    if parBk\n        ouvrir := true\n        gSens := 0\n", "    if parBk\n"),
+        ("        pEnt  := close\n        pStop := close - bkS", "        pEnt  := (close + bkP) / 2\n        pStop := pEnt - bkS"),
+        ("            pObj3 := pEnt + kD\n", "            pObj3 := pEnt + kD\n        gBk := true\n        gN := bkN\n        gSens := bkS\n        gEnt := pEnt\n        gStop := pStop\n        gO1 := pObj1\n"
+         "        gO2 := pObj2\n        gO3 := pObj3\n        gT := time\n"),
+        (", parBk, bAb,", ", gBk, bAb,"), (", bkN, moL,", ", gN, moL,"),
+        ('(etat.bk ? ", au prix du marche" : ", le prix a touche l\'entree annoncee")', '", le prix a touche l\'entree annoncee"'),
+    ):
+        s = remplacer(s, a, b)
+    return s
+
+
+def avec_lecture(s, marche):
+    """2 janvier 2027, 11 h 57 a 12 h 09 : « pourquoi le point d'entree bouge, pareil pour les TP », « je ne vois pas la MACD des differentes UT », « la ligne un tout petit peu
+    plus grosse pour l'entree », « sur le SL et les TP, il n'y a pas TopStep et VT Markets ». Affichage et textes seulement : aucune condition du moteur ne change. 12 h 44 : MACD en pourcentage, avant la cloture, et la meme chose sur
+    l'or et le dollar. Le dollar n'est cote ni chez TopStep ni chez VT Markets : il garde son seul prix, et n'a pas d'entree."""
+    dol = marche == "DOLLAR"
+    def sauf(x):      # le dollar n'a pas cette ligne
+        return () if dol else (x,)
+    for a, b in (
+        # MACD 12, 26, 9 de chaque unite. 12 h 44 : « le pourcentage ; a 100 %, le marche se retourne sur l'unite de temps ». Part du chemin deja faite entre le plus fort
+        # ecart de la vague et le croisement ; 100 % = la MACD vient de croiser, pendant cette bougie. Meme lecture que le RSI : la fleche est le sens en cours, puis le nouveau a 100 %.
+        # 101 valeurs par unite, un seul nombre. 12 h 53 : colonne « Aligne » avant la cloture, LONG ou SHORT quand tendance, RSI, bougie et MACD vont du meme cote, sans surcharge.
+        ("[d3brut, rsi3, rt3, bg3] = request.security(syminfo.tickerid, \"3\", calc.f_dir())", "[d3brut, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, \"3\", f_dirM())") if dol else
         ("    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, \"3\", calc.f_dir())\n", "    [d3, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, \"3\", f_dirM())\n"),
         ("    [d5,   rsi5, rt5, bg5]   = request.security(syminfo.tickerid, \"5\",   calc.f_dir())\n", "    [d5,   rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, \"5\",   f_dirM())\n"),
         ("    [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, \"15\",  calc.f_dir())\n", "    [d15,  rsi15, rt15, bg15, m15]  = request.security(syminfo.tickerid, \"15\",  f_dirM())\n"),
@@ -1270,34 +1305,46 @@ def avec_lecture(s):
         ("    [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, \"D\",   calc.f_dir())\n", "    [dD,   rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, \"D\",   f_dirM())\n"),
         ("    [d1,   rsi1, rt1, bg1]   = calc.f_dir() ", "    [d1,   rsi1, rt1, bg1, m1]   = f_dirM() "),
         ("[dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, \"W\", calc.f_dir(), calc_bars_count=300)", "[dWbrut, rsiW, rtW, bgW, mW] = request.security(syminfo.tickerid, \"W\", f_dirM(), calc_bars_count=300)"),
-        ("    int mcS = 0\n\n", "    int mcS = 0\n    int mac = 0\n\nf_dirM() =>\n    [a, b, c, d] = calc.f_dir()\n    [_, _, h] = ta.macd(close, 12, 26, 9)\n    float dh = h - nz(h[1])\n    [a, b, c, d, nz(math.sign(dh)) * (h * dh < 0 ? 2 : 1) + 2]\n\n"),
-        ("int(math.sign(mcd - mcd[1]))) : na", "int(math.sign(mcd - mcd[1])), int(m1 + 5 * (m3 + 5 * (m5 + 5 * (m15 + 5 * (m60 + 5 * (m240 + 5 * mJ))))))) : na"),
-        ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 7, 26, border_width=1)"),
-        ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 6, 25)\n"),
-        ("    f_titre(5, \"Cloture\")\n", "    f_titre(5, \"Cloture\")\n    f_titre(6, \"MACD\")\n    int mR = etat.mac\n    for i = 3 to 10\n        int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2\n"
-         "        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), int(v / 2))\n        mR := int(mR / 5)\n"),
+        (("    float rtVH\n" if dol else "    int mcS = 0\n\n"), ("    float rtVH\n" if dol else "    int mcS = 0\n") + "    int mac = 0\n\nf_dirM() =>\n    [a, b, c, d] = calc.f_dir()\n    [_, _, h] = ta.macd(close, 12, 26, 9)\n"
+         "    var float pic = na\n    bool cr = h * h[1] < 0\n    pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))\n"
+         "    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic))))) + 50]\n\n"),
+        (("raB, raH, rvB, rvH) : na" if dol else "int(math.sign(mcd - mcd[1]))) : na"), ("raB, raH, rvB, rvH" if dol else "int(math.sign(mcd - mcd[1]))") + ", int(m1 + 101 * (" + ("101 * (" if dol else "m3 + 101 * (")
+         + "m5 + 101 * (m15 + 101 * (m60 + 101 * (m240 + 101 * mJ))))))) : na"),
+        ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 8, 26, border_width=1)"),
+        ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 7, 25)\n"),
+        ("    f_titre(5, \"Cloture\")\n", "    f_titre(7, \"Cloture\")\n    f_titre(5, \"MACD\")\n    f_titre(6, \"Aligne\")\n    int mR = etat.mac\n    for i = 3 to 10\n"
+         "        array.set(mV, i, (i == 10 ? nz(mW, 50) : " + ("i == 4 ? nz(m3, 50) : " if dol else "") + "mR % 101) - 50)\n        mR := int(mR / 101)\n"),
+        ("f_duree(int r, string nom,", "array<int> mV = array.new<int>(11, 0)\nf_duree(int r, string nom,"),
+        ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = array.get(mV, r)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
+         "    f_voyant(5, r, calc.f_fleche(q) + \" \" + str.tostring(pc) + \"%\", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)\n"
+         "    int al = v <= 30 or v >= 70 ? 0 : d > 0 and b > 0 and q > 0 and v > 50 ? 1 : d < 0 and b < 0 and q < 0 and v < 50 ? -1 : 0\n"
+         "    f_voyant(6, r, al == 0 ? \"-\" : al == 1 ? \"LONG\" : \"SHORT\", color.gray, al)\n    table.cell(t, 7, r, calc.f_reste(ut)"),
+        ("table.merge_cells(t, 0, 0, 5, 0)", "table.merge_cells(t, 0, 0, 7, 0)"), ("table.merge_cells(t, 0, 1, 5, 1)", "table.merge_cells(t, 0, 1, 7, 1)"),
         # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
-        ("int arrRang = f_rangZone(arrBas, arrHaut)\n", "var float gB = na\nvar float gH = na\nvar array<float> gT = array.from(0.0, 0.0, 0.0)\nint gR = f_rangZone(gB, gH)\nif not na(gR)\n"
-         "    array.set(z1, gR, array.get(gT, 0))\n    array.set(z2, gR, array.get(gT, 1))\n    array.set(z3, gR, array.get(gT, 2))\nint arrRang = f_rangZone(arrBas, arrHaut)\n"),
-        ("        scenBas  := arrBas\n", "        scenBas  := arrBas\n        if not na(arrRang)\n            gB := arrBas\n            gH := arrHaut\n            gT := array.from(array.get(z1, arrRang), array.get(z2, arrRang), array.get(z3, arrRang))\n"),
-        ("array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn\n", "var array<float> gel = array.from(0.0, 0, 0, 0, 0)\narray<float> scPx = scAs != 0 ? scAn : scDit and array.get(gel, 0) == scP ? gel : array.from(scP, scSL, scT1, scT2, scT3)\n"),
-        ("        scDit  := true\n", "        scDit  := true\n        gel    := array.copy(scPx)\n"),
+        *sauf(("int arrRang = f_rangZone(arrBas, arrHaut)\n", "var float gB = na\nvar float gH = na\nvar array<float> gT = array.from(0.0, 0.0, 0.0)\nint gR = f_rangZone(gB, gH)\nif not na(gR)\n"
+         "    array.set(z1, gR, array.get(gT, 0))\n    array.set(z2, gR, array.get(gT, 1))\n    array.set(z3, gR, array.get(gT, 2))\nint arrRang = f_rangZone(arrBas, arrHaut)\n")),
+        *sauf(("        scenBas  := arrBas\n", "        scenBas  := arrBas\n        if not na(arrRang)\n            gB := arrBas\n            gH := arrHaut\n            gT := array.from(array.get(z1, arrRang), array.get(z2, arrRang), array.get(z3, arrRang))\n")),
+        ("array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn\n", "var array<float> gel = array.from(0.0, 0, 0, 0, 0)\n" + ("if array.get(gel, 0) != scP\n"
+         "    gel := array.from(scP, scSL, scT1, scT2, scT3)\narray<float> scPx = scAs == 0 ? gel : scAn\n" if dol else
+         "array<float> scPx = scAs != 0 ? scAn : scDit and array.get(gel, 0) == scP ? gel : array.from(scP, scSL, scT1, scT2, scT3)\n")),
+        *sauf(("        scDit  := true\n", "        scDit  := true\n        gel    := array.copy(scPx)\n")),
         # Le prix attendu, fixe, d'abord ; le prix du marche, qui bouge, ensuite.
         ('"Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu"', '(scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu ← prix"'),
         ('calc.f_px(close) + " → " + calc.f_px(array.get(scPx, 0))', 'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)'),
         ('f_top(close) + " → " + f_top(array.get(scPx, 0))', 'f_top(array.get(scPx, 0)) + " ← " + f_top(close)'),
         # TradingView, TopStep et VT Markets sur le SL et les TP aussi.
-        ("(i == 0 ? f_trio(np) : calc.f_px(np))", "f_trio(np)"), ("(i == 0 ? f_trio(v) : calc.f_px(v))", "f_trio(v)"),
+        *sauf(("(i == 0 ? f_trio(np) : calc.f_px(np))", "f_trio(np)")), *sauf(("(i == 0 ? f_trio(v) : calc.f_px(v))", "f_trio(v)")),
         # 12 h 10 : « pour short confirme ou short annule, il faut mettre aussi les tarifs des autres plateformes, un en dessous de l'autre ».
-        ('(tS == 1 ? "< " : "> ") + calc.f_px(tN)', '(tS == 1 ? "< " : "> ") + f_trio(tN)'),
-        ('" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + calc.f_px(tV)', '" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + f_trio(tV)'),
-        ('" CONFIRME\\nsi " + scCl : i == 6', '" CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6'),
-        ('" ANNULE avant entree\\nsi cloture 1 min au-dela de " + calc.f_px(v)', '" ANNULE avant entree\\nsi cloture 1 min au-dela de " + f_trio(v)'),
-        # 12 h 14 : « il faut dire exactement ce qui doit se passer ». Ce que fait le moteur : contact, cloture 1 min au-dela du trait, entree a cette cloture si RSI et MACD suivent.
-        ('"\\napres contact de la zone" : "")', '"\\napres contact de la zone\\n= entree si RSI et MACD suivent" : "\\n= entree si RSI et MACD suivent")'),
-        ('"✔ " + scMot + " CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6', '"✔ " + scMot + " CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) + "\\napres contact de la zone\\n= entree si RSI et MACD suivent" : i == 6'),
+        *sauf(('(tS == 1 ? "< " : "> ") + calc.f_px(tN)', '(tS == 1 ? "< " : "> ") + f_trio(tN)')),
+        # 12 h 44 : « il dit SHORT CONFIRME, attends qu'il remonte sur la ligne, et ca la fait clignoter ; quand il vient la retester, c'est valide ».
+        *sauf(('(gOn ? " VALIDE\\nentree au retour a\\n" : " CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + calc.f_px(tV)',
+               '(gOn ? " CONFIRME\\nattends qu\'il " + (tS == 1 ? "redescende" : "remonte") + "\\nsur la ligne = entree\\n" : " CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + f_trio(tV)')),
+        *sauf(('"\\napres contact de la zone" : "")', '"\\napres contact de la zone" : "") + (gOn ? "" : "\\npuis retour = entree")')),
+        *sauf(("gOn ? color.lime : color.aqua\n", "gOn ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.aqua\n")),
+        ('" CONFIRME\\nsi " + scCl : i == 6', '" CONFIRME\\nsi cloture 1 min " + f_cote(scS) + ' + ("calc.f_px(v)" if dol else "f_trio(v)") + ' + "\\napres contact de la zone' + ('' if dol else '\\npuis retour = entree') + '" : i == 6'),
+        *sauf(('" ANNULE avant entree\\nsi cloture 1 min au-dela de " + calc.f_px(v)', '" ANNULE avant entree\\nsi cloture 1 min au-dela de " + f_trio(v)')),
         # Trait d'entree un peu plus gros.
-        ("line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
+        *sauf(("line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : i == 0 ? 2 : 1,")),
         ("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
         ("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)", "enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)"),
     ):
@@ -1308,16 +1355,16 @@ def avec_lecture(s):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return sans_mesure(alleger(figer(s, marche)))
+        return avec_lecture(sans_mesure(alleger(figer(s, marche))), marche)
     s = avec_strategie(s)
-    if marche == "BTC":      # l'or suivra a la reouverture : il depasse encore la place que TradingView accorde (101 095 pour 100 256)
-        s = avec_accord(s, marche)
+    s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
-    return avec_lecture(sans_or(regrouper(s))) if marche == "BTC" else s
+    s = regrouper(s)
+    return avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche)
 
 
 def _toujours(l, fixes):
