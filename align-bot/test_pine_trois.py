@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'b169231528b7ceaa', 'BTC': '13ff03656a2073f4', 'DOLLAR': 'a2067692a38d8e83'}
+MOTEURS = {'GOLD': '1cc4743d61742f31', 'BTC': '5f21893421c29fdc', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -284,7 +284,7 @@ class TroisTableaux(unittest.TestCase):
     def test_un_niveau_traverse_au_dela_du_sl_n_est_pas_touche(self):
         """23 h 43 : « a surveiller LONG 47648 » au-dessus des bougies, prix 47258. Meme calcul que le script, sur la vraie bougie de 23 h 42."""
         ligne = "int tch = high >= rtS[1] - 0.05 * atr15 and close <= rtS[1] + slMax ? -1 : low <= rtL[1] + 0.05 * atr15 and close >= rtL[1] - slMax ? 1 : 0"
-        moteur = ligne.replace("rtS[1] - 0.05 * atr15", "rtS[1] - (moSv[1] ? 0 : 0.05 * atr15)").replace("rtL[1] + 0.05 * atr15", "rtL[1] + (moLv[1] ? 0 : 0.05 * atr15)")
+        moteur = ligne.replace("rtS[1] - 0.05 * atr15", "rtS[1] - (rsU[1] < 0 ? 0 : 0.05 * atr15)").replace("rtL[1] + 0.05 * atr15", "rtL[1] + (rlU[1] < 0 ? 0 : 0.05 * atr15)")
         for m in p.MARCHES:      # niveau du moteur : touche au point pres, comme lui
             self.assertEqual(p.final(m).count(ligne if m == "DOLLAR" else moteur), 1, m)
         tch = lambda h, l, c, rs, rl, sl=50, a=180: -1 if h >= rs - 0.05 * a and c <= rs + sl else 1 if l <= rl + 0.05 * a and c >= rl - sl else 0
@@ -388,14 +388,14 @@ class TroisTableaux(unittest.TestCase):
                       "moR := s * (not pris ? 4 : (mcd - mcd[1]) * s <= 0 ? 1 : bon != s ? 2 : ob ? 3 : 5)"):
                 self.assertIn(x, bloc)
             # les lignes ajoutees ne font qu'ecrire mo* : aucune condition, aucun etat du moteur ne les relit
-            regle = [l for l in bloc.split("\n") if not re.search(r"\b(?:moLn|moSn|moR|bAb|bAh|bVb|bVh)\b|string nm =|if z\.t == -1 and not fini|if \(pris or bar_index - z\.t > 30\) and bkS == 0", l)]
+            regle = [l for l in bloc.split("\n") if not re.search(r"\b(?:moL|moS|moR|bAb|bAh|bVb|bVh)\b|if z\.t == -1 and not fini|if \(pris or bar_index - z\.t > 30\) and bkS == 0", l)]
             nu = lambda l: re.sub(r"\bcalc\.", "", re.sub(r"//.*", "", l)).strip()
             k = avant.index("    var array<Bloc>  bks")
             self.assertEqual([nu(l) for l in regle if nu(l)], [nu(l) for l in avant[k:avant.index("    bool parBk = ", k)].split("\n") if nu(l) and not re.search(r"\bb[AV][bh]\b", l)])
             self.assertIn("rtL := etat.bAh", t)
             self.assertIn("rtS := etat.bVb", t)
             self.assertIn("float scLoin = atr15 ", t)
-            self.assertIn("bool scNeuve = (scMo or scU > 0 and d240 != -scS and f_zoneEntree(scU, scS)) and scK < 3", t)
+            self.assertIn("bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3", t)
             self.assertNotIn("RETEST CONFIRME, ", t)
             self.assertNotIn('"FAIBLE", "BON"', t)
             self.assertIn('timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', t)
