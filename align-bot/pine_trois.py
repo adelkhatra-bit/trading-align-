@@ -1182,6 +1182,47 @@ def sans_mesure(s):
     return s
 
 
+def regrouper(s):
+    """Place : TradingView recopie f_info a chaque appel. Messages qui ne partent jamais ensemble, ou a la suite (TP 1, 2, 3) : un seul appel. Memes textes, memes conditions, meme ordre."""
+    def bloc(debut, fin):
+        i = s.index(debut)
+        return s[i:s.index(fin, i)]
+    # TP 1, TP 2, TP 3
+    a = bloc("    if vT1 and not vT1[1]\n", "    // 3 bis.")
+    assert a.count("f_info(") == 3 and a.count("\n") == 11, a
+    s = remplacer(s, a, """    array<bool> tpN3 = array.from(vT1 and not vT1[1], vT2 and not vT2[1], vT3 and not vT3[1])
+    for [i, v] in array.from(vObj, vObj2, vObj3)
+        if array.get(tpN3, i)
+            string nT = str.tostring(i + 1)
+            string t1 = "🎯 TP " + nT + " ATTEINT — " + syminfo.ticker + "  " + f_deux(v)
+                 + (i == 0 ? "\\nSa barre disparait du graphique ; le stop suiveur protege le reste." : i == 2 ? "\\nTous les objectifs sont pris." : "")
+            f_info(t1, "TP" + nT, f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp" + nT, v))
+""")
+    # Pre-alerte du plan et son rappel de 5 minutes : jamais sur la meme bougie.
+    a = bloc("// Un seul rappel si le prix", "// 1 bis.")
+    s = remplacer(s, a, "")
+    a = bloc("if preAlerte\n", "// La pre-alerte n'a pas donne d'entree")
+    s = remplacer(s, a, a.replace("if preAlerte\n    preBar := bar_index\n    string tPre = \"👀 PRE-ALERTE — \" + syminfo.ticker + \"  \" + f_avl(gSens) + \", tout est d'accord\"\n         + \"\\nEntree prevue  \" + f_deux(gEnt)\n         + ",
+        "// Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.\nbool rappel5 = not preAlerte and bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5\nif preAlerte or rappel5\n"
+        "    preBar := preAlerte ? bar_index : preBar\n    string tPre = (rappel5 ? \"👀👀 TOUJOURS EN PREPARATION — \" : \"👀 PRE-ALERTE — \") + syminfo.ticker + \"  \" + f_avl(gSens) + (rappel5 ? \"\" : \", tout est d'accord\")\n"
+        "         + \"\\nEntree prevue  \" + f_deux(gEnt)\n         + (rappel5 ? \"\\nN'entre pas encore : attends ENTRE TOUT DE SUITE.\" : ").replace("Le message ENTRE TOUT DE SUITE arrive.\"\n", "Le message ENTRE TOUT DE SUITE arrive.\")\n"))
+    assert "rappel5 ?" in s
+    # Fin de position, ou plan efface : l'un ou l'autre.
+    a = bloc('if finPos != ""\n', "// 2 bis.")
+    b = a.replace('if finPos != ""\n', 'string tFin = ""\nstring jFin = calc.f_jscen(scenSuivi)\nif finPos != ""\n', 1).replace("    string tFin = (finPos", "    tFin := (finPos")
+    b = remplacer(b, '    f_info(tFin, "PLAN_EFFACE", calc.f_jscen(scenSuivi) + f_jid()', '    jFin += f_jid()').replace('calc.f_jp("entry", vEnt))\n', 'calc.f_jp("entry", vEnt)\n')
+    b = remplacer(b, "    string tEff = ", "    tFin := ")
+    b = remplacer(b, '    f_info(tEff, "PLAN_EFFACE", calc.f_jscen(scenSuivi))\n', 'if tFin != ""\n    f_info(tFin, "PLAN_EFFACE", jFin)\n')
+    s = remplacer(s, a, b)
+    # Suivi a 50 et 80 %, ou commentaire en direct : l'un ou l'autre.
+    a = bloc("        if barstate.isconfirmed and (etape > progE or danger)\n", "    // 4. la ligne orange")
+    b = remplacer("        string tPro = \"\"\n        string jPro = \"\"\n" + a, "            string tPro = ", "            tPro := ")
+    b = remplacer(b, '            f_info(tPro, "PROGRESSION", f_jsuivi(scenSuivi, vSens) + calc.f_jp("niveau", danger ? stopEff : cible))\n', '            jPro := calc.f_jp("niveau", danger ? stopEff : cible)\n')
+    b = remplacer(b, "            string tCom = ", "            tPro := ")
+    b = remplacer(b, '            f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))\n', '        if tPro != ""\n            f_info(tPro, "PROGRESSION", f_jsuivi(scenSuivi, vSens) + jPro)\n')
+    return remplacer(s, a, b)
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
@@ -1190,7 +1231,7 @@ def final(marche):
     for nom in ("solide", "estBtc", "estOr", "DEBUT_ACCORD", "repart", "m1Veto", "finDecl", "bordZone"):      # valeurs pures que plus personne ne lit
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
-    return sans_mesure(sans_mort(s))
+    return regrouper(sans_mesure(sans_mort(s)))
 
 
 def _toujours(l, fixes):

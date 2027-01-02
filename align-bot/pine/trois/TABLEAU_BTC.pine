@@ -3235,17 +3235,19 @@ if envoiScen and bonneUT and barstate.isconfirmed
         f_info(tSc, "PREPARATION", calc.f_jsens(scS))
 
 bool preAlerte = bonneUT and barstate.isconfirmed and gOn and (nz(gSens[1]) != gSens or nz(gEnt[1]) != gEnt)
-if preAlerte
-    preBar := bar_index
-    string tPre = "👀 PRE-ALERTE — " + syminfo.ticker + "  " + f_avl(gSens) + ", tout est d'accord"
+// Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
+bool rappel5 = not preAlerte and bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
+if preAlerte or rappel5
+    preBar := preAlerte ? bar_index : preBar
+    string tPre = (rappel5 ? "👀👀 TOUJOURS EN PREPARATION — " : "👀 PRE-ALERTE — ") + syminfo.ticker + "  " + f_avl(gSens) + (rappel5 ? "" : ", tout est d'accord")
          + "\nEntree prevue  " + f_deux(gEnt)
-         + "\nStop prevu  " + f_deux(gStop)
+         + (rappel5 ? "\nN'entre pas encore : attends ENTRE TOUT DE SUITE." : "\nStop prevu  " + f_deux(gStop)
          + "\nTP 1 prevu  " + f_deux(gO1)
          + (nbObj >= 2 ? "\nTP 2 prevu  " + f_deux(gO2) : "")
          + (nbObj >= 3 ? "\nTP 3 prevu  " + f_deux(gO3) : "")
          + (parMeche ? "\nValide par  2 meches sur la zone, RSI ok" : "")
          + "\n" + f_grosses(gSens)
-         + "\nN'entre pas encore : attends que le prix revienne a l'entree. Le message ENTRE TOUT DE SUITE arrive."
+         + "\nN'entre pas encore : attends que le prix revienne a l'entree. Le message ENTRE TOUT DE SUITE arrive.")
     f_info(tPre, "PREPARATION", f_jss(scenPlan, gSens))
 // La pre-alerte n'a pas donne d'entree : le dire une fois, avec la raison.
 if bonneUT and refusNeuf
@@ -3254,27 +3256,24 @@ if bonneUT and refusNeuf
     int sensRef = str.startswith(refus, "ACHAT") ? 1 : str.startswith(refus, "VENTE") ? -1 : nz(gSens[1])
     // Refus d'un retournement jamais annonce : trace avec sa raison, sans faire sonner le telephone.
     f_info(tRef, nz(gSens[1]) != 0 ? "PREPARATION" : "REFUS", f_jss(scenPlan, sensRef))
-// Un seul rappel si le prix n'est pas encore revenu apres 5 minutes.
-if bonneUT and gOn and barstate.isconfirmed and bar_index - nz(preBar) == 5
-    string tRel = "👀👀 TOUJOURS EN PREPARATION — " + syminfo.ticker + "  " + f_avl(gSens)
-         + "\nEntree prevue  " + f_deux(gEnt)
-         + "\nN'entre pas encore : attends ENTRE TOUT DE SUITE."
-    f_info(tRel, "PREPARATION", f_jss(scenPlan, gSens))
 // 1 bis. la ligne de retournement vient de casser
 if not nouveau and retNouveau
     string tCas = (retSens == 1 ? "🔼 RETOURNEMENT HAUSSIER — " : "🔽 RETOURNEMENT BAISSIER — ") + syminfo.ticker
          + "\nLigne cassee a " + f_deux(retNiv) + "\nN'entre pas encore : attends le retest de la ligne."
     f_info(tCas, retSens == 1 ? "CASSURE_HAUT" : "CASSURE_BAS", calc.f_jsens(retSens) + calc.f_jp("niveau", retNiv))
 // 2. la position est finie : dire clairement de sortir, pourquoi, a quel prix et avec quel resultat
+string tFin = ""
+string jFin = calc.f_jscen(scenSuivi)
 if finPos != ""
     float finPts = (finPrix - vEnt) * finSens
-    string tFin = (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + f_av(finSens)
+    tFin := (finPos == "STOP TOUCHE" ? "🛑 " : finPos == "DERNIER TP ATTEINT" ? "🏁 " : "🌙 ") + finPos + ", SORS — " + syminfo.ticker + "  " + f_av(finSens)
          + "\nSortie  " + f_deux(finPrix)
          + "\nEcart avec l'entree  " + (finPts >= 0 ? "+" : "") + calc.f_px(finPts) + " pts"
-    f_info(tFin, "PLAN_EFFACE", calc.f_jscen(scenSuivi) + f_jid() + calc.f_jsens(finSens) + calc.f_jp("entry", vEnt))
+    jFin += f_jid() + calc.f_jsens(finSens) + calc.f_jp("entry", vEnt)
 else if bipPlan and not planAffiche
-    string tEff = "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
-    f_info(tEff, "PLAN_EFFACE", calc.f_jscen(scenSuivi))
+    tFin := "🧹 PLAN EFFACE — " + syminfo.ticker + "\n" + verdict + " — " + raison
+if tFin != ""
+    f_info(tFin, "PLAN_EFFACE", jFin)
 // 2 bis. la M1 confirme un retournement CONTRE la position. Avertissement seulement : sortir a chaque
 // signal inverse a ete mesure (or, 15-23 decembre) et fait tomber le resultat de +90 a +38 points.
 var int bipInverse = na
@@ -3293,17 +3292,13 @@ var bool progD = false
 int sensBip = vSens != 0 ? vSens : nz(vSens[1])
 if sensBip != 0
     // 3. un objectif vient d'etre touche : sa barre disparait du graphique
-    if vT1 and not vT1[1]
-        string t1 = "🎯 TP 1 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj)
-             + "\nSa barre disparait du graphique ; le stop suiveur protege le reste."
-        f_info(t1, "TP1", f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp1", vObj))
-    if vT2 and not vT2[1]
-        string t2 = "🎯 TP 2 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj2)
-        f_info(t2, "TP2", f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp2", vObj2))
-    if vT3 and not vT3[1]
-        string t3 = "🎯 TP 3 ATTEINT — " + syminfo.ticker + "  " + f_deux(vObj3)
-             + "\nTous les objectifs sont pris."
-        f_info(t3, "TP3", f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp3", vObj3))
+    array<bool> tpN3 = array.from(vT1 and not vT1[1], vT2 and not vT2[1], vT3 and not vT3[1])
+    for [i, v] in array.from(vObj, vObj2, vObj3)
+        if array.get(tpN3, i)
+            string nT = str.tostring(i + 1)
+            string t1 = "🎯 TP " + nT + " ATTEINT — " + syminfo.ticker + "  " + f_deux(v)
+                 + (i == 0 ? "\nSa barre disparait du graphique ; le stop suiveur protege le reste." : i == 2 ? "\nTous les objectifs sont pris." : "")
+            f_info(t1, "TP" + nT, f_jsuivi(scenSuivi, sensBip) + calc.f_jp("tp" + nT, v))
     // 3 bis. la tendance continue : TP 2 ou TP 3 vient d'etre repousse plus loin
     if vSens != 0 and vSens == vSens[1] and (vPousse2 > vPousse2[1] or vPousse3 > vPousse3[1])
         string tObj = "🚀 OBJECTIF REPOUSSE — " + syminfo.ticker + "  " + f_av(vSens)
@@ -3321,23 +3316,26 @@ if sensBip != 0
         int   etape = na(part) or part >= 1 ? 0 : part >= 0.8 ? tpN * 100 + 80 : part >= 0.5 ? tpN * 100 + 50 : 0
         float reste = (vEnt - stopEff) * vSens
         bool  danger = reste > 0 and not progD and (vEnt - close) * vSens >= 0.6 * reste
+        string tPro = ""
+        string jPro = ""
         if barstate.isconfirmed and (etape > progE or danger)
-            string tPro = "🎙 SUIVI DE POSITION — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
+            tPro := "🎙 SUIVI DE POSITION — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + (danger ? "\nLe prix revient vers ton stop  " + f_deux(stopEff) + "\nNe deplace pas ton stop."
                  : "\n" + str.tostring(math.floor(part * 100)) + " % du chemin vers TP " + str.tostring(tpN) + "  " + f_deux(cible) + "\nStop en place  " + f_deux(stopEff))
-            f_info(tPro, "PROGRESSION", f_jsuivi(scenSuivi, vSens) + calc.f_jp("niveau", danger ? stopEff : cible))
+            jPro := calc.f_jp("niveau", danger ? stopEff : cible)
             progE := math.max(progE, etape)
             progD := progD or danger
         // Adel, 1er janvier 2027 : « il commente le marche en temps reel de tout ce qui se passe ». Prix, tendances et RSI du graphique seul.
         else if barstate.isconfirmed and envoiSuivi > 0 and (time_close - vHeure) % (envoiSuivi * 60000) < 60000
             int pour = note * vSens
             float gPts = (close - vEnt) * vSens
-            string tCom = "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
+            tPro := "🎙 EN DIRECT — " + syminfo.ticker + "  " + f_av(vSens) + "  " + f_deux(close)
                  + "\n" + (gPts >= 0 ? "En gain de +" : "En perte de ") + calc.f_px(gPts) + " pts depuis l'entree"
                  + "\n" + scLu
                  + "\n" + (pour >= 3 ? "Le mouvement continue dans ton sens." : pour <= -3 ? "Le marche va contre toi : respecte le stop." : gPts > 0 ? "Simple repli : garde ta position tant que le stop n'est pas touche." : "Le marche hesite.") + (f_surchauffe(vSens, rsi5, rsi15) ? " Surcharge 5 et 15 min : un repli est possible." : "")
                  + (na(cible) ? "" : "\n🎯 Prochain TP " + str.tostring(tpN) + " : " + f_deux(cible)) + "\nStop en place  " + f_deux(stopEff)
-            f_info(tCom, "PROGRESSION", f_jsuivi(scenSuivi, vSens))
+        if tPro != ""
+            f_info(tPro, "PROGRESSION", f_jsuivi(scenSuivi, vSens) + jPro)
     // 4. la ligne orange vient de bouger : ou la poser maintenant
     if not na(vSui) and (na(bipSui) or math.abs(vSui - bipSui) >= syminfo.mintick)
         string tSui = "🟠 STOP SUIVEUR DEPLACE — " + syminfo.ticker
