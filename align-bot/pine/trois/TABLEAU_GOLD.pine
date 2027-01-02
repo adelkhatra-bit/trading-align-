@@ -1288,21 +1288,13 @@ f_moteur() =>
                 pObj3 := gO3
                 parM1 := gM1
                 gSens := 0
-        if pret and not ouvrir
+        pret := pret and not ouvrir
+        if pret
             float bP = pSens == 1 ? cH : cB
             if (pEnt - bP) * pSens > 0
                 pStop := (pEnt + bP) / 2 - pSens * math.abs(pEnt - pStop)
                 pEnt := (pEnt + bP) / 2
             gBk := false
-            gSens := int(pSens)
-            gEnt  := pEnt
-            gStop := pStop
-            gO1   := pObj1
-            gO2   := pObj2
-            gO3   := pObj3
-            gT    := time
-            gM1   := parM1
-            annule := ""
     var array<Bloc>  bks = array.new<Bloc>()
     var int moL = 0
     var int moS = 0
@@ -1402,7 +1394,6 @@ f_moteur() =>
                 array.remove(bks, y)
     bool parBk = bkS != 0 and libre and not ouvrir and (d240 != -bkS)
     if parBk
-        annule := ""
         pSens := float(bkS)
         pEnt  := (close + bkP) / 2
         pStop := pEnt - bkS * math.min(5, 0.5 * atr15)      // le SL de la pre-alerte : 50 points sur le BTC, 5 sur l'or
@@ -1419,13 +1410,16 @@ f_moteur() =>
             pObj3 := pEnt + kD
         gBk := true
         gN := bkN
-        gSens := bkS
+    if pret or parBk
+        gSens := int(pSens)
         gEnt := pEnt
         gStop := pStop
         gO1 := pObj1
         gO2 := pObj2
         gO3 := pObj3
         gT := time
+        gM1 := parM1
+        annule := ""
     if ouvrir
         vSens := int(pSens)
         vEnt  := pEnt
@@ -2140,7 +2134,7 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     int q = array.get(mV, r)
     int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)
     f_voyant(5, r, calc.f_fleche(q) + " " + str.tostring(pc) + "%", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)
-    int al = v <= 30 or v >= 70 ? 0 : d > 0 and b > 0 and q > 0 and v > 50 ? 1 : d < 0 and b < 0 and q < 0 and v < 50 ? -1 : 0
+    int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0
     f_voyant(6, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
     table.cell(t, 7, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>

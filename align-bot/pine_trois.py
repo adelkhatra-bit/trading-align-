@@ -1254,6 +1254,11 @@ def sans_or(s):
         ("if barstate.isconfirmed and vSens == 0 and not ferme and not na(zb)", "if barstate.isconfirmed and vSens == 0 and not na(zb)"),
     ):
         s = remplacer(s, a, b)
+    for a in ("    bool ferme = false\n    bool reel = false\n", "bool ferme = etat.ferme\nbool reel = etat.reel\n", "bool reelPris = etat.reelPris\n", "    bool reelPris = false\n", "    var bool reelPris = false\n"):
+        assert a in s, a
+        s = s.replace(a, "")
+    s = remplacer(remplacer(s, "Etat.new(ferme, reel, ", "Etat.new("), "stopEff, reelPris, finPos", "stopEff, finPos")
+    assert not re.search(r"\b(?:reel|ferme|reelPris)\b", nu(s))
     return s
 
 
@@ -1270,14 +1275,16 @@ def avec_retour(s, marche):
         ("            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1)\n", "            bool casG = (close - gStop) * gSens < 0\n            bool parti  = casG or not touche and (gSens == 1 ? high >= gO1 : low <= gO1)\n"
          "            touche := touche and d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15)\n"),
         ('parti ? "TP 1 atteint sans revenir sur l\'entree"', 'casG ? "cloture au-dela du SL" : parti ? "TP 1 atteint sans revenir sur l\'entree"'),
-        ("        if pret and not ouvrir\n            gSens := int(pSens)\n", "        if pret and not ouvrir\n            float bP = pSens == 1 ? cH : cB\n            if (pEnt - bP) * pSens > 0\n"
-         f"                pStop := (pEnt + bP) / 2 - pSens * {plafond}\n                pEnt := (pEnt + bP) / 2\n            gBk := false\n            gSens := int(pSens)\n"),
+        ("        if pret and not ouvrir\n            gSens := int(pSens)\n            gEnt  := pEnt\n            gStop := pStop\n            gO1   := pObj1\n            gO2   := pObj2\n            gO3   := pObj3\n"
+         "            gT    := time\n            gM1   := parM1\n            annule := \"\"\n",
+         "        pret := pret and not ouvrir\n        if pret\n            float bP = pSens == 1 ? cH : cB\n            if (pEnt - bP) * pSens > 0\n"
+         f"                pStop := (pEnt + bP) / 2 - pSens * {plafond}\n                pEnt := (pEnt + bP) / 2\n            gBk := false\n"),
         ("                        bkS := s\n", "                        bkS := s\n                        bkP := n\n"),
         ("    bool parBk = bkS != 0 and libre", "    bool parBk = bkS != 0 and libre and not ouvrir"),
-        ("    if parBk\n        ouvrir := true\n        gSens := 0\n", "    if parBk\n"),
+        ("    if parBk\n        ouvrir := true\n        gSens := 0\n        annule := \"\"\n", "    if parBk\n"),
         ("        pEnt  := close\n        pStop := close - bkS", "        pEnt  := (close + bkP) / 2\n        pStop := pEnt - bkS"),
-        ("            pObj3 := pEnt + kD\n", "            pObj3 := pEnt + kD\n        gBk := true\n        gN := bkN\n        gSens := bkS\n        gEnt := pEnt\n        gStop := pStop\n        gO1 := pObj1\n"
-         "        gO2 := pObj2\n        gO3 := pObj3\n        gT := time\n"),
+        ("            pObj3 := pEnt + kD\n", "            pObj3 := pEnt + kD\n        gBk := true\n        gN := bkN\n    if pret or parBk\n        gSens := int(pSens)\n        gEnt := pEnt\n        gStop := pStop\n"
+         "        gO1 := pObj1\n        gO2 := pObj2\n        gO3 := pObj3\n        gT := time\n        gM1 := parM1\n        annule := \"\"\n"),
         (", parBk, bAb,", ", gBk, bAb,"), (", bkN, moL,", ", gN, moL,"),
         ('(etat.bk ? ", au prix du marche" : ", le prix a touche l\'entree annoncee")', '", le prix a touche l\'entree annoncee"'),
     ):
@@ -1317,7 +1324,7 @@ def avec_lecture(s, marche):
         ("f_duree(int r, string nom,", "array<int> mV = array.new<int>(11, 0)\nf_duree(int r, string nom,"),
         ("    table.cell(t, 5, r, calc.f_reste(ut)", "    int q = array.get(mV, r)\n    int pc = math.round(math.max(math.abs(q) - 1, 0) / 0.49)\n"
          "    f_voyant(5, r, calc.f_fleche(q) + \" \" + str.tostring(pc) + \"%\", calc.f_teinte(q, pc >= 80), pc < 100 ? 0 : q)\n"
-         "    int al = v <= 30 or v >= 70 ? 0 : d > 0 and b > 0 and q > 0 and v > 50 ? 1 : d < 0 and b < 0 and q < 0 and v < 50 ? -1 : 0\n"
+         "    int al = math.abs(v - 50) < 20 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q)) == 4 ? d : 0\n"
          "    f_voyant(6, r, al == 0 ? \"-\" : al == 1 ? \"LONG\" : \"SHORT\", color.gray, al)\n    table.cell(t, 7, r, calc.f_reste(ut)"),
         ("table.merge_cells(t, 0, 0, 5, 0)", "table.merge_cells(t, 0, 0, 7, 0)"), ("table.merge_cells(t, 0, 1, 5, 1)", "table.merge_cells(t, 0, 1, 7, 1)"),
         # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
