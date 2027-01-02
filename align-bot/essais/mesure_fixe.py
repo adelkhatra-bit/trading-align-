@@ -23,6 +23,6 @@ if __name__ == "__main__":
             ("sS", "scS"), ("sE", "array.get(gel, 0)"), ("sU", "scVu ? 1 : 0")))
         (ICI / f"FIXE_{m}_{sys.argv[1]}.pine").write_text(s, encoding="utf-8")
         r = z.rejeu(m)
-        r = r.replace("(vT3 ? 1 : 0), atr15]\n", "(vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3]\n").replace("xT, xA] = ", "xT, xA, gS, gE, gP, g1, g3] = ")
-        r += "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in ("gS", "gE", "gP", "g1", "g3"))
+        r = r.replace("(vT3 ? 1 : 0), atr15]\n", "(vT3 ? 1 : 0), atr15, gSens, gEnt, gStop, gO1, gO3]\n").replace("xT, xA] = ", "xT, xA, zG, zE, zP1, zO1, zO3] = ")
+        r += "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in ("zG", "zE", "zP1", "zO1", "zO3"))
         (ICI / f"REJEU_{m}_{sys.argv[1]}.pine").write_text(r, encoding="utf-8")
