@@ -398,3 +398,16 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Cette entrée vient du plan de ZONE (46927.89 - 46990.83), pas d'un bloc 15 min : vendue 35.52 points sous la zone, SL plafonné à 50 points, donc 14.48 points à l'intérieur de la zone. Le stop annoncé une minute avant était 47060.39, jamais atteint ensuite (plus haut 47034 à 10 h 41) ; aucun TP atteint à 11 h 04 (plus bas 46856).
 - Blocs du moteur : SHORT 47061.19 annoncé à 5 h 47 et 6 h 54, manqué de 24 points (plus haut 47037 à 7 h 15).
 - Défaut : « RETEST EN COURS » part encore sur Telegram pour une zone repère (6 h 02 et 7 h 19, LONG), car la suite n'est filtrée que par « une pré-alerte a été dite ». À corriger avec accord.
+
+## 2 janvier 2027, 11 h 07 à 11 h 32 : messages de zone repère, puis rejeu du vrai moteur (accord d'Adel à 11 h 07)
+
+### PRODUCTION
+- TABLEAU BTC version 89, alerte 6416418812, ancienne (6414957793) supprimée, mêmes réglages. Seul changement : la suite d'un scénario ne part que pour le niveau annoncé ou un bloc du moteur. Règle d'entrée inchangée. Or v80 et dollar v63 non touchés.
+
+### SIMULATION : `essais/rejeu_zone.py`, le VRAI moteur, 22 décembre au 2 janvier, 10 points de frais par trade
+- Règle en service : 33 trades, 21 au-dessus des frais, +151 points (+400 puis -248). Avec 20 points de frais : -179.
+- CORRECTION : les +1028 points annoncés la nuit étaient un rejeu approché (TP fixe à 3 fois le SL), pas la gestion réelle.
+- Entrée par zone : 4 trades en 11 jours, rien à conclure. Ordre dans la zone : +137. Refus si le SL tombe dans la zone : +130. SL de la structure sans plafond : -700.
+- Retour à l'entrée après 1 / 1,5 / 2 / 3 fois le risque / jamais : +151, +83, +223, +252, +184. Ce n'est pas la cause.
+- TP 1 atteint 15 fois sur 33, TP 2 5 fois, TP 3 1 fois. Après TP 1, la position revient souvent à l'entrée. Tout sortir au TP 1 : +577 (+333 puis +244), +247 avec 20 points de frais. Moitié : +364. Un tiers : +293.
+- Limites : 33 trades, une seule période, plusieurs réglages essayés sur les mêmes données.
