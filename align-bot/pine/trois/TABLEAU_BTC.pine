@@ -2101,7 +2101,7 @@ if barstate.islast
     int mR = etat.mac
     for i = 3 to 10
         int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2
-        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), v / 2)
+        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), int(v / 2))
         mR := int(mR / 5)
     f_duree(3, "1 min", "1", nz(etat.d1), etat.rsi1, etat.rt1, nz(etat.bg1))
     f_duree(4, "3 min", "3", nz(d3brut), rsi3, etat.rt3, etat.bg3)

@@ -1275,7 +1275,7 @@ def avec_lecture(s):
         ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 7, 26, border_width=1)"),
         ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 6, 25)\n"),
         ("    f_titre(5, \"Cloture\")\n", "    f_titre(5, \"Cloture\")\n    f_titre(6, \"MACD\")\n    int mR = etat.mac\n    for i = 3 to 10\n        int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2\n"
-         "        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), v / 2)\n        mR := int(mR / 5)\n"),
+         "        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), int(v / 2))\n        mR := int(mR / 5)\n"),
         # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
         ("int arrRang = f_rangZone(arrBas, arrHaut)\n", "var float gB = na\nvar float gH = na\nvar array<float> gT = array.from(0.0, 0.0, 0.0)\nint gR = f_rangZone(gB, gH)\nif not na(gR)\n"
          "    array.set(z1, gR, array.get(gT, 0))\n    array.set(z2, gR, array.get(gT, 1))\n    array.set(z3, gR, array.get(gT, 2))\nint arrRang = f_rangZone(arrBas, arrHaut)\n"),

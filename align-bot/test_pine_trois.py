@@ -356,7 +356,7 @@ class TroisTableaux(unittest.TestCase):
     def test_lecture_btc_du_2_janvier(self):
         """11 h 57 a 12 h 14 : MACD par unite, TP fixes apres l'annonce, trois plateformes, ce qu'il faut pour confirmer. Le moteur ne change pas."""
         t = p.final("BTC")
-        for x in ('f_titre(6, "MACD")', "[_, _, h] = ta.macd(close, 12, 26, 9)", "gel    := array.copy(scPx)", "array.set(z1, gR, array.get(gT, 0))",
+        for x in ('f_titre(6, "MACD")', "calc.f_teinte(v, false), int(v / 2))", "[_, _, h] = ta.macd(close, 12, 26, 9)", "gel    := array.copy(scPx)", "array.set(z1, gR, array.get(gT, 0))",
                   'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)', "enPos ? 5 : 3)"):
             self.assertEqual(t.count(x), 1, x)
         self.assertEqual(t.count("= entree si RSI et MACD suivent"), 3)      # les deux etiquettes, contact fait ou non
