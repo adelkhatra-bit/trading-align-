@@ -35,13 +35,14 @@ def rejeu(marche="BTC", cap="50"):
             bool touche""")
     r("timenow - 5 * 86400000", "timenow - 13 * 86400000")
     a = f"        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), {cap}, 0.5 * atr15)\n"
-    r(a, "        if VARIANTE != 3 or parBk\n    " + a)
+    if marche == "BTC":      # l'or n'a pas ce plafond sur le chemin des zones
+        r(a, "        if VARIANTE != 3 or parBk\n    " + a)
     r("float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ?", "float brut = rPlan > 0 and (vExt - vEnt) * vSens >= PALIER * rPlan ?")
     r("                cC := cS == 1 ? dH1 : dL1\n", "                cC := TRAIT == 0 ? (cS == 1 ? dH1 : dL1) : cS == 1 ? math.min(nz(dH1, 1e10), hTr) : math.max(nz(dL1), bTr)\n")
     r("    var float dL1 = na\n", "    var float dL1 = na\n    float hTr = ta.highest(high, math.max(TRAIT, 1))[1]\n    float bTr = ta.lowest(low, math.max(TRAIT, 1))[1]\n")
     r('"Variante", minval=0, maxval=3)', '"Variante", minval=0, maxval=3)\nfloat PALIER = input.float(1.0, "Palier", minval=0.5)\nint TRAIT = input.int(0, "Trait", minval=0)\nint RETOUR = input.int(0, "Retour", minval=0, maxval=2)\nint FILTRE = input.int(0, "Filtre", minval=0, maxval=1)')
-    r("    bool parBk = bkS != 0 and libre\n    if parBk\n        ouvrir := true\n        gSens := 0\n", "    bool parBk = bkS != 0 and libre\n    if parBk\n        ouvrir := RETOUR == 0\n        gSens := 0\n")
-    r("        pEnt  := close\n        pStop := close - bkS * math.min(50, 0.5 * atr15)", "        pEnt  := RETOUR == 0 ? close : RETOUR == 1 ? bkP : (close + bkP) / 2\n        pStop := pEnt - bkS * math.min(50, 0.5 * atr15)")
+    r("    if parBk\n        ouvrir := true\n        gSens := 0\n", "    if parBk\n        ouvrir := RETOUR == 0\n        gSens := 0\n")
+    r("        pEnt  := close\n        pStop := close - bkS * math.min(" + cap + ", 0.5 * atr15)", "        pEnt  := RETOUR == 0 ? close : RETOUR == 1 ? bkP : (close + bkP) / 2\n        pStop := pEnt - bkS * math.min(" + cap + ", 0.5 * atr15)")
     r("            pObj3 := pEnt + kD\n", "            pObj3 := pEnt + kD\n        if RETOUR > 0\n            gSens := bkS\n            gEnt := pEnt\n            gStop := pStop\n            gO1 := pObj1\n            gO2 := pObj2\n            gO3 := pObj3\n            gT := time\n            gBk := true\n")
     r("    bool pret = libre", "    var bool gBk = false\n    float bkP = na\n    bool pret = libre")
     r("                        bkS := s\n", "                        bkS := s\n                        bkP := n\n")
@@ -55,4 +56,5 @@ def rejeu(marche="BTC", cap="50"):
 
 
 if __name__ == "__main__":
-    (ICI / "REJEU_ZONE_BTC.pine").write_text(rejeu(), encoding="utf-8")
+    for m, c in (("BTC", "50"), ("GOLD", "5")):
+        (ICI / f"REJEU_ZONE_{m}.pine").write_text(rejeu(m, c), encoding="utf-8")
