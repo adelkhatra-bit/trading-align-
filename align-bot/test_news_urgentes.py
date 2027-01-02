@@ -141,5 +141,27 @@ class News(unittest.TestCase):
         self.assertEqual(vus[-1]["deja"], ["US launches airstrikes, war resumes"])
 
 
+    def test_meme_evenement_par_deux_journaux_annonce_une_seule_fois(self):
+        """2 janvier 2027, 14 h 04 puis 14 h 34 : les debris de missile de Riyad, annonces deux fois (titres reconstitues)."""
+        un, deux = "Iranian missile debris kills 12, injures 13 in Riyadh, Saudi Arabia - Türkiye Today", "Iranian Missile Debris Kills 12 in Saudi Arabia - Newser"
+        self.assertTrue(ab.meme_news(un, deux))
+        self.assertTrue(ab.meme_news("US and Israel launch fresh strikes on Iran - NPR", "US, Israel launched new strikes against Iran - BBC"))
+        for a, b in ((un, "US and Israel launch fresh strikes on Iran - NPR"), ("Fed cuts rates by 25 basis points", "ECB holds rates steady"),
+                     ("Trump announces tariffs on China", "Trump announces ceasefire in Iran war"), ("Iran missile attack on tankers", "US launches airstrikes, war resumes")):
+            self.assertFalse(ab.meme_news(a, b), (a, b))
+        etat, appels = {}, []
+        def ia_mock(etat_, consigne, donnees, **k):
+            appels.append(donnees)
+            return reponse(markets=["BTC"], impact="HIGH")
+        def jouer(t, titre):
+            with unittest.mock.patch.object(ab, "ia", ia_mock), unittest.mock.patch.object(ab, "TOKEN", ""), unittest.mock.patch.object(ab, "live_publier", lambda x: None):
+                return ab.news_urgentes(etat, t, lire=lambda u: rss(titre, T - t + 60))
+        self.assertIsNotNone(jouer(T, un))
+        n = len(appels)
+        self.assertIsNone(jouer(T + 1860, deux))
+        self.assertEqual(len(appels), n)                                   # l'IA n'est meme pas appelee
+        self.assertIsNotNone(jouer(T + 4 * 3600, deux))                    # quatre heures plus tard, un fait semblable est un fait nouveau
+
+
 if __name__ == "__main__":
     unittest.main()
