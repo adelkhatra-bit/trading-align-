@@ -143,7 +143,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("scLibre", t)
             self.assertEqual(t.count("scAs := cote"), 1)
             self.assertIn("if teO or scVif and scAs == 0 and scPres", t)      # trace
-            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text", t)      # tableau
+            self.assertIn("            if scPres\n                table.cell_set_text", t)      # tableau
             self.assertIn('scAs != -scS ? nivTx : "📌 Plan ALIGN : "', t)      # Telegram : memes niveaux, jamais ceux du sens contraire
             self.assertIn("scPs = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn", t)
 
@@ -239,7 +239,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted)", trace)
             self.assertIn('" prevu\\n" + ' + ("calc.f_px(v)" if m == "DOLLAR" else "f_trio(v)"), trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
-            self.assertIn("            if scAs == 0 and scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
+            self.assertIn("            if scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
             self.assertIn("f_loin(float v) => na(v) or math.abs(v - scP) > 6 * atr15", t)
             self.assertIn("    for [i, v] in scPx\n        if scFix and not na(v)\n            a += ", t)      # Telegram : les memes TP, pas plus
 
