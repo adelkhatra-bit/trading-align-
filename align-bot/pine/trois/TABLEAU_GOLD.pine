@@ -2092,7 +2092,7 @@ if barstate.islast
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
-                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick) + "  50 % " + calc.f_px((bas + haut) / 2) + "\n" + (aTop ? "TopStep " + f_prixTop(role == 1 ? haut : bas) + "  " : "") + "VT Markets " + calc.f_px((role == 1 ? haut : bas))
                      + (not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
                 array.push(boites, f_boite(box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top), etL, etF, color.new(col, 60), etR, bxR, etU, haut, bas, nomZ, text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
@@ -2263,7 +2263,7 @@ string entV = entete      // l'en-tete du tableau, tel qu'affiche : le scenario 
 // Order blocks 15 min, 1 h, 4 h et niveau casse a retester, d'un cote : lus une fois, servis au dessin et au scenario.
 f_reperesDe(int s, bool haut) => s == 1 ? (haut ? array.from(etat.o15AH, etat.o60AH, ob4AH, etat.rtAH, etat.bAh) : array.from(etat.o15AB, etat.o60AB, ob4AB, etat.rtAB, etat.bAb)) : haut ? array.from(etat.o15VH, etat.o60VH, ob4VH, etat.rtVH, etat.bVh) : array.from(etat.o15VB, etat.o60VB, ob4VB, etat.rtVB, etat.bVb)
 f_marque(float v, string nom, color c, color fond, string st) =>
-    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)
+    int x = bar_index + 14
     array.push(niveauxLiq, line.new(bar_index - 50, v, x, v, color=c, width=2, style=line.style_dashed))
     array.push(milieux, f_eti(etR, etF, etU, x, v, nom, st, fond, color.white, color(na)))
 // Blocs des trois tableaux : texte blanc et net, place a gauche du bloc.
@@ -2335,7 +2335,7 @@ if barstate.islast and voirZones
         for x = 0 to array.size(zb) - 1
             float mZ = (array.get(zb, x) + array.get(zh, x)) / 2
             if math.abs(close - mZ) <= porteeZones * atr15
-                f_marque(mZ, "50 %  " + calc.f_px(mZ), color.new(color.white, 35), #00000000, label.style_label_left)
+                array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 10, mZ, color=color.new(color.white, 35), style=line.style_dashed))
     f_trou(fvgSousBas, fvgSousHaut, color.teal, "TROU 4 h A COMBLER")
     f_trou(fvgSurBas, fvgSurHaut, color.maroon, "TROU 4 h A COMBLER")
     f_trou(cinqSousBas, cinqSousHaut, color.teal, "TROU 5 min A COMBLER")
@@ -2789,6 +2789,7 @@ int arrRang = f_rangZone(arrBas, arrHaut, zb, zh, zs)
 // ce qui valide. Affichage et message seulement : le moteur entre toujours a la cloture 1 min au-dela du trait.
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = sz == 1 ? hz : bz
+    float eZ = touchee ? 0.0 : ecartTop - ecF
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
@@ -2796,7 +2797,7 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + "\nZone  " + f_de(bz, hz) + "   (" + f_force(ut) + ")"
          + "\nEntree visee  " + calc.f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + calc.f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + calc.f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + calc.f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + calc.f_px(array.get(z3, rg))
-             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
+             + (aTop ? "\nTopStep  entree " + f_top(ent + eZ) + ", SL " + f_top(array.get(zs, rg) + eZ) + ", TP " + f_top(array.get(z1, rg) + eZ) + " / " + f_top(array.get(z2, rg) + eZ) + " / " + f_top(array.get(z3, rg) + eZ) : ""))
          + "\nDeclencheur  valide si cloture 1 min " + f_cote(sz) + calc.f_px(f_valide(sz, struct1m, bz, hz)) + ", puis entree au retour sur la ligne"
          + "\nPrix  " + calc.f_px(close) + ", a " + calc.f_px(dist) + " de la zone"
          + "\nUnites  " + ligneSens
@@ -3091,7 +3092,6 @@ f_montrerRang(int cote, int rang) =>
         bool eteinte = f_eteinte(t, cote)
         color teinte = eteinte ? color.gray : cote == 1 ? color.lime : color.red
         array.push(trRangs, line.new(bar_index - 30, niv, bar_index + 30, niv, color=color.new(teinte, 35), width=1, style=line.style_dashed))
-        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, niv, (cote == 1 ? "ACHAT · zone " : "SHORT · zone ") + str.tostring(rang) + "\n" + f_trio(niv) + "\n(" + f_nomForce(t, cote) + ")", label.style_label_left, color.new(teinte, 15), cote == 1 and not eteinte ? color.black : color.white, color(na)))
 // ═══ ZONE VISEE : ou le prix devrait aller, une seule zone en bleu ═══
 // Adel, 26 decembre : « il faut que la zone soit visible ou on pense qu'il va terminer, pour eviter la confusion ».
 // Seulement en position : la zone du prochain TP pas encore touche. « Ton carre bleu sert uniquement lorsqu'on a une
@@ -3167,7 +3167,7 @@ if barstate.islast
             if not gOn and pS == tS and pContact and na(pCas)
                 int rAl = f_rangProche(pB, pH, tS, zb, zh, zr)
                 if not na(rAl) and (tS == 1 ? close - pH : pB - close) <= arrPortee
-                    boiteTouchee := f_boite(box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60), text="👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text_color=color.white, text_size=size.small, text_halign=text.align_left, text_valign=text.align_bottom), etL, etF, tS == 1 ? color.lime : color.red, etR, bxR, etU, array.get(zh, rAl), array.get(zb, rAl), "👆 ZONE TOUCHEE" + (contre ? "\ncontre la 4 h : pas d'entree" : ""), text.align_bottom)
+                    boiteTouchee := box.new(bar_index - 50, array.get(zh, rAl), bar_index + 10, array.get(zb, rAl), border_color=tS == 1 ? color.lime : color.red, border_width=1, bgcolor=color.new(tS == 1 ? color.lime : color.red, 60))
             if motif != ""
                 entV := str.replace(entete, "signal " + nomDecl + " attendu", motif)
                 table.cell_set_text(t, 0, 1, entV)
@@ -3176,9 +3176,7 @@ if barstate.islast
                 array.push(trRangs, line.new(bar_index - 110, tV, bar_index + 30, tV, color=cTr, width=gOn ? 4 : 2, style=libre ? line.style_dashed : line.style_solid))
                 string casseA = casseP ? "casse a " + str.format_time(pCas + 60000, "HH:mm", "Europe/Paris") : ""
                 // 13 h : « long, pas d'entree, il cache le TP ». La raison est dans le bandeau ; ici une seule ligne de texte, sans fond : elle ne cache plus rien.
-                if motif != ""
-                    array.push(etiqRangs, f_eti(etR, etF, etU, bar_index - 30, tV + 0.15 * atr15, "⛔ PAS D'ENTREE " + motT + "\ntrait " + calc.f_px(tV) + "  " + casseA, label.style_none, color(na), color.silver, color(na)))
-                else
+                if motif == ""
                     array.push(etiqRangs, f_plan(etR, etF, plE, plF, plD, etU, bar_index - 62, tV, "✔ " + motT + (gOn ? " CONFIRME\nattends qu'il " + (tS == 1 ? "redescende" : "remonte") + "\nsur la ligne = entree\n" : " CONFIRME\nsi cloture 1 min\n" + f_cote(tS)) + f_trio(tV) + (casseP ? "\n" + casseA : libre and not pContact ? "\napres contact de la zone" : "") + (gOn ? "" : "\npuis retour = entree"), label.style_label_right, cTr, color.black, color(na)))
     // En position, ces deux zones sont deja tracees en gris par f_montrerRang.
     [ach2B, ach2H, ach2T, ach2D] = calc.f_zoneRang(pxA, atr15, porteeZones, vertB,  vertH,  vertT,   1, rangZone - 1)
@@ -3186,11 +3184,9 @@ if barstate.islast
     if voirZones and not na(achEnt) and achBas != nz(ach2B) and vSens == 0
         color tach = f_eteinte(achTouches, 1) ? color.gray : color.lime
         array.push(trRangs, line.new(bar_index - 30, achEnt, bar_index + 30, achEnt, color=tach, width=2, style=line.style_dashed))
-        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, achEnt, "ACHAT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(achEnt) + "  (" + f_nomForce(achTouches, 1) + ")\nstop " + calc.f_px(achStop), label.style_label_left, color.new(tach, 15), color.white, color(na)))
     if voirZones and not na(shoEnt) and shoBas != nz(sho2B) and vSens == 0
         color tsho = f_eteinte(shoTouches, -1) ? color.gray : color.red
         array.push(trRangs, line.new(bar_index - 30, shoEnt, bar_index + 30, shoEnt, color=tsho, width=2, style=line.style_dashed))
-        array.push(etiqRangs, f_eti(etR, etF, etU, bar_index + 10, shoEnt, "SHORT · " + str.tostring(rangZone) + "e zone\n" + calc.f_px(shoEnt) + "  (" + f_nomForce(shoTouches, -1) + ")\nstop " + calc.f_px(shoStop), label.style_label_left, color.new(tsho, 15), color.white, color(na)))
 
 // ═══ SCENARIO ATTENDU ═══
 // Adel, 1er janvier 2027 : « que l'indicateur nous montre precisement ce que nous attendons du marche avant de prendre position ».

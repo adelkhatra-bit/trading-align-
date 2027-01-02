@@ -2029,7 +2029,7 @@ def avec_plan_range(s):
 def avec_confirme_cote(s, marche):
     """2 janvier 2027, 21 h 06 : « short confirme, pousse-le un peu plus sur le cote. Tu le pousses du cote a l'entree de l'order block, ou il y a marque order block ». Le CONFIRME quitte
     le milieu des bougies pour le bord gauche des order blocks (60 bougies). Ses voisins (ANNULE, ENTREE, SL, TP prevus) prennent la meme colonne : sinon ils se couvriraient. Rien d'autre."""
-    s = avec_vt_message(s, marche)
+    s = sans_doublon(avec_vt_message(s, marche), marche)
     a = "bar_index - (i > 4 ? 15 : 50), v, i == 5"
     assert s.count(a) == 1, s.count(a)
     s = s.replace(a, "bar_index - 62, v, i == 5")
@@ -2046,16 +2046,47 @@ def avec_confirme_cote(s, marche):
     return "\n".join(L)
 
 
+def sans_doublon(s, marche):
+    """2 janvier 2027, 21 h 46 : « enleve-moi tout ce qui est doublon en etiquette. Quand c'est marque sur la bande, tu l'enleves. Sur le cote, c'est pas la peine. Tu ne touches pas le
+    tableau de bord ». La bande (rectangle) porte deja le nom, les bords : elle recoit aussi le 50 %, TopStep et VT Markets, et les etiquettes qui les repetaient partent. La place liberee
+    sert aux RETEST, juste a droite des bougies."""
+    s, n = re.subn(r"(?m)^ +array\.push\(etiqRangs, (?:calc\.)?f_eti\(etR, etF, etU, bar_index \+ 10, (?:niv|achEnt|shoEnt), .*\n", "", s)
+    assert n == 3, (marche, n)
+    px = "calc.f_px" if "calc.f_px(" in s else "f_px"
+    if marche != "DOLLAR":
+        a = 'f_marque(mZ, "50 %  " + ' + px + "(mZ), color.new(color.white, 35), #00000000, label.style_label_left)"
+        assert s.count(a) == 1, (marche, s.count(a))
+        s = s.replace(a, "array.push(niveauxLiq, line.new(bar_index - 50, mZ, bar_index + 10, mZ, color=color.new(color.white, 35), style=line.style_dashed))")
+    s, n = re.subn(r"(str\.tostring\(bas, format\.mintick\) \+ \" - \" \+ str\.tostring\(haut, format\.mintick\))(\n +\+ \((?:solide and )?not na\(array\.get\(etat\.zc, x\)\) \? \"\\n)vue le ",
+                   lambda m: m.group(1) + ' + "  50 % " + ' + px + "((bas + haut) / 2)" + ("" if marche == "DOLLAR" else ' + "\\n" + (aTop ? "TopStep " + f_prixTop(role == 1 ? haut : bas) + "  " : "") + "VT Markets " + ' + px + "((role == 1 ? haut : bas)" + (" + vtF" if marche == "BTC" else "") + ")") + m.group(2) + "vue le ", s)
+    assert n == 1, (marche, n)
+    if marche == "BTC":      # l'ecart VT Markets est lu avant le dessin des zones
+        i = s.index("float vtE = request.security("); j = s.index("    vtF := vtE\n", i) + len("    vtF := vtE\n")
+        bloc, s = s[i:j], s[:i] + s[j:]
+        a = "var box[] boites = array.new<box>()\n"
+        assert bloc.count("\n") == 4 and s.count(a) == 1, bloc
+        s = s.replace(a, bloc + a)
+    if marche != "DOLLAR":      # zone touchee : elle s'allume, et l'etiquette d'entree clignote ; le refus se lit dans le tableau
+        s, n = re.subn(r"boiteTouchee := (?:calc\.)?f_boite\((box\.new\(.*?), text=\"👆 ZONE TOUCHEE\".*", r"boiteTouchee := \1)", s)
+        assert n == 1, (marche, n)
+        s, n = re.subn(r'(?m)^( +)if motif != ""\n +array\.push\(etiqRangs, .*⛔ PAS D\'ENTREE .*\n +else\n', r'\1if motif == ""\n', s)
+        assert n == 1, (marche, n)
+    a = 'bar_index + (str.startswith(nom, "50") ? 74 : 44)'
+    assert s.count(a) == 1
+    return s.replace(a, "bar_index + 14")
+
+
 def avec_vt_message(s, marche):
     """2 janvier 2027, 21 h 21 : « sur le Telegram, il manque le prix, le VT Market, les positions, rajoute ca » (annule le « oui, sans VT Markets » de 0 h 15). Le message porte l'ecart fige
     du plan ; le robot en fait un bloc sous TopStep. L'or cote comme le graphique : rien a envoyer. Le dollar n'y est pas cote."""
-    if marche != "BTC":
+    if marche == "DOLLAR":
         return s
-    a = "f_info(string t, string e, string j) =>"
-    assert s.count(a) == 1
-    s = s.replace(a, 'f_vtx(string t) => "\\n🔎 Ecart VT Markets  " + str.tostring(str.contains(t, "ZONE PROCHE") ? vtE : vtF, "0.0")\n' + a)
-    s, n = re.subn(r"((?:calc\.)?f_jtexte)\((t|tPlan)\)", r"\1(\2 + f_vtx(\2))", s)
-    assert n == 2, n
+    if marche == "BTC":
+        a = "f_info(string t, string e, string j) =>"
+        assert s.count(a) == 1
+        s = s.replace(a, 'f_vtx(string t) => "\\n🔎 Ecart VT Markets  " + str.tostring(str.contains(t, "ZONE PROCHE") ? vtE : vtF, "0.0")\n' + a)
+        s, n = re.subn(r"((?:calc\.)?f_jtexte)\((t|tPlan)\)", r"\1(\2 + f_vtx(\2))", s)
+        assert n == 2, n
     # 21 h 16 puis 21 h 24, meme entree 47061.16 : TopStep 47210 puis 47220. La pre-alerte de zone partait avec l'ecart du plan d'AVANT, le plan figeait le sien juste apres. Meme ecart des le premier message.
     a = '"\\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg))'
     assert s.count(a) == 1, s.count(a)
