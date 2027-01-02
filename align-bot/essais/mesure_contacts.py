@@ -17,7 +17,8 @@ def contacts(s):
              "            if gSens != 0 and brut and gL\n                gC += 1\n                gL := false\n"
              "            if gSens != 0 and touche and gC >= CONTACTS\n                ouvrir := true\n"),
             ("        gM1 := parM1\n        annule := \"\"\n", "        gM1 := parM1\n        gC := 0\n        gL := true\n        annule := \"\"\n"),
-            ("        gEnt := pEnt\n        gStop := pEnt - pSens * ", "        gEnt := pEnt + pSens * AVANCE * nz(atr15)\n        gStop := (SL_SUIT ? gEnt : pEnt) - pSens * ")):
+            ("        gEnt := pEnt\n", "        gEnt := pEnt + pSens * AVANCE * nz(atr15)\n"),
+            ("        gO1 := pObj1\n", "        gStop += SL_SUIT ? gEnt - pEnt : 0\n        gO1 := pObj1\n")):
         assert s.count(a) == 1, (a, s.count(a))
         s = s.replace(a, x)
     a = 'VERSION_MOTEUR = "M1-20261228-64"\n'

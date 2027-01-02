@@ -1558,7 +1558,8 @@ f_moteur() =>
     if pret or parBk
         gSens := int(pSens)
         gEnt := pEnt + pSens * AVANCE * nz(atr15)
-        gStop := (SL_SUIT ? gEnt : pEnt) - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
+        gStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
+        gStop += SL_SUIT ? gEnt - pEnt : 0
         gO1 := pObj1
         gO2 := pObj2
         gO3 := pObj3
