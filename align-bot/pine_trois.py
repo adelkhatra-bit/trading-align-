@@ -1229,6 +1229,46 @@ def regrouper(s):
     return remplacer(s, a, b)
 
 
+def avec_lecture(s):
+    """2 janvier 2027, 11 h 57 a 12 h 09 : « pourquoi le point d'entree bouge, pareil pour les TP », « je ne vois pas la MACD des differentes UT », « la ligne un tout petit peu
+    plus grosse pour l'entree », « sur le SL et les TP, il n'y a pas TopStep et VT Markets ». Affichage et textes seulement : aucune condition du moteur ne change."""
+    for a, b in (
+        # MACD 12, 26, 9 de chaque unite, dans un seul nombre (cinq valeurs par unite) : sens de l'histogramme, et 2 quand il se retourne (il monte sous zero, il baisse au-dessus).
+        ("    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, \"3\", calc.f_dir())\n", "    [d3, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, \"3\", f_dirM())\n"),
+        ("    [d5,   rsi5, rt5, bg5]   = request.security(syminfo.tickerid, \"5\",   calc.f_dir())\n", "    [d5,   rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, \"5\",   f_dirM())\n"),
+        ("    [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, \"15\",  calc.f_dir())\n", "    [d15,  rsi15, rt15, bg15, m15]  = request.security(syminfo.tickerid, \"15\",  f_dirM())\n"),
+        ("    [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, \"60\",  calc.f_dir())\n", "    [d60,  rsi60, rt60, bg60, m60]  = request.security(syminfo.tickerid, \"60\",  f_dirM())\n"),
+        ("    [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, \"240\", calc.f_dir())\n", "    [d240, rsi240, rt240, bg240, m240] = request.security(syminfo.tickerid, \"240\", f_dirM())\n"),
+        ("    [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, \"D\",   calc.f_dir())\n", "    [dD,   rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, \"D\",   f_dirM())\n"),
+        ("    [d1,   rsi1, rt1, bg1]   = calc.f_dir() ", "    [d1,   rsi1, rt1, bg1, m1]   = f_dirM() "),
+        ("[dWbrut, rsiW, rtW, bgW] = request.security(syminfo.tickerid, \"W\", calc.f_dir(), calc_bars_count=300)", "[dWbrut, rsiW, rtW, bgW, mW] = request.security(syminfo.tickerid, \"W\", f_dirM(), calc_bars_count=300)"),
+        ("    int mcS = 0\n\n", "    int mcS = 0\n    int mac = 0\n\nf_dirM() =>\n    [a, b, c, d] = calc.f_dir()\n    [_, _, h] = ta.macd(close, 12, 26, 9)\n    float dh = h - nz(h[1])\n    [a, b, c, d, nz(math.sign(dh)) * (h * dh < 0 ? 2 : 1) + 2]\n\n"),
+        ("int(math.sign(mcd - mcd[1]))) : na", "int(math.sign(mcd - mcd[1])), int(m1 + 5 * (m3 + 5 * (m5 + 5 * (m15 + 5 * (m60 + 5 * (m240 + 5 * mJ))))))) : na"),
+        ("table.new(position.bottom_left, 6, 26, border_width=1)", "table.new(position.bottom_left, 7, 26, border_width=1)"),
+        ("    table.clear(t, 0, 0, 5, 25)\n", "    table.clear(t, 0, 0, 6, 25)\n"),
+        ("    f_titre(5, \"Cloture\")\n", "    f_titre(5, \"Cloture\")\n    f_titre(6, \"MACD\")\n    int mR = etat.mac\n    for i = 3 to 10\n        int v = (i == 10 ? int(nz(mW, 2)) : mR % 5) - 2\n"
+         "        f_voyant(6, i, calc.f_fleche(v), calc.f_teinte(v, false), v / 2)\n        mR := int(mR / 5)\n"),
+        # Les TP annonces ne bougent plus : Telegram 46951, graphique 46986 puis 46913 pour la meme zone. Ils sont poses a l'annonce et relus partout, graphique et messages.
+        ("int arrRang = f_rangZone(arrBas, arrHaut)\n", "var float gB = na\nvar float gH = na\nvar array<float> gT = array.from(0.0, 0.0, 0.0)\nint gR = f_rangZone(gB, gH)\nif not na(gR)\n"
+         "    array.set(z1, gR, array.get(gT, 0))\n    array.set(z2, gR, array.get(gT, 1))\n    array.set(z3, gR, array.get(gT, 2))\nint arrRang = f_rangZone(arrBas, arrHaut)\n"),
+        ("        scenBas  := arrBas\n", "        scenBas  := arrBas\n        if not na(arrRang)\n            gB := arrBas\n            gH := arrHaut\n            gT := array.from(array.get(z1, arrRang), array.get(z2, arrRang), array.get(z3, arrRang))\n"),
+        ("array<float> scPx = scAs == 0 ? array.from(scP, scSL, scT1, scT2, scT3) : scAn\n", "var array<float> gel = array.from(0.0, 0, 0, 0, 0)\narray<float> scPx = scAs != 0 ? scAn : scDit and array.get(gel, 0) == scP ? gel : array.from(scP, scSL, scT1, scT2, scT3)\n"),
+        ("        scDit  := true\n", "        scDit  := true\n        gel    := array.copy(scPx)\n"),
+        # Le prix attendu, fixe, d'abord ; le prix du marche, qui bouge, ensuite.
+        ('"Prix, " + (scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu"', '(scAs == 0 ? scMot : scAs == 1 ? "LONG" : "SHORT") + " attendu ← prix"'),
+        ('calc.f_px(close) + " → " + calc.f_px(array.get(scPx, 0))', 'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)'),
+        ('f_top(close) + " → " + f_top(array.get(scPx, 0))', 'f_top(array.get(scPx, 0)) + " ← " + f_top(close)'),
+        # TradingView, TopStep et VT Markets sur le SL et les TP aussi.
+        ("(i == 0 ? f_trio(np) : calc.f_px(np))", "f_trio(np)"), ("(i == 0 ? f_trio(v) : calc.f_px(v))", "f_trio(v)"),
+        # Trait d'entree un peu plus gros.
+        ("line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
+        ("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
+        ("enPos ? color.lime : color.white, line.style_solid, enPos ? 4 : 2)", "enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)"),
+    ):
+        s = remplacer(s, a, b)
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
@@ -1241,7 +1281,7 @@ def final(marche):
         if len(re.findall(rf"\b{nom}\b", nu(s))) == 1:
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
-    return regrouper(s) if marche == "BTC" else s
+    return avec_lecture(regrouper(s)) if marche == "BTC" else s
 
 
 def _toujours(l, fixes):
