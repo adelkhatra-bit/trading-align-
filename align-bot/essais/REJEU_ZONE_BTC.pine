@@ -50,6 +50,7 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 22, 12, 0)
 int VARIANTE = input.int(0, "Variante", minval=0, maxval=3)
+float PALIER = input.float(1.0, "Palier", minval=0.5)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -1480,7 +1481,7 @@ f_moteur() =>
             bool vBloc = math.abs(vObj3 - calc.f_tpBloc(vEnt, vStop, 3)) < syminfo.mintick
             // L'echelle, inchangee : +1 fois le risque ou TP 1 -> entree ; TP 2 -> TP 1 ; TP 3 -> TP 2.
             bool slS = nouveau and slStructure
-            float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ? nz(vBE, vEnt) : na
+            float brut = rPlan > 0 and (vExt - vEnt) * vSens >= PALIER * rPlan ? nz(vBE, vEnt) : na
             float parTp = vT3 and not na(vObj2) ? vObj2 : vT2 and not na(vObj) ? vObj : vT1 ? nz(vBE, vEnt) : na
             if not na(parTp)
                 brut := na(brut) ? parTp : vSens == 1 ? math.max(brut, parTp) : math.min(brut, parTp)

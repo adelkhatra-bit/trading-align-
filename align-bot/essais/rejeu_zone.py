@@ -1,4 +1,5 @@
 """Mesure seulement (2 janvier 2027, 11 h 07) : le vrai moteur BTC rejoue sur l'historique charge, avec quatre facons d'entrer sur une zone. Jamais pose sur les pages d'Adel, aucune alerte.
+PALIER : le stop remonte a l'entree apres PALIER fois le risque (1 en service).
 0 : regle en service. 1 : ordre place dans la zone pour que le SL plafonne tombe derriere elle. 2 : pas d'entree si ce SL tombe dans la zone. 3 : SL de la structure, sans plafond."""
 import sys
 from pathlib import Path
@@ -32,6 +33,8 @@ def rejeu(marche="BTC", cap="50"):
     r("timenow - 5 * 86400000", "timenow - 13 * 86400000")
     a = f"        pStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), {cap}, 0.5 * atr15)\n"
     r(a, "        if VARIANTE != 3 or parBk\n    " + a)
+    r("float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ?", "float brut = rPlan > 0 and (vExt - vEnt) * vSens >= PALIER * rPlan ?")
+    r('"Variante", minval=0, maxval=3)', '"Variante", minval=0, maxval=3)\nfloat PALIER = input.float(1.0, "Palier", minval=0.5)')
     return s + ("[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, \"1\", f_moteur())\n"
                 + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split()))
 
