@@ -2995,7 +2995,7 @@ if bonneUT and barstate.isconfirmed
         scFix := true
     scFix := scFix and scVif
     float lo = (close - scP) * scS
-    scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
+    scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin and (close - array.get(gel, 2)) * scS < 0) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
 array<float> scPx = gel
 array<string> scNom = array.from("📍 Entrée visée", "🛑 SL prévu", "🎯 TP 1 prévu", "🎯 TP 2 prévu", "🎯 TP 3 prévu")
 // Les mots que la mise en page du robot reconnait : bloc TradingView, bloc TopStep.

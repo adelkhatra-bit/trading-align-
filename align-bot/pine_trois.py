@@ -1487,7 +1487,7 @@ if scFix and scE == 1
         scFix := true
     scFix := scFix and scVif
     float lo = (close - scP) * scS
-    scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
+    scVu := scFix and (scVu or scE < 3 and math.abs(lo) <= scLoin and (close - array.get(gel, 2)) * scS < 0) and (scE == 1 or lo <= (scOk ? 2 * avance : scLoin))
 array<float> scPx = gel
 """ + s[s.index("\n", i) + 1:]
     r("    for [i, v] in scPx\n        if not na(v)\n            a +=", "    for [i, v] in scPx\n        if scFix and not na(v)\n            a +=")
