@@ -1667,8 +1667,8 @@ ECART = """f_ecart(int tF, float cF) =>
     array.size(e) >= 5 ? array.median(e) : na
 """
 
-ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, color fond, color encre) =>
-    // Une etiquette ne recouvre jamais la precedente : place prise, elle glisse sur le cote, a la meme hauteur ; a droite, si l'autre colonne est prise aussi, elle monte ou descend.
+ETI = """f_eti(array<float> r, array<line> fils, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
+    // Une etiquette ne recouvre jamais la precedente : place prise, elle passe juste a cote, sinon un peu plus haut ou plus bas. Un trait de sa couleur la relie alors a son prix exact.
     // r : places prises (colonne, bas, haut) ; u : hauteur d'une ligne en prix. Le prix exact est ecrit dedans et son trait ne bouge pas.
     float h = (array.size(str.split(txt, "\\n")) + 0.7) * u
     bool bas = str.contains(st, "upper")
@@ -1681,19 +1681,18 @@ ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, c
         int n = array.size(r)
         if n > 0
             for i = 0 to n - 1 by 3
-                pris := pris or math.abs(array.get(r, i) - p) < (q < 0 ? 42 : 30) and b0 + dy < array.get(r, i + 2) and b0 + dy + h > array.get(r, i + 1)
+                pris := pris or math.abs(array.get(r, i) - p) < (q < 0 ? 37 : 30) and b0 + dy < array.get(r, i + 2) and b0 + dy + h > array.get(r, i + 1)
         if not pris
             break
-        if q < 0
-            p -= 45
-        else
-            p := k % 2 == 0 and q < 60 ? 2 * bar_index + 54 - x : x
-            dy := int((k + 1) / 2) * 0.35 * h * (bas ? -1 : 1)
+        p := k % 2 == 1 or q > 60 ? x : q < 0 ? x - 38 : 2 * bar_index + 54 - x
+        dy := int((k + 1) / 2) * 0.35 * h * (bas ? -1 : 1)
     array.push(r, p)
     array.push(r, b0 + dy)
     array.push(r, b0 + dy + h)
+    if p != x or dy != 0
+        array.push(fils, line.new(x, y, p, y + dy, color=not na(fil) ? fil : color.t(fond) > 60 ? encre : color.new(fond, 0), width=2))
     label.new(p, y + dy, txt, style=st, color=fond, textcolor=encre, size=size.small)
-f_boite(box b, array<label> la, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
+f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, array<float> r, float u, float haut, float bas, string txt, string voulu) =>
     // Le texte d'un rectangle : en haut, en bas ou au milieu, la ou aucun autre texte n'est deja ecrit ; plus de place dedans, il passe a gauche du rectangle.
     float h = (array.size(str.split(txt, "\\n")) + 0.2) * 0.85 * u
     string ou = ""
@@ -1709,7 +1708,7 @@ f_boite(box b, array<label> la, array<float> places, array<float> r, float u, fl
             array.push(r, d)
     if ou == ""
         box.set_text(b, "")
-        array.push(la, f_eti(places, u, bar_index - 62, (haut + bas) / 2, txt, label.style_label_right, color.new(#131722, 15), color.white))
+        array.push(la, f_eti(places, fils, u, bar_index - 62, (haut + bas) / 2, txt, label.style_label_right, color.new(#131722, 15), color.white, color.new(c, 0)))
     else
         box.set_text_valign(b, ou)
     b
@@ -1742,7 +1741,7 @@ def avec_etiquettes(s, marche):
         a, k = args(s[i + 10:])
         nom = dict(x.split("=", 1) for x in a[3:] if re.match(r"(style|color|textcolor|size)=", x))
         assert nom.pop("size") == "size.small" and len(nom) == len(a) - 4, a
-        sortie += [s[der:i], f"f_eti(etR, etU, {a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']})"]
+        sortie += [s[der:i], f"f_eti(etR, etF, etU, {a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']}, color(na))"]
         der = i + 10 + k + 1
         n += 1
     assert n == (8 if marche == "DOLLAR" else 11), n
@@ -1756,7 +1755,7 @@ def avec_etiquettes(s, marche):
             break
         a, k = args(s[i + 8:])
         nom = dict(x.split("=", 1) for x in a[4:])
-        x = f"f_boite({s[i:i + 9 + k]}, etL, etR, bxR, etU, {a[1]}, {a[3]}, {nom['text']}, {nom['text_valign']})"
+        x = f"f_boite({s[i:i + 9 + k]}, etL, etF, {nom['border_color']}, etR, bxR, etU, {a[1]}, {a[3]}, {nom['text']}, {nom['text_valign']})"
         s = s[:i] + x + s[i + 9 + k:]
         der = i + len(x)
         n += 1
@@ -1766,8 +1765,10 @@ def avec_etiquettes(s, marche):
     f = s[a:z]
     assert f.count("bar_index + 44") == 2, f
     s = s[:a] + f.replace("=>\n", '=>\n    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)\n', 1).replace("bar_index + 44,", "x,") + s[z:]
+    assert s.count("max_lines_count=60") == 1
+    s = s.replace("max_lines_count=60", "max_lines_count=120")
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\nfloat etU = 0.065 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.065 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 
 
 def avec_jour(s, marche):

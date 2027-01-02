@@ -401,6 +401,7 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertEqual(t.count("label.new("), 1, m)
+            self.assertIn("    if p != x or dy != 0\n        array.push(fils, line.new(x, y, p, y + dy, ", t)      # 16 h 10 : deplacee, elle reste reliee a son prix par un trait de sa couleur
         rng, libre, total = random.Random(4), 0, 0
         for _ in range(3000):
             pris = []
@@ -572,7 +573,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 33700 if m == "GOLD" else 33250)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 34000 if m == "GOLD" else 33500)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
