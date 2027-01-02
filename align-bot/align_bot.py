@@ -4852,6 +4852,9 @@ def niveaux_visuels_micropulse(marche, evt, etat, maintenant=None):
 TABLEAU_TELEGRAM_ACTIF = True
 TABLEAU_PUBLIC_ACTIF = True
 TABLEAU_SONDE_S = 20
+# 2 janvier 2027 : huit envois sur huit arrivaient 11 à 26 s après la clôture 1 min, uniquement à cause de cette cadence. TradingView n'envoie qu'à la
+# clôture : lecture toutes les 3 s pendant les 20 premières secondes de chaque minute, 20 s ensuite. Environ 20 000 lectures par jour pour deux marchés.
+TABLEAU_SONDE_RAPIDE_S, TABLEAU_FENETRE_S = 3, 20
 _TABLEAU_DERNIERE_SONDE = {"t": 0.0}
 
 
@@ -5265,6 +5268,11 @@ def noter_statut(etat, evt, statut, maintenant):
         del journal[vieux]
 
 
+def cadence_tableau(maintenant):
+    """Secondes entre deux lectures du relais : rapide juste après chaque clôture 1 min, normale le reste du temps."""
+    return TABLEAU_SONDE_RAPIDE_S if maintenant % 60 < TABLEAU_FENETRE_S else TABLEAU_SONDE_S
+
+
 def diffuser_tableau(etat, now=None, lecteur=None):
     """Annonce les évènements ALIGN TABLEAU au propriétaire, puis aux abonnés. Retourne le nombre livré au propriétaire.
 
@@ -5274,7 +5282,7 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         return 0
     maintenant = time.time() if now is None else now
     if lecteur is None:
-        if maintenant - _TABLEAU_DERNIERE_SONDE["t"] < TABLEAU_SONDE_S:
+        if maintenant - _TABLEAU_DERNIERE_SONDE["t"] < cadence_tableau(maintenant):
             return 0
         _TABLEAU_DERNIERE_SONDE["t"] = maintenant
     lecteur = lecteur or lire_tableau
@@ -20467,6 +20475,23 @@ def titres_urgents(xml, maintenant, fenetre=1800):
     return out
 
 
+NEWS_MEME_S = 3 * 3600     # meme evenement raconte par un autre journal : jamais deux annonces en trois heures
+_NEWS_VIDES = frozenset("the and for with from after amid over into near says say said new fresh live update updates report reports news that this its his her are was were has have been will".split())
+
+
+def _mots_news(titre):
+    """Mots qui portent le sens, sans la source (« - Newser »), ramenes a cinq lettres : launch, launches et launched comptent pour un."""
+    t = re.sub(r"\s+[-|–]\s+[^-|–]*$", "", str(titre)).lower()
+    return {m[:5] for m in re.findall(r"[a-z]{2,}|\d+", t) if len(m) > 2 and m not in _NEWS_VIDES or m in ("us", "uk", "eu") or m.isdigit()}
+
+
+def meme_news(a, b):
+    """14 h 04 et 14 h 34, 2 janvier 2027 : les memes debris de missile a Riyad, par deux journaux, annonces deux fois. L'IA devait le voir ; cette regle ne depend pas d'elle."""
+    a, b = _mots_news(a), _mots_news(b)
+    commun = len(a & b)
+    return commun >= 4 and commun >= 0.7 * min(len(a), len(b))
+
+
 def news_urgentes(etat, maintenant=None, lire=None):
     """News urgentes : classification IA strictement structurée; les titres RSS restent non fiables."""
     maintenant = maintenant or time.time()
@@ -20494,6 +20519,8 @@ def news_urgentes(etat, maintenant=None, lire=None):
         if not titre or injection.search(titre):
             continue
         digest = hashlib.md5(titre.encode()).hexdigest()[:12]
+        if any(maintenant - float(t) < NEWS_MEME_S and meme_news(titre, x) for t, x in etat.get("news_urg_recentes") or []):
+            continue
         if digest not in vus and digest not in digests_en_attente:
             nouveaux.append(titre)
             digests_en_attente.append(digest)
@@ -20562,6 +20589,7 @@ def news_urgentes(etat, maintenant=None, lire=None):
         return None
     etat["news_urg_envoi"] = maintenant
     etat["news_urg_deja"] = (list(etat.get("news_urg_deja") or []) + [titre_source])[-6:]
+    etat["news_urg_recentes"] = [x for x in etat.get("news_urg_recentes") or [] if maintenant - float(x[0]) < NEWS_MEME_S] + [[maintenant, titre_source]]
     titre = align_news_langue.titre_francais(titre_source, lambda consigne_, donnees_: ia(etat, consigne_, donnees_, cle_cache=None))
     libelles = {"BTC": "BTC", "GOLD": "Gold"}
     if impact == "HIGH":      # les entrées des 30 minutes suivantes le rappellent
