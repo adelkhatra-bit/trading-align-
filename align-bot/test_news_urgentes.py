@@ -111,5 +111,35 @@ class News(unittest.TestCase):
         self.assertEqual(len(appels), 3)      # deux classements, puis la traduction du titre retenu
         self.assertEqual(len(bande), 1)
 
+    def test_nuit_du_1er_janvier_recherches_courtes_a_tour_de_role(self):
+        """Frappes sur l'Iran à 23 h, annoncées à 4 h 53 : la recherche de vingt mots rendait 1 titre récent sur 100."""
+        urls = []
+        for k in range(6):
+            ab.news_urgentes({}, T + 60 * k, lire=lambda u: urls.append(u) or "")
+        self.assertEqual(len(set(urls)), len(ab.NEWS_RECHERCHES))
+        for q in ab.NEWS_RECHERCHES:
+            self.assertTrue(q.endswith("when:1h"))
+            self.assertLessEqual(q.count(" OR "), 8)
+        for t in ("US and Israel launch airstrikes on Iran", "Trump orders military strikes on Iran"):
+            self.assertEqual(ab.titres_urgents(rss(t, 120), T), [t])
+
+    def test_pas_de_rafale_et_evenement_deja_annonce_transmis_a_l_ia(self):
+        etat, vus = {}, []
+        def ia_mock(etat_, consigne, donnees, **k):
+            if "titres" in donnees:
+                vus.append(donnees)
+            return reponse(markets=["BTC"], impact=self.impact)
+        def jouer(t, titre, impact):
+            self.impact = impact
+            with unittest.mock.patch.object(ab, "ia", ia_mock), unittest.mock.patch.object(ab, "TOKEN", ""), unittest.mock.patch.object(ab, "live_publier", lambda x: None):
+                return ab.news_urgentes(etat, t, lire=lambda u: rss(titre, T - t + 60))
+        self.assertIsNotNone(jouer(T, "US launches airstrikes, war resumes", "HIGH"))
+        self.assertIsNone(jouer(T + 600, "Missile attack on base", "HIGH"))            # moins d'une demi-heure
+        self.assertIsNone(jouer(T + 2400, "Missile debris after attack", "MEDIUM"))    # modéré : deux heures
+        self.assertIsNone(jouer(T + 9000, "Attack report published", "LOW"))           # faible : jamais
+        self.assertIsNotNone(jouer(T + 9600, "Iran missile attack on tankers", "HIGH"))
+        self.assertEqual(vus[-1]["deja"], ["US launches airstrikes, war resumes"])
+
+
 if __name__ == "__main__":
     unittest.main()
