@@ -2029,6 +2029,7 @@ def avec_plan_range(s):
 def avec_confirme_cote(s, marche):
     """2 janvier 2027, 21 h 06 : « short confirme, pousse-le un peu plus sur le cote. Tu le pousses du cote a l'entree de l'order block, ou il y a marque order block ». Le CONFIRME quitte
     le milieu des bougies pour le bord gauche des order blocks (60 bougies). Ses voisins (ANNULE, ENTREE, SL, TP prevus) prennent la meme colonne : sinon ils se couvriraient. Rien d'autre."""
+    s = avec_vt_message(s, marche)
     a = "bar_index - (i > 4 ? 15 : 50), v, i == 5"
     assert s.count(a) == 1, s.count(a)
     s = s.replace(a, "bar_index - 62, v, i == 5")
@@ -2043,6 +2044,19 @@ def avec_confirme_cote(s, marche):
             L[i], n = re.subn(r"(?:tS == 1|i % 5 == \(scS == 1 \? 0 : 1\)) \? label\.style_label_\w+ : label\.style_label_\w+", "label.style_label_right", l)
             assert n == 1, (marche, l)
     return "\n".join(L)
+
+
+def avec_vt_message(s, marche):
+    """2 janvier 2027, 21 h 21 : « sur le Telegram, il manque le prix, le VT Market, les positions, rajoute ca » (annule le « oui, sans VT Markets » de 0 h 15). Le message porte l'ecart fige
+    du plan ; le robot en fait un bloc sous TopStep. L'or cote comme le graphique : rien a envoyer. Le dollar n'y est pas cote."""
+    if marche != "BTC":
+        return s
+    a = "f_info(string t, string e, string j) =>"
+    assert s.count(a) == 1
+    s = s.replace(a, 'f_vtx() => na(vtF) ? "" : "\\n🔎 Ecart VT Markets  " + str.tostring(vtF, "0.0")\n' + a)
+    s, n = re.subn(r"((?:calc\.)?f_jtexte)\((t|tPlan)\)", r"\1(\2 + f_vtx())", s)
+    assert n == 2, n
+    return s
 
 
 def avec_cloture_attendue(s):

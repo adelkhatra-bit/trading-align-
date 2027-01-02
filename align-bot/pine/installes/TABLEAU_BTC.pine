@@ -2071,7 +2071,8 @@ f_jsuivi(string r, int s) => calc.f_jss(r, s) + f_jpos()
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
 f_bip(string lisible, string json) => lisible + f_signe() + (envoyerJson ? "\n" + json : "")
-f_info(string t, string e, string j) => alert(f_bip(t, f_jbase(e) + j + calc.f_jtexte(t)), alert.freq_once_per_bar_close)
+f_vtx() => na(vtF) ? "" : "\n🔎 Ecart VT Markets  " + str.tostring(vtF, "0.0")
+f_info(string t, string e, string j) => alert(f_bip(t, f_jbase(e) + j + calc.f_jtexte(t + f_vtx())), alert.freq_once_per_bar_close)
 
 var bool  bipPlan = false
 var float bipSui  = na
@@ -2172,7 +2173,7 @@ if planAffiche and not bipPlan
          + calc.f_jp("top_tp1", f_topNum(aObj1))
          + (nbObj >= 2 ? calc.f_jp("top_tp2", f_topNum(aObj2)) : "")
          + (nbObj >= 3 ? calc.f_jp("top_tp3", f_topNum(aObj3)) : "")
-         + calc.f_jtexte(tPlan)
+         + calc.f_jtexte(tPlan + f_vtx())
     alert(f_bip(tPlan, jPlan), alert.freq_once_per_bar_close)
 // 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
 if not nouveau and prepareNeuf

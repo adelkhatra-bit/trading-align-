@@ -308,11 +308,12 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("rsiX"), 3)
             self.assertLess(t.index("string rsiX"), t.index('+ "\\n" + rsiX'))
 
-    def test_vt_markets_sur_le_graphique_jamais_dans_un_message(self):
-        """2 janvier, 0 h 15 : « oui, sans VT Markets » pour Telegram. 0 h 08 : etiquettes, prix puis TopStep a la ligne puis VT Markets a la ligne."""
+    def test_vt_markets_sur_le_graphique_et_ecart_dans_le_message(self):
+        """2 janvier, 21 h 21 : « sur le Telegram il manque le VT Market, rajoute ca » (annule le refus de 0 h 15) : le BTC envoie son ecart ; l'or cote comme le graphique, rien a envoyer. 0 h 08 : etiquettes, prix puis TopStep a la ligne puis VT Markets a la ligne."""
         for m in p.MARCHES:
             t = p.final(m)
-            self.assertNotIn("Ecart VT", t)
+            self.assertEqual(t.count("Ecart VT Markets"), 1 if m == "BTC" else 0)
+            self.assertEqual(t.count(" + f_vtx())"), 2 if m == "BTC" else 0)      # tous les messages : f_info et ENTRY READY
             self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 10)      # definition, zones d'achat et de vente, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_plan" not in l and "f_marque" not in l and "=>" not in l])
