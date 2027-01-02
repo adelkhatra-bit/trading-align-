@@ -492,3 +492,16 @@ Les niveaux Fibonacci ne font pas mieux que des niveaux pris au hasard. L'accord
 Place : l'or depasse la limite (102 712 pour 100 256). Bibliotheque v3 prete (`pine/bibliotheque/`), v2 telle quelle plus quatre fonctions, PAS publiee. Fichiers a installer : `pine/installes/`.
 
 Telegram : news du meme evenement annoncee deux fois (14 h 04 et 14 h 34). Cause : seule l'IA jugeait « deja annonce ». Regle fixe ajoutee dans #1823, avec la lecture rapide du tableau. PAS fusionnee.
+
+### 2 janvier 2027, 15 h 05 a 15 h 25 : Fibonacci installe, correction Telegram en service
+
+Accord d'Adel a 15 h 05. Source installee : commit 80fbc8270.
+- #1823 fusionnee (main e12184c7f), robot relance a 15 h 09, ancien arrete proprement a 15 h 14 avec sa memoire.
+- Bibliotheque v3 publiee en prive (ef110241948e5bc6). L'or depassait encore de 197 jetons : trois calculs ecrits plusieurs fois ne le sont plus qu'une (zone retenue, pre-alerte, stop a l'entree). Meme resultat.
+- BTC v94 (alerte 6417119421), GOLD v82 (6417120858), DOLLAR v66 (6417120792). Anciennes alertes supprimees apres creation des nouvelles.
+- Ancien robot : 25, 18 et 18 secondes entre la cloture et Telegram (15 h 01, 15 h 08, 15 h 09).
+
+A corriger (pas fait) :
+1. 15 h 09 : SHORT annule avec « Zone cassee, ou marche reparti contre », alors que le marche etait parti dans le sens du short (46806 a 46582) sans revenir a l'entree. Le motif affiche est faux.
+2. Le message de zone dit encore « entree a la cloture de cette bougie » ; la regle est « puis entree au retour sur la ligne ».
+3. 15 h 05, samedi : le compte rendu de news donne une reaction de l'or alors que son marche est ferme.
