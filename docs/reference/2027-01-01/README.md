@@ -387,3 +387,14 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 ### À FAIRE SUR L'OR (à la réouverture)
 - Même code, 101 095 unités pour 100 256 permises : 839 à gagner avant installation. `avec_accord` et `regrouper` sont prêts, limités au BTC dans `final`.
 - Comparer d'abord la surcharge de l'or à celle du BTC.
+
+## 2 janvier 2027, 11 h 03 : relecture de la nuit (lecture seule)
+
+### PRODUCTION
+- Alertes BTC (6414957793), or et dollar présentes. Messages BTC de 1 h 43 à 10 h 04 livrés 4 sur 4 (runs 53223858708, 53241499751, 53260079530).
+- Première chaîne complète : 10 h 01 pré-alerte du plan de zone, 10 h 02 entrée SHORT 46892.37, 10 h 03 suivi, 10 h 04 SL 46942.37, -50 points.
+
+### ANALYSE
+- Cette entrée vient du plan de ZONE (46927.89 - 46990.83), pas d'un bloc 15 min : vendue 35.52 points sous la zone, SL plafonné à 50 points, donc 14.48 points à l'intérieur de la zone. Le stop annoncé une minute avant était 47060.39, jamais atteint ensuite (plus haut 47034 à 10 h 41) ; aucun TP atteint à 11 h 04 (plus bas 46856).
+- Blocs du moteur : SHORT 47061.19 annoncé à 5 h 47 et 6 h 54, manqué de 24 points (plus haut 47037 à 7 h 15).
+- Défaut : « RETEST EN COURS » part encore sur Telegram pour une zone repère (6 h 02 et 7 h 19, LONG), car la suite n'est filtrée que par « une pré-alerte a été dite ». À corriger avec accord.
