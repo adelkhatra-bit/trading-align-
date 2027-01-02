@@ -2155,6 +2155,10 @@ def avec_annonce_tenue(s, marche):
         assert s.count(a) == 1, (marche, s.count(a), a)
         s = s.replace(a, b)
     if not dol:
+        # 20 h 07 : « ALIGN n'entre pas : la 4 h est contre » sous un order block 15 min, alors que le moteur y entre quelle que soit la 4 h (parBk).
+        a = ': d240 == -scS ? "\\n⛔ ALIGN n'
+        assert s.count(a) == 1, s.count(a)
+        s = s.replace(a, ': scU >= 0 and d240 == -scS ? "\\n⛔ ALIGN n')
         a = 'array.from("A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")'
         assert s.count(a) == 1, s.count(a)
         s = s.replace(a, a.replace('"A SURVEILLER"', 'scU == 0 ? "REPERE, pas d\'entree :" : "A SURVEILLER"'))
