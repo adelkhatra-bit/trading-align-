@@ -5293,6 +5293,10 @@ def diffuser_tableau(etat, now=None, lecteur=None):
         return 0
     for marche in MARCHES:
         ferme = marche != "BTC" and not cme_ouvert(int(maintenant))
+        lus = list(lecteur(marche) or [])
+        manquee = align_agenda.sortie_manquee(etat.setdefault("agenda_positions", {}), marche, lus, maintenant)
+        fins_tp = {align_agenda._barre(e) for e in lus if e.get("evenement") == align_tableau_source.PLAN_EFFACE and "DERNIER TP ATTEINT" in str(e.get("texte") or "")}
+
         def ordre_evenement(evt):
             # La bougie du graphique prime sur l'heure d'arrivée du webhook : une TP de la
             # minute précédente ne doit pas être perdue parce que son POST est arrivé après le STOP.
@@ -5300,12 +5304,15 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             brut = morceaux[2] if len(morceaux) >= 3 else ""
             barre = int(brut) if brut.isdigit() and len(brut) >= 12 else int(evt.get("recu_ms") or 0)
             evenement = evt.get("evenement")
-            priorite = 0 if evenement == align_tableau_source.PLAN else 1 if evenement == align_tableau_source.PLAN_EFFACE else 2
+            priorite = 0 if evenement == align_tableau_source.PLAN else 2 if evenement == align_tableau_source.PLAN_EFFACE else 3
+            # Fermé par le dernier TP : le graphique envoie « SORS » avant « TP 3 ATTEINT » sur la même bougie. Les TP se disent d'abord, dans l'ordre.
+            # Fermé au SL, rien ne change : le stop prime sur un TP de la même bougie.
+            if evenement in align_tableau_source.TP_ATTEINTS and align_agenda._barre(evt) in fins_tp:
+                priorite = 1 + int(evenement[2]) / 10
             return barre, priorite, int(evt.get("recu_ms") or 0)
 
-        lus = list(lecteur(marche) or [])
-        manquee = align_agenda.sortie_manquee(etat.setdefault("agenda_positions", {}), marche, lus, maintenant)
-        for evt in sorted(lus + ([manquee] if manquee else []), key=ordre_evenement):
+        file = sorted(lus + ([manquee] if manquee else []), key=ordre_evenement)
+        for rang, evt in enumerate(file):
             if evt.get("marche") != marche:     # défense en profondeur : jamais l'évènement d'un autre marché
                 continue
             moteur_perime = evt.get("moteur") != align_tableau_source.version_attendue()
@@ -5403,11 +5410,17 @@ def diffuser_tableau(etat, now=None, lecteur=None):
             try:
                 envoyer, raison = align_tableau_source.decider(memoire, evt, int(maintenant * 1000), position,
                                                                est_plan and align_agenda.terminee(positions, evt))
+                if evt.get("evenement") == align_tableau_source.STOP_DEPLACE and (envoyer or raison == "stop_trop_rapproche"):
+                    deja_vus = memoire[marche].get("vus") or []
+                    depasse = align_agenda.stop_depasse(positions, position, evt, [e for e in file[rang + 1:] if e.get("id") not in deja_vus])
+                    envoyer, raison = (False, depasse) if depasse else (envoyer, raison)
             except (KeyError, TypeError, ValueError):
                 continue
             if not envoyer:
                 if raison != "doublon":
                     noter_statut(etat, evt, raison, maintenant)
+                if raison == "stop_trop_rapproche":      # pas perdu : relu à chaque tour, il part à la fin du délai s'il est toujours le dernier
+                    continue
                 # align_agenda.suivre() a déjà créé le lien de ce PLAN. Si le moteur
                 # refuse ensuite sa diffusion (expiration, cadence ou autre garde),
                 # cette position ne doit jamais rester active dans live.json.
@@ -6161,6 +6174,8 @@ def telegram(methode, **params):
                 params["text"] = repli_voir_plus(params["text"], lignes_visibles)
             params["parse_mode"] = "HTML"
     brut_tableau = str(params["text"]) if tel_quel and "parse_mode" not in params else None
+    if brut_tableau is not None:      # la ligne d'écart ne sert qu'à la mise en page : jamais visible, même en texte simple
+        params["text"] = align_tableau_source.sans_ecart(brut_tableau)
     if brut_tableau is not None and TELEGRAM_HTML:
         params["text"], params["parse_mode"] = align_tableau_source.rendu_telegram(brut_tableau), "HTML"
     chat_id = params.get("chat_id")
@@ -6175,7 +6190,7 @@ def telegram(methode, **params):
         except Exception as ex:
             if brut_tableau is None or "HTTP Error 400" not in str(ex) or params.pop("parse_mode", None) is None:
                 raise
-            params["text"] = brut_tableau      # mise en page refusée par Telegram : le même message part en texte simple
+            params["text"] = align_tableau_source.sans_ecart(brut_tableau)      # mise en page refusée par Telegram : le même message part en texte simple
             resultat = http_json(url, urllib.parse.urlencode(params).encode())
     except Exception as ex:
         code = re.search(r"HTTP Error \d+", str(ex))

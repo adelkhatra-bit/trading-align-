@@ -67,6 +67,7 @@ SUIVI_POSITION = TP_ATTEINTS + (STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE, PR
 # Memes evenements que TABLEAU_DURABLES dans worker.js (controle par un test).
 DURABLES = (PLAN, PLAN_EFFACE, STOP_DEPLACE, RETOURNEMENT, OBJECTIF_DEPLACE) + TP_ATTEINTS
 # Le stop suiveur se recalait a chaque tick : jusqu'a 60 messages par heure pendant une position.
+# Un SL refusé par ce délai n'est pas perdu : diffuser_tableau le garde et envoie le dernier à la fin du délai (audit du 2 janvier 2027).
 STOP_INTERVALLE_MIN_S = 300
 SETUPS_MAX = 40
 
@@ -343,6 +344,9 @@ def decider(memoire, evt, now_ms, position=None, termine=False):
     if ev == PLAN and termine:      # sa sortie est deja connue : annoncer cette entree serait faux
         return False, "entree_deja_terminee"
     if ev == STOP_DEPLACE:
+        dit = marche.get("stop_dit") or []
+        if len(dit) == 2 and dit[0] == _cle_position(evt) and (evt["stop_suiveur"] - dit[1]) * (1 if evt.get("sens") == "LONG" else -1) < 0.005:
+            return False, "stop_deja_annonce"      # le même SL redit, ou un SL plus ancien arrivé en retard : il n'avance que dans le sens du gain
         dernier = int(marche.get("stop_ms") or 0)
         if dernier and (now_ms - dernier) < STOP_INTERVALLE_MIN_S * 1000:
             return False, "stop_trop_rapproche"
@@ -414,6 +418,10 @@ def completer_scenario(memoire, evt):
     elif ev == PLAN and prep.get("sens") == evt.get("sens") and prep.get("entree") == evt.get("entry"):
         ref = prep["ref"]
     return dict(evt, scenario=ref)
+
+
+def _cle_position(evt):
+    return str(evt.get("position") or evt.get("entry") or evt.get("scenario") or "")
 
 
 def cle_unique(evt):
@@ -508,6 +516,7 @@ def valider_envoi(memoire, evt, now_ms):
         marche["dernier_ms"] = int(now_ms)
     if ev == STOP_DEPLACE:
         marche["stop_ms"] = int(now_ms)
+        marche["stop_dit"] = [_cle_position(evt), evt["stop_suiveur"]] if _cle_position(evt) else []
     if ev == ZONE_APPROCHEE and not est_arrivee(evt):
         marche["pre_ms"] = int(evt.get("recu_ms") or now_ms)
         marche["pre_sens"] = evt.get("sens")
@@ -798,6 +807,79 @@ def lignes_rsi(rsi, retour):
 
 # Version anglaise des messages du TABLEAU, du plus long au plus court. Un test refuse tout mot français restant.
 _EN = tuple(sorted((x.split("|") for x in """\
+RETEST EN COURS, |RETEST IN PROGRESS, 
+SCENARIO INVALIDE, |SCENARIO NO LONGER VALID, 
+REBOND A LA HAUSSE POSSIBLE|UPWARD REBOUND POSSIBLE
+REBOND A LA HAUSSE EN COURS|UPWARD REBOUND IN PROGRESS
+REPLI A LA BAISSE POSSIBLE|DOWNWARD PULLBACK POSSIBLE
+REPLI A LA BAISSE EN COURS|DOWNWARD PULLBACK IN PROGRESS
+ si une bougie 1 min ferme au-dessus de | if a 1 min candle closes above 
+ si une bougie 1 min ferme sous | if a 1 min candle closes below 
+Fini si une bougie 1 min ferme au-dessus de |Over if a 1 min candle closes above 
+Fini si une bougie 1 min ferme sous |Over if a 1 min candle closes below 
+ pts depuis l'entrée| pts from the entry
+ depuis | from 
+Arret probable |Likely turning point 
+, surcharge|, overextended
+Attendre que le prix touche |Wait for price to touch 
+, puis le declencheur.|, then the trigger.
+Attendre la cloture 1 min au-dessus de |Wait for the 1 min close above 
+Attendre la cloture 1 min sous |Wait for the 1 min close below 
+Attendre que 1, 3, 5 et 15 min choisissent un sens.|Wait for 1, 3, 5 and 15 min to choose a direction.
+Le marche se retourne à la HAUSSE.|The market is turning UP.
+Le marche se retourne à la BAISSE.|The market is turning DOWN.
+ attendu plus loin, a | expected further away, at 
+ALIGN n'entre que si son message d'entrée arrive.|ALIGN only enters if its entry message arrives.
+ALIGN n'entre pas : |ALIGN does not enter: 
+MACD 1 min contre|1 min MACD against
+prix déjà trop loin du niveau|price already too far from the level
+3 ou 5 min contre|3 or 5 min against
+aucune confirmation en 30 min|no confirmation within 30 min
+aucune surcharge RSI|no RSI overload
+ Zone suivante attendue.| Waiting for the next zone.
+Zone repere : ALIGN n'entre pas seul|Reference zone: ALIGN does not enter on its own
+Dollar : information pour l'or|Dollar: information for gold
+Il manque : |Still missing: 
+declencheur, |trigger, 
+surcharge RSI, |RSI overload, 
+3 et 5 min |3 and 5 min 
+RSI 5 et 15 min a 30 ou moins|5 and 15 min RSI at 30 or lower
+RSI 5 et 15 min a 70 ou plus|5 and 15 min RSI at 70 or higher
+signal du moteur|engine signal
+cloture 1 min au-dessus de |1 min close above 
+cloture 1 min sous |1 min close below 
+INDECIS|UNDECIDED
+Au contact : surcharge 1, 3, 5 min |On contact: 1, 3, 5 min overload 
+ sur 3, MACD 1 min | out of 3, 1 min MACD 
+Declencheur : |Trigger: 
+bloc 15 min|15 min block
+bloc 5 min|5 min block
+résistance cassée|broken resistance
+support casse)|broken support)
+résistance |resistance 
+SURVENDU|OVERSOLD
+SURACHETE|OVERBOUGHT
+Si ca pousse : |If it pushes: 
+ en haut, | above, 
+ en bas| below
+ % en 1 h, confirme| % in 1 h, confirms
+ % en 1 h, contre| % in 1 h, against
+ % en 1 h| % in 1 h
+EN DIRECT|LIVE
+En gain de |In profit by 
+En perte de |In loss by 
+Le mouvement continue dans ton sens.|The move continues in your direction.
+Le marche va contre toi : respecte le stop.|The market is going against you: respect the stop.
+Le marche hesite.|The market is hesitating.
+Simple repli : garde ta position tant que le stop n'est pas touche.|Simple pullback: keep your position as long as the stop is not hit.
+Surcharge 5 et 15 min : un repli est possible.|5 and 15 min overload: a pullback is possible.
+Prochain TP |Next TP 
+TopStep : entrée |TopStep : entry 
+cloture au-dela du SL|close beyond the SL
+le prix n'est pas revenu en |price did not come back within 
+RSI en surcharge (trop achete)|RSI overextended (overbought)
+RSI en surcharge (trop vendu)|RSI overextended (oversold)
+Prix  |Price  
 ℹ️ Annonce en retard : SL touché à |ℹ️ Late notice: SL hit at 
 , heure de Paris.|, Paris time.
 🟢 ACHETE MAINTENANT|🟢 BUY NOW
@@ -1040,7 +1122,17 @@ _NB = r"-?\d+(?:[.,]\d+)?"
 _NIVEAU = re.compile(r"^(?:📍 |🛑 |🎯 )?(Entrée visée|Entrée alignée|Entrée prévue|Entrée|Target entry|Aligned entry|Planned entry|Entry|SL prévu|SL planned|Stop prévu|Planned stop"
                      rf"|Nouveau stop|New stop|Stop|Sortie|Exit|TP [123](?: prévu| planned)?)(?: : |: | {{2,}}| (?=\d))\s*({_NB})\s*(?:\(TopStep ({_NB})\)|(\([^()]*\)))?$")
 _TOPSTEP = re.compile(rf"^🏦 TopStep : (?:entrée|entree|entry) ({_NB}), SL ({_NB}), TP ({_NB}) / ({_NB}) / ({_NB})$", re.I)
-_VT = re.compile(r"^🔎 (?:Ecart|Écart|Gap) VT Markets\s+(-?\d+(?:\.\d+)?)$", re.I)      # jamais montré : Adel, 2 janvier 2027, « oui, sans VT Markets »
+# Écart lu par TradingView à cette bougie. Adel, 2 janvier 2027, 21 h 21 : « il manque le VT Market, rajoute ça » (annule le retrait de 0 h 15).
+_VT = re.compile(r"^🔎 (?:Ecart|Écart|Gap) VT Markets\s+([+-]?\d+(?:\.\d+)?)$", re.I)
+_LIGNE_VT = re.compile(r"^\s*🔎 (?:Ecart|Écart|Gap) VT Markets\b", re.I)      # jamais montrée, même illisible
+_MARCHE_LU = re.compile(r"\b(?:(BTC(?:USD)?)|(GOLD|XAUUSD)|DOLLAR)\b")
+# Messages dont le prix est écrit hors des blocs : « TP 1 ATTEINT — BTCUSD  49700.00 », ou le message court sans texte du graphique.
+_TP_TITRE = re.compile(rf"^🎯 (TP [123]) (?:ATTEINT|HIT) — \S+\s+({_NB})(?:\s|$)")
+_TITRE_COURT = re.compile(r"^(?:🎯|🟠) (?:BTC|GOLD) — (?:(TP [123]) (?:ATTEINT|HIT)|(STOP) (?:DÉPLACÉ|MOVED))$")
+_TV_COURT = re.compile(rf"^(?:(TP [23]) )?TradingView : ({_NB})$")
+_ANGLAIS = re.compile(r"\b(?:BUY|SELL|Ref\.|HIT|Next target|Entry|New stop|EXIT)")
+NOTE_VT = ("ℹ️ VT Markets : prix indicatif, hors spread. Vérifie-le avant d'entrer, un SL serré peut être touché plus tôt.",
+           "ℹ️ VT Markets : price indicative, spread not included. Check it before entering, a tight SL can be hit sooner.")
 _RECIT = re.compile(r"^(?:Zone ?:|Grosses unités|Higher timeframes|Prix ?:|Price ?:|🧭|🕯|🔎|🎙 Position|(?:🟠|🟢|🔴) RSI |RSI|Réf\. |Ref\. |Valide par|Validated by|Prochain objectif|Next target|Dernier objectif|Last target"
                     r"|⚠️ Entrée possible seulement|⚠️ Entry possible only|⚠️ Exécution manuelle|⚠️ Manual|Il est |It is |Déjà à l'abri|Already secured|Perte possible|Possible loss|Sa barre|Its bar|Tous les objectifs|All targets)")
 
@@ -1061,6 +1153,35 @@ def _ligne_niveau(label, prix, note=""):
     return f"{icone} {label.replace('Stop', 'SL').replace('stop', 'SL')} : <b>{prix}</b>{' ' + note if note else ''}"
 
 
+def sans_ecart(texte):
+    """Le message sans la ligne d'écart VT Markets, quand il part en texte simple."""
+    return "\n".join(x for x in str(texte).split("\n") if not _LIGNE_VT.match(x))
+
+
+def _ecart_vt(lignes):
+    """Ce qu'il faut ajouter au prix TradingView pour lire VT Markets, ou None : aucun bloc plutôt qu'un prix inventé.
+
+    BTC : l'écart écrit par le graphique, sinon rien. Or : VT Markets cote comme le graphique (0). Tout autre message : rien."""
+    m = next((m for m in map(_MARCHE_LU.search, lignes[:2]) if m), None)
+    if m and m.group(2):
+        return 0.0
+    return next((float(v.group(1)) for v in map(_VT.match, lignes) if v), None) if m and m.group(1) else None
+
+
+def _niveaux_hors_blocs(lignes):
+    """(nom, prix, note) des TP et SL que le message écrit dans une phrase et non dans le bloc TradingView."""
+    trouves, court = [], ""
+    for x in lignes:
+        tp, titre, tv = _TP_TITRE.match(x), _TITRE_COURT.match(x), _TV_COURT.match(x)
+        if tp:
+            trouves.append((tp.group(1), tp.group(2), ""))
+        elif titre:
+            court = titre.group(1) or "Stop"
+        elif tv and (tv.group(1) or court):
+            trouves.append((tv.group(1) or court, tv.group(2), ""))
+    return trouves
+
+
 def rendu_telegram(texte):
     """Adel, 27 décembre, 17 h 16 : les niveaux TradingView comme avant, « en dessous la même chose pour TopStep, de la même
     présentation », et le reste (RSI, surcharge...) dans « En savoir plus », comme WhatsApp.
@@ -1069,7 +1190,8 @@ def rendu_telegram(texte):
     esc = lambda x: x.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     lignes = [x for x in str(texte).split("\n") if x.strip()]
     top = next((m.groups() for m in map(_TOPSTEP.match, lignes) if m), None)
-    lignes = [x for x in lignes if not _VT.match(x)]
+    vt = _ecart_vt(lignes)
+    lignes = [x for x in lignes if not _LIGNE_VT.match(x)]
     niveaux, haut, bas, place = [], [], [], None
     for x in lignes:
         m = _NIVEAU.match(x)
@@ -1091,16 +1213,26 @@ def rendu_telegram(texte):
         haut[:2] = [haut[0][:-len(" — ALIGN TABLEAU")] + " · " + haut[1]]
         place = None if place is None else max(1, place - 1)
     sortie = [f"<b>{esc(haut[0])}</b>"] + [esc(x) for x in haut[1:]] if haut else []
+    cotes = [] if vt is None else _niveaux_hors_blocs(lignes) + [(n[0], n[1], n[3]) for n in niveaux]
+    bloc_vt = ["", "🏦 <b>VT Markets</b>"] + [_ligne_niveau(n, f"{float(p.replace(',', '.')) + vt:.2f}" if vt else p, note) for n, p, note in cotes] if cotes else []
     if niveaux:
         bloc = ["", "📈 <b>TradingView</b>"] + [_ligne_niveau(n[0], n[1], n[3]) for n in niveaux]
         if any(n[2] for n in niveaux):
             bloc += ["", "🏦 <b>TopStep</b>"] + [_ligne_niveau(n[0], n[2], n[3]) for n in niveaux if n[2]]
         place = len(sortie) if place is None else place
+        if bloc_vt and place < len(sortie) and sortie[place].startswith("🏦 TopStep :"):      # TopStep écrit sur une ligne : VT Markets passe dessous
+            bloc += ["", sortie.pop(place)]
+        bloc += bloc_vt
         sortie[place:place] = bloc + ([""] if place < len(sortie) else [])
+    else:
+        sortie += bloc_vt
+    anglais = bool(_ANGLAIS.search(texte))
     if len(bas) == 1 and bas[0].startswith(("Réf. ", "Ref. ")):      # une référence seule ne vaut pas un volet
-        sortie.append(f"<i>{esc(bas[0])}</i>")
-    elif bas:
-        titre = "🧠 Learn more" if re.search(r"\b(?:BUY|SELL|Ref\.|HIT|Next target)", texte) else "🧠 En savoir plus"
+        sortie.append(f"<i>{esc(bas.pop())}</i>")
+    if bloc_vt:
+        bas.append(NOTE_VT[anglais])
+    if bas:
+        titre = "🧠 Learn more" if anglais else "🧠 En savoir plus"
         sortie += ["", "<blockquote expandable><b>" + titre + "</b>\n" + "\n".join(esc(x) for x in bas) + "</blockquote>"]
     return "\n".join(sortie)
 
@@ -1116,12 +1248,23 @@ def _trait_trop_loin(texte, achat):
     return (trait, f"TP {passes[-1]}") if passes else None
 
 
+_POSSIBLE = re.compile(r"^(?:🟩 ACHAT \(long\)|🟥 VENTE \(short\)) possible$")
+TEXTE_PLEIN = 895      # le relais coupe à 900 caractères, comptés comme lui : un écart en toute fin de texte plein peut avoir perdu des chiffres
+
+
 def _lignes_message(evt):
+    # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
+    brut = str(evt.get("texte") or "")
+    texte = [x.strip() for x in clarifier(brut, stop_est_suiveur=evt.get("stop_est_suiveur") is True).replace("\n", " · ").split(" · ") if x.strip()]
+    # L'écart VT Markets voyage à part jusqu'à rendu_telegram, qui le retire : sa présence ne change rien au reste du message.
+    coupe = bool(texte) and _LIGNE_VT.match(texte[-1]) and len(brut.encode("utf-16-le")) // 2 >= TEXTE_PLEIN
+    ecart = [x for x in (texte[:-1] if coupe else texte) if _VT.match(x)][:1]
+    return _corps_message(evt, [x for x in texte if not _LIGNE_VT.match(x)]) + ecart
+
+
+def _corps_message(evt, texte):
     ev = evt.get("evenement")
     marche = evt.get("marche")
-    # Le texte vient du graphique lui-même : mêmes prix, prix TopStep compris.
-    texte = [x.strip() for x in clarifier(str(evt.get("texte") or ""),
-                                                  stop_est_suiveur=evt.get("stop_est_suiveur") is True).replace("\n", " · ").split(" · ") if x.strip()]
     titre = f"{ICONES.get(marche, '')} {marche} — ALIGN TABLEAU".strip()
     # Adel, 25 decembre : le texte du graphique d'une zone approchee contient
     # « PREVU · Entree / Stop / TP ». Ce sont des reperes que le moteur n'a PAS valides.
@@ -1200,10 +1343,13 @@ def _lignes_message(evt):
         if any(x.startswith("TP 1") for x in texte):
             return [titre, "✅ ENTRY READY — entrée confirmée", "🟩 ACHAT" if evt.get("sens") == "LONG" else "🟥 VENTE"] + [("🧭 " + x if x.startswith("Grosses") else x) for x in texte[1:] if not x.startswith("📈")] + ["⚠️ Exécution manuelle. En test : pas encore validé."]
     elif len(texte) > 1:
+        # Audit du 2 janvier 2027 : « SCENARIO INVALIDE » puis « ACHAT (long) possible », « PAS D'ENTRÉE » puis « N'entre pas encore » se contredisaient.
+        if "SCENARIO INVALIDE" in texte[0]:
+            texte = [x for x in texte if not _POSSIBLE.match(x)]
         lignes = [titre] + texte
         # Une pre-entree recopiee telle quelle perdait sa phrase de securite : le texte du
         # graphique devenait indiscernable d'une entree confirmee. On la garantit ici.
-        if ev in PRE_ENTREE and not any("attends" in x.lower() for x in lignes):
+        if ev in PRE_ENTREE and "PAS D'ENTRÉE" not in texte[0] and not any("attends" in x.lower() for x in lignes):
             lignes.append("N'entre pas encore : attends le message d'entrée.")
         return lignes
     if ev == PREPARATION:
