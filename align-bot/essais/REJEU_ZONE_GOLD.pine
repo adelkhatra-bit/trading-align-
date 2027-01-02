@@ -49,11 +49,6 @@ VERSION_MOTEUR = "M1-20261228-64"
 // 59 (28 decembre) : la zone 15 min entre aussi quand la 1 h et le jour vont dans son sens ; regle d'entree changee, DEBUT_MOTEUR avance.
 // 64 (28 decembre) : entree sur l'order block 5 min quand la 1 h, la 4 h et le jour vont dans le meme sens ; DEBUT_MOTEUR avance.
 int DEBUT_MOTEUR = timestamp("Europe/Paris", 2026, 12, 22, 12, 0)
-int VARIANTE = input.int(0, "Variante", minval=0, maxval=3)
-float PALIER = input.float(1.0, "Palier", minval=0.5)
-int TRAIT = input.int(0, "Trait", minval=0)
-int RETOUR = input.int(0, "Retour", minval=0, maxval=2)
-int FILTRE = input.int(0, "Filtre", minval=0, maxval=1)
 // DEBUT_ACCORD : l'accord complet s'applique aux entrees a partir de cette heure. Une position deja ouverte avant
 // garde son suivi : changer de regles ne l'efface jamais de l'ecran.
 
@@ -335,6 +330,19 @@ type Etat
     float bVb = na
     float bVh = na
     string bkN = ""
+    int moL = 0
+    int moS = 0
+    int moR = 0
+    int mcS = 0
+    array<int> mac
+
+f_dirM() =>
+    [a, b, c, d] = calc.f_dir()
+    [_, _, h] = ta.macd(close, 12, 26, 9)
+    var float pic = na
+    bool cr = h * h[1] < 0
+    pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))
+    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -650,13 +658,13 @@ f_moteur() =>
 
     // ───────────────────────────── direction par unite de temps ─────────────────────────────
 
-    [d3, rsi3, rt3, bg3] = request.security(syminfo.tickerid, "3", calc.f_dir())
-    [d5,   rsi5, rt5, bg5]   = request.security(syminfo.tickerid, "5",   calc.f_dir())
-    [d15,  rsi15, rt15, bg15]  = request.security(syminfo.tickerid, "15",  calc.f_dir())
-    [d60,  rsi60, rt60, bg60]  = request.security(syminfo.tickerid, "60",  calc.f_dir())
-    [d240, rsi240, rt240, bg240] = request.security(syminfo.tickerid, "240", calc.f_dir())
-    [dD,   rsiD, rtJ, bgJ]   = request.security(syminfo.tickerid, "D",   calc.f_dir())
-    [d1,   rsi1, rt1, bg1]   = calc.f_dir()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
+    [d3, rsi3, rt3, bg3, m3] = request.security(syminfo.tickerid, "3", f_dirM())
+    [d5,   rsi5, rt5, bg5, m5]   = request.security(syminfo.tickerid, "5",   f_dirM())
+    [d15,  rsi15, rt15, bg15, m15]  = request.security(syminfo.tickerid, "15",  f_dirM())
+    [d60,  rsi60, rt60, bg60, m60]  = request.security(syminfo.tickerid, "60",  f_dirM())
+    [d240, rsi240, rt240, bg240, m240] = request.security(syminfo.tickerid, "240", f_dirM())
+    [dD,   rsiD, rtJ, bgJ, mJ]   = request.security(syminfo.tickerid, "D",   f_dirM())
+    [d1,   rsi1, rt1, bg1, m1]   = f_dirM()      // le moteur tourne deja en 1 min : aucun appel de plus. Affichage seulement.
 
     [corps15, atr15] = request.security(syminfo.tickerid, "15", [math.sign(close - open)[1], ta.atr(14)[1]], lookahead=barmerge.lookahead_on)
 
@@ -868,8 +876,6 @@ f_moteur() =>
     var float cVu = na
     var float dH1 = na
     var float dL1 = na
-    float hTr = ta.highest(high, math.max(TRAIT, 1))[1]
-    float bTr = ta.lowest(low, math.max(TRAIT, 1))[1]
     float ph1 = ta.pivothigh(high, 3, 3)
     float pl1 = ta.pivotlow(low, 3, 3)
     if not na(ph1)
@@ -946,7 +952,7 @@ f_moteur() =>
             // contact ; il suit maintenant le DERNIER sommet ou creux 1 min. Mesure BTC, 122 jours, deux places, frais compris : +31 360 -> +31 123
             // et +14 673 -> +14 905 points, entrees changees 11 a 13 min plus tot, a un prix meilleur de 45 a 85 points. Or : non mesure.
             if cE == 1
-                cC := TRAIT == 0 ? (cS == 1 ? dH1 : dL1) : cS == 1 ? math.min(nz(dH1, 1e10), hTr) : math.max(nz(dL1), bTr)
+                cC := cS == 1 ? dH1 : dL1
             if cE == 1 and not na(cC) and (cS == 1 ? close > cC : close < cC)
                 cE := 2
                 cT := time
@@ -1259,25 +1265,18 @@ f_moteur() =>
     string annule = ""
     bool libre = vSens == 0 and not reel and not ferme and (time >= DEBUT_MOTEUR)
     var bool gBk = false
+    var string gN = ""
     float bkP = na
     bool pret = libre and barstate.isconfirmed and plan and sensOk and microOk and gain1 >= 1.0
     bool ouvrir = false
-    float zCap = math.min(math.abs(pEnt - pStop), 5, 0.5 * atr15)
-    float zLoin = pSens == 1 ? cB - 0.05 * atr15 : cH + 0.05 * atr15
-    bool zDans = pret and (pEnt - pSens * zCap - zLoin) * pSens > 0      // le SL tombe avant le bord loin de la zone
-    if VARIANTE == 1 and zDans
-        pEnt := zLoin + pSens * zCap
-    if RETOUR > 0 and pret and (pEnt - (pSens == 1 ? cH : cB)) * pSens > 0
-        pEnt := RETOUR == 1 ? (pSens == 1 ? cH : cB) : (pEnt + (pSens == 1 ? cH : cB)) / 2
-    if VARIANTE == 2 and zDans
-        pret := false
     if barstate.isconfirmed
         if gSens != 0
             bool touche = gSens == 1 ? low <= gEnt : high >= gEnt
-            bool parti  = not touche and (gSens == 1 ? high >= gO1 : low <= gO1) or FILTRE == 1 and (close - gStop) * gSens < 0
-            touche := touche and (FILTRE == 0 or d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15))
+            bool casG = (close - gStop) * gSens < 0
+            bool parti  = casG or not touche and (gSens == 1 ? high >= gO1 : low <= gO1)
+            touche := touche and d5 != -gSens and not f_surchauffe(gSens, rsi5, rsi15)
             if vSens != 0 or reel or ferme or parti or time - gT > dureePre * 60000
-                annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
+                annule := vSens != 0 or reel ? "" : ferme ? "le marche ferme" : casG ? "cloture au-dela du SL" : parti ? "TP 1 atteint sans revenir sur l'entree" : "le prix n'est pas revenu en " + str.tostring(dureePre) + " min"
                 gSens := 0
             else if touche
                 ouvrir := true
@@ -1289,18 +1288,17 @@ f_moteur() =>
                 pObj3 := gO3
                 parM1 := gM1
                 gSens := 0
-        if pret and not ouvrir
-            gSens := int(pSens)
-            gEnt  := pEnt
-            gStop := pStop
-            gO1   := pObj1
-            gO2   := pObj2
-            gO3   := pObj3
-            gT    := time
-            gM1   := parM1
-            gBk   := false
-            annule := ""
+        pret := pret and not ouvrir
+        if pret
+            float bP = pSens == 1 ? cH : cB
+            if (pEnt - bP) * pSens > 0
+                pStop := (pEnt + bP) / 2 - pSens * math.abs(pEnt - pStop)
+                pEnt := (pEnt + bP) / 2
+            gBk := false
     var array<Bloc>  bks = array.new<Bloc>()
+    var int moL = 0
+    var int moS = 0
+    int moR = 0
     var array<float> bO = array.new<float>()
     var array<float> bH = array.new<float>()
     var array<float> bL = array.new<float>()
@@ -1314,11 +1312,13 @@ f_moteur() =>
     var int   suB = 0
     int bkS = 0
     string bkN = ""
-    float bAb = na      // le breaker block le plus recent de chaque cote, en attente de son retest
-    float bAh = na
-    float bVb = na
-    float bVh = na
+    var float bAb = na      // de chaque cote, le bloc le plus proche dont le moteur attend le retest
+    var float bAh = na
+    var float bVb = na
+    var float bVh = na
     if barstate.isconfirmed
+        bAh := na
+        bVb := na
         suH := math.max(rsi1, nz(rsi3), nz(rsi5)) >= 70 ? bar_index : suH
         suB := math.min(rsi1, nz(rsi3, 50), nz(rsi5, 50)) <= 30 ? bar_index : suB
         if timeframe.change("15")
@@ -1366,12 +1366,6 @@ f_moteur() =>
             if ob and (close - z.p) * s < 0
                 z.t := -2
             if (ob ? z.t > -2 : z.m) and not fini
-                if not ob and s == 1 and na(bAh)
-                    bAb := z.l
-                    bAh := z.p
-                if not ob and s == -1 and na(bVh)
-                    bVb := z.p
-                    bVh := z.l
                 if z.t == 0
                     z.t := w > 0.5 * atr15 ? -1 : 0
                 else if z.t == -1
@@ -1382,18 +1376,26 @@ f_moteur() =>
                         bkS := s
                         bkP := n
                         bkN := (ob ? "order block" : "breaker block") + " 15 min " + calc.f_px(z.p) + " / " + calc.f_px(z.l)
+                    if (pris or bar_index - z.t > 30) and bkS == 0
+                        moR := s * (not pris ? 4 : (mcd - mcd[1]) * s <= 0 ? 1 : bon != s ? 2 : ob ? 3 : 5)
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
+            if z.t == -1 and not fini and (ob or z.m) and d240 != -s
+                if s == 1 and n > nz(bAh)
+                    bAh := n
+                    bAb := ob ? z.p : z.l
+                    moL := ob ? -1 : -2
+                if s == -1 and n < nz(bVb, 1e10)
+                    bVb := n
+                    bVh := ob ? z.p : z.l
+                    moS := ob ? -1 : -2
             if fini
                 array.remove(bks, y)
-    bool parBk = bkS != 0 and libre and (d240 != -bkS)
+    bool parBk = bkS != 0 and libre and not ouvrir and (d240 != -bkS)
     if parBk
-        ouvrir := RETOUR == 0
-        gSens := 0
-        annule := ""
         pSens := float(bkS)
-        pEnt  := RETOUR == 0 ? close : RETOUR == 1 ? bkP : (close + bkP) / 2
+        pEnt  := (close + bkP) / 2
         pStop := pEnt - bkS * math.min(5, 0.5 * atr15)      // le SL de la pre-alerte : 50 points sur le BTC, 5 sur l'or
         [k1, k2, k3] = f_objectifs(pEnt, pStop, pSens, zb, zh, atr15 / 4)      // la meme avance que les autres entrees
         // Zone suivante a plus de 6 ATR 15 min : hors de portee (51229 au-dessus de 49260). TP a 50, 75 et 100 % du chemin vers la derniere atteignable, trois fois le SL au moins.
@@ -1406,15 +1408,18 @@ f_moteur() =>
             pObj1 := pEnt + kD / 2
             pObj2 := pEnt + kD * 0.75
             pObj3 := pEnt + kD
-        if RETOUR > 0
-            gSens := bkS
-            gEnt := pEnt
-            gStop := pStop
-            gO1 := pObj1
-            gO2 := pObj2
-            gO3 := pObj3
-            gT := time
-            gBk := true
+        gBk := true
+        gN := bkN
+    if pret or parBk
+        gSens := int(pSens)
+        gEnt := pEnt
+        gStop := pStop
+        gO1 := pObj1
+        gO2 := pObj2
+        gO3 := pObj3
+        gT := time
+        gM1 := parM1
+        annule := ""
     if ouvrir
         vSens := int(pSens)
         vEnt  := pEnt
@@ -1478,7 +1483,7 @@ f_moteur() =>
             bool vBloc = math.abs(vObj3 - calc.f_tpBloc(vEnt, vStop, 3)) < syminfo.mintick
             // L'echelle, inchangee : +1 fois le risque ou TP 1 -> entree ; TP 2 -> TP 1 ; TP 3 -> TP 2.
             bool slS = nouveau and slStructure
-            float brut = rPlan > 0 and (vExt - vEnt) * vSens >= PALIER * rPlan ? nz(vBE, vEnt) : na
+            float brut = rPlan > 0 and (vExt - vEnt) * vSens >= rPlan ? nz(vBE, vEnt) : na
             float parTp = vT3 and not na(vObj2) ? vObj2 : vT2 and not na(vObj) ? vObj : vT1 ? nz(vBE, vEnt) : na
             if not na(parTp)
                 brut := na(brut) ? parTp : vSens == 1 ? math.max(brut, parTp) : math.min(brut, parTp)
@@ -1663,7 +1668,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    [ouvrir ? vSens : 0, vEnt, vStop, (RETOUR == 0 ? parBk : gBk) ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15]
+    [ouvrir ? vSens : 0, vEnt, vStop, gBk ? 1 : 0, cB, cH, finPos == "" ? 0 : finPos == "STOP TOUCHE" ? 1 : finPos == "DERNIER TP ATTEINT" ? 2 : 3, finPrix, finSens, vObj, (vT1 ? 1 : 0) + (vT2 ? 1 : 0) + (vT3 ? 1 : 0), atr15]
 [eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, "1", f_moteur())
 plot(eS, "eS", display=display.data_window)
 plot(eE, "eE", display=display.data_window)
@@ -1677,4 +1682,3 @@ plot(xS, "xS", display=display.data_window)
 plot(xO, "xO", display=display.data_window)
 plot(xT, "xT", display=display.data_window)
 plot(xA, "xA", display=display.data_window)
-plot(VARIANTE * 10000 + PALIER * 100 + TRAIT + RETOUR * 100000 + FILTRE * 1000000, "REGLAGE", display=display.data_window)
