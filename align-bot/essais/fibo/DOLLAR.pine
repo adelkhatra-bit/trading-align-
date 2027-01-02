@@ -478,7 +478,7 @@ f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, flo
 // 15 min. Une seule definition, lue par l'entree, le motif de refus et la pre-alerte (Adel, 27 decembre).
 f_contreJour(int s, int dD, float d60) => jourFiltre and s != 0 and nz(dD) == -s and nz(d60) != s
 // La bougie 5 min qui touche la zone et repart sans la casser.
-f_conf(float bas, float haut, int role, float marge, int nmax, array<float> h5, array<float> l5, array<float> c5) =>
+f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, array<float> h5, array<float> l5, array<float> c5) =>
     float e = na
     float s = na
     int age = na
@@ -929,7 +929,7 @@ f_moteur() =>
                 // (FILTRE renvoie 0 -> on passe au suivant). On ne cherche donc une confirmation
                 // que dans le sens donne par les unites de temps : jamais contre, jamais si flou.
                 if sensFiltre != 0 and role == sensFiltre
-                    [ec, sc, ac] = f_conf(bas, haut, role, margeConf * atr15, fraicheur, h5, l5, c5)
+                    [ec, sc, ac] = f_conf(bas, haut, role, margeConf * atr15, fraicheur, o5, h5, l5, c5)
                     if not na(ec) and not na(sc) and (na(meilleurAge) or ac < meilleurAge)
                         meilleurAge := ac
                         pAge  := ac

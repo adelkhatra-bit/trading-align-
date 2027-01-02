@@ -42,7 +42,8 @@ def servies(s):
 
 def sans_o5(s):
     """f_conf recevait les ouvertures 5 min sans les lire ; une bibliotheque refuse un parametre inutile. Meme resultat."""
-    if "f_conf(" not in s:
+    i = s.find("\nf_conf(")
+    if i < 0 or re.search(r"\bo5\b", s[s.index("=>", i):s.index("\nf_", i + 2)]):      # le dollar, lui, les lit
         return s
     s = p.remplacer(s, "int nmax, array<float> o5, array<float> h5", "int nmax, array<float> h5")
     s, n = re.subn(r"(= f_conf\([^()]*?)\bo5, ", r"\1", s)
