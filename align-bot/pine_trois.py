@@ -1580,12 +1580,12 @@ def avec_fibo(s, marche):
     i = s.index("f_dirM() =>"); i = s.index("\n\n", i)
     s = s[:i + 1] + FIBO + s[i + 1:]
     for nom, avant in (("3", "m3"), ("5", "m5"), ("15", "m15"), ("60", "m60"), ("240", "m240"), ("D", "mJ"), ("1", "m1"), ("W", "mW")):
-        s, n = re.subn(rf"(\[[\w, ]+, {avant})(\] *= (?:request\.security\(syminfo\.tickerid, \"{nom}\", +)?)f_dirM\(\)", rf"\1, g{nom}, l{nom}\2f_dirF()", s)
+        s, n = re.subn(rf"(\[[\w, ]+, {avant})(\] *= (?:request\.security\(syminfo\.tickerid, \"{nom}\", +)?)f_dirM\(\)", rf"\1, fg{nom}, fp{nom}\2f_dirF()", s)
         assert n == 1, (nom, n)
     r("    array<int> mac\n", "    array<int> mac\n    array<int> fbC\n    array<float> fbL\n")
-    g3, l3 = ("0", "0.0") if dol else ("g3", "l3")
+    g3, l3 = ("0", "0.0") if dol else ("fg3", "fp3")
     i = s.index("vives ? array.from(m1, "); j = s.index(" : na) : na", i) + len(" : na")
-    s = s[:j] + f", vives ? array.from(g1, {g3}, g5, g15, g60, g240, gD) : na, vives ? array.from(l1, {l3}, l5, l15, l60, l240, lD) : na" + s[j:]
+    s = s[:j] + f", vives ? array.from(fg1, {g3}, fg5, fg15, fg60, fg240, fgD) : na, vives ? array.from(fp1, {l3}, fp5, fp15, fp60, fp240, fpD) : na" + s[j:]
     # le dollar, en 15 min, dans la demande qui existe deja
     if not dol:
         s, n = re.subn(r'\[dxP, dxV, dxT\] = request\.security\((?:syminfo\.tickerid|"TVC:DXY"), "15", \[close, 100 \* \(close / close\[4\] - 1\), time\]\)',
@@ -1595,7 +1595,7 @@ def avec_fibo(s, marche):
     r("table.new(position.bottom_left, 8, 26", "table.new(position.bottom_left, 9, 26"); r("table.clear(t, 0, 0, 7, 25)", "table.clear(t, 0, 0, 8, 25)")
     r("table.merge_cells(t, 0, 0, 7, 0)", "table.merge_cells(t, 0, 0, 8, 0)"); r("table.merge_cells(t, 0, 1, 7, 1)", "table.merge_cells(t, 0, 1, 8, 1)")
     r("table.cell(t, 7, r, calc.f_reste(ut)", "table.cell(t, 8, r, calc.f_reste(ut)"); r('f_titre(7, "Cloture")', 'f_titre(8, "Cloture")'); r('f_titre(6, "Aligne")', 'f_titre(7, "Aligne")')
-    r("f_duree(int r, string nom,", """f_fibC(int r) => nz(r == 10 ? gW : """ + ("r == 4 ? g3 : " if dol else "") + """array.get(etat.fbC, r - 3))
+    r("f_duree(int r, string nom,", """f_fibC(int r) => nz(r == 10 ? fgW : """ + ("r == 4 ? fg3 : " if dol else "") + """array.get(etat.fbC, r - 3))
 f_fibT(int g, float l, float px) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
@@ -1606,7 +1606,7 @@ f_duree(int r, string nom,""")
     s = s[:i] + """    int g = f_fibC(r)
     int fs = int(math.sign(g))
     int fe = int(math.abs(g) % 100 / 10)
-    f_voyant(6, r, f_fibT(g, r == 10 ? lW : """ + ("r == 4 ? l3 : " if dol else "") + """array.get(etat.fbL, r - 3), close), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
+    f_voyant(6, r, f_fibT(g, r == 10 ? fpW : """ + ("r == 4 ? fp3 : " if dol else "") + """array.get(etat.fbL, r - 3), close), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
     int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0
     f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
 """ + s[j:]
