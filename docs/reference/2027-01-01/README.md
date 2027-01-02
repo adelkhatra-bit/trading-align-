@@ -420,3 +420,23 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 ### 11 h 36 à 11 h 42 : correction des pré-alertes muettes installée (accord d'Adel à 11 h 36)
 - TABLEAU BTC version 90, même indicateur, mêmes réglages ; une seule ligne change, celle de l'envoi. Alerte 6416477489, ancienne (6416418812) supprimée. Vérifié après rechargement du graphique.
 - Texte installé identique à la référence du dépôt pour BTC v90, or v80 et dollar v63 ; même moteur M1-20261228-64. Trois alertes actives, sans erreur, avec webhook.
+
+### 2 janvier 2027, 11 h 57 a 12 h 33 : lecture du tableau BTC (v91 installee, alerte 6416631278)
+
+Affichage et textes seulement ; entrees et sorties inchangees (meme banc : 33 trades, +151 points avant et apres).
+- Colonne MACD (12, 26, 9) par unite, a droite de « Cloture ». Case allumee = histogramme qui se retourne. Verifiee par un calcul independant sur 1, 3, 5, 15 min, 1 h et 4 h.
+- TP fixes des l'annonce (avant : 46951 sur Telegram, 46986 puis 46913 sur le graphique pour la meme zone). Cellule « attendu ← prix » : niveau fixe d'abord, prix du marche ensuite.
+- TradingView, TopStep et VT Markets sur SL, TP, CONFIRME et ANNULE. Jamais VT Markets dans Telegram.
+- CONFIRME dit la suite exacte : contact de la zone, cloture 1 min au-dela du trait, entree si RSI et MACD suivent.
+- Place : code propre a l'or (fermeture TopStep, jours feries, position saisie) retire du BTC, toujours faux sur ce marche.
+
+Banc « revenir tester l'entree » (22 decembre au 2 janvier, 10 points de frais) :
+
+| Regle | Trades | Net | Sans le meilleur trade |
+|---|---|---|---|
+| En service, entree a la confirmation | 33 | +151 | -374 |
+| Retour complet au niveau | 21 | +146 | -386 |
+| Retour a mi-chemin | 25 | +380 | -149 |
+
+Un seul trade (+526) fait tout le resultat : aucune regle n'est prouvee, aucune n'est changee.
+En attente de l'accord d'Adel : fusion de #1822 (news urgentes). CI verte sur 883e0c176.
