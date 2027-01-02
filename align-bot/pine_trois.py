@@ -1081,6 +1081,7 @@ def avec_accord(s, marche):
         ("    string bkN = \"\"\n\n", "    string bkN = \"\"\n    string moLn = \"\"\n"
          "    string moSn = \"\"\n    int moR = 0\n    int mcS = 0\n\n"),
         ("bVb, bVh, bkN) : na", "bVb, bVh, bkN, moLn, moSn, moR, int(math.sign(mcd - mcd[1]))) : na"),
+        ('"support casse", "breaker block 15 min")', '"support casse", "bloc 15 min")'),
         # Un ATR 15 min avant le niveau : 9 minutes d'avance au milieu des 84 contacts rejoues (1,75 ATR : trop tot ; 0,5 ATR : 2 minutes).
         ("float scLoin = 1.75 * atr15      // plan et pre-alerte : 192 points le 1er janvier (27 decembre : « 150 a 200 points avant la zone »)\n", "float scLoin = atr15      // plan et pre-alerte : 9 minutes avant le contact, au milieu\n"),
         ("// Le declencheur est AU niveau, jamais plus loin", """// Le niveau du moteur, s'il en attend un a moins de 1,5 ATR 15 min, devient LE retest : trace, tableau et pre-alerte donnent le prix ou ALIGN peut entrer.

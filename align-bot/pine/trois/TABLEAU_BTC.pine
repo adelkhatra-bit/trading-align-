@@ -2953,7 +2953,7 @@ f_cible(int s, float ref) =>
     vv = array.new<float>()
     bb = array.concat(f_reperesDe(s, false), zbS)
     hh = array.concat(f_reperesDe(s, true), zhS)
-    array<string> nn = array.from("order block 15 min", "order block 1 h", "order block 4 h", s == 1 ? "resistance cassee" : "support casse", "breaker block 15 min")
+    array<string> nn = array.from("order block 15 min", "order block 1 h", "order block 4 h", s == 1 ? "resistance cassee" : "support casse", "bloc 15 min")
     for [x, bx] in bb
         bool e = x > 4
         float hx = array.get(hh, x)

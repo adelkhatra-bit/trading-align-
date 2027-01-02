@@ -375,7 +375,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual("d240 != -bkS" in bloc, m == "GOLD")
             self.assertEqual(t.count('f_jbase("PLAN")'), 1)
             self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
-            self.assertIn("breaker block 15 min", t[t.index("f_cible("):])      # annonce et trace avant son retest
+            self.assertIn('"support casse", "bloc 15 min")', t[t.index("f_cible("):])      # annonce et trace avant son retest
         self.assertNotIn("parBk", p.final("DOLLAR"))
 
     def test_pre_alerte_au_niveau_ou_le_moteur_peut_entrer(self):
