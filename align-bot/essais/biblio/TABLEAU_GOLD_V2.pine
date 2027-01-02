@@ -407,6 +407,7 @@ f_piv() =>
 // cloture au-dela le fait (f_ob s'en charge). On tolere donc une meche d'un ATR 15 min au-dela.
 // Dernier sommet / creux M5 significatif (3 bougies de chaque cote).
 // Couleur d'une zone : 1 = verte (achat), -1 = rouge (vente). La derniere cloture 1 h nette decide.
+f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => calc.f_role(array.get(zb, y), array.get(zh, y), seuilOr, closes1h)
 // Order block 5 min : stop a au moins une bougie 15 min moyenne (regle de l'or, le robot la verifie aussi), TP a 1, 2 et 3 fois cette distance.
 f_stopLarge(float ent, float st, float atr15) => math.abs(ent - st) >= stopMini * nz(atr15)
 // ───────────────────────────── accord complet ─────────────────────────────
@@ -430,13 +431,25 @@ f_accord(int s, float ent, float st, bool declencheur, float x15, float x60, flo
 // L'extreme du retournement est dans une zone de sa couleur, ou a moins d'un quart d'ATR 15 min.
 // Le plus proche niveau de structure situe a au moins << ecart >> derriere un prix.
 // La zone d'ou part VRAIMENT un retournement : la premiere que f_bonneZone accepte. Lecture seule, aucune decision.
+f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
+    float r = na
+    r := calc.f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
+    r := calc.f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
+    r := calc.f_plusProche(r, sens == 1 ? aB15 : vH15, px, sens, ecart)
+    r := calc.f_plusProche(r, sens == 1 ? aB60 : vH60, px, sens, ecart)
+    int n = array.size(zb)
+    if n > 0
+        for y = 0 to n - 1
+            if not memeCouleur or f_couleur(y, zb, zh, atr15, closes1h) == sens
+                r := calc.f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
+    r
 // Vente (achat en miroir) : un sommet, 2 ou 3 bougies apres lui, au moins 2 baissieres, et une
 // cloture sous le bas de la bougie du sommet. Il faut une vraie hausse avant, sinon c'est du bruit.
 // Stop derriere l'extreme, jamais plus serre qu'un ATR M1 ; trop loin, on ne prend pas.
 f_stopM1(float ext, int sens, float ent, float atr1, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
     float serre = sens == 1 ? math.min(ext - margeConf * atr15, ent - atr1) : math.max(ext + margeConf * atr15, ent + atr1)
     // Stop de depart derriere la structure ; si elle est a plus de 2 ATR 15 min, derriere la meche.
-    float large = calc.f_structure(ext, sens, 0.0, false, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
+    float large = f_structure(ext, sens, 0.0, false, sigB, sigH, aB5, vH5, aB15, vH15, aB60, vH60, zb, zh, atr15, closes1h) - sens * margeSL * atr15
     slStructure and not na(large) and math.abs(ent - large) <= capStop * atr15 ? (sens == 1 ? math.min(large, serre) : math.max(large, serre)) : serre
 // Adel, 24 decembre 14 h 33 : l'or est reparti de son support sans que le systeme l'anticipe. Contre le jour, l'entree
 // reste refusee SAUF si la 1 h a deja tourne dans son sens (la 4 h contre, la 15 min absente ou un stop dans une zone la
@@ -992,7 +1005,7 @@ f_moteur() =>
                 // (FILTRE renvoie 0 -> on passe au suivant). On ne cherche donc une confirmation
                 // que dans le sens donne par les unites de temps : jamais contre, jamais si flou.
                 if sensFiltre != 0 and role == sensFiltre
-                    [ec, sc, ac] = calc.f_conf(bas, haut, role, margeConf * atr15, fraicheur, o5, h5, l5, c5)
+                    [ec, sc, ac] = calc.f_conf(bas, haut, role, margeConf * atr15, fraicheur, h5, l5, c5)
                     if not na(ec) and not na(sc) and (na(meilleurAge) or ac < meilleurAge)
                         meilleurAge := ac
                         pAge  := ac
@@ -1625,7 +1638,6 @@ array<float> zh = etat.zh
 array<int> zt = etat.zt
 array<int> zr = etat.zr
 // BTC : la zone porte le nom de son unite. Or : le nombre de rebonds, comme avant.
-f_force(int n) => (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min")
 float rsi5 = etat.rsi5
 array<float> zs = etat.zs
 array<float> z1 = etat.z1
@@ -1701,7 +1713,7 @@ if barstate.islast
                 // Adel, 23 decembre : " qu'est-ce que tu as touche sur l'order block ? Il n'y a
                 // plus les ecritures a l'interieur. " On remet le nom de la zone, le nombre de
                 // rebonds et ses bords, comme ZONES HISTO les ecrivait.
-                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+                string nomZ = (role == 1 ? "SUPPORT" : role == -1 ? "RESISTANCE" : "ZONE") + " " + calc.f_force(array.get(zt, x)) + "   " + str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
                      + (not na(array.get(etat.zc, x)) ? "\nvue le " + str.format_time(array.get(etat.zc, x), "dd/MM HH:mm", "Europe/Paris") : "")
                 array.push(boites, box.new(bar_index - 50, haut, bar_index + 10, bas, border_color=color.new(col, 60), bgcolor=col, text=nomZ, text_color=color.new(color.white, 15), text_size=size.small, text_halign=text.align_right, text_valign=text.align_top))
 // Le chemin du stop suiveur : il part du stop d'origine sur la bougie d'entree, puis monte
@@ -2296,7 +2308,7 @@ var int   preBar = na
 // Adel, 27 decembre : « elle est ou la troisieme ? Comment ca se fait qu'il n'y en a plus 3 ? [...] BTC ou Gold, regle des 2 cotes ».
 // Les trois zones portent leur nom ; la 15 min dit quand elle attend une surcharge. Affichage seul.
 // 28 decembre 16 h 24, or : « il arrive proche d'une zone, qu'est-ce qu'on attend ? ». La 4 h etait contre, l'etiquette disait seulement « apres surcharge ».
-f_nomForce(int n, int cote) => f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
+f_nomForce(int n, int cote) => calc.f_force(n) + (d240 == -cote ? "\n4 h contre" : f_zoneEntree(n, cote) ? "" : "\nentree apres surcharge")      // 13 h 50 : « aligne-le au petit bloc vert » : colle au bord droit de la zone, sur deux ou trois lignes, jamais coupe
 f_zonesDe(int cote) =>
     array<float> cb = array.new<float>()
     array<float> ch = array.new<float>()
@@ -2404,7 +2416,7 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
     (touchee ? "👆 ZONE TOUCHEE — " : "🎯 ZONE PROCHE — ") + calc.f_avl(sz) + " — " + syminfo.ticker + (touchee ? "\nEtat  zone touchee" : "")
-         + "\nZone  " + calc.f_de(bz, hz) + "   (" + f_force(ut) + ")"
+         + "\nZone  " + calc.f_de(bz, hz) + "   (" + calc.f_force(ut) + ")"
          + "\nEntree visee  " + calc.f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + calc.f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + calc.f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + calc.f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + calc.f_px(array.get(z3, rg))
              + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
@@ -2878,7 +2890,7 @@ f_cible(int s, float ref) =>
             h := hx
             r := v
             u := e ? array.get(zt, x - 5) : 0
-            n := e ? (s == 1 ? "support " : "resistance ") + f_force(u) : array.get(nn, x)
+            n := e ? (s == 1 ? "support " : "resistance ") + calc.f_force(u) : array.get(nn, x)
     array.push(vv, s == 1 ? b : h)      // l'autre bord de la zone visee est le premier arret possible si le prix pousse
     for v in vv
         if (r - v) * s >= avance and (v - nz(q, v - s)) * s > 0

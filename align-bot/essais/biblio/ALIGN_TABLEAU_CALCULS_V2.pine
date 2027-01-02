@@ -559,7 +559,7 @@ export f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
 export f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
 
 // @function f_conf
-export f_conf(float bas, float haut, int role, float marge, int nmax, array<float> o5, array<float> h5, array<float> l5, array<float> c5) =>
+export f_conf(float bas, float haut, int role, float marge, int nmax, array<float> h5, array<float> l5, array<float> c5) =>
     float e = na
     float s = na
     int age = na
@@ -582,9 +582,6 @@ export f_conf(float bas, float haut, int role, float marge, int nmax, array<floa
 // @function f_cote
 export f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
 
-// @function f_couleur
-export f_couleur(int y, array<float> zb, array<float> zh, float atr15, array<float> closes1h) => f_role(array.get(zb, y), array.get(zh, y), atr15, closes1h)
-
 // @function f_de
 export f_de(float a, float b) => f_px(a) + " - " + f_px(b)
 
@@ -596,6 +593,9 @@ export f_dirM() =>
     bool cr = h * h[1] < 0
     pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))
     [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]
+
+// @function f_force
+export f_force(int n) => (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min")
 
 // @function f_jss
 export f_jss(string r, int s) => f_jscen(r) + f_jsens(s)
@@ -674,20 +674,6 @@ export f_closes() =>
 
 // @function f_stopBloc
 export f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
-
-// @function f_structure
-export f_structure(float px, int sens, float ecart, bool memeCouleur, float sigB, float sigH, float aB5, float vH5, float aB15, float vH15, float aB60, float vH60, array<float> zb, array<float> zh, float atr15, array<float> closes1h) =>
-    float r = na
-    r := f_plusProche(r, sens == 1 ? sigB : sigH, px, sens, ecart)
-    r := f_plusProche(r, sens == 1 ? aB5  : vH5,  px, sens, ecart)
-    r := f_plusProche(r, sens == 1 ? aB15 : vH15, px, sens, ecart)
-    r := f_plusProche(r, sens == 1 ? aB60 : vH60, px, sens, ecart)
-    int n = array.size(zb)
-    if n > 0
-        for y = 0 to n - 1
-            if not memeCouleur or f_couleur(y, zb, zh, atr15, closes1h) == sens
-                r := f_plusProche(r, sens == 1 ? array.get(zb, y) : array.get(zh, y), px, sens, ecart)
-    r
 
 // @function f_surchauffe
 export f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > 70 : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < 30 : false
