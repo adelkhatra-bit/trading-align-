@@ -313,7 +313,7 @@ class TroisTableaux(unittest.TestCase):
         for m in p.MARCHES:
             t = p.final(m)
             self.assertEqual(t.count("Ecart VT Markets"), 1 if m == "BTC" else 0)
-            self.assertEqual(t.count(" + f_vtx(t"), 2 if m == "BTC" else 0)      # tous les messages : f_info et ENTRY READY
+            self.assertEqual(t.count("f_jtexte(f_vtx(t"), 2 if m == "BTC" else 0)      # tous les messages : f_info et ENTRY READY
             self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 9)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; les zones le disent dans leur bande (21 h 46)
             self.assertEqual(t.count("TopStep entree ") + t.count(" + eZ)"), 0 if m == "DOLLAR" else 5)      # 21 h 16 : meme prix TopStep de la pre-alerte au contact
             for doublon in ('"ACHAT · zone "', '"SHORT · "', '"50 %  "', 'text="👆 ZONE TOUCHEE', "⛔ PAS D'ENTREE \" + motT"):      # 21 h 46 : « quand c'est marque sur la bande, tu l'enleves »
@@ -321,6 +321,25 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
             self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_plan" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
+
+    def test_rectangles_de_meme_longueur_noms_au_bord(self):
+        """2 janvier, 21 h 51 : « assure-toi qu'ils font tous la meme grandeur, en longueur », couleurs claires, ecritures en extremite."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            boites = [l for l in t.split("\n") if "box.new(" in l and not l.lstrip().startswith("//")]
+            self.assertEqual(len(boites), 4 if m == "DOLLAR" else 5)
+            for l in boites:
+                self.assertIn("box.new(bar_index - 60, ", l)
+                self.assertIn(", bar_index + 48, ", l)
+                self.assertNotIn("text=", l)
+            self.assertEqual(t.count("  f_nom("), 4)
+            self.assertNotIn(" f_boite(box", t)
+
+    def test_un_seul_sens_de_plan_affiche(self):
+        for m in ("BTC", "GOLD"):
+            t = p.final(m)
+            self.assertIn("bool oppose = not gOn and tS != 0 and scDir == -tS\n", t)
+            self.assertEqual(t.count("and not oppose\n"), 2)
 
     def test_entree_prevue_jamais_du_mauvais_cote_du_prix(self):
         """Or, 2 janvier 0 h 20 : SHORT prevu 3565.43 pour un prix a 3576.95. BTC, 0 h 19 : ACHAT vise 48026 pour un prix a 47278."""
@@ -354,7 +373,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("if scE > 1 and not scOk and scTr == 0", t)
             self.assertEqual(t.count('"✔ " + scMot + " CONFIRME\\nsi cloture 1 min " + f_cote(scS) + '), 1)
             self.assertEqual(t.count(': i == 6 ? "✖ " + scMot + " ANNULE avant entree\\nsi cloture 1 min au-dela de "'), 1)
-            self.assertEqual(t.count("scTr := tS\n"), 0 if m == "DOLLAR" else 1)      # le dollar n'a pas de moteur
+            self.assertEqual(t.count("scTr := oppose ? 0 : tS\n"), 0 if m == "DOLLAR" else 1)      # le dollar n'a pas de moteur
 
     def test_lecture_du_2_janvier(self):
         """11 h 57 a 12 h 53 : MACD en pourcentage, Aligne, cloture toujours a la fin, TP fixes, trois plateformes. Les trois tableaux pareils."""

@@ -2168,8 +2168,8 @@ def avec_vt_message(s, marche):
     if marche == "BTC":
         a = "f_info(string t, string e, string j) =>"
         assert s.count(a) == 1
-        s = s.replace(a, 'f_vtx(string t) => "\\n🔎 Ecart VT Markets  " + str.tostring(str.contains(t, "ZONE PROCHE") ? vtE : vtF, "0.0")\n' + a)
-        s, n = re.subn(r"((?:calc\.)?f_jtexte)\((t|tPlan)\)", r"\1(\2 + f_vtx(\2))", s)
+        s = s.replace(a, 'f_vtx(string t) => str.replace(t, "\\n", "\\n🔎 Ecart VT Markets  " + str.tostring(str.contains(t, "ZONE PROCHE") ? vtE : vtF, "0.0") + "\\n", 0)\n' + a)
+        s, n = re.subn(r"((?:calc\.)?f_jtexte)\((t|tPlan)\)", r"\1(f_vtx(\2))", s)
         assert n == 2, n
     # 21 h 16 puis 21 h 24, meme entree 47061.16 : TopStep 47210 puis 47220. La pre-alerte de zone partait avec l'ecart du plan d'AVANT, le plan figeait le sien juste apres. Meme ecart des le premier message.
     a = '"\\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg))'
