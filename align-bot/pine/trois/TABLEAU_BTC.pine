@@ -2532,8 +2532,8 @@ f_jsuivi(string r, int s) => f_jss(r, s) + f_jpos()
 f_signe() => "\nmoteur " + VERSION_MOTEUR
 // Le texte lisible d'abord ; le JSON en derniere ligne, lu par le robot Telegram.
 f_bip(string lisible, string json) => lisible + f_signe() + (envoyerJson ? "\n" + json : "")
-f_vtx() => na(vtF) ? "" : "\n🔎 Ecart VT Markets  " + str.tostring(vtF, "0.0")
-f_info(string t, string e, string j) => alert(f_bip(t, f_jbase(e) + j + calc.f_jtexte(t + f_vtx())), alert.freq_once_per_bar_close)
+f_vtx(string t) => "\n🔎 Ecart VT Markets  " + str.tostring(str.contains(t, "ZONE PROCHE") ? vtE : vtF, "0.0")
+f_info(string t, string e, string j) => alert(f_bip(t, f_jbase(e) + j + calc.f_jtexte(t + f_vtx(t))), alert.freq_once_per_bar_close)
 
 var bool  bipPlan = false
 var float bipSui  = na
@@ -2634,7 +2634,7 @@ if planAffiche and not bipPlan
          + calc.f_jp("top_tp1", f_topNum(aObj1))
          + (nbObj >= 2 ? calc.f_jp("top_tp2", f_topNum(aObj2)) : "")
          + (nbObj >= 3 ? calc.f_jp("top_tp3", f_topNum(aObj3)) : "")
-         + calc.f_jtexte(tPlan + f_vtx())
+         + calc.f_jtexte(tPlan + f_vtx(tPlan))
     alert(f_bip(tPlan, jPlan), alert.freq_once_per_bar_close)
 // 1 ter. la 1 min et la 3 min ont tourne dans un order block : le retournement se prepare
 if not nouveau and prepareNeuf
@@ -2742,6 +2742,7 @@ int arrRang = f_rangZone(arrBas, arrHaut, zb, zh, zs)
 // ce qui valide. Affichage et message seulement : le moteur entre toujours a la cloture 1 min au-dela du trait.
 f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee, float struct1m) =>
     float ent = sz == 1 ? hz : bz
+    float eZ = touchee ? 0.0 : ecartTop - ecF
     bool surcharge = f_surchauffe(sz, rsi5, rsi15)
     string avis = nz(d240) == -sz ? "la 4 h est CONTRE, pas d'entree tant qu'elle ne change pas" : surcharge ? "RSI en surcharge, pas d'entree tant qu'il n'est pas revenu" : not f_zoneEntree(ut, sz) ? "zone 15 min a surveiller, entree seulement apres une surcharge 5 et 15 min" : "rien ne bloque, j'attends le rebond confirme"
     // Adel, 28 decembre 1 h 37 : « il dit il est sur une zone ». Le journal titrait ARRIVEE SUR ZONE a 9 points de la zone.
@@ -2749,7 +2750,7 @@ f_texteZone(int sz, float bz, float hz, int rg, int ut, float dist, bool touchee
          + "\nZone  " + f_de(bz, hz) + "   (" + f_force(ut) + ")"
          + "\nEntree visee  " + calc.f_px(ent) + "   (bord de la zone)"
          + (na(rg) ? "" : "\nSL prevu  " + calc.f_px(array.get(zs, rg)) + "\nTP 1 prevu  " + calc.f_px(array.get(z1, rg)) + "\nTP 2 prevu  " + calc.f_px(array.get(z2, rg)) + "\nTP 3 prevu  " + calc.f_px(array.get(z3, rg))
-             + (aTop ? "\nTopStep  entree " + f_top(ent) + ", SL " + f_top(array.get(zs, rg)) + ", TP " + f_top(array.get(z1, rg)) + " / " + f_top(array.get(z2, rg)) + " / " + f_top(array.get(z3, rg)) : ""))
+             + (aTop ? "\nTopStep  entree " + f_top(ent + eZ) + ", SL " + f_top(array.get(zs, rg) + eZ) + ", TP " + f_top(array.get(z1, rg) + eZ) + " / " + f_top(array.get(z2, rg) + eZ) + " / " + f_top(array.get(z3, rg) + eZ) : ""))
          + "\nDeclencheur  valide si cloture 1 min " + f_cote(sz) + calc.f_px(f_valide(sz, struct1m, bz, hz)) + ", puis entree au retour sur la ligne"
          + "\nPrix  " + calc.f_px(close) + ", a " + calc.f_px(dist) + " de la zone"
          + "\nUnites  " + ligneSens
