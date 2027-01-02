@@ -439,9 +439,22 @@ f_fib() =>
             u := math.max(u, int(e / 2) % 2)
             z := math.max(z, int(e / 4))
     x * (g % 200 + 200 * z + 400 * m + 800 * u)
+f_pret(float v, float rt, int q, int pc, int g) =>
+    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
+    // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
+    int al = v > 50 ? -1 : 1
+    int f = g * al > 0 ? int(math.abs(g) / 200) : 0      // memoire de 5 bougies, pres de l'extreme : 1 zone, 2 RSI, 4 surcharge
+    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or int(f / 4) % 2 == 1 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
+         + f % 2
+    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
 f_dirF() =>
+    // 17 h 47 : « quand on doit attendre une cloture, fais-la clignoter ; des qu'elle est passee, verte pour le long, rouge pour le short ». Validee : Aligne a 3/4 ou PRET, et la bougie de CETTE
+    // unite s'est fermee dans ce sens. Lu sur la bougie d'avant, donc toujours fermee. + 1600 long, + 3200 short.
     [a, b, c, d, e] = f_dirM()
-    [a, b, c, d, e, f_fib()]
+    int g = f_fib()
+    [al, nb, _] = f_pret(b, c, e, int(math.round((math.abs(e) - 1) / 0.49)), g)
+    int v = nb > 2 and (close - open) * al > 0 ? al : 0
+    [a, b, c, d, e, al * (math.abs(g) + (nz(v[1]) == 1 ? 1600 : nz(v[1]) == -1 ? 3200 : 0))]
 f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
@@ -1688,6 +1701,62 @@ f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, 
     else
         box.set_text_valign(b, ou)
     b
+f_plan(array<float> r, array<line> fils, array<label> cl, array<line> cf, array<float> cd, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
+    // Entree, SL et TP : une seule colonne, toujours dans l'ordre des prix, chaque etiquette au plus pres du sien (le plus petit ecart possible pour toutes), un trait de sa couleur jusqu'a son prix.
+    float h = (array.size(str.split(txt, "\n")) + 0.1) * u
+    int q = x - bar_index
+    label e = label.new(x, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+    line w = line.new(x, y, x, y, color=not na(fil) ? fil : color.t(fond) > 60 ? encre : color.new(fond, 0), width=2)
+    array.push(fils, w)
+    array.push(cl, e)
+    array.push(cf, w)
+    for v in array.from(float(q), str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2, h, y, array.size(r))
+        array.push(cd, v)
+    for k = 1 to 3
+        array.push(r, 0.0)
+    array<float> c = array.new<float>()
+    for i = 0 to array.size(cl) - 1
+        array.push(c, array.get(cd, 5 * i + 1) + array.get(cd, 5 * i + 2) / 2)
+    array<int> o = array.sort_indices(c)
+    array<float> bz = array.new<float>()
+    array<int> bn = array.new<int>()
+    float cum = 0
+    for i in o
+        if array.get(cd, 5 * i) == q
+            float z = array.get(cd, 5 * i + 1) - cum
+            int n = 1
+            cum += array.get(cd, 5 * i + 2)
+            while array.size(bz) > 0 and array.get(bz, math.max(array.size(bz) - 1, 0)) > z      // trop serrees : elles se partagent l'ecart
+                int m = array.pop(bn)
+                z := (z * n + array.pop(bz) * m) / (n + m)
+                n += m
+            array.push(bz, z)
+            array.push(bn, n)
+    cum := 0
+    int b = 0
+    int reste = array.get(bn, 0)
+    for i in o
+        if array.get(cd, 5 * i) == q
+            if reste == 0
+                b += 1
+                reste := array.get(bn, b)
+            reste -= 1
+            float bas = array.get(bz, b) + cum
+            float hi = array.get(cd, 5 * i + 2)
+            float yi = array.get(cd, 5 * i + 3)
+            float dy = bas - array.get(cd, 5 * i + 1)
+            cum += hi
+            label.set_y(array.get(cl, i), yi + dy)
+            line.set_xy1(array.get(cf, i), math.abs(dy) < 0.1 * u ? x : x + 6, yi)
+            line.set_y2(array.get(cf, i), yi + dy)
+            int p = int(array.get(cd, 5 * i + 4))
+            array.set(r, p, q)
+            array.set(r, p + 1, bas)
+            array.set(r, p + 2, bas + hi)
+    e
+array<label> plE = array.new<label>()
+array<line> plF = array.new<line>()
+array<float> plD = array.new<float>()
 array<float> etR = array.new<float>()
 array<float> bxR = array.new<float>()
 var array<label> etL = array.new<label>()
@@ -2034,14 +2103,10 @@ f_voyant(int col, int r, string s, color c, int pret) =>
 // Adel, 27 decembre : « les clotures en temps reel dans les differentes unites », comme le compte a rebours a cote du prix.
 // Avance a chaque nouveau prix recu ; « ferme » quand le marche est ferme.
 f_fibC(int r) => nz(r == 10 ? fgW : r == 9 ? fgJo : r == 4 ? fg3 : array.get(etat.fbC, r - 3))
-f_pret(float v, float rt, int q, int pc, int g) =>
-    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
-    // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
-    int al = v > 50 ? -1 : 1
-    int f = g * al > 0 ? int(math.abs(g) / 200) : 0      // memoire de 5 bougies, pres de l'extreme : 1 zone, 2 RSI, 4 surcharge
-    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or f > 3 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
-         + f % 2
-    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
+f_cloture(int r, string rs, int ok, bool attend) =>
+    // Attendue : elle clignote en orange (a chaque prix recu). Passee : verte, long valide ; rouge, short valide. Affichage seulement.
+    color c = ok == 1 ? calc.f_teinte(1, false) : ok == 2 ? calc.f_teinte(-1, false) : attend and rs != "ferme" and timenow % 2000 < 1000 ? #ffa726 : FOND_DUREE
+    table.cell(t, 8, r, rs, text_color=c == FOND_DUREE ? color.white : color.black, text_size=tx, text_halign=text.align_right, bgcolor=c)
 f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
     f_voyant(1, r, calc.f_fleche(d), calc.f_teinte(d, calc.f_douteSens(d, v)), 0)
@@ -2057,7 +2122,8 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     f_voyant(6, r, f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
     [al, nb, dit] = f_pret(v, rt, q, pc, g)
     f_voyant(7, r, dit, nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
-    table.cell(t, 8, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
+    string rs = calc.f_reste(ut)
+    f_cloture(r, rs, int(math.abs(g) / 1600), nb > 2)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
 if barstate.islast
@@ -2131,7 +2197,7 @@ f_barre(float prix, string texte, color coul, string style, int epais) =>
     // coupee par le bord de l'ecran. Elle finit au meme endroit que l'etiquette grise, cote stop du trait : ni coupee ni sous le tableau.
     x1 = vSens != 0 ? math.max(vDepuis, bar_index - 4900) : bar_index - 50
     array.push(barres, line.new(x1, prix, bar_index + 14, prix, color=coul, width=epais, style=style))
-    e = f_eti(etR, etF, etU, bar_index - 50, prix, texte, aSens == -1 ? label.style_label_lower_right : label.style_label_upper_right, color.new(coul, 15), coul == color.white or coul == color.lime ? color.black : color.white, color(na))
+    e = f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, prix, texte, aSens == -1 ? label.style_label_lower_right : label.style_label_upper_right, color.new(coul, 15), coul == color.white or coul == color.lime ? color.black : color.white, color(na))
     array.push(etiqBarres, e)
     e
 
@@ -2153,7 +2219,7 @@ if barstate.islast
     bool suiEntree = vSens != 0 and not na(vSui) and not suiColle and math.abs(vSui - vEnt) < 0.6 * nz(atr15)
     bool suiDessus = nz(vSui) >= nz(vEnt)
     if voirLignes and vSens != 0 and not na(vSui) and not suiColle
-        eSui := f_eti(etR, etF, etU, bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (suiBE ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), (suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(color.orange, 15), color.white, color(na))
+        eSui := f_plan(etR, etF, plE, plF, plD, etU, bar_index - 50, vSui, "STOP SUIVEUR  " + calc.f_px(vSui) + (voirTop ? "\nTopStep " + f_topMoi(vSui) : "") + suiMontant + (suiBE ? (margeBE > 0 ? (vSens == 1 ? "\n(au-dessus de l'entree)" : "\n(en dessous de l'entree)") : "\n(a l'entree)") : (not na(vObj2) and math.abs(vSui - vObj2) < syminfo.mintick ? "\n(sur TP 2)" : not na(vObj) and math.abs(vSui - vObj) < syminfo.mintick ? "\n(sur TP 1)" : (vSens == 1 ? "\n(sous la structure)" : "\n(au-dessus de la structure)"))), (suiEntree ? suiDessus : vSens == -1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(color.orange, 15), color.white, color(na))
     if voirLignes and aPlan
         string sensMot = aSens == 1 ? "LONG" : "SHORT"
         label b1 = f_barre(aEnt, (enPos ? "✅ ENTREE VALIDEE\n" : "ENTREE ") + sensMot + "  " + calc.f_px(aEnt) + (voirTop ? "\nTopStep " + f_topMoi(aEnt) : ""), enPos ? color.lime : color.white, line.style_solid, enPos ? 5 : 3)
@@ -2869,6 +2935,12 @@ if f_loin(scT3) or scPr      // TP 1 <= TP 2 <= TP 3 et jamais vides : le troisi
     scT1 := (scP + but) / 2
     scT2 := (scT1 + but) / 2
     scT3 := but
+    obB = array.concat(f_reperesDe(-scS, false), zbS)
+    obH = array.concat(f_reperesDe(-scS, true), zhS)
+    for [x, bx] in obB
+        float av = scS == 1 ? bx - avance : array.get(obH, x) + avance
+        if bx < scT1 and array.get(obH, x) > scT1 and (av - scP) * scS >= 1.5 * slMax
+            scT1 := av
 if bonneUT and barstate.isconfirmed
     if scN == time and not scZo
         gel := array.from(scP, scSL, scT1, scT2, scT3)
@@ -2942,7 +3014,7 @@ if barstate.islast and bonneUT and voirScen and vSens == 0 and not gOn
                 // couleurs que le plan prevu de l'or : entree et TP en gris, SL en orange, a gauche, avec l'heure du message Telegram.
                 color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : color.gray
                 array.push(niveauxLiq, line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted))
-                array.push(milieux, f_eti(etR, etF, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + f_cote(scS) + calc.f_px(v) + "\napres contact de la zone" : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + calc.f_px(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + calc.f_px(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
+                array.push(milieux, f_plan(etR, etF, plE, plF, plD, etU, bar_index - (i > 4 ? 15 : 50), v, i == 5 ? "✔ " + scMot + " CONFIRME\nsi cloture 1 min " + f_cote(scS) + calc.f_px(v) + "\napres contact de la zone" : i == 6 ? "✖ " + scMot + " ANNULE avant entree\nsi cloture 1 min au-dela de " + calc.f_px(v) : array.get(scMots, i) + (i == 0 ? " " + scMot : "") + " prevu\n" + calc.f_px(v) + (i == 0 and (scZo or scDit and not na(scBip)) ? "\n(Telegram " + str.format_time((scZo ? scN : scBip) + 60000, "HH:mm", "Europe/Paris") + ")" : ""), i % 5 == (scS == 1 ? 0 : 1) ? label.style_label_lower_right : label.style_label_upper_right, color.new(cP2, 20), i > 4 ? color.black : color.white, color(na)))
 if barstate.islast and bonneUT and voirScen
     f_marque(rtS, "👆 RETEST SHORT\nla hausse doit s'arreter ici\n" + f_deux(rtS) + "\nsi ca pousse : " + calc.f_px(rtS2), #c0392b, #c0392b, label.style_label_lower_left)
     f_marque(rtL, "👆 RETEST LONG\nla baisse doit s'arreter ici\n" + f_deux(rtL) + "\nsi ca pousse : " + calc.f_px(rtL2), #1b8f5a, #1b8f5a, label.style_label_upper_left)
@@ -2982,6 +3054,8 @@ if barstate.islast and rpS != 0
     float rpY = not rpD ? rpM : rpS == 1 ? math.min(rpM, rpR - 0.95 * atr15) : math.max(rpM, rpR + 0.95 * atr15)
     array.push(niveauxLiq, line.new(bar_index + 1, rpM, bar_index + 44, rpM, color=color.aqua, width=1, style=line.style_dotted))
     array.push(milieux, f_eti(etR, etF, etU, bar_index + 44, rpY, (rpS == 1 ? "↩ REPLI" : "↪ REBOND") + " 50 %\n" + f_deux(rpM), (rpS == 1) == rpD ? label.style_label_upper_left : label.style_label_lower_left, color.new(color.blue, 30), color.white, color(na)))
+if barstate.islast and vSens == 0 and (gOn or scE == 2 or scE == 3)
+    f_cloture(3, calc.f_reste("1"), not gOn and not scOk ? 0 : (gOn ? gSens : scS) == 1 ? 1 : 2, true)
 // Alerte et Telegram : un scenario est annonce une fois (meme zone : 4 h ; deux zones : 20 min), puis sa suite. Jamais une entree.
 bool preAlerte = bonneUT and moteurActif and barstate.isconfirmed and scenPrep
 if preAlerte

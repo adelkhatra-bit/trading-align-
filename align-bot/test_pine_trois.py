@@ -12,7 +12,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'e7819b0a08e5b775', 'BTC': 'a0b548d0811fd88a', 'DOLLAR': 'a583f3ea61056a30'}
+MOTEURS = {'GOLD': 'db98049109c45dc6', 'BTC': '9130836b8edd15e6', 'DOLLAR': '6e93c9f546e84b7d'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -315,7 +315,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("Ecart VT", t)
             self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 10)      # definition, zones d'achat et de vente, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
-            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_marque" not in l and "=>" not in l])
+            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_plan" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
     def test_entree_prevue_jamais_du_mauvais_cote_du_prix(self):
@@ -356,7 +356,7 @@ class TroisTableaux(unittest.TestCase):
         """11 h 57 a 12 h 53 : MACD en pourcentage, Aligne, cloture toujours a la fin, TP fixes, trois plateformes. Les trois tableaux pareils."""
         for m in p.MARCHES:
             t = p.final(m)
-            for x in ('f_titre(5, "MACD")', 'f_titre(6, "Fibonacci  " + fbM)', 'f_titre(7, "Aligne")', 'f_titre(8, "Cloture")', "table.cell(t, 8, r, calc.f_reste(ut)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
+            for x in ('f_titre(5, "MACD")', 'f_titre(6, "Fibonacci  " + fbM)', 'f_titre(7, "Aligne")', 'f_titre(8, "Cloture")', "f_cloture(r, rs, int(math.abs(g) / 1600), nb > 2)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
                       'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)', "enPos ? 5 : 3)",
                       "int al = v > 50 ? -1 : 1\n"):
                 self.assertEqual(t.count(x), 1, (m, x))
@@ -400,7 +400,7 @@ class TroisTableaux(unittest.TestCase):
         """15 h 43. Meme calcul que f_eti, sur des etiquettes tirees au hasard autour du prix."""
         for m in p.MARCHES:
             t = p.final(m)
-            self.assertEqual(t.count("label.new("), 1, m)
+            self.assertEqual(t.count("label.new("), 2, m)      # f_eti, et f_plan pour entree, SL et TP
             self.assertIn("    if p != x or dy != 0\n        array.push(fils, line.new(x, y, p, y + dy, ", t)      # 16 h 10 : deplacee, elle reste reliee a son prix par un trait de sa couleur
         rng, libre, total = random.Random(4), 0, 0
         for _ in range(3000):
@@ -587,7 +587,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 34700 if m == "GOLD" else 34200)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 35800 if m == "GOLD" else 35300)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 class FinDePreAlerte(unittest.TestCase):
@@ -628,6 +628,25 @@ class DernierGrandSommet(unittest.TestCase):
         self.assertIn("int f = g * al > 0 ? int(math.abs(g) / 200) : 0", p.PRET)
         self.assertIn("(k == 0 or pres)", p.FIBO)      # la memoire s'efface des que le prix s'eloigne
         self.assertIn("q * al < 0 and pc >= 15", p.PRET)
+
+class ClotureEtPlan(unittest.TestCase):
+    """2 janvier 2027, 17 h 45 et 17 h 47 : clôture qui clignote puis verte ou rouge ; TP 1 devant la zone qui barre la route, étiquettes dans l'ordre des prix. Les trois tableaux pareils."""
+    def test_une_cloture_validee_est_toujours_une_bougie_fermee(self):
+        self.assertIn("nz(v[1]) == 1 ? 1600 : nz(v[1]) == -1 ? 3200 : 0", p.FIBO)
+        for m in p.MARCHES:
+            s = p.final(m)
+            self.assertEqual(s.count("f_cloture("), 3, m)      # definition, les 8 unites, la ligne 1 min du scenario
+            self.assertIn('rs != "ferme" and timenow % 2000 < 1000', s)
+
+    def test_tp1_se_pose_avant_la_zone_et_le_moteur_n_en_lit_rien(self):
+        for m in p.MARCHES:
+            s = p.final(m)
+            self.assertEqual(s.count("scT1 := av"), 1)
+            self.assertIn("(av - scP) * scS >= 1.5 * slMax", s)
+            self.assertGreaterEqual(s.count("f_plan(etR, etF, plE, plF, plD, etU, "), 3)
+            moteur = s.split("f_moteur() =>")[1].split("Etat lu =")[0]
+            for x in ("f_plan", "f_cloture", "scT1"):
+                self.assertNotIn(x, moteur)
 
 
 if __name__ == "__main__":

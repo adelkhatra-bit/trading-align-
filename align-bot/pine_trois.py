@@ -1508,6 +1508,17 @@ array<float> scPx = gel
     return s
 
 
+PRET = """f_pret(float v, float rt, int q, int pc, int g) =>
+    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
+    // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
+    int al = v > 50 ? -1 : 1
+    int f = g * al > 0 ? int(math.abs(g) / 200) : 0      // memoire de 5 bougies, pres de l'extreme : 1 zone, 2 RSI, 4 surcharge
+    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or int(f / 4) % 2 == 1 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
+         + f % 2
+    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
+"""
+
+
 FIBO = """f_jambe(int x) =>
     // Adel, 2 janvier 2027, 16 h 58 : « le dernier plus haut et le dernier plus bas, pas des dernieres bougies ». x = -1, le marche monte : du dernier vrai sommet encore au-dessus du prix
     // (confirme par une chute de 3 ATR) au plus bas atteint depuis ; 50 a 100 % de ce trajet est la zone de vente. x = 1, il baisse : l'inverse, zone d'achat. Prix au signe pres, un seul calcul.
@@ -1610,9 +1621,14 @@ f_fib() =>
             u := math.max(u, int(e / 2) % 2)
             z := math.max(z, int(e / 4))
     x * (g % 200 + 200 * z + 400 * m + 800 * u)
-f_dirF() =>
+""" + PRET + """f_dirF() =>
+    // 17 h 47 : « quand on doit attendre une cloture, fais-la clignoter ; des qu'elle est passee, verte pour le long, rouge pour le short ». Validee : Aligne a 3/4 ou PRET, et la bougie de CETTE
+    // unite s'est fermee dans ce sens. Lu sur la bougie d'avant, donc toujours fermee. + 1600 long, + 3200 short.
     [a, b, c, d, e] = f_dirM()
-    [a, b, c, d, e, f_fib()]
+    int g = f_fib()
+    [al, nb, _] = f_pret(b, c, e, int(math.round((math.abs(e) - 1) / 0.49)), g)
+    int v = nb > 2 and (close - open) * al > 0 ? al : 0
+    [a, b, c, d, e, al * (math.abs(g) + (nz(v[1]) == 1 ? 1600 : nz(v[1]) == -1 ? 3200 : 0))]
 f_fibT(int g) =>
     string m = g > 0 ? " LONG" : " SHORT"
     int k = math.abs(g) % 100
@@ -1765,14 +1781,12 @@ f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, 
 """
 
 
-PRET = """f_pret(float v, float rt, int q, int pc, int g) =>
-    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
-    // 16 h 58 : « le MACD commence a se croiser » : des 15 % d'essoufflement, a 50 % le prix etait deja reparti ; Fibonacci : prix dans la zone, entre 50 et 100 % du dernier grand mouvement.
-    int al = v > 50 ? -1 : 1
-    int f = g * al > 0 ? int(math.abs(g) / 200) : 0      // memoire de 5 bougies, pres de l'extreme : 1 zone, 2 RSI, 4 surcharge
-    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or f > 3 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
-         + f % 2
-    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
+
+
+CLOTURE = """f_cloture(int r, string rs, int ok, bool attend) =>
+    // Attendue : elle clignote en orange (a chaque prix recu). Passee : verte, long valide ; rouge, short valide. Affichage seulement.
+    color c = ok == 1 ? calc.f_teinte(1, false) : ok == 2 ? calc.f_teinte(-1, false) : attend and rs != "ferme" and timenow % 2000 < 1000 ? #ffa726 : FOND_DUREE
+    table.cell(t, 8, r, rs, text_color=c == FOND_DUREE ? color.white : color.black, text_size=tx, text_halign=text.align_right, bgcolor=c)
 """
 
 
@@ -1784,8 +1798,13 @@ def avec_pret(s):
     s = s[:i] + """    [al, nb, dit] = f_pret(v, rt, q, pc, g)
     f_voyant(7, r, dit, nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
 """ + s[j:]
+    a = "    table.cell(t, 8, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)\n"
+    assert s.count(a) == 1
+    s = s.replace(a, """    string rs = calc.f_reste(ut)
+    f_cloture(r, rs, int(math.abs(g) / 1600), nb > 2)
+""")
     i = s.index("f_duree(int r, string nom,")
-    return s[:i] + PRET + s[i:]
+    return s[:i] + CLOTURE + s[i:]
 
 
 def en_parametres(s):
@@ -1928,6 +1947,91 @@ def avec_fin_annoncee(s):
     return s[:i] + neuf + s[j:]
 
 
+PILE = """f_plan(array<float> r, array<line> fils, array<label> cl, array<line> cf, array<float> cd, float u, int x, float y, string txt, string st, color fond, color encre, color fil) =>
+    // Entree, SL et TP : une seule colonne, toujours dans l'ordre des prix, chaque etiquette au plus pres du sien (le plus petit ecart possible pour toutes), un trait de sa couleur jusqu'a son prix.
+    float h = (array.size(str.split(txt, "\\n")) + 0.1) * u
+    int q = x - bar_index
+    label e = label.new(x, y, txt, style=st, color=fond, textcolor=encre, size=size.small)
+    line w = line.new(x, y, x, y, color=not na(fil) ? fil : color.t(fond) > 60 ? encre : color.new(fond, 0), width=2)
+    array.push(fils, w)
+    array.push(cl, e)
+    array.push(cf, w)
+    for v in array.from(float(q), str.contains(st, "lower") ? y : str.contains(st, "upper") ? y - h : y - h / 2, h, y, array.size(r))
+        array.push(cd, v)
+    for k = 1 to 3
+        array.push(r, 0.0)
+    array<float> c = array.new<float>()
+    for i = 0 to array.size(cl) - 1
+        array.push(c, array.get(cd, 5 * i + 1) + array.get(cd, 5 * i + 2) / 2)
+    array<int> o = array.sort_indices(c)
+    array<float> bz = array.new<float>()
+    array<int> bn = array.new<int>()
+    float cum = 0
+    for i in o
+        if array.get(cd, 5 * i) == q
+            float z = array.get(cd, 5 * i + 1) - cum
+            int n = 1
+            cum += array.get(cd, 5 * i + 2)
+            while array.size(bz) > 0 and array.get(bz, math.max(array.size(bz) - 1, 0)) > z      // trop serrees : elles se partagent l'ecart
+                int m = array.pop(bn)
+                z := (z * n + array.pop(bz) * m) / (n + m)
+                n += m
+            array.push(bz, z)
+            array.push(bn, n)
+    cum := 0
+    int b = 0
+    int reste = array.get(bn, 0)
+    for i in o
+        if array.get(cd, 5 * i) == q
+            if reste == 0
+                b += 1
+                reste := array.get(bn, b)
+            reste -= 1
+            float bas = array.get(bz, b) + cum
+            float hi = array.get(cd, 5 * i + 2)
+            float yi = array.get(cd, 5 * i + 3)
+            float dy = bas - array.get(cd, 5 * i + 1)
+            cum += hi
+            label.set_y(array.get(cl, i), yi + dy)
+            line.set_xy1(array.get(cf, i), math.abs(dy) < 0.1 * u ? x : x + 6, yi)
+            line.set_y2(array.get(cf, i), yi + dy)
+            int p = int(array.get(cd, 5 * i + 4))
+            array.set(r, p, q)
+            array.set(r, p + 1, bas)
+            array.set(r, p + 2, bas + hi)
+    e
+"""
+
+
+def avec_plan_range(s):
+    """2 janvier 2027, 17 h 45 : « pourquoi le TP1 et TP2 est pas au bon endroit sur le BTC ». Deux causes. (1) Les etiquettes : faute de place, TP 1 montait 300 points au-dessus de son prix et
+    TP 2 partait sous le tableau. Elles restent maintenant dans une seule colonne, dans l'ordre des prix. (2) Le prix : TP 1, a mi-chemin du retest d'en face, tombait DANS la zone qui barre la
+    route (46889.22 pour une resistance 46875.59 - 47110.94) ; il se pose un peu avant son bord, comme les TP du moteur. Meme chose sur les trois tableaux ; le moteur n'est pas touche."""
+    a = "f_eti(etR, etF, etU, bar_index - 50,"
+    b = "f_eti(etR, etF, etU, bar_index - (i > 4 ? 15 : 50),"
+    assert s.count(a) in (2, 3) and s.count(b) == 1, (s.count(a), s.count(b))
+    for x in (a, b):
+        s = s.replace(x, x.replace("f_eti(etR, etF, ", "f_plan(etR, etF, plE, plF, plD, "))
+    i = s.index("array<float> etR = array.new<float>()\n")
+    s = s[:i] + PILE + "array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\n" + s[i:]
+    a = "    scT3 := but\n"
+    assert s.count(a) == 1
+    return s.replace(a, a + """    obB = array.concat(f_reperesDe(-scS, false), zbS)
+    obH = array.concat(f_reperesDe(-scS, true), zhS)
+    for [x, bx] in obB
+        float av = scS == 1 ? bx - avance : array.get(obH, x) + avance
+        if bx < scT1 and array.get(obH, x) > scT1 and (av - scP) * scS >= 1.5 * slMax
+            scT1 := av
+""")
+
+
+def avec_cloture_attendue(s):
+    """La ligne 1 min suit aussi la cloture que le texte du tableau demande d'attendre (le declencheur du scenario, ou la confirmation du moteur)."""
+    a = "// Alerte et Telegram : un scenario est annonce une fois"
+    assert s.count(a) == 1
+    return s.replace(a, "if barstate.islast and vSens == 0 and (gOn or scE == 2 or scE == 3)\n    f_cloture(3, calc.f_reste(\"1\"), not gOn and not scOk ? 0 : (gOn ? gSens : scS) == 1 ? 1 : 2, true)\n" + a)
+
+
 def avec_prix_zones(s, marche):
     """2 janvier 2027, 17 h 37 : « les zones d'achat et short, il y a bien TopStep et VT Markets ». Elles n'avaient que le prix TradingView : memes trois lignes que toutes les autres etiquettes."""
     if marche == "DOLLAR":      # cote ni chez TopStep ni chez VT Markets
@@ -1989,7 +2093,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_prix_zones(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))), marche)
+        return avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1998,7 +2102,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_prix_zones(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))), marche)
+    return avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)
 
 
 def _toujours(l, fixes):

@@ -1,4 +1,4 @@
-"""Version 10 de la bibliotheque privee de calculs : la version 9 publiee, ou le Fibonacci part du dernier grand sommet ou creux et « Aligne » le lit (fonctions de AJOUTS, remplacees).
+"""Version 11 de la bibliotheque privee de calculs : la version 10 publiee, ou le Fibonacci part du dernier grand sommet ou creux et « Aligne » le lit (fonctions de AJOUTS, remplacees).
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 10
-AJOUTS = ("f_fib", "f_fibT", "f_fibL", "f_pret")
+VERSION = 11
+AJOUTS = ("f_pret", "f_dirF", "f_plan")
 
 
 def _code(source, f):
@@ -30,16 +30,16 @@ V6 = DOSSIER / f"{c.NOM}_V6.pine"      # publiee en prive le 2 janvier 2027 a 16
 V7 = DOSSIER / f"{c.NOM}_V7.pine"      # publiee en prive le 2 janvier 2027 a 16 h 41 : ne change plus jamais
 V8 = DOSSIER / f"{c.NOM}_V8.pine"      # publiee en prive le 2 janvier 2027 a 17 h 08 : ne change plus jamais
 V9 = DOSSIER / f"{c.NOM}_V9.pine"      # publiee en prive le 2 janvier 2027 a 17 h 23 : ne change plus jamais
+V10 = DOSSIER / f"{c.NOM}_V10.pine"      # publiee en prive le 2 janvier 2027 a 17 h 44 : ne change plus jamais
 PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
 
 
 def construire():
-    """La version 9, ses fonctions de AJOUTS remplacees par celles que le tableau ecrit ; tout le reste au caractere pres."""
-    s, v = p.final("BTC"), V9.read_text(encoding="utf-8").rstrip("\n")
-    for f in AJOUTS:
-        bloc = f"\n// @function {f}\nexport {_nu(_code(s, f))}\n"
-        v, n = re.subn(rf"\n// @function {f}\nexport {f}\(.*?(?=\n// @function |\Z)", lambda _: bloc, v, count=1, flags=re.S)
-        assert n == 1, f
+    """La version 10, ses fonctions de AJOUTS remplacees par celles que le tableau ecrit ; tout le reste au caractere pres."""
+    s, v = p.final("BTC"), V10.read_text(encoding="utf-8").rstrip("\n")
+    for f in AJOUTS:      # retirees de leur place, puis ecrites a la fin dans cet ordre : chacune ne lit que ce qui la precede
+        v = re.sub(rf"\n// @function {f}\nexport {f}\(.*?(?=\n// @function |\Z)", "", v, count=1, flags=re.S)
+    v = v.rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
     return v.rstrip("\n") + "\n"
 
 
