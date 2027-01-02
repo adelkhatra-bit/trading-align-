@@ -20430,7 +20430,7 @@ def live_pnl(etat, m, cle, r, now=None):
 # 1er janvier 2027, 22 h 05 à 1 h 25 : frappes sur l'Iran, BTC -2 400 points, et la news n'est partie qu'à 4 h 53. Une seule recherche de vingt mots : Google ignore alors « when:1h »
 # et rend 1 titre récent sur 100. Recherches courtes, une par minute à tour de rôle (plus de requêtes = refus 429) ; un tour complet toutes les 3 minutes.
 NEWS_RECHERCHES = (
-    "(Trump OR Pentagon OR \"White House\") (strikes OR attack OR missiles OR war) when:1h",
+    "(Trump OR Iran OR Israel OR Pentagon) (strikes OR attack OR missiles OR war) when:1h",
     "(airstrikes OR \"military strikes\" OR missile OR invasion OR ceasefire) when:1h",
     "(Fed OR Powell OR ECB OR tariffs OR sanctions OR \"bitcoin ETF\" OR OPEC) when:1h",
 )
