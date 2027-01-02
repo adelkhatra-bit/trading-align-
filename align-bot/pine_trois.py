@@ -1262,9 +1262,9 @@ def avec_lecture(s):
         ("(i == 0 ? f_trio(np) : calc.f_px(np))", "f_trio(np)"), ("(i == 0 ? f_trio(v) : calc.f_px(v))", "f_trio(v)"),
         # 12 h 10 : « pour short confirme ou short annule, il faut mettre aussi les tarifs des autres plateformes, un en dessous de l'autre ».
         ('(tS == 1 ? "< " : "> ") + calc.f_px(tN)', '(tS == 1 ? "< " : "> ") + f_trio(tN)'),
-        ('" CONFIRME\nsi cloture 1 min\n" + f_cote(tS)) + calc.f_px(tV)', '" CONFIRME\nsi cloture 1 min\n" + f_cote(tS)) + f_trio(tV)'),
-        ('" CONFIRME\nsi " + scCl : i == 6', '" CONFIRME\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6'),
-        ('" ANNULE avant entree\nsi cloture 1 min au-dela de " + calc.f_px(v)', '" ANNULE avant entree\nsi cloture 1 min au-dela de " + f_trio(v)'),
+        ('" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + calc.f_px(tV)', '" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + f_trio(tV)'),
+        ('" CONFIRME\\nsi " + scCl : i == 6', '" CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6'),
+        ('" ANNULE avant entree\\nsi cloture 1 min au-dela de " + calc.f_px(v)', '" ANNULE avant entree\\nsi cloture 1 min au-dela de " + f_trio(v)'),
         # Trait d'entree un peu plus gros.
         ("line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
         ("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
