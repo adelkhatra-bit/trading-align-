@@ -11,7 +11,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'f890f41f059e7e8c', 'BTC': 'f84bc9bab4716e66', 'DOLLAR': 'a2067692a38d8e83'}
+MOTEURS = {'GOLD': '8141955df893fb8a', 'BTC': '3e6031c74baac585', 'DOLLAR': 'a2067692a38d8e83'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -376,6 +376,28 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(len(re.findall(r'request\.security\(syminfo\.tickerid, "3", calc\.f_dir', t)), 1)      # le RSI 3 min est lu une seule fois
             self.assertIn("breaker block 15 min", t[t.index("f_cible("):])      # annonce et trace avant son retest
         self.assertNotIn("parBk", p.final("DOLLAR"))
+
+    def test_pre_alerte_au_niveau_ou_le_moteur_peut_entrer(self):
+        """2 janvier, 1 h 09 : pre-alerte et entree sur le meme niveau, ce qui manque au moteur, « confirme » seulement quand il entre. Regle d'entree inchangee."""
+        for m in ("BTC", "GOLD"):
+            t, avant = p.final(m), p.avec_strategie(p.sans_test(p.complet(m)))
+            i = t.index("    var array<Bloc>  bks")
+            bloc = t[i:t.index("    bool parBk = ", i)]
+            for x in ("if z.t == -1 and not fini and (ob or z.m)" + (" and d240 != -s" if m == "GOLD" else "") + "\n", "if s == 1 and n > nz(moL)", "if s == -1 and n < nz(moS, 1e10)",
+                      "moR := s * (not pris ? 4 : (mcd - mcd[1]) * s <= 0 ? 1 : bon != s ? 2 : ob ? 3 : 5)"):
+                self.assertIn(x, bloc)
+            # les lignes ajoutees ne font qu'ecrire mo* : aucune condition, aucun etat du moteur ne les relit
+            regle = [l for l in bloc.split("\n") if not re.search(r"\bmo(?:L|Lf|Ln|S|Sf|Sn|R)\b|string nm =|if z\.t == -1 and not fini|if \(pris or bar_index - z\.t > 30\) and bkS == 0", l)]
+            nu = lambda l: re.sub(r"\bcalc\.", "", re.sub(r"//.*", "", l)).strip()
+            k = avant.index("    var array<Bloc>  bks")
+            self.assertEqual([nu(l) for l in regle if nu(l)], [nu(l) for l in avant[k:avant.index("    bool parBk = ", k)].split("\n") if nu(l)])
+            self.assertIn("rtL := etat.moL", t)
+            self.assertIn("rtS := etat.moS", t)
+            self.assertIn("float scLoin = atr15 ", t)
+            self.assertIn("bool scNeuve = (scMo or scU > 0 and d240 != -scS and f_zoneEntree(scU, scS)) and scK < 3", t)
+            self.assertNotIn("RETEST CONFIRME, ", t)
+            self.assertNotIn('"FAIBLE", "BON"', t)
+            self.assertIn('timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', t)
 
     def test_tp_avances_sans_changer_l_ordre_ni_le_gain_minimum(self):
         """16 h 46 : TP un quart d'ATR avant le bord, meme decalage pour les trois, TP 1 jamais sous 1 fois le risque."""

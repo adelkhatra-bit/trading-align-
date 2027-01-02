@@ -330,6 +330,14 @@ type Etat
     float bVb = na
     float bVh = na
     string bkN = ""
+    float moL = na
+    float moLf = na
+    string moLn = ""
+    float moS = na
+    float moSf = na
+    string moSn = ""
+    int moR = 0
+    int mcS = 0
 
 // L'or suit la meme strategie que le BTC : ses anciens refus (jour, 1 h, 15 min, stop dans une petite zone) ne jugent plus une
 // confirmation 1 min partie d'une zone solide. La 4 h contre refuse toujours, sur les deux marches.
@@ -1281,6 +1289,13 @@ f_moteur() =>
             gM1   := parM1
             annule := ""
     var array<Bloc>  bks = array.new<Bloc>()
+    var float moL = na
+    var float moLf = na
+    var string moLn = ""
+    var float moS = na
+    var float moSf = na
+    var string moSn = ""
+    int moR = 0
     var array<float> bO = array.new<float>()
     var array<float> bH = array.new<float>()
     var array<float> bL = array.new<float>()
@@ -1299,6 +1314,8 @@ f_moteur() =>
     float bVb = na
     float bVh = na
     if barstate.isconfirmed
+        moL := na
+        moS := na
         suH := math.max(rsi1, nz(rsi3), nz(rsi5)) >= 70 ? bar_index : suH
         suB := math.min(rsi1, nz(rsi3, 50), nz(rsi5, 50)) <= 30 ? bar_index : suB
         if timeframe.change("15")
@@ -1361,9 +1378,21 @@ f_moteur() =>
                     if pris and bon == s and (ob ? d3 != -s and d5 != -s : (s == 1 ? suB : suH) >= z.t - 5)
                         bkS := s
                         bkN := (ob ? "order block" : "breaker block") + " 15 min " + calc.f_px(z.p) + " / " + calc.f_px(z.l)
+                    if (pris or bar_index - z.t > 30) and bkS == 0
+                        moR := s * (not pris ? 4 : (mcd - mcd[1]) * s <= 0 ? 1 : bon != s ? 2 : ob ? 3 : 5)
                     pris := pris or bar_index - z.t > 30
                     fini := pris and not ob
                     z.t := pris ? -2 : z.t
+            if z.t == -1 and not fini and (ob or z.m) and d240 != -s
+                string nm = (ob ? "order block" : "breaker block") + " 15 min"
+                if s == 1 and n > nz(moL)
+                    moL := n
+                    moLf := ob ? z.p : z.l
+                    moLn := nm
+                if s == -1 and n < nz(moS, 1e10)
+                    moS := n
+                    moSf := ob ? z.p : z.l
+                    moSn := nm
             if fini
                 array.remove(bks, y)
     bool parBk = bkS != 0 and libre and (d240 != -bkS)
@@ -1633,7 +1662,7 @@ f_moteur() =>
                     raH := hR
     // 27 decembre : « Memory limits exceeded » en rejeu BTC. Le calcul garde ses 5 jours ; seul l'etat COPIE a chaque bougie passe a 3 jours
     // (un week-end d'or, du vendredi au lundi). Aucune regle ne lit un etat plus ancien.
-    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN) : na
+    barstate.islast or time > timenow - 3 * 86400000 ? Etat.new(ferme, reel, aTop, ecartTop, int(d5), int(d15), int(d60), int(d240), int(dD), int(sensFiltre), atr15, retSens, retNiv, retNouveau, prepare, prepareNeuf, m1Sens, m1T, m1Entre, pSens, pEnt, pStop, pObj1, pObj2, pObj3, zBas, zHaut, dansZone, s1, s3, s5, microOk, plan, risque, gain1, sensOk, verdict, fond, raison, vSens, vEnt, vStop, vObj, vObj2, vObj3, vBE, vT1, vT2, vT3, vSui, vPousse2, vPousse3, stopEff, reelPris, finPos, finPrix, finSens, gSens, gEnt, gStop, gO1, gO2, gO3, refus, refusNeuf, casse, vHeure, vives ? array.copy(solB) : na, vives ? array.copy(solH) : na, vives ? array.copy(solT) : na, zr, rsi5, rsi15, prS, pr1, pr2, pr3, cE, cS, cB, cH, cC, dH1, dL1, dMeche, rsi60, rsi240, rsiD, int(d1), rsi1, rt1, rt5, rt15, rt60, rt240, rtJ, int(bg15), int(bg60), int(bg240), int(bgJ), int(bg1), int(bg5), tVendu, tAchete, vives ? array.copy(solC) : na, aB15, aH15, vB15, vH15, aB60, aH60, vB60, vH60, raB, raH, rvB, rvH, int(d3), rsi3, rt3, int(bg3), parBk, bAb, bAh, bVb, bVh, bkN, moL, moLf, moLn, moS, moSf, moSn, moR, int(math.sign(mcd - mcd[1]))) : na
 
 Etat lu = request.security(syminfo.tickerid, "1", f_moteur())
 Etat etat = na(lu) ? Etat.new() : lu
@@ -2917,7 +2946,7 @@ float avance = 0.25 * atr15
 // Adel, 1er janvier 2027, 21 h 21 et 21 h 25 : « resserre a fond les SL », « max 50 EUR ». Un seul SL, pre-alerte et entree au retest : 50 points sur le BTC, 5 sur
 // l'or (50 $ par contrat MGC), jamais plus d'un demi ATR 15 min. Rejeu approche, 11 jours, BTC : 30 points 5 gagnants sur 17 (+476), 50 points 9 sur 17 (+770).
 float slMax  = math.min(5, 2 * avance)
-float scLoin = 1.75 * atr15      // plan et pre-alerte : 192 points le 1er janvier (27 decembre : « 150 a 200 points avant la zone »)
+float scLoin = atr15      // plan et pre-alerte : 9 minutes avant le contact, au milieu
 type Niv
     float  b = na
     float  h = na
@@ -2982,6 +3011,28 @@ int note = nz(etat.d1) + nz(d3brut) + nz(d5) + 2 * nz(d15) + 2 * virS
 // tester le retest long et ensuite repartir » : en dessous. Les deux sont toujours visibles, quel que soit le scenario.
 [rlB, rlH, rlN, rlU, rtL, rtL2] = f_cible(1, math.min(low, low[1]))      // 18 h 29 : « le short devrait toujours rester au-dessus de la bougie » : la meche compte aussi
 [rsB, rsH, rsN, rsU, rtS, rtS2] = f_cible(-1, math.max(high, high[1]))
+// Le niveau du moteur, s'il en attend un a moins de 1,5 ATR 15 min, devient LE retest : trace, tableau et pre-alerte donnent le prix ou ALIGN peut entrer.
+bool moLv = math.min(low, low[1]) > etat.moL and close - etat.moL <= 1.5 * atr15
+bool moSv = math.max(high, high[1]) < etat.moS and etat.moS - close <= 1.5 * atr15
+if moLv
+    rtL2 := rtL < etat.moL - avance ? rtL : rtL2 < etat.moL - avance ? rtL2 : etat.moLf
+    rlB := etat.moLf
+    rlH := etat.moL
+    rlN := etat.moLn
+    rlU := 0
+    rtL := etat.moL
+if moSv
+    rtS2 := rtS > etat.moS + avance ? rtS : rtS2 > etat.moS + avance ? rtS2 : etat.moSf
+    rsB := etat.moS
+    rsH := etat.moSf
+    rsN := etat.moSn
+    rsU := 0
+    rtS := etat.moS
+var bool   scMo = false      // le niveau du scenario est celui du moteur
+var string scN  = ""
+var int    scW  = 0      // pourquoi le moteur n'est pas entre
+var string scZ  = ""      // mesures au contact
+float volX = volume / ta.sma(volume, 50)[1]
 // Le declencheur est AU niveau, jamais plus loin : 14 h 01, long touche a 49205, declencheur a 49386, le rebond de 190 points etait deja fait.
 f_tr() => scS == 1 ? math.min(scP, nz(cP, scP)) : math.max(scP, nz(cQ, scP))
 if bonneUT and barstate.isconfirmed and not na(atr15)
@@ -2993,7 +3044,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         // d'avant, deja place un quart d'ATR 15 min avant le bord (13 h 48 : creux a 49205.65 pour un bord a 49199.06). Zone short touchee apres un long (12 h 05) : le scenario passe short, et inversement.
         // 23 h 43 : chute de 450 points, la bougie traverse 47648 et ferme a 47258 : le LONG restait « a surveiller » au-dessus des bougies, SL deja franchi.
         // Un niveau traverse au-dela de son SL en cloture n'est pas touche, il est casse : on prend le suivant.
-        int tch = high >= rtS[1] - 0.05 * atr15 and close <= rtS[1] + slMax ? -1 : low <= rtL[1] + 0.05 * atr15 and close >= rtL[1] - slMax ? 1 : 0      // 17 h 12 : sommet a un demi-point du niveau
+        int tch = high >= rtS[1] - (moSv[1] ? 0 : 0.05 * atr15) and close <= rtS[1] + slMax ? -1 : low <= rtL[1] + (moLv[1] ? 0 : 0.05 * atr15) and close >= rtL[1] - slMax ? 1 : 0      // 17 h 12 : sommet a un demi-point du niveau
         // 17 h 41 : « quand on arrive d'un rejet short, il dit d'attendre un long, c'est dommage ». Rejet confirme depuis moins d'une heure : un niveau
         // contraire a moins d'un ATR 15 min ne compte pas, on attend la vraie zone, plus loin. Pareil dans l'autre sens.
         if scOk and scE < 4 and tch == -scS and time - scT < 3600000 and math.abs(scP - (tch == 1 ? rtL[1] : rtS[1])) < atr15
@@ -3001,8 +3052,9 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         scE := scE == 4 or scE == 5 and time - scT >= 180000 ? 0 : scE
         if scE == 2 or scE == 3
             float loinS = (close - scP) * scS
-            scOk := scOk or (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
-            if (close - scP) * scS < -slMax or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
+            scOk := scOk or not scMo and (close - f_tr()) * scS > 0 and nz(etat.d1) != -scS
+            scW := scMo and etat.moR * scS > 0 ? math.abs(etat.moR) : 0
+            if scW > 0 or (close - scP) * scS < -slMax or not scOk and note * scS <= -5 and time - scT > 1800000      // zone cassee, ou aucun retournement en 30 minutes
                 scE := 5
                 scT := time
                 scBip := na      // la zone suivante peut etre annoncee tout de suite
@@ -3015,11 +3067,14 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         if scE <= 1 or tch != 0 and (scE == 5 or tch != scS or (scP - (tch == 1 ? rtL[1] : rtS[1])) * scS > 0.25 * atr15)
             int a = math.abs(tch)
-            scS := tch != 0 ? tch : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
+            int mo = (moLv and close - etat.moL <= scLoin ? 1 : 0) - (moSv and etat.moS - close <= scLoin ? 1 : 0)
+            scS := tch != 0 ? tch : mo != 0 ? mo : mvV != 0 ? -mvV : note == 0 ? scS : -int(math.sign(note))      // le prix monte : il va vers le retest short
             scP := scS == 1 ? rtL[a] : rtS[a]
             scB := scS == 1 ? rlB[a] : rsB[a]
             scH := scS == 1 ? rlH[a] : rsH[a]
             scU := scS == 1 ? rlU[a] : rsU[a]
+            scMo := scS == 1 ? moLv[a] : moSv[a]
+            scN := scS == 1 ? rlN[a] : rsN[a]
             scOk := false
             scK := 0
             scE := scS == 0 or na(scP) ? 0 : 1 + a
@@ -3028,6 +3083,8 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         for v in array.from(etat.rsi1, rsi3, rsi5)
             nK += (v - 50) * scS <= -20 ? 1 : 0
         scK := math.max(scK, nK)
+        if scT == time and scE == 2
+            scZ := "🧭 Au contact : surcharge 1, 3, 5 min " + str.tostring(nK) + " sur 3, MACD 1 min " + calc.f_fleche(etat.mcS) + ", volume x" + str.tostring(volX, "#.#") + "\n"
         scCote := scE <= 3 and math.abs(close - scP) <= scLoin ? scS : 0
         scNiv := scP
 string scMot = scS == 1 ? "LONG" : scS == 0 ? "INDECIS" : "SHORT"
@@ -3043,7 +3100,8 @@ bool   mvC  = mvS == -scS and mvS != 0      // contre le scenario
 string mvN  = (mvS == 1 ? "REBOND A LA HAUSSE " : "REPLI A LA BAISSE ") + (mvV == 0 ? "POSSIBLE" : "EN COURS")
 string mvT  = mvS == 0 ? "" : mvN + (mvV == 0 ? " si une bougie 1 min ferme " : " : " + calc.f_px(math.abs(close - mvX)) + " depuis " + calc.f_px(mvX) + "\n🕯 Fini si une bougie 1 min ferme ") + (mvS == 1 == (mvV == 0) ? "au-dessus de " + calc.f_px(virH) : "sous " + calc.f_px(virB))
      + "\nArret probable " + calc.f_px(mvS == 1 ? rtS : rtL) + (trS == -mvS ? ", surcharge" : "") + "\n"
-string scMq = not scVif ? "" : "⏳ Il manque : " + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
+string scMq = not scVif ? "" : scMo ? "⏳ Il manque : " + (scE == 1 ? "contact, " : "") + (etat.mcS == scS ? "" : "MACD 1 min, ")
+     + (str.startswith(scN, "b") ? (scK > 0 ? "" : "surcharge RSI, ") : d3brut != -scS and d5 != -scS ? "" : "3 et 5 min, ") + "bougie 1 min " + (scS == 1 ? "verte au-dessus de " : "rouge sous ") + calc.f_px(scP) + (d240 == -scS ? "\n⚠️ 4 h contre" : "") : "⏳ Il manque : " + (scOk ? "" : "declencheur, ") + (d3brut == scS and d5 == scS ? "" : "3 et 5 min " + scMot + ", ")
      + (scU == 0 or f_zoneEntree(scU, scS) ? "" : "RSI 5 et 15 min a " + (scS == 1 ? "30 ou moins, " : "70 ou plus, ")) + "signal du moteur"
      + (not moteurActif ? "\n⛔ Dollar : information pour l'or" : d240 == -scS ? "\n⛔ ALIGN n'entre pas : la 4 h est contre" : scU == 0 ? "\n⛔ Zone repere : ALIGN n'entre pas seul" : "")
 // Niveaux du scenario : entree au bord de la zone, comme les pre-alertes du moteur, et SL et TP par SES fonctions. Reperes, jamais une entree.
@@ -3080,6 +3138,7 @@ string scEtat = scVif and scOk ? "RETEST VALIDE ET CONFIRME" : array.get(array.f
 string scAction = scE == 1 ? "Attendre que le prix touche " + calc.f_px(scP) + ", puis le declencheur."
      : scVif and not scOk ? "Attendre la " + scCl + "."
      : scVif ? scTour + "\nALIGN n'entre que si son message d'entree arrive."
+     : scW > 0 and scE == 5 ? "ALIGN n'entre pas : " + array.get(array.from("MACD 1 min contre", "prix deja trop loin du niveau", "3 ou 5 min contre", "aucune bougie de confirmation en 30 min", "aucune surcharge RSI"), scW - 1) + ". Zone suivante attendue."
      : scE == 5 ? "Zone cassee, ou marche reparti contre. Nouveau scenario dans 3 minutes." : "Attendre que 1, 3, 5 et 15 min choisissent un sens."
 // Tendance et RSI de chaque unite, replies dans « En savoir plus » ; le relais coupe a 900 caracteres : tout doit tenir.
 string scLu = ""
@@ -3088,7 +3147,7 @@ for [i, v] in array.from(etat.rsi1, rsi3, rsi5, rsi15, etat.rsi60, etat.rsi240)
 string scDol = dol == "" ? "" : dol + (dxS * scS == 0 ? ", neutre" : dxS == scS ? ", contre" : ", confirme")
 // Mesure du 1er janvier, BTC et or, avant et apres le 21 decembre : un retest marche mieux quand 1 ou 2 des RSI 1, 3 et 5 min sont en surcharge ;
 // aucune : il perd ; les trois : le mouvement pousse encore. Information, jamais une entree.
-string scForce = scE < 2 or scE > 3 ? "" : "\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3, retest " + array.get(array.from("FAIBLE", "BON", "BON", "RISQUE, ca pousse encore"), scK)
+string scForce = scE < 2 or scE > 3 ? "" : "\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3"
 string scSui = "\n↕ Si ca pousse : " + calc.f_px(rtS2) + " en haut, " + calc.f_px(rtL2) + " en bas" + scForce + scDol
 string scNivx = "🔎 RETEST SHORT : " + calc.f_px(rtS) + " (" + rsN + ")\n🔎 RETEST LONG : " + calc.f_px(rtL) + " (" + rlN + ")\n"
      + (scVif ? "🔎 Zone " + scMot + " : " + f_de(scB, scH) + ", 50 % " + calc.f_px((scB + scH) / 2) + "\n🕯 Declencheur : " + scCl + "\n" : "")
@@ -3173,8 +3232,8 @@ if envoiScen and bonneUT and barstate.isconfirmed
         scDit := false
     // Deux zones du meme cote : 20 min ; l'autre cote : tout de suite. scBipB porte le signe du sens annonce.
     // 15 h 33 a 15 h 35 : trois « ACHAT possible » en pleine chute. Les trois RSI en surcharge : ca pousse encore, on se tait.
-    bool scNeuve = scK < 3 and (scE == 1 and math.abs(close - scP) <= scLoin and time - (scS == 1 ? scPreL : scPreS) >= 1200000 or scE == 2 and (scAvant % 5 < 2 or scP != scP[1])) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
-    string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
+    bool scNeuve = (scMo or scU > 0 and d240 != -scS and f_zoneEntree(scU, scS)) and scK < 3 and (scE == 1 and math.abs(close - scP) <= scLoin and time - (scS == 1 ? scPreL : scPreS) >= 1200000 or scE == 2 and (scAvant % 5 < 2 or scP != scP[1])) and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)
+    string scSuite = not scDit ? "" : scE == 2 and scAvant == 1 ? "👆 RETEST EN COURS, " : scE == 5 and scAvant != 5 ? "❌ SCENARIO INVALIDE, " : ""
     bool mvCasse = mvV != 0 and mvV != mvV[1]
     // Anticipe, une fois par demi-heure.
     bool mvPret = mvV == 0 and time - nz(mvBip) >= 1800000
@@ -3190,7 +3249,7 @@ if envoiScen and bonneUT and barstate.isconfirmed
         scBipB := scP * scS
     if scTitre != ""
         string tSc = scTitre + " — " + syminfo.ticker + "  " + f_deux(close)
-             + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (not scVif ? "" : scAs != -scS ? nivTx : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(array.get(scPx, 0)) + "\n") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + scNivx + scLu
+             + (scS == 1 ? "\n🟩 " : "\n🟥 ") + f_avl(scS) + " possible\n" + (not scVif ? "" : scAs != -scS ? nivTx : "📌 Plan ALIGN : " + (scAs == 1 ? "LONG a " : "SHORT a ") + f_deux(array.get(scPx, 0)) + "\n") + mvT + "👉 " + scAction + "\n" + scMq + "\n" + (scMo and (scE == 2 or scE == 3) ? scZ : "") + scNivx + scLu
         tSc += str.length(tSc + scSui) < 840 ? scSui : ""      // le relais coupe a 900 et compte 3 caracteres par ligne
         f_info(tSc, "PREPARATION", calc.f_jsens(scS))
 
