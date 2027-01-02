@@ -39,7 +39,7 @@ def rejeu(marche="BTC", cap="50"):
     r("    var float dL1 = na\n", "    var float dL1 = na\n    float hTr = ta.highest(high, math.max(TRAIT, 1))[1]\n    float bTr = ta.lowest(low, math.max(TRAIT, 1))[1]\n")
     r('"Variante", minval=0, maxval=3)', '"Variante", minval=0, maxval=3)\nfloat PALIER = input.float(1.0, "Palier", minval=0.5)\nint TRAIT = input.int(0, "Trait", minval=0)')
     return s + ("[eS, eE, eP, eB, eZ, eH, xF, xP, xS, xO, xT, xA] = request.security(syminfo.tickerid, \"1\", f_moteur())\n"
-                + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split()))
+                + "".join(f'plot({v}, "{v}", display=display.data_window)\n' for v in "eS eE eP eB eZ eH xF xP xS xO xT xA".split())) + 'plot(VARIANTE * 10000 + PALIER * 100 + TRAIT, "REGLAGE", display=display.data_window)\n'
 
 
 if __name__ == "__main__":
