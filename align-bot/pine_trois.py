@@ -1064,38 +1064,42 @@ def avec_accord(s, marche):
     le meme niveau pour les deux, ce que le moteur attend encore, et « confirme » seulement quand il entre. La regle d'entree ne change pas : DEBUT_MOTEUR n'avance pas."""
     for a, b in (
         # Le moteur dit ou il attend (niveau a toucher, autre bord, nom), pourquoi un bloc touche n'a pas donne d'entree, et le sens de sa MACD 1 min. Il ne relit rien de tout cela.
-        ("    var array<Bloc>  bks = array.new<Bloc>()\n", "    var array<Bloc>  bks = array.new<Bloc>()\n    var float moL = na\n    var float moLf = na\n    var string moLn = \"\"\n"
-         "    var float moS = na\n    var float moSf = na\n    var string moSn = \"\"\n    int moR = 0\n"),
-        ("    if barstate.isconfirmed\n        suH := ", "    if barstate.isconfirmed\n        moL := na\n        moS := na\n        suH := "),
+        ("    var array<Bloc>  bks = array.new<Bloc>()\n", "    var array<Bloc>  bks = array.new<Bloc>()\n    var string moLn = \"\"\n    var string moSn = \"\"\n    int moR = 0\n"),
+        # Les quatre champs du breaker block portent maintenant le bloc le plus proche que le moteur attend, order block ou breaker block.
+        ("    float bAb = na      // le breaker block le plus recent de chaque cote, en attente de son retest\n    float bAh = na\n    float bVb = na\n    float bVh = na\n",
+         "    var float bAb = na      // de chaque cote, le bloc le plus proche dont le moteur attend le retest\n    var float bAh = na\n    var float bVb = na\n    var float bVh = na\n"),
+        ("                if not ob and s == 1 and na(bAh)\n                    bAb := z.l\n                    bAh := z.p\n                if not ob and s == -1 and na(bVh)\n"
+         "                    bVb := z.p\n                    bVh := z.l\n", ""),
+        ("    if barstate.isconfirmed\n        suH := ", "    if barstate.isconfirmed\n        bAh := na\n        bVb := na\n        suH := "),
         ("                    pris := pris or bar_index - z.t > 30\n", "                    if (pris or bar_index - z.t > 30) and bkS == 0\n"
          "                        moR := s * (not pris ? 4 : (mcd - mcd[1]) * s <= 0 ? 1 : bon != s ? 2 : ob ? 3 : 5)\n                    pris := pris or bar_index - z.t > 30\n"),
         ("            if fini\n                array.remove(bks, y)\n", "            if z.t == -1 and not fini and (ob or z.m)" + (" and d240 != -s" if marche == "GOLD" else "") + "\n"
          "                string nm = (ob ? \"order block\" : \"breaker block\") + \" 15 min\"\n"
-         "                if s == 1 and n > nz(moL)\n                    moL := n\n                    moLf := ob ? z.p : z.l\n                    moLn := nm\n"
-         "                if s == -1 and n < nz(moS, 1e10)\n                    moS := n\n                    moSf := ob ? z.p : z.l\n                    moSn := nm\n"
+         "                if s == 1 and n > nz(bAh)\n                    bAh := n\n                    bAb := ob ? z.p : z.l\n                    moLn := nm\n"
+         "                if s == -1 and n < nz(bVb, 1e10)\n                    bVb := n\n                    bVh := ob ? z.p : z.l\n                    moSn := nm\n"
          "            if fini\n                array.remove(bks, y)\n"),
-        ("    string bkN = \"\"\n\n", "    string bkN = \"\"\n    float moL = na\n    float moLf = na\n    string moLn = \"\"\n    float moS = na\n    float moSf = na\n"
+        ("    string bkN = \"\"\n\n", "    string bkN = \"\"\n    string moLn = \"\"\n"
          "    string moSn = \"\"\n    int moR = 0\n    int mcS = 0\n\n"),
-        ("bVb, bVh, bkN) : na", "bVb, bVh, bkN, moL, moLf, moLn, moS, moSf, moSn, moR, int(math.sign(mcd - mcd[1]))) : na"),
+        ("bVb, bVh, bkN) : na", "bVb, bVh, bkN, moLn, moSn, moR, int(math.sign(mcd - mcd[1]))) : na"),
         # Un ATR 15 min avant le niveau : 9 minutes d'avance au milieu des 84 contacts rejoues (1,75 ATR : trop tot ; 0,5 ATR : 2 minutes).
         ("float scLoin = 1.75 * atr15      // plan et pre-alerte : 192 points le 1er janvier (27 decembre : « 150 a 200 points avant la zone »)\n", "float scLoin = atr15      // plan et pre-alerte : 9 minutes avant le contact, au milieu\n"),
         ("// Le declencheur est AU niveau, jamais plus loin", """// Le niveau du moteur, s'il en attend un a moins de 1,5 ATR 15 min, devient LE retest : trace, tableau et pre-alerte donnent le prix ou ALIGN peut entrer.
-bool moLv = math.min(low, low[1]) > etat.moL and close - etat.moL <= 1.5 * atr15
-bool moSv = math.max(high, high[1]) < etat.moS and etat.moS - close <= 1.5 * atr15
+bool moLv = math.min(low, low[1]) > etat.bAh and close - etat.bAh <= 1.5 * atr15
+bool moSv = math.max(high, high[1]) < etat.bVb and etat.bVb - close <= 1.5 * atr15
 if moLv
-    rtL2 := rtL < etat.moL - avance ? rtL : rtL2 < etat.moL - avance ? rtL2 : etat.moLf
-    rlB := etat.moLf
-    rlH := etat.moL
+    rtL2 := rtL < etat.bAh - avance ? rtL : rtL2 < etat.bAh - avance ? rtL2 : etat.bAb
+    rlB := etat.bAb
+    rlH := etat.bAh
     rlN := etat.moLn
     rlU := 0
-    rtL := etat.moL
+    rtL := etat.bAh
 if moSv
-    rtS2 := rtS > etat.moS + avance ? rtS : rtS2 > etat.moS + avance ? rtS2 : etat.moSf
-    rsB := etat.moS
-    rsH := etat.moSf
+    rtS2 := rtS > etat.bVb + avance ? rtS : rtS2 > etat.bVb + avance ? rtS2 : etat.bVh
+    rsB := etat.bVb
+    rsH := etat.bVh
     rsN := etat.moSn
     rsU := 0
-    rtS := etat.moS
+    rtS := etat.bVb
 var bool   scMo = false      // le niveau du scenario est celui du moteur
 var string scN  = ""
 var int    scW  = 0      // pourquoi le moteur n'est pas entre
@@ -1107,18 +1111,19 @@ float volX = volume / ta.sma(volume, 50)[1]
         ("            scOk := scOk or (close - f_tr()) * scS > 0", "            scOk := scOk or not scMo and (close - f_tr()) * scS > 0"),
         ("            if (close - scP) * scS < -slMax or not scOk and note", "            scW := scMo and etat.moR * scS > 0 ? math.abs(etat.moR) : 0\n            if scW > 0 or (close - scP) * scS < -slMax or not scOk and note"),
         ("            int a = math.abs(tch)\n            scS := tch != 0 ? tch : mvV", "            int a = math.abs(tch)\n"
-         "            int mo = (moLv and close - etat.moL <= scLoin ? 1 : 0) - (moSv and etat.moS - close <= scLoin ? 1 : 0)\n            scS := tch != 0 ? tch : mo != 0 ? mo : mvV"),
+         "            int mo = (moLv and close - etat.bAh <= scLoin ? 1 : 0) - (moSv and etat.bVb - close <= scLoin ? 1 : 0)\n            scS := tch != 0 ? tch : mo != 0 ? mo : mvV"),
         ("            scU := scS == 1 ? rlU[a] : rsU[a]\n", "            scU := scS == 1 ? rlU[a] : rsU[a]\n            scMo := scS == 1 ? moLv[a] : moSv[a]\n            scN := scS == 1 ? rlN[a] : rsN[a]\n"),
-        ("        scK := math.max(scK, nK)\n", "        scK := math.max(scK, nK)\n        if scT == time and scE == 2\n"
-         "            scZ := \"🧭 Au contact : surcharge 1, 3, 5 min \" + str.tostring(nK) + \" sur 3, MACD 1 min \" + f_fleche(etat.mcS) + \", volume x\" + str.tostring(volX, \"#.#\") + \"\\n\"\n"),
+        ("        scK := math.max(scK, nK)\n", "        scK := math.max(scK, nK)\n        if scT == time\n"
+         "            scZ := scE != 2 ? \"\" : \"🧭 Au contact : surcharge 1, 3, 5 min \" + str.tostring(nK) + \" sur 3, MACD 1 min \" + f_fleche(etat.mcS) + \", volume x\" + str.tostring(volX, \"#.#\") + \"\\n\"\n"),
         # Ce qui manque au moteur, et rien d'autre.
         ('string scMq = not scVif ? "" : ', 'string scMq = not scVif ? "" : scMo ? "⏳ Il manque : " + (scE == 1 ? "contact, " : "") + (etat.mcS == scS ? "" : "MACD 1 min, ")\n'
          '     + (str.startswith(scN, "b") ? (scK > 0 ? "" : "surcharge RSI, ") : d3brut != -scS and d5 != -scS ? "" : "3 et 5 min, ") + "bougie 1 min " + (scS == 1 ? "verte au-dessus de " : "rouge sous ") + f_px(scP)'
          ' + (d240 == -scS ? "\\n⚠️ 4 h contre" : "") : '),
         ('scE == 5 ? "Zone cassee', 'scW > 0 and scE == 5 ? "ALIGN n\'entre pas : " + array.get(array.from("MACD 1 min contre", "prix deja trop loin du niveau", "3 ou 5 min contre", "aucune bougie de confirmation en 30 min", "aucune surcharge RSI"), scW - 1) + ". Zone suivante attendue."\n     : scE == 5 ? "Zone cassee'),
         # « retest FAIBLE / BON » retire : sur les 83 contacts des blocs du moteur, la surcharge au contact ne separe rien (42, 41 et 38 % tiennent). Les valeurs, sans verdict.
-        ('" sur 3, retest " + array.get(array.from("FAIBLE", "BON", "BON", "RISQUE, ca pousse encore"), scK)', '" sur 3"'),
-        ('"\\n" + scNivx + scLu\n', '"\\n" + (scMo and (scE == 2 or scE == 3) ? scZ : "") + scNivx + scLu\n'),
+        ('string scForce = scE < 2 or scE > 3 ? "" : "\\n⚡ Surcharge 1, 3, 5 min : " + str.tostring(scK) + " sur 3, retest " + array.get(array.from("FAIBLE", "BON", "BON", "RISQUE, ca pousse encore"), scK)\n', ""),
+        (' + " en bas" + scForce + scDol\n', ' + " en bas" + scDol\n'), ("ACTION : \" + scAction + \"\\n\" + scNivx", "ACTION : \" + scAction + \"\\n\" + scZ + scNivx"),
+        ('"\\n" + scNivx + scLu\n', '"\\n" + scZ + scNivx + scLu\n'),
         # Telegram : pre-alerte seulement la ou le moteur peut entrer ; « confirme » n'est plus un message, c'est l'entree elle-meme.
         ("    bool scNeuve = scK < 3 and (", "    bool scNeuve = (scMo or scU > 0 and d240 != -scS and f_zoneEntree(scU, scS)) and scK < 3 and ("),
         (' : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, "', ""),
