@@ -505,3 +505,23 @@ A corriger (pas fait) :
 1. 15 h 09 : SHORT annule avec « Zone cassee, ou marche reparti contre », alors que le marche etait parti dans le sens du short (46806 a 46582) sans revenir a l'entree. Le motif affiche est faux.
 2. Le message de zone dit encore « entree a la cloture de cette bougie » ; la regle est « puis entree au retour sur la ligne ».
 3. 15 h 05, samedi : le compte rendu de news donne une reaction de l'or alors que son marche est ferme.
+
+### 2 janvier 2027, 15 h 33 a 17 h 32 : pre-alerte figee, etiquettes reliees, Aligne avant le retournement, Fibonacci du dernier grand sommet
+
+PRODUCTION (TradingView, trois pages enregistrees)
+- BTC v99 (alerte 6417497342), GOLD v87 (6417497341), DOLLAR v71 (6417497355), bibliotheque privee v9 (789f00e14e019e9b). Anciennes alertes supprimees. Sources exactes : `align-bot/pine/installes/`.
+- Moteur (`f_moteur`) identique au caractere pres entre v97 et v99 : aucune regle d'entree, de SL ou de TP changee.
+- Pre-alerte : entree, SL, TP, TopStep et VT Markets ne bougent plus jusqu'a l'entree ou l'annulation. Retests short et long toujours affiches. Etiquettes reliees a leur prix par un trait de leur couleur.
+- CME et COMEX arrivent avec 10 minutes de retard sur cet abonnement : l'ecart TopStep compare la minute d'il y a un quart d'heure.
+- 16 h 51 : VENTE 46669.35 annoncee sur Telegram, zone traversee par une seule bougie, aucune annulation envoyee. Corrige : chaque pre-alerte garde sa reference jusqu'a sa fin (`avec_fin_annoncee`).
+- Preuve reelle v97 : pre-alerte 47104.98 a 16:55:00 sur TradingView, 16:55:15 sur Telegram, memes prix.
+
+ANALYSE
+- Fibonacci : partait d'un mouvement de 2 ATR. Maintenant le dernier vrai sommet encore au-dessus du prix (chute de 3 ATR), puis le plus bas depuis ; zone de vente de 50 a 100 %. L'inverse quand le marche baisse.
+- Verifie contre un calcul separe a 17 h 14 : BTC 1, 3, 5 min 47098.34 > 46085.91 ; 15 min 47222.21 > 46085.91 ; 1 h et 4 h 44606.12 / 44473.88 > 51628.05 ; jour 40869.49 > 51628.05 ; semaine 38514.16 > 126230.09.
+- Defaut trouve ensuite (15 min, 17 h 20) : la meche d'avant le sommet, sur la meme bougie, comptait comme un repli. Corrige en v9.
+- Aligne : RSI a 90 % de ses derniers sommets, surcharge 80 %, MACD essouffle de 15 % (50 % avant : trop tard), prix dans la zone Fibonacci.
+
+SIMULATION (10 000 bougies par unite, sans regarder le futur, frais non comptes ; 50 % = hasard)
+- Grands retournements signales entre 5 bougies avant et 2 apres, niveau 3/4 : BTC 26 % > 44 %, or 30 % > 44 %. Signal donne trop tard : 5 a 10 % en general.
+- Le prix part ensuite dans le sens annonce environ une fois sur deux : ce n'est toujours pas une entree.
