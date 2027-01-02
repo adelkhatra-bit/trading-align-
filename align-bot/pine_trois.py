@@ -2026,6 +2026,19 @@ def avec_plan_range(s):
 """)
 
 
+def avec_confirme_cote(s, marche):
+    """2 janvier 2027, 21 h 06 : « short confirme, pousse-le un peu plus sur le cote. Tu le pousses du cote a l'entree de l'order block, ou il y a marque order block ». Le CONFIRME quitte
+    le milieu des bougies pour le bord gauche des order blocks (60 bougies). Ses voisins (ANNULE, ENTREE, SL, TP prevus) prennent la meme colonne : sinon ils se couvriraient. Rien d'autre."""
+    a = "bar_index - (i > 4 ? 15 : 50), v, i == 5"
+    assert s.count(a) == 1, s.count(a)
+    s = s.replace(a, "bar_index - 62, v, i == 5")
+    if marche != "DOLLAR":
+        for a, b in (("f_eti(etR, etF, etU, bar_index - 15, tV, ", "f_plan(etR, etF, plE, plF, plD, etU, bar_index - 62, tV, "), ("etU, bar_index - 50, tN, ", "etU, bar_index - 62, tN, ")):
+            assert s.count(a) == 1, (marche, a, s.count(a))
+            s = s.replace(a, b)
+    return s
+
+
 def avec_cloture_attendue(s):
     """La ligne 1 min suit aussi la cloture que le texte du tableau demande d'attendre : elle clignote jusqu'au declencheur, et prend la couleur du moteur quand LUI confirme. Une fois le
     declencheur passe, elle redevient celle de son unite : 18 h 23, verte pour le scenario long a cote d'un SHORT PRET en 1 min."""
@@ -2172,7 +2185,7 @@ def avec_annonce_tenue(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return avec_annonce_tenue(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)), marche)
+        return avec_confirme_cote(avec_annonce_tenue(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche)
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -2181,7 +2194,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_annonce_tenue(avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche)
+    return avec_confirme_cote(avec_annonce_tenue(avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche), marche), marche)
 
 
 def _toujours(l, fixes):
