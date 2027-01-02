@@ -1,6 +1,6 @@
 //@version=6
 indicator("TABLEAU GOLD", shorttitle="TABLEAU GOLD", overlay=true, max_lines_count=120, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
-import adel_khatra/ALIGN_TABLEAU_CALCULS/8 as calc
+import adel_khatra/ALIGN_TABLEAU_CALCULS/9 as calc
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT

@@ -12,7 +12,7 @@ from test_script_taille import mots
 
 V64 = p.OFFICIEL.read_text(encoding="utf-8")
 
-MOTEURS = {'GOLD': 'e5060258e6aaa460', 'BTC': 'cf1d91b064a29616', 'DOLLAR': '52aeb3e94241d61e'}
+MOTEURS = {'GOLD': '35ebede7ddfe3460', 'BTC': 'aa4348311317b2fe', 'DOLLAR': '69da6f9cee582d21'}
 
 
 class TroisTableaux(unittest.TestCase):
@@ -620,7 +620,7 @@ class DernierGrandSommet(unittest.TestCase):
         self.assertIn("ta.rsi(close, 14) > 50 ? vente : achat", f)
         self.assertIn("int vente = f_jambe(-1)", f)
         self.assertIn("hi - ba >= 3 * a", f)      # un vrai sommet ou creux : 3 ATR, comme l'outil automatique de TradingView
-        self.assertIn("bool zone = lo <= (p0 + p1) / 2", f)
+        self.assertIn("bool zone = re <= (p0 + p1) / 2", f)
         self.assertIn('"zone" + m', f)
 
     def test_pret_veut_les_quatre_dans_le_meme_sens(self):

@@ -386,7 +386,8 @@ f_jambe(int x) =>
         bool neuf = na(o0) or p0 != o0 or p1 != o1
         o0 := p0
         o1 := p1
-        rt := neuf ? lo : math.min(rt, lo)
+        float re = hi >= p1 ? close * x : lo      // la bougie de l'extreme : sa meche opposee est d'AVANT lui, ce n'est pas un repli (15 min, 17 h 20 : 78.6 % affiche pour 28 %)
+        rt := neuf ? re : math.min(rt, re)
         if neuf
             tj := 0
             cf := 0
@@ -405,7 +406,7 @@ f_jambe(int x) =>
             else if cf == 1 and close * x - l < -0.25 * a
                 cf := 2
                 tc := bar_index
-        bool zone = lo <= (p0 + p1) / 2
+        bool zone = re <= (p0 + p1) / 2
         int e = cf == 1 and bar_index - tc <= 5 ? 5 : cf == 2 and bar_index - tc <= 3 ? 6 : tj > 0 and cf == 0 and bar_index - tb <= 3 ? (reagit ? 3 : 2) : zone ? 4 : 0
         int j = tj
         if e == 0 and tj < 5
