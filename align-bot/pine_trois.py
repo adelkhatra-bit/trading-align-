@@ -2176,63 +2176,60 @@ COLONNES = """f_court(string txt) =>
         int n = 0
         for m in str.split(l, " ")
             int k = str.length(m)
-            bool v = n > 0 and n + k > 21
+            bool v = n > 0 and n + k > 24
             o += (n == 0 ? "" : v ? "\\n" : " ") + m
             n := v ? k : n + k + 1
         s += (s == "" ? "" : "\\n") + o
     s
-f_eti(array<float> r, array<box> bs, array<line> fs, float u, int x, float y, string txt, color fond, color encre, color fil) =>
-    int c = x < bar_index ? 0 : x > bar_index + 20 ? 1 : 2
+f_eti(array<float> r, array<label> ls, array<line> fs, float u, float y, string txt, color fond, color encre, color fil) =>
     string s = f_court(txt)
-    color f = na(fond) or color.t(fond) > 60 ? #131722 : color.new(fond, 0)
-    color b = not na(fil) ? fil : f == #131722 ? encre : f
-    int x0 = bar_index + 16 + 40 * c
+    color f = na(fond) or color.t(fond) > 60 ? #131722 : fond
+    color b = not na(fil) ? fil : f == #131722 ? encre : color.new(fond, 0)
     float e = array.get(r, 0) - array.get(r, 1)
-    float ya = math.max(math.min(y, array.get(r, 0) + 0.15 * e), array.get(r, 1) - 0.15 * e)
-    array.push(bs, box.new(x0, y, x0 + 34, y, border_color=b, bgcolor=f, text=s, text_size=size.auto, text_color=encre))
-    array.push(fs, line.new(x0 - 5, ya, x0, y, color=b, width=2))
-    array.push(r, c)
+    float ya = math.max(math.min(y, array.get(r, 0) + 0.12 * e), array.get(r, 1) - 0.12 * e)
+    array.push(ls, label.new(bar_index + 16, y, s, style=label.style_label_left, color=f, textcolor=encre))
+    array.push(fs, line.new(bar_index + 11, ya, bar_index + 16, y, color=b, width=2))
     array.push(r, y)
-    array.push(r, array.size(str.split(s, "\\n")))
+    array.push(r, array.size(str.split(s, "\\n")) + 0.8)
     array<int> o = array.new<int>()
-    float tot = 0
-    for i = 0 to array.size(bs) - 1
-        if array.get(r, 2 + 3 * i) == c
-            int k = 0
-            for j in o
-                k += array.get(r, 3 + 3 * j) >= array.get(r, 3 + 3 * i) ? 1 : 0
-            array.insert(o, k, i)
-            tot += array.get(r, 4 + 3 * i) + 0.5
+    for i = 0 to array.size(ls) - 1
+        int k = 0
+        for j in o
+            k += array.get(r, 2 + 2 * j) >= array.get(r, 2 + 2 * i) ? 1 : 0
+        array.insert(o, k, i)
     int m = array.size(o)
-    float un = math.min(0.85 * u, 1.14 * e / tot)
-    array<float> a = array.new<float>(m, 0.0)
-    array<float> z = array.new<float>(m, 0.0)
-    for i = 0 to m - 1
-        int k = array.get(o, i)
-        float h = (array.get(r, 4 + 3 * k) + 0.5) * un
-        float d = array.get(r, 3 + 3 * k) + h / 2
-        array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - (array.get(r, 4 + 3 * array.get(o, i - 1)) + 0.5) * un))
-    for i = m - 1 to 0
-        int k = array.get(o, i)
-        float h = (array.get(r, 4 + 3 * k) + 0.5) * un
-        float d = array.get(r, 3 + 3 * k) + h / 2
-        array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
-    float q = array.get(r, 0) + 0.09 * e
-    for i = 0 to m - 1
-        int k = array.get(o, i)
-        q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
-        array.set(a, i, q)
-        q -= (array.get(r, 4 + 3 * k) + 0.5) * un
-    q := array.get(r, 1) - 0.09 * e
-    for i = m - 1 to 0
-        int k = array.get(o, i)
-        float h = array.get(r, 4 + 3 * k) * un
-        q := math.max(q + h + 0.5 * un, array.get(a, i))
-        box.set_lefttop(array.get(bs, k), x0, q)
-        box.set_rightbottom(array.get(bs, k), x0 + 34, q - h)
-        line.set_xy2(array.get(fs, k), x0, q - h / 2)
+    for c = 0 to m > 1 ? 1 : 0
+        float tot = 0
+        for i = c to m - 1 by 2
+            tot += array.get(r, 3 + 2 * array.get(o, i))
+        bool petit = tot * 0.65 * u > 1.2 * e
+        float un = math.min((petit ? 0.52 : 0.65) * u, 1.2 * e / tot)
+        array<float> a = array.new<float>(m, 0.0)
+        array<float> z = array.new<float>(m, 0.0)
+        int n = m - 1 - (m - 1 - c) % 2
+        for i = c to n by 2
+            float h = array.get(r, 3 + 2 * array.get(o, i)) * un
+            float d = array.get(r, 2 + 2 * array.get(o, i)) + h / 2
+            array.set(a, i, i == c ? d : math.min(d, array.get(a, i - 2) - array.get(r, 3 + 2 * array.get(o, i - 2)) * un))
+        for i = n to c by 2
+            float h = array.get(r, 3 + 2 * array.get(o, i)) * un
+            float d = array.get(r, 2 + 2 * array.get(o, i)) + h / 2
+            array.set(z, i, i == n ? d : math.max(d, array.get(z, i + 2) + h))
+        float q = array.get(r, 0) + 0.12 * e
+        for i = c to n by 2
+            q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
+            array.set(a, i, q)
+            q -= array.get(r, 3 + 2 * array.get(o, i)) * un
+        q := array.get(r, 1) - 0.1 * e
+        for i = n to c by 2
+            int k = array.get(o, i)
+            float h = array.get(r, 3 + 2 * k) * un
+            q := math.max(q + h, array.get(a, i))
+            label.set_xy(array.get(ls, k), bar_index + 16 + 41 * c, q - h / 2)
+            label.set_size(array.get(ls, k), petit ? size.tiny : size.small)
+            line.set_xy2(array.get(fs, k), bar_index + 16 + 41 * c, q - h / 2)
     label(na)
-f_boite(box b, array<box> bs, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string tx, string voulu) =>
+f_boite(box b, array<label> ls, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string tx, string voulu) =>
     string txt = box.get_right(b) - box.get_left(b) < 40 ? f_court(tx) : tx
     box.set_text(b, txt)
     float h = (array.size(str.split(txt, "\\n")) + 0.2) * 0.85 * u
@@ -2249,7 +2246,7 @@ f_boite(box b, array<box> bs, array<line> fs, color c, array<float> places, arra
             array.push(r, d)
     if ou == ""
         box.set_text(b, "")
-        f_eti(places, bs, fs, u, bar_index - 62, (haut + bas) / 2, tx, color(na), color.white, color.new(c, 0))
+        f_eti(places, ls, fs, u, (haut + bas) / 2, tx, color(na), color.white, color.new(c, 0))
     else
         box.set_text_valign(b, ou)
     b
@@ -2281,8 +2278,8 @@ def _args(s, i):
 
 def avec_colonnes(s, marche):
     """2 janvier 2027, 20 h 40 et 20 h 43 : « range les etiquettes, qu'on voie le graphique, sans qu'elles se mettent l'une sur l'autre, meme dans les grosses unites ; short confirme, pousse-le sur le cote ».
-    Plus aucune etiquette sur les bougies : deux colonnes apres la derniere, rangees par prix, memes textes et memes couleurs, un trait vers le prix. Ce sont des cadres poses en prix et en bougies : a
-    n'importe quel zoom et dans n'importe quelle unite, ils ne se touchent pas et leur texte s'ajuste. Affichage seulement."""
+    20 h 52 : « une a droite, une a gauche, bien aligne, remets comme c'etait avant ». Les memes etiquettes, plus aucune sur les bougies : rangees par prix apres la derniere, une dans la colonne de gauche,
+    la suivante dans celle de droite, en face de leur prix, avec leur trait. Affichage seulement."""
     def r(a, b, n=1):
         nonlocal s
         assert s.count(a) == n, (marche, s.count(a), a[:120])
@@ -2299,19 +2296,18 @@ def avec_colonnes(s, marche):
             assert len(der) == 2, der
         j = re.compile(r"\n(?=\S)").search(s, i).start() + 1
         s = s[:i] + s[j:]
-    r("array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\narray<float> etR = array.new<float>()\n", "array<float> etR = array.from(ta.highest(200), ta.lowest(200))\n")
-    r("float etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n", "float etU = 0.04 * (ta.highest(200) - ta.lowest(200))\n")
-    r("var array<label> etL = array.new<label>()\n", "var array<box> etB = array.new<box>()\n")
-    r("    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n", "    while array.size(etB) > 0\n        box.delete(array.pop(etB))\n")
-    s = s.replace("etL, etF,", "etB, etF,").replace("f_plan(etR, etF, plE, plF, plD, etU,", "f_eti(etR, etB, etF, etU,").replace("f_eti(etR, etF, etU,", "f_eti(etR, etB, etF, etU,")
+    r("array<label> plE = array.new<label>()\narray<line> plF = array.new<line>()\narray<float> plD = array.new<float>()\narray<float> etR = array.new<float>()\n", "array<float> etR = array.from(ta.highest(250), ta.lowest(250))\n")
+    r("float etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n", "float etU = 0.04 * (ta.highest(250) - ta.lowest(250))\n")
+    s = s.replace("f_plan(etR, etF, plE, plF, plD, etU,", "f_eti(etR, etL, etF, etU,").replace("f_eti(etR, etF, etU,", "f_eti(etR, etL, etF, etU,")
     k = 0
     while True:      # le style de bulle ne sert plus
-        k = s.find("f_eti(etR, etB, etF, etU,", k)
+        k = s.find("f_eti(etR, etL, etF, etU,", k)
         if k < 0:
             break
         a, fin = _args(s, k + 5)
         assert len(a) == 11, (len(a), s[k:k + 200])
-        s = s[:a[7][0] - 1] + s[a[7][1]:]
+        s = s[:a[7][0] - 1] + s[a[7][1]:]      # le style, puis la bougie : la colonne se choisit toute seule
+        s = s[:a[4][0] - 1] + s[a[4][1]:]
         k += 10
     # les traits s'arretent avant les colonnes
     s = s.replace("bar_index + 30, ", "bar_index + 12, ").replace("bar_index + 14, prix", "bar_index + 12, prix").replace("bar_index + 44, rpM, color", "bar_index + 12, rpM, color").replace("line.new(bar_index - 50, v, x, v, color=c", "line.new(bar_index - 50, v, bar_index + 12, v, color=c")
@@ -2329,13 +2325,13 @@ def avec_colonnes(s, marche):
         assert len(a) == 5, (len(a), s[k:k + 200])
         s = s[:a[4][0] - 1] + s[fin:]
         k += 10
+    s, n = re.subn(r"(?m)^    int x = bar_index \+ \(str\.startswith\(nom, \"50\"\).*\n", "", s)
+    assert n == 1, n
     s, n = re.subn(r"(?m)^ +if suiEntree\n +label\.set_style\(.*\n", "", s)
     assert n == (0 if marche == "DOLLAR" and "suiEntree" not in s else 1), n
     s = s.replace("        label b1 = f_barre(", "        f_barre(")
     for v in ("suiEntree", "suiDessus"):
         s = re.sub(rf"(?m)^ +bool {v} = .*\n", "", s)
-    s, n = re.subn(r"max_boxes_count=\d+", "max_boxes_count=200", s)
-    assert n == 1
     return s
 
 

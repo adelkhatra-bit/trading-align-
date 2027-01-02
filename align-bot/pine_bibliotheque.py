@@ -1,4 +1,4 @@
-"""Version 15 de la bibliotheque privee de calculs : la version 14 publiee, ou les etiquettes se rangent en trois colonnes apres la derniere bougie (fonctions de AJOUTS).
+"""Version 15 de la bibliotheque privee de calculs : la version 14 publiee, ou les etiquettes se rangent en deux colonnes apres la derniere bougie (fonctions de AJOUTS).
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
