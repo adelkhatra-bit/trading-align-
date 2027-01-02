@@ -25,7 +25,13 @@ class BibliothequeV2(unittest.TestCase):
         v4 = b.V4.read_text(encoding="utf-8")
         self.assertEqual(hashlib.sha256(v4.encode()).hexdigest()[:16], "ce1f8d059439aa02")
         self.assertTrue(v4.startswith(v3.rstrip("\n")))
-        self.assertTrue(self.texte.startswith(v4.rstrip("\n")))
+        v5 = b.V5.read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(v5.encode()).hexdigest()[:16], "c009f7cf9829fa7a")
+        self.assertTrue(v5.startswith(v4.rstrip("\n")))
+        nu = lambda x: {f: b._nu(b._code(x.replace("export f_", "f_"), f)) for f in c.fonctions(x.replace("export f_", "f_"))}
+        avant, apres = nu(v5), nu(self.texte)
+        self.assertEqual({f for f in apres if avant.get(f) != apres[f]}, set(b.REFAITES))
+        self.assertEqual(set(avant), set(apres))
         self.assertEqual(self.texte, b.construire())
 
     def test_chaque_fonction_deplacee_a_le_code_exact_du_tableau(self):

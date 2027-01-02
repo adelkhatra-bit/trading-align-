@@ -1676,7 +1676,10 @@ ETI = """f_eti(array<float> r, array<line> fils, float u, int x, float y, string
     int q = x - bar_index
     int p = x
     float dy = 0
-    for k = 0 to 15
+    for k = 0 to 15      // sa place, la colonne d'a cote, puis un demi-cran d'un cote, de l'autre, un cran...
+        int m = int(k / 2)
+        p := k % 2 == 0 or q > 60 ? x : q < 0 ? x - 38 : 2 * bar_index + 54 - x
+        dy := (m % 2 == 1 ? 1 : -1) * int((m + 1) / 2) * 0.5 * h * (bas ? -1 : 1)
         bool pris = false
         int n = array.size(r)
         if n > 0
@@ -1684,8 +1687,6 @@ ETI = """f_eti(array<float> r, array<line> fils, float u, int x, float y, string
                 pris := pris or math.abs(array.get(r, i) - p) < (q < 0 ? 37 : 30) and b0 + dy < array.get(r, i + 2) and b0 + dy + h > array.get(r, i + 1)
         if not pris
             break
-        p := k % 2 == 1 or q > 60 ? x : q < 0 ? x - 38 : 2 * bar_index + 54 - x
-        dy := int((k + 1) / 2) * 0.35 * h * (bas ? -1 : 1)
     array.push(r, p)
     array.push(r, b0 + dy)
     array.push(r, b0 + dy + h)
@@ -1804,7 +1805,7 @@ def avec_etiquettes(s, marche):
     assert s.count("max_lines_count=60") == 1
     s = s.replace("max_lines_count=60", "max_lines_count=120")
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.065 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 
 
 def avec_jour(s, marche):

@@ -1,6 +1,6 @@
 //@version=6
 indicator("TABLEAU DOLLAR", shorttitle="TABLEAU DOLLAR", overlay=true, max_lines_count=120, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
-import adel_khatra/ALIGN_TABLEAU_CALCULS/5 as calc
+import adel_khatra/ALIGN_TABLEAU_CALCULS/6 as calc
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -1386,7 +1386,7 @@ if barstate.islast
         label.delete(array.pop(etL))
     while array.size(etF) > 0
         line.delete(array.pop(etF))
-float etU = 0.065 * (ta.highest(300) - ta.lowest(300))
+float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 f_prixTop(float v) => str.tostring(v + ecartTop, format.mintick)

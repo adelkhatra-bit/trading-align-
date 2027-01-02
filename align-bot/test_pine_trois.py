@@ -407,12 +407,11 @@ class TroisTableaux(unittest.TestCase):
             pris = []
             for _ in range(rng.randint(2, 7)):
                 x, h, y = rng.choice((10, 44, 44, 74)), rng.uniform(.05, .25), rng.uniform(0, 1)
-                q, dy = x, 0
                 for k in range(16):
+                    n = k // 2
+                    q, dy = x if k % 2 == 0 or x > 60 else 54 - x, (1 if n % 2 else -1) * ((n + 1) // 2) * .5 * h
                     if not any(abs(a - q) < 30 and y + dy < d and y + dy + h > c for a, c, d in pris):
                         break
-                    q = 54 - x if k % 2 == 0 and x < 60 else x
-                    dy = (k + 1) // 2 * .35 * h
                 libre += not any(abs(a - q) < 30 and y + dy < d and y + dy + h > c for a, c, d in pris)
                 total += 1
                 pris.append((q, y + dy, y + dy + h))
