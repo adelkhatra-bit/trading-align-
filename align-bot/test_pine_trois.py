@@ -397,6 +397,8 @@ class TroisTableaux(unittest.TestCase):
             self.assertIn("float scLoin = atr15 ", t)
             self.assertIn("bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3", t)
             self.assertNotIn("RETEST CONFIRME, ", t)
+            self.assertIn("(scE == 2 and scU < 0 or (time - nz(scBip) >= 1200000", t)      # contact d'un bloc du moteur : toujours dit
+            self.assertNotIn("time - scBip >= 14400000", t)      # scBip efface : le meme niveau etait muet pour toujours
             self.assertIn('scSuite = not scDit or scU >= 0 and math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 ? "" :', t)      # zone repere : aucun message
             self.assertNotIn('"FAIBLE", "BON"', t)
             self.assertIn('timestamp("Europe/Paris", 2027, 1, 2, 1, 0)', t)
@@ -440,7 +442,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 31510 if m == "BTC" else 31400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 31530 if m == "BTC" else 31400)      # le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 

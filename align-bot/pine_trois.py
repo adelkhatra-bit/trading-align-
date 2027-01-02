@@ -1126,6 +1126,10 @@ float volX = volume / ta.sma(volume, 50)[1]
         # Telegram : pre-alerte seulement la ou le moteur peut entrer ; « confirme » n'est plus un message, c'est l'entree elle-meme.
         ("    bool scNeuve = scK < 3 and (", "    bool scNeuve = (scU < 0 or scU > 0 and scZe and d240 != -scS) and scK < 3 and ("),
         (' : scVif and scOk and not scOk[1] ? "✅ RETEST CONFIRME, "', ""),
+        # 11 h 16, 2 janvier : 47061.19, annonce a 6 h 54, touche sans un mot. Une annulation efface scBip ; « time - na » vaut faux : le meme niveau n'etait plus jamais annonce.
+        # L'heure de la derniere pre-alerte du meme cote ne s'efface pas. Un bloc du moteur ne se touche qu'une fois : son contact est toujours dit.
+        ("and (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - scBip >= 14400000)",
+         "and (scE == 2 and scU < 0 or (time - nz(scBip) >= 1200000 or scP * scS * scBipB < 0) and (math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 or time - nz(scS == 1 ? scPreL : scPreS) >= 14400000))"),
         # 6 h 02 et 7 h 19, 2 janvier : « RETEST EN COURS, LONG » sur une zone repere, parce qu'un SHORT avait ete annonce. La suite ne suit que le niveau annonce, ou un bloc du moteur.
         ('string scSuite = not scDit ? "" :', 'string scSuite = not scDit or scU >= 0 and math.abs(scP * scS - nz(scBipB)) > 0.25 * atr15 ? "" :'),
     ):

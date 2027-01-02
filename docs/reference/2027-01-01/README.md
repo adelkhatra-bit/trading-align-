@@ -411,3 +411,8 @@ Breaker block 15 min : order block cassé en clôture, structure cassée dans le
 - Retour à l'entrée après 1 / 1,5 / 2 / 3 fois le risque / jamais : +151, +83, +223, +252, +184. Ce n'est pas la cause.
 - TP 1 atteint 15 fois sur 33, TP 2 5 fois, TP 3 1 fois. Après TP 1, la position revient souvent à l'entrée. Tout sortir au TP 1 : +577 (+333 puis +244), +247 avec 20 points de frais. Moitié : +364. Un tiers : +293.
 - Limites : 33 trades, une seule période, plusieurs réglages essayés sur les mêmes données.
+
+### 11 h 16 : niveau annoncé, touché, aucun message (défaut trouvé, correction prête, PAS installée)
+- 47061.19, annoncé à 6 h 54, touché à 11 h 16, cassé à 11 h 17 (clôture 47214). Rien sur Telegram.
+- Cause : une annulation efface `scBip` ; « time - na >= 4 h » vaut faux, donc le même niveau n'était plus jamais annoncé. Correction : l'heure de la dernière pré-alerte du même côté, et le contact d'un bloc du moteur toujours dit. Cas de la matinée rejoué : avant muet, après annoncé. Règle d'entrée inchangée.
+- Graphique BTC : la mise en page enregistrée était revenue à la version 87 (étude EDmGuO), sans doute réenregistrée par une autre page ouverte. Version 89 reposée, vérifiée après rechargement.
