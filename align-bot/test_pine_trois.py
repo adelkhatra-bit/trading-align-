@@ -237,7 +237,7 @@ class TroisTableaux(unittest.TestCase):
             trace = t[t.index("\n    if scPres\n") + 1:t.index("if barstate.islast and bonneUT and voirScen\n")]
             self.assertIn('"A SURVEILLER", "SL", "TP 1", "TP 2", "TP 3")', t)
             self.assertIn("color cP2 = i == 5 ? color.aqua : i == 6 ? color.orange : i == 1 ? #b8560b : i == 0 and scE > 1", trace)
-            self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted)", trace)
+            self.assertIn("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? (scE > 1", trace)
             self.assertIn('" prevu\\n" + ' + ("calc.f_px(v)" if m == "DOLLAR" else "f_trio(v)"), trace)
             self.assertNotIn("RETEST", "".join(re.findall(r'"[^"]*"', trace)))
             self.assertIn("            if scPres\n                table.cell_set_text(t, 0, i + 3 + DECAL, array.get(scMots, i) + \" prevu\")", t)
@@ -452,7 +452,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertEqual(re.findall(r"(?m)^ *gel := (.*)$", code), (["zP"] if m != "DOLLAR" else []) + ["array.from(scP, scSL, scT1, scT2, scT3)"], m)      # a la naissance du plan, nulle part ailleurs
             self.assertIn("if bonneUT and barstate.isconfirmed\n    if scN == time and not scZo\n        gel := ", t)
             self.assertEqual(len(re.findall(r"(?m)^ *scP +:= ", code)), 2 if m != "DOLLAR" else 1)
-            self.assertIn("else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS and not scDit)", t)
+            self.assertRegex(t, r"else if tenu \? tch != 0(?: and not scDit)? : scE <= 1 or tch != 0 and \(scE == 5 or tch != scS(?: and not scDit)?\)")
             self.assertNotIn("scAs", t)      # un seul plan : celui de la zone annoncee devient celui du scenario
             if m != "DOLLAR":
                 self.assertEqual(re.findall(r"(?m)^ *ecF := (.*)$", code), ["ecartTop"] * 3)
@@ -659,12 +659,13 @@ class ClotureEtPlan(unittest.TestCase):
 
     def test_un_plan_annonce_reste_trace_et_un_repere_se_dit(self):
         """2 janvier 2027, 19 h 47 : « on recoit une prealerte et je vois pas le pre-tracage »."""
-        for m in p.MARCHES:
+        self.assertIn("? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray", p.final("DOLLAR"))
+        for m in ("BTC", "GOLD"):
             s = p.final(m)
             self.assertIn("bool autreN = not scDit and", s)
             self.assertIn("else if tenu ? tch != 0 and not scDit :", s)
             self.assertIn("time - scT > (scDit ? 3600000 : 14400000)", s)
-            self.assertEqual("REPERE, pas d'entree" in s, m != "DOLLAR")
+            self.assertIn("REPERE, pas d'entree", s.replace("\\'", "'"))
             self.assertIn("? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray", s)
 
 

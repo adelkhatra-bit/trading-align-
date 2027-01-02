@@ -2871,12 +2871,12 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
         // 13 h 48 : la zone 49312 casse et la suivante, 49199, est touchee sur la meme bougie ; la pause de 3 minutes la cachait.
         // Meme cote, niveau egal ou plus proche du prix : rien de neuf (15 h 04, deuxieme « confirme » ; 13 h 55, surcharge remise a zero).
         bool tenu = scFix and scE == 1
-        if tenu and (tch == 0 or scDit and tch != scS)
+        if tenu and tch == 0
             float memeC = scS == 1 ? natL : natS
             float ici = math.abs(close - scP) / scLoin
-            bool autreN = not scDit and ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
+            bool autreN = ici > 1.25 and (math.abs(close - (scS == 1 ? natS : natL)) <= scLoin or math.abs(memeC - scP) > 2 * avance and math.abs(close - memeC) <= scLoin)
             bool perdu = (close - array.get(gel, 1)) * scS < 0      // SL franchi sans contact : annule, et dit
-            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > (scDit ? 3600000 : 14400000)
+            if perdu or autreN or scVu and ici > 1.5 and (close - array.get(gel, 2)) * scS >= 0 or time - scT > 14400000
                 scFix := false      // plan annule : le suivant est choisi a la minute d'apres
                 scE := perdu or scVu and not autreN ? 5 : 0
                 scT := time
@@ -2884,7 +2884,7 @@ if bonneUT and barstate.isconfirmed and not na(atr15)
             scE := 2
             scK := 0
             scT := time
-        else if tenu ? tch != 0 and not scDit : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
+        else if tenu ? tch != 0 : scE <= 1 or tch != 0 and (scE == 5 or tch != scS)
             scFix := false
             scZo := false
             scVu := false

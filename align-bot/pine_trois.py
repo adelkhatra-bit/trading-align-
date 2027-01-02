@@ -2150,6 +2150,8 @@ def avec_annonce_tenue(s, marche):
                  ("    if scNeuve\n        scDit  := true\n", "    if scNeuve\n        scDit  := true\n        scVu   := scFix      // annonce = trace, des la meme minute\n"),
                  (": i == 1 ? #b8560b : color.gray", f": i == 1 ? #b8560b : i == 0 and {cli} ? (int(timenow / 1000) % 2 == 0 ? color.lime : color.yellow) : color.gray"),
                  ("width=i == 1 ? 3 : i == 0 ? 2 : 1, style=line.style_dotted))", f"width=i == 1 ? 3 : i == 0 ? ({cli} ? 4 : 2) : 1, style=line.style_dotted))")):
+        if dol and "scDit" in b:      # le dollar n'annonce rien sur Telegram : rien a tenir
+            continue
         assert s.count(a) == 1, (marche, s.count(a), a)
         s = s.replace(a, b)
     if not dol:
