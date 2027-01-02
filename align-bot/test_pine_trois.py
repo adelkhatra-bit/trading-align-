@@ -315,7 +315,7 @@ class TroisTableaux(unittest.TestCase):
             self.assertNotIn("Ecart VT", t)
             self.assertEqual(t.count("f_trio("), 0 if m == "DOLLAR" else 9)      # definition, 2 retests, 50 %, entrees prevues, SL, TP, CONFIRME et ANNULE ; le dollar n'est cote ni chez TopStep ni chez VT
             self.assertEqual(t.count("table.cell_set_text(t, 5, "), 0 if m == "DOLLAR" else 1)
-            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_eti" not in l and "f_marque" not in l and "=>" not in l])
+            self.assertFalse([l for l in t.split("\n") if "f_trio(" in l and "f_poser(" not in l and "f_marque" not in l and "=>" not in l])
         self.assertIn('float vtE = request.security("BINANCE:BTCUSDT", "1", close, ignore_invalid_symbol=true) - close', p.final("BTC"))
 
     def test_entree_prevue_jamais_du_mauvais_cote_du_prix(self):

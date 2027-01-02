@@ -1797,7 +1797,7 @@ def avec_etiquettes(s, marche):
         a, k = args(s[i + 10:])
         nom = dict(x.split("=", 1) for x in a[3:] if re.match(r"(style|color|textcolor|size)=", x))
         assert nom.pop("size") == "size.small" and len(nom) == len(a) - 4, a
-        sortie += [s[der:i], f"f_eti(etR, etF, etU, {a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']}, color(na))"]
+        sortie += [s[der:i], f"f_poser({a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']})"]
         der = i + 10 + k + 1
         n += 1
     assert n == (8 if marche == "DOLLAR" else 11), n
@@ -1817,14 +1817,14 @@ def avec_etiquettes(s, marche):
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
     # « 50 % 46658 » : sa colonne a lui, sinon il poussait le RETEST
-    a = s.index("f_marque(float v, string nom,"); z = s.index("color(na)))\n", a) + len("color(na)))\n")
+    a = s.index("f_marque(float v, string nom,"); z = s.index("color.white))\n", a) + len("color.white))\n")
     f = s[a:z]
     assert f.count("bar_index + 44") == 2, f
     s = s[:a] + f.replace("=>\n", '=>\n    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)\n', 1).replace("bar_index + 44,", "x,") + s[z:]
     assert s.count("max_lines_count=60") == 1
     s = s.replace("max_lines_count=60", "max_lines_count=120")
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\nf_poser(int x, float y, string txt, string st, color fond, color encre) => f_eti(etR, etF, etU, x, y, txt, st, fond, encre, color(na))\n" + s[i:]
 
 
 def avec_jour(s, marche):
