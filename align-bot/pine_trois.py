@@ -1676,7 +1676,7 @@ ETI = """f_eti(array<float> r, float u, int x, float y, string txt, string st, c
     int q = x - bar_index
     int p = x
     float dy = 0
-    for k = 0 to 9
+    for k = 0 to 15
         bool pris = false
         int n = array.size(r)
         if n > 0

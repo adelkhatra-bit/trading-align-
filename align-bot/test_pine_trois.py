@@ -407,7 +407,7 @@ class TroisTableaux(unittest.TestCase):
             for _ in range(rng.randint(2, 7)):
                 x, h, y = rng.choice((10, 44, 44, 74)), rng.uniform(.05, .25), rng.uniform(0, 1)
                 q, dy = x, 0
-                for k in range(10):
+                for k in range(16):
                     if not any(abs(a - q) < 30 and y + dy < d and y + dy + h > c for a, c, d in pris):
                         break
                     q = 54 - x if k % 2 == 0 and x < 60 else x
