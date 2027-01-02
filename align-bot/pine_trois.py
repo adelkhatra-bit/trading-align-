@@ -1293,6 +1293,9 @@ def avec_lecture(s):
         ('" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + calc.f_px(tV)', '" CONFIRME\\nsi cloture 1 min\\n" + f_cote(tS)) + f_trio(tV)'),
         ('" CONFIRME\\nsi " + scCl : i == 6', '" CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6'),
         ('" ANNULE avant entree\\nsi cloture 1 min au-dela de " + calc.f_px(v)', '" ANNULE avant entree\\nsi cloture 1 min au-dela de " + f_trio(v)'),
+        # 12 h 14 : « il faut dire exactement ce qui doit se passer ». Ce que fait le moteur : contact, cloture 1 min au-dela du trait, entree a cette cloture si RSI et MACD suivent.
+        ('"\\napres contact de la zone" : "")', '"\\napres contact de la zone\\n= entree si RSI et MACD suivent" : "\\n= entree si RSI et MACD suivent")'),
+        ('"✔ " + scMot + " CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) : i == 6', '"✔ " + scMot + " CONFIRME\\nsi cloture 1 min " + f_cote(scS) + f_trio(v) + "\\napres contact de la zone\\n= entree si RSI et MACD suivent" : i == 6'),
         # Trait d'entree un peu plus gros.
         ("line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, np, bar_index + 30, np, color=cPr, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
         ("line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : 1,", "line.new(bar_index - 50, v, bar_index + 30, v, color=cP2, width=i == 1 ? 3 : i == 0 ? 2 : 1,"),
