@@ -18,7 +18,7 @@ def vide(s, f, corps):
 if __name__ == "__main__":
     for m in ("BTC", "GOLD", "DOLLAR"):
         s = b.sans_o5(b.p.final(m))
-        s = b.avec_biblio(s, [x for x in b.servies(s) if x not in b.REFAITES]).replace(f"CALCULS/{b.VERSION} as", f"CALCULS/{b.VERSION - 1} as")
+        s = b.avec_biblio(s, [x for x in b.servies(s) if x not in b.AJOUTS]).replace(f"CALCULS/{b.VERSION} as", f"CALCULS/{b.VERSION - 1} as")
         if m != "DOLLAR":
             for f, x in (("f_texteZone", '"essai"'), ("f_montrerRang", "0"), ("f_trou", "0")):
                 s = vide(s, f, x)

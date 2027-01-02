@@ -1,4 +1,4 @@
-"""Version 6 de la bibliotheque privee de calculs : la version 5 publiee, avec le placement des etiquettes refait au plus pres (f_eti).
+"""Version 7 de la bibliotheque privee de calculs : la version 6 publiee, telle quelle, plus la lecture « Aligne » et la memoire des zones annoncees.
 Meme principe que pine_construire.py : le code part TEL QUEL, rien n'est reecrit ; il ne compte plus dans la limite de TradingView (100 256).
 Les tableaux deja installes gardent leur version, qui reste en ligne."""
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 import pine_construire as c
 import pine_trois as p
 
-VERSION = 6
-REFAITES = ("f_eti",)
+VERSION = 7
+AJOUTS = ("f_pret", "f_arriveeVue")
 
 
 def _code(source, f):
@@ -26,17 +26,14 @@ V2 = DOSSIER / f"{c.NOM}_V2.pine"      # publiee en prive le 2 janvier 2027 a 13
 V3 = DOSSIER / f"{c.NOM}_V3.pine"      # publiee en prive le 2 janvier 2027 a 15 h 08 : ne change plus jamais
 V4 = DOSSIER / f"{c.NOM}_V4.pine"      # publiee en prive le 2 janvier 2027 a 16 h 15 : ne change plus jamais
 V5 = DOSSIER / f"{c.NOM}_V5.pine"      # publiee en prive le 2 janvier 2027 a 16 h 21 : ne change plus jamais
+V6 = DOSSIER / f"{c.NOM}_V6.pine"      # publiee en prive le 2 janvier 2027 a 16 h 30 : ne change plus jamais
 PUBLIEE = DOSSIER / f"{c.NOM}_V{VERSION}.pine"
 
 
 def construire():
-    """La version 5, ou seules les fonctions refaites changent, telles que le tableau les ecrit."""
-    s, v = p.final("BTC"), V5.read_text(encoding="utf-8")
-    for f in REFAITES:
-        i = v.index(f"export {f}(")
-        j = v.index("\n// @function", i)
-        v = v[:i] + _nu(_code(s, f)) .replace(f"{f}(", f"export {f}(", 1) + "\n" + v[j:]
-    return v
+    """La version 6 au caractere pres, puis les fonctions nouvelles telles que le tableau les ecrit."""
+    s = p.final("BTC")
+    return V6.read_text(encoding="utf-8").rstrip("\n") + "\n" + "".join(f"\n// @function {f}\nexport {_nu(_code(s, f))}\n" for f in AJOUTS)
 
 
 def servies(s):

@@ -1,6 +1,6 @@
 //@version=6
 indicator("TABLEAU GOLD", shorttitle="TABLEAU GOLD", overlay=true, max_lines_count=120, max_labels_count=50, max_boxes_count=60, max_polylines_count=2)
-import adel_khatra/ALIGN_TABLEAU_CALCULS/6 as calc
+import adel_khatra/ALIGN_TABLEAU_CALCULS/7 as calc
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -1974,10 +1974,8 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     int fs = int(math.sign(g))
     int fe = int(math.abs(g) % 100 / 10)
     f_voyant(6, r, calc.f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
-    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants, PRET quand les quatre y sont.
-    int al = v > 50 ? -1 : 1
-    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0) + (fs == al and fe % 6 > 0 or fs == -al and math.abs(g) > 99 ? 1 : 0)
-    f_voyant(7, r, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4"), nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
+    [al, nb, dit] = calc.f_pret(v, rt, q, pc, g)
+    f_voyant(7, r, dit, nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
     table.cell(t, 8, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
@@ -2309,14 +2307,6 @@ if barstate.isconfirmed and array.size(arrVuT) > 0
 // Adel, 27 decembre 16 h 25 : « comment ca se fait que le pre-tracage est arrive et qu'on n'a pas eu la prealerte sur Telegram ? ».
 // Zone annoncee a 15 h 46, prix parti a 287 points, revenu a 16 h 23 : muet, il fallait 300 points et 1 h. Desormais 225 points (1,5 fois
 // la portee) et 30 min. Mesure BTC, 122 jours, deux places : 11 a 12 messages par jour au lieu de 8 a 9.
-f_arriveeVue(float b, float h) =>
-    bool vu = false
-    if array.size(arrVuT) > 0
-        for i = 0 to array.size(arrVuT) - 1
-            float commun = math.min(h, array.get(arrVuHaut, i)) - math.max(b, array.get(arrVuBas, i))
-            if time - array.get(arrVuT, i) < (array.get(arrVuLoin, i) ? 0.5 : 4) * 3600000 and commun >= 0.5 * math.min(h - b, array.get(arrVuHaut, i) - array.get(arrVuBas, i))
-                vu := true
-    vu
 bool arrA = a1Touches >= 3 and a1Dist <= arrPortee and close < close[1] and calc.f_roleZone(a1Bas, a1Haut, zb, zh, zr) == 1
 bool arrV = v1Touches >= 3 and v1Dist <= arrPortee and close > close[1] and calc.f_roleZone(v1Bas, v1Haut, zb, zh, zr) == -1
 int   arrSens = arrA ? 1 : arrV ? -1 : 0
@@ -2342,7 +2332,7 @@ f_retenir(float x, float y) =>
 bool zoneArrivee = bonneUT and barstate.isconfirmed and not enPos and not gOn and arrSens != 0      // 4 h contre : prevenu quand meme, l'avis dit qu'aucune entree ne part
 array<float> zP = na      // la zone annoncee a l'instant : elle devient le plan
 if zoneArrivee
-    if not f_arriveeVue(arrBas, arrHaut)
+    if not calc.f_arriveeVue(arrBas, arrHaut, arrVuBas, arrVuHaut, arrVuT, arrVuLoin)
         f_retenir(arrBas, arrHaut)
         scenZone := scenNeuf
         scenBas  := arrBas

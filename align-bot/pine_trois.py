@@ -1716,16 +1716,25 @@ f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, 
 """
 
 
+PRET = """f_pret(float v, float rt, int q, int pc, int g) =>
+    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants (RSI, surcharge, MACD, Fibonacci), PRET quand les quatre y sont.
+    int al = v > 50 ? -1 : 1
+    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0)
+         + (g * al > 0 and int(math.abs(g) % 100 / 10) % 6 > 0 or g * al < 0 and math.abs(g) > 99 ? 1 : 0)
+    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
+"""
+
+
 def avec_pret(s):
     """2 janvier 2027, 16 h 31 : « je ne veux pas qu'il me dise short quand le marche est deja en train de shorter ; je veux quand il est en train de monter, et chaque unite de temps se valide
     pour la descente ». La colonne Aligne faisait l'inverse : tendance, RSI et MACD deja du meme cote, et eteinte a 100 %. Elle annonce maintenant le retournement AVANT qu'il ait lieu, unite
     par unite : RSI proche de ses derniers sommets, surcharge, MACD qui s'essouffle, Fibonacci. La bougie ne compte pas. Un etat, jamais une entree : le moteur ne le lit pas."""
     i = s.index("    int al = math.abs(v - 50) < 20"); fin = "color.gray, al)\n"; j = s.index(fin, i) + len(fin)
-    return s[:i] + """    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants, PRET quand les quatre y sont.
-    int al = v > 50 ? -1 : 1
-    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0) + (fs == al and fe % 6 > 0 or fs == -al and math.abs(g) > 99 ? 1 : 0)
-    f_voyant(7, r, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4"), nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
+    s = s[:i] + """    [al, nb, dit] = f_pret(v, rt, q, pc, g)
+    f_voyant(7, r, dit, nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
 """ + s[j:]
+    i = s.index("f_duree(int r, string nom,")
+    return s[:i] + PRET + s[i:]
 
 
 def en_parametres(s):
@@ -1768,6 +1777,7 @@ def en_parametres(s):
     ajouter("f_rangZone", "array<float> zb, array<float> zh, array<float> zs", "zb, zh, zs")
     if "\nf_rangProche(" in s:
         ajouter("f_rangProche", "array<float> zb, array<float> zh, array<int> zr", "zb, zh, zr")
+    ajouter("f_arriveeVue", "array<float> arrVuBas, array<float> arrVuHaut, array<int> arrVuT, array<bool> arrVuLoin", "arrVuBas, arrVuHaut, arrVuT, arrVuLoin")
     return re.sub(r"(?<![\w.])f_reperes\(", "f_reperesN(", s)      # la bibliotheque a deja une f_reperes, d'une autre forme
 
 
@@ -1797,7 +1807,7 @@ def avec_etiquettes(s, marche):
         a, k = args(s[i + 10:])
         nom = dict(x.split("=", 1) for x in a[3:] if re.match(r"(style|color|textcolor|size)=", x))
         assert nom.pop("size") == "size.small" and len(nom) == len(a) - 4, a
-        sortie += [s[der:i], f"f_poser({a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']})"]
+        sortie += [s[der:i], f"f_eti(etR, etF, etU, {a[0]}, {a[1]}, {a[2]}, {nom['style']}, {nom.get('color', 'color(na)')}, {nom['textcolor']}, color(na))"]
         der = i + 10 + k + 1
         n += 1
     assert n == (8 if marche == "DOLLAR" else 11), n
@@ -1817,14 +1827,14 @@ def avec_etiquettes(s, marche):
         n += 1
     assert n == (4 if marche == "DOLLAR" else 5), n
     # « 50 % 46658 » : sa colonne a lui, sinon il poussait le RETEST
-    a = s.index("f_marque(float v, string nom,"); z = s.index("color.white))\n", a) + len("color.white))\n")
+    a = s.index("f_marque(float v, string nom,"); z = s.index("color(na)))\n", a) + len("color(na)))\n")
     f = s[a:z]
     assert f.count("bar_index + 44") == 2, f
     s = s[:a] + f.replace("=>\n", '=>\n    int x = bar_index + (str.startswith(nom, "50") ? 74 : 44)\n', 1).replace("bar_index + 44,", "x,") + s[z:]
     assert s.count("max_lines_count=60") == 1
     s = s.replace("max_lines_count=60", "max_lines_count=120")
     i = s.index("var bool  scFix = false      //")
-    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\nf_poser(int x, float y, string txt, string st, color fond, color encre) => f_eti(etR, etF, etU, x, y, txt, st, fond, encre, color(na))\n" + s[i:]
+    return s[:i] + ETI + "array<float> etR = array.new<float>()\narray<float> bxR = array.new<float>()\nvar array<label> etL = array.new<label>()\nvar array<line> etF = array.new<line>()\nif barstate.islast\n    while array.size(etL) > 0\n        label.delete(array.pop(etL))\n    while array.size(etF) > 0\n        line.delete(array.pop(etF))\nfloat etU = 0.04 * (ta.highest(300) - ta.lowest(300))\n" + s[i:]
 
 
 def avec_jour(s, marche):
