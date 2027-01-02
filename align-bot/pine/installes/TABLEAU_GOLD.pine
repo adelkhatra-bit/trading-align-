@@ -1976,8 +1976,10 @@ f_duree(int r, string nom, string ut, int d, float v, float rt, int b) =>
     int fs = int(math.sign(g))
     int fe = int(math.abs(g) % 100 / 10)
     f_voyant(6, r, calc.f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : calc.f_teinte(fs, false), fe == 5 ? fs : 0)
-    int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0
-    f_voyant(7, r, al == 0 ? "-" : al == 1 ? "LONG" : "SHORT", color.gray, al)
+    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants, PRET quand les quatre y sont.
+    int al = v > 50 ? -1 : 1
+    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0) + (fs == al and fe % 6 > 0 or fs == -al and math.abs(g) > 99 ? 1 : 0)
+    f_voyant(7, r, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4"), nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
     table.cell(t, 8, r, calc.f_reste(ut), text_color=color.white, text_size=tx, text_halign=text.align_right, bgcolor=FOND_DUREE)
 f_titre(int col, string s) =>
     table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)

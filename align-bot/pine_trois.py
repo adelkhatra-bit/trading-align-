@@ -1716,6 +1716,18 @@ f_boite(box b, array<label> la, array<line> fils, color c, array<float> places, 
 """
 
 
+def avec_pret(s):
+    """2 janvier 2027, 16 h 31 : « je ne veux pas qu'il me dise short quand le marche est deja en train de shorter ; je veux quand il est en train de monter, et chaque unite de temps se valide
+    pour la descente ». La colonne Aligne faisait l'inverse : tendance, RSI et MACD deja du meme cote, et eteinte a 100 %. Elle annonce maintenant le retournement AVANT qu'il ait lieu, unite
+    par unite : RSI proche de ses derniers sommets, surcharge, MACD qui s'essouffle, Fibonacci. La bougie ne compte pas. Un etat, jamais une entree : le moteur ne le lit pas."""
+    i = s.index("    int al = math.abs(v - 50) < 20"); fin = "color.gray, al)\n"; j = s.index(fin, i) + len(fin)
+    return s[:i] + """    // Le marche monte (RSI au-dessus de 50) : SHORT se prepare ; il baisse : LONG. Quatre voyants, PRET quand les quatre y sont.
+    int al = v > 50 ? -1 : 1
+    int nb = (nz(rt) >= 90 ? 1 : 0) + (math.abs(v - 50) >= 16 ? 1 : 0) + (q * al < 0 and pc >= 50 or q * al > 0 and pc > 99 ? 1 : 0) + (fs == al and fe % 6 > 0 or fs == -al and math.abs(g) > 99 ? 1 : 0)
+    f_voyant(7, r, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4"), nb == 3 ? calc.f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
+""" + s[j:]
+
+
 def en_parametres(s):
     """Place, sans rien changer au calcul : ces fonctions recoivent en parametre ce qu'elles lisaient dehors. Elles peuvent alors vivre dans la bibliotheque privee, qui ne compte pas dans la
     limite de TradingView. Ajouts du 2 janvier, l'or : 102 658 jetons pour 100 256."""
@@ -1878,7 +1890,7 @@ def avec_plan_fixe(s, marche):
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
-        return en_parametres(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche))
+        return en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(sans_mesure(alleger(figer(s, marche))), marche), marche), marche), marche), marche), marche)))
     s = avec_strategie(s)
     s = avec_accord(s, marche)
     s = alleger(en_boucle(figer(avec_vt(s, marche), marche)))
@@ -1887,7 +1899,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return en_parametres(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche))
+    return en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))
 
 
 def _toujours(l, fixes):

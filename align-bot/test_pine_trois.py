@@ -358,7 +358,7 @@ class TroisTableaux(unittest.TestCase):
             t = p.final(m)
             for x in ('f_titre(5, "MACD")', 'f_titre(6, "Fibonacci  " + fbM)', 'f_titre(7, "Aligne")', 'f_titre(8, "Cloture")', "table.cell(t, 8, r, calc.f_reste(ut)", "[_, _, h] = ta.macd(close, 12, 26, 9)", "table.new(position.bottom_left, 9,",
                       'calc.f_px(array.get(scPx, 0)) + " ← " + calc.f_px(close)', "enPos ? 5 : 3)",
-                      "int al = math.abs(v - 50) < 20 and nz(rt) < 99.5 and fe < 6 and math.abs(d + b + (v > 50 ? 1 : -1) + math.sign(q) + fs) == 5 ? d : 0"):
+                      "int al = v > 50 ? -1 : 1\n"):
                 self.assertEqual(t.count(x), 1, (m, x))
             self.assertEqual(t.count("f_dirM()"), 2, m)
             self.assertEqual(t.count("f_dirF()"), 10, m)      # definition, huit unites, et le Jour affiche sur 300 bougies
@@ -416,6 +416,21 @@ class TroisTableaux(unittest.TestCase):
                 total += 1
                 pris.append((q, y + dy, y + dy + h))
         self.assertGreater(libre / total, 0.985)      # sept etiquettes au hasard dans le meme ecran : le cas extreme
+
+    def test_aligne_annonce_le_retournement_avant_qu_il_ait_lieu(self):
+        """16 h 31 : il monte et sature = SHORT PRET ; il baisse et sature = LONG PRET. Jamais SHORT quand le marche baisse deja. Affichage seul."""
+        for m in p.MARCHES:
+            t = p.final(m)
+            self.assertNotIn("nz(rt) < 99.5 and fe < 6", t)      # l'ancienne regle disait SHORT pendant la baisse
+            self.assertIn('nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")', t)
+            self.assertIsNone(re.search(r"\bnb\b.*(?:alert|f_info)\(", t))
+        def aligne(v, rt, q, g):      # RSI, retournement %, MACD signe de 1 a 100, Fibonacci
+            s, pc, fe = -1 if v > 50 else 1, abs(q), abs(g) % 100 // 10
+            return s, (rt >= 90) + (abs(v - 50) >= 16) + (q * s < 0 and pc >= 50 or q * s > 0 and pc > 99) + (g * s > 0 and fe % 6 > 0 or g * s < 0 and abs(g) > 99)
+        self.assertEqual(aligne(74, 100, 60, 101), (-1, 4))       # monte, sature, MACD qui s'essouffle, sommet provisoire : SHORT PRET
+        self.assertEqual(aligne(26, 100, -60, -101), (1, 4))      # miroir : LONG PRET
+        self.assertEqual(aligne(38, 60, -5, -1), (1, 0))          # baisse deja en cours : rien, surtout pas SHORT
+        self.assertEqual(aligne(70, 100, 3, 101)[1], 3)           # le MACD accelere encore : 3/4
 
     def test_fibonacci_est_un_repere_et_rien_d_autre(self):
         """13 h 57 et 14 h 26 : huit unites, sans prix dans la colonne. Aucune entree, aucune alerte, aucun message ne lit le Fibonacci."""
@@ -572,7 +587,7 @@ class TroisTableaux(unittest.TestCase):
     def test_taille_et_fichiers_a_jour(self):
         for m in p.MARCHES:
             s = p.final(m)
-            self.assertLessEqual(mots(s), 34000 if m == "GOLD" else 33500)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
+            self.assertLessEqual(mots(s), 34200 if m == "GOLD" else 33700)      # avant la bibliotheque ; le vrai plafond est celui de TradingView, verifie a l'enregistrement
             self.assertEqual((Path(p.__file__).parent / "pine" / "trois" / f"TABLEAU_{m}.pine").read_text(encoding="utf-8"), s)
 
 
