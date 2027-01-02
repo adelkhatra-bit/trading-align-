@@ -2123,6 +2123,19 @@ def avec_plan_fixe(s, marche):
     return s
 
 
+def avec_ligne_vraie(s, marche):
+    """2 janvier 2027, 18 h 40 : « lorsqu'il rentre sur la zone d'entree, fais clignoter la ligne ». Pendant une pre-alerte, la ligne d'entree clignote toujours, meme 4 h contraire
+    (order block : elle restait invisible) ; et le trait « annule avant entree » est au niveau ou le moteur annule vraiment, son SL, plus au bord de la zone. Affichage seulement."""
+    if marche == "DOLLAR":      # aucune entree
+        return s
+    for a, b in (("float tN = gOn ? (tS == 1 ? tB : tH) : f_limite(tB, tH, tS)", "float tN = gOn ? gStop : f_limite(tB, tH, tS)"),
+                 ("        bool contre = nz(d240) == -tS\n", "        bool contre = not gOn and nz(d240) == -tS\n"),
+                 ("int   tS = cE > 0 ? cS : gOn ? gSens :", "int   tS = gOn ? gSens : cE > 0 ? cS :")):
+        assert s.count(a) == 1, (s.count(a), a)
+        s = s.replace(a, b)
+    return s
+
+
 def final(marche):
     s = sans_test(complet(marche))
     if not FIXES[marche]["moteurActif"]:
@@ -2135,7 +2148,7 @@ def final(marche):
             s = re.sub(rf"(?m)^ *(?:bool |float |int )?{nom} = .*\n", "", s)
     s = sans_mesure(sans_mort(s))
     s = regrouper(s)
-    return avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche))
+    return avec_ligne_vraie(avec_boucle_unites(avec_prix_zones(avec_cloture_attendue(avec_plan_range(avec_fin_annoncee(en_parametres(avec_pret(avec_etiquettes(avec_jour(avec_plan_fixe(avec_fibo(avec_verrou(avec_lecture(avec_retour(sans_or(s) if marche == "BTC" else s, marche), marche), marche), marche), marche), marche), marche)))))), marche)), marche)
 
 
 def _toujours(l, fixes):

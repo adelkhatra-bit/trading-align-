@@ -648,6 +648,15 @@ class ClotureEtPlan(unittest.TestCase):
             for x in ("f_plan", "f_cloture", "f_devant", "scT1"):
                 self.assertNotIn(x, moteur)
 
+    def test_ligne_d_entree_clignote_toujours_et_annulation_du_moteur(self):
+        """2 janvier 2027, 18 h 40 : pre-alerte en attente, la ligne clignote meme 4 h contraire, et l'annulation affichee est celle du moteur."""
+        for m in ("BTC", "GOLD"):
+            s = p.final(m)
+            self.assertIn("float tN = gOn ? gStop :", s)
+            self.assertIn("bool contre = not gOn and nz(d240) == -tS", s)
+            self.assertIn("int   tS = gOn ? gSens :", s)
+            self.assertIn("bool casG = (close - gStop) * gSens < 0", s)
+
 
 if __name__ == "__main__":
     unittest.main()
