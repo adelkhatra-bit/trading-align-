@@ -1,0 +1,1100 @@
+//@version=6
+// Calculs de ALIGN TABLEAU, extraits tels quels de pine/ALIGN_TABLEAU.pine par pine_construire.py. Ne pas modifier a la main.
+// @description Calculs internes de ALIGN TABLEAU.
+library("ALIGN_TABLEAU_CALCULS")
+
+// @function f_retour
+export f_retour(float x) =>
+    float ph = ta.pivothigh(x, 3, 3)
+    float pl = ta.pivotlow(x, 3, 3)
+    var array<float> hauts = array.new<float>()
+    var array<float> basR  = array.new<float>()
+    if nz(ph) > 50
+        array.push(hauts, ph)
+        if array.size(hauts) > 10
+            array.shift(hauts)
+    if not na(pl) and pl < 50
+        array.push(basR, pl)
+        if array.size(basR) > 10
+            array.shift(basR)
+    float nivH = array.size(hauts) >= 3 ? array.avg(hauts) : 70.0
+    float nivB = array.size(basR) >= 3 ? array.avg(basR) : 30.0
+    na(x) ? na : math.min(100, x >= 50 ? (x - 50) / (nivH - 50) * 100 : (50 - x) / (50 - nivB) * 100)
+
+// @function f_dir
+export f_dir() =>
+    // Adel, 25 decembre : « il y a les volumes, il y a les surcharges ». Le RSI est rendu
+    // ICI plutot que par un appel separe : le budget d'appels inter-unites est plafonne a
+    // 40 et le fichier en utilise deja 35. Meme appel, une donnee de plus, zero consomme.
+    e20 = ta.ema(close, 20)
+    e50 = ta.ema(close, 50)
+    int d = close > e20 and e20 > e50 ? 1 : close < e20 and e20 < e50 ? -1 : 0
+    float rsiU = ta.rsi(close, 14)
+    // Sens de la bougie en cours sur cette unite (Adel, 27 decembre : « des confirmations supplementaires »). Affichage seulement.
+    [d, rsiU, f_retour(rsiU), int(math.sign(close - open))]
+
+// @function f_desequilibres
+export f_desequilibres(float mini) =>
+    float a = mini * nz(ta.atr(14))
+    // Adel, 25 decembre : " j'ai vu qu'il y a une grosse FVG ".
+    // Un desequilibre : le creux d'une bougie reste AU-DESSUS du sommet
+    // d'avant-hier. Le marche revient presque toujours boucher ce trou.
+    var array<float> hb = array.new<float>()
+    var array<float> hh = array.new<float>()
+    var array<float> bb = array.new<float>()
+    var array<float> bh = array.new<float>()
+    if barstate.isconfirmed and bar_index > 2
+        if low > high[2] + a
+            array.push(hb, high[2])
+            array.push(hh, low)
+        if high < low[2] - a
+            array.push(bb, high)
+            array.push(bh, low[2])
+        int i = 0
+        while i < array.size(hb)
+            if low <= array.get(hb, i)
+                array.remove(hb, i)
+                array.remove(hh, i)
+            else
+                i += 1
+        int j = 0
+        while j < array.size(bb)
+            if high >= array.get(bh, j)
+                array.remove(bb, j)
+                array.remove(bh, j)
+            else
+                j += 1
+    float sousBas = na
+    float sousHaut = na
+    if array.size(hb) > 0
+        for i = 0 to array.size(hb) - 1
+            float v = array.get(hh, i)
+            if v < close and (na(sousHaut) or v > sousHaut)
+                sousHaut := v
+                sousBas := array.get(hb, i)
+    float surBas = na
+    float surHaut = na
+    if array.size(bb) > 0
+        for j = 0 to array.size(bb) - 1
+            float v = array.get(bb, j)
+            if v > close and (na(surBas) or v < surBas)
+                surBas := v
+                surHaut := array.get(bh, j)
+    [sousBas, sousHaut, surBas, surHaut]
+
+// @function f_liquidite
+export f_liquidite() =>
+    // Adel : " regarde les endroits ou il faut aller recuperer la liquidite ".
+    // Un sommet jamais depasse = les stops des vendeurs dorment juste au-dessus.
+    // Un creux jamais casse = les stops des acheteurs dorment juste en dessous.
+    var array<float> sh = array.new<float>()
+    var array<float> sl = array.new<float>()
+    float ph = ta.pivothigh(high, 5, 5)
+    float pl = ta.pivotlow(low, 5, 5)
+    if not na(ph)
+        array.push(sh, ph)
+    if not na(pl)
+        array.push(sl, pl)
+    int i = 0
+    while i < array.size(sh)
+        if high > array.get(sh, i)
+            array.remove(sh, i)
+        else
+            i += 1
+    int j = 0
+    while j < array.size(sl)
+        if low < array.get(sl, j)
+            array.remove(sl, j)
+        else
+            j += 1
+    float au = na
+    if array.size(sh) > 0
+        for i2 = 0 to array.size(sh) - 1
+            float v = array.get(sh, i2)
+            if v > close and (na(au) or v < au)
+                au := v
+    float en = na
+    if array.size(sl) > 0
+        for j2 = 0 to array.size(sl) - 1
+            float v = array.get(sl, j2)
+            if v < close and (na(en) or v > en)
+                en := v
+    [au, en]
+
+// @function f_zoneDevant
+export f_zoneDevant(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt) =>
+    // Renvoie la zone intacte la plus IMPORTANTE devant le prix (le prix n'est pas encore dedans).
+    // sens : -1 = zone au-dessus (resistance, short possible), +1 = zone en dessous (support, long possible).
+    //
+    // Adel, 26 decembre : « une zone majeure plus eloignee peut etre masquee par une zone proche ».
+    // C'ETAIT VRAI. Cette fonction rendait la zone la PLUS PROCHE. Consequence mesuree : la zone
+    // du BTC a 16 rebonds, connue depuis des jours, n'a ete annoncee qu'a 18 points, parce qu'une
+    // petite zone la masquait tant que le prix etait plus haut. On etait donc toujours prevenu de
+    // la petite zone touchee dans 10 secondes, jamais de la grosse qui compte.
+    // Le tri se fait desormais sur le nombre de rebonds ; la distance ne sert qu'a departager.
+    float rb = na
+    float rh = na
+    int   rt = 0
+    int   rs = 0
+    float rd = na
+    if not na(px) and not na(a15) and a15 > 0 and not na(bb) and array.size(bb) > 0
+        for i = 0 to array.size(bb) - 1
+            float bas  = array.get(bb, i)
+            float haut = array.size(hh) > i ? array.get(hh, i) : na
+            if not na(bas) and not na(haut)
+                float d = px < bas ? bas - px : px > haut ? px - haut : na
+                int   ti = array.size(tt) > i ? array.get(tt, i) : 0
+                if not na(d) and d <= portee * a15 and (na(rd) or ti > rt or (ti == rt and d < rd))
+                    rd := d
+                    rb := bas
+                    rh := haut
+                    rt := array.size(tt) > i ? array.get(tt, i) : 0
+                    rs := px < bas ? -1 : 1
+    [rb, rh, rt, rs, rd]
+
+// @function f_zoneRang
+export f_zoneRang(float px, float a15, float portee, array<float> bb, array<float> hh, array<int> tt, int cote, int rang) =>
+    // Adel, 25 decembre : « de la troisieme zone, que ca soit pour le long ou pour le short.
+    // Et je veux le voir, le point d'entree, comme ca je sais a quel endroit je veux attendre. »
+    // ATTENTION, CHIFFRES CORRIGES le 25 decembre a 17 h 35. La premiere mesure comparait
+    // « entrer a la zone situee 3 crans SOUS le prix » : elle donnait la 3e zone gagnante dans
+    // les 4 reglages. Mais le moteur ne sait PAS faire cela : il entre sur la zone que le prix
+    // TOUCHE. Refaite avec la vraie regle du moteur (refuser les 2 premieres zones touchees,
+    // meme donnees, meme stop 3 ATR / objectif 15 ATR, memes frais) :
+    //   force pivot    1re zone (actuel)      3e zone (patience)
+    //   K=3               +1 977                 -12 976
+    //   K=5               +8 764                  -1 893
+    //   K=8               +3 396                  +2 748
+    //   K=12              +5 354                    +325
+    // La 1re zone gagne dans LES QUATRE, la 3e perd dans trois. CONCLUSION : on ne branche PAS
+    // la patience sur les entrees. Ces niveaux restent un REPERE POUR L'OEIL d'Adel, rien d'autre.
+    // cote : +1 = zones SOUS le prix (achat), -1 = zones AU-DESSUS (short). rang : 1 = la plus proche.
+    // On avance rang par rang : a chaque tour on prend la plus proche encore PLUS LOIN que la precedente.
+    float rb = na
+    float rh = na
+    int   rt = 0
+    float rd = na
+    if not na(px) and not na(a15) and a15 > 0 and not na(bb) and array.size(bb) > 0 and rang >= 1
+        float dejaVue = -1.0
+        for r = 1 to rang
+            float mb = na
+            float mh = na
+            int   mt = 0
+            float md = na
+            for i = 0 to array.size(bb) - 1
+                float bas  = array.get(bb, i)
+                float haut = array.size(hh) > i ? array.get(hh, i) : na
+                if not na(bas) and not na(haut)
+                    // la zone doit etre entierement du bon cote, le prix pas encore dedans
+                    bool bonCote = cote == 1 ? haut < px : bas > px
+                    float d = cote == 1 ? px - haut : bas - px
+                    if bonCote and d <= portee * a15 and d > dejaVue and (na(md) or d < md)
+                        md := d
+                        mb := bas
+                        mh := haut
+                        mt := array.size(tt) > i ? array.get(tt, i) : 0
+            // plus aucune zone de ce cote : on garde le dernier rang atteint
+            if na(md)
+                break
+            dejaVue := md
+            rb := mb
+            rh := mh
+            rt := mt
+            rd := md
+    [rb, rh, rt, rd]
+
+// @function f_struct
+export f_struct(int n) =>
+    var float ph  = na
+    var float pl  = na
+    var int   sens = 0
+    var int   tC  = na
+    var float niv = na
+    var float st  = na
+    float a = ta.pivothigh(high, n, n)
+    float b = ta.pivotlow(low, n, n)
+    float creux  = ta.lowest(low, n + 1)
+    float sommet = ta.highest(high, n + 1)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    if not na(ph) and close > ph and sens != 1
+        if sens == -1
+            tC  := time_close
+            niv := ph
+            st  := math.min(nz(pl, creux), creux)
+        sens := 1
+    else if not na(pl) and close < pl and sens != -1
+        if sens == 1
+            tC  := time_close
+            niv := pl
+            st  := math.max(nz(ph, sommet), sommet)
+        sens := -1
+    [ph[1], pl[1], sens[1], tC[1], niv[1], st[1]]
+
+// @function f_ob
+export f_ob() =>
+    var float ph = na
+    var float pl = na
+    var float dB = na
+    var float dH = na
+    var float uB = na
+    var float uH = na
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    float a = ta.pivothigh(high, 3, 3)
+    float b = ta.pivotlow(low, 3, 3)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    if close < open
+        dB := low
+        dH := high
+    else if close > open
+        uB := low
+        uH := high
+    if not na(aB) and close < aB
+        aB := na
+        aH := na
+    if not na(vH) and close > vH
+        vB := na
+        vH := na
+    if not na(ph) and close > ph
+        aB := dB
+        aH := dH
+        ph := na
+    if not na(pl) and close < pl
+        vB := uB
+        vH := uH
+        pl := na
+    [aB[1], aH[1], vB[1], vH[1]]
+
+// @function f_obM1
+export f_obM1() =>
+    var float aB = na
+    var float aH = na
+    var float vB = na
+    var float vH = na
+    if barstate.isconfirmed
+        // Une cloture au-dela de la borne externe invalide le bloc ; une meche ne suffit pas.
+        if not na(aB) and close < aB
+            aB := na
+            aH := na
+        if not na(vH) and close > vH
+            vB := na
+            vH := na
+        // Deuxieme bougie cloturee : la bougie precedente opposee est la source du bloc.
+        if close > high[1] and close[1] < open[1]
+            aB := low[1]
+            aH := high[1]
+        if close < low[1] and close[1] > open[1]
+            vB := low[1]
+            vH := high[1]
+    [aB, aH, vB, vH]
+
+// @function f_dedansA
+export f_dedansA(float x, float b, float h, float atr15) => not na(b) and not na(h) and x <= h and x >= b - nz(atr15)
+
+// @function f_dedansV
+export f_dedansV(float x, float b, float h, float atr15) => not na(b) and not na(h) and x >= b and x <= h + nz(atr15)
+
+// @function f_sig
+export f_sig() =>
+    var float ph = na
+    var float pl = na
+    float a = ta.pivothigh(high, 3, 3)
+    float b = ta.pivotlow(low, 3, 3)
+    if not na(a)
+        ph := a
+    if not na(b)
+        pl := b
+    [ph[1], pl[1]]
+
+// @function f_role
+export f_role(float bas, float haut, float seuil, array<float> cl) =>
+    int role = 0
+    if not na(cl)
+        // La derniere cloture nette decide : on part donc de la fin et on s'arrete a la premiere.
+        int nCl = array.size(cl)
+        if nCl > 0
+            for q = nCl - 1 to 0
+                float c = array.get(cl, q)
+                if c <= bas - seuil
+                    role := -1
+                    break
+                if c >= haut + seuil
+                    role := 1
+                    break
+    if role == 0
+        role := close > haut ? 1 : close < bas ? -1 : 0
+    role
+
+// @function f_entreeOB
+export f_entreeOB(float bas, float haut, int sens) =>
+    float part = sens == -1 or sens == 1 ? 0.50 : na
+    bas + (haut - bas) * part
+
+// @function f_stopOB
+export f_stopOB(float bas, float haut, int sens, float atr15) =>
+    float marge = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
+    sens == -1 ? haut + marge : sens == 1 ? bas - marge : na
+
+// @function f_limite
+export f_limite(float b, float h, int s) => s == 1 ? b : s == -1 ? h : na
+
+// @function f_stopOBValide
+export f_stopOBValide(float entree, float stop, float atr15) =>
+    float risque = math.abs(entree - stop)
+    float risqueMin = math.max(3.0 * syminfo.mintick, 0.10 * nz(atr15))
+    not na(entree) and not na(stop) and not na(atr15) and atr15 > 0 and risque >= risqueMin and risque <= 0.75 * atr15
+
+// @function f_tpBloc
+export f_tpBloc(float e, float st, float n) => e + (e - st) * n
+
+// @function f_toucheEntree
+export f_toucheEntree(int sens, float entree, float clotureAvant, float bas, float haut) =>
+    sens == 1 ? clotureAvant > entree and bas <= entree : sens == -1 ? clotureAvant < entree and haut >= entree : false
+
+// @function f_stopTouche
+export f_stopTouche(int sens, float stop, float bas, float haut) =>
+    not na(stop) and (sens == 1 ? bas <= stop : sens == -1 ? haut >= stop : false)
+
+// @function f_plusProche
+export f_plusProche(float retenu, float niveau, float px, int sens, float ecart) =>
+    not na(niveau) and (px - niveau) * sens >= ecart and (na(retenu) or (niveau - retenu) * sens > 0) ? niveau : retenu
+
+// @function f_m1
+export f_m1() =>
+    float a  = ta.atr(14)
+    float hh = ta.highest(high, 20)
+    float ll = ta.lowest(low, 20)
+    float h8 = ta.highest(high, 8)
+    float l8 = ta.lowest(low, 8)
+    int kh = -ta.highestbars(high, 4)
+    int kl = -ta.lowestbars(low, 4)
+    float eh = ta.highest(high, 4)
+    float el = ta.lowest(low, 4)
+    int nB = (close < open ? 1 : 0) + (close[1] < open[1] ? 1 : 0) + (kh == 3 and close[2] < open[2] ? 1 : 0)
+    int nH = (close > open ? 1 : 0) + (close[1] > open[1] ? 1 : 0) + (kl == 3 and close[2] > open[2] ? 1 : 0)
+    bool vente = kh >= 2 and eh >= h8 and eh >= hh - a and eh - ll >= 2.5 * a and close < low[kh]  and close < open and nB >= 2 and eh - close >= 0.8 * a
+    bool achat = kl >= 2 and el <= l8 and el <= ll + a and hh - el >= 2.5 * a and close > high[kl] and close > open and nH >= 2 and close - el >= 0.8 * a
+    int sens = vente ? -1 : achat ? 1 : 0
+    [sens, vente ? eh : achat ? el : na, vente ? time[kh] : achat ? time[kl] : na, a]
+
+// @function f_corps
+export f_corps(int n) => close[1] > open[n] ? 1 : close[1] < open[n] ? -1 : 0
+
+// @function f_apres
+export f_apres(float niveau, int sens, float pas, array<float> zb, array<float> zh) =>
+    float r = na
+    int n = array.size(zb)
+    if n > 0
+        for y = 0 to n - 1
+            float v = sens == 1 ? array.get(zb, y) : array.get(zh, y)
+            if (v - niveau) * sens >= 0.5 * pas and (na(r) or (v - r) * sens < 0)
+                r := v
+    na(r) or (r - niveau) * sens > 2 * pas ? niveau + sens * pas : r
+
+// @function f_fvg
+export f_fvg() =>
+    var float hB = na
+    var float hH = na
+    var float bB = na
+    var float bH = na
+    // Comblee : le prix a traverse tout le vide laisse par trois bougies.
+    if not na(hB) and low <= hB
+        hB := na
+        hH := na
+    if not na(bH) and high >= bH
+        bB := na
+        bH := na
+    if low > high[2] and close[1] > open[1]
+        hB := high[2]
+        hH := low
+    if high < low[2] and close[1] < open[1]
+        bB := high
+        bH := low[2]
+    [hB[1], hH[1], bB[1], bH[1]]
+
+// @function f_bords
+export f_bords(float bas, float haut) => str.tostring(bas, format.mintick) + " - " + str.tostring(haut, format.mintick)
+
+// @function f_perdu
+export f_perdu(float bas, float avBas, float avHaut, string nom) => na(bas) and not na(avBas) ? "\n" + nom + "  " + f_bords(avBas, avHaut) : ""
+
+// @function f_vrais
+export f_vrais(bool garde) =>
+    float a = ta.atr(14)
+    var int d = 0
+    var float hi = na
+    var float lo = na
+    var array<float> H = array.new<float>()
+    var array<float> L = array.new<float>()
+    if na(a) or na(hi)
+        hi := high
+        lo := low
+    else
+        if array.size(H) > 0
+            for x = array.size(H) - 1 to 0
+                if close > array.get(H, x) + 0.5 * a
+                    array.remove(H, x)
+        if array.size(L) > 0
+            for x = array.size(L) - 1 to 0
+                if close < array.get(L, x) - 0.5 * a
+                    array.remove(L, x)
+        if d >= 0 and high > hi
+            hi := high
+        if d <= 0 and low < lo
+            lo := low
+        if d >= 0 and hi - low >= 3.0 * a
+            if not garde
+                array.clear(H)
+            array.push(H, hi)
+            if array.size(H) > 60
+                array.shift(H)
+            d := -1
+            lo := low
+        else if d <= 0 and high - lo >= 3.0 * a
+            if not garde
+                array.clear(L)
+            array.push(L, lo)
+            if array.size(L) > 60
+                array.shift(L)
+            d := 1
+            hi := high
+    float vh = array.size(H) > 0 ? array.last(H) : na
+    float vl = array.size(L) > 0 ? array.last(L) : na
+    bool okH = not na(vh)
+    bool okL = not na(vl)
+    [vh[1], vl[1], a[1], okH[1], okL[1]]
+
+// @function f_solide
+export f_solide(int s, float ext, array<float> bb, array<float> hh, array<int> rr) =>
+    float b = na
+    float h = na
+    if s != 0 and array.size(bb) > 0
+        for x = 0 to array.size(bb) - 1
+            if na(b) and array.get(rr, x) == s and ext >= array.get(bb, x) and ext <= array.get(hh, x)
+                b := array.get(bb, x)
+                h := array.get(hh, x)
+    [b, h]
+
+// @function f_px
+export f_px(float v) => na(v) ? "—" : str.tostring(v, format.mintick)
+
+// @function f_fleche
+export f_fleche(int v) => v > 0 ? "▲" : v < 0 ? "▼" : "—"
+
+// @function f_rsi
+export f_rsi(float v, float rt) => na(v) ? "" : str.tostring(v, "#") + " " + f_fleche(v > 50 == nz(rt) < 99.5 ? 1 : -1) + (na(rt) ? "" : " " + str.tostring(rt, "#") + "%")
+
+// @function f_pctSurcharge
+export f_pctSurcharge(float v) => math.min(100, math.floor(math.abs(v - 50) * 5))
+
+// @function f_surcharge
+export f_surcharge(float v) => na(v) ? "" : (v >= 70 ? "▼ TROP HAUT " : v <= 30 ? "▲ TROP BAS " : v > 50 ? "▲ " : "▼ ") + str.tostring(f_pctSurcharge(v), "#") + "%"
+
+// @function f_pct
+export f_pct(float rt) => na(rt) ? "—" : str.tostring(rt, "#") + " %"
+
+// @function f_rsiTexte
+export f_rsiTexte(string nom, float v) => na(v) ? "" : ", " + nom + " " + str.tostring(v, "#")
+
+// @function f_teinte
+export f_teinte(int v, bool doute) => doute or v == 0 ? #ffa726 : v > 0 ? #00e676 : #ff5252
+
+// @function f_douteRsi
+export f_douteRsi(float v, float rt) => v >= 45 and v <= 55 or nz(rt) >= 80
+
+// @function f_douteSens
+export f_douteSens(int d, float v) => d == 1 and v < 50 or d == -1 and v > 50
+
+// @function f_reperes
+export f_reperes(float mini) =>
+    [a, b, c, d] = f_desequilibres(mini)
+    [e, f] = f_liquidite()
+    [a, b, c, d, e, f]
+
+// @function f_reste
+export f_reste(string ut) =>
+    int s = na(time_close(ut)) ? 0 : int(math.floor((time_close(ut) - timenow) / 1000))
+    string ms = str.tostring(int(s % 3600 / 60), "00") + ":" + str.tostring(s % 60, "00")
+    s <= 0 ? "ferme" : s < 3600 ? ms : s < 86400 ? str.tostring(int(s / 3600)) + ":" + ms : str.tostring(int(s / 86400)) + "j " + str.tostring(int(s % 86400 / 3600)) + ":" + ms
+
+// @function f_jn
+export f_jn(float v) => na(v) ? "null" : str.tostring(v, format.mintick)
+
+// @function f_jp
+export f_jp(string cle, float v) => na(v) ? "" : ",\"" + cle + "\":" + f_jn(v)
+
+// @function f_jsens
+export f_jsens(float sens) => ",\"sens\":\"" + (sens == 1 ? "LONG" : sens == -1 ? "SHORT" : "NEUTRE") + "\""
+
+// @function f_jtexte
+export f_jtexte(string t) => ",\"texte\":\"" + str.replace_all(str.replace_all(t, "\"", "'"), "\n", " · ") + "\"}"
+
+// @function f_mot
+export f_mot(float d) => nz(d) == 1 ? "HAUSSE" : nz(d) == -1 ? "BAISSE" : "neutre"
+
+// @function f_jscen
+export f_jscen(string ref) => ref == "" ? "" : ",\"scenario\":\"" + ref + "\""
+
+// @function f_depuis
+export f_depuis(int cote, array<float> bb, array<float> hh) =>
+    float p = close
+    for [i, b] in bb
+        float h = array.get(hh, i)
+        if close >= b and close <= h
+            p := cote == 1 ? math.max(p, h + syminfo.mintick) : math.min(p, b - syminfo.mintick)
+    p
+
+// @function f_av
+export f_av(int s) => s == 1 ? "ACHAT" : "VENTE"
+
+// @function f_avl
+export f_avl(int s) => s == 1 ? "ACHAT (long)" : "VENTE (short)"
+
+// @function f_conf
+export f_conf(float bas, float haut, int role, float marge, int nmax, array<float> h5, array<float> l5, array<float> c5) =>
+    float e = na
+    float s = na
+    int age = na
+    n = na(c5) ? 0 : array.size(c5)
+    if n > 2 and role != 0
+        for k = n - 1 to math.max(1, n - nmax)
+            av = array.get(c5, k - 1)
+            bl = array.get(l5, k)
+            bh = array.get(h5, k)
+            bool touche = role == 1 ? (bl <= haut and av > haut) : (bh >= bas and av < bas)
+            // Au bord : on entre des que le prix touche, sans attendre que la bougie
+            // reparte. Le stop ne peut alors s'appuyer que sur les bougies DEJA
+            // TERMINEES, puisque celle en cours n'a pas fini de faire son extreme.
+            if touche and na(e)
+                e := role == 1 ? haut : bas
+                s := role == 1 ? math.min(array.get(l5, k - 1), array.get(l5, math.max(0, k - 2))) - marge : math.max(array.get(h5, k - 1), array.get(h5, math.max(0, k - 2))) + marge
+                age := n - 1 - k
+    [e, s, age]
+
+// @function f_cote
+export f_cote(int s) => s == 1 ? "au-dessus de " : "sous "
+
+// @function f_de
+export f_de(float a, float b) => f_px(a) + " - " + f_px(b)
+
+// @function f_dirM
+export f_dirM() =>
+    [a, b, c, d] = f_dir()
+    [_, _, h] = ta.macd(close, 12, 26, 9)
+    var float pic = na
+    bool cr = h * h[1] < 0
+    pic := cr ? math.abs(h) : math.max(nz(pic), math.abs(h))
+    [a, b, c, d, int(nz(math.sign(h) * (cr ? 50 : 1 + math.round(48 * (1 - math.abs(h) / pic)))))]
+
+// @function f_force
+export f_force(int n) => (n == 240 ? "4 h" : n == 60 ? "1 h" : n == 5 ? "bloc 5 min" : "15 min")
+
+// @function f_jss
+export f_jss(string r, int s) => f_jscen(r) + f_jsens(s)
+
+// @function f_lus
+export f_lus() =>
+    [a, b, c, d] = f_ob()
+    [e, f, g, h, i] = f_vrais(false)
+    [a, b, c, d, e, f, g, h, i]
+
+// @function f_obVif
+export f_obVif() =>
+    var float ph = na
+    var float pl = na
+    var float dB = na
+    var float dH = na
+    var float uB = na
+    var float uH = na
+    ph := nz(ta.pivothigh(high, 3, 3), ph)
+    pl := nz(ta.pivotlow(low, 3, 3), pl)
+    if close < open
+        dB := low
+        dH := high
+    else if close > open
+        uB := low
+        uH := high
+    bool a = close > ph
+    bool v = close < pl
+    if a
+        ph := na
+    if v
+        pl := na
+    [a ? dB : na, a ? dH : na, v ? uB : na, v ? uH : na]
+
+// @function f_recent
+export f_recent() => barstate.islast or time > timenow - 5 * 86400000
+
+// @function f_b5
+export f_b5() =>
+    var array<float> o = array.new<float>()
+    var array<float> h = array.new<float>()
+    var array<float> l = array.new<float>()
+    var array<float> c = array.new<float>()
+    if barstate.isconfirmed
+        array.push(o, open)
+        array.push(h, high)
+        array.push(l, low)
+        array.push(c, close)
+        if array.size(c) > 12
+            array.shift(o)
+            array.shift(h)
+            array.shift(l)
+            array.shift(c)
+    array<float> ro = na
+    array<float> rh = na
+    array<float> rl = na
+    array<float> rc = na
+    if f_recent()
+        ro := array.copy(o)
+        rh := array.copy(h)
+        rl := array.copy(l)
+        rc := array.copy(c)
+    [ro, rh, rl, rc]
+
+// @function f_closes
+export f_closes() =>
+    var array<float> c = array.new<float>()
+    if barstate.isconfirmed
+        array.push(c, close)
+        if array.size(c) > 500
+            array.shift(c)
+    array<float> rc = na
+    if f_recent()
+        rc := array.copy(c)
+    rc
+
+// @function f_stopBloc
+export f_stopBloc(float e, float st, int s, float atr15) => e - s * math.max(math.abs(e - st), 1.01 * atr15)
+
+// @function f_surchauffe
+export f_surchauffe(int s, float r5, float r15) => s == 1 ? math.max(nz(r5, 50), nz(r15, 50)) > 70 : s == -1 ? math.min(nz(r5, 50), nz(r15, 50)) < 30 : false
+
+// @function f_vif
+export f_vif() =>
+    float a = ta.atr(14)
+    var int d = 0
+    var float hi = na
+    var float lo = na
+    if d >= 0
+        hi := math.max(nz(hi, high), high)
+    if d <= 0
+        lo := math.min(nz(lo, low), low)
+    if d >= 0 and hi - low >= 3 * a
+        d := -1
+        lo := low
+    else if d <= 0 and high - lo >= 3 * a
+        d := 1
+        hi := high
+    [d, d == -1 ? lo : hi, a]
+
+// @function f_fibL
+export f_fibL(array<int> codes) =>
+    array<string> nom = array.from("M1", "M3", "M5", "M15", "H1", "H4", "J", "S")
+    int s = 0
+    for g in codes
+        s += math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60 ? int(math.sign(g)) : 0
+    string pour = ""
+    string contre = ""
+    int n = 0
+    for [i, g] in codes
+        if g * s > 0 and math.abs(g) % 100 > 9 and math.abs(g) % 100 < 60
+            pour += " " + array.get(nom, i)
+            n += 1
+        else if g * s < 0 and math.abs(g) % 100 > 0
+            contre += " " + array.get(nom, i)
+    string m = s == 0 ? "partage" : (s > 0 ? "LONG " : "SHORT ") + str.tostring(n) + "/8"
+    [m, m + (s == 0 ? "" : " :" + pour + (contre == "" ? "" : ". Contre :" + contre))]
+
+// @function f_ecart
+export f_ecart(int tF, float cF) =>
+    var array<float> e = array.new<float>()
+    float v = na
+    for k = 0 to 15
+        if tF[k] == time[15]
+            v := cF[k] - close[15]
+    if barstate.isconfirmed and timeframe.period == "1" and not na(v)
+        array.push(e, v)
+        if array.size(e) > 10
+            array.shift(e)
+    array.size(e) >= 5 ? array.median(e) : na
+
+// @function f_piv
+export f_piv(int garde, int jours) =>
+    var array<float> p = array.new<float>()
+    var array<int> j = array.new<int>()
+    var array<float> rp = na
+    var array<int> rj = na
+    bool change = false
+    ph = ta.pivothigh(high, 5, 5)
+    pl = ta.pivotlow(low, 5, 5)
+    if barstate.isconfirmed
+        if not na(ph)
+            change := true
+            array.push(p, ph)
+            array.push(j, int(time[5] / 86400000))
+        if not na(pl)
+            change := true
+            array.push(p, pl)
+            array.push(j, int(time[5] / 86400000))
+        while array.size(p) > garde or (array.size(p) > 0 and array.get(j, 0) < int(time / 86400000) - jours)
+            array.shift(p)
+            array.shift(j)
+            change := true
+    if change
+        rp := na
+        rj := na
+    if f_recent() and na(rp)
+        rp := array.copy(p)
+        rj := array.copy(j)
+    [f_recent() ? rp : na, f_recent() ? rj : na]
+
+// @function f_objectifs
+export f_objectifs(float ent, float st, float sens, array<float> zb, array<float> zh, float m, float gainCible) =>
+    float r = math.abs(ent - st)
+    float o1 = na
+    float o2 = na
+    float o3 = na
+    int n = array.size(zb)
+    if n > 0
+        for y = 0 to n - 1
+            float v = sens == 1 ? array.get(zb, y) : array.get(zh, y)
+            if (v - ent) * sens >= r
+                if na(o1) or (v - ent) * sens < (o1 - ent) * sens
+                    o3 := o2
+                    o2 := o1
+                    o1 := v
+                else if na(o2) or (v - ent) * sens < (o2 - ent) * sens
+                    o3 := o2
+                    o2 := v
+                else if na(o3) or (v - ent) * sens < (o3 - ent) * sens
+                    o3 := v
+    float a = na(o1) ? ent + sens * r * gainCible : o1
+    float b = na(o2) ? a + sens * r * 1.5 : o2
+    float e = sens * math.min(m, (a - ent) * sens - 1.01 * r)
+    [a - e, b - e, (na(o3) ? b + sens * r * 1.5 : o3) - e]
+
+// @function f_zonesDe
+export f_zonesDe(int cote, array<float> zb, array<float> zh, array<int> zr, array<int> zt) =>
+    array<float> cb = array.new<float>()
+    array<float> ch = array.new<float>()
+    array<int>   ct = array.new<int>()
+    if not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            if array.get(zr, i) == cote
+                array.push(cb, array.get(zb, i))
+                array.push(ch, array.get(zh, i))
+                array.push(ct, array.get(zt, i))
+    [cb, ch, ct]
+
+// @function f_roleZone
+export f_roleZone(float b, float h, array<float> zb, array<float> zh, array<int> zr) =>
+    int v = 0
+    if not na(b) and not na(zr) and not na(zb) and array.size(zr) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            if array.get(zb, i) == b and array.get(zh, i) == h
+                v := array.get(zr, i)
+    v
+
+// @function f_rangZone
+export f_rangZone(float b, float h, array<float> zb, array<float> zh, array<float> zs) =>
+    int v = na
+    if not na(b) and not na(zb) and not na(zs) and array.size(zs) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            if array.get(zb, i) == b and array.get(zh, i) == h
+                v := i
+    v
+
+// @function f_rangProche
+export f_rangProche(float b, float h, int cote, array<float> zb, array<float> zh, array<int> zr) =>
+    int v = na
+    float mieux = 0.0
+    if not na(b) and not na(zb) and not na(zr) and array.size(zb) > 0 and array.size(zr) == array.size(zb)
+        for i = 0 to array.size(zb) - 1
+            float commun = math.min(h, array.get(zh, i)) - math.max(b, array.get(zb, i))
+            if array.get(zr, i) == cote and commun >= 0.5 * math.min(h - b, array.get(zh, i) - array.get(zb, i)) and commun > mieux
+                mieux := commun
+                v := i
+    v
+
+// @function f_reperesN
+export f_reperesN(float mini) =>
+    [a, b, c, d] = f_desequilibres(mini)
+    [e, f] = f_liquidite()
+    [g, h, i, j] = f_ob()
+    [a, b, c, d, e, f, g, h, i, j]
+
+// @function f_cinq
+export f_cinq() =>
+    [a, b, c, d, e, f, g, h, i, j] = f_reperesN(1)
+    [k, l, m, n] = f_obVif()
+    [a, b, c, d, e, f, g, h, i, j, k, l, m, n]
+
+// @function f_arriveeVue
+export f_arriveeVue(float b, float h, array<float> arrVuBas, array<float> arrVuHaut, array<int> arrVuT, array<bool> arrVuLoin) =>
+    bool vu = false
+    if array.size(arrVuT) > 0
+        for i = 0 to array.size(arrVuT) - 1
+            float commun = math.min(h, array.get(arrVuHaut, i)) - math.max(b, array.get(arrVuBas, i))
+            if time - array.get(arrVuT, i) < (array.get(arrVuLoin, i) ? 0.5 : 4) * 3600000 and commun >= 0.5 * math.min(h - b, array.get(arrVuHaut, i) - array.get(arrVuBas, i))
+                vu := true
+    vu
+
+// @function f_jambe
+export f_jambe(int x) =>
+    var array<float> pv = array.new<float>()
+    var array<float> ps = array.new<float>()
+    var int   d  = 1
+    var float ha = -1e10
+    var float ba = 1e10
+    var float o0 = na
+    var float o1 = na
+    var float rt = na
+    var int   tj = 0
+    var int   tb = 0
+    var int   cf = 0
+    var int   tc = 0
+    float a  = nz(ta.atr(14)[1], high - low)
+    float hi = x == 1 ? high : -low
+    float lo = x == 1 ? low : -high
+    if d == 1
+        if hi > ha
+            ha := hi
+        else if ha - lo >= 3 * a
+            d  := -1
+            ba := lo
+    else if lo < ba
+        ba := lo
+    else if hi - ba >= 3 * a
+        d  := 1
+        ha := hi
+        array.push(pv, ba)
+        array.push(ps, hi)
+        if array.size(pv) > 30
+            array.shift(pv)
+            array.shift(ps)
+    while array.size(pv) > 0 and array.get(pv, math.max(array.size(pv) - 1, 0)) > lo
+        array.pop(pv)
+        float m = array.pop(ps)
+        if array.size(ps) > 0
+            array.push(ps, math.max(array.pop(ps), m))
+    int g = 0
+    if array.size(pv) > 0
+        float p0 = array.last(pv)
+        float p1 = math.max(array.last(ps), hi)
+        array.set(ps, array.size(ps) - 1, p1)
+        bool neuf = na(o0) or p0 != o0 or p1 != o1
+        o0 := p0
+        o1 := p1
+        float re = hi >= p1 ? close * x : lo
+        rt := neuf ? re : math.min(rt, re)
+        if neuf
+            tj := 0
+            cf := 0
+        array<float> nv = array.from(23.6, 38.2, 50, 61.8, 78.6, 100)
+        for i = 0 to 4
+            if i >= tj and rt <= p1 - (p1 - p0) * array.get(nv, i) / 100
+                tj := i + 1
+                tb := bar_index
+                cf := 0
+        float l = p1 - (p1 - p0) * array.get(nv, math.max(tj - 1, 0)) / 100
+        bool reagit = tj > 0 and close * x > l and (close - open) * x > 0
+        if barstate.isconfirmed
+            if cf == 0 and reagit and bar_index - tb <= 3
+                cf := 1
+                tc := bar_index
+            else if cf == 1 and close * x - l < -0.25 * a
+                cf := 2
+                tc := bar_index
+        bool zone = re <= (p0 + p1) / 2
+        int e = cf == 1 and bar_index - tc <= 5 ? 5 : cf == 2 and bar_index - tc <= 3 ? 6 : tj > 0 and cf == 0 and bar_index - tb <= 3 ? (reagit ? 3 : 2) : zone ? 4 : 0
+        int j = tj
+        if e == 0 and tj < 5
+            j := tj + 1
+            e := close * x - p1 + (p1 - p0) * array.get(nv, tj) / 100 <= a ? 1 : 0
+        g := x * ((zone ? 200 : 0) + (p1 - rt < 2 * a ? 100 : 0) + 10 * e + j)
+    g
+
+// @function f_fib
+export f_fib() =>
+    int achat = f_jambe(1)
+    int vente = f_jambe(-1)
+    float r = ta.rsi(close, 14)
+    float t = f_retour(r)
+    float sommet = ta.highest(high, 6)
+    float creux  = ta.lowest(low, 6)
+    float a = 1.5 * ta.atr(14)
+    int x = r > 50 ? -1 : 1
+    int g = math.abs(x == 1 ? achat : vente)
+    int lus = x * ((t >= 90 ? 1 : 0) + (math.abs(r - 50) >= 16 ? 2 : 0) + (g > 199 ? 4 : 0))
+    bool pres = (x == 1 ? close - creux : sommet - close) <= a
+    int z = 0
+    int m = 0
+    int u = 0
+    for k = 0 to 5
+        int e = nz(lus[k]) * x
+        if e > 0 and (k == 0 or pres)
+            m := math.max(m, e % 2)
+            u := math.max(u, int(e / 2) % 2)
+            z := math.max(z, int(e / 4))
+    x * (g % 200 + 200 * z + 400 * m + 800 * u)
+
+// @function f_fibT
+export f_fibT(int g) =>
+    string m = g > 0 ? " LONG" : " SHORT"
+    int k = math.abs(g) % 100
+    k == 0 ? "-" : f_fleche(int(math.sign(g))) + " " + array.get(array.from("23.6", "38.2", "50", "61.8", "78.6"), k % 10 - 1) + "%  "
+         + array.get(array.from("attente", "approche" + m, "zone touchee", "PRET" + m, "zone" + m, "CONFIRME" + m, "invalide"), int(k / 10)) + (int(math.abs(g) / 100) % 2 == 1 ? " ~" : "")
+
+// @function f_pret
+export f_pret(float v, float rt, int q, int pc, int g) =>
+    int al = v > 50 ? -1 : 1
+    int f = g * al > 0 ? int(math.abs(g) / 200) : 0
+    int nb = (nz(rt) >= 90 or int(f / 2) % 2 == 1 ? 1 : 0) + (math.abs(v - 50) >= 16 or int(f / 4) % 2 == 1 ? 1 : 0) + (q * al < 0 and pc >= 15 or q * al > 0 and pc > 99 ? 1 : 0)
+         + f % 2
+    [al, nb, nb < 2 ? "-" : (al == 1 ? "LONG " : "SHORT ") + (nb == 4 ? "PRET" : str.tostring(nb) + "/4")]
+
+// @function f_dirF
+export f_dirF() =>
+    [a, b, c, d, e] = f_dirM()
+    int g = f_fib()
+    [al, nb, _] = f_pret(b, c, e, int(math.round((math.abs(e) - 1) / 0.49)), g)
+    int v = nb > 2 and (close - open) * al > 0 ? al : 0
+    [a, b, c, d, e, al * (math.abs(g) + (nz(v[1]) == 1 ? 1600 : nz(v[1]) == -1 ? 3200 : 0))]
+
+// @function f_voyant
+export f_voyant(table t, string tx, color FOND_DUREE, int col, int r, string s, color c, int pret) =>
+    table.cell(t, col, r, s, text_color=pret != 0 ? color.black : c, text_size=tx, text_halign=text.align_center, bgcolor=s == "" ? FOND_DUREE : pret != 0 ? f_teinte(pret, false) : color.from_gradient(18, 0, 100, #0b0e14, c))
+
+// @function f_cloture
+export f_cloture(table t, string tx, color FOND_DUREE, int r, string rs, int ok, bool attend) =>
+    color c = ok == 1 ? f_teinte(1, false) : ok == 2 ? f_teinte(-1, false) : attend and rs != "ferme" and timenow % 2000 < 1000 ? #ffa726 : FOND_DUREE
+    table.cell(t, 8, r, rs, text_color=c == FOND_DUREE ? color.white : color.black, text_size=tx, text_halign=text.align_right, bgcolor=c)
+
+// @function f_duree
+export f_duree(table t, string tx, color FOND_DUREE, int r, string nom, string rs, int d, float v, float rt, int b, int q, int g) =>
+    table.cell(t, 0, r, nom, text_color=color.white, text_size=tx, text_halign=text.align_left, bgcolor=FOND_DUREE)
+    f_voyant(t, tx, FOND_DUREE, 1, r, f_fleche(d), f_teinte(d, f_douteSens(d, v)), 0)
+    f_voyant(t, tx, FOND_DUREE, 2, r, f_rsi(v, rt), f_teinte(v > 50 ? 1 : -1, f_douteRsi(v, rt)), nz(rt) < 99.5 ? 0 : v < 50 ? 1 : -1)
+    f_voyant(t, tx, FOND_DUREE, 3, r, f_surcharge(v), #ffa726, v <= 30 ? 1 : v >= 70 ? -1 : 0)
+    f_voyant(t, tx, FOND_DUREE, 4, r, f_fleche(b), f_teinte(b, false), 0)
+    int pc = math.round((math.abs(q) - 1) / 0.49)
+    f_voyant(t, tx, FOND_DUREE, 5, r, f_fleche(q) + " " + str.tostring(pc) + "%", f_teinte(q, pc >= 80), pc < 100 ? 0 : q)
+    int fs = int(math.sign(g))
+    int fe = int(math.abs(g) % 100 / 10)
+    f_voyant(t, tx, FOND_DUREE, 6, r, f_fibT(g), fe % 6 == 0 ? color.silver : fe < 3 ? #ffa726 : f_teinte(fs, false), fe == 5 ? fs : 0)
+    [al, nb, dit] = f_pret(v, rt, q, pc, g)
+    f_voyant(t, tx, FOND_DUREE, 7, r, dit, nb == 3 ? f_teinte(al, false) : color.gray, nb == 4 ? al : 0)
+    f_cloture(t, tx, FOND_DUREE, r, rs, int(math.abs(g) / 1600), nb > 2)
+
+// @function f_titre
+export f_titre(table t, string tx, color FOND_DUREE, int col, string s) =>
+    table.cell(t, col, 2, s, text_color=color.new(color.white, 35), text_size=tx, text_halign=col == 0 ? text.align_left : text.align_center, bgcolor=FOND_DUREE)
+
+// @function f_devant
+export f_devant(float tp, float e, int s, array<float> b, array<float> h, float avance, float mini) =>
+    float v = tp
+    for [x, bx] in b
+        float hx = array.get(h, x)
+        float av = s == 1 ? bx - avance : hx + avance
+        if bx < v and hx > v and (av - e) * s >= mini
+            v := av
+    v
+
+// @function f_court
+export f_court(string txt) =>
+    string s = ""
+    for l in str.split(txt, "\n")
+        string o = ""
+        int n = 0
+        for m in str.split(l, " ")
+            int k = str.length(m)
+            bool v = n > 0 and n + k > 21
+            o += (n == 0 ? "" : v ? "\n" : " ") + m
+            n := v ? k : n + k + 1
+        s += (s == "" ? "" : "\n") + o
+    s
+
+// @function f_eti
+export f_eti(array<float> r, array<box> bs, array<line> fs, float u, int x, float y, string txt, color fond, color encre, color fil) =>
+    int c = x < bar_index ? 0 : x > bar_index + 20 ? 1 : 2
+    string s = f_court(txt)
+    color f = na(fond) or color.t(fond) > 60 ? #131722 : color.new(fond, 0)
+    color b = not na(fil) ? fil : f == #131722 ? encre : f
+    int x0 = bar_index + 16 + 40 * c
+    float e = array.get(r, 0) - array.get(r, 1)
+    float ya = math.max(math.min(y, array.get(r, 0) + 0.15 * e), array.get(r, 1) - 0.15 * e)
+    array.push(bs, box.new(x0, y, x0 + 34, y, border_color=b, bgcolor=f, text=s, text_size=size.auto, text_color=encre))
+    array.push(fs, line.new(x0 - 5, ya, x0, y, color=b, width=2))
+    array.push(r, c)
+    array.push(r, y)
+    array.push(r, array.size(str.split(s, "\n")))
+    array<int> o = array.new<int>()
+    float tot = 0
+    for i = 0 to array.size(bs) - 1
+        if array.get(r, 2 + 3 * i) == c
+            int k = 0
+            for j in o
+                k += array.get(r, 3 + 3 * j) >= array.get(r, 3 + 3 * i) ? 1 : 0
+            array.insert(o, k, i)
+            tot += array.get(r, 4 + 3 * i) + 0.5
+    int m = array.size(o)
+    float un = math.min(0.85 * u, 1.14 * e / tot)
+    array<float> a = array.new<float>(m, 0.0)
+    array<float> z = array.new<float>(m, 0.0)
+    for i = 0 to m - 1
+        int k = array.get(o, i)
+        float h = (array.get(r, 4 + 3 * k) + 0.5) * un
+        float d = array.get(r, 3 + 3 * k) + h / 2
+        array.set(a, i, i == 0 ? d : math.min(d, array.get(a, i - 1) - (array.get(r, 4 + 3 * array.get(o, i - 1)) + 0.5) * un))
+    for i = m - 1 to 0
+        int k = array.get(o, i)
+        float h = (array.get(r, 4 + 3 * k) + 0.5) * un
+        float d = array.get(r, 3 + 3 * k) + h / 2
+        array.set(z, i, i == m - 1 ? d : math.max(d, array.get(z, i + 1) + h))
+    float q = array.get(r, 0) + 0.09 * e
+    for i = 0 to m - 1
+        int k = array.get(o, i)
+        q := math.min(q, (array.get(a, i) + array.get(z, i)) / 2)
+        array.set(a, i, q)
+        q -= (array.get(r, 4 + 3 * k) + 0.5) * un
+    q := array.get(r, 1) - 0.09 * e
+    for i = m - 1 to 0
+        int k = array.get(o, i)
+        float h = array.get(r, 4 + 3 * k) * un
+        q := math.max(q + h + 0.5 * un, array.get(a, i))
+        box.set_lefttop(array.get(bs, k), x0, q)
+        box.set_rightbottom(array.get(bs, k), x0 + 34, q - h)
+        line.set_xy2(array.get(fs, k), x0, q - h / 2)
+    label(na)
+
+// @function f_boite
+export f_boite(box b, array<box> bs, array<line> fs, color c, array<float> places, array<float> r, float u, float haut, float bas, string tx, string voulu) =>
+    string txt = box.get_right(b) - box.get_left(b) < 40 ? f_court(tx) : tx
+    box.set_text(b, txt)
+    float h = (array.size(str.split(txt, "\n")) + 0.2) * 0.85 * u
+    string ou = ""
+    for v in array.from(voulu, text.align_top, text.align_bottom, text.align_center)
+        float d = v == text.align_top ? haut - h : v == text.align_bottom ? bas : (haut + bas - h) / 2
+        bool pris = false
+        int n = array.size(r)
+        if n > 0
+            for i = 0 to n - 1
+                pris := pris or math.abs(d - array.get(r, i)) < h
+        if ou == "" and not pris
+            ou := v
+            array.push(r, d)
+    if ou == ""
+        box.set_text(b, "")
+        f_eti(places, bs, fs, u, bar_index - 62, (haut + bas) / 2, tx, color(na), color.white, color.new(c, 0))
+    else
+        box.set_text_valign(b, ou)
+    b

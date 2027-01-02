@@ -1,6 +1,6 @@
 //@version=6
 indicator("TABLEAU DOLLAR", shorttitle="TABLEAU DOLLAR", overlay=true, max_lines_count=120, max_labels_count=50, max_boxes_count=200, max_polylines_count=2)
-import adel_khatra/ALIGN_TABLEAU_CALCULS/14 as calc
+import adel_khatra/ALIGN_TABLEAU_CALCULS/15 as calc
 
 // ═══════════════════════════════════════════════════════════════════════════════════════
 // UN SEUL TABLEAU POUR TOUT
@@ -1376,7 +1376,7 @@ int dW = nz(dWbrut)
 var int vDepuis = na
 if vSens != 0 and (vSens[1] == 0 or nz(vHeure[1]) != nz(vHeure))
     vDepuis := bar_index
-array<float> etR = array.from(ta.highest(300), ta.lowest(300))
+array<float> etR = array.from(ta.highest(200), ta.lowest(200))
 array<float> bxR = array.new<float>()
 var array<box> etB = array.new<box>()
 var array<line> etF = array.new<line>()
@@ -1385,7 +1385,7 @@ if barstate.islast
         box.delete(array.pop(etB))
     while array.size(etF) > 0
         line.delete(array.pop(etF))
-float etU = 0.04 * (ta.highest(300) - ta.lowest(300))
+float etU = 0.04 * (ta.highest(200) - ta.lowest(200))
 var bool  scFix = false      // un plan est tenu : rien de ce qui s'affiche ne bouge
 var array<float> gel = array.from(0.0, 0, 0, 0, 0)      // entree, SL, TP 1, 2, 3 de ce plan
 f_prixTop(float v) => str.tostring(v + ecartTop, format.mintick)
