@@ -35,6 +35,8 @@ import adel_khatra/ALIGN_TABLEAU_CALCULS/1 as calc
 VERSION_MOTEUR = "M1-20261228-64"
 CONTACTS = input.int(1, "CONTACTS")
 ECART = input.float(0, "ECART")
+AVANCE = input.float(0, "AVANCE")
+SL_SUIT = input.bool(true, "SL_SUIT")
 // Or : filtre du jour et stop minimum depuis le 24 decembre. BTC : declencheur 5 min depuis le 24 decembre.
 // 14 (25 decembre) : filtre de surcharge RSI sur les entrees, mesure 3 periodes sur 4. DEBUT_MOTEUR
 // n'avance PAS : ce filtre ne fait que REFUSER des entrees, il ne peut donc pas recreer une position
@@ -1555,8 +1557,8 @@ f_moteur() =>
         gN := bkN
     if pret or parBk
         gSens := int(pSens)
-        gEnt := pEnt
-        gStop := pEnt - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
+        gEnt := pEnt + pSens * AVANCE * nz(atr15)
+        gStop := (SL_SUIT ? gEnt : pEnt) - pSens * math.min(math.abs(pEnt - pStop), 50, 0.5 * atr15)
         gO1 := pObj1
         gO2 := pObj2
         gO3 := pObj3

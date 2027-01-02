@@ -1,5 +1,6 @@
 """Mesure : entrer au 1er, au 2e ou au 3e contact avec la ligne d'entree (demande d'Adel, 2 janvier 2027, 18 h 40). Le vrai moteur, jamais installe.
 python3 essais/mesure_contacts.py V12 : lit REJEU_<marche>_V12.pine et ecrit CONTACTS_<marche>.pine. Les deux reglages se changent a la creation de l'etude.
+AVANCE : ligne d'entree posee un peu avant le niveau (part de l'ATR 15 min) ; SL_SUIT : le SL garde la meme distance.
 CONTACTS = 1 : la regle en service. 2 ou 3 : il faut autant de contacts, separes par au moins une bougie 1 min entiere qui s'ecarte de ECART x ATR 15 min."""
 import sys
 from pathlib import Path
@@ -16,13 +17,12 @@ def contacts(s):
              "            if gSens != 0 and brut and gL\n                gC += 1\n                gL := false\n"
              "            if gSens != 0 and touche and gC >= CONTACTS\n                ouvrir := true\n"),
             ("        gM1 := parM1\n        annule := \"\"\n", "        gM1 := parM1\n        gC := 0\n        gL := true\n        annule := \"\"\n"),
-            ("// @@", "// @@")):
-        if a != "// @@":
-            assert s.count(a) == 1, (a, s.count(a))
-            s = s.replace(a, x)
+            ("        gEnt := pEnt\n        gStop := pEnt - pSens * ", "        gEnt := pEnt + pSens * AVANCE * nz(atr15)\n        gStop := (SL_SUIT ? gEnt : pEnt) - pSens * ")):
+        assert s.count(a) == 1, (a, s.count(a))
+        s = s.replace(a, x)
     a = 'VERSION_MOTEUR = "M1-20261228-64"\n'
     assert s.count(a) == 1
-    s = s.replace(a, a + 'CONTACTS = input.int(1, "CONTACTS")\nECART = input.float(0, "ECART")\n')
+    s = s.replace(a, a + 'CONTACTS = input.int(1, "CONTACTS")\nECART = input.float(0, "ECART")\nAVANCE = input.float(0, "AVANCE")\nSL_SUIT = input.bool(true, "SL_SUIT")\n')
     i = s.rindex("\n    [ouvrir ? vSens : 0")
     j = s.index("]\n", i)
     s = s[:j] + ", gC" + s[j:]
