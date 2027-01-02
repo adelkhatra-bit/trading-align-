@@ -32,7 +32,8 @@ def clos(s):
         n += k
     a = "request.security(syminfo.tickerid, utDecl, calc.f_m1())"
     assert m.count(a) == 1
-    m = m.replace(a, "request.security(syminfo.tickerid, utDecl, f_m1C(), lookahead=barmerge.lookahead_on)")
+    if 'string utDecl  = "1"' not in s:      # en 1 min, la bougie lue est deja la bonne
+        m = m.replace(a, "request.security(syminfo.tickerid, utDecl, f_m1C(), lookahead=barmerge.lookahead_on)")
     reste = [l for l in m.split("\n") if "request.security(" in l and "lookahead" not in l and not l.strip().startswith("//")]
     s = s[:i] + ENV + m + s[j:]
     a = "\n    [ouvrir ? vSens : 0"

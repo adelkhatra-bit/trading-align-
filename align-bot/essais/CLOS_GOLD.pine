@@ -932,7 +932,7 @@ f_moteur() =>
     // ───────────────────────────── moteur M1 : detecter, confirmer, noter ─────────────────────────────
     // Adel, 23 decembre : " sur M1, detecte le dernier plus haut ou plus bas, analyse les 2 a 3
     // bougies suivantes, la cloture confirme. M3 et M5 renforcent, ils ne bloquent pas. "
-    [m1Sens, m1Ext, m1T, atr1] = request.security(syminfo.tickerid, utDecl, f_m1C(), lookahead=barmerge.lookahead_on)
+    [m1Sens, m1Ext, m1T, atr1] = request.security(syminfo.tickerid, utDecl, calc.f_m1())
 
     // Anticipation H4 : on lit la bougie de 4 h PENDANT qu'elle se forme, sans attendre sa cloture.
     // 100 = tout plaide pour une hausse, 0 = tout plaide pour une baisse. C'est une note, pas une
